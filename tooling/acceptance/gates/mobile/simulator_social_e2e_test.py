@@ -1591,6 +1591,21 @@ class SimulatorSocialGateTests(unittest.TestCase):
         ]
         journey._attachment_available.return_value = True
         roles: set[str] = set()
+        cancel_handles: list[str] = []
+
+        def find(_session: object, predicate: str) -> str:
+            if "label == 'Cancel'" not in predicate:
+                return "native-element"
+            self.assertIn("visible == true", predicate)
+            self.assertIn("enabled == true", predicate)
+            handle = f"cancel-{len(cancel_handles)}"
+            cancel_handles.append(handle)
+            return handle
+
+        def activate(handle: str) -> None:
+            if handle.startswith("cancel-"):
+                self.assertEqual(handle, cancel_handles[-1], "Cancel must use a fresh visible handle")
+                self.assertEqual(len(cancel_handles) % 2, 0, "Readiness handles cannot drive cancellation")
 
         def write(_path: str, _value: bytes, *, media_type: str, role: str) -> object:
             self.assertNotIn(role, roles, "Direct and Group evidence cannot share an immutable role")
@@ -1598,11 +1613,12 @@ class SimulatorSocialGateTests(unittest.TestCase):
             return SimpleNamespace(to_dict=lambda: {"role": role})
 
         artifacts.write_bytes.side_effect = write
+        sender.click_element.side_effect = activate
         with (
             patch.object(gate, "_write_chat_composer_draft"),
             patch.object(gate, "_click_ui"),
             patch.object(gate, "_wait_ui"),
-            patch.object(gate, "_find_native_element_or_none", return_value="native-element"),
+            patch.object(gate, "_find_native_element_or_none", side_effect=find),
             patch.object(gate, "_wait_for_value", side_effect=lambda probe, _: probe()),
             patch.object(gate, "_select_native_chat_photo", return_value={"selectionConfirmed": True}),
             patch.object(gate, "_wait_received_media_message", return_value={
@@ -1621,6 +1637,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     conversation_id=kind, journey_id=f"media-{kind}", journey=journey,
                 )
         self.assertEqual(len(roles), 20)
+        self.assertEqual(len(cancel_handles), 4)
         for kind in ("direct", "group"):
             self.assertEqual(sum(f"/media-{kind}" in role for role in roles), 10)
 

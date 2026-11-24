@@ -4978,11 +4978,15 @@ return state === 'delivered' || state === 'read' ? state : null;
             sender_session.click_element(library)
 
         open_picker()
-        cancel = self._wait_for_value(
-            lambda: self._find_native_element_or_none(
+        cancel_predicate = (
+            "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true "
+            "AND (label == 'Cancel' OR label == '取消')"
+        )
+        self._wait_for_value(
+            lambda: True if self._find_native_element_or_none(
                 sender_session,
-                "type == 'XCUIElementTypeButton' AND (label == 'Cancel' OR label == '取消')",
-            ), "Cancel the native Chat photo picker",
+                cancel_predicate,
+            ) is not None else None, "Native Chat photo picker is presented",
         )
         native_ax = artifacts.write_bytes(
             f"mobile-simulator-social/chat/native-media/{journey_id}/picker.xml",
@@ -4993,6 +4997,12 @@ return state === 'delivered' || state === 'read' ? state : null;
             f"mobile-simulator-social/chat/native-media/{journey_id}/picker.png",
             sender_session.screenshot_bytes(), media_type="image/png",
             role=f"mobile-chat-native-photo-picker-screenshot/{journey_id}",
+        )
+        # PhotoKit replaces its entrance controls while presenting. Readiness
+        # and evidence capture must not lend their old element to the action.
+        cancel = self._wait_for_value(
+            lambda: self._find_native_element_or_none(sender_session, cancel_predicate),
+            "Cancel the presented native Chat photo picker",
         )
         sender_session.click_element(cancel)
         sender_session.switch_to_app_webview()
