@@ -1889,6 +1889,7 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
+      "requiredRuntimeCells": ["desktop-macos-native"],
       "description": "Run same-Station Desktop and iOS Direct and Group text through both native senders and receivers; observe Direct read and typing in both directions and retain supporting Mobile-to-Desktop attachment byte readback."
     },
     "chat-lifecycle-mixed-client-cross-station-e2e": {
@@ -1913,6 +1914,7 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
+      "requiredRuntimeCells": ["desktop-macos-native"],
       "description": "Run cross-Station Desktop-to-iOS, iOS-to-Desktop and both iOS-to-iOS directions through native Chat composers and visible Direct and Group message rows, with Direct typing/read receipts, mixed Mobile resume and visible Desktop and Mobile restart readback."
     },
     "chat-lifecycle-mixed-client-multi-device-e2e": {
@@ -1928,6 +1930,7 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
+      "requiredRuntimeCells": ["desktop-macos-native"],
       "description": "Prove same-actor Desktop + Mobile multi-device sender companion fan-out, actor read cursor convergence, revoke, and identity isolation."
     },
     "chat-lifecycle-mixed-client-group-mls-e2e": {
@@ -1943,6 +1946,7 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
+      "requiredRuntimeCells": ["desktop-macos-native"],
       "description": "Prove three-actor mixed-client Group membership + MLS epoch + remove/rejoin."
     },
     "chat-lifecycle-rich-voice-e2e": {
