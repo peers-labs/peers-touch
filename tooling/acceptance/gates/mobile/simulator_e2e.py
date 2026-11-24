@@ -496,21 +496,28 @@ class SimulatorAppiumSession:
             raise DriverError(
                 "iOS Appium session must be active before reconnect"
             )
-        self.stop()
+        self.stop(preserve_app=True)
         return self.start()
 
-    def stop(self) -> None:
+    def stop(self, *, preserve_app: bool = False) -> None:
         try:
             if self.capture_native_output is not None:
                 self.capture_native_output()
         finally:
             if self.session_id:
                 session_id = self.session_id
-                self._request(
-                    "DELETE",
-                    f"/session/{urllib.parse.quote(session_id, safe='')}",
-                )
-                self.session_id = ""
+                try:
+                    if self.platform == "ios" and not preserve_app:
+                        self.execute_script(
+                            "mobile: terminateApp",
+                            {"bundleId": self.build.application_id},
+                        )
+                finally:
+                    self._request(
+                        "DELETE",
+                        f"/session/{urllib.parse.quote(session_id, safe='')}",
+                    )
+                    self.session_id = ""
 
     def wait_for_ready(self, timeout: float = 30.0) -> None:
         deadline = time.monotonic() + _positive_timeout(timeout)

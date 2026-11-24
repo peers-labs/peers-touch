@@ -851,8 +851,36 @@ class SimulatorAppiumCapabilityTests(unittest.TestCase):
                 else:
                     session.stop()
                 self.assertEqual(events, ["launch", "capture"])
+                self.assertIn(
+                    ("POST", "/session/owned-ios/execute/sync", {
+                        "script": "mobile: terminateApp",
+                        "args": [{"bundleId": "com.peers.touch.mobile"}],
+                    }),
+                    transport.requests,
+                )
                 self.assertEqual(transport.requests[-1][:2], ("DELETE", "/session/owned-ios"))
                 self.assertEqual(session.session_id, "")
+
+    def test_ios_termination_failure_still_releases_driver_session(self) -> None:
+        class FailingTerminationTransport(FakeAppiumTransport):
+            def request(self, method, path, payload=None):
+                result = super().request(method, path, payload)
+                if payload and payload.get("script") == "mobile: terminateApp":
+                    raise DriverError("application termination failed")
+                return result
+
+        transport = FailingTerminationTransport("owned-ios")
+        session = SimulatorAppiumSession(
+            transport, client_id="sim-ios", platform="ios", automation_name="XCUITest",
+            device=SimulatorDeviceTarget("ios", "owned-simulator", "ios-simulator"),
+            build=SimulatorBuildTarget("ios", Path("/tmp/mobile.app"), "com.peers.touch.mobile"),
+            callback_scheme="peers-touch", ports={"wda-local": 8101, "mjpeg": 9101},
+        )
+        session.start()
+        with self.assertRaisesRegex(DriverError, "application termination failed"):
+            session.stop()
+        self.assertEqual(transport.requests[-1][:2], ("DELETE", "/session/owned-ios"))
+        self.assertEqual(session.session_id, "")
 
     def test_webview_switch_retries_a_stale_ios_target(self) -> None:
         class StaleTargetTransport(FakeAppiumTransport):
@@ -954,6 +982,10 @@ class SimulatorAppiumCapabilityTests(unittest.TestCase):
             ("DELETE", "/session/ios-session", None),
             transport.requests,
         )
+        self.assertFalse(any(
+            payload and payload.get("script") == "mobile: terminateApp"
+            for _, _, payload in transport.requests
+        ))
     def test_public_w3c_element_and_orientation_operations(self) -> None:
         class ElementTransport(FakeAppiumTransport):
             def request(
