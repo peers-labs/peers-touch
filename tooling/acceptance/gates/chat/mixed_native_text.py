@@ -81,6 +81,9 @@ class MobileChatSurface:
         )
 
     def write(self, text: str) -> None:
+        self.runtime._wait_for_mobile_write_admission(
+            self.client_id, timeout_seconds=self.timeout,
+        )
         self.wait(
             lambda: _is_visible(
                 self.binding.semantic_set_value(self.client_id, _MOBILE_COMPOSER, text), "updated",
