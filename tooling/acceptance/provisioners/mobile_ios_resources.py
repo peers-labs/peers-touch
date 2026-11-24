@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -23,6 +24,7 @@ class MobileIOSResources:
         self.env = dict(env)
         self.bindings: dict[str, dict[str, Any]] = {}
         self.leases: dict[str, Any] = {}
+        self._mutation_lock = threading.Lock()
 
     @classmethod
     def from_environment(cls, repo_root: Path, env: Mapping[str, str]):
@@ -99,11 +101,14 @@ class MobileIOSResources:
             arguments += ["--target-file", str(target_file)]
         if app_path is not None:
             arguments += ["--app-path", app_path]
-        operation = self.call("resource-propose", profile, *arguments, lease=lease)
-        if operation["status"] != "ready":
-            raise BlockedError(reason=f"Specific overwrite decision required: {json.dumps(operation, ensure_ascii=False)}",
-                               resource="mobile-simulator:resource-overwrite")
-        return self.call("resource-mutate", profile, "--operation-id", operation["id"], lease=lease, timeout=360)
+        # Both devices submit through the same workspace lifecycle owner.
+        # Queue Suite mutations without replacing its physical/resource fences.
+        with self._mutation_lock:
+            operation = self.call("resource-propose", profile, *arguments, lease=lease)
+            if operation["status"] != "ready":
+                raise BlockedError(reason=f"Specific overwrite decision required: {json.dumps(operation, ensure_ascii=False)}",
+                                   resource="mobile-simulator:resource-overwrite")
+            return self.call("resource-mutate", profile, "--operation-id", operation["id"], lease=lease, timeout=360)
 
     def boot(self, client_id: str):
         return self.mutate(client_id, "boot")

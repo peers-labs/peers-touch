@@ -139,6 +139,10 @@ and data. `resource-detach` removes one Profile reference; physical reset/delete
 is a separate exact operation with its own impact/decision and provider readback.
 Current source tests cover the cut; native proof is separately required.
 
+The existing iOS resource bridge queues a Suite's proposal/execution pairs.
+Concurrent device setup still uses the canonical workspace lifecycle and
+physical-device owners; it does not race its own registry mutations.
+
 ### Reclaiming orphaned simulators (`resource-sweep`)
 
 Interrupted runs can leave physical simulators whose machine document instance
