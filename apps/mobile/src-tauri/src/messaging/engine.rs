@@ -3911,18 +3911,30 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         command_kind: ConversationCommandKind,
     ) -> Result<PrepareConversationCommandResponse, String> {
         let deadline = Instant::now() + COMMAND_PLAN_CONVERGENCE_TIMEOUT;
+        let mut drained_items = 0usize;
+        let mut quarantined_items = 0usize;
         loop {
-            self.drain_once()?;
+            let progress = self.drain_once()?;
+            drained_items += progress.processed;
+            quarantined_items += progress.quarantined;
             let plan = self.prepare_command_plan(access_token, conversation_id, command_kind)?;
             let (local_sequence, local_hash) = self.store.authority_head(conversation_id)?;
             if local_sequence == plan.authority_sequence && local_hash == plan.authority_hash {
                 return Ok(plan);
             }
             if Instant::now() >= deadline {
-                return Err(
-                    "mobile messaging local authority head did not converge with command plan"
-                        .to_string(),
-                );
+                return Err(format!(
+                    "mobile messaging local authority head did not converge with command plan \
+                     (local_sequence={local_sequence}, plan_sequence={}, hash_matches={}, \
+                     local_hash_bytes={}, plan_hash_bytes={}, cursor={}, lane_head={}, \
+                     drained_items={drained_items}, quarantined_items={quarantined_items})",
+                    plan.authority_sequence,
+                    local_hash == plan.authority_hash,
+                    local_hash.len(),
+                    plan.authority_hash.len(),
+                    progress.cursor,
+                    progress.lane_head,
+                ));
             }
             std::thread::sleep(
                 COMMAND_PLAN_CONVERGENCE_INTERVAL
