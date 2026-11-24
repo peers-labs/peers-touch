@@ -164,7 +164,7 @@ impl std::fmt::Display for StationTransportError {
             } => {
                 write!(formatter, "mobile messaging Station returned HTTP {status}")?;
                 if let Some(code) = code {
-                    write!(formatter, " [{code}]")?;
+                    write!(formatter, " [code={code}]")?;
                 }
                 if let Some(details) = details {
                     write!(formatter, ": {details}")?;
@@ -2579,6 +2579,103 @@ mod tests {
     use messaging_core::identity::IdentityKeyPair;
     use messaging_core::proto::chat::{Conversation, MembershipTransitionIntent, ReactionIntent};
 
+    #[test]
+    fn mobile_queue_recovers_committed_item_after_lost_acknowledgement() {
+        use messaging_core::inbox::{ClaimedItemConsumer, ConsumeError, QueueDrain};
+        use messaging_core::proto::chat::DurableDeviceInboxItem;
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+
+        #[derive(Default)]
+        struct Lane {
+            cursor: Cell<i64>,
+            applications: Cell<usize>,
+            claims: RefCell<Vec<(i64, u64)>>,
+            ack_attempts: Cell<usize>,
+        }
+
+        struct LostAcknowledgement(Rc<Lane>);
+
+        impl QueueTransport for LostAcknowledgement {
+            fn claim(
+                &self,
+                request: ClaimDeviceInboxRequest,
+            ) -> Result<ClaimDeviceInboxResponse, String> {
+                self.0.claims.borrow_mut().push((
+                    request.after_lane_sequence,
+                    request.expected_consumer_epoch,
+                ));
+                if request.after_lane_sequence > 0 {
+                    let mut headers = HeaderMap::new();
+                    headers.insert(
+                        "X-Peers-Error-Code",
+                        "DEVICE_INBOX_ITEM_NOT_HEAD".parse().unwrap(),
+                    );
+                    return Err(station_http_error(409, &headers, b"unacknowledged lane head")
+                        .to_string());
+                }
+                Ok(ClaimDeviceInboxResponse {
+                    consumer_epoch: 4,
+                    lane_head_sequence: 1,
+                    acked_through_sequence: 0,
+                    items: vec![DurableDeviceInboxItem {
+                        item_id: "item-1".to_string(),
+                        lane_sequence: 1,
+                        ..Default::default()
+                    }],
+                })
+            }
+
+            fn acknowledge(&self, request: AcknowledgeDeviceInboxItemRequest) -> Result<(), String> {
+                assert_eq!(self.0.cursor.get(), 1);
+                assert_eq!(request.lane_sequence, 1);
+                let attempts = self.0.ack_attempts.get() + 1;
+                self.0.ack_attempts.set(attempts);
+                if attempts == 1 {
+                    return Err("acknowledgement connection lost".to_string());
+                }
+                Ok(())
+            }
+        }
+
+        struct IdempotentConsumer(Rc<Lane>);
+
+        impl ClaimedItemConsumer for IdempotentConsumer {
+            fn consume(
+                &self,
+                item: &DurableDeviceInboxItem,
+                _consumer_epoch: u64,
+            ) -> Result<(), ConsumeError> {
+                if item.lane_sequence > self.0.cursor.get() {
+                    self.0.applications.set(self.0.applications.get() + 1);
+                    self.0.cursor.set(item.lane_sequence);
+                }
+                Ok(())
+            }
+        }
+
+        let lane = Rc::new(Lane::default());
+        let drain = QueueDrain::new(
+            LostAcknowledgement(lane.clone()),
+            IdempotentConsumer(lane.clone()),
+            actor_device_ref("ptid:alice", "device-1"),
+            "mobile-consumer".to_string(),
+            10,
+        )
+        .unwrap();
+        assert_eq!(
+            drain.drain_once(0, 0).unwrap_err(),
+            "acknowledgement connection lost"
+        );
+        assert_eq!(lane.cursor.get(), 1);
+        let progress = drain.drain_once(lane.cursor.get(), 4).unwrap();
+        assert_eq!(*lane.claims.borrow(), vec![(0, 0), (1, 4), (0, 0)]);
+        assert_eq!(lane.applications.get(), 1);
+        assert_eq!(lane.ack_attempts.get(), 2);
+        assert_eq!(progress.cursor, 1);
+        assert_eq!(progress.processed, 1);
+    }
+
     fn remote_command_identity() -> RemoteCommandIdentity {
         let actor_identity = IdentityKeyPair::from_seed(&[6; 32]);
         let signing_key =
@@ -3227,7 +3324,7 @@ mod tests {
 
         assert_eq!(
             error.to_string(),
-            "mobile messaging Station returned HTTP 409 [CONVERSATION_CONFLICT]: \
+            "mobile messaging Station returned HTTP 409 [code=CONVERSATION_CONFLICT]: \
              {\"operation\":\"create_direct\",\"reason\":\"conflict\"}"
         );
         assert!(matches!(
