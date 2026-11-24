@@ -107,7 +107,7 @@ final class SecureInputPlugin: Plugin {
 
   private func present(args: SecretInputArgs, backupPhrase: String?, invoke: Invoke) {
     if backupPhrase != nil, UIApplication.shared.applicationState != .active {
-      resolve(invoke, args: args, outcome: "cancelled")
+      resolve(invoke, args: args, outcome: "cancelled", errorCode: nil)
       return
     }
     guard activeInput == nil else {
