@@ -926,6 +926,7 @@ def _remote_transport(environment: dict[str, str]) -> SshTransport:
                 "",
             ).strip(),
         ),
+        connection_resource=environment["PT_ACCEPTANCE_ENVIRONMENT"],
     )
 
 
