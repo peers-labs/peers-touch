@@ -1058,26 +1058,31 @@ class ContactMessageResilienceTest(unittest.TestCase):
 
     def test_message_draft_persists_per_conversation(self) -> None:
         src = self.source("apps/desktop/src/components/chat/ChatMessageArea.tsx")
+        composer = self.source("apps/desktop/src/components/chat/ChatComposer.tsx")
         self.assertIn(
             "draftsRef", src,
             "ChatMessageArea must keep a per-conversation draft map so typed text "
             "survives conversation switches",
         )
+        seed_start = src.index("const readActiveConversationDraft =")
+        seed_end = src.index("const handleDraftChange =", seed_start)
+        seed = src[seed_start:seed_end]
+        self.assertIn("(conversationId: string)", seed)
+        self.assertIn("draftsRef.current[conversationId]", seed)
+        self.assertNotIn(
+            "activeUlidRef.current", seed,
+            "a new composer's initializer runs before the parent updates active refs",
+        )
         self.assertIn(
-            "prevActiveRef", src,
-            "ChatMessageArea must track the previous conversation to save its "
-            "draft before switching",
+            "initialDraft?.(activeConversationId)", composer,
+            "restoration must use the incoming composer's mounted conversation ID",
         )
-        save_pos = src.find("draftsRef.current[prev]")
-        restore_pos = src.find("draftsRef.current[activeUlid", save_pos)
-        self.assertGreater(
-            save_pos, 0,
-            "ChatMessageArea must save the outgoing conversation draft before switching",
-        )
-        self.assertGreater(
-            restore_pos, save_pos,
-            "ChatMessageArea must restore the incoming conversation draft after saving",
-        )
+        self.assertIn("initialDraft={readActiveConversationDraft}", src)
+        self.assertIn("key={`chat-composer:${activeUlid}:${editingUlid ?? 'new'}`}", src)
+        save_start = src.index("const handleDraftChange =")
+        save_end = src.index("if (!value.trim())", save_start)
+        self.assertIn("draftsRef.current[conversationId] = value", src[save_start:save_end])
+        self.assertIn("if (!editingUlidRef.current)", src[save_start:save_end])
 
     def test_station_member_schema_uses_canonical_composite_identity(self) -> None:
         models = self.source(

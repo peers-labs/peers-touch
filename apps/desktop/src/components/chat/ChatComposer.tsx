@@ -115,10 +115,10 @@ interface ChatComposerProps {
   initialValue?: string;
   /**
    * Lazy seed for a fresh non-editing mount (e.g. a per-conversation draft
-   * read from a non-reactive store). Called once in the state initializer so
-   * the parent never reads mutable draft storage during render.
+   * read from a non-reactive store). Receives this mount's conversation ID
+   * so restoration does not depend on a parent effect updating active refs.
    */
-  initialDraft?: () => string;
+  initialDraft?: (conversationId: string) => string;
   /** Live, mount-stable text sink (draft persistence + typing pulses). */
   onDraftChange?: (value: string) => void;
   onBlurInput: () => void;
@@ -213,7 +213,7 @@ export function ChatComposer({
   // conversation or edit target changes and reads drafts through
   // onDraftChange / onSend, never through a controlled value prop.
   const [value, setValue] = useState<string>(() => (
-    editing ? (initialValue ?? '') : (initialDraft?.() ?? initialValue ?? '')
+    editing ? (initialValue ?? '') : (initialDraft?.(activeConversationId) ?? initialValue ?? '')
   ));
   const onDraftChangeRef = useRef(onDraftChange);
   useEffect(() => {

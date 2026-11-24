@@ -581,11 +581,10 @@ export function ChatMessageArea({
     }, 4000);
   }, [fireTyping]);
 
-  // Zero-arg seed for the keyed composer's lazy initializer: ref access
-  // stays inside a callback body (never render scope) and the draft is read
-  // exactly once per composer mount.
-  const readActiveConversationDraft = useCallback(() => {
-    const conversationId = activeUlidRef.current;
+  // The keyed composer supplies its own mount identity before this parent's
+  // effects run. Keep the lookup stable without reading the previous active
+  // conversation from the event-handler mirror.
+  const readActiveConversationDraft = useCallback((conversationId: string) => {
     return conversationId ? draftsRef.current[conversationId] ?? '' : '';
   }, []);
 
