@@ -738,12 +738,18 @@ def validate_scope_projection(value: object) -> dict[str, Any]:
     navigation = _mapping(scope.get("navigation"), "navigation scope")
     if set(navigation) != {
         "primaryRouteId",
+        "messagePane",
+        "momentsPane",
         "detailKeys",
         "overlayRouteId",
     }:
         raise DriverError("Mobile navigation scope has an invalid shape")
     if not isinstance(navigation.get("primaryRouteId"), str):
         raise DriverError("Mobile primary route identity is invalid")
+    if navigation.get("messagePane") not in ("chats", "contacts"):
+        raise DriverError("Mobile message pane is invalid")
+    if navigation.get("momentsPane") not in ("feed", "circles"):
+        raise DriverError("Mobile Moments pane is invalid")
     detail_keys = navigation.get("detailKeys")
     if not isinstance(detail_keys, list) or any(
         not isinstance(item, str) for item in detail_keys

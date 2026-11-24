@@ -4,13 +4,14 @@ import inspect
 import unittest
 from collections.abc import Mapping
 
-from tooling.acceptance.core import ArtifactRef, DriverError
+from tooling.acceptance.core import ArtifactRef, DriverError, EphemeralCapabilityBlocked
 from tooling.acceptance.gates.mobile.simulator_runtime_binding import (
     CAPABILITY_ID,
     DEFAULT_GATE_ID,
     MobileSimulatorRuntimeBinding,
     validate_scope_projection,
 )
+from tooling.acceptance.provisioners.mobile_simulator import _sanitize_lifecycle_scope
 
 
 RUN_ID = "20260909T120000000000Z-" + ("1" * 32)
@@ -51,6 +52,8 @@ def scope(
         },
         "navigation": {
             "primaryRouteId": "tab:chat",
+            "messagePane": "chats",
+            "momentsPane": "feed",
             "detailKeys": [],
             "overlayRouteId": None,
         },
@@ -417,6 +420,43 @@ class MobileSimulatorRuntimeBindingTests(unittest.TestCase):
                     "raw runtime authority",
                 ):
                     validate_scope_projection(invalid)
+
+    def test_scope_boundaries_preserve_current_production_panes(self) -> None:
+        for message_pane in ("chats", "contacts"):
+            for moments_pane in ("feed", "circles"):
+                value = scope()
+                value["navigation"]["messagePane"] = message_pane
+                value["navigation"]["momentsPane"] = moments_pane
+                for validate in (validate_scope_projection, _sanitize_lifecycle_scope):
+                    with self.subTest(
+                        validator=validate.__name__,
+                        messagePane=message_pane,
+                        momentsPane=moments_pane,
+                    ):
+                        result = validate(value)
+                        self.assertEqual(result["navigation"], value["navigation"])
+
+    def test_scope_boundaries_reject_missing_invalid_or_extra_pane_fields(self) -> None:
+        for field in ("messagePane", "momentsPane"):
+            for pane in (None, "", "unknown", [], {}, 1, True):
+                value = scope()
+                value["navigation"][field] = pane
+                for validate in (validate_scope_projection, _sanitize_lifecycle_scope):
+                    with self.subTest(validator=validate.__name__, field=field, pane=pane):
+                        with self.assertRaises((DriverError, EphemeralCapabilityBlocked)):
+                            validate(value)
+            value = scope()
+            del value["navigation"][field]
+            for validate in (validate_scope_projection, _sanitize_lifecycle_scope):
+                with self.subTest(validator=validate.__name__, missing=field):
+                    with self.assertRaises((DriverError, EphemeralCapabilityBlocked)):
+                        validate(value)
+        value = scope()
+        value["navigation"]["unrecognizedPane"] = "unknown"
+        for validate in (validate_scope_projection, _sanitize_lifecycle_scope):
+            with self.subTest(validator=validate.__name__, extra="unrecognizedPane"):
+                with self.assertRaises((DriverError, EphemeralCapabilityBlocked)):
+                    validate(value)
 
     def test_cleanup_stops_clients_in_reverse_activation_order(self) -> None:
         client = RecordingClient()

@@ -618,6 +618,8 @@ class FakeParentSimulatorSession:
                 },
                 "navigation": {
                     "primaryRouteId": "tab:chat",
+                    "messagePane": "chats",
+                    "momentsPane": "feed",
                     "detailKeys": [],
                     "overlayRouteId": None,
                 },

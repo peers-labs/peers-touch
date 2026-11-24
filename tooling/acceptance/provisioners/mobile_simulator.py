@@ -5248,10 +5248,17 @@ def _sanitize_lifecycle_scope(value: object) -> dict[str, Any]:
     )
     detail_keys = navigation.get("detailKeys")
     primary_route_id = navigation.get("primaryRouteId")
+    message_pane = navigation.get("messagePane")
+    moments_pane = navigation.get("momentsPane")
     overlay_route_id = navigation.get("overlayRouteId")
     if (
-        set(navigation) != {"primaryRouteId", "detailKeys", "overlayRouteId"}
+        set(navigation) != {
+            "primaryRouteId", "messagePane", "momentsPane",
+            "detailKeys", "overlayRouteId",
+        }
         or not isinstance(primary_route_id, str)
+        or message_pane not in ("chats", "contacts")
+        or moments_pane not in ("feed", "circles")
         or not isinstance(detail_keys, list)
         or any(not isinstance(item, str) for item in detail_keys)
         or (
@@ -5323,6 +5330,8 @@ def _sanitize_lifecycle_scope(value: object) -> dict[str, Any]:
         },
         "navigation": {
             "primaryRouteId": primary_route_id,
+            "messagePane": message_pane,
+            "momentsPane": moments_pane,
             "detailKeys": list(detail_keys),
             "overlayRouteId": overlay_route_id,
         },

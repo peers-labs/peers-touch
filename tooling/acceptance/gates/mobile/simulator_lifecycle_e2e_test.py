@@ -82,6 +82,7 @@ class FakeSession:
         self.navigation = {
             "primaryRouteId": "tab:chat",
             "messagePane": "chats",
+            "momentsPane": "feed",
             "detailKeys": [],
             "overlayRouteId": None,
         }
@@ -140,6 +141,7 @@ class FakeSession:
             self.navigation = {
                 "primaryRouteId": payload["routeId"],
                 "messagePane": self.navigation["messagePane"],
+                "momentsPane": self.navigation["momentsPane"],
                 "detailKeys": [],
                 "overlayRouteId": None,
             }
@@ -147,6 +149,7 @@ class FakeSession:
             self.navigation = {
                 "primaryRouteId": "tab:chat",
                 "messagePane": payload["pane"],
+                "momentsPane": self.navigation["momentsPane"],
                 "detailKeys": [],
                 "overlayRouteId": None,
             }
@@ -176,12 +179,14 @@ class FakeSession:
             self.navigation = {
                 "primaryRouteId": "tab:chat",
                 "messagePane": "chats",
+                "momentsPane": "feed",
                 "detailKeys": [],
                 "overlayRouteId": None,
             }
         return {
             "primaryRouteId": self.navigation["primaryRouteId"],
             "messagePane": self.navigation["messagePane"],
+            "momentsPane": self.navigation["momentsPane"],
             "detailKeys": list(self.navigation["detailKeys"]),
             "overlayRouteId": self.navigation["overlayRouteId"],
         }
@@ -263,6 +268,7 @@ class NavigationProjectionTests(unittest.TestCase):
             {
                 "primaryRouteId": "tab:chat",
                 "messagePane": "contacts",
+                "momentsPane": "circles",
                 "detailKeys": ["detail:contact-profile:ptid:alice"],
                 "overlayRouteId": None,
             },
@@ -273,6 +279,7 @@ class NavigationProjectionTests(unittest.TestCase):
 
         self.assertEqual(projection["primaryRouteId"], "tab:chat")
         self.assertEqual(projection["messagePane"], "contacts")
+        self.assertEqual(projection["momentsPane"], "circles")
 
     def test_rejects_navigation_shape_or_state_drift(self) -> None:
         with self.assertRaisesRegex(GateError, "invalid shape"):
@@ -291,6 +298,7 @@ class NavigationProjectionTests(unittest.TestCase):
                 {
                     "primaryRouteId": "tab:chat",
                     "messagePane": "contacts",
+                    "momentsPane": "feed",
                     "detailKeys": [],
                     "overlayRouteId": "overlay:notifications",
                 },
@@ -464,6 +472,7 @@ class SimulatorRuntimeLifecycleGateTests(unittest.TestCase):
             {
                 "primaryRouteId": "tab:chat",
                 "messagePane": "chats",
+                "momentsPane": "feed",
                 "detailKeys": [],
                 "overlayRouteId": None,
             },
