@@ -98,20 +98,21 @@ def prove_drawer_layout(gate: Any) -> None:
             gate.save_screenshot(client, f"drawer-{width}")
         handle = client.find_element("[data-chat-rail-resize]")
         preferred = snapshot()["preference"]
-        handle.send_keys(Keys.HOME)
+        client.semantic_key_sequence(handle, Keys.HOME)
         collapsed = settled()
+        evidence["keyboardHome"] = collapsed
         gate.assert_condition("drawer_cancel_and_keyboard",
                               collapsed["rest"] == "compact" and collapsed["catalog"]["width"] == 64
                               and collapsed["preference"] == preferred)
         # The first arrow out of compact jumps the unsittable 64..160 gap to
         # the smallest usable rest; the next arrow keeps an exact free-band width.
-        handle.send_keys(Keys.ARROW_RIGHT)
+        client.semantic_key_sequence(handle, Keys.ARROW_RIGHT)
         smallestUsable = settled()
         gate.assert_condition("drawer_cancel_and_keyboard",
                               smallestUsable["rest"] == "expanded"
                               and abs(smallestUsable["catalog"]["width"] - 160) < .75
                               and abs(smallestUsable["preference"] - 160) < .75)
-        handle.send_keys(Keys.ARROW_RIGHT)
+        client.semantic_key_sequence(handle, Keys.ARROW_RIGHT)
         stepped = settled()
         gate.assert_condition("drawer_cancel_and_keyboard",
                               stepped["rest"] == "expanded"
@@ -122,7 +123,7 @@ def prove_drawer_layout(gate: Any) -> None:
         editor = client.find_element("[data-drawer-work] textarea")
         draft = "Native drawer pressure preserves this draft."
         editor.send_keys(draft)
-        handle.send_keys(Keys.ESCAPE)
+        client.semantic_key_sequence(handle, Keys.ESCAPE)
         closed = wait_until(lambda: v if (v := snapshot()) and v["navigation"] == 0 else None,
                             "native Back restores catalogue", timeout=10, interval=.05)
         evidence["back"] = closed
@@ -195,7 +196,7 @@ def prove_drawer_layout(gate: Any) -> None:
                                   and abs(freeBand["catalog"]["width"] - (v["catalog"]["width"] - 16)) < .75
                                   and abs(freeBand["preference"] - freeBand["catalog"]["width"]) < .75)
             # Only the 64..160 gap snaps, and only toward the gesture's direction.
-            handle.send_keys(Keys.HOME)
+            client.semantic_key_sequence(handle, Keys.HOME)
             settled()
             ActionChains(driver, duration=0).move_to_element(handle).click_and_hold().move_by_offset(16, 0).release().perform()
             smallestUsable = settled()
@@ -209,7 +210,7 @@ def prove_drawer_layout(gate: Any) -> None:
                                   and abs(collapsed["catalog"]["width"] - collapsed["minimum"]) < .75)
             # End reaches the finite maximum, but a short pull releases at the
             # exact free-band width rather than being pulled back to the stop.
-            handle.send_keys(Keys.END)
+            client.semantic_key_sequence(handle, Keys.END)
             settled()
             ActionChains(driver, duration=0).move_to_element(handle).click_and_hold().move_by_offset(-16, 0).move_by_offset(1, 0).release().perform()
             expanded = settled()
@@ -217,7 +218,7 @@ def prove_drawer_layout(gate: Any) -> None:
                                   expanded["rest"] == "expanded"
                                   and abs(expanded["catalog"]["width"] - (expanded["maximum"] - 15)) < .75
                                   and abs(expanded["preference"] - expanded["catalog"]["width"]) < .75)
-        handle.send_keys(Keys.HOME)
+        client.semantic_key_sequence(handle, Keys.HOME)
         settled()
         wide = resize(1200, 672)
         gate.assert_condition("drawer_reported_widths_usable",

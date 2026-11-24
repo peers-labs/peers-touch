@@ -1039,7 +1039,11 @@ class TauriSession(DomDriver):
               '\uE004': { key: 'Tab', code: 'Tab', keyCode: 9 },
               '\uE007': { key: 'Enter', code: 'Enter', keyCode: 13 },
               '\uE00C': { key: 'Escape', code: 'Escape', keyCode: 27 },
+              '\uE010': { key: 'End', code: 'End', keyCode: 35 },
+              '\uE011': { key: 'Home', code: 'Home', keyCode: 36 },
+              '\uE012': { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
               '\uE013': { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+              '\uE014': { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
               '\uE015': { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
             };
             const focusables = () => [...document.querySelectorAll([
