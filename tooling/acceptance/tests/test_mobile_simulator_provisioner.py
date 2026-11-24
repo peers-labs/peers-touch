@@ -4554,6 +4554,36 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
         )
         self.provisioner.cleanup()
 
+    def test_ios_build_cache_rebuilds_after_native_source_digest_changes(self) -> None:
+        first = self.provisioner.provision("mobile-simulator-access-e2e")
+        first_identity = first.to_dict()["mobileSimulator"]["applications"]["ios"][
+            "buildIdentity"
+        ]
+        self.provisioner.cleanup()
+        self.executor.ios_resource_source = {
+            "head": first_identity["sourceCommit"],
+            "workspaceDigest": "sha256:" + "c" * 64,
+        }
+
+        self.provisioner = self._new_provisioner()
+        second = self.provisioner.provision("mobile-simulator-access-e2e")
+        second_identity = second.to_dict()["mobileSimulator"]["applications"]["ios"][
+            "buildIdentity"
+        ]
+
+        self.assertEqual(first.source_commit, second.source_commit)
+        self.assertEqual(first.workspace_digest, second.workspace_digest)
+        self.assertEqual(second_identity["sourceCommit"], first_identity["sourceCommit"])
+        self.assertEqual(
+            second_identity["workspaceDigest"],
+            self.executor.ios_resource_source["workspaceDigest"],
+        )
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands),
+            2,
+        )
+        self.provisioner.cleanup()
+
     def test_ios_build_cache_changes_with_source_identity(self) -> None:
         spec = load_mobile_simulator_spec(self.contract_path)
         manifest = self.provisioner._new_base_manifest(

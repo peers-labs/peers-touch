@@ -3348,7 +3348,14 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
         cached = self._cached_ios_application(spec, ios_build_root)
         if cached is not None:
             _artifact, cached_build_identity = cached
-            return cached_build_identity
+            # A new Suite may reuse the original build ID, but its admitted
+            # native source, inputs and configuration must still match.
+            if all(
+                cached_build_identity[key] == value
+                for key, value in build_identity.items()
+                if key != "buildId"
+            ):
+                return cached_build_identity
 
         ios_build_env = dict(env)
         dist_snapshot: Path | None = None
