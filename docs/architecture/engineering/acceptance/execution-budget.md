@@ -386,8 +386,11 @@ Gate 子进程和 cleanup。上下文退出恢复原值，子进程只借用、�
 连接描述及 socket 不写入 Runtime Manifest、Git 或 Evidence Store。
 无可复用连接的 Windows、本机独立维护和 persistent lease 保持其独立生命周期。
 
-每次 SSH 命令先验证完整 host/user/port/known-host path/platform 目标、
-私有 socket 权限和实际 master PID，再在同一远端调用内重查 source 文件锁
+每次 SSH 命令先验证完整 host/user/port/known-host path/platform 目标和
+部署调用方显式绑定的 source lease resource。同一主机上的多个部署连接按
+目标与 resource 联合选择；无绑定、遗漏或重复匹配仍拒绝，命令守卫使用
+同一选择结果对应的 resource/owner，不按主机取第一条连接。
+随后检查私有 socket 权限和实际 master PID，再在同一远端调用内重查 source 文件锁
 确实被记录 owner 持有。主连接存活不能代替实际租约检查；远端租约提前释放
 时仍拒绝新操作。`ProxyCommand=false` 禁止 master 丢失后的隐式 TCP 重连。
 copy 先验证同一租约；forward 保持独立 SSH 进程和转发清理，不把转发注册到
