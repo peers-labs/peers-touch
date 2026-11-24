@@ -121,6 +121,52 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
         runtime.call_action.assert_not_called()
         gate.save_screenshot.assert_not_called()
 
+    def test_conversation_draft_proof_rejects_cross_talk_and_restores_originals(self) -> None:
+        for cross_talk in (False, True):
+            with self.subTest(cross_talk=cross_talk):
+                runtime = self._native_text_test_runtime()
+                gate = MagicMock()
+                journey = MixedNativeText(
+                    runtime, gate, desktop_id="d", mobile_id="m", timeout_seconds=1,
+                )
+                drafts = {"direct-id": "existing direct draft", "group-id": "existing group draft"}
+                originals = dict(drafts)
+                active = {"id": ""}
+                visits = {"direct-id": 0, "group-id": 0}
+
+                def open_conversation(conversation_id, _kind):
+                    active["id"] = conversation_id
+                    visits[conversation_id] += 1
+
+                def read_draft(conversation_id):
+                    self.assertEqual(active["id"], conversation_id)
+                    if cross_talk and conversation_id == "direct-id" and visits[conversation_id] == 2:
+                        return drafts["group-id"]
+                    return drafts[conversation_id]
+
+                def write_draft(client_id, text):
+                    self.assertEqual(client_id, "d")
+                    drafts[active["id"]] = text
+
+                with patch.object(journey, "open", side_effect=open_conversation), patch.object(
+                    journey, "_desktop_draft", side_effect=read_draft,
+                ), patch.object(journey, "_write", side_effect=write_draft):
+                    if cross_talk:
+                        with self.assertRaisesRegex(GateError, "own draft restored"):
+                            journey.prove_desktop_draft_isolation(
+                                "direct-id", "group-id", sample="proof",
+                            )
+                        gate.save_screenshot.assert_not_called()
+                    else:
+                        result = journey.prove_desktop_draft_isolation(
+                            "direct-id", "group-id", sample="proof",
+                        )
+                        self.assertEqual(result["direct"]["visibleDraft"], "proof-direct-draft")
+                        self.assertEqual(result["group"]["visibleDraft"], "proof-group-draft")
+                        self.assertEqual(gate.save_screenshot.call_count, 2)
+                self.assertEqual(drafts, originals)
+                runtime.call_action.assert_not_called()
+
     def test_mobile_media_requires_both_rtp_directions_and_video_decode(self) -> None:
         for kind, invalid in (
             ("audio", ""), ("video", ""), ("audio", "bytesReceived"),

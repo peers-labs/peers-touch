@@ -124,7 +124,6 @@ SIGNED_SOCIAL_TABLES = (
     "social_feed_interaction_fanout",
     "social_feed_thread_heads",
     "social_feed_thread_entries",
-    "social_feed_poll_versions",
     "social_feed_quarantines",
     "social_public_posts",
 )

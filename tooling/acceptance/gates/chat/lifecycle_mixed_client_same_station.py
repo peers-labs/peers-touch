@@ -35,6 +35,7 @@ REQUIRED_ASSERTIONS = frozenset({
     "typing_indicator_cross_client",
     "attachment_preview_parity",
     "conversation_list_sync",
+    "desktop_drafts_isolated",
 })
 
 
@@ -184,6 +185,8 @@ class MixedClientSameStationGate(AcceptanceGate):
             )
             group = visible.exchange(group_id, "group", sample=sample)
             self.assert_condition("group_message_delivery", group.keys() == MIXED_DIRECTIONS)
+            drafts = visible.prove_desktop_draft_isolation(direct_id, group_id, sample=sample)
+            self.assert_condition("desktop_drafts_isolated", set(drafts) == {"direct", "group"})
             self.assert_condition(
                 "conversation_list_sync",
                 bool(
@@ -243,6 +246,7 @@ class MixedClientSameStationGate(AcceptanceGate):
             "directConversationId": direct_id,
             "groupConversationId": group_id,
             "visibleText": {"direct": direct, "group": group},
+            "visibleDrafts": drafts,
             "cleanup": cleanup,
         }
 

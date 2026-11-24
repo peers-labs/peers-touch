@@ -39,6 +39,7 @@ REQUIRED_ASSERTIONS = frozenset({
     "cross_station_receipt",
     "federated_mobile_pair_direct_delivery",
     "federated_mobile_pair_group_delivery",
+    "desktop_drafts_isolated",
 })
 
 
@@ -238,6 +239,8 @@ class MixedClientCrossStationGate(AcceptanceGate):
             )
             group = visible.exchange(group_id, "group", sample=sample)
             self.assert_condition("federated_group_delivery", group.keys() == MIXED_DIRECTIONS)
+            drafts = visible.prove_desktop_draft_isolation(direct_id, group_id, sample=sample)
+            self.assert_condition("desktop_drafts_isolated", set(drafts) == {"direct", "group"})
 
             mobile_direct_id = self.runtime.create_direct(
                 mobile_id, mobile_peer_id, federation_id=mobile.federation_id,
@@ -291,6 +294,7 @@ class MixedClientCrossStationGate(AcceptanceGate):
             "directConversationId": direct_id,
             "groupConversationId": group_id,
             "visibleText": {"direct": direct, "group": group},
+            "visibleDrafts": drafts,
             "restartReadback": {
                 "desktopMessageId": reply_id, "mobileMessageId": offline_message_id,
                 "desktopCapture": desktop_restart_capture, "mobileCapture": mobile_restart_capture,

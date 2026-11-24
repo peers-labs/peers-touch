@@ -629,7 +629,7 @@ class ContactMessageResilienceTest(unittest.TestCase):
 
     def test_message_button_opens_peer_bound_recovery_surface(self) -> None:
         contacts = self.source(
-            "apps/desktop/src/components/chat/ChatContactsDetailPanel.tsx"
+            "apps/desktop/src/components/chat/ChatContactsPanel.tsx"
         )
         page = self.source("apps/desktop/src/pages/SocialChatPage.tsx")
         area = self.source(
@@ -639,7 +639,9 @@ class ContactMessageResilienceTest(unittest.TestCase):
             "tooling/acceptance/gates/chat/contact_message_resilience_runner.py"
         )
 
-        self.assertIn("onMessage(selectedContact)", contacts)
+        self.assertIn("onStartChat?.(selection)", contacts)
+        self.assertIn("handleContactMessage(contact)", page)
+        self.assertIn("openDirectConversation(contact)", page)
         self.assertNotIn("messaging.createDirect", contacts)
 
         intent_pos = page.find("setDirectOpenIntent(intent)")
@@ -663,8 +665,10 @@ class ContactMessageResilienceTest(unittest.TestCase):
             "peerPtid: contact.peerPtid",
             page[create_direct_pos:create_direct_end],
         )
-        self.assertIn(
-            "federationId: contact.federationId",
+        # Direct creation takes the peer identity; route resolution belongs
+        # to the messaging service, not a contact projection's federation.
+        self.assertNotIn(
+            "federationId:",
             page[create_direct_pos:create_direct_end],
         )
         # Failures route to the unified floating toast; the conversation
@@ -812,7 +816,7 @@ class ContactMessageResilienceTest(unittest.TestCase):
         recovery = src.find("pub fn messaging_recovery_restore_latest")
         self.assertGreater(recovery, 0)
         teardown = src.find(
-            "state.secure_content.teardown_actor(&session.actor_ptid)",
+            '.teardown_actor_with_source(&session.actor_ptid, "identity-recovery:pre-fence")',
             recovery,
         )
         identity_restore = src.find(
@@ -821,7 +825,7 @@ class ContactMessageResilienceTest(unittest.TestCase):
         )
         profile_restore = src.find("state.messaging_engines.restore_profile(", recovery)
         post_restore_teardown = src.find(
-            "state.secure_content.teardown_actor(&session.actor_ptid)",
+            '.teardown_actor_with_source(&session.actor_ptid, "identity-recovery:post-fence")',
             teardown + 1,
         )
         self.assertGreater(
@@ -908,7 +912,7 @@ class ContactMessageResilienceTest(unittest.TestCase):
             "run_cycle must have a failures.is_empty() check",
         )
         recovery = src.find("recover_stale_enrollment", failure_branch)
-        err_return = src.rfind("Err(combined)")
+        err_return = src.find("outcome.error = Some(combined)", recovery)
         self.assertGreater(
             recovery, failure_branch,
             "recover_stale_enrollment must be called inside the failure branch "
@@ -916,9 +920,10 @@ class ContactMessageResilienceTest(unittest.TestCase):
         )
         self.assertGreater(
             err_return, recovery,
-            "the cycle error must still be propagated as Err(combined) after "
+            "the cycle error must still be propagated in the outcome after "
             "attempting recovery; recovery is a side-effect, not a success override",
         )
+        self.assertIn("outcome.had_error = true;", src[recovery:err_return])
         self.assertNotIn(
             'combined.contains("endpoint is not active")',
             src,
@@ -983,8 +988,13 @@ class ContactMessageResilienceTest(unittest.TestCase):
             "ChatSearchDropdown must accept onDismiss to close the dropdown "
             "when the user clicks outside",
         )
+        css = self.source("apps/desktop/src/ui/chat.css")
+        backdrop = css.split(".sc-search-dropdown__scrim {", 1)[1].split("}", 1)[0]
+        dropdown = css.split(".sc-search-dropdown {", 1)[1].split("}", 1)[0]
+        self.assertIn('className="sc-search-dropdown__scrim"', src)
+        self.assertIn("position: fixed;", backdrop)
         self.assertIn(
-            'inset: 0', src,
+            'inset: 0', backdrop,
             "ChatSearchDropdown must render a full-screen backdrop to capture "
             "outside clicks for dismissal",
         )
@@ -1001,14 +1011,12 @@ class ContactMessageResilienceTest(unittest.TestCase):
             "avoiding a click-capturing overlay in contexts that don't need dismissal",
         )
 
-        backdrop_z = src.find("zIndex: 19", conditional)
-        dropdown_z = src.find("zIndex: 20", backdrop_z)
-        self.assertGreater(
-            backdrop_z, conditional,
+        self.assertIn(
+            "z-index: 19;", backdrop,
             "backdrop must have zIndex 19",
         )
-        self.assertGreater(
-            dropdown_z, backdrop_z,
+        self.assertIn(
+            "z-index: 20;", dropdown,
             "dropdown must have zIndex 20, above the backdrop at 19, so the dropdown "
             "itself remains clickable while the backdrop captures outside clicks",
         )

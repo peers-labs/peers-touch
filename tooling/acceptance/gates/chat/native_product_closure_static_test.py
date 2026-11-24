@@ -1794,7 +1794,8 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         store = MESSAGING_RECOVERY_STORE.read_text(encoding="utf-8")
         self.assertIn("readiness: 'unknown'", store)
         self.assertIn("readiness: status.readiness", store)
-        self.assertIn("readiness: 'unknown'", store.split("catch (error)")[1])
+        refresh = store.split("async refresh()", 1)[1].split("createRevision(", 1)[0]
+        self.assertIn("readiness: 'unknown'", refresh.split("catch (error)", 1)[1])
 
         # The gate renders solely on the typed recovery_required state and
         # offers in-place phrase restore + sign out, never relaxing the
@@ -1845,7 +1846,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
     def test_saved_messages_self_direct_is_a_single_member_direct(self) -> None:
         contacts_panel = CHAT_CONTACTS_PANEL.read_text(encoding="utf-8")
         # Fixed entry opens through the canonical Direct create path.
-        self.assertIn("onClick={openSelfConversation}", contacts_panel)
+        self.assertIn("onActivate={openSelfConversation}", contacts_panel)
         self.assertIn(
             "onStartChat(friendContactSelection(selfIdentity, friendConversations))",
             contacts_panel,
@@ -2593,8 +2594,17 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         create_group = (
             ROOT / "apps/desktop/src/components/chat/CreateGroupModal.tsx"
         ).read_text(encoding="utf-8")
-        self.assertIn("toast.success({", create_group)
-        self.assertIn("placement: 'top'", create_group)
+        self.assertIn("notifySuccess(t('chat.social.createGroup.success'))", create_group)
+        self.assertIn("notifyInfo(t('chat.social.createGroup.accepted'))", create_group)
+        feedback = (ROOT / "apps/desktop/src/ui/feedback.ts").read_text()
+        self.assertIn("feedbackChannel.notify({ message, tone: 'success' })", feedback)
+        host = (ROOT / "packages/ui/web/src/feedback.tsx").read_text()
+        self.assertIn('className="pt-toast-host"', host)
+        css = (ROOT / "packages/ui/web/src/styles.css").read_text()
+        toast = css.split(".pt-toast-host{", 1)[1].split("}", 1)[0]
+        self.assertIn("position:fixed", toast)
+        self.assertIn("top:var(--pt-space-md)", toast)
+        self.assertIn("pointer-events:none", toast)
 
     def test_bounded_thread_summary_preserves_reply_identity(self) -> None:
         message_row = (
@@ -2875,10 +2885,10 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         )
 
         retry_index = self.chat_composer.index(
-            "onClick={() => retryDraft(item.id)}"
+            "onActivate={() => retryDraft(item.id)}"
         )
         remove_index = self.chat_composer.index(
-            "onClick={() => removeDraft(item.id)}",
+            "onActivate={() => removeDraft(item.id)}",
             retry_index,
         )
         self.assertLess(retry_index, remove_index)
@@ -3365,7 +3375,14 @@ class NativeProductClosureStaticTests(unittest.TestCase):
             "loadError && visibleConversations.length === 0",
             self.chat_session_list,
         )
-        self.assertIn("overflowWrap: 'break-word'", self.chat_session_list)
+        self.assertIn('className="sc-list-error__text"', self.chat_session_list)
+        self.assertIn("'chat.social.sessionList.loadFailed'", self.chat_session_list)
+        css = CHAT_CSS.read_text(encoding="utf-8")
+        error_box = css.split(".sc-list-error {", 1)[1].split("}", 1)[0]
+        error_text = css.split(".sc-list-error__text {", 1)[1].split("}", 1)[0]
+        self.assertIn("width: 100%;", error_box)
+        self.assertIn("min-width: 0;", error_box)
+        self.assertIn("min-width: 0;", error_text)
         self.assertNotIn("<Alert", self.chat_session_list)
 
     def test_native_product_gate_rejects_visible_i18n_keys(self) -> None:

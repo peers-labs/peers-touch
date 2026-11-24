@@ -8,6 +8,7 @@ from typing import Any, TypeVar
 
 from tooling.acceptance.core import AcceptanceGate, GateError
 from tooling.acceptance.gates.chat.mixed_native_runtime import MixedNativeRuntime
+from tooling.acceptance.gates.chat.native_support import cleanup_preserving_primary_failure
 from tooling.acceptance.gates.mobile.simulator_runtime_binding import MobileSimulatorRuntimeBinding
 
 
@@ -226,6 +227,68 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
         self._write(self.desktop_id, text)
         self._desktop_click("[data-chat-send]")
         return self.wait_desktop_message(conversation_id, text, own=True)
+
+    def _desktop_draft(self, conversation_id: str) -> str:
+        pane = _attribute("data-chat-conversation-pane", conversation_id)
+        composer = self.desktop.find_element(f"{pane} {_DESKTOP_COMPOSER}")
+        if not composer.is_displayed():
+            raise GateError("Draft evidence requires the visible conversation composer")
+        value = self.desktop.execute_script("return arguments[0].value;", composer)
+        if not isinstance(value, str):
+            raise GateError("Visible Desktop draft is not text")
+        return value
+
+    def prove_desktop_draft_isolation(
+        self, direct_id: str, group_id: str, *, sample: str,
+    ) -> dict[str, Any]:
+        if direct_id == group_id:
+            raise GateError("Draft isolation requires two different conversations")
+        originals: dict[str, str] = {}
+        expected = {
+            direct_id: f"{sample}-direct-draft",
+            group_id: f"{sample}-group-draft",
+        }
+        observations: dict[str, Any] = {}
+
+        def restore_originals() -> dict[str, Any]:
+            for kind, conversation_id in (("direct", direct_id), ("group", group_id)):
+                if conversation_id not in originals:
+                    continue
+                self.open(conversation_id, kind)
+                self._write(self.desktop_id, originals[conversation_id])
+                self._wait(
+                    lambda: self._desktop_draft(conversation_id) == originals[conversation_id],
+                    f"{kind} original draft restored",
+                )
+            return {"draftsRestored": len(originals)}
+
+        try:
+            for kind, conversation_id in (("direct", direct_id), ("group", group_id)):
+                self.open(conversation_id, kind)
+                originals[conversation_id] = self._desktop_draft(conversation_id)
+                self._write(self.desktop_id, expected[conversation_id])
+                self._wait(
+                    lambda: self._desktop_draft(conversation_id) == expected[conversation_id],
+                    f"{kind} visible typed draft",
+                )
+            for kind, conversation_id in (("direct", direct_id), ("group", group_id)):
+                self.open(conversation_id, kind)
+                self._wait(
+                    lambda: self._desktop_draft(conversation_id) == expected[conversation_id],
+                    f"{kind} own draft restored after conversation switch",
+                )
+                capture_id = f"{sample}-{kind}-draft-restored"
+                observations[kind] = {
+                    "conversationId": conversation_id,
+                    "visibleDraft": self._desktop_draft(conversation_id),
+                    "screenshot": self.gate.save_screenshot(self.desktop, capture_id),
+                    "dom": self.gate.save_dom(self.desktop, capture_id),
+                }
+        finally:
+            cleanup_preserving_primary_failure(
+                restore_originals, self.gate.report, "Desktop conversation drafts",
+            )
+        return observations
 
     def exchange(self, conversation_id: str, kind: str, *, sample: str) -> dict[str, Any]:
         self.open(conversation_id, kind)
