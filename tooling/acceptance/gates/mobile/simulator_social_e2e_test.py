@@ -1491,20 +1491,20 @@ class SimulatorSocialGateTests(unittest.TestCase):
             }},
         ))
 
-    def test_native_chat_file_action_excludes_same_label_toolbar_and_preserves_failed_entry(self) -> None:
+    def test_native_chat_album_action_retains_draft_and_preserves_failed_entry(self) -> None:
         gate = SimulatorSocialGate("chat")
         session = Mock()
-        session.get_page_source.return_value = "<App><Button label='File'/></App>"
+        session.get_page_source.return_value = "<App><Button label='Album'/></App>"
         session.screenshot_bytes.return_value = b"png"
         artifacts = Mock()
         predicates: list[str] = []
 
         def find(_session: object, predicate: str) -> str | None:
             predicates.append(predicate)
-            if "label == 'File'" not in predicate:
+            if "label == 'Album'" not in predicate:
                 return None
             return (
-                "native-file-menu-item"
+                "native-album-menu-item"
                 if "type == 'XCUIElementTypeButton'" in predicate
                 and "type == 'XCUIElementTypeMenuItem'" in predicate
                 else "same-label-toolbar-trigger"
@@ -1517,8 +1517,8 @@ class SimulatorSocialGateTests(unittest.TestCase):
             return value
 
         with (
-            patch.object(gate, "_write_chat_composer_draft"),
-            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_write_chat_composer_draft") as write,
+            patch.object(gate, "_click_ui") as click,
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_find_native_element_or_none", side_effect=find),
             patch.object(gate, "_wait_for_value", side_effect=wait),
@@ -1529,7 +1529,14 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     conversation_id="direct", journey_id="media", journey=Mock(),
                 )
         session.switch_to_native.assert_called_once()
-        session.click_element.assert_called_once_with("native-file-menu-item")
+        self.assertEqual(
+            [invocation.args[1] for invocation in write.call_args_list],
+            ["", "native-image-media"],
+        )
+        click.assert_called_once_with(
+            session, '[data-action-id="chat.composer.tools"]', "Open Chat composer tools",
+        )
+        session.click_element.assert_called_once_with("native-album-menu-item")
         session.find_element.assert_not_called()
         self.assertIn("visible == true", predicates[0])
         self.assertEqual(artifacts.write_bytes.call_count, 4)

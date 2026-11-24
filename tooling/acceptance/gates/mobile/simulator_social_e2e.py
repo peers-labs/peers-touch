@@ -4923,14 +4923,19 @@ return state === 'delivered' || state === 'read' ? state : null;
         journey: MobileMessagingJourney,
     ) -> dict[str, Any]:
         text = f"native-image-{journey_id}"
-        self._write_chat_composer_draft(sender_session, text)
         picker_attempt = 0
 
         def open_picker() -> None:
             nonlocal picker_attempt
             picker_attempt += 1
-            self._click_ui(sender_session, '[data-action-id="chat.composer.attach"]', "Open Chat attachment menu")
-            self._wait_ui(sender_session, '[data-action-id="chat.attach.file"]', "Chat file selection action")
+            # The empty writing dock exposes More; once the grid is open,
+            # restore the text before selecting Album so cancellation still
+            # has to preserve the actual visible draft.
+            self._write_chat_composer_draft(sender_session, "")
+            self._click_ui(sender_session, '[data-action-id="chat.composer.tools"]', "Open Chat composer tools")
+            self._wait_ui(sender_session, '[data-action-id="chat.attach.album"]', "Chat Album selection action")
+            self._write_chat_composer_draft(sender_session, text)
+            self._wait_ui(sender_session, '[data-action-id="chat.attach.album"]', "Chat Album action with retained draft")
             sender_session.switch_to_native()
             # Web-context click is a RemoteDebugger JavaScript atom, which
             # cannot grant WKWebView's file input a native user activation.
@@ -4944,15 +4949,15 @@ return state === 'delivered' || state === 'read' ? state : null;
                     f"{menu_base}.png", sender_session.screenshot_bytes(),
                     media_type="image/png", role=f"mobile-chat-native-file-menu-screenshot/{journey_id}/{picker_attempt}",
                 )
-                file_action = self._wait_for_value(
+                album_action = self._wait_for_value(
                     lambda: self._find_native_element_or_none(
                         sender_session,
                         "visible == true AND "
                         "(type == 'XCUIElementTypeButton' OR type == 'XCUIElementTypeMenuItem') "
-                        "AND (label == 'File' OR label == '文件')",
-                    ), "Native Chat file menu action",
+                        "AND (label == 'Album' OR label == '相册')",
+                    ), "Native Chat Album action",
                 )
-                sender_session.click_element(file_action)
+                sender_session.click_element(album_action)
                 library = self._wait_for_value(
                     lambda: self._find_native_element_or_none(
                         sender_session,
