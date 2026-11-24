@@ -9990,6 +9990,28 @@ fn apply_accepted_command_result(
     transaction: &Transaction<'_>,
     command_id: &str,
 ) -> Result<(), String> {
+    // The ordered sender event can commit first and remove its pending owner.
+    // A later result must use the retained, fully committed command ledger.
+    let already_committed = transaction
+        .query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM messaging_local_commands local
+                JOIN messaging_command_outbox outbox
+                  ON outbox.command_id = local.command_id
+                 AND outbox.conversation_id = local.conversation_id
+                 AND outbox.command_bytes = local.command_bytes
+                JOIN messaging_command_attempts attempt
+                  ON attempt.command_id = local.command_id
+                 AND attempt.conversation_id = local.conversation_id
+                WHERE local.command_id = ?1
+                  AND local.state = 'committed'
+                  AND outbox.state = 'committed'
+                  AND attempt.state = 'committed'
+             )",
+            params![command_id],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|error| error.to_string())?;
     let local_changed = transaction
         .execute(
             "UPDATE messaging_local_commands
@@ -10047,14 +10069,16 @@ fn apply_accepted_command_result(
     let non_message_changed = transition_non_message_intents(transaction, command_id, "committed")?;
     if local_changed != 1
         || outbox_changed != 1
-        || !pending_owner_transition_is_valid(
-            transaction,
-            command_id,
-            attempt_changed,
-            pending_changed,
-            interaction_changed,
-            non_message_changed,
-        )?
+        || attempt_changed != 1
+        || !(already_committed
+            || pending_owner_transition_is_valid(
+                transaction,
+                command_id,
+                attempt_changed,
+                pending_changed,
+                interaction_changed,
+                non_message_changed,
+            )?)
     {
         return Err("mobile messaging accepted command result was not fenced".to_string());
     }
@@ -11841,6 +11865,159 @@ mod tests {
                 .unwrap(),
             (1, 2)
         );
+    }
+
+    #[test]
+    fn accepted_command_result_after_public_event_commits_the_next_lane() {
+        let store = store();
+        seed_pending_public_message(&store);
+        let authority_hash = commit_public_message(&store);
+        let payload_hash = [29u8; 32];
+        CommandResultRepository::persist_claimed_item(
+            &store,
+            "item-late-command-result",
+            "event-public",
+            "conversation-1",
+            2,
+            2,
+            &payload_hash,
+            b"late-command-result",
+            21,
+        )
+        .unwrap();
+        let commit = CommandResultReceiveCommit {
+            item_id: "item-late-command-result",
+            event_id: "event-public",
+            conversation_id: "conversation-1",
+            command_id: "command-public",
+            lane_sequence: 2,
+            consumer_epoch: 2,
+            payload_sha256: &payload_hash,
+            disposition: CommandResultDisposition::Accepted,
+            consumed_at_unix_ms: 22,
+        };
+
+        assert_eq!(
+            CommandResultRepository::commit_command_result(&store, &commit).unwrap(),
+            ReceiveCommitResult::Committed
+        );
+        assert_eq!(
+            CommandResultRepository::commit_command_result(&store, &commit).unwrap(),
+            ReceiveCommitResult::AlreadyCommitted
+        );
+        assert_eq!(
+            MessagingRepository::lane_checkpoint(&store).unwrap(),
+            (2, 2)
+        );
+        assert_eq!(
+            MessagingRepository::authority_head(&store, "conversation-1").unwrap(),
+            (1, authority_hash.to_vec())
+        );
+        let connection = store.connection.lock().unwrap();
+        assert_eq!(
+            connection
+                .query_row(
+                    "SELECT COUNT(*) FROM messaging_pending_messages",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            connection
+                .query_row(
+                    "SELECT plaintext FROM messaging_message_projections
+                     WHERE conversation_id = 'conversation-1'
+                       AND message_id = 'message-public'",
+                    [],
+                    |row| row.get::<_, String>(0),
+                )
+                .unwrap(),
+            "hello"
+        );
+    }
+
+    #[test]
+    fn accepted_command_result_without_a_complete_owner_rolls_back_the_lane() {
+        for incomplete_table in [
+            None,
+            Some("messaging_local_commands"),
+            Some("messaging_command_outbox"),
+            Some("messaging_command_attempts"),
+        ] {
+            let store = store();
+            seed_pending_public_message(&store);
+            let lane_sequence = if let Some(table) = incomplete_table {
+                commit_public_message(&store);
+                store
+                    .connection
+                    .lock()
+                    .unwrap()
+                    .execute(
+                        &format!("UPDATE {table} SET state = 'submitted'"),
+                        [],
+                    )
+                    .unwrap();
+                2
+            } else {
+                store
+                    .connection
+                    .lock()
+                    .unwrap()
+                    .execute("DELETE FROM messaging_pending_messages", [])
+                    .unwrap();
+                1
+            };
+            let payload_hash = [29u8; 32];
+            CommandResultRepository::persist_claimed_item(
+                &store,
+                "item-incomplete-command-result",
+                "event-public",
+                "conversation-1",
+                lane_sequence,
+                2,
+                &payload_hash,
+                b"command-result",
+                21,
+            )
+            .unwrap();
+            let checkpoint = MessagingRepository::lane_checkpoint(&store).unwrap();
+            let authority_head =
+                MessagingRepository::authority_head(&store, "conversation-1").unwrap();
+            let commit = CommandResultReceiveCommit {
+                item_id: "item-incomplete-command-result",
+                event_id: "event-public",
+                conversation_id: "conversation-1",
+                command_id: "command-public",
+                lane_sequence,
+                consumer_epoch: 2,
+                payload_sha256: &payload_hash,
+                disposition: CommandResultDisposition::Accepted,
+                consumed_at_unix_ms: 22,
+            };
+
+            assert_eq!(
+                CommandResultRepository::commit_command_result(&store, &commit)
+                    .unwrap_err(),
+                "mobile messaging accepted command result was not fenced",
+                "incomplete owner: {incomplete_table:?}"
+            );
+            assert_eq!(
+                MessagingRepository::lane_checkpoint(&store).unwrap(),
+                checkpoint
+            );
+            assert_eq!(
+                MessagingRepository::authority_head(&store, "conversation-1").unwrap(),
+                authority_head
+            );
+            assert!(!CommandResultRepository::consumption_marker_matches(
+                &store,
+                commit.item_id,
+                &payload_hash,
+            )
+            .unwrap());
+        }
     }
 
     #[test]
