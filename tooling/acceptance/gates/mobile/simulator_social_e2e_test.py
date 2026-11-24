@@ -25,7 +25,7 @@ from tooling.acceptance.gates.mobile.simulator_social_e2e import (
 )
 from tooling.acceptance.core.proof import assertions_pass
 from tooling.acceptance.gates.mobile.simulator_e2e import SimulatorGateBlocked
-from tooling.acceptance.gates.mobile.messaging_journey import MessagingActor
+from tooling.acceptance.gates.mobile.messaging_journey import MobileMessagingJourney, MessagingActor
 from tooling.acceptance.provisioners.mobile_simulator import (
     MobileSocialIOSSimulatorProvisioner,
 )
@@ -1215,6 +1215,9 @@ class SimulatorSocialGateTests(unittest.TestCase):
     def test_native_text_uses_four_ui_sends_with_same_id_receiver_and_draft(self) -> None:
         gate = SimulatorSocialGate("chat")
         sender, receiver = Mock(platform="ios"), Mock(platform="ios")
+        journey = Mock(spec=MobileMessagingJourney)
+        actions = Mock()
+        actions.attach_mock(journey._wait_for_mobile_write_admission, "admission")
         sender.execute_script.side_effect = [
             [{"messageId": "direct-forward"}], "read",
             [{"messageId": "group-forward"}], "delivered",
@@ -1234,16 +1237,23 @@ class SimulatorSocialGateTests(unittest.TestCase):
                 "dom": {"path": "text.html"}, "screenshot": {"path": "text.png"},
             }),
         ):
+            actions.attach_mock(click, "send")
             result = gate.run_chat_native_text(
                 artifacts=Artifacts(), sender_session=sender, receiver_session=receiver,
                 conversations={
                     "direct": {"conversationId": "direct-id"},
                     "group": {"conversationId": "group-id"},
                 },
+                journey=journey,
                 journey_id="text-run",
             )
         self.assertEqual(navigate.call_count, 4)
         self.assertEqual(click.call_count, 4)
+        self.assertEqual(journey._wait_for_mobile_write_admission.call_count, 4)
+        self.assertEqual(
+            [entry[0] for entry in actions.mock_calls],
+            ["admission", "send"] * 4,
+        )
         self.assertEqual(visible.call_count, 8)
         for index, (kind, direction) in enumerate(
             (kind, direction) for kind in ("direct", "group")

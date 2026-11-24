@@ -663,6 +663,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 sender_session=sessions["sim-ios"],
                 receiver_session=sessions["sim-ios-peer"],
                 conversations=journey_result,
+                journey=journey,
                 journey_id=artifacts.run_id[-12:],
             )
             if self.scenario == "chat":
@@ -4767,7 +4768,7 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
     def run_chat_native_text(
         self, *, artifacts: ArtifactSession, sender_session: Any,
         receiver_session: Any, conversations: Mapping[str, Any],
-        journey_id: str,
+        journey: MobileMessagingJourney, journey_id: str,
     ) -> dict[str, Any]:
         """Send through mounted composers and require the same receiver DOM ID."""
         if sender_session.platform != "ios" or receiver_session.platform != "ios":
@@ -4789,6 +4790,9 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
                 draft = f"unsent-{journey_id}-{kind}-{direction}"
                 self._write_chat_composer_draft(receiver, draft)
                 self._write_chat_composer_draft(sender, text)
+                journey._wait_for_mobile_write_admission(
+                    sender, f"{kind} {direction} native text sender",
+                )
                 self._click_ui(
                     sender, '[data-action-id="chat.send-message"]',
                     f"{kind} {direction} visible text send",
@@ -5020,6 +5024,7 @@ return image?.complete && image.naturalWidth > 0
 """
             ), "Native Chat photo stages and decodes in the visible composer",
         )
+        journey._wait_for_mobile_write_admission(sender_session, "Native Chat photo sender")
         self._click_ui(sender_session, '[data-action-id="chat.send-message"]', "Send the native Chat photo")
         message = self._wait_received_media_message(receiver_session, conversation_id, text)
         attachment = self._mapping(message["attachments"][0], "Receiver photo attachment")
@@ -5232,6 +5237,7 @@ return audio && audio.readyState >= 1 && !audio.error && audio.duration > 0
 """
             ), "Recorded voice becomes a playable native draft",
         )
+        journey._wait_for_mobile_write_admission(sender_session, "Recorded Chat voice sender")
         self._click_ui(sender_session, '[data-action-id="chat.send-message"]', "Send actual recorded voice")
 
         message = self._wait_received_media_message(receiver_session, conversation_id, text)
