@@ -49,12 +49,14 @@ describe('Moment feed item', () => {
     expect(actionsSource).toContain('moments-actions-sheet');
     expect(actionsSource).toContain('onPointerDown={onClose}');
     expect(actionsSource).not.toContain('moments-actions-cancel');
-    expect(source).toContain('setShowActions(true)');
+    expect(source).toContain("setActions('menu')");
     expect(source).toContain('<Share2');
     expect(source).toContain(
       'className="moments-action moments-action--share"',
     );
-    expect(source).toMatch(/moments-action--share"[\s\S]*?disabled/);
+    expect(source).toContain('data-acceptance-id="social-share-open"');
+    expect(source).toContain('<MomentOriginalLink');
+    expect(contentSource).not.toContain('originalPostId');
     expect(source).not.toContain('moments-comment-input-row');
     expect(source).not.toContain('onOpenDetail');
   });

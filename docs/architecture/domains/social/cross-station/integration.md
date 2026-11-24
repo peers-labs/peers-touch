@@ -303,9 +303,8 @@ observations use the same prepared parent and require its successful cleanup.
 Before friendship preparation, the original Suite Fixture owner verifies that
 Alice and Bob do not directionally block each other, restoring retained test
 blocks through the existing revision-bound Social command and reading back both
-projections. The poll-denial scenario restores its block before authenticated
-client cleanup on every exit. A failed restore prevents successful publication
-of the Suite result and preserves any primary scenario failure.
+projections. A failed restore prevents successful publication of the Suite
+result and preserves any primary scenario failure.
 
 `social-private-desktop-e2e` and `social-cross-station-desktop-functional` declare
 the producer dependency in the execution graph. Consumers require the original

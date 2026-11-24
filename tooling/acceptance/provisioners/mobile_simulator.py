@@ -8163,6 +8163,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
     actor_manifest_path = ""
     additional_fixture_roles_by_gate: Mapping[str, tuple[str, ...]] = {}
     allowed_desktop_client_sets: tuple[frozenset[str], ...] = ()
+    required_mobile_client_count = 2
     # Same path-segment boundary as Rust active_profile::MAX_PROFILE_LEN.
     DESKTOP_PROFILE_ID_MAX_LEN = 64
 
@@ -8440,14 +8441,15 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             }
             required_client_ids = tuple(contract_clients)
             if (
-                len(required_client_ids) != 2
+                len(required_client_ids) != self.required_mobile_client_count
                 or
                 set(base_clients) != set(required_client_ids)
             ):
                 raise BlockedError(
                     reason=(
-                        f"{self.environment_id} requires its two isolated "
-                        "contract-selected Mobile clients"
+                        f"{self.environment_id} requires "
+                        f"{self.required_mobile_client_count} isolated "
+                        "contract-selected Mobile client(s)"
                     ),
                     resource=f"{self.environment_id}:clients",
                 )
@@ -9974,7 +9976,7 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
                 ._public_simulator_resources(
                     manifest.simulator_resources,
                     overlay,
-                    client_ids=("sim-ios", "sim-ios-peer"),
+                    client_ids=tuple(client.id for client in mobile_clients),
                     environment_id=self.environment_id,
                 )
             )
@@ -10128,11 +10130,27 @@ class SocialCrossStationMobileDesktopProvisioner(
         "runtime/social-cross-station-mobile-desktop-actors.json"
     )
     cross_station_friendship_roles = ("alice", "bob")
+    allowed_desktop_client_sets = (frozenset({"desktop-alice", "desktop-eve"}),)
+    required_mobile_client_count = 1
     reset_cross_station_follow_edges = True
     gate_ids = SOCIAL_CROSS_STATION_MIXED_GATE_IDS
     child_harness_actions = (
         SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
     )
+
+    def _new_base_provisioner(
+        self, contract: EnvironmentContract, source_commit: str,
+    ) -> MobileSimulatorProvisioner:
+        if self.base_factory is not MobileSimulatorProvisioner:
+            return super()._new_base_provisioner(contract, source_commit)
+        return SelectedMobileSimulatorProvisioner(
+            contract,
+            clients=tuple(client for client in load_mobile_simulator_spec().clients
+                          if client.id == "sim-ios" and client.platform == "ios"),
+            runtime_source_commit=source_commit,
+            repo_root=REPO_ROOT,
+            build_environment=self._transport_environment,
+        )
 
 
 class StationAccessNativeProvisioner(ChatMixedNativeProvisioner):

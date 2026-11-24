@@ -140,6 +140,7 @@ type ContentPreKeyPublication struct {
 	PublisherSigningKeyID   string
 	PublisherProfileVersion uint64
 	ExpectedPoolEpoch       uint64
+	RecoveryRevisionID      string
 	Principal               ContentPreKeyPrincipal
 	PoolEpoch               uint64
 	PreKeys                 []*securecontentpb.ContentOneTimePreKey
@@ -279,11 +280,19 @@ func NormalizePublishContentPreKeysRequest(
 			"cannot exceed the published pool epoch",
 		)
 	}
+	revisionID := request.GetRecoveryRevisionId()
+	if revisionID != "" && (principal.Kind != securecontentpb.ContentPreKeyKind_CONTENT_PREKEY_KIND_ACTOR_RECOVERY ||
+		len(revisionID) > 128 || strings.TrimSpace(revisionID) != revisionID || strings.ContainsRune(revisionID, '\x00')) {
+		return ContentPreKeyPublication{}, NewError(
+			ErrorCodeInvalidArgument, operation, "recovery_revision_id", "is not a canonical actor-recovery revision",
+		)
+	}
 	return ContentPreKeyPublication{
 		Publisher:               publisher,
 		PublisherSigningKeyID:   signingKeyID,
 		PublisherProfileVersion: request.GetPublisherProfileVersion(),
 		ExpectedPoolEpoch:       request.GetExpectedPoolEpoch(),
+		RecoveryRevisionID:      revisionID,
 		Principal:               principal,
 		PoolEpoch:               epoch,
 		PreKeys:                 normalized,

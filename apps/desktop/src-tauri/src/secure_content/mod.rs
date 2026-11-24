@@ -688,6 +688,36 @@ impl SecureContentSupervisor {
         Ok(lease)
     }
 
+    /// Native callers already holding an authenticated device scope do not
+    /// take a renderer generation as authority.
+    pub(crate) fn lease_for_native_device(
+        &self,
+        window_label: &str,
+        account_id: &str,
+        actor_ptid: &str,
+        device_id: &str,
+        token: &str,
+        station_scope: &StationRequestScope,
+    ) -> Result<SecureContentLease, String> {
+        let lease = self
+            .active
+            .lock()
+            .map_err(|_| "secure content supervisor lock poisoned".to_string())?
+            .get(window_label)
+            .map(|runtime| runtime.lease.clone())
+            .ok_or_else(|| "secure content supervisor is not active".to_string())?;
+        let session = &lease.session;
+        if session.account_id != account_id
+            || session.key.actor_ptid != actor_ptid
+            || session.key.device_id != device_id
+            || session.station_scope() != *station_scope
+            || !session.matches_token(token)?
+        {
+            return Err("secure content native device scope is stale".to_string());
+        }
+        Ok(lease)
+    }
+
     pub fn is_current(&self, key: &SecureContentSessionKey) -> bool {
         self.active
             .lock()

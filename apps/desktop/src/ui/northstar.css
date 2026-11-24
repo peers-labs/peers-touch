@@ -704,9 +704,6 @@
   position: relative;
   height: 120px;
   overflow: hidden;
-  background: linear-gradient(120deg,
-    color-mix(in srgb, var(--sk-primary) 14%, transparent),
-    color-mix(in srgb, var(--sk-primary) 4%, transparent));
 }
 .sk-banner img {
   position: absolute;
@@ -922,21 +919,12 @@
 .sk-banner .sc-account-banner__image {
   border-radius: 0 !important;
 }
-/* No header image yet: render a compact, self-explanatory upload zone instead
-   of a large empty white strip. The edit tile stays visible at rest so the
-   affordance does not depend on hover. Height is 1.5x the original 56px compact
-   zone (84px); the outer .sk-banner and inner surface must stay the same height
-   or a blank strip opens above the dashed zone. */
-.sk-banner[data-has-image='false'] {
-  height: 84px;
-}
-.sk-banner[data-has-image='false'] .sc-account-banner {
-  height: 84px;
-  border: 1px dashed var(--pt-border);
-  border-radius: 8px;
-  background: var(--pt-subtle);
-}
+/* Keep editing discoverable inside the empty cover frame without hover. */
 .sk-banner[data-has-image='false'] .sc-account-banner__action {
+  right: 20px;
+  bottom: 20px;
+  background: var(--pt-subtle);
+  color: var(--pt-text);
   opacity: 1;
   pointer-events: auto;
   transform: none;
@@ -1538,7 +1526,6 @@
   width: 100%;
   height: 120px;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--pt-subtle) 0%, var(--pt-surface) 100%);
   border: 1px solid var(--pt-border);
   border-radius: 12px;
 }

@@ -2710,7 +2710,15 @@ impl MobileMessagingStore {
     pub(crate) fn replace_fresh_install_identity(
         &self,
         state: &FreshDeviceIdentityState,
+        archive: &messaging_core::recovery::MessagingRecoveryArchive,
+        reconciliation: &messaging_core::recovery::RecoveryReconciliation,
+        recovered_master: Option<(
+            messaging_core::recovery::commit::RevisionScope<'_>,
+            &messaging_core::recovery::commit::RestoredRecoveryMaster,
+        )>,
     ) -> Result<(), String> {
+        use messaging_core::recovery::{reconcile::validate_reconciliation, sqlite};
+
         let enrollment = &state.enrollment;
         let certificate = &enrollment.certificate;
         let device = certificate
@@ -2718,10 +2726,14 @@ impl MobileMessagingStore {
             .as_ref()
             .ok_or_else(|| "recovered mobile messaging identity has no endpoint".to_string())?;
         let ptid = messaging_core::proto::actor_device_ptid(device)?;
+        if archive.ptid != ptid {
+            return Err("messaging recovery archive actor binding mismatch".into());
+        }
+        validate_reconciliation(archive, reconciliation)?;
         self.with_transaction(|transaction| {
             let current = transaction
                 .query_row(
-                    "SELECT identity.ptid, identity.device_id, recovery.status
+                    "SELECT identity.ptid, identity.device_id, recovery.status, identity.signing_key_id
                      FROM messaging_device_identity AS identity
                      JOIN messaging_recovery_state AS recovery ON recovery.id = identity.id
                      WHERE identity.id = 1",
@@ -2731,6 +2743,7 @@ impl MobileMessagingStore {
                             row.get::<_, String>(0)?,
                             row.get::<_, String>(1)?,
                             row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
                         ))
                     },
                 )
@@ -2742,6 +2755,7 @@ impl MobileMessagingStore {
             if current.0 != ptid
                 || current.1 != device.device_id
                 || current.2 != "awaiting_device_enrollment"
+                || current.3 != certificate.signing_key_id
             {
                 return Err(
                     "fresh-install messaging recovery scope does not match the pending endpoint"
@@ -2806,6 +2820,15 @@ impl MobileMessagingStore {
                     [],
                 )
                 .map_err(|error| error.to_string())?;
+            sqlite::stage_history(transaction, archive)?;
+            sqlite::bind_restored_retention_floors(transaction, &ptid, &device.device_id)?;
+            sqlite::apply_reconciliation(transaction, reconciliation)?;
+            if let Some((scope, master)) = recovered_master {
+                if scope.actor_ptid != ptid || scope.device_id != device.device_id {
+                    return Err("restored recovery master endpoint binding mismatch".into());
+                }
+                sqlite::stage_restored_master(transaction, scope, master)?;
+            }
             Ok(())
         })
     }
@@ -3264,7 +3287,7 @@ impl MobileMessagingStore {
         Ok(changed == 1)
     }
 
-    fn with_transaction<T>(
+    pub(super) fn with_transaction<T>(
         &self,
         operation: impl FnOnce(&Transaction<'_>) -> Result<T, String>,
     ) -> Result<T, String> {
@@ -3278,6 +3301,41 @@ impl MobileMessagingStore {
         let result = operation(&transaction)?;
         transaction.commit().map_err(|error| error.to_string())?;
         Ok(result)
+    }
+
+    pub(crate) fn recovery_snapshot(
+        &self,
+        actor_ptid: &str,
+        device_id: &str,
+        actor_identity_seed: &[u8; 32],
+    ) -> Result<messaging_core::recovery::MessagingRecoveryArchive, String> {
+        self.with_transaction(|transaction| {
+            let (version, public_key) = transaction
+                .query_row(
+                    "SELECT identity.profile_version, identity.actor_identity_public_key
+                     FROM messaging_device_identity identity
+                     JOIN messaging_recovery_state state ON state.id = identity.id
+                     WHERE identity.id = 1 AND identity.ptid = ?1 AND identity.device_id = ?2
+                       AND state.status = 'active'",
+                    params![actor_ptid, device_id],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?)),
+                )
+                .optional()
+                .map_err(|error| error.to_string())?
+                .ok_or_else(|| "messaging recovery requires an enrolled device".to_string())?;
+            let expected = messaging_core::crypto::identity::IdentityKeyPair::from_seed(
+                actor_identity_seed,
+            );
+            if public_key != expected.verifying_key().to_bytes() {
+                return Err("messaging recovery actor identity does not match enrollment".into());
+            }
+            messaging_core::recovery::sqlite::snapshot(
+                transaction,
+                actor_ptid,
+                actor_identity_seed,
+                u64::try_from(version).map_err(|_| "invalid messaging actor profile version")?,
+            )
+        })
     }
 
     /// Observe-only receive commit: durable claimed-item marker, authority
@@ -14911,6 +14969,27 @@ mod tests {
         assert!(updated_at_unix_ms > 0);
     }
 
+    fn recovered_archive() -> messaging_core::recovery::MessagingRecoveryArchive {
+        messaging_core::recovery::MessagingRecoveryArchive {
+            ptid: "ptid:alice".into(),
+            actor_identity_seed: [7; 32],
+            actor_profile_version: 4,
+            conversations: vec![],
+            messages: vec![],
+            retention_floors: vec![],
+            authority_heads: vec![],
+            redaction_tombstones: vec![],
+            attachments: vec![],
+            trust: vec![],
+        }
+    }
+
+    fn replacement_identity(pending: &FreshDeviceIdentityState) -> FreshDeviceIdentityState {
+        messaging_core::identity::enrollment::generate_device_identity_for_device_from_parts(
+            "ptid:alice", "session-device", &[7; 32], 4, Some(&pending.device_signing_seed),
+        ).unwrap()
+    }
+
     #[test]
     fn fresh_install_identity_recovery_rebinds_the_session_device() {
         let store = store();
@@ -14922,10 +15001,14 @@ mod tests {
             .save_mls_actor_identity("ptid:alice", "session-device", b"temporary")
             .unwrap();
 
-        let recovered =
-            generate_fresh_device_identity_for_device("ptid:alice", "session-device", [7; 32], 4)
-                .unwrap();
-        store.replace_fresh_install_identity(&recovered).unwrap();
+        let recovered = replacement_identity(&pending);
+        let mut archive = recovered_archive();
+        archive.trust.push(messaging_core::recovery::RecoveryTrustRecord {
+            peer_ptid: "ptid:bob".into(),
+            fingerprint: "11".repeat(32),
+            verified_at_unix_ms: 1_000,
+        });
+        store.replace_fresh_install_identity(&recovered, &archive, &Default::default(), None).unwrap();
 
         assert_eq!(
             DeviceEnrollmentRepository::pending_device_enrollment(&store)
@@ -14934,6 +15017,35 @@ mod tests {
             recovered.enrollment
         );
         assert!(store.load_mls_actor_identity().unwrap().is_none());
+        let restored = store.with_transaction(|tx| {
+            messaging_core::recovery::sqlite::snapshot(tx, &archive.ptid, &archive.actor_identity_seed, 4)
+        }).unwrap();
+        assert_eq!(restored.trust, archive.trust);
+        assert_eq!(
+            store.device_signing_seed().unwrap().unwrap().0.as_slice(),
+            pending.device_signing_seed.as_slice(),
+        );
+    }
+
+    #[test]
+    fn fresh_install_identity_recovery_rolls_back_if_history_cannot_be_staged() {
+        let store = store();
+        let pending =
+            generate_fresh_device_identity_for_device("ptid:alice", "session-device", [3; 32], 1)
+                .unwrap();
+        DeviceEnrollmentRepository::install_fresh_device_identity(&store, &pending).unwrap();
+        store.save_mls_actor_identity("ptid:alice", "session-device", b"temporary").unwrap();
+        let mut archive = recovered_archive();
+        archive.trust.push(messaging_core::recovery::RecoveryTrustRecord {
+            peer_ptid: "ptid:bob".into(),
+            fingerprint: String::new(),
+            verified_at_unix_ms: 1_000,
+        });
+        assert!(store.replace_fresh_install_identity(
+            &replacement_identity(&pending), &archive, &Default::default(), None,
+        ).is_err());
+        assert_eq!(store.pending_device_enrollment().unwrap(), Some(pending.enrollment));
+        assert!(store.load_mls_actor_identity().unwrap().is_some());
     }
 
     #[test]
@@ -14944,12 +15056,10 @@ mod tests {
                 .unwrap();
         DeviceEnrollmentRepository::install_fresh_device_identity(&store, &pending).unwrap();
         seed_group_conversation(&store);
-        let recovered =
-            generate_fresh_device_identity_for_device("ptid:alice", "session-device", [7; 32], 4)
-                .unwrap();
+        let recovered = replacement_identity(&pending);
 
         let error = store
-            .replace_fresh_install_identity(&recovered)
+            .replace_fresh_install_identity(&recovered, &recovered_archive(), &Default::default(), None)
             .unwrap_err();
         assert!(error.contains("refuses non-empty local data"));
         assert_eq!(

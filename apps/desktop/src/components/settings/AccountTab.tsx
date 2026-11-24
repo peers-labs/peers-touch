@@ -3,6 +3,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Button,
+  EmptyProfileCover,
   Empty,
   Icon,
   IconButton,
@@ -381,13 +382,15 @@ function EditableHeaderBanner({
       data-uploading={uploading ? 'true' : undefined}
     >
       <div className="sc-account-banner__surface">
-        {src && (
+        {src ? (
           <img
             src={src}
             alt=""
             aria-hidden
             className="sc-account-banner__image"
           />
+        ) : (
+          <EmptyProfileCover />
         )}
 
         {pendingUrl && (

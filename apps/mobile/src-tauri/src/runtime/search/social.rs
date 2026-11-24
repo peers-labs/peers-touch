@@ -73,8 +73,9 @@ impl<R: Runtime> PublicReader<R> {
         }
         let (origin, token) = self.app.state::<OAuthCoordinator>().with_read_admission(
             Some(self.auth_revision),
+            SearchError::Cancelled,
             |_| {
-                with_visible_generation(Some(self.os_generation), |_| {
+                with_visible_generation(Some(self.os_generation), SearchError::Cancelled, |_| {
                     let session =
                         current_authenticated_native_session(&self.app.state::<SecureStorage>())
                             .map_err(|_| SearchError::Cancelled)?;

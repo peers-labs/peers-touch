@@ -13,7 +13,6 @@
 
 import {
   create,
-  fromBinary,
   toBinary,
   type DescMessage,
   type JsonValue,
@@ -26,17 +25,14 @@ import { privateMomentFeedPost } from '../../features/social/privateMomentFeedPr
 import { isPublicSocialAudience } from '../../features/social/socialAudience';
 import {
   CreatePostRequestSchema,
-  CreatePostResponseSchema,
   DeletePostResponseSchema,
   GetPostResponseSchema,
   GetTimelineResponseSchema,
   PostDetailOutcome,
   PostAuthorSchema,
-  ReactToPostResponseSchema,
   ReactionKind,
   TimelinePageOutcome,
   TimelineSort,
-  UnreactToPostResponseSchema,
   type FeedObjectExplanation,
   type Post,
   type ReactionSummary,
@@ -44,10 +40,14 @@ import {
 } from '../../gen/proto/domain/social/post_pb';
 import {
   CommentSchema,
-  CreateCommentResponseSchema,
-  DeleteCommentResponseSchema,
+  CreateCommentRequestSchema,
   type Comment,
 } from '../../gen/proto/domain/social/comment_pb';
+import {
+  FeedCommentMutationSchema, FeedEventKind, FeedPayloadSchema, FeedPostMutationSchema,
+  FeedReactionMutationSchema, type FeedPayload,
+} from '../../gen/proto/domain/social/feed_log_pb';
+import { publicFeedErrorKey, publicOperationObjectId, publicPostReferenceParts } from '@peers-touch/client-social-feed';
 import {
   ListMomentCommentsRequestSchema,
   ListMomentCommentsResponseSchema,
@@ -72,7 +72,7 @@ import {
   type PrivateCommentProjection,
   type PrivateSocialAccountInput,
 } from '../mobileCommands';
-import { responseBytes, responseJson } from '../stationTransport';
+import { createMobilePublicFeed } from '../publicFeedNative';
 import {
   executeSocialNativeOperation,
   type SocialNativeOperation,
@@ -113,6 +113,7 @@ export type MomentReadSource = 'device.social' | 'station.social.public';
 export interface MomentDetailReadOptions {
   readonly sourceId?: MomentReadSource;
   readonly anchorCommentId?: string;
+  readonly publicFeedRef?: string;
 }
 
 /** Result of a reaction toggle (react / unreact) */
@@ -141,7 +142,10 @@ export interface MomentsGateway {
   /** Create a new moment (post). Uses protobuf directly. */
   createMoment: (
     draft: MobileMomentDraft,
+    operationId?: string,
   ) => Promise<CommandOutcome<MomentCreatedResult>>;
+  resumePublicWrites: () => Promise<void>;
+  updatePostText: (postId: string, text: string, operationId?: string) => Promise<CommandOutcome<Post>>;
 
   /** Fetch a cursor-based feed page (home timeline). */
   fetchFeed: (
@@ -170,7 +174,7 @@ export interface MomentsGateway {
   ) => Promise<CommandOutcome<MomentDetailResult>>;
 
   /** Delete one Moment owned by the authenticated author. */
-  deletePost: (postId: string) => Promise<CommandOutcome<{ success: boolean }>>;
+  deletePost: (postId: string, sourceId?: MomentReadSource) => Promise<CommandOutcome<{ success: boolean }>>;
 
   /** React to a post. */
   reactToPost: (
@@ -203,6 +207,9 @@ export interface MomentsGateway {
   deleteComment: (
     commentId: string,
   ) => Promise<CommandOutcome<{ success: boolean }>>;
+  setPublicCommentLike: (
+    postId: string, commentId: string, active: boolean,
+  ) => Promise<CommandOutcome<Pick<Comment, 'likesCount' | 'isLiked'>>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,6 +230,49 @@ export function createMomentsGateway(
       ),
   );
   const scopeKey = mobileAuthScopeKey(session);
+  const publicFeed = createMobilePublicFeed(session);
+  async function verified<T>(
+    action: () => Promise<T>,
+    method: 'GET' | 'POST' | 'DELETE' | 'PATCH',
+    path: string,
+  ): Promise<CommandOutcome<T>> {
+    try {
+      if (method !== 'GET') requireMobileMutationAdmission(scopeKey, 'moments');
+      return { ok: true, data: await action() };
+    } catch (error) {
+      const message = readableErrorMessage(error);
+      return {
+        ok: false,
+        error: {
+          code: error instanceof MobileMutationAdmissionError ? error.code
+            : message.match(/\b(?:FEED|ACTOR_IDENTITY)_[A-Z_0-9]+/)?.[0] ?? 'FEED_OPERATION_FAILED',
+          message: error instanceof MobileMutationAdmissionError ? message : publicFeedErrorKey(message),
+          method, path,
+        },
+      };
+    }
+  }
+  const timelinePath = '/api/v1/social/timeline';
+  const feedPath = '/api/v1/social/feed/events/submit';
+  async function verifyTimeline(result: CommandOutcome<MomentsFeedPage>): Promise<CommandOutcome<MomentsFeedPage>> {
+    const validated = validateTimelineOutcome(result, timelinePath);
+    if (!validated.ok) return validated;
+    const data = validated.data;
+    return verified(async () => ({ ...data, posts: await publicFeed.verifyPublicPosts(data.posts) }), 'GET', timelinePath);
+  }
+  const setReaction = (postId: string, reactionKind: ReactionKind, active: boolean) => verified(async () => {
+    const targetPostRef = publicFeed.publicPostRef(postId);
+    const kinds = reactionKind === ReactionKind.REACTION_UNSPECIFIED && !active
+      ? publicFeed.verifiedPublicReactions(postId).filter(r => r.reactedByViewer).map(r => r.kind)
+      : [reactionKind];
+    for (const kind of kinds) {
+      await publicFeed.submitPublicFeed(active ? FeedEventKind.REACTION_SET : FeedEventKind.REACTION_REMOVED,
+        create(FeedPayloadSchema, { mutation: { case: 'reaction', value: create(FeedReactionMutationSchema, {
+          targetPostRef, reactionKind: kind,
+        }) } }));
+    }
+    return { success: true, reactions: publicFeed.verifiedPublicReactions(postId) };
+  }, 'POST', feedPath);
   const requirePrivateScope = (): PrivateSocialAccountInput => {
     const auth = useAuthStore.getState();
     const current = auth.session;
@@ -268,67 +318,31 @@ export function createMomentsGateway(
     });
 
   return {
-    createMoment: async (draft) => {
-      if (isPublicSocialAudience(draft.audience)) {
-        return {
-          ok: false,
-          error: {
-            code: 'FEED_SIGNED_WRITE_REQUIRED',
-            message: 'mobile.moments.publicSignedWriteRequired',
-            status: 409, method: 'POST', path: '/api/v1/social/moments',
-          },
-        };
+    createMoment: (draft, operationId) => verified(async () => {
+      if (!isPublicSocialAudience(draft.audience)) throw new Error('FEED_INVALID_AUDIENCE');
+      const request = buildMobileCreatePostRequest(draft);
+      if (request.content.case === 'repost') {
+        request.content.value.originalPostId = publicFeed.publicPostRef(request.content.value.originalPostId);
       }
-      const req = buildMobileCreatePostRequest(draft);
+      if (request.replyToPostId) request.replyToPostId = publicFeed.publicPostRef(request.replyToPostId);
+      const postId = await publicOperationObjectId(operationId);
+      const payload = await publicFeed.submitPublicFeed(FeedEventKind.POST_CREATED, create(FeedPayloadSchema, {
+        mutation: { case: 'post', value: create(FeedPostMutationSchema, {
+          postId, createRequest: toBinary(CreatePostRequestSchema, request),
+        }) },
+      }), operationId);
+      if (payload.mutation.case !== 'post') throw new Error('FEED_INVALID_RESPONSE');
+      return { post: publicFeed.committedPublicPost(payload.mutation.value.postId) };
+    }, 'POST', feedPath),
 
-      try {
-        requireMobileMutationAdmission(scopeKey, 'moments');
-        const response = await executeSocialNativeOperation(session, {
-          operationId: 'moments_create',
-          body_bytes: Array.from(toBinary(CreatePostRequestSchema, req)),
-        });
-
-        if (response.status < 200 || response.status >= 300) {
-          // Attempt to read error as JSON (Station may respond with JSON errors)
-          let errorMessage = `moment creation failed with status ${response.status}`;
-          const parsed = responseJson(response) as Record<string, unknown>;
-          if (parsed && typeof parsed === 'object') {
-            errorMessage = String(
-              parsed.message ?? parsed.msg ?? parsed.detail ?? errorMessage,
-            );
-          }
-          return {
-            ok: false,
-            error: {
-              code: 'MOMENTS_CREATE_FAILED',
-              message: errorMessage,
-              status: response.status,
-              method: 'POST',
-              path: '/api/v1/social/moments',
-            },
-          };
-        }
-
-        const created = fromBinary(
-          CreatePostResponseSchema,
-          responseBytes(response),
-        );
-        return { ok: true, data: { post: created.post } };
-      } catch (error) {
-        return {
-          ok: false,
-          error: {
-            code:
-              error instanceof MobileMutationAdmissionError
-                ? error.code
-                : 'MOMENTS_TRANSPORT_ERROR',
-            message: readableErrorMessage(error),
-            method: 'POST',
-            path: '/api/v1/social/moments',
-          },
-        };
-      }
-    },
+    resumePublicWrites: publicFeed.resumePublicFeed,
+    updatePostText: (id, text, operationId) => verified(async () => {
+      const payload = await publicFeed.submitPublicFeed(
+        FeedEventKind.POST_UPDATED, publicFeed.publicTextUpdatePayload(id, text), operationId,
+      );
+      if (payload.mutation.case !== 'post') throw new Error('FEED_INVALID_RESPONSE');
+      return { ...publicFeed.committedPublicPost(payload.mutation.value.postId), id };
+    }, 'POST', feedPath),
 
     fetchFeed: async (cursor, limit) => {
       const result = await commandProtoJson(
@@ -344,7 +358,7 @@ export function createMomentsGateway(
         GetTimelineResponseSchema,
         'mobile.moments.feed.error',
       );
-      return validateTimelineOutcome(result, '/api/v1/social/timeline');
+      return verifyTimeline(result);
     },
 
     fetchPublicFeed: async (cursor, limit, sort = TimelineSort.RECENT) => {
@@ -362,7 +376,7 @@ export function createMomentsGateway(
         GetTimelineResponseSchema,
         'mobile.moments.feed.error',
       );
-      return validateTimelineOutcome(result, '/api/v1/social/timeline');
+      return verifyTimeline(result);
     },
 
     fetchUserFeed: async (actorPtid, cursor, limit) => {
@@ -380,11 +394,16 @@ export function createMomentsGateway(
         GetTimelineResponseSchema,
         'mobile.moments.feed.error',
       );
-      return validateTimelineOutcome(result, '/api/v1/social/timeline');
+      return verifyTimeline(result);
     },
 
     getPost: async (postId, sourceId = 'station.social.public') => {
-      const path = `/api/v1/social/moments/${encodeURIComponent(postId)}`;
+      const reference = sourceId === 'station.social.public' && postId.startsWith('oss://');
+      const parts = reference ? publicPostReferenceParts(postId) : undefined;
+      const path = parts
+        ? `/api/v1/social/moments/by-ref/${parts.homeStation}/${parts.objectId}`
+        : `/api/v1/social/moments/${encodeURIComponent(postId)}`;
+      if (reference && !parts) return invalidMomentsOutcome(path);
       if (sourceId === 'device.social') {
         try {
           const scope = requirePrivateScope();
@@ -430,14 +449,18 @@ export function createMomentsGateway(
       const validated = validateDetailOutcome(result, path);
       if (
         validated.ok && validated.data.post
-        && (validated.data.post.id !== postId
+        && ((reference
+          ? validated.data.post.publicFeedRef !== postId || !validated.data.post.id || validated.data.post.isDeleted
+          : validated.data.post.id !== postId)
           || !validated.data.post.audience
           || !isPublicSocialAudience(validated.data.post.audience))
       ) return invalidMomentsOutcome(path);
-      return validated;
+      if (!validated.ok || !validated.data.post) return validated;
+      const { post, ...data } = validated.data;
+      return verified(async () => ({ ...data, post: (await publicFeed.verifyPublicPosts([post]))[0] }), 'GET', path);
     },
 
-    deletePost: (postId) =>
+    deletePost: (postId, sourceId = 'station.social.public') => sourceId === 'device.social' ?
       commandProtoJson(
         {
           method: 'DELETE',
@@ -445,35 +468,16 @@ export function createMomentsGateway(
         },
         DeletePostResponseSchema,
         'mobile.moments.delete.error',
-      ),
+      ) : verified(async () => {
+        const ref = publicFeed.publicPostRef(postId);
+        await publicFeed.submitPublicFeed(FeedEventKind.POST_TOMBSTONED, create(FeedPayloadSchema, {
+          mutation: { case: 'post', value: create(FeedPostMutationSchema, { postId: ref.slice(ref.lastIndexOf('/') + 1) }) },
+        }));
+        return { success: true };
+      }, 'POST', feedPath),
 
-    reactToPost: (postId, reactionKind) =>
-      commandProtoJson(
-        {
-          method: 'POST',
-          path: `/api/v1/social/moments/${encodeURIComponent(postId)}/react`,
-          body: {
-            post_id: postId,
-            kind: reactionKind,
-          },
-        },
-        ReactToPostResponseSchema,
-        'mobile.moments.reaction.error',
-      ),
-
-    unreactToPost: (postId, reactionKind) =>
-      commandProtoJson(
-        {
-          method: 'POST',
-          path: `/api/v1/social/moments/${encodeURIComponent(postId)}/unreact`,
-          body: {
-            post_id: postId,
-            kind: reactionKind,
-          },
-        },
-        UnreactToPostResponseSchema,
-        'mobile.moments.reaction.error',
-      ),
+    reactToPost: (postId, reactionKind) => setReaction(postId, reactionKind, true),
+    unreactToPost: (postId, reactionKind) => setReaction(postId, reactionKind, false),
 
     fetchComments: async (postId, cursor, limit, options = {}) => {
       const path = `/api/v1/social/moments/${encodeURIComponent(postId)}/comments`;
@@ -532,34 +536,48 @@ export function createMomentsGateway(
           || (request.anchorCommentId
             && !page.data.comments.some((comment) => comment.id === request.anchorCommentId)))
       ) return invalidMomentsOutcome(path);
-      return page;
+      if (!page.ok) return page;
+      return verified(async () => ({
+        ...page.data,
+        comments: await publicFeed.verifyPublicComments(postId, page.data.comments),
+      }), 'GET', path);
     },
 
-    createComment: (postId, content, replyToCommentId) =>
-      commandProtoJson(
-        {
-          method: 'POST',
-          path: `/api/v1/social/moments/${encodeURIComponent(postId)}/comments`,
-          body: {
-            content,
-            ...(replyToCommentId
-              ? { reply_to_comment_id: replyToCommentId }
-              : {}),
-          },
-        },
-        CreateCommentResponseSchema,
-        'mobile.moments.comment.sendError',
-      ),
+    createComment: (postId, content, replyToCommentId) => verified(async () => {
+      const targetPostRef = publicFeed.publicPostRef(postId);
+      const request = create(CreateCommentRequestSchema, {
+        postId: targetPostRef, content,
+        replyToCommentId: replyToCommentId ? publicFeed.publicCommentRef(replyToCommentId) : '',
+      });
+      const payload: FeedPayload = await publicFeed.submitPublicFeed(FeedEventKind.COMMENT_CREATED, create(FeedPayloadSchema, {
+        mutation: { case: 'comment', value: create(FeedCommentMutationSchema, {
+          commentId: await publicOperationObjectId(), targetPostRef,
+          createRequest: toBinary(CreateCommentRequestSchema, request),
+        }) },
+      }));
+      if (payload.mutation.case !== 'comment') throw new Error('FEED_INVALID_RESPONSE');
+      return { comment: publicFeed.committedPublicComment(postId, payload.mutation.value.commentId, replyToCommentId) };
+    }, 'POST', feedPath),
 
-    deleteComment: (commentId) =>
-      commandProtoJson(
-        {
-          method: 'DELETE',
-          path: `/api/v1/social/comments/${encodeURIComponent(commentId)}`,
-        },
-        DeleteCommentResponseSchema,
-        'mobile.moments.comment.error',
-      ),
+    deleteComment: (commentId) => verified(async () => {
+      const ref = publicFeed.publicCommentRef(commentId);
+      await publicFeed.submitPublicFeed(FeedEventKind.COMMENT_TOMBSTONED, create(FeedPayloadSchema, {
+        mutation: { case: 'comment', value: create(FeedCommentMutationSchema, {
+          commentId: ref.slice(ref.lastIndexOf('/') + 1), targetPostRef: publicFeed.publicCommentTarget(commentId),
+        }) },
+      }));
+      return { success: true };
+    }, 'POST', feedPath),
+
+    setPublicCommentLike: (postId, commentId, active) => verified(async () => {
+      const targetPostRef = publicFeed.publicPostRef(postId);
+      if (publicFeed.publicCommentTarget(commentId) !== targetPostRef) throw new Error('FEED_INVALID');
+      await publicFeed.submitPublicFeed(active ? FeedEventKind.REACTION_SET : FeedEventKind.REACTION_REMOVED,
+        create(FeedPayloadSchema, { mutation: { case: 'reaction', value: create(FeedReactionMutationSchema, {
+          targetPostRef, targetCommentRef: publicFeed.publicCommentRef(commentId), reactionKind: ReactionKind.REACTION_LIKE,
+        }) } }));
+      return publicFeed.verifiedPublicCommentLike(commentId);
+    }, 'POST', feedPath),
   };
 }
 
@@ -727,6 +745,9 @@ function publicCommentFromResource(resource: CommentResource): Comment {
     createdAt: metadata.createdAt,
     updatedAt: metadata.updatedAt,
     isDeleted: metadata.isDeleted,
+    publicFeedRef: metadata.publicFeedRef,
+    replyToPublicFeedRef: metadata.replyToPublicFeedRef,
+    typedMentions: resource.body.value.mentions,
     author: create(PostAuthorSchema, {
       id: author.ptid,
       username: author.acct,

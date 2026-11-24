@@ -13,7 +13,9 @@ const BUILD_IDENTITY_JSON: &str = env!("PT_MOBILE_BUILD_IDENTITY_JSON");
 pub static PT_MOBILE_ACCEPTANCE_HARNESS_MARKER: [u8; 45] =
     *b"PEERS_TOUCH_MOBILE_ACCEPTANCE_HARNESS_ENABLED";
 
-#[cfg(feature = "acceptance-harness")]
+// Machine Dev also verifies a live iOS build before installing it. Retain the
+// same native identity symbol without exposing the Acceptance IPC or marker.
+#[cfg(any(target_os = "ios", feature = "acceptance-harness"))]
 #[used]
 #[no_mangle]
 pub static PT_MOBILE_BUILD_IDENTITY_JSON: &str = BUILD_IDENTITY_JSON;

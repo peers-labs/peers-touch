@@ -17,7 +17,7 @@ import {
 } from '@peers-touch/ui';
 import { MomentCard } from './MomentCard';
 import {
-  CIRCLE_SEEDS, GROUP_SEEDS, IDENTITY_INK, MOMENT_SEEDS, PEOPLE_SEEDS, VIEWER,
+  CIRCLE_SEEDS, GROUP_SEEDS, IDENTITY_INK, MOMENT_SEEDS, PEOPLE_SEEDS, VIEWER, makePublicMomentShare,
   type AudienceKind, type AudienceGroup, type Circle, type Moment,
   type Person, type ReactionKind, type TrustReason,
 } from './moments-data';
@@ -31,6 +31,7 @@ type MomentsTab = 'feed' | 'circles';
 // Feed/profile stay in one surface; cards carry their own comments inline.
 type MomentsNav =
   | { kind: 'tab' }
+  | { kind: 'detail'; postId: string; from: MomentsTab }
   | { kind: 'profile'; name: string; from: MomentsTab };
 
 const TAB_OPTIONS: { value: MomentsTab; label: string }[] = [
@@ -604,8 +605,22 @@ export function MomentsFeature({ navigation }: { navigation?: MomentsNavigationR
     onDeleteComment: deleteComment,
     onDeletePost: deletePost,
     onEditPost: editPost,
+    onSharePost: (sourceId: string, shareId: string) => {
+      setPosts(list => {
+        const source = list.find(post => post.id === sourceId);
+        return source?.audience === 'public' && !list.some(post => post.id === shareId)
+          ? [makePublicMomentShare(source, shareId, VIEWER), ...list] : list;
+      });
+    },
+    resolveOriginal: async (id: string) => {
+      const source = timeline.find(post => post.id === id && post.audience === 'public');
+      if (!source) throw new Error('original unavailable');
+      return source.id;
+    },
+    onOpenOriginal: (postId: string) => setNav({ kind: 'detail', postId, from: tab }),
   };
 
+  const detail = nav.kind === 'detail' ? timeline.find(post => post.id === nav.postId) : undefined;
   const profileName = nav.kind === 'profile' ? nav.name : '';
   const profileIsSelf = profileName === VIEWER.name;
   // A block affects future lists/timelines (see blockedNames above), NOT the
@@ -664,6 +679,13 @@ export function MomentsFeature({ navigation }: { navigation?: MomentsNavigationR
                 : '还没有受众分组，点右上角「新建圈子」创建'} />
           )}
         </>
+      ) : nav.kind === 'detail' ? (
+        <div className="sk-moments-scroll">
+          <Button actionId="moments.detail.back" emphasis="quiet" leading={<ChevronLeft size={16} />}
+            label="返回" onActivate={backToTab} />
+          {detail ? <MomentCard key={detail.id} post={detail} {...sharedCardProps} />
+            : <Empty description="无法打开原动态" />}
+        </div>
       ) : nav.kind === 'profile' ? (
         <div className="sk-moments-scroll">
           <ProfileView name={profileName} people={people} postCount={profilePosts.length}

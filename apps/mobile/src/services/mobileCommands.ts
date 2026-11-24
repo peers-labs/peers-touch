@@ -617,6 +617,26 @@ export interface MessagingRecoveryPreflightResult {
   recoveryAvailable: boolean;
 }
 
+export interface MessagingBackupInput extends MessagingIdentityRecoveryInput {
+  deviceId: string;
+}
+
+export interface MessagingBackupStatus {
+  state: 'no_pending_revision' | 'pending_confirmation' | 'pending_keys' | 'superseded' | 'ready';
+  revisionId?: string | null;
+  recoveryEpoch?: number | null;
+}
+
+export function messagingBackupStatus(input: MessagingBackupInput): Promise<MessagingBackupStatus> {
+  return invoke('messaging_backup_status', { input });
+}
+
+export function messagingCreateOrRetryBackup(
+  input: MessagingBackupInput, retryPending: boolean,
+): Promise<MessagingBackupStatus> {
+  return invoke('messaging_create_or_retry_backup', { input: { ...input, retryPending } });
+}
+
 export async function messagingRecoveryPreflight(
   input: MessagingIdentityRecoveryInput,
 ): Promise<MessagingRecoveryPreflightResult> {

@@ -121,7 +121,9 @@ interface MomentsPageProps {
   readonly activePostId: string | null;
   readonly activeCommentId?: string | null;
   readonly activeReadSource?: 'device' | 'station' | null;
+  readonly activePublicFeedRef?: string;
   readonly onOpenProfile: (actorPtid: string, federationId: string) => void;
+  readonly onOpenOriginal?: (postId: string, publicFeedRef: string) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCircle: (route: Extract<MobileDetailRoute, { routeId: 'detail:social-circle' }>) => void;
   readonly onPaneChange: (pane: MobileMomentsPaneId, scope?: MobileMomentsFeedScope) => void;
@@ -153,7 +155,9 @@ export function MomentsPage({
   activePostId,
   activeCommentId,
   activeReadSource,
+  activePublicFeedRef,
   onOpenProfile,
+  onOpenOriginal,
   onOpenSearch,
   onImmersiveVisibilityChange,
   onBack,
@@ -176,7 +180,9 @@ export function MomentsPage({
       activePostId={activePostId}
       activeCommentId={activeCommentId}
       activeReadSource={activeReadSource}
+      activePublicFeedRef={activePublicFeedRef}
       onOpenProfile={onOpenProfile}
+      onOpenOriginal={onOpenOriginal}
       onOpenSearch={onOpenSearch}
       onImmersiveVisibilityChange={onImmersiveVisibilityChange}
       onBack={onBack}
@@ -192,7 +198,9 @@ function MomentsPageInner({
   activePostId,
   activeCommentId,
   activeReadSource,
+  activePublicFeedRef,
   onOpenProfile,
+  onOpenOriginal,
   onOpenSearch,
   onImmersiveVisibilityChange,
   onBack,
@@ -566,14 +574,20 @@ function MomentsPageInner({
           renderPrivateBlockingState(privateBlockingState, onBack)
         ) : facade && canReadDetail ? (
           <MomentCommentsSection
+            key={privateStateScopeKey}
             postId={routeDetailPostId}
             commentId={activeCommentId ?? undefined}
             sourceId={activeReadSource === 'device' ? 'device.social'
               : activeReadSource === 'station' ? 'station.social.public' : undefined}
+            publicFeedRef={activePublicFeedRef}
             post={activePost}
             mode="detail"
             intents={facade.intents}
             onReact={(postId, kind) => void handleReact(postId, kind)}
+            onEdit={facade.intents.updatePublicMomentText}
+            shareIntents={facade.intents}
+            onOpenOriginal={onOpenOriginal}
+            viewerPtid={authSession?.actorRef.ptid}
             onOpenAuthor={onOpenProfile}
             reactionMutation={runtimeFeedState?.reactionMutations.get(
               routeDetailPostId,
@@ -751,11 +765,16 @@ function MomentsPageInner({
                           )
                         ) : (
                           <MomentFeedItem
+                            key={privateStateScopeKey}
                             post={post}
                             onReact={(postId, kind) =>
                               void handleReact(postId, kind)
                             }
                             onOpenComments={handleOpenComments}
+                            shareIntents={facade?.intents}
+                            onOpenOriginal={onOpenOriginal}
+                            onEdit={post.authorPtid === authSession?.actorRef.ptid
+                              ? facade?.intents.updatePublicMomentText : undefined}
                             onDelete={
                               post.authorPtid === authSession?.actorRef.ptid
                                 ? handleDeleteMoment

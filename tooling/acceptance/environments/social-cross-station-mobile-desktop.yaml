@@ -55,8 +55,8 @@
       }
     },
     {
-      "id": "desktop-bob",
-      "actor": "bob",
+      "id": "desktop-eve",
+      "actor": "eve",
       "runtime": "native-tauri",
       "required_service_roles": ["station"],
       "service_bindings": {
@@ -77,25 +77,12 @@
           "required_kind": "station"
         }
       }
-    },
-    {
-      "id": "sim-ios-peer",
-      "actor": "eve",
-      "runtime": "tauri-ios-simulator",
-      "required_service_roles": ["station"],
-      "service_bindings": {
-        "station": {
-          "service_id": "station-secondary",
-          "required_kind": "station"
-        }
-      }
     }
   ],
   "default_client_ids": [
     "desktop-alice",
-    "desktop-bob",
-    "sim-ios",
-    "sim-ios-peer"
+    "desktop-eve",
+    "sim-ios"
   ],
   "harness": {
     "namespace": "__PEERS_MOBILE_ACCEPTANCE__",
@@ -105,7 +92,8 @@
       "lifecycle.restart",
       "lifecycle.scope.read",
       "messaging.reconcile",
-      "moments.private.acceptance.prepareKeys",
+      "recovery.backup.fixture.prepare",
+      "recovery.backup.inventory",
       "moments.private.comment.submit",
       "moments.private.comments.read",
       "moments.private.interaction.replay",
@@ -125,10 +113,11 @@
     "proves": [
       "SOC-SEC-RC09 iOS subset and SOC-SEC-AS25",
       "bidirectional Desktop and iOS private Moment delivery across two Stations",
-      "canonical Post identity, comments, reactions, unauthorized denial, restart convergence, and receiver-visible surfaces"
+      "canonical Post identity, comments, reactions, restart convergence, and receiver-visible surfaces",
+      "unauthorized denial in Eve's Desktop session at Bob's Station"
     ],
     "does_not_prove": [
-      "Android interoperability",
+      "Android interoperability or the separate iOS non-recipient journey",
       "iOS to Android interoperability",
       "cross-Federation private delivery",
       "physical-device interruption behavior"

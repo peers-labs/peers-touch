@@ -98,6 +98,9 @@ export function createMobileSocialFacade(
   const feed: MomentsFeedStoreController = {
     ...homeFeed,
     reconcile: async () => {
+      // A pending signed command survives renderer or process restart. Its
+      // outcome never gates reads for actors whose writer is on another device.
+      await gateway.resumePublicWrites().catch(() => undefined);
       const [home, explore] = await Promise.all([
         homeFeed.reconcile(),
         exploreFeed.reconcile(),
@@ -234,11 +237,16 @@ export function createMobileSocialFacade(
       refreshPublicFeed: (feedScope = 'home') => completeCurrent(
         () => (feedScope === 'explore' ? exploreFeed : homeFeed).refresh(),
       ),
+      openPublicOriginal: async (reference) => {
+        const result = await completeCurrent(() => gateway.getPost(reference, 'station.social.public'));
+        if (!result.ok || !result.data.post?.id) throw new Error('moments.share.unavailable');
+        return result.data.post.id;
+      },
       publishMoment: async (intent) => {
         const audience = intent.draft.audience;
         if (isPublicSocialAudience(audience)) {
           const outcome = await completeCurrent(() => trackPublicMomentPublish(
-            () => gateway.createMoment(intent.draft),
+            () => gateway.createMoment(intent.draft, `${intent.draftId}:${intent.draftRevision}`),
             (result) => result.ok && Boolean(result.data.post),
           ));
           if (outcome.ok && outcome.data.post) {
@@ -247,6 +255,7 @@ export function createMobileSocialFacade(
           return { route: 'PUBLIC', outcome };
         }
 
+        if (intent.draft.kind === 'repost') throw new Error('moments.share.publicOnly');
         const privateAudience = toPrivateSocialAudience(audience);
         const base = {
           draftId: intent.draftId,
@@ -262,6 +271,14 @@ export function createMobileSocialFacade(
           }))
           : await completeCurrent(() => publishPrivateTextMoment(base));
         return { route: 'PRIVATE', projection };
+      },
+      updatePublicMomentText: async (postId, text, operationId) => {
+        const result = await completeCurrent(() => gateway.updatePostText(postId, text, operationId));
+        if (result.ok) {
+          homeFeed.applyPublicTextEdit(result.data);
+          exploreFeed.applyPublicTextEdit(result.data);
+        }
+        return result;
       },
       setPublicReaction: async (postId, reactionKind, active) => {
         const result = await completeCurrent(() => (
@@ -338,8 +355,19 @@ export function createMobileSocialFacade(
       reactComment: async (postId, commentId) => {
         assertCurrent();
         const privateSnapshot = readPrivateMomentsSnapshot();
-        if (!privateProjectionMatchesScope(privateSnapshot, scope) || !knownPrivatePostIds.has(postId)) {
-          throw new Error('SOCIAL_PUBLIC_FEED_NATIVE_SIGNATURE_REQUIRED');
+        if (!knownPrivatePostIds.has(postId)) {
+          const page = await completeCurrent(() => gateway.fetchComments(postId, '', 50, {
+            anchorCommentId: commentId,
+          }));
+          const comment = page.ok && page.data.comments.find(row => row.id === commentId);
+          if (!comment) return false;
+          const result = await completeCurrent(
+            () => gateway.setPublicCommentLike(postId, commentId, !comment.isLiked),
+          );
+          return result.ok && await feedForPost(postId).reloadMoment(postId);
+        }
+        if (!privateProjectionMatchesScope(privateSnapshot, scope)) {
+          throw new Error('mobile.privateSocial.reactionProjectionUnavailable');
         }
         const comment = privateSnapshot.comments.find((candidate) => (
           candidate.postId === postId && candidate.commentId === commentId
@@ -369,7 +397,9 @@ export function createMobileSocialFacade(
         return true;
       },
       deleteMoment: async (postId) => {
-        const result = await completeCurrent(() => gateway.deletePost(postId));
+        const result = await completeCurrent(() => gateway.deletePost(
+          postId, knownPrivatePostIds.has(postId) ? 'device.social' : 'station.social.public',
+        ));
         if (!result.ok || !result.data.success) return false;
         feed.removePost(postId);
         await completeCurrent(() => invalidatePrivateMoments([{

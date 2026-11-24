@@ -45,7 +45,7 @@ afterEach(async () => {
 
 async function render() {
   await act(async () => root.render(<UIProvider><MomentDetailView
-    postId="post" onBack={onBack} onAuthorClick={() => {}}
+    postId="post" onBack={onBack} onOpenPost={() => {}} onAuthorClick={() => {}}
   /></UIProvider>));
 }
 

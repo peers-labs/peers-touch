@@ -2346,11 +2346,25 @@ where
     Request: Message,
     Response: Message + Default,
 {
+    post_proto_bytes(
+        station_origin, access_token, device_id, path, request.encode_to_vec(),
+        std::any::type_name::<Request>(),
+    )
+}
+
+pub(super) fn post_proto_bytes<Response: Message + Default>(
+    station_origin: &str,
+    access_token: &str,
+    device_id: &str,
+    path: &str,
+    bytes: Vec<u8>,
+    operation: &'static str,
+) -> Result<Response, StationTransportError> {
     let client = reqwest::blocking::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
         .map_err(|error| {
-            classify_request_error(error, std::any::type_name::<Request>(), RequestStage::Build)
+            classify_request_error(error, operation, RequestStage::Build)
         })?;
     let response = client
         .post(format!("{}{path}", station_origin.trim_end_matches('/')))
@@ -2358,10 +2372,10 @@ where
         .header("X-Device-ID", device_id)
         .header("Content-Type", "application/protobuf")
         .header("Accept", "application/protobuf")
-        .body(request.encode_to_vec())
+        .body(bytes)
         .send()
         .map_err(|error| {
-            classify_request_error(error, std::any::type_name::<Request>(), RequestStage::Send)
+            classify_request_error(error, operation, RequestStage::Send)
         })?;
     let status = response.status();
     let headers = response.headers().clone();

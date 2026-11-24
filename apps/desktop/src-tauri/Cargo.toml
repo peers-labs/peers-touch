@@ -56,10 +56,11 @@ tokio-util = "0.7"
 futures-lite = "2"
 ulid = "1.1"
 bip39 = { version = "2", features = ["rand"] }
-messaging-core = { path = "../../../packages/messaging-core" }
+messaging-core = { path = "../../../packages/messaging-core", features = ["native-sqlite"] }
 search-core = { path = "../../../packages/search-core" }
 messaging-native-filesystem = { path = "../../../packages/messaging-native-filesystem" }
 secure-content-core = { path = "../../../packages/secure-content-core" }
+social-feed-journal = { path = "../../../packages/social-feed-journal" }
 station-trust = { path = "../../../packages/station-trust" }
 schema-core = { path = "../../../packages/schema-core" }
 device-link-core = { path = "../../../packages/device-link-core" }

@@ -377,8 +377,13 @@ export function createMobileAcceptanceHarness(): MobileAcceptanceNamespace {
     registry,
   );
   registerMobileAcceptanceAction(
-    'moments.private.acceptance.prepareKeys',
-    mobileAcceptanceActions['moments.private.acceptance.prepareKeys'],
+    'recovery.backup.fixture.prepare',
+    mobileAcceptanceActions['recovery.backup.fixture.prepare'],
+    registry,
+  );
+  registerMobileAcceptanceAction(
+    'recovery.backup.inventory',
+    mobileAcceptanceActions['recovery.backup.inventory'],
     registry,
   );
   registerMobileAcceptanceAction(

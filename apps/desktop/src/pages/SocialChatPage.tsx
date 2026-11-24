@@ -136,7 +136,7 @@ export function SocialChatPage() {
     initialPreference: initialRailWidth,
     onPreferenceCommit: (width) => { persistChatRailWidth(width, window.localStorage); },
   });
-  const { pose } = assembly;
+  const { pose, reveal } = assembly;
   const selectedObject = activeTab === 'friend' ? activeSessionUlid : activeGroupUlid;
   const taskIdentity = selectedObject ? `${activeTab}:${selectedObject}` : directOpenIntent?.peerPtid ?? '';
   const previousTask = useRef('');
@@ -168,6 +168,8 @@ export function SocialChatPage() {
       selectSession(existing.id);
       restoreConversation('friend', existing.id);
       setSubPage('chats');
+      // Back retains the selected conversation; selection alone may not change.
+      reveal();
       return;
     }
 
@@ -207,6 +209,7 @@ export function SocialChatPage() {
     getIMConversations,
     loadSessions,
     restoreConversation,
+    reveal,
     selectSession,
   ]);
 
@@ -216,6 +219,7 @@ export function SocialChatPage() {
       selectGroup(contact.conversationId);
       restoreConversation('group', contact.conversationId);
       setSubPage('chats');
+      reveal();
       return;
     }
     if (contact.kind === 'person') return;
@@ -224,6 +228,7 @@ export function SocialChatPage() {
     cancelDirectOpenIntent,
     openDirectConversation,
     restoreConversation,
+    reveal,
     selectGroup,
   ]);
 

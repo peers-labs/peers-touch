@@ -133,7 +133,8 @@ export const MOBILE_ACCEPTANCE_ACTION_NAMES = [
   'social.contact.open',
   'social.reconcile',
   'social.projection.read',
-  'moments.private.acceptance.prepareKeys',
+  'recovery.backup.fixture.prepare',
+  'recovery.backup.inventory',
   'moments.private.publish',
   'moments.private.publishText',
   'moments.private.read',
@@ -1131,7 +1132,9 @@ export interface PrivateMomentReadActionOutput {
   retryAfterSeconds?: number;
 }
 
-export interface PrivateMomentKeyPreparationActionOutput {
+export interface BackupFixtureInventoryActionOutput {
+  revisionId: string;
+  recoveryEpoch: number;
   endpointPrekeysAvailable: number;
   recoveryPrekeysAvailable: number;
 }
@@ -1559,9 +1562,13 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
       notifications: Array<{ id: string; status: number; targetType: string; targetId: string }>;
     };
   };
-  'moments.private.acceptance.prepareKeys': {
+  'recovery.backup.fixture.prepare': {
     input: undefined;
-    output: PrivateMomentKeyPreparationActionOutput;
+    output: import('../services/mobileCommands').MessagingBackupStatus;
+  };
+  'recovery.backup.inventory': {
+    input: undefined;
+    output: BackupFixtureInventoryActionOutput | null;
   };
   'moments.private.publish': {
     input: PrivateMomentGenericPublishActionInput;
@@ -1634,7 +1641,7 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
   };
   'moments.publish': {
     input: MomentsPublishActionInput;
-    output: PublicMomentProjection | { rejected: true; code: 'FEED_SIGNED_WRITE_REQUIRED'; text: string };
+    output: PublicMomentProjection;
   };
   'moments.react': {
     input: MomentsReactionActionInput;

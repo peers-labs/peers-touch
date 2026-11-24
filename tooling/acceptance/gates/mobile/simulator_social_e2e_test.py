@@ -269,18 +269,16 @@ class SimulatorSocialGateTests(unittest.TestCase):
             clicked_selectors,
         )
 
-    def test_private_key_fixture_prepares_and_reconciles_each_inventory(self) -> None:
+    def test_private_key_fixture_confirms_and_reads_committed_inventory(self) -> None:
         session = Mock(client_id="sim-ios")
+        backup = {"revisionId": "test-revision", "recoveryEpoch": 3}
         session.call_action.side_effect = [
+            {**backup, "state": "pending_confirmation"},
+            {**backup, "state": "ready"},
             {
+                **backup,
                 "endpointPrekeysAvailable": 100,
                 "recoveryPrekeysAvailable": 16,
-            },
-            {
-                "report": {
-                    "endpointPrekeysAvailable": 100,
-                    "recoveryPrekeysAvailable": 16,
-                },
             },
         ]
 
@@ -289,17 +287,35 @@ class SimulatorSocialGateTests(unittest.TestCase):
         self.assertEqual(
             [item.args[0] for item in session.call_action.call_args_list],
             [
-                "moments.private.acceptance.prepareKeys",
-                "moments.private.reconcile",
+                "recovery.backup.fixture.prepare",
+                "recovery.backup.fixture.prepare",
+                "recovery.backup.inventory",
             ],
         )
         self.assertEqual(
             inventory,
             {
+                **backup,
                 "endpointPrekeysAvailable": 100,
                 "recoveryPrekeysAvailable": 16,
             },
         )
+
+    def test_private_key_fixture_rejects_mismatched_live_readback(self) -> None:
+        for revision, epoch in (("other-revision", 3), ("test-revision", 2)):
+            with self.subTest(revision=revision, epoch=epoch):
+                session = Mock(client_id="sim-ios")
+                session.call_action.side_effect = [
+                    {"state": "ready", "revisionId": "test-revision", "recoveryEpoch": 3},
+                    {
+                        "revisionId": revision,
+                        "recoveryEpoch": epoch,
+                        "endpointPrekeysAvailable": 100,
+                        "recoveryPrekeysAvailable": 16,
+                    },
+                ]
+                with self.assertRaisesRegex(GateError, "does not match the committed revision"):
+                    SimulatorSocialGate._prepare_private_keys(session)
 
     def test_identity_preparation_reuses_one_channel_for_all_actors(self) -> None:
         gate = SimulatorSocialGate("ios-social-parity")
@@ -948,8 +964,8 @@ class SimulatorSocialGateTests(unittest.TestCase):
         receiver.execute_script.side_effect = click_visible
         with (
             patch(
-                "tooling.acceptance.gates.mobile.simulator_social_e2e.assert_public_composer_denial",
-                return_value={"publicWriteRejected": True, "composerDraftRetained": True},
+                "tooling.acceptance.gates.mobile.simulator_social_e2e.assert_public_composer_signed",
+                return_value={"publicPostId": "42", "publicReceiverReadback": {"postId": "42"}},
             ),
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_wait_ui_attribute"),
@@ -1155,7 +1171,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     }),
                     patch.object(gate, "_run_contact_preferences_and_clipboard") as contacts,
                     patch.object(gate, "_run_native_profile_images") as profile,
-                    patch.object(gate, "_run_chat_native_media", return_value=self._native_chat_media()) as media,
+                    patch.object(gate, "run_chat_native_media", return_value=self._native_chat_media()) as media,
                     patch.object(gate, "run_chat_native_text", return_value=self._native_chat_text()) as text,
                 ):
                     result = gate._run_social_journey(artifacts, manifest)
@@ -1249,30 +1265,34 @@ class SimulatorSocialGateTests(unittest.TestCase):
     def _native_chat_media() -> dict[str, object]:
         return {
             kind: {
-                "image": {
-                    "fixturePickerResultInjected": False,
-                    "cancelled": {
-                        "draftPreserved": True, "attachmentCount": 0, "editableFocus": False,
+                direction: {
+                    "image": {
+                        "fixturePickerResultInjected": False,
+                        "cancelled": {
+                            "draftPreserved": True, "attachmentCount": 0, "editableFocus": False,
+                        },
+                        "receiverDecoded": {"decoded": True},
+                        "nativeAccessibility": {"path": f"{kind}/{direction}/picker.xml"},
+                        "nativeScreenshot": {"path": f"{kind}/{direction}/picker.png"},
                     },
-                    "receiverDecoded": {"decoded": True},
-                    "nativeAccessibility": {"path": f"{kind}/picker.xml"},
-                    "nativeScreenshot": {"path": f"{kind}/picker.png"},
-                },
-                "voice": {
-                    "syntheticAudioInjected": False,
-                    "receiverBytesOpened": True,
-                    "receiverDecoded": {"decoded": True},
-                    "receiverPlayback": {"played": True},
-                },
+                    "voice": {
+                        "syntheticAudioInjected": False,
+                        "receiverBytesOpened": True,
+                        "receiverDecoded": {"decoded": True},
+                        "receiverPlayback": {"played": True},
+                    },
+                }
+                for direction in ("forward", "reverse")
             }
             for kind in ("direct", "group")
         }
 
-    def test_chat_media_reuses_two_clients_for_both_conversation_kinds(self) -> None:
+    def test_chat_media_reuses_two_clients_and_swaps_roles_in_direct_and_group(self) -> None:
         gate = SimulatorSocialGate("chat")
         sender = Mock(platform="ios")
         receiver = Mock(platform="ios")
         sender.device.identifier = "owned-sender"
+        receiver.device.identifier = "owned-receiver"
         conversations = {
             "direct": {"conversationId": "direct-id"},
             "group": {"conversationId": "group-id"},
@@ -1286,23 +1306,28 @@ class SimulatorSocialGateTests(unittest.TestCase):
             patch.object(gate, "_run_recorded_voice", return_value={"played": True}) as voice,
             patch.object(gate, "_capture_client", return_value={"path": "receiver"}),
         ):
-            result = gate._run_chat_native_media(
+            result = gate.run_chat_native_media(
                 artifacts=Artifacts(), sender_session=sender, receiver_session=receiver,
                 conversations=conversations, journey=journey, journey_id="media-run",
             )
-        seed.assert_called_once()
+        self.assertEqual([invocation.args[0][3] for invocation in seed.call_args_list],
+                         ["owned-sender", "owned-receiver"])
         self.assertEqual(set(result), {"direct", "group"})
         for index, kind in enumerate(("direct", "group")):
             conversation_id = conversations[kind]["conversationId"]
             self.assertEqual(navigate.call_args_list[index * 2].args, (sender, conversation_id))
             self.assertEqual(navigate.call_args_list[index * 2 + 1].args, (receiver, conversation_id))
             self.assertEqual(navigate.call_args_list[index * 2].kwargs, {"kind": kind})
-            for action in (image, voice):
-                call = action.call_args_list[index]
-                self.assertIs(call.kwargs["sender_session"], sender)
-                self.assertIs(call.kwargs["receiver_session"], receiver)
-                self.assertEqual(call.kwargs["conversation_id"], conversation_id)
-                self.assertEqual(call.kwargs["journey_id"], f"media-run-{kind}")
+            self.assertEqual(set(result[kind]), {"forward", "reverse"})
+            for direction_index, (direction, author, peer) in enumerate((
+                ("forward", sender, receiver), ("reverse", receiver, sender),
+            )):
+                for action in (image, voice):
+                    args = action.call_args_list[index * 2 + direction_index].kwargs
+                    self.assertIs(args["sender_session"], author)
+                    self.assertIs(args["receiver_session"], peer)
+                    self.assertEqual(args["conversation_id"], conversation_id)
+                    self.assertEqual(args["journey_id"], f"media-run-{kind}-{direction}")
 
     def test_recorded_voice_uses_live_permission_prompt_without_simctl_mutation(self) -> None:
         gate = SimulatorSocialGate("chat")
@@ -1398,15 +1423,17 @@ class SimulatorSocialGateTests(unittest.TestCase):
 
     def test_chat_media_proof_rejects_bytes_only_and_injected_capture(self) -> None:
         gate = SimulatorSocialGate("chat")
-        for missing in (None, "photo", "playback", "microphone"):
+        for missing in (None, "photo", "playback", "microphone", "reverse"):
             with self.subTest(missing=missing):
                 media = self._native_chat_media()
                 if missing == "photo":
-                    media["group"]["image"]["receiverDecoded"] = {}
+                    media["group"]["reverse"]["image"]["receiverDecoded"] = {}
                 elif missing == "playback":
-                    media["direct"]["voice"]["receiverPlayback"] = {}
+                    media["direct"]["reverse"]["voice"]["receiverPlayback"] = {}
                 elif missing == "microphone":
-                    media["group"]["voice"]["syntheticAudioInjected"] = True
+                    media["group"]["forward"]["voice"]["syntheticAudioInjected"] = True
+                elif missing == "reverse":
+                    del media["direct"]["reverse"]
                 evidence = self._social_evidence(journey_result={
                     "nativeMedia": media, "nativeText": self._native_chat_text(),
                 })
@@ -2942,8 +2969,6 @@ class SimulatorSocialGateTests(unittest.TestCase):
                 payload: object = None,
             ) -> object:
                 if action == "moments.publish":
-                    if isinstance(payload, dict) and payload.get("audienceKind") == 1:
-                        return {"rejected": True, "code": "FEED_SIGNED_WRITE_REQUIRED"}
                     if not isinstance(payload, dict) or payload.get("audience") != {
                         "kind": "CUSTOM_ALLOW", "actorPtids": ["ptid:bob"],
                     }:
@@ -3048,8 +3073,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                 sender_session=sender_session, receiver_session=receiver_session,
                 sender=sender, receiver=receiver, journey_id="run",
             )
-            self.assertEqual(prepare.call_count, 4)
-            self.assertTrue(result["publicWriteRejected"])
+            self.assertEqual(prepare.call_count, 2)
             self.assertEqual(result["audience"], "CUSTOM_ALLOW")
             notification.assert_called_once_with(
                 sender_session, comment_id="mention-run-30", post_id="private-1",

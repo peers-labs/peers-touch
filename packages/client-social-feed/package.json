@@ -1,0 +1,13 @@
+{
+  "name": "@peers-touch/client-social-feed",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/publicFeedNative.ts",
+    "./projection": "./src/publicFeedProjection.ts"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.10.2"
+  }
+}

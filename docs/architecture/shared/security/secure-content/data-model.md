@@ -344,8 +344,10 @@ hash/signature inputs.
 The authenticated publisher's verified Actor Identity device signing key
 verifies each signature before mutation and again before an unclaimed key is
 exposed. Endpoint pool epochs equal the current device profile version.
-Recovery-pool epochs use compare-and-swap: `0 -> 1` creates the pool, `N -> N`
-replenishes it, and `N -> N+1` rotates it. Stale expected epochs and jumps fail.
+Key Exchange takes the Recovery actor-head lock before its pool lock. Pool
+updates compare the expected pool epoch and target the current committed
+Recovery epoch. Creating a backup does not change inventory, so its first
+publication may skip intervening backup epochs whose pools were never ready.
 Completed claim receipts remain replayable after issuer revocation because the
 public material was already irreversibly exposed.
 

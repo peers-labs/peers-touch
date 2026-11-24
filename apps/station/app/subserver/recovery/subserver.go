@@ -26,6 +26,7 @@ import (
 const (
 	storeRecoveryRevisionPath          = "/recovery/revision"
 	readLatestRecoveryRevisionPath     = "/recovery/latest"
+	readRecoveryHeadPath               = "/recovery/head"
 	defaultMaxEncryptedRecoveryArchive = 256 << 20
 )
 
@@ -289,6 +290,14 @@ func (s *subServer) Handlers() []server.Handler {
 			jwtWrapper,
 		),
 		server.NewTypedHandler(
+			"recovery-head",
+			readRecoveryHeadPath,
+			server.GET,
+			s.handleReadRecoveryHead,
+			logIDWrapper,
+			jwtWrapper,
+		),
+		server.NewTypedHandler(
 			"recovery-revision-latest",
 			readLatestRecoveryRevisionPath,
 			server.GET,
@@ -297,6 +306,22 @@ func (s *subServer) Handlers() []server.Handler {
 			jwtWrapper,
 		),
 	}
+}
+
+func (s *subServer) handleReadRecoveryHead(
+	ctx context.Context,
+	_ *recoverymodel.ReadRecoveryHeadRequest,
+) (*recoverymodel.RecoveryHead, error) {
+	authenticated, err := authenticatedRecoveryActor(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	contract, err := s.currentContract()
+	if err != nil {
+		return nil, err
+	}
+	response, err := contract.ReadRecoveryHead(ctx, authenticated)
+	return response, recoveryhttp.MapError(err)
 }
 
 func (s *subServer) handleStoreRecoveryRevision(

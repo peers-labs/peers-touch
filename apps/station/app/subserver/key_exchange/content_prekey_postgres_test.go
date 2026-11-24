@@ -18,7 +18,10 @@ import (
 	actoridentitypersistence "github.com/peers-labs/peers-touch/station/app/subserver/actor_identity/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/key_exchange/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/key_exchange/infrastructure"
+	recoverydomain "github.com/peers-labs/peers-touch/station/app/subserver/recovery/domain"
+	recoverypersistence "github.com/peers-labs/peers-touch/station/app/subserver/recovery/infrastructure/persistence"
 	securecontentpb "github.com/peers-labs/peers-touch/station/frame/core/types/securecontent"
+	"google.golang.org/protobuf/proto"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -658,9 +661,188 @@ func TestContentPreKeyPostgresPoolLockOrder(t *testing.T) {
 	}
 }
 
+func TestRecoveryHeadPostgresCompetingDevicesAndRollback(t *testing.T) {
+	db := openContentPreKeyPostgres(t)
+	fixture := newContentPreKeyOperationalFixtureWithDatabase(t, db)
+	const otherDevice = "alice-device-2"
+	addContentPreKeyPublisher(t, db, otherDevice, "alice-key-2", 0x42)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	start := make(chan struct{})
+	type result struct {
+		revision recoverydomain.Revision
+		err      error
+	}
+	results := make(chan result, 2)
+	first := contentPreKeyRecoveryRevision(t, recoverydomain.Head{}, 1, contentPreKeyTestDevice, "candidate-one")
+	second := contentPreKeyRecoveryRevision(t, recoverydomain.Head{}, 1, otherDevice, "candidate-two")
+	for _, candidate := range []recoverydomain.Revision{first, second} {
+		go func() {
+			<-start
+			_, err := fixture.recovery.StoreRecoveryRevision(ctx, candidate)
+			results <- result{candidate, err}
+		}()
+	}
+	close(start)
+
+	var winner, loser result
+	successes := 0
+	for range 2 {
+		out := <-results
+		if out.err == nil {
+			winner = out
+			successes++
+		} else {
+			loser = out
+		}
+	}
+	var conflict *recoverydomain.Error
+	if successes != 1 || !errors.As(loser.err, &conflict) ||
+		conflict.Code != recoverydomain.ErrorCodeHeadConflict || conflict.Head == nil ||
+		conflict.Head.RevisionID != winner.revision.RevisionID || conflict.Head.RecoveryEpoch != 1 {
+		t.Fatalf("competing writes: successes=%d winner=%q loser=%v", successes, winner.revision.RevisionID, loser.err)
+	}
+	// A failure after inserting the revision must roll back the archive too.
+	if err := db.Exec(`ALTER TABLE recovery_actor_heads ADD CHECK (recovery_epoch <> 2)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	next := contentPreKeyRecoveryRevision(t, *conflict.Head, 2, otherDevice, "rollback")
+	if _, err := fixture.recovery.StoreRecoveryRevision(ctx, next); !recoverydomain.IsCode(err, recoverydomain.ErrorCodePersistence) {
+		t.Fatalf("expected failed head update, got %v", err)
+	}
+	var rows int64
+	if err := db.Model(&recoverypersistence.RecoveryRevisionModel{}).Count(&rows).Error; err != nil || rows != 1 {
+		t.Fatalf("revision count = %d, err=%v", rows, err)
+	}
+	replay, err := fixture.recovery.StoreRecoveryRevision(ctx, winner.revision)
+	if err != nil || !replay.Replay || !replay.Revision.CreatedAt.Equal(winner.revision.CreatedAt) {
+		t.Fatalf("read back original receipt: replay=%t err=%v", replay.Replay, err)
+	}
+}
+
+func TestContentPreKeyPostgresSupersededReceiptAndSkippedPoolEpoch(t *testing.T) {
+	db := openContentPreKeyPostgres(t)
+	fixture := newContentPreKeyOperationalFixtureWithDatabase(t, db)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	service := fixture.capability.(*subServer).composition.contentPreKeyService
+	request := signedContentPreKeyClientRequest(t, fixture, contentRecoveryPreKey("committed-epoch-one", 1))
+	dispatch := func(request *securecontentpb.PublishContentPreKeysRequest) (*securecontentpb.PublishContentPreKeysResponse, error) {
+		return service.PublishContentPreKeysClient(ctx, domain.Endpoint{
+			ActorPTID: contentPreKeyTestActor,
+			DeviceID:  contentPreKeyTestDevice,
+		}, contentPreKeyTestStation, contentPreKeyTestSession, request)
+	}
+	if _, err := dispatch(request); domain.CodeOf(err) != domain.ErrorCodeStaleMaterial {
+		t.Fatalf("publication before a committed revision: %v", err)
+	}
+	var receipts int64
+	if err := db.Model(&infrastructure.ContentPreKeyPublicationReceiptModel{}).Count(&receipts).Error; err != nil || receipts != 0 {
+		t.Fatalf("uncommitted publication left receipts=%d, err=%v", receipts, err)
+	}
+	fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
+	for _, revisionID := range []string{"", "losing-device-same-epoch"} {
+		wrong := proto.Clone(request).(*securecontentpb.PublishContentPreKeysRequest)
+		wrong.RecoveryRevisionId = revisionID
+		var err error
+		wrong.CommandId, err = domain.ContentPreKeyPublicationCommandID(wrong)
+		if err != nil {
+			t.Fatal(err)
+		}
+		authorizeContentPreKeyClientRequest(t, wrong, contentPreKeyTestSigningKey, 7, fixture.privateKey, fixture.clock.Now())
+		if _, err := dispatch(wrong); domain.CodeOf(err) != domain.ErrorCodeStaleMaterial {
+			t.Fatalf("publication with revision %q at the winning epoch: %v", revisionID, err)
+		}
+	}
+	if _, err := dispatch(request); err != nil {
+		t.Fatal(err)
+	}
+	fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
+	fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
+	assertContentPreKeyInventoryForTarget(t, fixture, contentPreKeyRecoveryTarget(), 1, 1)
+	replayed, err := dispatch(request)
+	if err != nil || !replayed.GetExactReplay() {
+		t.Fatalf("read prior publication receipt: %v %v", replayed, err)
+	}
+	assertContentPreKeyInventory(t, replayed.GetInventory(), 1, 1)
+	current := fixture.publish(t, ctx, contentPreKeyEndpointRef(), contentPreKeyTestSigningKey,
+		7, 1, fixture.privateKey, contentRecoveryPreKey("committed-epoch-three", 3))
+	assertContentPreKeyInventory(t, current, 3, 1)
+	assertContentPreKeyTombstone(t, db, "committed-epoch-one", false, true)
+}
+
+func TestContentPreKeyPostgresRefreshSerializesWithRecoveryCommit(t *testing.T) {
+	db := openContentPreKeyPostgres(t)
+	fixture := newContentPreKeyOperationalFixtureWithDatabase(t, db)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	first := fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
+	publisher := contentPreKeyEndpointRef()
+	fixture.publish(t, ctx, publisher, contentPreKeyTestSigningKey,
+		7, 0, fixture.privateKey, contentRecoveryPreKey("lock-epoch-one", 1))
+	next := contentPreKeyRecoveryRevision(t, recoverydomain.Head{
+		RevisionID: first.RevisionID, RecoveryEpoch: 1,
+	}, 2, contentPreKeyTestDevice, "after-refresh")
+
+	reached, release := make(chan struct{}), make(chan struct{})
+	fixture.resolver.mu.Lock()
+	fixture.resolver.beforeFence = func(_ *gorm.DB) {
+		close(reached)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
+	fixture.resolver.mu.Unlock()
+	refreshResult := make(chan error, 1)
+	refresh := signedContentPreKeyRequest(t, publisher, contentPreKeyTestSigningKey,
+		7, 1, fixture.privateKey, contentRecoveryPreKey("lock-refresh", 1))
+	go func() {
+		_, err := fixture.capability.PublishContentPreKeys(ctx, publisher, refresh)
+		refreshResult <- err
+	}()
+	select {
+	case <-reached:
+	case err := <-refreshResult:
+		t.Fatalf("refresh failed before lock probe: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	var actor string
+	probeErr := db.WithContext(ctx).Raw("SELECT ptid FROM recovery_actor_heads WHERE ptid = ? FOR UPDATE NOWAIT", contentPreKeyTestActor).Scan(&actor).Error
+	var pgError *pgconn.PgError
+	if !errors.As(probeErr, &pgError) || pgError.Code != "55P03" {
+		close(release)
+		t.Fatalf("refresh did not hold the actor head lock: %v", probeErr)
+	}
+	commitResult := make(chan error, 1)
+	go func() {
+		_, err := fixture.recovery.StoreRecoveryRevision(ctx, next)
+		commitResult <- err
+	}()
+	close(release)
+	if err := <-refreshResult; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-commitResult; err != nil {
+		t.Fatal(err)
+	}
+	fixture.resolver.mu.Lock()
+	fixture.resolver.beforeFence = nil
+	fixture.resolver.mu.Unlock()
+	_, err := fixture.capability.PublishContentPreKeys(ctx, publisher, signedContentPreKeyRequest(
+		t, publisher, contentPreKeyTestSigningKey, 7, 1, fixture.privateKey,
+		contentRecoveryPreKey("lock-too-late", 1),
+	))
+	assertContentPreKeyError(t, err, domain.ErrorCodeStaleMaterial)
+	assertContentPreKeyInventoryForTarget(t, fixture, contentPreKeyRecoveryTarget(), 1, 2)
+}
+
 func TestContentPreKeyPostgresConcurrentInitialRecoveryPublication(t *testing.T) {
 	database := openContentPreKeyPostgres(t)
 	fixture := newContentPreKeyOperationalFixtureWithDatabase(t, database)
+	fixture.commitRecovery(t, context.Background(), contentPreKeyTestDevice)
 	secondPublisher, secondPrivateKey := addContentPreKeyPublisher(
 		t,
 		database,

@@ -15,23 +15,6 @@ body,
   height: 100%;
 }
 
-/* Primary page composition; controls retain their peers-ui-owned chrome. */
-.mobile-moments-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: var(--pt-space-2, 8px);
-  min-height: var(--pt-m-header-height);
-  padding: 4px 12px;
-  background: var(--pt-canvas);
-}
-.mobile-moments-scopes,
-.mobile-moments-search {
-  flex: 1;
-  min-width: 0;
-}
 .mobile-moments-feed-tools {
   display: flex;
   align-items: center;
@@ -42,6 +25,7 @@ body,
 }
 .mobile-me-identity {
   width: 100%;
+  flex-shrink: 0;
 }
 .mobile-me-cover {
   position: relative;
@@ -50,15 +34,14 @@ body,
   margin-top: 0;
   height: clamp(144px, 38vw, 210px);
   overflow: hidden;
-  background: var(--pt-subtle);
 }
 /* Only the standalone self tab bleeds the cover under the status bar: pull
    the cover up by the safe-area inset while growing it by the same amount, so
    its in-flow height is unchanged and the identity body stays below the bar. */
 .mobile-me-identity.is-bleed .mobile-me-cover {
   margin-top: calc(0px - var(--safe-area-top));
-  height: calc(clamp(144px, 38vw, 210px) + var(--safe-area-top));
-  padding-top: var(--safe-area-top);
+  height: calc(60px + var(--safe-area-top));
+  --pt-profile-cover-inset: calc(var(--safe-area-top) + 4px) 20px 6px;
 }
 .mobile-me-cover > img {
   position: absolute;
@@ -72,6 +55,9 @@ body,
   right: 12px;
   bottom: 12px;
   z-index: 2;
+}
+.mobile-me-identity.is-bleed .mobile-me-cover:not([data-cover-image]) .mobile-me-cover-action {
+  right: 26px;
 }
 /* Image-edit controls stay hidden until a long-press reveals the editing
    state, so they never compete for the viewer's primary attention. */
@@ -102,8 +88,8 @@ body,
   opacity: 0.5;
   cursor: default;
 }
-/* On the artwork cover use a light translucent treatment for contrast. */
-.mobile-me-cover-action .mobile-me-edit-button {
+/* Keep the edit chip legible against a custom image. */
+.mobile-me-cover[data-cover-image] .mobile-me-cover-action .mobile-me-edit-button {
   border-color: rgba(255, 255, 255, 0.72);
   background: rgba(15, 23, 42, 0.22);
   color: #ffffff;
@@ -173,7 +159,6 @@ body,
 
   /* Mobile-only geometry tokens (north-star publishes color/radius/space/motion,
      not device chrome heights). Consumed by migrated mobile layouts. */
-  --pt-m-header-height: 58px;
   --pt-m-header-height-compact: 52px;
   --pt-m-tabbar-height: 56px;
   --pt-m-safe-area-top: env(safe-area-inset-top, 0px);

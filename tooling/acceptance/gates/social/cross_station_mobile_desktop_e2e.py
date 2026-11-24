@@ -27,6 +27,7 @@ from tooling.acceptance.gates.chat.mixed_native_runtime import (
 from tooling.acceptance.gates.chat.native_support import (
     cleanup_preserving_primary_failure,
 )
+from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 from tooling.acceptance.gates.mobile.simulator_runtime_binding import (
     MobileSimulatorRuntimeBinding,
 )
@@ -144,7 +145,7 @@ class Gate(AcceptanceGate):
     def run(self) -> dict[str, Any]:
         desktop_id = "desktop-alice"
         mobile_id = "sim-ios"
-        eve_id = "sim-ios-peer"
+        eve_id = "desktop-eve"
         cleanup: dict[str, Any] = {}
         suite_report: dict[str, Any] | None = None
         source_identity: dict[str, Any] = {}
@@ -180,10 +181,9 @@ class Gate(AcceptanceGate):
             if mobile.station_service_id != eve.station_service_id:
                 raise GateError("Bob and Eve must share the receiver Station")
             self._prepare_desktop_private_keys(desktop_id)
-            self._wait_for_mobile_private_prekeys(mobile_id)
-            self._wait_for_mobile_private_prekeys(eve_id)
+            evidence["mobileBackupInventory"] = self._wait_for_mobile_private_prekeys(mobile_id)
+            self._prepare_desktop_private_keys(eve_id)
             self._wait_for_mobile_social_projection(mobile_id)
-            self._wait_for_mobile_social_projection(eve_id)
             self._wait_for_desktop_remote_actor(
                 desktop_id,
                 mobile_id,
@@ -351,27 +351,29 @@ class Gate(AcceptanceGate):
             )
 
             self._scenario_start("unauthorized-denial")
-            eve_read = self._wait_for_mobile_private_read(
+            eve_read = self._wait_for_desktop_private_read(
                 eve_id,
                 desktop_post_id,
                 expected_state="NOT_FOUND_OR_NOT_AUTHORIZED",
             )
-            self._open_mobile_moments(eve_id)
-            self._wait_mobile_post_absent(eve_id, desktop_post_id)
+            self._open_desktop_moments(eve_id)
+            self._wait_desktop_post_absent(eve_id, desktop_post_id, desktop_text)
             self.assert_condition(
                 "unauthorized_eve_denied",
                 (
-                    eve_read.get("contentKind") is None
-                    and eve_read.get("textSha256") is None
-                    and not eve_read.get("mediaStates")
+                    all(
+                        not eve_read.get(key)
+                        for key in ("contentKind", "textSha256", "textByteLength",
+                                    "media", "subtypeEvidence", "mentionedActorPtidsSha256")
+                    )
                 ),
-                compact_json(eve_read),
+                compact_json({"state": eve_read.get("state")}),
             )
             self._scenario_end(
                 "unauthorized-denial",
-                ui_resource="mobile-eve:open-moments-feed",
-                receiver_resource="mobile-eve:private-post-absent",
-                supporting_resource="mobile-eve:uniform-denial",
+                ui_resource="desktop-eve:open-moments-feed",
+                receiver_resource="desktop-eve:private-post-absent",
+                supporting_resource="desktop-eve:uniform-denial",
             )
 
             self._scenario_start("revocation-and-restart")
@@ -753,41 +755,10 @@ class Gate(AcceptanceGate):
     def _wait_for_mobile_private_prekeys(
         self,
         client_id: str,
-    ) -> dict[str, Any]:
-        self._mobile_action(
-            client_id,
-            "moments.private.acceptance.prepareKeys",
-        )
-
-        def ready() -> dict[str, Any] | None:
-            reconciled = self._mobile_action(
-                client_id,
-                "moments.private.reconcile",
-            )
-            report = reconciled.get("report")
-            if not isinstance(report, Mapping):
-                return None
-            endpoint_available = report.get("endpointPrekeysAvailable")
-            recovery_available = report.get("recoveryPrekeysAvailable")
-            return (
-                dict(report)
-                if (
-                    isinstance(endpoint_available, int)
-                    and not isinstance(endpoint_available, bool)
-                    and endpoint_available > 0
-                    and isinstance(recovery_available, int)
-                    and not isinstance(recovery_available, bool)
-                    and recovery_available > 0
-                )
-                else None
-            )
-
-        return dict(
-            self.runtime.wait_until(
-                ready,
-                f"{client_id} private Content PreKey inventory",
-                timeout_seconds=STEP_TIMEOUT,
-            )
+    ) -> dict[str, int | str]:
+        return prepare_mobile_backup(
+            lambda action: self.runtime.call_action(client_id, action, timeout=STEP_TIMEOUT),
+            timeout_seconds=STEP_TIMEOUT,
         )
 
     def _wait_for_mobile_social_projection(
@@ -1616,6 +1587,43 @@ return nodes.some((node) => {
         self.runtime.wait_until(
             visible,
             "Desktop receiver-visible private Moment",
+            timeout_seconds=STEP_TIMEOUT,
+        )
+
+    def _wait_desktop_post_absent(self, client_id: str, post_id: str, text: str) -> None:
+        session = self.runtime.desktop_session(client_id)
+        if session is None:
+            raise GateError("Desktop denial receiver is unavailable")
+        settled_since: float | None = None
+
+        def absent() -> bool | None:
+            nonlocal settled_since
+            value = session.execute_script(
+                """
+const feed = document.querySelector('[data-moments-scroller]');
+if (!feed || !feed.getClientRects().length
+    || !feed.querySelector('[data-acceptance-id="social-moment-card"], .pt-empty')) return null;
+const cards = Array.from(feed.querySelectorAll(
+  '[data-acceptance-id="social-moment-card"]'
+));
+return !cards.some(card => card.dataset.postId === arguments[0])
+  && !(feed.textContent || '').includes(arguments[1]);
+""",
+                post_id,
+                text,
+            )
+            if value is False:
+                raise GateError("Desktop non-recipient feed exposed the private Moment")
+            if value is not True:
+                settled_since = None
+                return None
+            now = time.monotonic()
+            if settled_since is None:
+                settled_since = now
+            return True if now - settled_since >= 1.0 else None
+
+        self.runtime.wait_until(
+            absent, "Desktop non-recipient feed excludes the private Moment",
             timeout_seconds=STEP_TIMEOUT,
         )
 

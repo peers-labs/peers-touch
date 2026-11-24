@@ -1,19 +1,16 @@
+use std::collections::BTreeMap;
+
 use libp2p_identity::Keypair;
 use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use station_trust::feed_log::{self as feed, proto::*};
 
-use crate::domain::storage::database::DatabaseOpenSpec;
-use crate::infrastructure::{local_scope, storage};
-use crate::infrastructure::storage::key_provider::PlatformKeyProvider;
-
-#[path = "public_feed_index.rs"]
 mod index;
 use index::*;
 
-/// One SQLCipher database per retained Actor. The journal owns issued bytes
-/// and verified heads; neither is reconstructed from Station projections.
-pub(super) struct PublicFeedStore {
+/// Owns issued bytes and verified heads. Neither is reconstructed from
+/// Station projections. The host binds the journal to its retained Actor.
+pub struct PublicFeedStore {
     connection: Connection,
 }
 
@@ -51,21 +48,14 @@ CREATE TABLE IF NOT EXISTS social_feed_receipt_authorizations (
 );";
 
 impl PublicFeedStore {
-    pub(super) fn open(actor: &str) -> Result<Self, String> {
-        if actor.trim().is_empty() { return Err("FEED_INVALID".into()); }
-        let spec = DatabaseOpenSpec::new_social_feed_main(local_scope::user_scope_for_actor_ptid(actor));
-        let connection = storage::open_database(&spec, PlatformKeyProvider::shared())
-            .map_err(|e| e.to_string())?;
-        Self::from_connection(connection)
-    }
-
-    fn from_connection(connection: Connection) -> Result<Self, String> {
+    /// The host supplies its already keyed, Actor-scoped SQLCipher connection.
+    pub fn from_connection(connection: Connection) -> Result<Self, String> {
         connection.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
         connection.execute_batch(POST_CREATIONS_SCHEMA).map_err(|e| e.to_string())?;
         Ok(Self { connection })
     }
 
-    pub(super) fn pin_actor(&mut self, actor: &str, home: &str, root: &[u8]) -> Result<(), String> {
+    pub fn pin_actor(&mut self, actor: &str, home: &str, root: &[u8]) -> Result<(), String> {
         if actor.is_empty() || home.is_empty() || root.len() != 32 { return Err("FEED_INVALID".into()); }
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
         tx.execute("INSERT OR IGNORE INTO social_feed_actor_pins VALUES (?1,?2,?3)", params![actor, home, root])
@@ -77,12 +67,16 @@ impl PublicFeedStore {
         tx.commit().map_err(|e| e.to_string())
     }
 
-    pub(super) fn remote_head(&self, actor: &str, root: &[u8], home: &str) -> Result<Option<FeedHead>, String> {
+    pub fn remote_head(&self, actor: &str, root: &[u8], home: &str) -> Result<Option<FeedHead>, String> {
         Self::verified_remote_head(&self.connection, actor, root, home)
     }
 
-    pub(super) fn thread_cursor(&self, author: &str) -> Result<u64, String> {
-        let mut query = self.connection.prepare(
+    pub fn thread_cursor(&self, author: &str) -> Result<u64, String> {
+        Self::verified_thread_cursor(&self.connection, author)
+    }
+
+    fn verified_thread_cursor(connection: &Connection, author: &str) -> Result<u64, String> {
+        let mut query = connection.prepare(
             "SELECT cursor,home,root,receipt,actor,chain,sequence FROM social_remote_feed_threads WHERE author=?1 ORDER BY cursor")
             .map_err(|e| e.to_string())?;
         let rows = query.query_map(params![author], |r| Ok((r.get::<_,u64>(0)?,r.get::<_,String>(1)?,
@@ -97,7 +91,7 @@ impl PublicFeedStore {
             if statement.actor_ptid != actor || statement.chain_id != chain || statement.sequence != sequence {
                 return Err("FEED_INVALID".into());
             }
-            Self::verify_thread_receipt(&self.connection, author, &home, &root, &receipt)?;
+            Self::verify_thread_receipt(connection, author, &home, &root, &receipt)?;
             cursor = n;
         }
         Ok(cursor)
@@ -167,20 +161,25 @@ impl PublicFeedStore {
         Err("FEED_GAP".into())
     }
 
-    pub(super) fn import_thread(&mut self, request: &ReadFeedRequest, response: &ReadFeedResponse,
-        roots: &std::collections::BTreeMap<String,Vec<u8>>) -> Result<(), String> {
-        if response.thread_entries.len() > 32 || response.encoded_len() > feed::MAX_FEED_BYTES {
+    fn import_thread(tx: &Connection, request: &ReadFeedRequest, response: &ReadFeedResponse,
+        roots: &BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+        if !request.include_thread {
+            return if response.thread_entries.is_empty() && response.thread_cursor == 0
+                && !response.thread_has_more { Ok(()) } else { Err("FEED_INVALID".into()) };
+        }
+        if response.thread_entries.len() > 32 {
             return Err("FEED_INVALID".into());
         }
-        if self.thread_cursor(&request.actor_ptid)? != request.after_thread_cursor { return Err("FEED_GAP".into()); }
-        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        if Self::verified_thread_cursor(tx, &request.actor_ptid)? != request.after_thread_cursor {
+            return Err("FEED_GAP".into());
+        }
         let mut cursor = request.after_thread_cursor;
         for entry in &response.thread_entries {
             if entry.cursor != cursor+1 { return Err("FEED_GAP".into()); }
             let receipt = entry.receipt.as_ref().ok_or("FEED_INVALID")?;
             let statement = receipt.event.as_ref().and_then(|e| e.statement.as_ref()).ok_or("FEED_INVALID")?;
             let root = roots.get(&statement.actor_ptid).ok_or("FEED_WRITER_NOT_AUTHORIZED")?;
-            Self::verify_thread_receipt(&tx,&request.actor_ptid,&entry.interaction_home_station,root,receipt)?;
+            Self::verify_thread_receipt(tx,&request.actor_ptid,&entry.interaction_home_station,root,receipt)?;
             let base = receipt_bytes(receipt);
             // A receipt with the same author sequence cannot change, including
             // when it reappears under a different thread arrival cursor.
@@ -207,16 +206,16 @@ impl PublicFeedStore {
         // Validate after retaining the entire page, so an ancestor arriving
         // later in the same page works. Only absence is deferred.
         for entry in &response.thread_entries {
-            match Self::verify_comment_target(&tx,&request.actor_ptid,entry.receipt.as_ref().ok_or("FEED_INVALID")?) {
+            match Self::verify_comment_target(tx,&request.actor_ptid,entry.receipt.as_ref().ok_or("FEED_INVALID")?) {
                 Ok(()) => (),
                 Err(error) if error == "FEED_GAP" => (),
                 Err(error) => return Err(error),
             }
         }
-        tx.commit().map_err(|e| e.to_string())
+        Ok(())
     }
 
-    pub(super) fn thread_page(&self, author: &str, after: u64) -> Result<Vec<FeedThreadEntry>,String> {
+    pub fn thread_page(&self, author: &str, after: u64) -> Result<Vec<FeedThreadEntry>,String> {
         if after > self.thread_cursor(author)? { return Err("FEED_GAP".into()); }
         let mut query = self.connection.prepare(
             "SELECT cursor,home,receipt FROM social_remote_feed_threads WHERE author=?1 AND cursor>?2 ORDER BY cursor LIMIT 32")
@@ -227,7 +226,7 @@ impl PublicFeedStore {
         let mut bytes = 0;
         for row in rows {
             let (cursor,home,wire) = row.map_err(|e| e.to_string())?;
-            let mut entry = FeedThreadEntry{cursor,interaction_home_station:home,
+            let entry = FeedThreadEntry{cursor,interaction_home_station:home,
                 receipt:Some(feed::decode_canonical(&wire).map_err(|e| e.to_string())?)};
             match Self::verify_comment_target(&self.connection,author,entry.receipt.as_ref().ok_or("FEED_INVALID")?) {
                 Ok(()) => (),
@@ -243,7 +242,7 @@ impl PublicFeedStore {
 
     /// The renderer cursor is independent of the synchronization cursor.
     /// Lost command responses and process restarts can replay retained bytes.
-    pub(super) fn remote_page(&self, actor: &str, root: &[u8], home: &str,
+    pub fn remote_page(&self, actor: &str, root: &[u8], home: &str,
         after: u64, limit: u32) -> Result<(ReadFeedResponse, FeedHead), String> {
         if limit == 0 || limit > 64 { return Err("FEED_INVALID".into()); }
         let head = self.remote_head(actor, root, home)?.ok_or("FEED_INVALID")?;
@@ -322,10 +321,10 @@ impl PublicFeedStore {
         Ok(Some(head))
     }
 
-    /// Verify and import in one transaction. An advertised unseen tail never
-    /// becomes the retained head, and failed verification publishes no bytes.
-    pub(super) fn import_remote_page(&mut self, request: &ReadFeedRequest, response: &ReadFeedResponse,
-        root: &[u8], home: &str) -> Result<FeedHead, String> {
+    /// A Station response advances the author prefix and interaction cursor
+    /// together. Until both verify, neither can publish bytes or move forward.
+    pub fn import_remote_page(&mut self, request: &ReadFeedRequest, response: &ReadFeedResponse,
+        root: &[u8], home: &str, interaction_roots: &BTreeMap<String, Vec<u8>>) -> Result<FeedHead, String> {
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
         let previous = Self::verified_remote_head(&tx, &request.actor_ptid, root, home)?;
         let head = feed::verify_read_page(request, response, root, previous.as_ref()).map_err(|e| e.to_string())?;
@@ -367,11 +366,58 @@ impl PublicFeedStore {
         tx.execute("UPDATE social_remote_feed_heads SET head=?3 WHERE actor=?1 AND chain=?2",
             params![request.actor_ptid, request.chain_id, head.encode_to_vec()]).map_err(|e| e.to_string())?;
         Self::verified_remote_head(&tx,&request.actor_ptid,root,home)?.ok_or("FEED_GAP")?;
+        Self::import_thread(&tx, request, response, interaction_roots)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(head)
     }
 
-    pub(super) fn initialize(&mut self, genesis: &FeedGenesis, grant: &FeedWriterGrant,
+    /// Creates the first local grant or verifies the retained writer. The host
+    /// must verify the actor and writer keys against the current enrollment
+    /// before calling this method. Station remains the authority on submission.
+    pub fn authorize_writer(
+        &mut self,
+        actor: &str,
+        home: &str,
+        device_id: &str,
+        signing_key_id: &str,
+        actor_key: &Keypair,
+        writer: &Keypair,
+    ) -> Result<(), String> {
+        if device_id.trim().is_empty() || signing_key_id.trim().is_empty() {
+            return Err("FEED_DEVICE_REQUIRED".into());
+        }
+        let root = actor_key.public().try_into_ed25519()
+            .map_err(|_| "FEED_IDENTITY_REQUIRED")?.to_bytes();
+        let device_public_key = writer.public().try_into_ed25519()
+            .map_err(|_| "FEED_DEVICE_REQUIRED")?.to_bytes();
+        self.pin_actor(actor, home, &root)?;
+        if let Some(bundle) = self.authorization(actor, &root)? {
+            let grant = bundle.writer_grant.and_then(|grant| grant.statement).ok_or("FEED_INVALID")?;
+            if grant.device_id != device_id || grant.signing_key_id != signing_key_id
+                || grant.device_public_key != device_public_key {
+                return Err("FEED_WRITER_NOT_AUTHORIZED".into());
+            }
+            return Ok(());
+        }
+        let genesis = feed::sign_genesis(FeedGenesisStatement {
+            format_version: 1,
+            actor_ptid: actor.into(),
+            chain_id: feed::PUBLIC_CHAIN_ID.into(),
+            actor_identity_public_key: root.to_vec(),
+        }, actor_key).map_err(|e| e.to_string())?;
+        let grant = feed::sign_grant(FeedWriterGrantStatement {
+            format_version: 1,
+            actor_ptid: actor.into(),
+            chain_id: feed::PUBLIC_CHAIN_ID.into(),
+            genesis_hash: feed::hash(feed::GENESIS_DOMAIN, &genesis).map_err(|e| e.to_string())?,
+            device_id: device_id.into(),
+            signing_key_id: signing_key_id.into(),
+            device_public_key: device_public_key.to_vec(),
+        }, actor_key).map_err(|e| e.to_string())?;
+        self.initialize(&genesis, &grant, actor, &root)
+    }
+
+    fn initialize(&mut self, genesis: &FeedGenesis, grant: &FeedWriterGrant,
         actor: &str, root: &[u8]) -> Result<(), String> {
         feed::verify_authorization(genesis, grant, actor, root).map_err(|e| e.to_string())?;
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
@@ -392,7 +438,7 @@ impl PublicFeedStore {
         tx.commit().map_err(|e| e.to_string())
     }
 
-    pub(super) fn authorization(&self, actor: &str, root: &[u8]) -> Result<Option<FeedBundle>, String> {
+    pub fn authorization(&self, actor: &str, root: &[u8]) -> Result<Option<FeedBundle>, String> {
         let row: Option<(Vec<u8>, Vec<u8>, Vec<u8>)> = self.connection.query_row(
             "SELECT root, genesis, grant_bytes FROM social_feed_heads WHERE actor=?1 AND chain=?2",
             params![actor, feed::PUBLIC_CHAIN_ID], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -405,7 +451,7 @@ impl PublicFeedStore {
         Ok(Some(FeedBundle{genesis: Some(genesis), writer_grant: Some(grant), events: vec![]}))
     }
 
-    pub(super) fn head(&self, actor: &str) -> Result<FeedHead, String> {
+    pub fn head(&self, actor: &str) -> Result<FeedHead, String> {
         Self::verified_head(&self.connection, actor)
     }
 
@@ -446,7 +492,7 @@ impl PublicFeedStore {
         Ok(expected)
     }
 
-    pub(super) fn pending(&self, actor: &str, root: &[u8]) -> Result<Vec<(String, FeedEvent)>, String> {
+    pub fn pending(&self, actor: &str, root: &[u8]) -> Result<Vec<(String, FeedEvent)>, String> {
         let bundle = self.authorization(actor, root)?.ok_or("FEED_WRITER_NOT_AUTHORIZED")?;
         let grant = bundle.writer_grant.as_ref().ok_or("FEED_INVALID")?;
         let head = self.head(actor)?;
@@ -472,7 +518,7 @@ impl PublicFeedStore {
 
     /// A timeout leaves this exact signed event pending. A later command may
     /// not allocate its sequence until that event receives a verified ACK.
-    pub(super) fn stage(&mut self, actor: &str, root: &[u8], command: &str,
+    pub fn stage(&mut self, actor: &str, root: &[u8], command: &str,
         kind: i32, payload: &FeedPayload, now: i64, writer: &Keypair) -> Result<FeedBundle, String> {
         if command.is_empty() || command.len() > 128 || command.trim() != command {
             return Err("FEED_INVALID".into());
@@ -530,7 +576,7 @@ impl PublicFeedStore {
         Ok(bundle)
     }
 
-    pub(super) fn confirm(&mut self, actor: &str, root: &[u8], command: &str,
+    pub fn confirm(&mut self, actor: &str, root: &[u8], command: &str,
         observed: &FeedHead) -> Result<(), String> {
         let bundle = self.authorization(actor, root)?.ok_or("FEED_WRITER_NOT_AUTHORIZED")?;
         let grant = bundle.writer_grant.as_ref().ok_or("FEED_INVALID")?;
@@ -558,9 +604,33 @@ impl PublicFeedStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retained_writer_grant_is_idempotent_and_rejects_replacement() {
+        let mut store = PublicFeedStore::from_connection(Connection::open_in_memory().unwrap()).unwrap();
+        let actor = "ptid:test:alice";
+        let root_key = Keypair::ed25519_from_bytes([1; 32]).unwrap();
+        let root = root_key.public().try_into_ed25519().unwrap().to_bytes();
+        let writer = Keypair::ed25519_from_bytes([2; 32]).unwrap();
+        let replacement = Keypair::ed25519_from_bytes([3; 32]).unwrap();
+        store.authorize_writer(actor, "station-a", "device-a", "key-a", &root_key, &writer).unwrap();
+        let accepted = store.authorization(actor, &root).unwrap().unwrap();
+        store.authorize_writer(actor, "station-a", "device-a", "key-a", &root_key, &writer).unwrap();
+        assert_eq!(
+            store.authorize_writer(actor, "station-a", "device-b", "key-b", &root_key, &replacement),
+            Err("FEED_WRITER_NOT_AUTHORIZED".into())
+        );
+        assert_eq!(
+            store.authorize_writer(actor, "station-a", "device-a", "key-a", &root_key, &replacement),
+            Err("FEED_WRITER_NOT_AUTHORIZED".into())
+        );
+        assert_eq!(store.authorization(actor, &root).unwrap(), Some(accepted));
+        assert_eq!(store.head(actor).unwrap().sequence, 0);
+    }
+
     fn fixture() -> (PublicFeedStore, FeedBundle, Vec<u8>, Keypair) {
         let vector: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../../model/domain/social/testdata/feed_v1.json")).unwrap();
+            "../../../model/domain/social/testdata/feed_v1.json")).unwrap();
         let bundle = feed::decode_canonical(&hex::decode(vector["bundle"].as_str().unwrap()).unwrap()).unwrap();
         let root = hex::decode(vector["root_public_key"].as_str().unwrap()).unwrap();
         (PublicFeedStore::from_connection(Connection::open_in_memory().unwrap()).unwrap(),
@@ -591,16 +661,18 @@ mod tests {
         let response=ReadFeedResponse{bundle:Some(bundle),head:Some(head),thread_cursor:1,
             thread_entries:vec![FeedThreadEntry{cursor:1,interaction_home_station:"station-a".into(),receipt:Some(receipt)}],
             ..Default::default()};
-        store.import_remote_page(&request,&response,&root,"station-a").unwrap();
-        let mut roots=std::collections::BTreeMap::new();
+        let mut roots=BTreeMap::new();
         roots.insert(actor.into(),vec![3;32]);
-        assert!(store.import_thread(&request,&response,&roots).is_err());
+        assert!(store.import_remote_page(&request,&response,&root,"station-a",&roots).is_err());
+        assert!(store.remote_head(actor,&root,"station-a").unwrap().is_none());
         assert_eq!(store.thread_cursor(actor).unwrap(),0);
-        roots.insert(actor.into(),root);
+        roots.insert(actor.into(),root.clone());
         let mut corrupt=response.clone();
         corrupt.thread_entries[0].receipt.as_mut().unwrap().event.as_mut().unwrap().payload[0]^=1;
-        assert!(store.import_thread(&request,&corrupt,&roots).is_err());
-        store.import_thread(&request,&response,&roots).unwrap();
+        assert!(store.import_remote_page(&request,&corrupt,&root,"station-a",&roots).is_err());
+        assert!(store.remote_head(actor,&root,"station-a").unwrap().is_none());
+        assert_eq!(store.thread_cursor(actor).unwrap(),0);
+        assert_eq!(store.import_remote_page(&request,&response,&root,"station-a",&roots).unwrap().sequence,1);
         assert_eq!(store.thread_cursor(actor).unwrap(),1);
         assert_eq!(store.thread_page(actor,0).unwrap(),response.thread_entries);
         assert!(store.thread_page(actor,1).unwrap().is_empty());
@@ -636,8 +708,9 @@ mod tests {
         for event in &bundle.events { head=feed::advance_head(&head,event).unwrap(); }
         let mut request=ReadFeedRequest{actor_ptid:actor.into(),chain_id:feed::PUBLIC_CHAIN_ID.into(),
             limit:32,include_thread:true,..Default::default()};
-        store.import_remote_page(&request,&ReadFeedResponse{bundle:Some(bundle.clone()),head:Some(head),
-            ..Default::default()},&root,"station-a").unwrap();
+        store.import_remote_page(&request,&ReadFeedResponse{bundle:Some(bundle.clone()),head:Some(head.clone()),
+            ..Default::default()},&root,"station-a",&BTreeMap::new()).unwrap();
+        request.after_sequence = head.sequence;
         let mut interaction = |sequence, kind, payload: &FeedPayload| {
             statement.sequence=sequence;
             statement.kind=kind;
@@ -648,11 +721,14 @@ mod tests {
             mutation:Some(feed_payload::Mutation::Reaction(FeedReactionMutation{
                 target_post_ref:"oss://station-a/post/101".into(),
                 target_comment_ref:"oss://station-a/comment/201".into(),reaction_kind:1}))});
-        let roots=std::collections::BTreeMap::from([(actor.to_string(),root)]);
+        let roots=BTreeMap::from([(actor.to_string(),root.clone())]);
+        let empty_author_page = ReadFeedResponse {
+            bundle:Some(FeedBundle{events:vec![], ..bundle.clone()}), head:Some(head), ..Default::default()
+        };
         let response=ReadFeedResponse{thread_cursor:1,thread_has_more:true,thread_entries:vec![
             FeedThreadEntry{cursor:1,interaction_home_station:"station-a".into(),receipt:Some(reaction)}],
-            ..Default::default()};
-        store.import_thread(&request,&response,&roots).unwrap();
+            ..empty_author_page.clone()};
+        store.import_remote_page(&request,&response,&root,"station-a",&roots).unwrap();
         assert_eq!(store.thread_cursor(actor).unwrap(),1);
         assert!(store.thread_page(actor,0).unwrap().is_empty());
         let creation=interaction(9,FeedEventKind::CommentCreated as i32,&FeedPayload{
@@ -662,8 +738,8 @@ mod tests {
         request.after_thread_cursor=1;
         let response=ReadFeedResponse{thread_cursor:2,thread_entries:vec![
             FeedThreadEntry{cursor:2,interaction_home_station:"station-a".into(),receipt:Some(creation.clone())}],
-            ..Default::default()};
-        store.import_thread(&request,&response,&roots).unwrap();
+            ..empty_author_page};
+        store.import_remote_page(&request,&response,&root,"station-a",&roots).unwrap();
         assert_eq!(store.thread_page(actor,0).unwrap().len(),2);
         // A signed creation bound to another post must never authorize this
         // reaction, even when its comment ID and writer match.
@@ -721,13 +797,14 @@ mod tests {
         let response = ReadFeedResponse{bundle: Some(bundle.clone()), head: Some(head.clone()), has_more: false, ..Default::default()};
         let mut corrupt = response.clone();
         corrupt.bundle.as_mut().unwrap().events[0].payload[0] ^= 1;
-        assert!(store.import_remote_page(&request, &corrupt, &root, "station-a").is_err());
+        let roots = BTreeMap::new();
+        assert!(store.import_remote_page(&request, &corrupt, &root, "station-a", &roots).is_err());
         assert!(store.remote_head(actor, &root, "station-a").unwrap().is_none());
-        assert_eq!(store.import_remote_page(&request, &response, &root, "station-a").unwrap(), head);
+        assert_eq!(store.import_remote_page(&request, &response, &root, "station-a", &roots).unwrap(), head);
         let request = ReadFeedRequest{after_sequence: 1, ..request};
         let rollback = ReadFeedResponse{bundle: Some(FeedBundle{events: vec![], ..bundle.clone()}),
             head: Some(initial), has_more: false, ..Default::default()};
-        assert!(store.import_remote_page(&request, &rollback, &root, "station-a").is_err());
+        assert!(store.import_remote_page(&request, &rollback, &root, "station-a", &roots).is_err());
         assert_eq!(store.remote_head(actor, &root, "station-a").unwrap(), Some(head));
         let (replayed, replay_head) = store.remote_page(actor, &root, "station-a", 0, 32).unwrap();
         assert_eq!(replayed.bundle.unwrap(), bundle);

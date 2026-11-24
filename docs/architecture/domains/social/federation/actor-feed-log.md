@@ -484,8 +484,9 @@ CheckpointPayload {
   5. **延 v2**：多设备 checkpoint 合流（AFL-04）、私密密文子链合同与切割（AFL-07/07B）、
      毁站后助记词身份重建与友站回灌（AFL-05B）。任务文件保留备查，移出 v1 计划的
      tasks/closures/criteria；v1 不承诺这三项的 Journey，相关 outcome 不参与 v1 完成判定。
-  6. Mobile 公开发帖沿用 AD-07 的 typed 拒绝 + active gate 同提交处置；Mobile 私密能力
-     不受影响（在役管线未动）。
+  6. [Mobile 签名写入切换](../../../platform/client/mobile/social-parity/native-write-and-recovery-proposal.md)
+     撤销平台限制。Desktop 和 Mobile 均使用同一签名协议和加密日志；同一 actor 仍只有
+     一个写入设备。AD-07 的 typed 拒绝仍保护旧 unsigned 路由；在役私密路径不受影响。
 - Rationale：可试的第一版应是一条最薄但完整的纵向主权闭环（签名→投影→跨站→Desktop），
   而非四个半成品子系统；在役 E2EE 是经过验证的生产路径，无存量迁移压力，没有理由在
   v1 为统一而重写它。

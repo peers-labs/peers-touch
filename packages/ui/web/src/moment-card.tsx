@@ -89,10 +89,11 @@ export interface MomentReactionBarProps {
   copy: { picker: string; add: string; comments: (count: number) => string; selected: string };
   onToggleComments: () => void;
   onToggleReaction: (kind: string) => void;
+  trailingAction?: ReactNode;
   status?: ReactNode;
 }
 export function MomentReactionBar({ postId, reactions, commentCount, commentsOpen, copy,
-  onToggleComments, onToggleReaction, status }: MomentReactionBarProps) {
+  onToggleComments, onToggleReaction, trailingAction, status }: MomentReactionBarProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const totals = reactions.filter(reaction => reaction.count > 0).slice()
     .sort((a, b) => b.count - a.count);
@@ -131,6 +132,7 @@ export function MomentReactionBar({ postId, reactions, commentCount, commentsOpe
         leading={<Icon iconId="message-circle" size={14} />} label={String(commentCount)}
         data-acceptance-id="social-open-comments"
         aria-label={copy.comments(commentCount)} aria-expanded={commentsOpen} onActivate={onToggleComments} />
+      {trailingAction}
     </span>
     {status}
   </div>;

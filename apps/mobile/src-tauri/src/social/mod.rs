@@ -1,5 +1,6 @@
 pub mod adapter;
 pub(crate) mod private_reaction;
+pub(crate) mod public_feed;
 pub mod search;
 
 use std::path::{Path, PathBuf};
@@ -8,8 +9,6 @@ use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
-#[cfg(feature = "acceptance-harness")]
-use bip39::{Language, Mnemonic};
 use prost::Message;
 use rand::{rngs::OsRng, RngCore};
 use secure_content_core::object::ObjectTransferProgress;
@@ -22,6 +21,7 @@ use zeroize::Zeroizing;
 use crate::error::{MobileError, MobileResult};
 use crate::messaging::engine::SecureContentRuntimeIdentity;
 use crate::messaging::lifecycle::MobileMessagingRuntime;
+use crate::platform::lifecycle_bridge::with_visible_generation;
 use crate::platform::media_picker::{
     consume_private_moment_media_handle, discard_private_moment_ciphertext,
     materialize_private_moment_media, prepare_private_moment_media,
@@ -33,6 +33,7 @@ use crate::platform::secure_input::{
     PrivateSocialRecoveryScope,
 };
 use crate::platform::secure_storage::SecureStorage;
+use crate::runtime::oauth::{session::current_authenticated_native_session, OAuthCoordinator};
 use crate::secure_content::adapter::{
     build_moment_submission, build_text_submission, prepare_moment_request, prepare_request,
     projection_for_state, reserve_draft, reserve_moment_draft, PreparedPrivateAttachment,
@@ -1504,6 +1505,36 @@ pub struct MobilePrivateSocialRuntime {
 }
 
 impl MobilePrivateSocialRuntime {
+    pub(crate) fn backup_keyring(
+        &self,
+        session: &crate::runtime::oauth::session::AuthenticatedNativeSession,
+    ) -> Result<(Arc<PrivateSocialStore>, Arc<NativeSocialSession>, u64), String> {
+        let active = self.active.lock().map_err(|_| "private Social runtime lock poisoned")?;
+        let runtime = active.as_ref().ok_or("private Social runtime is not active")?;
+        let native = &runtime.engine.session;
+        if native.scope.station_peer_id != session.station_peer_id()
+            || native.scope.station_origin != session.station_origin()
+            || native.scope.actor_ptid != session.actor_ptid()
+            || native.scope.device_id != session.device_id()
+            || native.jwt_session_id != session.session_id()
+            || native.access_token() != session.access_token()
+        {
+            return Err("private Social session changed".into());
+        }
+        Ok((runtime.engine.store.clone(), native.clone(), runtime.activation_generation))
+    }
+
+    pub(crate) fn wake_backup_prekeys(
+        &self,
+        session: &NativeSocialSession,
+        generation: u64,
+    ) -> Result<(), String> {
+        let engine = self.active_engine_at_generation(
+            &session.scope.station_peer_id, &session.scope.actor_ptid, generation,
+        ).map_err(|error| error.to_string())?;
+        engine.reconcile(generation)?;
+        Ok(())
+    }
     fn activate(
         &self,
         data_root: &Path,
@@ -1511,6 +1542,7 @@ impl MobilePrivateSocialRuntime {
         identity: SecureContentRuntimeIdentity,
         expected_device_id: &str,
         lifecycle_generation: u64,
+        install_recovered_material: impl FnOnce(&NativeSocialSession, &PrivateSocialStore) -> Result<(), String>,
     ) -> MobileResult<PrivateSocialRuntimeStatus> {
         let _activation = self
             .activation_lock
@@ -1537,7 +1569,8 @@ impl MobilePrivateSocialRuntime {
         let jwt_session_id =
             jwt_session_id(identity.access_token.as_str()).map_err(MobileError::social)?;
         let database_key =
-            load_or_create_database_key(storage, &scope.profile_id).map_err(MobileError::social)?;
+            load_or_create_database_key(storage, DATABASE_KEY_PREFIX, &scope.profile_id)
+                .map_err(MobileError::social)?;
         let database_path = private_social_database_path(data_root, &scope.profile_id)
             .map_err(MobileError::social)?;
         let generation = allocate_activation_generation(&self.next_activation_generation)
@@ -1562,6 +1595,7 @@ impl MobilePrivateSocialRuntime {
             trusted_station_signing_key,
         )
         .map_err(MobileError::social)?;
+        install_recovered_material(&session, &store).map_err(MobileError::social)?;
         let engine = Arc::new(
             PrivateSocialEngine::new(session, store, generation, lifecycle_generation)
                 .map_err(MobileError::social)?,
@@ -1659,8 +1693,8 @@ pub fn social_private_activate<R: Runtime>(
     storage: State<'_, SecureStorage>,
     input: PrivateSocialActivationInput,
 ) -> MobileResult<PrivateSocialRuntimeStatus> {
-    let identity =
-        messaging.secure_content_runtime_identity(&input.station_peer_id, &input.actor_ptid)?;
+    let messaging_engine = messaging.active_engine(&input.station_peer_id, &input.actor_ptid)?;
+    let identity = messaging_engine.secure_content_runtime_identity().map_err(MobileError::social)?;
     let data_root = app
         .path()
         .app_data_dir()
@@ -1671,6 +1705,32 @@ pub fn social_private_activate<R: Runtime>(
         identity,
         &input.device_id,
         input.lifecycle_generation,
+        |native, keyring| {
+            let stale = || "private Social activation session changed".to_string();
+            app.state::<OAuthCoordinator>().with_read_admission(None, stale(), |_| {
+                with_visible_generation(None, stale(), |_| {
+                    let session = current_authenticated_native_session(&storage).map_err(|_| stale())?;
+                    if session.lifecycle_generation() != input.lifecycle_generation
+                        || session.station_peer_id() != native.scope.station_peer_id
+                        || session.station_origin() != native.scope.station_origin
+                        || session.actor_ptid() != native.scope.actor_ptid
+                        || session.device_id() != native.scope.device_id
+                        || session.access_token() != native.access_token()
+                        || session.session_id() != native.jwt_session_id
+                    {
+                        return Err(stale());
+                    }
+                    messaging.with_live_engine(&messaging_engine, stale(), || {
+                        messaging_engine.handoff_restored_recovery_master(|material| {
+                            keyring.store_recovery_master_for_revision(
+                                session.actor_ptid(), material.epoch, material.master.as_bytes(),
+                                material.publication_revision(),
+                            )
+                        })
+                    })
+                })
+            })
+        },
     )
 }
 
@@ -1899,36 +1959,6 @@ pub fn social_private_reconcile<R: Runtime>(
         },
         invalidated_read_projections,
     })
-}
-
-#[cfg(feature = "acceptance-harness")]
-#[tauri::command]
-pub fn social_private_acceptance_prepare_keys(
-    social: State<'_, MobilePrivateSocialRuntime>,
-    input: PrivateSocialAccountInput,
-) -> MobileResult<PrivateSocialReconciliationReport> {
-    let engine = social.active_engine_at_generation(
-        &input.station_peer_id,
-        &input.actor_ptid,
-        input.activation_generation,
-    )?;
-    let mut entropy = Zeroizing::new([0_u8; 32]);
-    OsRng.fill_bytes(entropy.as_mut());
-    let mnemonic =
-        Mnemonic::from_entropy_in(Language::English, entropy.as_ref()).map_err(|_| {
-            MobileError::social("private Social Acceptance recovery phrase generation failed")
-        })?;
-    let recovery_phrase = Zeroizing::new(mnemonic.to_string());
-    store_recovery_phrase(
-        engine.store.as_ref(),
-        &input.actor_ptid,
-        initial_recovery_epoch(),
-        recovery_phrase.as_str(),
-    )
-    .map_err(MobileError::social)?;
-    engine
-        .reconcile(input.activation_generation)
-        .map_err(MobileError::social)
 }
 
 #[tauri::command]
@@ -2199,16 +2229,17 @@ fn private_social_database_path(data_root: &Path, profile_id: &str) -> Result<Pa
 
 fn load_or_create_database_key(
     storage: &SecureStorage,
+    namespace: &str,
     profile_id: &str,
 ) -> Result<Zeroizing<[u8; 32]>, String> {
-    let key_name = format!("{DATABASE_KEY_PREFIX}.{profile_id}");
+    let key_name = format!("{namespace}.{profile_id}");
     if let Some(encoded) = storage.get(&key_name).map_err(|error| error.to_string())? {
         let decoded = B64
             .decode(encoded.trim())
-            .map_err(|_| "private Social database key is malformed".to_string())?;
+            .map_err(|_| "Social database key is malformed".to_string())?;
         let key = decoded.try_into().map_err(|value: Vec<u8>| {
             format!(
-                "private Social database key has invalid length: {}",
+                "Social database key has invalid length: {}",
                 value.len()
             )
         })?;

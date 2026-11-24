@@ -161,7 +161,8 @@ describe('Mobile Acceptance Harness', () => {
     expect(actionNames).toContain('social.projection.read');
     expect(actionNames).toContain('moments.private.publishText');
     expect(actionNames).toContain('moments.private.readText');
-    expect(actionNames).toContain('moments.private.acceptance.prepareKeys');
+    expect(actionNames).toContain('recovery.backup.fixture.prepare');
+    expect(actionNames).toContain('recovery.backup.inventory');
     expect(actionNames).toContain('moments.private.reconcile');
     expect(actionNames).toContain('moments.private.snapshot');
     expect(actionNames).toContain('debug.snapshot.read');

@@ -2086,18 +2086,17 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Ok(v) => v,
                 Err(e) => return e,
             };
-            if input.id.trim().is_empty() {
+            let Some(path) = input.station_path() else {
                 return to_json(AppResult::<Vec<u8>>::fail(
                     ErrorCode::InvalidArgument,
-                    "id is required",
+                    "invalid moment locator",
                     None,
                 ));
-            }
+            };
             let token = match token_from_state(state) {
                 Ok(t) => t,
                 Err(e) => return e,
             };
-            let path = format!("/api/v1/social/moments/{}", input.id);
             let resp = match state
                 .station
                 .client()

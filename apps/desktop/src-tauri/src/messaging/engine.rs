@@ -1,5 +1,4 @@
 use super::recovery::{
-    fetch_recovery_events_to_target, reconcile_archive_authority_events,
     restore_profile_database_atomically, MessagingRecoveryArchive, RecoveryReconciliation,
 };
 use super::store::{
@@ -27,14 +26,14 @@ use crate::model::chat::{
     chat_command, ActorReadCursor, AttachmentContentKind, AttachmentTransferState, ChatCommand,
     Conversation, ConversationCommandKind, ConversationEvent, ConversationKind,
     ConversationMemberAuthorityAction, ConversationMemberAuthorityCommand,
-    ConversationPublicHeadSource, CreateDirectConversationRequest,
+    CreateDirectConversationRequest,
     CreateDirectConversationResponse, CryptoEndpoint, DeviceEventDelivery, DeviceInboxPayloadType,
-    DissolveConversationIntent, DurableDeviceInboxItem, GetConversationPublicHeadRequest,
-    GetConversationPublicHeadResponse, GetConversationRequest, GetConversationResponse,
+    DissolveConversationIntent, DurableDeviceInboxItem, GetConversationRequest, GetConversationResponse,
     ListConversationEventsRequest, ListConversationEventsResponse, MemberRole,
     MessagingMembershipAction, MessagingProjectionKind, MlsLeaveIntent,
     PrepareConversationCommandRequest, PrepareConversationCommandResponse,
-    PreparedEndpointPayloadKind, SubmitConversationReadCursorRequest,
+    PreparedEndpointPayloadKind, ReadConversationRecoveryHistoryRequest,
+    ReadConversationRecoveryHistoryResponse, SubmitConversationReadCursorRequest,
     SubmitConversationReadCursorResponse, SubmitConversationTypingRequest,
     UpdateConversationIntent,
 };
@@ -65,6 +64,7 @@ use messaging_core::mls::leave_intent::{
 use messaging_core::mls::membership_transition::{
     MembershipTransitionIntentInput, MembershipTransitionPreparer,
 };
+use messaging_core::recovery::reconcile::reconcile_archive;
 use messaging_core::mls::outbound::{
     GroupEditTextIntent, GroupSendTextIntent, MlsOutboundPreparer,
 };
@@ -1782,19 +1782,6 @@ impl MessagingEngine {
         )
     }
 
-    pub fn reconcile_recovery_archive_redactions(
-        &self,
-        token: &str,
-        archive: &MessagingRecoveryArchive,
-    ) -> Result<RecoveryReconciliation, String> {
-        Self::reconcile_recovery_archive_redactions_for_profile(
-            &self.station_client,
-            &self.endpoint.ptid,
-            token,
-            archive,
-        )
-    }
-
     pub fn reconcile_recovery_archive_redactions_for_profile(
         station_client: &StationClient,
         expected_ptid: &str,
@@ -1804,124 +1791,26 @@ impl MessagingEngine {
         if token.trim().is_empty() || archive.ptid != expected_ptid {
             return Err("messaging recovery reconciliation identity is invalid".to_string());
         }
-        const PAGE_LIMIT: i32 = 500;
-        const MAX_PAGES_PER_CONVERSATION: usize = 1_000;
-        let mut reconciliation = RecoveryReconciliation::default();
-        for conversation in &archive.conversations {
-            let conversation_id = &conversation.conversation_id;
-            let query = [("conversation_id", conversation_id.clone())];
-            let response = station_client.request_proto_for_actor::<
-                GetConversationPublicHeadRequest,
-                GetConversationPublicHeadResponse,
+        let read = |id: &str, after_seq, limit| {
+            station_client.request_proto_for_actor::<
+                ReadConversationRecoveryHistoryRequest, ReadConversationRecoveryHistoryResponse,
             >(
-                Method::GET,
-                "/conversation/public-head",
+                Method::POST,
+                "/conversation/recovery/history",
                 token,
-                Some(&query),
                 None,
+                Some(&ReadConversationRecoveryHistoryRequest { conversation_id: id.into(), after_seq, limit }),
             )
-            .map_err(|error| format!("snapshot messaging recovery authority head: {error}"))?;
-            let mut target = response.head.ok_or_else(|| {
-                "messaging recovery reconciliation authority snapshot is missing".to_string()
-            })?;
-            let mut source =
-                ConversationPublicHeadSource::try_from(target.source).map_err(|_| {
-                    "messaging recovery reconciliation authority snapshot source is invalid"
-                        .to_string()
-                })?;
-            let authority_station_id = if source == ConversationPublicHeadSource::Follower {
-                let authority_response = station_client.request_proto_for_actor_at_station::<
-                        GetConversationPublicHeadRequest,
-                        GetConversationPublicHeadResponse,
-                    >(
-                    &conversation.authority_station_id,
-                    Method::GET,
-                    "/conversation/public-head",
-                    token,
-                    Some(&query),
-                    None,
-                )
-                .map_err(|error| {
-                    format!("snapshot messaging recovery authority head directly: {error}")
-                })?;
-                target = authority_response.head.ok_or_else(|| {
-                    "messaging recovery authority Station snapshot is missing".to_string()
-                })?;
-                source = ConversationPublicHeadSource::try_from(target.source).map_err(|_| {
-                    "messaging recovery authority Station snapshot source is invalid".to_string()
-                })?;
-                Some(conversation.authority_station_id.clone())
-            } else {
-                None
-            };
-            if target.conversation_id != *conversation_id
-                || target.authority_station_peer_id != conversation.authority_station_id
-                || target.federation_id != conversation.federation_id
-                || source != ConversationPublicHeadSource::Authority
-            {
-                return Err(
-                    "messaging recovery reconciliation authority snapshot binding mismatch"
-                        .to_string(),
-                );
-            }
-            let archive_head = archive
-                .authority_heads
-                .iter()
-                .find(|head| head.conversation_id == *conversation_id)
-                .ok_or_else(|| {
-                    "messaging recovery reconciliation authority head is missing".to_string()
-                })?;
-            let events = fetch_recovery_events_to_target(
-                archive_head.event_sequence,
-                target.group_seq,
-                PAGE_LIMIT,
-                MAX_PAGES_PER_CONVERSATION,
-                |after_sequence, limit| {
-                    let query = [
-                        ("conversation_id", conversation_id.clone()),
-                        ("after_seq", after_sequence.to_string()),
-                        ("limit", limit.to_string()),
-                    ];
-                    let response = match authority_station_id.as_deref() {
-                        Some(authority_station_id) => station_client
-                            .request_proto_for_actor_at_station::<
-                                ListConversationEventsRequest,
-                                ListConversationEventsResponse,
-                            >(
-                            authority_station_id,
-                            Method::GET,
-                            "/conversation/events",
-                            token,
-                            Some(&query),
-                            None,
-                        ),
-                        None => station_client.request_proto_for_actor::<
-                            ListConversationEventsRequest,
-                            ListConversationEventsResponse,
-                        >(
-                            Method::GET,
-                            "/conversation/events",
-                            token,
-                            Some(&query),
-                            None,
-                        ),
-                    };
-                    response.map(|response| response.events).map_err(|error| {
-                        format!("reconcile messaging recovery redactions: {error}")
-                    })
-                },
-            )?;
-            reconciliation
-                .redactions
-                .extend(reconcile_archive_authority_events(
-                    archive,
-                    conversation_id,
-                    target.group_seq,
-                    &target.event_hash,
-                    &events,
-                )?);
-        }
-        Ok(reconciliation)
+            .map_err(|error| format!("read messaging recovery authority history: {error}"))
+        };
+        reconcile_archive(
+            archive,
+            |conversation| {
+                let response = read(&conversation.conversation_id, 0, 0)?;
+                Ok((response.head.ok_or("messaging recovery authority head is missing")?, ()))
+            },
+            |_, id, after_seq, limit| read(id, after_seq, limit).map(|response| response.events),
+        )
     }
 
     pub fn mls_manager(&self) -> Arc<MlsGroupManager> {

@@ -71,6 +71,7 @@ MOBILE_WRITE_ACTIONS = frozenset({
     "messaging.interact",
     "messaging.read",
     "messaging.typing",
+    "recovery.backup.fixture.prepare",
 })
 
 

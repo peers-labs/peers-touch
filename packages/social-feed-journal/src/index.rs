@@ -1,7 +1,14 @@
 //! Disposable post-creation indexes share the original SQLCipher journal.
 //! This module only retains generic interaction targeting and creation
 //! ancestry; poll admissions are no longer part of the social protocol.
-use super::*;
+use prost::Message;
+use rusqlite::{params, Connection, OptionalExtension};
+use station_trust::feed_log::{
+    self as feed,
+    proto::{feed_payload, FeedEvent, FeedEventKind, FeedInteraction, FeedPayload},
+};
+
+use super::PublicFeedStore;
 
 pub(super) const POST_CREATIONS_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS social_feed_post_creations (

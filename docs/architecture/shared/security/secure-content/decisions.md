@@ -674,10 +674,11 @@ defines the Actor Identity query nor becomes a second owner of device-key truth.
 
 - Endpoint keys must name the authenticated `ActorDeviceRef`, and their epoch
   must equal that endpoint's current Actor Identity profile version.
-- Recovery keys must name the authenticated actor. Key Exchange owns a
-  compare-and-swap recovery-pool epoch: initial publication is `0 -> 1`, equal
-  epoch replenishes the current pool, and rotation is exactly `N -> N+1`.
-  Stale expected epochs and jumps fail before mutation.
+- Recovery keys must name the authenticated actor and target its current
+  committed Recovery head. Key Exchange locks that head before locking its
+  pool, compares the expected inventory epoch, and rejects stale epochs.
+  Backup commits advance by one; inventory may skip a committed epoch that
+  never had a publication. A backup commit does not retire the previous pool.
 - Exact publication replay requires the same key ID, principal, epoch, public
   key, signature, expected prior epoch, publisher, signing-key ID, and publisher
   profile version. Consumed or retired keys never become available again.
@@ -2621,7 +2622,8 @@ Publication preserves the existing `SC-D15` contract:
 
 - one request contains 1 through 100 keys for exactly one principal and epoch;
 - endpoint epoch equals the current publisher profile version;
-- recovery epoch permits only `0 -> 1`, `N -> N` or `N -> N+1`;
+- recovery publication targets the current committed Recovery head and
+  compares the previous pool epoch; the two heads need not advance together;
 - exact same signed material replays successfully;
 - any changed identity, epoch, key, public material or signature conflicts;
 - consumed or retired public material never becomes available again.

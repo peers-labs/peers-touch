@@ -484,8 +484,11 @@ type PublishContentPreKeysRequest struct {
 	Prekeys                 []*ContentOneTimePreKey   `protobuf:"bytes,5,rep,name=prekeys,proto3" json:"prekeys,omitempty"`
 	CommandId               string                    `protobuf:"bytes,6,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
 	Proof                   *ContentPreKeyClientProof `protobuf:"bytes,7,opt,name=proof,proto3" json:"proof,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// Required for new actor-recovery publications. Empty for endpoint pools.
+	// Covered by the canonical command identifier and signed request digest.
+	RecoveryRevisionId string `protobuf:"bytes,8,opt,name=recovery_revision_id,json=recoveryRevisionId,proto3" json:"recovery_revision_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PublishContentPreKeysRequest) Reset() {
@@ -565,6 +568,13 @@ func (x *PublishContentPreKeysRequest) GetProof() *ContentPreKeyClientProof {
 		return x.Proof
 	}
 	return nil
+}
+
+func (x *PublishContentPreKeysRequest) GetRecoveryRevisionId() string {
+	if x != nil {
+		return x.RecoveryRevisionId
+	}
+	return ""
 }
 
 type ContentPreKeyClaimTarget struct {
@@ -1131,7 +1141,7 @@ const file_domain_secure_content_prekey_proto_rawDesc = "" +
 	"\tissued_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"\x94\x01\n" +
 	"\x18ContentPreKeyClientProof\x12Z\n" +
 	"\x05input\x18\x01 \x01(\v2D.peers_touch.model.secure_content.v1.ContentPreKeyClientSigningInputR\x05input\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\fR\tsignature\"\xd6\x03\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature\"\x88\x04\n" +
 	"\x1cPublishContentPreKeysRequest\x12H\n" +
 	"\tpublisher\x18\x01 \x01(\v2*.peers_touch.model.actor.v1.ActorDeviceRefR\tpublisher\x127\n" +
 	"\x18publisher_signing_key_id\x18\x02 \x01(\tR\x15publisherSigningKeyId\x12:\n" +
@@ -1140,7 +1150,8 @@ const file_domain_secure_content_prekey_proto_rawDesc = "" +
 	"\aprekeys\x18\x05 \x03(\v29.peers_touch.model.secure_content.v1.ContentOneTimePreKeyR\aprekeys\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x06 \x01(\tR\tcommandId\x12S\n" +
-	"\x05proof\x18\a \x01(\v2=.peers_touch.model.secure_content.v1.ContentPreKeyClientProofR\x05proof\"\x8c\x02\n" +
+	"\x05proof\x18\a \x01(\v2=.peers_touch.model.secure_content.v1.ContentPreKeyClientProofR\x05proof\x120\n" +
+	"\x14recovery_revision_id\x18\b \x01(\tR\x12recoveryRevisionId\"\x8c\x02\n" +
 	"\x18ContentPreKeyClaimTarget\x12J\n" +
 	"\x04kind\x18\x01 \x01(\x0e26.peers_touch.model.secure_content.v1.ContentPreKeyKindR\x04kind\x12H\n" +
 	"\bendpoint\x18\x02 \x01(\v2*.peers_touch.model.actor.v1.ActorDeviceRefH\x00R\bendpoint\x12M\n" +

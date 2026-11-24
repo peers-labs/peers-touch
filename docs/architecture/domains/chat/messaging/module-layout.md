@@ -152,6 +152,11 @@ Keychain API 或 UI copy。`attachment_blob` 复用 `secure-content-core` 的 op
 ratchet/OpenMLS algorithm、queue FSM、recovery codec、lifecycle transition policy、
 command reconciliation policy 或 duplicated SQL schema definition。
 
+`messaging-core/src/recovery/` owns the canonical 24-word phrase validation,
+Argon2id parameters and archive encoding/decoding for both Desktop and Mobile.
+Host adapters supply active identity, protected storage and Station requests;
+they do not define a second archive derivation.
+
 `messaging-native-filesystem` is the single native adapter for physical storage
 measurement, immutable cleanup capture, inode identity and bounded deletion.
 It depends on `messaging-core` facts/ports; the portable core never depends on

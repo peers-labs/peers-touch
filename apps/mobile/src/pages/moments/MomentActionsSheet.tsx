@@ -1,23 +1,25 @@
 import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 
 import { useMobileI18n } from '../../app/mobileI18n';
 
 interface MomentActionsSheetProps {
   readonly busy: boolean;
   readonly onClose: () => void;
-  readonly onDelete: () => void;
+  readonly onDelete?: () => void;
+  readonly onEdit?: () => void;
 }
 
 export function MomentActionsSheet({
   busy,
   onClose,
   onDelete,
+  onEdit,
 }: MomentActionsSheetProps) {
   const { t } = useMobileI18n();
   const [confirming, setConfirming] = useState(false);
 
-  if (confirming) {
+  if (confirming && onDelete) {
     return (
       <div
         className="moments-sheet-backdrop"
@@ -73,7 +75,14 @@ export function MomentActionsSheet({
       >
         <div className="moments-sheet-handle" />
         <div className="moments-actions-group">
-          <button
+          {onEdit && (
+            <button type="button" disabled={busy} onClick={onEdit}
+              data-acceptance-id="social-moment-edit">
+              <Pencil size={18} />
+              {t('moments.edit.action')}
+            </button>
+          )}
+          {onDelete && <button
             type="button"
             className="danger"
             disabled={busy}
@@ -81,7 +90,7 @@ export function MomentActionsSheet({
           >
             <Trash2 size={18} />
             {t('mobile.moments.delete.action')}
-          </button>
+          </button>}
         </div>
       </section>
     </div>

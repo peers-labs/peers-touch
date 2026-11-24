@@ -48,7 +48,9 @@ fi
 export PT_MOBILE_BUILD_IDENTITY_JSON="$(node "$MACHINE_DEV" resource-build-identity \
   --workspace-root "$PROJECT_ROOT" --operation-id "$PT_MACHINE_RESOURCE_OPERATION_ID")"
 if ! is_dev_url_ready; then
-  pnpm dev --host "$MOBILE_DEV_HOST" --port "$MOBILE_WEB_PORT" --strictPort >"$VITE_LOG" 2>&1 &
+  # Track the process that binds the port, not its package-manager parent.
+  node "$APP_DIR/node_modules/vite/bin/vite.js" \
+    --host "$MOBILE_DEV_HOST" --port "$MOBILE_WEB_PORT" --strictPort >"$VITE_LOG" 2>&1 &
   VITE_PID="$!"
   trap cleanup_vite EXIT INT TERM
 
@@ -89,11 +91,18 @@ fi
 
 # The generated Tauri build phase consumes MOBILE_TAURI_DEV_CONFIG. Xcode uses
 # the locked UUID; Tauri CLI's fuzzy device-name selector is not an identity.
+# In this mode Vite owns the web content. Only bundled builds stage the
+# generated assets folder; never copy a stale static bundle into a live build.
+# Xcode performs the final link of the Rust archive, so retain the identity
+# symbol here for Machine Dev's native install readback.
+# Let Xcode apply the simulator entitlements used by the native Keychain.
 BUILD_ROOT="$PT_DEV_DATA/mobile-ios-build"
 xcodebuild -project "$IOS_PROJECT_DIR/peers-touch-mobile.xcodeproj" \
   -scheme peers-touch-mobile_iOS -configuration debug -sdk iphonesimulator \
   -destination "id=$IOS_UDID" -derivedDataPath "$BUILD_ROOT" \
-  CODE_SIGNING_ALLOWED=NO build
+  EXCLUDED_SOURCE_FILE_NAMES=assets ENABLE_DEBUG_DYLIB=NO \
+  'OTHER_LDFLAGS=$(inherited) -Wl,-u,_PT_MOBILE_BUILD_IDENTITY_JSON' \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
 applications=("$BUILD_ROOT"/Build/Products/debug-iphonesimulator/*.app)
 if [[ "${#applications[@]}" != "1" || ! -d "${applications[0]}" ]]; then
   echo "Expected exactly one built simulator app in $BUILD_ROOT." >&2

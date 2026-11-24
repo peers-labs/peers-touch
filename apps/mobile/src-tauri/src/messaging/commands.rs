@@ -10,16 +10,17 @@ use messaging_core::proto::social::SocialRelationshipAction;
 use prost::Message;
 use rand::rngs::OsRng;
 use rand::RngCore;
-use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{MobileError, MobileResult};
 use crate::platform::secure_input::request_actor_identity_recovery_phrase;
 use crate::platform::secure_storage::SecureStorage;
+use crate::platform::lifecycle_bridge::with_visible_generation;
 use crate::runtime::command_ledger::entry::{product_state, state_of, ProductCommandState};
 #[cfg(feature = "acceptance-harness")]
 use crate::runtime::command_ledger::LedgerErrorCode;
 use crate::runtime::command_ledger::{CommandLedger, LedgerError};
 use crate::runtime::oauth::session::authenticated_native_session;
+use crate::runtime::oauth::OAuthCoordinator;
 use crate::runtime::reliability::{
     ActiveReliabilityScope, FriendRequestResolution, FriendRequestResolver,
     PreparedFriendRequestAdmission, PreparedRelationshipAdmission, RelationshipResolution,
@@ -35,7 +36,7 @@ use super::engine::{
     ProjectedMemberAuthority, ATTACHMENT_STAGE_CHUNK_SIZE,
 };
 use super::lifecycle::{MessagingRuntimeStatus, MobileMessagingRuntime};
-use super::recovery::fetch_and_decode_latest;
+use super::recovery::{fetch_and_decode_latest, reconcile_restore};
 use super::transport::load_actor_profile_revision;
 
 #[derive(Deserialize)]
@@ -847,57 +848,82 @@ pub fn messaging_recovery_preflight(
 #[tauri::command]
 pub async fn messaging_recover_identity_with_native_input<R: Runtime>(
     app: AppHandle<R>,
-    runtime: State<'_, MobileMessagingRuntime>,
-    storage: State<'_, SecureStorage>,
     input: MessagingIdentityRecoveryInput,
 ) -> MobileResult<MessagingRuntimeStatus> {
-    let session = authenticated_native_session(
-        &storage,
-        &input.station_peer_id,
-        &input.actor_ptid,
-        &input.session_id,
-    )?;
-    if input.lifecycle_generation == 0
-        || input.lifecycle_generation != session.lifecycle_generation()
-    {
-        return Err(MobileError::coded(
+    fn stale_scope() -> MobileError {
+        MobileError::coded(
             "MOBILE_MESSAGING_IDENTITY_RECOVERY_STALE_SCOPE",
             "actor identity recovery scope is stale",
-        ));
-    }
-    let phrase = request_actor_identity_recovery_phrase(&app, input.lifecycle_generation).await?;
-    let station_origin = session.station_origin().to_string();
-    let access_token = Zeroizing::new(session.access_token().to_string());
-    let actor_ptid = session.actor_ptid().to_string();
-    let decoded = tauri::async_runtime::spawn_blocking(move || {
-        fetch_and_decode_latest(
-            &station_origin,
-            access_token.as_str(),
-            &actor_ptid,
-            phrase.as_str(),
         )
+    }
+    let (session, oauth_revision, os_generation) = app.state::<OAuthCoordinator>()
+        .with_read_admission(None, (), |revision| {
+            with_visible_generation(None, (), |generation| {
+                let session = authenticated_native_session(
+                    &app.state::<SecureStorage>(),
+                    &input.station_peer_id,
+                    &input.actor_ptid,
+                    &input.session_id,
+                ).map_err(|_| ())?;
+                if input.lifecycle_generation == 0
+                    || input.lifecycle_generation != session.lifecycle_generation()
+                {
+                    return Err(());
+                }
+                Ok((session, revision, generation))
+            })
+        })
+        .map_err(|()| stale_scope())?;
+    let phrase = request_actor_identity_recovery_phrase(&app, input.lifecycle_generation).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let data_root = app.path().app_data_dir().map_err(|error| {
+            MobileError::messaging(format!("resolve mobile messaging data directory: {error}"))
+        })?;
+        let fail = |error| MobileError::coded("MOBILE_MESSAGING_IDENTITY_RECOVERY_FAILED", error);
+        let (decoded, recovery_master) = fetch_and_decode_latest(
+            session.station_origin(),
+            session.access_token(),
+            session.actor_ptid(),
+            phrase.as_str(),
+        ).map_err(fail)?;
+        let profile_version = load_actor_profile_revision(
+            session.station_origin(), session.access_token(), session.device_id(), session.actor_ptid(),
+        ).map_err(fail)?;
+        let reconciliation = reconcile_restore(&session, &decoded.archive).map_err(fail)?;
+        let storage = app.state::<SecureStorage>();
+        app.state::<OAuthCoordinator>()
+            .with_read_admission(Some(oauth_revision), (), |_| {
+                with_visible_generation(Some(os_generation), (), |_| {
+                    let current = authenticated_native_session(
+                        &storage, session.station_peer_id(), session.actor_ptid(), session.session_id(),
+                    ).map_err(|_| ())?;
+                    if current.lifecycle_generation() != session.lifecycle_generation()
+                        || current.device_id() != session.device_id()
+                        || current.station_origin() != session.station_origin()
+                        || current.access_token() != session.access_token()
+                    {
+                        return Err(());
+                    }
+                    Ok(app.state::<MobileMessagingRuntime>().recover_fresh_install_identity(
+                        app.clone(),
+                        &data_root,
+                        &storage,
+                        current.station_peer_id().to_string(),
+                        current.station_origin().to_string(),
+                        current.actor_ptid().to_string(),
+                        current.device_id().to_string(),
+                        &decoded.archive,
+                        &reconciliation,
+                        &recovery_master,
+                        profile_version,
+                        current.access_token().to_string(),
+                    ))
+                })
+            })
+            .map_err(|()| stale_scope())?
     })
     .await
     .map_err(|error| MobileError::messaging(format!("join actor identity recovery task: {error}")))?
-    .map_err(|error| MobileError::coded("MOBILE_MESSAGING_IDENTITY_RECOVERY_FAILED", error))?;
-    let data_root = app.path().app_data_dir().map_err(|error| {
-        MobileError::messaging(format!("resolve mobile messaging data directory: {error}"))
-    })?;
-    let mut recovered_seed = decoded.archive.actor_identity_seed;
-    let result = runtime.recover_fresh_install_identity(
-        app,
-        &data_root,
-        &storage,
-        session.station_peer_id().to_string(),
-        session.station_origin().to_string(),
-        session.actor_ptid().to_string(),
-        session.device_id().to_string(),
-        recovered_seed,
-        decoded.archive.actor_profile_version,
-        session.access_token().to_string(),
-    );
-    recovered_seed.zeroize();
-    result
 }
 
 #[tauri::command]

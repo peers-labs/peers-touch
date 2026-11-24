@@ -15,6 +15,8 @@ type StoreRecoveryRevisionCommand struct {
 	FormatVersion          uint32
 	EncryptedArchive       []byte
 	EncryptedArchiveSHA256 []byte
+	ExpectedHead           *domain.Head
+	RecoveryEpoch          uint64
 }
 
 type StoreRecoveryRevisionResult struct {
@@ -103,6 +105,14 @@ func (s *Service) StoreRecoveryRevision(
 	if err != nil {
 		return StoreRecoveryRevisionResult{}, err
 	}
+	if command.ExpectedHead == nil {
+		return StoreRecoveryRevisionResult{}, domain.NewError(
+			domain.ErrorCodeInvalidArgument, operation, "expected_head", "is required",
+		)
+	}
+	if err := revision.BindCommit(*command.ExpectedHead, command.RecoveryEpoch); err != nil {
+		return StoreRecoveryRevisionResult{}, err
+	}
 	stored, err := s.repository.StoreRecoveryRevision(ctx, revision)
 	if err != nil {
 		return StoreRecoveryRevisionResult{}, err
@@ -130,32 +140,21 @@ func (s *Service) StoreRecoveryRevision(
 	}, nil
 }
 
+func (s *Service) ReadRecoveryHead(ctx context.Context, ptid string) (domain.Head, error) {
+	if err := s.authorizeRead(ctx, ptid, "application.read_recovery_head"); err != nil {
+		return domain.Head{}, err
+	}
+	return s.repository.ReadRecoveryHead(ctx, ptid)
+}
+
 func (s *Service) ReadLatestRecoveryRevision(
 	ctx context.Context,
 	ptid string,
 ) (domain.Revision, error) {
 	const operation = "application.read_latest_recovery_revision"
 
-	if err := domain.ValidatePTID(operation, ptid); err != nil {
+	if err := s.authorizeRead(ctx, ptid, operation); err != nil {
 		return domain.Revision{}, err
-	}
-	authorized, err := s.authorizer.IsActorAuthorizedForRecovery(ctx, ptid)
-	if err != nil {
-		return domain.Revision{}, domain.WrapError(
-			domain.ErrorCodeDependencyFailure,
-			operation,
-			"actor_authorization",
-			"failed to authorize the actor",
-			err,
-		)
-	}
-	if !authorized {
-		return domain.Revision{}, domain.NewError(
-			domain.ErrorCodeUnauthorized,
-			operation,
-			"ptid",
-			"actor is not authorized to read recovery revisions",
-		)
 	}
 
 	revision, err := s.repository.ReadLatestRecoveryRevision(ctx, ptid)
@@ -180,4 +179,18 @@ func (s *Service) ReadLatestRecoveryRevision(
 		)
 	}
 	return revision.Clone(), nil
+}
+
+func (s *Service) authorizeRead(ctx context.Context, ptid, operation string) error {
+	if err := domain.ValidatePTID(operation, ptid); err != nil {
+		return err
+	}
+	authorized, err := s.authorizer.IsActorAuthorizedForRecovery(ctx, ptid)
+	if err != nil {
+		return domain.WrapError(domain.ErrorCodeDependencyFailure, operation, "actor_authorization", "failed to authorize the actor", err)
+	}
+	if !authorized {
+		return domain.NewError(domain.ErrorCodeUnauthorized, operation, "ptid", "actor is not authorized to read recovery revisions")
+	}
+	return nil
 }

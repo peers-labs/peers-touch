@@ -12,6 +12,7 @@ import { MomentCard } from './MomentCard';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../hooks/useAppFeedback', () => ({ useScopedFeedback: () => ({ error: vi.fn() }) }));
 vi.mock('./useActiveMomentsStore', () => ({
+  useActiveMomentsStore: (select: (state: unknown) => unknown) => select({ createPost: vi.fn() }),
   useActiveMomentsFederationSlice: (select: (state: unknown) => unknown) => select({ self: null }),
   useActiveMomentsSlice: (select: (state: unknown) => unknown) => select({ reactionCommands: {} }),
   useActivePrivateMomentsSlice: (select: (state: unknown) => unknown) => select({

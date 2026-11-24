@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { MomentOriginalLink, MomentShareDialog } from '@peers-touch/ui';
+import { publicPostReferenceParts } from '@peers-touch/client-social-feed';
 import {
   Globe2,
   MessageCircle,
@@ -18,6 +20,8 @@ import type {
   MomentPolicyState,
   ReactionMutationState,
 } from '../../features/social/momentsFeedStore';
+import type { SocialIntentPort } from '../../features/social/socialIntents';
+import { buildSocialAudience } from '../../features/social/socialAudience';
 import {
   ActivitySource_Kind,
   Audience_Kind,
@@ -27,6 +31,7 @@ import {
 } from '../../gen/proto/domain/social/post_pb';
 import { MomentActionsSheet } from './MomentActionsSheet';
 import { MomentContent, type OpenMomentMedia } from './MomentContent';
+import { MomentTextEditor } from './MomentTextEditor';
 
 
 function formatRelativeTime(
@@ -114,6 +119,9 @@ interface MomentFeedItemProps {
   readonly onReact: (postId: string, reactionKind: number) => void;
   readonly onOpenComments: (postId: string) => void;
   readonly onDelete?: (postId: string) => void;
+  readonly onEdit?: SocialIntentPort['updatePublicMomentText'];
+  readonly shareIntents?: Pick<SocialIntentPort, 'publishMoment' | 'openPublicOriginal'>;
+  readonly onOpenOriginal?: (postId: string, publicFeedRef: string) => void;
   readonly deleteBusy?: boolean;
   readonly onOpenAuthor?: (actorPtid: string, federationId: string) => void;
   readonly onOpenMedia?: OpenMomentMedia;
@@ -130,6 +138,9 @@ export function MomentFeedItem({
   onReact,
   onOpenComments,
   onDelete,
+  onEdit,
+  shareIntents,
+  onOpenOriginal,
   deleteBusy = false,
   onOpenAuthor,
   onOpenMedia,
@@ -140,7 +151,8 @@ export function MomentFeedItem({
   onReactionPickerOpenChange,
 }: MomentFeedItemProps) {
   const { t } = useMobileI18n();
-  const [showActions, setShowActions] = useState(false);
+  const [actions, setActions] = useState<'menu' | 'edit' | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const createdAtMs = post.createdAt
     ? Number(post.createdAt.seconds) * 1000
     : 0;
@@ -163,6 +175,14 @@ export function MomentFeedItem({
     explanation?.audienceExplanation?.kind ??
     post.audience?.kind ??
     Audience_Kind.PUBLIC;
+  const canEdit = onEdit && post.audience?.kind === Audience_Kind.PUBLIC && Boolean(post.publicFeedRef);
+  const body = post.content;
+  const canShare = shareIntents && audienceKind === Audience_Kind.PUBLIC
+    && post.audience?.kind === Audience_Kind.PUBLIC && publicPostReferenceParts(post.publicFeedRef);
+  const originalRef = audienceKind === Audience_Kind.PUBLIC && post.audience?.kind === Audience_Kind.PUBLIC
+    && body.case === 'repostPost' ? body.value.originalPostId : '';
+  const editText = body.case === 'repostPost' ? body.value.comment
+    : body.value && 'text' in body.value ? body.value.text : '';
   const reasonKey = explanation?.relationshipReason
     ? relationshipReasonLabelKey(explanation.relationshipReason.kind)
     : null;
@@ -258,14 +278,15 @@ export function MomentFeedItem({
             {sourceAndTime ? <small>{sourceAndTime}</small> : null}
           </span>
         </button>
-        {onDelete ? (
+        {onDelete || canEdit ? (
           <button
             type="button"
             className="moments-more"
+            data-acceptance-id="social-moment-actions"
             aria-label={t('mobile.moments.actions')}
             onClick={() => {
               onReactionPickerOpenChange(false);
-              setShowActions(true);
+              setActions('menu');
             }}
           >
             <MoreHorizontal size={18} />
@@ -274,6 +295,10 @@ export function MomentFeedItem({
       </div>
 
       <MomentContent post={post} onOpenMedia={onOpenMedia} />
+      {originalRef && publicPostReferenceParts(originalRef) && shareIntents && onOpenOriginal && (
+        <MomentOriginalLink key={originalRef} postId={post.id} reference={originalRef} resolve={shareIntents.openPublicOriginal}
+          onOpen={onOpenOriginal} label={t('moments.share.openOriginal')} unavailable={t('moments.share.unavailable')} />
+      )}
 
       <div className="moments-trust-meta">
         {isRemote ? <Globe2 size={13} /> : <ShieldCheck size={13} />}
@@ -329,17 +354,34 @@ export function MomentFeedItem({
               <span className="moments-action-count">{commentCount}</span>
             ) : null}
           </button>
-          <button
+          {canShare && <button
             type="button"
             className="moments-action moments-action--share"
-            disabled
-            aria-label={t('mobile.moments.share.unavailable')}
-            title={t('mobile.moments.share.unavailable')}
+            data-acceptance-id="social-share-open"
+            aria-label={t('moments.share.action')}
+            title={t('moments.share.action')}
+            onClick={() => {
+              onReactionPickerOpenChange(false);
+              setShareOpen(true);
+            }}
           >
             <Share2 size={18} />
-          </button>
+          </button>}
         </div>
       </div>
+
+      {shareOpen && canShare && <MomentShareDialog postId={post.id} onClose={() => setShareOpen(false)}
+        copy={{ title: t('moments.share.title'), description: t('moments.share.description'),
+          cancel: t('common.action.cancel'), share: t('moments.share.action'), pending: t('moments.reaction.pending') }}
+        errorLabel={error => t(error instanceof Error ? error.message : 'moments.publicFeed.retry')}
+        onShare={async draftId => {
+          const result = await shareIntents.publishMoment({ draftId, draftRevision: 0, draft: {
+            kind: 'repost', originalPostId: post.id, text: '', audience: buildSocialAudience('PUBLIC'),
+          } });
+          if (result.route !== 'PUBLIC') throw new Error('moments.share.publicOnly');
+          if (!result.outcome.ok) throw new Error(result.outcome.error.message);
+          if (!result.outcome.data.post) throw new Error('moments.publicFeed.retry');
+        }} />}
 
       {reactionPickerOpen ? (
         <ReactionPicker
@@ -373,12 +415,17 @@ export function MomentFeedItem({
 
       {children}
 
-      {showActions && onDelete ? (
+      {actions === 'menu' && (onDelete || canEdit) ? (
         <MomentActionsSheet
           busy={deleteBusy}
-          onClose={() => setShowActions(false)}
-          onDelete={() => onDelete(post.id)}
+          onClose={() => setActions(null)}
+          onDelete={onDelete && (() => onDelete(post.id))}
+          onEdit={canEdit ? () => setActions('edit') : undefined}
         />
+      ) : null}
+      {actions === 'edit' && canEdit && onEdit ? (
+        <MomentTextEditor postId={post.id} text={editText}
+          onSave={onEdit} onClose={() => setActions(null)} />
       ) : null}
     </article>
   );

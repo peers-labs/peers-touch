@@ -74,6 +74,11 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
             _environment_id_for_gate(GATE_ID),
             ENVIRONMENT_ID,
         )
+        base = provisioner._new_base_provisioner(
+            EnvironmentContract.from_yaml(ENVIRONMENTS_DIR / "mobile-simulator.yaml"),
+            "a" * 40,
+        )
+        self.assertEqual(tuple(client.id for client in base.selected_clients), ("sim-ios",))
 
     def test_environment_declares_two_stations_and_mixed_clients(self) -> None:
         contract = EnvironmentContract.from_yaml(
@@ -99,8 +104,16 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
             "station-secondary",
         )
         self.assertEqual(
-            clients["sim-ios-peer"].actor,
+            clients["desktop-eve"].actor,
             "eve",
+        )
+        self.assertEqual(
+            clients["desktop-eve"].service_bindings["station"].service_id,
+            "station-secondary",
+        )
+        self.assertEqual(
+            [client.id for client in clients.values() if client.runtime == "tauri-ios-simulator"],
+            ["sim-ios"],
         )
 
     def test_mobile_harness_contract_is_exact_and_domain_bounded(self) -> None:

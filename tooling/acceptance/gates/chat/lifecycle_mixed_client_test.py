@@ -15,6 +15,10 @@ from tooling.acceptance.gates.chat.mixed_native_runtime import (
     MixedClientIdentity,
     MixedNativeRuntime,
 )
+from tooling.acceptance.gates.chat.mixed_native_text import (
+    MixedNativeText,
+    exchange_mobile_pair_text,
+)
 from tooling.acceptance.provisioners import (
     ChatMixedNativeProvisioner,
     get_provisioner,
@@ -27,6 +31,96 @@ from tooling.acceptance.provisioners.mobile_simulator import (
 
 
 class MixedClientAcceptanceContractTest(unittest.TestCase):
+    @staticmethod
+    def _native_text_test_runtime() -> MagicMock:
+        runtime = MagicMock()
+
+        def check(predicate, description, **_kwargs):
+            value = predicate()
+            if not value:
+                raise GateError(description)
+            return value
+
+        runtime.wait_until.side_effect = check
+        return runtime
+
+    def test_mobile_pair_requires_reverse_receiver_view_before_capture(self) -> None:
+        runtime = self._native_text_test_runtime()
+        runtime.call_action.side_effect = [
+            {"messages": {"group-id": [
+                {"messageId": "forward-id", "plaintext": "mobile-proof-group-forward"},
+            ]}},
+            {"messages": {"group-id": [
+                {"messageId": "reverse-id", "plaintext": "mobile-proof-group-reverse"},
+            ]}},
+        ]
+
+        def observe(client_id, selector, **_kwargs):
+            # A stale hidden row with the right message ID cannot prove delivery.
+            hidden = client_id == "ios-b" and ".peer[data-message-ulid=\"forward-id\"]" in selector
+            missing = client_id == "ios-a" and ".peer[data-message-ulid=\"reverse-id\"]" in selector
+            return {"found": not missing, "visible": not (hidden or missing), "matched": True}
+
+        with patch(
+            "tooling.acceptance.gates.chat.mixed_native_text.MobileChatSurface.open",
+        ), patch(
+            "tooling.acceptance.gates.chat.mixed_native_text.MobileChatSurface.write",
+        ), patch(
+            "tooling.acceptance.gates.chat.mixed_native_text.MobileChatSurface.send",
+        ), patch(
+            "tooling.acceptance.gates.chat.mixed_native_text._exercise_typing",
+        ):
+            runtime.mobile_binding.semantic_observe.side_effect = observe
+            with self.assertRaisesRegex(GateError, "ios-b visible message forward-id"):
+                exchange_mobile_pair_text(
+                    runtime, first_id="ios-a", second_id="ios-b", conversation_id="group-id",
+                    kind="group", sample="proof", timeout_seconds=1,
+                )
+            runtime.mobile_binding.capture_screenshot.assert_not_called()
+
+            runtime.call_action.reset_mock()
+            runtime.call_action.side_effect = [
+                {"messages": {"group-id": [
+                    {"messageId": "forward-id", "plaintext": "mobile-proof-group-forward"},
+                ]}},
+                {"messages": {"group-id": [
+                    {"messageId": "reverse-id", "plaintext": "mobile-proof-group-reverse"},
+                ]}},
+            ]
+            runtime.mobile_binding.semantic_observe.side_effect = (
+                lambda client_id, selector, **_kwargs: {
+                    "found": True, "matched": True,
+                    "visible": not (
+                        client_id == "ios-a" and '.peer[data-message-ulid="reverse-id"]' in selector
+                    ),
+                }
+            )
+            with self.assertRaisesRegex(GateError, "ios-a visible message reverse-id"):
+                exchange_mobile_pair_text(
+                    runtime, first_id="ios-a", second_id="ios-b", conversation_id="group-id",
+                    kind="group", sample="proof", timeout_seconds=1,
+                )
+        self.assertEqual(runtime.mobile_binding.capture_screenshot.call_args_list, [
+            call("ios-a", "proof-group-forward"), call("ios-b", "proof-group-forward"),
+        ])
+        self.assertEqual(
+            {entry.args[1] for entry in runtime.call_action.call_args_list},
+            {"messaging.projection.read"},
+        )
+
+    def test_mixed_native_text_rejects_duplicate_desktop_rows(self) -> None:
+        runtime = self._native_text_test_runtime()
+        gate = MagicMock()
+        journey = MixedNativeText(runtime, gate, desktop_id="d", mobile_id="m", timeout_seconds=1)
+        runtime.desktop_session.return_value.execute_script.return_value = ["one", "another"]
+        with patch.object(journey, "open"), patch.object(journey, "_write"), patch.object(journey, "_desktop_click"), patch(
+            "tooling.acceptance.gates.chat.mixed_native_text._exercise_typing",
+        ):
+            with self.assertRaisesRegex(GateError, "one unique message"):
+                journey.exchange("group-id", "group", sample="proof")
+        runtime.call_action.assert_not_called()
+        gate.save_screenshot.assert_not_called()
+
     def test_mobile_media_requires_both_rtp_directions_and_video_decode(self) -> None:
         for kind, invalid in (
             ("audio", ""), ("video", ""), ("audio", "bytesReceived"),

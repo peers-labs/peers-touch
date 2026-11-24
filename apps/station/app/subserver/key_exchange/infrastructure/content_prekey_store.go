@@ -16,6 +16,8 @@ import (
 	actoridentitypersistence "github.com/peers-labs/peers-touch/station/app/subserver/actor_identity/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/key_exchange/application"
 	"github.com/peers-labs/peers-touch/station/app/subserver/key_exchange/domain"
+	recoverydomain "github.com/peers-labs/peers-touch/station/app/subserver/recovery/domain"
+	recoverypersistence "github.com/peers-labs/peers-touch/station/app/subserver/recovery/infrastructure/persistence"
 	federationdelivery "github.com/peers-labs/peers-touch/station/frame/core/federation/delivery"
 	securecontentpb "github.com/peers-labs/peers-touch/station/frame/core/types/securecontent"
 	actormodel "github.com/peers-labs/peers-touch/station/frame/touch/model"
@@ -298,6 +300,14 @@ func (s *ContentPreKeyStore) publishContentPreKeys(
 					"proof.input.publisher_signing_key",
 					"does not authorize the publication identity",
 				)
+			}
+		}
+		if publication.Principal.Kind == securecontentpb.ContentPreKeyKind_CONTENT_PREKEY_KIND_ACTOR_RECOVERY {
+			if err := recoverypersistence.RequireCommittedRecoveryRevision(tx, publication.Principal.ActorPTID, publication.RecoveryRevisionID, publication.PoolEpoch); err != nil {
+				if recoverydomain.IsCode(err, recoverydomain.ErrorCodeEpochUncommitted) {
+					return domain.NewError(domain.ErrorCodeStaleMaterial, operation, "recovery_revision_id", "revision and epoch must match the committed actor head")
+				}
+				return domain.WrapError(domain.ErrorCodeInternal, operation, err)
 			}
 		}
 		pool, poolFound, err := findAndLockContentPreKeyPool(
@@ -1095,16 +1105,6 @@ func validateContentPreKeyEpochTransition(
 				"must be zero for the initial pool publication",
 			)
 		}
-		if publication.Principal.Kind ==
-			securecontentpb.ContentPreKeyKind_CONTENT_PREKEY_KIND_ACTOR_RECOVERY &&
-			publication.PoolEpoch != 1 {
-			return domain.NewError(
-				domain.ErrorCodeStaleMaterial,
-				operation,
-				"profile_or_recovery_epoch",
-				"initial recovery publication must advance 0 -> 1",
-			)
-		}
 		return nil
 	}
 	if publication.ExpectedPoolEpoch != currentEpoch {
@@ -1123,17 +1123,9 @@ func validateContentPreKeyEpochTransition(
 			"would roll back the Content PreKey pool",
 		)
 	}
-	if publication.Principal.Kind ==
-		securecontentpb.ContentPreKeyKind_CONTENT_PREKEY_KIND_ACTOR_RECOVERY &&
-		publication.PoolEpoch != currentEpoch &&
-		publication.PoolEpoch != currentEpoch+1 {
-		return domain.NewError(
-			domain.ErrorCodeStaleMaterial,
-			operation,
-			"profile_or_recovery_epoch",
-			"recovery rotation must be N -> N+1",
-		)
-	}
+	// The pool need not have existed for every intermediate committed
+	// recovery epoch. Admission to the current committed head is checked
+	// under the Recovery lock before entering this pool transition.
 	return nil
 }
 

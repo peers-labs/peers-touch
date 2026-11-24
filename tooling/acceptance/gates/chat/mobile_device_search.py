@@ -45,19 +45,23 @@ def require(value: Any, message: str) -> None:
 
 
 class MobileDeviceSearchGate(SimulatorSocialGate):
+    SEARCH_SCENARIO = "device-search"
     max_client_launches = 2
     expected_clients = {"sim-ios": "ios", "sim-android": "android"}
     client_assignments = {
         "sim-ios": ("station", "alice"), "sim-android": ("station", "bob"),
     }
-    scenario_gates = {"device-search": GATE_ID}
-    scenario_metadata = {"device-search": {
+    scenario_gates = {SEARCH_SCENARIO: GATE_ID}
+    scenario_metadata = {SEARCH_SCENARIO: {
         "phase": "Mobile device Search", "bom": ["SEARCH-MOBILE-FIND-OPEN"],
         "spec": ["chat-mobile-device-search"],
     }}
 
+    def __new__(cls) -> MobileDeviceSearchGate:
+        return super().__new__(cls, cls.SEARCH_SCENARIO)
+
     def __init__(self) -> None:
-        super().__init__("device-search")
+        super().__init__(self.SEARCH_SCENARIO)
         self.environment_id = ENVIRONMENT_ID
         self.frames: dict[str, dict[str, Any]] = {}
         self.costs: dict[str, Any] = {}

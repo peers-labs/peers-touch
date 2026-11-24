@@ -38,9 +38,9 @@ function MomentsSessionView() {
     setQuery(''); setView({ kind: 'tab', tab });
     if (tab === 'circles') void ensureCircleMemberProfiles();
   }, [setView]);
-  const goDetail = useCallback((postId: string) => {
-    void ensureMomentDetailProjection(postId);
-    setView(previous => ({ kind: 'detail', postId, from: previous.kind === 'tab' ? previous.tab : previous.from }));
+  const goDetail = useCallback((postId: string, publicFeedRef?: string) => {
+    void ensureMomentDetailProjection(postId, publicFeedRef ? { origin: 'station', publicFeedRef } : undefined);
+    setView(previous => ({ kind: 'detail', postId, publicFeedRef, from: previous.kind === 'tab' ? previous.tab : previous.from }));
   }, [setView]);
   const goUser = useCallback((actorPtid: string) => {
     void ensureUserMomentsProjection(actorPtid);
@@ -71,7 +71,8 @@ function MomentsSessionView() {
       {(readError || recoveryError) && <Alert data-acceptance-id="social-public-feed-error"
         variant="inline" tone="warning" description={t(publicFeedErrorKey(readError ?? recoveryError))} />}
       {view.kind === 'detail' ? <MomentDetailView key={view.postId} postId={view.postId} commentId={view.commentId}
-        viewerActorPtid={me?.id} onBack={goBack} onAuthorClick={goUser} />
+        publicFeedRef={view.publicFeedRef} viewerActorPtid={me?.id}
+        onBack={goBack} onOpenPost={goDetail} onAuthorClick={goUser} />
         : view.kind === 'user' ? <MomentsUserView actorPtid={view.actorPtid} viewerActorPtid={me?.id}
           onBack={goBack} onOpenPost={goDetail} onAuthorClick={goUser} />
           : view.tab === 'circles' ? <CircleManageView query={query} createOpen={circleCreateOpen} onCloseCreate={closeCreate} />

@@ -171,28 +171,15 @@ describe('gateway mutation admission', () => {
       path: '/api/v1/social/moments/post%2F1',
     });
     await moments.request({
-      method: 'POST',
-      path: '/api/v1/social/moments/post%2F1/react',
-      body: { kind: 2 },
-    });
-    await moments.request({
-      method: 'POST',
-      path: '/api/v1/social/moments/post%2F1/unreact',
-      body: { kind: 2 },
-    });
-    await moments.request({
       method: 'GET',
       path: '/api/v1/social/moments/post%2F1/comments',
       query: { cursor: 'next', limit: 15 },
     });
-    await moments.request({
-      method: 'POST',
-      path: '/api/v1/social/moments/post%2F1/comments',
-      body: {
-        content: 'Reply',
-        reply_to_comment_id: 'comment-root',
-      },
-    });
+    for (const action of ['react', 'unreact', 'comments']) {
+      await expect(moments.request({
+        method: 'POST', path: `/api/v1/social/moments/post%2F1/${action}`, body: { kind: 2 },
+      })).rejects.toThrow('operationUnsupported');
+    }
 
     expect(executeStationOperation.mock.calls).toEqual([
       [session, {
@@ -200,26 +187,10 @@ describe('gateway mutation admission', () => {
         post_id: 'post/1',
       }],
       [session, {
-        operationId: 'moments_react',
-        post_id: 'post/1',
-        reaction_kind: 2,
-      }],
-      [session, {
-        operationId: 'moments_unreact',
-        post_id: 'post/1',
-        reaction_kind: 2,
-      }],
-      [session, {
         operationId: 'moments_comments_list',
         post_id: 'post/1',
         cursor: 'next',
         limit: 15,
-      }],
-      [session, {
-        operationId: 'moments_comment_create',
-        post_id: 'post/1',
-        content: 'Reply',
-        reply_to_comment_id: 'comment-root',
       }],
     ]);
   });

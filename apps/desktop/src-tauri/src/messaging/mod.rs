@@ -92,7 +92,7 @@ pub use mls_key_packages::StationMlsKeyPackageTransport;
 pub use mls_leave_intent::StationMlsLeaveIntentTransport;
 pub use prekeys::{PreKeyPublisher, PreKeyTransport, StationPreKeyTransport};
 pub use recovery::{
-    decode_recovery_revision, encode_recovery_revision, DecodedRecoveryRevision,
+    decode_recovery_revision, DecodedRecoveryRevision,
     EncodedRecoveryRevision, MessagingRecoveryArchive, RecoveryAttachmentMetadata,
     RecoveryAuthorityHead, RecoveryConversationProjection, RecoveryMessageProjection,
     RecoveryMessageRedactionTombstone, RecoveryReconciliation, RecoveryRetentionFloor,

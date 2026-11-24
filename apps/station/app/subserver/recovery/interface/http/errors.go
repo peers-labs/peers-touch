@@ -7,6 +7,7 @@ import (
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/recovery/domain"
 	"github.com/peers-labs/peers-touch/station/frame/core/server"
+	"google.golang.org/protobuf/proto"
 )
 
 // MapError converts typed Recovery failures into stable Station HTTP failures.
@@ -30,6 +31,15 @@ func MapError(err error) error {
 		return server.NewHandlerErrorWithCause(nethttp.StatusForbidden, message, err)
 	case domain.ErrorCodeRevisionConflict:
 		return server.NewHandlerErrorWithCause(nethttp.StatusConflict, message, err)
+	case domain.ErrorCodeHeadConflict:
+		if typed.Head == nil {
+			return server.InternalErrorWithCause(message, err)
+		}
+		body, marshalErr := proto.Marshal(headResponse(*typed.Head))
+		if marshalErr != nil {
+			return server.InternalErrorWithCause(message, marshalErr)
+		}
+		return server.NewHandlerErrorWithResponse(nethttp.StatusConflict, message, "application/x-protobuf", body, nil)
 	case domain.ErrorCodeRevisionNotFound:
 		return server.NewHandlerErrorWithCause(nethttp.StatusNotFound, message, err)
 	default:
@@ -53,6 +63,8 @@ func publicErrorMessage(code domain.ErrorCode) string {
 		return "Recovery archive exceeds the configured limit"
 	case domain.ErrorCodeRevisionConflict:
 		return "Recovery revision conflicts with existing content"
+	case domain.ErrorCodeHeadConflict:
+		return "Recovery head changed or backup writes are blocked"
 	case domain.ErrorCodeRevisionNotFound:
 		return "Recovery revision was not found"
 	case domain.ErrorCodeDependencyFailure:

@@ -1306,47 +1306,13 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
     notifications: readSocialNotificationProjection(),
   }),
 
-  'moments.private.acceptance.prepareKeys': async () => {
-    const snapshot = readPrivateMomentsSnapshot();
-    if (
-      !snapshot.active
-      || !snapshot.stationPeerId
-      || !snapshot.actorPtid
-      || !Number.isSafeInteger(snapshot.activationGeneration)
-      || snapshot.activationGeneration <= 0
-    ) {
-      throw new Error(
-        'acceptance.mobile.privateMomentRuntimeUnavailable',
-      );
-    }
-    const report = await invoke<{
-      endpointPrekeysAvailable: number;
-      recoveryPrekeysAvailable: number | null;
-    }>('social_private_acceptance_prepare_keys', {
-      input: {
-        stationPeerId: snapshot.stationPeerId,
-        actorPtid: snapshot.actorPtid,
-        activationGeneration: snapshot.activationGeneration,
-      },
-    });
-    const recoveryPrekeysAvailable =
-      report.recoveryPrekeysAvailable;
-    if (
-      !Number.isSafeInteger(report.endpointPrekeysAvailable)
-      || report.endpointPrekeysAvailable < 1
-      || typeof recoveryPrekeysAvailable !== 'number'
-      || !Number.isSafeInteger(recoveryPrekeysAvailable)
-      || recoveryPrekeysAvailable < 1
-    ) {
-      throw new Error(
-        'acceptance.mobile.privateMomentPrekeysUnavailable',
-      );
-    }
-    return {
-      endpointPrekeysAvailable: report.endpointPrekeysAvailable,
-      recoveryPrekeysAvailable,
-    };
-  },
+  'recovery.backup.fixture.prepare': async () => invoke(
+    'messaging_acceptance_prepare_backup', { input: requireBackupAccount() },
+  ),
+
+  'recovery.backup.inventory': async () => invoke(
+    'messaging_acceptance_backup_inventory', { input: requireBackupAccount() },
+  ),
 
   'moments.private.publish': async (input) => sanitizePrivateMomentPublish(
     await publishPrivateMoment(requirePrivateMomentIntent(input)),
@@ -1577,9 +1543,6 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
     });
     if (result.route !== 'PUBLIC') {
       throw new Error('acceptance.mobile.momentsPublishRouteMismatch');
-    }
-    if (!result.outcome.ok && result.outcome.error.code === 'FEED_SIGNED_WRITE_REQUIRED') {
-      return { rejected: true, code: result.outcome.error.code, text };
     }
     const created = requireAcceptanceOutcome(
       result.outcome,
@@ -3124,6 +3087,15 @@ function requireMessagingAccount(): MessagingMutationScopeInput {
     deviceId: session.deviceId,
     lifecycleGeneration: session.lifecycleGeneration,
   };
+}
+
+function requireBackupAccount() {
+  const session = readActiveSessionProjection();
+  if (!session?.sessionId || !session.stationPeerId || !session.actorPtid) {
+    throw new Error('acceptance.mobile.activeMessagingSessionRequired');
+  }
+  const { stationPeerId, actorPtid, deviceId, sessionId, lifecycleGeneration } = session;
+  return { stationPeerId, actorPtid, deviceId, sessionId, lifecycleGeneration };
 }
 
 function requirePublicDecision(

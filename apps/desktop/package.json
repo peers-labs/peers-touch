@@ -37,6 +37,7 @@
     "@peers-touch/applet-contract": "workspace:*",
     "@peers-touch/applet-kernel": "workspace:*",
     "@peers-touch/client-chat-core": "workspace:*",
+    "@peers-touch/client-social-feed": "workspace:*",
     "@peers-touch/client-media-security": "workspace:*",
     "@peers-touch/client-storage": "workspace:*",
     "@peers-touch/schema": "workspace:*",

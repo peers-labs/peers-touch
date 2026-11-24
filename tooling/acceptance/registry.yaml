@@ -1656,7 +1656,10 @@
           "tooling/acceptance/gates/chat/lifecycle_file_pixels.py",
           "tooling/acceptance/gates/chat/lifecycle_file_pixels.swift",
           "tooling/acceptance/gates/chat/lifecycle_file_native.py",
-          "tooling/acceptance/gates/chat/lifecycle_rich_voice_contract_test.py"
+          "tooling/acceptance/gates/chat/lifecycle_rich_voice_contract_test.py",
+          "tooling/acceptance/gates/mobile/simulator_social_e2e.py",
+          "tooling/acceptance/gates/mobile/simulator_social_e2e_test.py",
+          "tooling/acceptance/gates/mobile/simulator_social_entry.py"
         ]
       },
       "require": [
@@ -1664,7 +1667,8 @@
         "messaging-platform-contract",
         "desktop-check",
         "chat-native-visible-static",
-        "chat-lifecycle-rich-voice-e2e"
+        "chat-lifecycle-rich-voice-e2e",
+        "mobile-simulator-chat-e2e"
       ]
     },
     {
@@ -2854,6 +2858,7 @@
           "tooling/acceptance/gates/mobile/android_social_e2e_test.py",
           "tooling/acceptance/gates/mobile/simulator_social_e2e.py",
           "tooling/acceptance/gates/mobile/simulator_social_e2e_test.py",
+          "tooling/acceptance/gates/mobile/simulator_social_entry.py",
           "tooling/acceptance/environments/mobile-android-physical.yaml",
           "tooling/acceptance/environments/mobile-android-physical-runtime.yaml",
           "tooling/acceptance/environments/mobile-direct-simulator.yaml",
@@ -3138,6 +3143,7 @@
           "tooling/acceptance/provisioners/mobile_simulator.py",
           "tooling/acceptance/gates/mobile/simulator_runtime_binding.py",
           "tooling/acceptance/gates/chat/mixed_native_runtime.py",
+          "tooling/acceptance/gates/chat/mixed_native_text.py",
           "tooling/acceptance/gates/chat/lifecycle_call_resolution.py",
           "tooling/acceptance/gates/chat/lifecycle_mixed_client_*.py",
           "tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
@@ -3987,7 +3993,10 @@
           "apps/desktop/src/services/publicFeed*",
           "apps/desktop/src/services/social_api.ts",
           "tooling/acceptance/gates/social/public_feed*",
+          "packages/social-feed-journal/**",
           "packages/station-trust/src/feed_log.rs",
+          "packages/station-trust/src/actor_manifest.rs",
+          "model/domain/actor/actor.proto",
           "model/domain/social/feed_log.proto",
           "apps/station/frame/core/signedlog/**",
           "docs/architecture/domains/social/federation/actor-*"

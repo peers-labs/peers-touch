@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import argparse
 import base64
 import hashlib
 import json
@@ -40,7 +39,8 @@ from tooling.acceptance.gates.mobile.messaging_journey import (
     MobileMessagingJourney,
     MessagingActor,
 )
-from tooling.acceptance.gates.mobile.moments_cutover import assert_public_composer_denial
+from tooling.acceptance.gates.mobile.moments_cutover import assert_public_composer_signed
+from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 from tooling.acceptance.gates.mobile.simulator_e2e import (
     SimulatorCallbackRoutingGate,
     SimulatorGateBlocked,
@@ -671,7 +671,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
                     journey_result,
                     role="mobile-chat-messaging-supporting-diagnostic",
                 )
-                journey_result["nativeMedia"] = self._run_chat_native_media(
+                journey_result["nativeMedia"] = self.run_chat_native_media(
                     artifacts=artifacts,
                     sender_session=sessions["sim-ios"],
                     receiver_session=sessions["sim-ios-peer"],
@@ -1168,7 +1168,9 @@ Promise.race([check, new Promise(resolve => setTimeout(
         state: dict[str, Any],
     ) -> dict[str, Any]:
         text = f"mps09-private-{journey_id}"
-        denial = assert_public_composer_denial(self, sender_session, f"public-{journey_id}")
+        public = assert_public_composer_signed(
+            self, sender_session, receiver_session, sender.ptid, f"public-{journey_id}",
+        )
         published = self._mapping(
             sender_session.call_action(
                 "moments.publish",
@@ -1238,7 +1240,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
             "receiverAssertion": f"receiver-post:{post_id}",
             "supportingObservation": f"timeline-author:{sender.ptid}",
             "post": receiver_post,
-            **denial,
+            **public,
         }
 
     def _run_ios_search_profile(
@@ -1488,6 +1490,22 @@ return {
             sender_session,
             '[data-acceptance-id="social-composer-open"]',
             "Open Moment composer",
+        )
+        self._wait_for_value(
+            lambda: sender_session.execute_script(
+                """
+const selector = '[data-acceptance-id="social-audience-select"]';
+return [...document.querySelectorAll(selector)].some(node => {
+  if (node.closest('[hidden], [inert]')) return false;
+  const rect = node.getBoundingClientRect();
+  const point = document.elementFromPoint(
+    rect.left + rect.width / 2, rect.top + rect.height / 2
+  );
+  return rect.width > 0 && rect.height > 0 && !!point && node.contains(point);
+}) || null;
+"""
+            ),
+            "Audience control is reachable without scrolling the composer",
         )
         self._click_ui(
             sender_session,
@@ -1872,41 +1890,8 @@ return {
             raise GateError("iOS Social Actor Identity was not prepared")
 
     @staticmethod
-    def _prepare_private_keys(session: Any) -> dict[str, int]:
-        prepared = SimulatorSocialGate._mapping(
-            session.call_action("moments.private.acceptance.prepareKeys"),
-            f"{session.client_id} private Content PreKey preparation",
-        )
-        reconciled = SimulatorSocialGate._mapping(
-            session.call_action("moments.private.reconcile"),
-            f"{session.client_id} private Content PreKey reconciliation",
-        )
-        report = reconciled.get("report")
-        if not isinstance(report, Mapping):
-            raise GateError(
-                f"{session.client_id} private Content PreKey report is missing"
-            )
-        inventory: dict[str, int] = {}
-        for key in (
-            "endpointPrekeysAvailable",
-            "recoveryPrekeysAvailable",
-        ):
-            prepared_value = prepared.get(key)
-            reconciled_value = report.get(key)
-            if (
-                not isinstance(prepared_value, int)
-                or isinstance(prepared_value, bool)
-                or prepared_value <= 0
-                or not isinstance(reconciled_value, int)
-                or isinstance(reconciled_value, bool)
-                or reconciled_value <= 0
-            ):
-                raise GateError(
-                    f"{session.client_id} private Content PreKey inventory "
-                    "is unavailable"
-                )
-            inventory[key] = reconciled_value
-        return inventory
+    def _prepare_private_keys(session: Any) -> dict[str, int | str]:
+        return prepare_mobile_backup(session.call_action)
 
     @staticmethod
     def _wait_ui(
@@ -4866,43 +4851,50 @@ return state === 'delivered' || state === 'read' ? state : null;
             result[kind] = directions
         return result
 
-    def _run_chat_native_media(
+    def run_chat_native_media(
         self, *, artifacts: ArtifactSession, sender_session: Any,
         receiver_session: Any, conversations: Mapping[str, Any],
         journey: MobileMessagingJourney, journey_id: str,
     ) -> dict[str, Any]:
         if sender_session.platform != "ios" or receiver_session.platform != "ios":
             raise GateError("Chat native media requires two owned iOS Simulators")
-        seeded = subprocess.run(
-            ["xcrun", "simctl", "addmedia", sender_session.device.identifier,
-             str(REPO_ROOT / "apps/mobile/src-tauri/icons/icon.png")],
-            capture_output=True, text=True, timeout=30, check=False,
-        )
-        if seeded.returncode != 0:
-            raise GateError("Could not seed the owned Chat Simulator photo library")
+        for session in (sender_session, receiver_session):
+            seeded = subprocess.run(
+                ["xcrun", "simctl", "addmedia", session.device.identifier,
+                 str(REPO_ROOT / "apps/mobile/src-tauri/icons/icon.png")],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+            if seeded.returncode != 0:
+                raise GateError("Could not seed the owned Chat Simulator photo library")
         result: dict[str, Any] = {}
         for kind in ("direct", "group"):
             conversation = self._mapping(conversations.get(kind), f"{kind} Chat journey")
             conversation_id = self._text(conversation.get("conversationId"), f"{kind} conversation ID")
             self._open_chat_conversation(sender_session, conversation_id, kind=kind)
             self._open_chat_conversation(receiver_session, conversation_id, kind=kind)
-            image = self._run_native_chat_image(
-                artifacts=artifacts, sender_session=sender_session,
-                receiver_session=receiver_session, conversation_id=conversation_id,
-                journey_id=f"{journey_id}-{kind}", journey=journey,
-            )
-            voice = self._run_recorded_voice(
-                artifacts=artifacts,
-                sender_session=sender_session, receiver_session=receiver_session,
-                conversation_id=conversation_id, journey_id=f"{journey_id}-{kind}",
-                journey=journey,
-            )
-            result[kind] = {
-                "conversationId": conversation_id, "image": image, "voice": voice,
-                "receiverCapture": self._capture_client(
-                    artifacts, receiver_session, f"sim-ios-peer-{kind}-media",
-                ),
-            }
+            directions = {}
+            for direction, sender, receiver in (
+                ("forward", sender_session, receiver_session),
+                ("reverse", receiver_session, sender_session),
+            ):
+                media_id = f"{journey_id}-{kind}-{direction}"
+                image = self._run_native_chat_image(
+                    artifacts=artifacts, sender_session=sender,
+                    receiver_session=receiver, conversation_id=conversation_id,
+                    journey_id=media_id, journey=journey,
+                )
+                voice = self._run_recorded_voice(
+                    artifacts=artifacts, sender_session=sender,
+                    receiver_session=receiver, conversation_id=conversation_id,
+                    journey_id=media_id, journey=journey,
+                )
+                directions[direction] = {
+                    "conversationId": conversation_id, "image": image, "voice": voice,
+                    "receiverCapture": self._capture_client(
+                        artifacts, receiver, f"{media_id}-media-receiver",
+                    ),
+                }
+            result[kind] = directions
         return result
 
     def _run_native_chat_image(
@@ -6082,11 +6074,6 @@ return {
         journey_id: str,
     ) -> dict[str, Any]:
         text = f"mobile-moment-{journey_id}"
-        rejected = self._mapping(sender_session.call_action(
-            "moments.publish", {"text": text, "audienceKind": 1},
-        ), "Mobile public write denial")
-        if rejected.get("rejected") is not True or rejected.get("code") != "FEED_SIGNED_WRITE_REQUIRED":
-            raise GateError("Mobile accepted an unsigned public write")
         for session in (sender_session, receiver_session):
             self._prepare_private_keys(session)
         published = self._mapping(
@@ -6146,8 +6133,6 @@ return {
             post_id,
             {comment_id, reply_id},
         )
-        self._prepare_private_keys(sender_session)
-        self._prepare_private_keys(receiver_session)
         private_post = self._mapping(
             sender_session.call_action("moments.private.publishText", {
                 "draftId": f"notification-{journey_id}", "draftRevision": 1,
@@ -6216,7 +6201,6 @@ return {
         )
         return {
             "scenario": "moments",
-            "publicWriteRejected": True,
             "audience": "CUSTOM_ALLOW",
             "post": receiver_post,
             "reactionCommitted": True,
@@ -6861,46 +6845,32 @@ return {
         if scenario == "chat":
             native_media = journey_result.get("nativeMedia", {})
             for kind in ("direct", "group"):
-                media = native_media.get(kind, {}) if isinstance(native_media, Mapping) else {}
-                image = media.get("image", {}) if isinstance(media, Mapping) else {}
-                voice = media.get("voice", {}) if isinstance(media, Mapping) else {}
-                assertions.extend([
-                    {
-                        "name": f"chat:{kind}:native-photo-cancel-selection-and-receiver-decode",
-                        "passed": (
-                            image.get("fixturePickerResultInjected") is False
-                            and image.get("cancelled", {}).get("draftPreserved") is True
-                            and image.get("cancelled", {}).get("attachmentCount") == 0
-                            and image.get("cancelled", {}).get("editableFocus") is False
-                            and image.get("receiverDecoded", {}).get("decoded") is True
-                            and bool(image.get("nativeAccessibility", {}).get("path"))
-                            and bool(image.get("nativeScreenshot", {}).get("path"))
-                        ),
-                    },
-                    {
-                        "name": f"chat:{kind}:real-microphone-and-receiver-playback",
-                        "passed": (
-                            voice.get("syntheticAudioInjected") is False
-                            and voice.get("receiverBytesOpened") is True
-                            and voice.get("receiverDecoded", {}).get("decoded") is True
-                            and voice.get("receiverPlayback", {}).get("played") is True
-                        ),
-                    },
-                ])
+                directions = native_media.get(kind, {}) if isinstance(native_media, Mapping) else {}
+                for direction in ("forward", "reverse"):
+                    media = directions.get(direction, {}) if isinstance(directions, Mapping) else {}
+                    image = media.get("image", {}) if isinstance(media, Mapping) else {}
+                    voice = media.get("voice", {}) if isinstance(media, Mapping) else {}
+                    assertions.extend([
+                        {
+                            "name": f"chat:{kind}:{direction}:native-photo-cancel-selection-and-receiver-decode",
+                            "passed": (
+                                image.get("fixturePickerResultInjected") is False
+                                and image.get("cancelled", {}).get("draftPreserved") is True
+                                and image.get("cancelled", {}).get("attachmentCount") == 0
+                                and image.get("cancelled", {}).get("editableFocus") is False
+                                and image.get("receiverDecoded", {}).get("decoded") is True
+                                and bool(image.get("nativeAccessibility", {}).get("path"))
+                                and bool(image.get("nativeScreenshot", {}).get("path"))
+                            ),
+                        },
+                        {
+                            "name": f"chat:{kind}:{direction}:real-microphone-and-receiver-playback",
+                            "passed": (
+                                voice.get("syntheticAudioInjected") is False
+                                and voice.get("receiverBytesOpened") is True
+                                and voice.get("receiverDecoded", {}).get("decoded") is True
+                                and voice.get("receiverPlayback", {}).get("played") is True
+                            ),
+                        },
+                    ])
         return assertions
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--scenario",
-        choices=sorted(SCENARIO_GATES),
-        required=True,
-    )
-    args = parser.parse_args()
-    gate: AcceptanceGate = SimulatorSocialGate(args.scenario)
-    return gate.execute()
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

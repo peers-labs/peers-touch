@@ -808,6 +808,35 @@ impl StationClient {
         )
     }
 
+    pub fn post_proto_bytes_for_device<Payload: Message + Default>(
+        &self,
+        path: &str,
+        token: &str,
+        device_id: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Payload, StationClientError> {
+        let response = self.execute_wire(
+            Method::POST,
+            path,
+            None,
+            Some(token),
+            Some(device_id),
+            Some("application/protobuf"),
+            "application/protobuf",
+            StationRequestBody::Bytes(bytes),
+            StationTransportPolicy::Interactive,
+            TrafficClass::Interactive,
+            None,
+        )?;
+        Payload::decode(response.body.as_slice()).map_err(|error| {
+            StationClientError::new(
+                StationClientErrorKind::Decode,
+                format!("decode Station proto response failed: {error}"),
+                None,
+            )
+        })
+    }
+
     pub fn request_proto_for_actor<Req, Payload>(
         &self,
         method: Method,

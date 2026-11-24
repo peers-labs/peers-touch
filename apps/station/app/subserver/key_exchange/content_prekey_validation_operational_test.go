@@ -31,6 +31,7 @@ func TestContentPreKeyClaimValidationOperational(t *testing.T) {
 	t.Run("exact request and original or replay response pass", func(t *testing.T) {
 		fixture := newContentPreKeyOperationalFixture(t)
 		ctx := context.Background()
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		fixture.publish(
 			t,
 			ctx,
@@ -174,6 +175,7 @@ func TestContentPreKeyClaimValidationOperational(t *testing.T) {
 	t.Run("recovery epoch advance rejects validation", func(t *testing.T) {
 		fixture := newContentPreKeyOperationalFixture(t)
 		ctx := context.Background()
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		fixture.publish(
 			t,
 			ctx,
@@ -192,6 +194,7 @@ func TestContentPreKeyClaimValidationOperational(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		fixture.publish(
 			t,
 			ctx,

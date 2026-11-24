@@ -3,17 +3,17 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
   FeedEventKind, FeedPayloadSchema,
   type FeedEvent,
-} from '../gen/proto/domain/social/feed_log_pb';
+} from './gen/proto/domain/social/feed_log_pb';
 import {
   CreatePostRequestSchema, PostSchema, TextPostSchema, ImagePostSchema,
   ImageAttachmentSchema, VideoPostSchema, VideoAttachmentSchema,
   LinkPostSchema, LinkPreviewSchema, RepostPostSchema, LocationPostSchema,
   PostInteractionSchema, ReactionKind, ReactionSummarySchema, type Post, type CreatePostRequest,
   PostStatsSchema,
-} from '../gen/proto/domain/social/post_pb';
+} from './gen/proto/domain/social/post_pb';
 import {
   CommentSchema, CreateCommentRequestSchema, type Comment,
-} from '../gen/proto/domain/social/comment_pb';
+} from './gen/proto/domain/social/comment_pb';
 
 function stamp(ms: bigint) {
   return timestampFromDate(new Date(Number(ms)));

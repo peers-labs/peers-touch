@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -17,6 +18,8 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/key_exchange/application"
 	"github.com/peers-labs/peers-touch/station/app/subserver/key_exchange/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/key_exchange/infrastructure"
+	recoverydomain "github.com/peers-labs/peers-touch/station/app/subserver/recovery/domain"
+	recoverypersistence "github.com/peers-labs/peers-touch/station/app/subserver/recovery/infrastructure/persistence"
 	federationdelivery "github.com/peers-labs/peers-touch/station/frame/core/federation/delivery"
 	securecontentpb "github.com/peers-labs/peers-touch/station/frame/core/types/securecontent"
 	actormodel "github.com/peers-labs/peers-touch/station/frame/touch/model"
@@ -38,6 +41,7 @@ type contentPreKeyOperationalFixture struct {
 	clock      *contentPreKeyClock
 	privateKey ed25519.PrivateKey
 	resolver   *contentPreKeyTestResolver
+	recovery   *recoverypersistence.Repository
 }
 
 type contentPreKeyClock struct {
@@ -143,6 +147,7 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 		assertContentPreKeyInventory(t, inventory, 7, 1)
 
 		recovery := contentRecoveryPreKey("recovery-001", 1)
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		inventory = fixture.publish(
 			t,
 			ctx,
@@ -267,6 +272,7 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 		fixture := newContentPreKeyOperationalFixture(t)
 		ctx := context.Background()
 		publisher := contentPreKeyEndpointRef()
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 
 		fixture.publish(
 			t,
@@ -289,6 +295,13 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 			contentRecoveryPreKey("recovery-1b", 1),
 		)
 		assertContentPreKeyInventory(t, inventory, 1, 2)
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
+		assertContentPreKeyInventoryForTarget(t, fixture, contentPreKeyRecoveryTarget(), 1, 2)
+		_, err := fixture.capability.PublishContentPreKeys(ctx, publisher, signedContentPreKeyRequest(
+			t, publisher, contentPreKeyTestSigningKey, 7, 1, fixture.privateKey,
+			contentRecoveryPreKey("stale-replenishment", 1),
+		))
+		assertContentPreKeyError(t, err, domain.ErrorCodeStaleMaterial)
 		inventory = fixture.publish(
 			t,
 			ctx,
@@ -628,6 +641,7 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 		fixture := newContentPreKeyOperationalFixture(t)
 		ctx := context.Background()
 		publisher := contentPreKeyEndpointRef()
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		epochOne := signedContentPreKeyRequest(
 			t,
 			publisher,
@@ -644,6 +658,7 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 		); err != nil {
 			t.Fatal(err)
 		}
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		fixture.publish(
 			t,
 			ctx,
@@ -661,15 +676,14 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 			false,
 			true,
 		)
-		response, err := fixture.capability.PublishContentPreKeys(
+		_, err := fixture.capability.PublishContentPreKeys(
 			ctx,
 			publisher,
 			proto.Clone(epochOne).(*securecontentpb.PublishContentPreKeysRequest),
 		)
-		if err != nil {
-			t.Fatalf("replay retired publication: %v", err)
-		}
-		assertContentPreKeyInventory(t, response.GetInventory(), 2, 1)
+		// The internal capability has no command receipt. Only the
+		// authenticated client command may read back a retired receipt.
+		assertContentPreKeyError(t, err, domain.ErrorCodeStaleMaterial)
 		assertContentPreKeyTombstone(
 			t,
 			fixture.db,
@@ -944,6 +958,7 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 	t.Run("mixed recovery publishers skip revoked keys", func(t *testing.T) {
 		fixture := newContentPreKeyOperationalFixture(t)
 		ctx := context.Background()
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		secondPublisher, secondPrivateKey := addContentPreKeyPublisher(
 			t,
 			fixture.db,
@@ -1033,6 +1048,7 @@ func TestContentPreKeyOperationalLifecycle(t *testing.T) {
 	t.Run("revoked recovery capacity does not block replenishment", func(t *testing.T) {
 		fixture := newContentPreKeyOperationalFixture(t)
 		ctx := context.Background()
+		fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 		secondPublisher, secondPrivateKey := addContentPreKeyPublisher(
 			t,
 			fixture.db,
@@ -1213,6 +1229,13 @@ func newContentPreKeyOperationalFixtureWithDatabase(
 	if err := contentStore.Migrate(context.Background()); err != nil {
 		t.Fatalf("migrate Content PreKey store: %v", err)
 	}
+	recovery, err := recoverypersistence.NewRepository(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recovery.Migrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	clock := &contentPreKeyClock{
 		now: time.Unix(1_800_000_000, 123_456_000).UTC(),
 	}
@@ -1230,7 +1253,40 @@ func newContentPreKeyOperationalFixtureWithDatabase(
 		clock:      clock,
 		privateKey: privateKey,
 		resolver:   resolver,
+		recovery:   recovery,
 	}
+}
+
+func (fixture *contentPreKeyOperationalFixture) commitRecovery(t *testing.T, ctx context.Context, deviceID string) recoverydomain.Revision {
+	t.Helper()
+	head, err := fixture.recovery.ReadRecoveryHead(ctx, contentPreKeyTestActor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	epoch := head.RecoveryEpoch + 1
+	revision := contentPreKeyRecoveryRevision(t, head, epoch, deviceID, fmt.Sprintf("archive-%d", epoch))
+	if _, err := fixture.recovery.StoreRecoveryRevision(ctx, revision); err != nil {
+		t.Fatal(err)
+	}
+	return revision
+}
+
+func contentPreKeyRecoveryRevision(t *testing.T, head recoverydomain.Head, epoch uint64, deviceID, revisionID string) recoverydomain.Revision {
+	t.Helper()
+	archive := []byte(fmt.Sprintf(`{"recovery_epoch":%d,"manifest":[1]}`, epoch))
+	digest := sha256.Sum256(archive)
+	policy, err := recoverydomain.NewArchivePolicy(1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := recoverydomain.NewRevision(revisionID, contentPreKeyTestActor, 1, archive, digest[:], deviceID, time.Now(), policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := revision.BindCommit(head, epoch); err != nil {
+		t.Fatal(err)
+	}
+	return revision
 }
 
 func addContentPreKeyPublisher(
@@ -1319,6 +1375,9 @@ func signedContentPreKeyRequest(
 		cloned := proto.Clone(prekey).(*securecontentpb.ContentOneTimePreKey)
 		cloned.IssuerSignature = bytes.Repeat([]byte{0x01}, ed25519.SignatureSize)
 		request.Prekeys = append(request.Prekeys, cloned)
+		if cloned.GetKind() == securecontentpb.ContentPreKeyKind_CONTENT_PREKEY_KIND_ACTOR_RECOVERY {
+			request.RecoveryRevisionId = fmt.Sprintf("archive-%d", cloned.GetProfileOrRecoveryEpoch())
+		}
 	}
 	authenticated := domain.Endpoint{
 		ActorPTID: publisher.GetActor().GetPtid(),

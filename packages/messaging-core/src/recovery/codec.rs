@@ -294,6 +294,25 @@ fn recovery_conversation_scope_valid(
     }
 }
 
+fn recovery_conversation_members_valid(
+    conversation: &RecoveryConversationProjection,
+    archive_actor: &str,
+) -> bool {
+    use crate::proto::chat::{ConversationKind, ConversationScopeKind, MemberRole};
+
+    match conversation.member_ptids.as_slice() {
+        [] => false,
+        [member] => {
+            conversation.kind == ConversationKind::Direct as i32
+                && conversation.scope_kind == ConversationScopeKind::Local as i32
+                && member == &conversation.owner_ptid
+                && member == archive_actor
+                && conversation.member_roles.get(member) == Some(&(MemberRole::Member as i32))
+        }
+        _ => true,
+    }
+}
+
 pub fn validate_archive(archive: &MessagingRecoveryArchive) -> Result<(), String> {
     let message_ids = archive
         .messages
@@ -361,7 +380,7 @@ pub fn validate_archive(archive: &MessagingRecoveryArchive) -> Result<(), String
                 || !recovery_conversation_scope_valid(conversation)
                 || conversation.kind == 0
                 || conversation.owner_ptid.trim().is_empty()
-                || conversation.member_ptids.len() < 2
+                || !recovery_conversation_members_valid(conversation, &archive.ptid)
                 || conversation.member_roles.len() != conversation.member_ptids.len()
                 || conversation
                     .member_ptids
@@ -766,6 +785,46 @@ mod tests {
         let mut federation_without_id = archive();
         federation_without_id.conversations[0].federation_id.clear();
         assert!(validate_archive(&federation_without_id).is_err());
+    }
+
+    #[test]
+    fn saved_messages_survive_encrypted_recovery_without_accepting_other_singletons() {
+        use crate::proto::chat::{ConversationKind, ConversationScopeKind, MemberRole};
+
+        let mut expected = archive();
+        let conversation = &mut expected.conversations[0];
+        conversation.scope_kind = ConversationScopeKind::Local as i32;
+        conversation.federation_id.clear();
+        conversation.member_ptids = vec!["ptid:alice".to_string()];
+        conversation.member_roles =
+            std::collections::BTreeMap::from([("ptid:alice".to_string(), MemberRole::Member as i32)]);
+        expected.messages[0].sender_ptid = "ptid:alice".to_string();
+        expected.messages[0].sender_device_id = "alice-device".to_string();
+
+        let encoded = encode_recovery_revision(
+            &TestKdf, PHRASE, "saved-messages-1", "alice-device", 10, 1, &expected,
+        )
+        .unwrap();
+        let restored = decode_recovery_revision(
+            &TestKdf, PHRASE, "ptid:alice", "saved-messages-1", &encoded.bytes, &encoded.sha256,
+        )
+        .unwrap();
+        assert_eq!(restored.archive, expected);
+
+        let mut foreign_archive = expected.clone();
+        foreign_archive.ptid = "ptid:bob".to_string();
+        assert!(validate_archive(&foreign_archive).is_err());
+
+        let mut different_owner = expected.clone();
+        different_owner.conversations[0].owner_ptid = "ptid:bob".to_string();
+        assert!(validate_archive(&different_owner).is_err());
+
+        let mut federated = expected;
+        federated.conversations[0].scope_kind = ConversationScopeKind::Federation as i32;
+        federated.conversations[0].federation_id = "federation-1".to_string();
+        assert!(validate_archive(&federated).is_err());
+        federated.conversations[0].kind = ConversationKind::Group as i32;
+        assert!(validate_archive(&federated).is_err());
     }
 
     #[test]

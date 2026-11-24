@@ -2919,6 +2919,120 @@ func (x *ListConversationEventsResponse) GetEvents() []*ConversationEvent {
 	return nil
 }
 
+// Home Station resolves the route and reads a fresh authority snapshot.
+// Zero limit requests only the head; positive limits request a bounded page.
+type ReadConversationRecoveryHistoryRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	AfterSeq       int64                  `protobuf:"varint,2,opt,name=after_seq,json=afterSeq,proto3" json:"after_seq,omitempty"`
+	Limit          int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ReadConversationRecoveryHistoryRequest) Reset() {
+	*x = ReadConversationRecoveryHistoryRequest{}
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadConversationRecoveryHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadConversationRecoveryHistoryRequest) ProtoMessage() {}
+
+func (x *ReadConversationRecoveryHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadConversationRecoveryHistoryRequest.ProtoReflect.Descriptor instead.
+func (*ReadConversationRecoveryHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ReadConversationRecoveryHistoryRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ReadConversationRecoveryHistoryRequest) GetAfterSeq() int64 {
+	if x != nil {
+		return x.AfterSeq
+	}
+	return 0
+}
+
+func (x *ReadConversationRecoveryHistoryRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ReadConversationRecoveryHistoryResponse struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Head          *ConversationPublicHead `protobuf:"bytes,1,opt,name=head,proto3" json:"head,omitempty"`
+	Events        []*ConversationEvent    `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadConversationRecoveryHistoryResponse) Reset() {
+	*x = ReadConversationRecoveryHistoryResponse{}
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadConversationRecoveryHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadConversationRecoveryHistoryResponse) ProtoMessage() {}
+
+func (x *ReadConversationRecoveryHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadConversationRecoveryHistoryResponse.ProtoReflect.Descriptor instead.
+func (*ReadConversationRecoveryHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *ReadConversationRecoveryHistoryResponse) GetHead() *ConversationPublicHead {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
+func (x *ReadConversationRecoveryHistoryResponse) GetEvents() []*ConversationEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
 type SyncAuthorityConversationEventsRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	FederationId   string                 `protobuf:"bytes,1,opt,name=federation_id,json=federationId,proto3" json:"federation_id,omitempty"`
@@ -2926,13 +3040,17 @@ type SyncAuthorityConversationEventsRequest struct {
 	AuthorityEpoch int64                  `protobuf:"varint,3,opt,name=authority_epoch,json=authorityEpoch,proto3" json:"authority_epoch,omitempty"`
 	AfterGroupSeq  int64                  `protobuf:"varint,4,opt,name=after_group_seq,json=afterGroupSeq,proto3" json:"after_group_seq,omitempty"`
 	Limit          int32                  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The authenticated peer subject is a member of the conversation
+	// whose Home Station is the issuer. Also requests the authority head.
+	ForActorRecovery bool   `protobuf:"varint,6,opt,name=for_actor_recovery,json=forActorRecovery,proto3" json:"for_actor_recovery,omitempty"`
+	RecoveryNonce    []byte `protobuf:"bytes,7,opt,name=recovery_nonce,json=recoveryNonce,proto3" json:"recovery_nonce,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SyncAuthorityConversationEventsRequest) Reset() {
 	*x = SyncAuthorityConversationEventsRequest{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[43]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2944,7 +3062,7 @@ func (x *SyncAuthorityConversationEventsRequest) String() string {
 func (*SyncAuthorityConversationEventsRequest) ProtoMessage() {}
 
 func (x *SyncAuthorityConversationEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[43]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2957,7 +3075,7 @@ func (x *SyncAuthorityConversationEventsRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use SyncAuthorityConversationEventsRequest.ProtoReflect.Descriptor instead.
 func (*SyncAuthorityConversationEventsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{43}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SyncAuthorityConversationEventsRequest) GetFederationId() string {
@@ -2995,16 +3113,33 @@ func (x *SyncAuthorityConversationEventsRequest) GetLimit() int32 {
 	return 0
 }
 
+func (x *SyncAuthorityConversationEventsRequest) GetForActorRecovery() bool {
+	if x != nil {
+		return x.ForActorRecovery
+	}
+	return false
+}
+
+func (x *SyncAuthorityConversationEventsRequest) GetRecoveryNonce() []byte {
+	if x != nil {
+		return x.RecoveryNonce
+	}
+	return nil
+}
+
 type SyncAuthorityConversationEventsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Events        []*ConversationEvent   `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState  `protogen:"open.v1"`
+	Events               []*ConversationEvent    `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	RecoveryHead         *ConversationPublicHead `protobuf:"bytes,2,opt,name=recovery_head,json=recoveryHead,proto3" json:"recovery_head,omitempty"`
+	RecoverySigningKeyId string                  `protobuf:"bytes,3,opt,name=recovery_signing_key_id,json=recoverySigningKeyId,proto3" json:"recovery_signing_key_id,omitempty"`
+	RecoverySignature    []byte                  `protobuf:"bytes,4,opt,name=recovery_signature,json=recoverySignature,proto3" json:"recovery_signature,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *SyncAuthorityConversationEventsResponse) Reset() {
 	*x = SyncAuthorityConversationEventsResponse{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[44]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3016,7 +3151,7 @@ func (x *SyncAuthorityConversationEventsResponse) String() string {
 func (*SyncAuthorityConversationEventsResponse) ProtoMessage() {}
 
 func (x *SyncAuthorityConversationEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[44]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3029,12 +3164,33 @@ func (x *SyncAuthorityConversationEventsResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use SyncAuthorityConversationEventsResponse.ProtoReflect.Descriptor instead.
 func (*SyncAuthorityConversationEventsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{44}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SyncAuthorityConversationEventsResponse) GetEvents() []*ConversationEvent {
 	if x != nil {
 		return x.Events
+	}
+	return nil
+}
+
+func (x *SyncAuthorityConversationEventsResponse) GetRecoveryHead() *ConversationPublicHead {
+	if x != nil {
+		return x.RecoveryHead
+	}
+	return nil
+}
+
+func (x *SyncAuthorityConversationEventsResponse) GetRecoverySigningKeyId() string {
+	if x != nil {
+		return x.RecoverySigningKeyId
+	}
+	return ""
+}
+
+func (x *SyncAuthorityConversationEventsResponse) GetRecoverySignature() []byte {
+	if x != nil {
+		return x.RecoverySignature
 	}
 	return nil
 }
@@ -3050,7 +3206,7 @@ type ListConversationMessagesRequest struct {
 
 func (x *ListConversationMessagesRequest) Reset() {
 	*x = ListConversationMessagesRequest{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[45]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3062,7 +3218,7 @@ func (x *ListConversationMessagesRequest) String() string {
 func (*ListConversationMessagesRequest) ProtoMessage() {}
 
 func (x *ListConversationMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[45]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3075,7 +3231,7 @@ func (x *ListConversationMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListConversationMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{45}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListConversationMessagesRequest) GetConversationId() string {
@@ -3109,7 +3265,7 @@ type ListConversationMessagesResponse struct {
 
 func (x *ListConversationMessagesResponse) Reset() {
 	*x = ListConversationMessagesResponse{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[46]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3121,7 +3277,7 @@ func (x *ListConversationMessagesResponse) String() string {
 func (*ListConversationMessagesResponse) ProtoMessage() {}
 
 func (x *ListConversationMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[46]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3134,7 +3290,7 @@ func (x *ListConversationMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{46}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ListConversationMessagesResponse) GetEvents() []*ConversationEvent {
@@ -3163,7 +3319,7 @@ type ListThreadMessagesRequest struct {
 
 func (x *ListThreadMessagesRequest) Reset() {
 	*x = ListThreadMessagesRequest{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[47]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3175,7 +3331,7 @@ func (x *ListThreadMessagesRequest) String() string {
 func (*ListThreadMessagesRequest) ProtoMessage() {}
 
 func (x *ListThreadMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[47]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3188,7 +3344,7 @@ func (x *ListThreadMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListThreadMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListThreadMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{47}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListThreadMessagesRequest) GetConversationId() string {
@@ -3229,7 +3385,7 @@ type ListThreadMessagesResponse struct {
 
 func (x *ListThreadMessagesResponse) Reset() {
 	*x = ListThreadMessagesResponse{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[48]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3241,7 +3397,7 @@ func (x *ListThreadMessagesResponse) String() string {
 func (*ListThreadMessagesResponse) ProtoMessage() {}
 
 func (x *ListThreadMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[48]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3254,7 +3410,7 @@ func (x *ListThreadMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListThreadMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListThreadMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{48}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListThreadMessagesResponse) GetEvents() []*ConversationEvent {
@@ -3281,7 +3437,7 @@ type GetThreadCountsRequest struct {
 
 func (x *GetThreadCountsRequest) Reset() {
 	*x = GetThreadCountsRequest{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[49]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3293,7 +3449,7 @@ func (x *GetThreadCountsRequest) String() string {
 func (*GetThreadCountsRequest) ProtoMessage() {}
 
 func (x *GetThreadCountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[49]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3306,7 +3462,7 @@ func (x *GetThreadCountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetThreadCountsRequest.ProtoReflect.Descriptor instead.
 func (*GetThreadCountsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{49}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetThreadCountsRequest) GetConversationId() string {
@@ -3336,7 +3492,7 @@ type ThreadCountEntry struct {
 
 func (x *ThreadCountEntry) Reset() {
 	*x = ThreadCountEntry{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[50]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3348,7 +3504,7 @@ func (x *ThreadCountEntry) String() string {
 func (*ThreadCountEntry) ProtoMessage() {}
 
 func (x *ThreadCountEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[50]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3361,7 +3517,7 @@ func (x *ThreadCountEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadCountEntry.ProtoReflect.Descriptor instead.
 func (*ThreadCountEntry) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{50}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ThreadCountEntry) GetRootMessageId() string {
@@ -3408,7 +3564,7 @@ type GetThreadCountsResponse struct {
 
 func (x *GetThreadCountsResponse) Reset() {
 	*x = GetThreadCountsResponse{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[51]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3420,7 +3576,7 @@ func (x *GetThreadCountsResponse) String() string {
 func (*GetThreadCountsResponse) ProtoMessage() {}
 
 func (x *GetThreadCountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[51]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3433,7 +3589,7 @@ func (x *GetThreadCountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetThreadCountsResponse.ProtoReflect.Descriptor instead.
 func (*GetThreadCountsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{51}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetThreadCountsResponse) GetCounts() []*ThreadCountEntry {
@@ -3457,7 +3613,7 @@ type MemberSettings struct {
 
 func (x *MemberSettings) Reset() {
 	*x = MemberSettings{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[52]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3469,7 +3625,7 @@ func (x *MemberSettings) String() string {
 func (*MemberSettings) ProtoMessage() {}
 
 func (x *MemberSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[52]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3482,7 +3638,7 @@ func (x *MemberSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemberSettings.ProtoReflect.Descriptor instead.
 func (*MemberSettings) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{52}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *MemberSettings) GetNickname() string {
@@ -3536,7 +3692,7 @@ type GetMemberSettingsRequest struct {
 
 func (x *GetMemberSettingsRequest) Reset() {
 	*x = GetMemberSettingsRequest{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[53]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3548,7 +3704,7 @@ func (x *GetMemberSettingsRequest) String() string {
 func (*GetMemberSettingsRequest) ProtoMessage() {}
 
 func (x *GetMemberSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[53]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3561,7 +3717,7 @@ func (x *GetMemberSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemberSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetMemberSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{53}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetMemberSettingsRequest) GetConversationId() string {
@@ -3580,7 +3736,7 @@ type GetMemberSettingsResponse struct {
 
 func (x *GetMemberSettingsResponse) Reset() {
 	*x = GetMemberSettingsResponse{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[54]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3592,7 +3748,7 @@ func (x *GetMemberSettingsResponse) String() string {
 func (*GetMemberSettingsResponse) ProtoMessage() {}
 
 func (x *GetMemberSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[54]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3605,7 +3761,7 @@ func (x *GetMemberSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemberSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetMemberSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{54}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *GetMemberSettingsResponse) GetSettings() *MemberSettings {
@@ -3625,7 +3781,7 @@ type UpdateMemberSettingsRequest struct {
 
 func (x *UpdateMemberSettingsRequest) Reset() {
 	*x = UpdateMemberSettingsRequest{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[55]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3637,7 +3793,7 @@ func (x *UpdateMemberSettingsRequest) String() string {
 func (*UpdateMemberSettingsRequest) ProtoMessage() {}
 
 func (x *UpdateMemberSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[55]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3650,7 +3806,7 @@ func (x *UpdateMemberSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemberSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMemberSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{55}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *UpdateMemberSettingsRequest) GetConversationId() string {
@@ -3676,7 +3832,7 @@ type UpdateMemberSettingsResponse struct {
 
 func (x *UpdateMemberSettingsResponse) Reset() {
 	*x = UpdateMemberSettingsResponse{}
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[56]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3688,7 +3844,7 @@ func (x *UpdateMemberSettingsResponse) String() string {
 func (*UpdateMemberSettingsResponse) ProtoMessage() {}
 
 func (x *UpdateMemberSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_chat_conversation_api_proto_msgTypes[56]
+	mi := &file_domain_chat_conversation_api_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3701,7 +3857,7 @@ func (x *UpdateMemberSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemberSettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMemberSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{56}
+	return file_domain_chat_conversation_api_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *UpdateMemberSettingsResponse) GetSuccess() bool {
@@ -3906,15 +4062,27 @@ const file_domain_chat_conversation_api_proto_rawDesc = "" +
 	"\tafter_seq\x18\x02 \x01(\x03R\bafterSeq\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\"f\n" +
 	"\x1eListConversationEventsResponse\x12D\n" +
-	"\x06events\x18\x01 \x03(\v2,.peers_touch.model.chat.v1.ConversationEventR\x06events\"\xdd\x01\n" +
+	"\x06events\x18\x01 \x03(\v2,.peers_touch.model.chat.v1.ConversationEventR\x06events\"\x84\x01\n" +
+	"&ReadConversationRecoveryHistoryRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1b\n" +
+	"\tafter_seq\x18\x02 \x01(\x03R\bafterSeq\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\"\xb6\x01\n" +
+	"'ReadConversationRecoveryHistoryResponse\x12E\n" +
+	"\x04head\x18\x01 \x01(\v21.peers_touch.model.chat.v1.ConversationPublicHeadR\x04head\x12D\n" +
+	"\x06events\x18\x02 \x03(\v2,.peers_touch.model.chat.v1.ConversationEventR\x06events\"\xb2\x02\n" +
 	"&SyncAuthorityConversationEventsRequest\x12#\n" +
 	"\rfederation_id\x18\x01 \x01(\tR\ffederationId\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12'\n" +
 	"\x0fauthority_epoch\x18\x03 \x01(\x03R\x0eauthorityEpoch\x12&\n" +
 	"\x0fafter_group_seq\x18\x04 \x01(\x03R\rafterGroupSeq\x12\x14\n" +
-	"\x05limit\x18\x05 \x01(\x05R\x05limit\"o\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12,\n" +
+	"\x12for_actor_recovery\x18\x06 \x01(\bR\x10forActorRecovery\x12%\n" +
+	"\x0erecovery_nonce\x18\a \x01(\fR\rrecoveryNonce\"\xad\x02\n" +
 	"'SyncAuthorityConversationEventsResponse\x12D\n" +
-	"\x06events\x18\x01 \x03(\v2,.peers_touch.model.chat.v1.ConversationEventR\x06events\"}\n" +
+	"\x06events\x18\x01 \x03(\v2,.peers_touch.model.chat.v1.ConversationEventR\x06events\x12V\n" +
+	"\rrecovery_head\x18\x02 \x01(\v21.peers_touch.model.chat.v1.ConversationPublicHeadR\frecoveryHead\x125\n" +
+	"\x17recovery_signing_key_id\x18\x03 \x01(\tR\x14recoverySigningKeyId\x12-\n" +
+	"\x12recovery_signature\x18\x04 \x01(\fR\x11recoverySignature\"}\n" +
 	"\x1fListConversationMessagesRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1b\n" +
 	"\tafter_seq\x18\x02 \x01(\x03R\bafterSeq\x12\x14\n" +
@@ -3992,7 +4160,7 @@ func file_domain_chat_conversation_api_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_chat_conversation_api_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_domain_chat_conversation_api_proto_msgTypes = make([]protoimpl.MessageInfo, 57)
+var file_domain_chat_conversation_api_proto_msgTypes = make([]protoimpl.MessageInfo, 59)
 var file_domain_chat_conversation_api_proto_goTypes = []any{
 	(ConversationCommandResolutionState)(0),             // 0: peers_touch.model.chat.v1.ConversationCommandResolutionState
 	(ConversationMembershipAction)(0),                   // 1: peers_touch.model.chat.v1.ConversationMembershipAction
@@ -4040,120 +4208,125 @@ var file_domain_chat_conversation_api_proto_goTypes = []any{
 	(*ListFederatedMlsLeaveIntentsResponse)(nil),        // 43: peers_touch.model.chat.v1.ListFederatedMlsLeaveIntentsResponse
 	(*ListConversationEventsRequest)(nil),               // 44: peers_touch.model.chat.v1.ListConversationEventsRequest
 	(*ListConversationEventsResponse)(nil),              // 45: peers_touch.model.chat.v1.ListConversationEventsResponse
-	(*SyncAuthorityConversationEventsRequest)(nil),      // 46: peers_touch.model.chat.v1.SyncAuthorityConversationEventsRequest
-	(*SyncAuthorityConversationEventsResponse)(nil),     // 47: peers_touch.model.chat.v1.SyncAuthorityConversationEventsResponse
-	(*ListConversationMessagesRequest)(nil),             // 48: peers_touch.model.chat.v1.ListConversationMessagesRequest
-	(*ListConversationMessagesResponse)(nil),            // 49: peers_touch.model.chat.v1.ListConversationMessagesResponse
-	(*ListThreadMessagesRequest)(nil),                   // 50: peers_touch.model.chat.v1.ListThreadMessagesRequest
-	(*ListThreadMessagesResponse)(nil),                  // 51: peers_touch.model.chat.v1.ListThreadMessagesResponse
-	(*GetThreadCountsRequest)(nil),                      // 52: peers_touch.model.chat.v1.GetThreadCountsRequest
-	(*ThreadCountEntry)(nil),                            // 53: peers_touch.model.chat.v1.ThreadCountEntry
-	(*GetThreadCountsResponse)(nil),                     // 54: peers_touch.model.chat.v1.GetThreadCountsResponse
-	(*MemberSettings)(nil),                              // 55: peers_touch.model.chat.v1.MemberSettings
-	(*GetMemberSettingsRequest)(nil),                    // 56: peers_touch.model.chat.v1.GetMemberSettingsRequest
-	(*GetMemberSettingsResponse)(nil),                   // 57: peers_touch.model.chat.v1.GetMemberSettingsResponse
-	(*UpdateMemberSettingsRequest)(nil),                 // 58: peers_touch.model.chat.v1.UpdateMemberSettingsRequest
-	(*UpdateMemberSettingsResponse)(nil),                // 59: peers_touch.model.chat.v1.UpdateMemberSettingsResponse
-	(*model.ActorDeviceRef)(nil),                        // 60: peers_touch.model.actor.v1.ActorDeviceRef
-	(*Conversation)(nil),                                // 61: peers_touch.model.chat.v1.Conversation
-	(*ConversationEvent)(nil),                           // 62: peers_touch.model.chat.v1.ConversationEvent
-	(*ChatCommand)(nil),                                 // 63: peers_touch.model.chat.v1.ChatCommand
-	(*ConversationPublicHead)(nil),                      // 64: peers_touch.model.chat.v1.ConversationPublicHead
-	(*ConversationMember)(nil),                          // 65: peers_touch.model.chat.v1.ConversationMember
-	(*ConversationMemberAuthorityCommand)(nil),          // 66: peers_touch.model.chat.v1.ConversationMemberAuthorityCommand
-	(*ConversationCommandProposal)(nil),                 // 67: peers_touch.model.chat.v1.ConversationCommandProposal
-	(ConversationCommandRejectCode)(0),                  // 68: peers_touch.model.chat.v1.ConversationCommandRejectCode
-	(*ConversationCommandProposalResult)(nil),           // 69: peers_touch.model.chat.v1.ConversationCommandProposalResult
-	(ConversationCommandKind)(0),                        // 70: peers_touch.model.chat.v1.ConversationCommandKind
-	(ConversationKind)(0),                               // 71: peers_touch.model.chat.v1.ConversationKind
-	(*model.ActorEndpointManifest)(nil),                 // 72: peers_touch.model.actor.v1.ActorEndpointManifest
-	(*model.ActorRef)(nil),                              // 73: peers_touch.model.actor.v1.ActorRef
-	(*timestamppb.Timestamp)(nil),                       // 74: google.protobuf.Timestamp
-	(*model1.MlsKeyPackageReservation)(nil),             // 75: peers_touch.model.key_exchange.v1.MlsKeyPackageReservation
-	(MemberRole)(0),                                     // 76: peers_touch.model.chat.v1.MemberRole
-	(*MlsLeaveIntent)(nil),                              // 77: peers_touch.model.chat.v1.MlsLeaveIntent
+	(*ReadConversationRecoveryHistoryRequest)(nil),      // 46: peers_touch.model.chat.v1.ReadConversationRecoveryHistoryRequest
+	(*ReadConversationRecoveryHistoryResponse)(nil),     // 47: peers_touch.model.chat.v1.ReadConversationRecoveryHistoryResponse
+	(*SyncAuthorityConversationEventsRequest)(nil),      // 48: peers_touch.model.chat.v1.SyncAuthorityConversationEventsRequest
+	(*SyncAuthorityConversationEventsResponse)(nil),     // 49: peers_touch.model.chat.v1.SyncAuthorityConversationEventsResponse
+	(*ListConversationMessagesRequest)(nil),             // 50: peers_touch.model.chat.v1.ListConversationMessagesRequest
+	(*ListConversationMessagesResponse)(nil),            // 51: peers_touch.model.chat.v1.ListConversationMessagesResponse
+	(*ListThreadMessagesRequest)(nil),                   // 52: peers_touch.model.chat.v1.ListThreadMessagesRequest
+	(*ListThreadMessagesResponse)(nil),                  // 53: peers_touch.model.chat.v1.ListThreadMessagesResponse
+	(*GetThreadCountsRequest)(nil),                      // 54: peers_touch.model.chat.v1.GetThreadCountsRequest
+	(*ThreadCountEntry)(nil),                            // 55: peers_touch.model.chat.v1.ThreadCountEntry
+	(*GetThreadCountsResponse)(nil),                     // 56: peers_touch.model.chat.v1.GetThreadCountsResponse
+	(*MemberSettings)(nil),                              // 57: peers_touch.model.chat.v1.MemberSettings
+	(*GetMemberSettingsRequest)(nil),                    // 58: peers_touch.model.chat.v1.GetMemberSettingsRequest
+	(*GetMemberSettingsResponse)(nil),                   // 59: peers_touch.model.chat.v1.GetMemberSettingsResponse
+	(*UpdateMemberSettingsRequest)(nil),                 // 60: peers_touch.model.chat.v1.UpdateMemberSettingsRequest
+	(*UpdateMemberSettingsResponse)(nil),                // 61: peers_touch.model.chat.v1.UpdateMemberSettingsResponse
+	(*model.ActorDeviceRef)(nil),                        // 62: peers_touch.model.actor.v1.ActorDeviceRef
+	(*Conversation)(nil),                                // 63: peers_touch.model.chat.v1.Conversation
+	(*ConversationEvent)(nil),                           // 64: peers_touch.model.chat.v1.ConversationEvent
+	(*ChatCommand)(nil),                                 // 65: peers_touch.model.chat.v1.ChatCommand
+	(*ConversationPublicHead)(nil),                      // 66: peers_touch.model.chat.v1.ConversationPublicHead
+	(*ConversationMember)(nil),                          // 67: peers_touch.model.chat.v1.ConversationMember
+	(*ConversationMemberAuthorityCommand)(nil),          // 68: peers_touch.model.chat.v1.ConversationMemberAuthorityCommand
+	(*ConversationCommandProposal)(nil),                 // 69: peers_touch.model.chat.v1.ConversationCommandProposal
+	(ConversationCommandRejectCode)(0),                  // 70: peers_touch.model.chat.v1.ConversationCommandRejectCode
+	(*ConversationCommandProposalResult)(nil),           // 71: peers_touch.model.chat.v1.ConversationCommandProposalResult
+	(ConversationCommandKind)(0),                        // 72: peers_touch.model.chat.v1.ConversationCommandKind
+	(ConversationKind)(0),                               // 73: peers_touch.model.chat.v1.ConversationKind
+	(*model.ActorEndpointManifest)(nil),                 // 74: peers_touch.model.actor.v1.ActorEndpointManifest
+	(*model.ActorRef)(nil),                              // 75: peers_touch.model.actor.v1.ActorRef
+	(*timestamppb.Timestamp)(nil),                       // 76: google.protobuf.Timestamp
+	(*model1.MlsKeyPackageReservation)(nil),             // 77: peers_touch.model.key_exchange.v1.MlsKeyPackageReservation
+	(MemberRole)(0),                                     // 78: peers_touch.model.chat.v1.MemberRole
+	(*MlsLeaveIntent)(nil),                              // 79: peers_touch.model.chat.v1.MlsLeaveIntent
 }
 var file_domain_chat_conversation_api_proto_depIdxs = []int32{
-	60, // 0: peers_touch.model.chat.v1.CreateDirectConversationRequest.creator:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	61, // 1: peers_touch.model.chat.v1.CreateDirectConversationResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
-	62, // 2: peers_touch.model.chat.v1.CreateDirectConversationResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	63, // 3: peers_touch.model.chat.v1.CreateGroupConversationRequest.command:type_name -> peers_touch.model.chat.v1.ChatCommand
-	61, // 4: peers_touch.model.chat.v1.CreateGroupConversationResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
-	62, // 5: peers_touch.model.chat.v1.CreateGroupConversationResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	61, // 6: peers_touch.model.chat.v1.GetConversationResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
-	64, // 7: peers_touch.model.chat.v1.GetConversationPublicHeadResponse.head:type_name -> peers_touch.model.chat.v1.ConversationPublicHead
-	61, // 8: peers_touch.model.chat.v1.ListConversationsResponse.conversations:type_name -> peers_touch.model.chat.v1.Conversation
-	65, // 9: peers_touch.model.chat.v1.GetConversationMembersResponse.members:type_name -> peers_touch.model.chat.v1.ConversationMember
-	66, // 10: peers_touch.model.chat.v1.UpdateConversationMemberRequest.command:type_name -> peers_touch.model.chat.v1.ConversationMemberAuthorityCommand
-	67, // 11: peers_touch.model.chat.v1.UpdateConversationMemberRequest.proposal:type_name -> peers_touch.model.chat.v1.ConversationCommandProposal
-	65, // 12: peers_touch.model.chat.v1.UpdateConversationMemberResponse.member:type_name -> peers_touch.model.chat.v1.ConversationMember
-	62, // 13: peers_touch.model.chat.v1.UpdateConversationMemberResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	66, // 14: peers_touch.model.chat.v1.TransferConversationOwnershipRequest.command:type_name -> peers_touch.model.chat.v1.ConversationMemberAuthorityCommand
-	67, // 15: peers_touch.model.chat.v1.TransferConversationOwnershipRequest.proposal:type_name -> peers_touch.model.chat.v1.ConversationCommandProposal
-	61, // 16: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
-	65, // 17: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.previous_owner:type_name -> peers_touch.model.chat.v1.ConversationMember
-	65, // 18: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.new_owner:type_name -> peers_touch.model.chat.v1.ConversationMember
-	62, // 19: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	63, // 20: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandRequest.command:type_name -> peers_touch.model.chat.v1.ChatCommand
-	67, // 21: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandRequest.proposal:type_name -> peers_touch.model.chat.v1.ConversationCommandProposal
-	62, // 22: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	68, // 23: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandResponse.reject_code:type_name -> peers_touch.model.chat.v1.ConversationCommandRejectCode
+	62, // 0: peers_touch.model.chat.v1.CreateDirectConversationRequest.creator:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	63, // 1: peers_touch.model.chat.v1.CreateDirectConversationResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
+	64, // 2: peers_touch.model.chat.v1.CreateDirectConversationResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	65, // 3: peers_touch.model.chat.v1.CreateGroupConversationRequest.command:type_name -> peers_touch.model.chat.v1.ChatCommand
+	63, // 4: peers_touch.model.chat.v1.CreateGroupConversationResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
+	64, // 5: peers_touch.model.chat.v1.CreateGroupConversationResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	63, // 6: peers_touch.model.chat.v1.GetConversationResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
+	66, // 7: peers_touch.model.chat.v1.GetConversationPublicHeadResponse.head:type_name -> peers_touch.model.chat.v1.ConversationPublicHead
+	63, // 8: peers_touch.model.chat.v1.ListConversationsResponse.conversations:type_name -> peers_touch.model.chat.v1.Conversation
+	67, // 9: peers_touch.model.chat.v1.GetConversationMembersResponse.members:type_name -> peers_touch.model.chat.v1.ConversationMember
+	68, // 10: peers_touch.model.chat.v1.UpdateConversationMemberRequest.command:type_name -> peers_touch.model.chat.v1.ConversationMemberAuthorityCommand
+	69, // 11: peers_touch.model.chat.v1.UpdateConversationMemberRequest.proposal:type_name -> peers_touch.model.chat.v1.ConversationCommandProposal
+	67, // 12: peers_touch.model.chat.v1.UpdateConversationMemberResponse.member:type_name -> peers_touch.model.chat.v1.ConversationMember
+	64, // 13: peers_touch.model.chat.v1.UpdateConversationMemberResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	68, // 14: peers_touch.model.chat.v1.TransferConversationOwnershipRequest.command:type_name -> peers_touch.model.chat.v1.ConversationMemberAuthorityCommand
+	69, // 15: peers_touch.model.chat.v1.TransferConversationOwnershipRequest.proposal:type_name -> peers_touch.model.chat.v1.ConversationCommandProposal
+	63, // 16: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.conversation:type_name -> peers_touch.model.chat.v1.Conversation
+	67, // 17: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.previous_owner:type_name -> peers_touch.model.chat.v1.ConversationMember
+	67, // 18: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.new_owner:type_name -> peers_touch.model.chat.v1.ConversationMember
+	64, // 19: peers_touch.model.chat.v1.TransferConversationOwnershipResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	65, // 20: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandRequest.command:type_name -> peers_touch.model.chat.v1.ChatCommand
+	69, // 21: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandRequest.proposal:type_name -> peers_touch.model.chat.v1.ConversationCommandProposal
+	64, // 22: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandResponse.event:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	70, // 23: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandResponse.reject_code:type_name -> peers_touch.model.chat.v1.ConversationCommandRejectCode
 	26, // 24: peers_touch.model.chat.v1.SubmitConversationAuthorityCommandResponse.current_plan:type_name -> peers_touch.model.chat.v1.PrepareConversationCommandResponse
 	21, // 25: peers_touch.model.chat.v1.ResolveConversationCommandResultsRequest.commands:type_name -> peers_touch.model.chat.v1.ConversationCommandResultRef
 	0,  // 26: peers_touch.model.chat.v1.ResolvedConversationCommandResult.state:type_name -> peers_touch.model.chat.v1.ConversationCommandResolutionState
-	69, // 27: peers_touch.model.chat.v1.ResolvedConversationCommandResult.result:type_name -> peers_touch.model.chat.v1.ConversationCommandProposalResult
-	68, // 28: peers_touch.model.chat.v1.ResolvedConversationCommandResult.terminal_error_code:type_name -> peers_touch.model.chat.v1.ConversationCommandRejectCode
+	71, // 27: peers_touch.model.chat.v1.ResolvedConversationCommandResult.result:type_name -> peers_touch.model.chat.v1.ConversationCommandProposalResult
+	70, // 28: peers_touch.model.chat.v1.ResolvedConversationCommandResult.terminal_error_code:type_name -> peers_touch.model.chat.v1.ConversationCommandRejectCode
 	23, // 29: peers_touch.model.chat.v1.ResolveConversationCommandResultsResponse.results:type_name -> peers_touch.model.chat.v1.ResolvedConversationCommandResult
-	60, // 30: peers_touch.model.chat.v1.PrepareConversationCommandRequest.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	70, // 31: peers_touch.model.chat.v1.PrepareConversationCommandRequest.command_kind:type_name -> peers_touch.model.chat.v1.ConversationCommandKind
-	71, // 32: peers_touch.model.chat.v1.PrepareConversationCommandResponse.conversation_kind:type_name -> peers_touch.model.chat.v1.ConversationKind
-	60, // 33: peers_touch.model.chat.v1.PrepareConversationCommandResponse.required_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	72, // 34: peers_touch.model.chat.v1.PrepareConversationCommandResponse.endpoint_manifests:type_name -> peers_touch.model.actor.v1.ActorEndpointManifest
-	73, // 35: peers_touch.model.chat.v1.PrepareConversationGroupRequest.members:type_name -> peers_touch.model.actor.v1.ActorRef
-	60, // 36: peers_touch.model.chat.v1.PrepareConversationGroupRequest.creator:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	74, // 37: peers_touch.model.chat.v1.PrepareConversationGroupResponse.expires_at:type_name -> google.protobuf.Timestamp
-	60, // 38: peers_touch.model.chat.v1.PrepareConversationGroupResponse.prospective_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	75, // 39: peers_touch.model.chat.v1.PrepareConversationGroupResponse.reserved_key_packages:type_name -> peers_touch.model.key_exchange.v1.MlsKeyPackageReservation
-	72, // 40: peers_touch.model.chat.v1.PrepareConversationGroupResponse.endpoint_manifests:type_name -> peers_touch.model.actor.v1.ActorEndpointManifest
-	60, // 41: peers_touch.model.chat.v1.PrepareConversationMembershipRequest.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	62, // 30: peers_touch.model.chat.v1.PrepareConversationCommandRequest.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	72, // 31: peers_touch.model.chat.v1.PrepareConversationCommandRequest.command_kind:type_name -> peers_touch.model.chat.v1.ConversationCommandKind
+	73, // 32: peers_touch.model.chat.v1.PrepareConversationCommandResponse.conversation_kind:type_name -> peers_touch.model.chat.v1.ConversationKind
+	62, // 33: peers_touch.model.chat.v1.PrepareConversationCommandResponse.required_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	74, // 34: peers_touch.model.chat.v1.PrepareConversationCommandResponse.endpoint_manifests:type_name -> peers_touch.model.actor.v1.ActorEndpointManifest
+	75, // 35: peers_touch.model.chat.v1.PrepareConversationGroupRequest.members:type_name -> peers_touch.model.actor.v1.ActorRef
+	62, // 36: peers_touch.model.chat.v1.PrepareConversationGroupRequest.creator:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	76, // 37: peers_touch.model.chat.v1.PrepareConversationGroupResponse.expires_at:type_name -> google.protobuf.Timestamp
+	62, // 38: peers_touch.model.chat.v1.PrepareConversationGroupResponse.prospective_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	77, // 39: peers_touch.model.chat.v1.PrepareConversationGroupResponse.reserved_key_packages:type_name -> peers_touch.model.key_exchange.v1.MlsKeyPackageReservation
+	74, // 40: peers_touch.model.chat.v1.PrepareConversationGroupResponse.endpoint_manifests:type_name -> peers_touch.model.actor.v1.ActorEndpointManifest
+	62, // 41: peers_touch.model.chat.v1.PrepareConversationMembershipRequest.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
 	1,  // 42: peers_touch.model.chat.v1.PrepareConversationMembershipRequest.action:type_name -> peers_touch.model.chat.v1.ConversationMembershipAction
-	73, // 43: peers_touch.model.chat.v1.PrepareConversationMembershipRequest.target_actor:type_name -> peers_touch.model.actor.v1.ActorRef
-	76, // 44: peers_touch.model.chat.v1.PrepareConversationMembershipRequest.role:type_name -> peers_touch.model.chat.v1.MemberRole
-	74, // 45: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.expires_at:type_name -> google.protobuf.Timestamp
-	60, // 46: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.pre_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	60, // 47: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.post_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	60, // 48: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.added_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	60, // 49: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.removed_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	75, // 50: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.reserved_key_packages:type_name -> peers_touch.model.key_exchange.v1.MlsKeyPackageReservation
-	72, // 51: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.endpoint_manifests:type_name -> peers_touch.model.actor.v1.ActorEndpointManifest
+	75, // 43: peers_touch.model.chat.v1.PrepareConversationMembershipRequest.target_actor:type_name -> peers_touch.model.actor.v1.ActorRef
+	78, // 44: peers_touch.model.chat.v1.PrepareConversationMembershipRequest.role:type_name -> peers_touch.model.chat.v1.MemberRole
+	76, // 45: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.expires_at:type_name -> google.protobuf.Timestamp
+	62, // 46: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.pre_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	62, // 47: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.post_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	62, // 48: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.added_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	62, // 49: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.removed_endpoints:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	77, // 50: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.reserved_key_packages:type_name -> peers_touch.model.key_exchange.v1.MlsKeyPackageReservation
+	74, // 51: peers_touch.model.chat.v1.PrepareConversationMembershipResponse.endpoint_manifests:type_name -> peers_touch.model.actor.v1.ActorEndpointManifest
 	25, // 52: peers_touch.model.chat.v1.PrepareFederatedConversationCommandRequest.request:type_name -> peers_touch.model.chat.v1.PrepareConversationCommandRequest
 	29, // 53: peers_touch.model.chat.v1.PrepareFederatedConversationCommandRequest.membership_request:type_name -> peers_touch.model.chat.v1.PrepareConversationMembershipRequest
 	26, // 54: peers_touch.model.chat.v1.PrepareFederatedConversationCommandResponse.plan:type_name -> peers_touch.model.chat.v1.PrepareConversationCommandResponse
 	30, // 55: peers_touch.model.chat.v1.PrepareFederatedConversationCommandResponse.membership_plan:type_name -> peers_touch.model.chat.v1.PrepareConversationMembershipResponse
-	60, // 56: peers_touch.model.chat.v1.SubmitConversationTypingRequest.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	74, // 57: peers_touch.model.chat.v1.SubmitConversationTypingRequest.expires_at:type_name -> google.protobuf.Timestamp
-	74, // 58: peers_touch.model.chat.v1.SubmitConversationTypingResponse.expires_at:type_name -> google.protobuf.Timestamp
+	62, // 56: peers_touch.model.chat.v1.SubmitConversationTypingRequest.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	76, // 57: peers_touch.model.chat.v1.SubmitConversationTypingRequest.expires_at:type_name -> google.protobuf.Timestamp
+	76, // 58: peers_touch.model.chat.v1.SubmitConversationTypingResponse.expires_at:type_name -> google.protobuf.Timestamp
 	2,  // 59: peers_touch.model.chat.v1.FederatedConversationTypingSignal.phase:type_name -> peers_touch.model.chat.v1.FederatedConversationTypingPhase
-	60, // 60: peers_touch.model.chat.v1.FederatedConversationTypingSignal.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
-	74, // 61: peers_touch.model.chat.v1.FederatedConversationTypingSignal.expires_at:type_name -> google.protobuf.Timestamp
-	77, // 62: peers_touch.model.chat.v1.SubmitMlsLeaveIntentRequest.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
-	77, // 63: peers_touch.model.chat.v1.SubmitMlsLeaveIntentResponse.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
-	77, // 64: peers_touch.model.chat.v1.ListPendingMlsLeaveIntentsResponse.intents:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
-	77, // 65: peers_touch.model.chat.v1.SubmitFederatedMlsLeaveIntentRequest.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
-	77, // 66: peers_touch.model.chat.v1.SubmitFederatedMlsLeaveIntentResponse.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
-	77, // 67: peers_touch.model.chat.v1.ListFederatedMlsLeaveIntentsResponse.intents:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
-	62, // 68: peers_touch.model.chat.v1.ListConversationEventsResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	62, // 69: peers_touch.model.chat.v1.SyncAuthorityConversationEventsResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	62, // 70: peers_touch.model.chat.v1.ListConversationMessagesResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	62, // 71: peers_touch.model.chat.v1.ListThreadMessagesResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
-	53, // 72: peers_touch.model.chat.v1.GetThreadCountsResponse.counts:type_name -> peers_touch.model.chat.v1.ThreadCountEntry
-	55, // 73: peers_touch.model.chat.v1.GetMemberSettingsResponse.settings:type_name -> peers_touch.model.chat.v1.MemberSettings
-	55, // 74: peers_touch.model.chat.v1.UpdateMemberSettingsRequest.settings:type_name -> peers_touch.model.chat.v1.MemberSettings
-	75, // [75:75] is the sub-list for method output_type
-	75, // [75:75] is the sub-list for method input_type
-	75, // [75:75] is the sub-list for extension type_name
-	75, // [75:75] is the sub-list for extension extendee
-	0,  // [0:75] is the sub-list for field type_name
+	62, // 60: peers_touch.model.chat.v1.FederatedConversationTypingSignal.sender:type_name -> peers_touch.model.actor.v1.ActorDeviceRef
+	76, // 61: peers_touch.model.chat.v1.FederatedConversationTypingSignal.expires_at:type_name -> google.protobuf.Timestamp
+	79, // 62: peers_touch.model.chat.v1.SubmitMlsLeaveIntentRequest.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
+	79, // 63: peers_touch.model.chat.v1.SubmitMlsLeaveIntentResponse.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
+	79, // 64: peers_touch.model.chat.v1.ListPendingMlsLeaveIntentsResponse.intents:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
+	79, // 65: peers_touch.model.chat.v1.SubmitFederatedMlsLeaveIntentRequest.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
+	79, // 66: peers_touch.model.chat.v1.SubmitFederatedMlsLeaveIntentResponse.intent:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
+	79, // 67: peers_touch.model.chat.v1.ListFederatedMlsLeaveIntentsResponse.intents:type_name -> peers_touch.model.chat.v1.MlsLeaveIntent
+	64, // 68: peers_touch.model.chat.v1.ListConversationEventsResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	66, // 69: peers_touch.model.chat.v1.ReadConversationRecoveryHistoryResponse.head:type_name -> peers_touch.model.chat.v1.ConversationPublicHead
+	64, // 70: peers_touch.model.chat.v1.ReadConversationRecoveryHistoryResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	64, // 71: peers_touch.model.chat.v1.SyncAuthorityConversationEventsResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	66, // 72: peers_touch.model.chat.v1.SyncAuthorityConversationEventsResponse.recovery_head:type_name -> peers_touch.model.chat.v1.ConversationPublicHead
+	64, // 73: peers_touch.model.chat.v1.ListConversationMessagesResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	64, // 74: peers_touch.model.chat.v1.ListThreadMessagesResponse.events:type_name -> peers_touch.model.chat.v1.ConversationEvent
+	55, // 75: peers_touch.model.chat.v1.GetThreadCountsResponse.counts:type_name -> peers_touch.model.chat.v1.ThreadCountEntry
+	57, // 76: peers_touch.model.chat.v1.GetMemberSettingsResponse.settings:type_name -> peers_touch.model.chat.v1.MemberSettings
+	57, // 77: peers_touch.model.chat.v1.UpdateMemberSettingsRequest.settings:type_name -> peers_touch.model.chat.v1.MemberSettings
+	78, // [78:78] is the sub-list for method output_type
+	78, // [78:78] is the sub-list for method input_type
+	78, // [78:78] is the sub-list for extension type_name
+	78, // [78:78] is the sub-list for extension extendee
+	0,  // [0:78] is the sub-list for field type_name
 }
 
 func init() { file_domain_chat_conversation_api_proto_init() }
@@ -4190,7 +4363,7 @@ func file_domain_chat_conversation_api_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_chat_conversation_api_proto_rawDesc), len(file_domain_chat_conversation_api_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   57,
+			NumMessages:   59,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

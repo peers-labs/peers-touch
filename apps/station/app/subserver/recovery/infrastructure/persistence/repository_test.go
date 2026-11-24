@@ -3,6 +3,7 @@ package persistence_test
 import (
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	actoridentitypersistence "github.com/peers-labs/peers-touch/station/app/subserver/actor_identity/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/recovery/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/recovery/infrastructure/persistence"
+	securecontentpb "github.com/peers-labs/peers-touch/station/frame/core/types/securecontent"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -28,6 +30,8 @@ func TestCanonicalRecoveryRevisionSchema(t *testing.T) {
 		"encrypted_archive_sha256",
 		"created_by_device_id",
 		"created_at",
+		"parent_revision_id",
+		"recovery_epoch",
 	} {
 		if !db.Migrator().HasColumn(&persistence.RecoveryRevisionModel{}, column) {
 			t.Fatalf("canonical column %q is missing", column)
@@ -55,7 +59,8 @@ func TestRepositoryEnforcesImmutableReplayConflictAndLatestPerActor(t *testing.T
 		"ptid:alice",
 		"alice-device",
 		"opaque-2",
-		2*time.Second,
+		0, // Head, rather than timestamp order, determines the read.
+		domain.Head{RevisionID: first.RevisionID, RecoveryEpoch: 1},
 	)
 	bob := revision(
 		t,
@@ -106,6 +111,10 @@ func TestRepositoryEnforcesImmutableReplayConflictAndLatestPerActor(t *testing.T
 		if _, err := repository.StoreRecoveryRevision(ctx, candidate); err != nil {
 			t.Fatal(err)
 		}
+	}
+	replayed, err = repository.StoreRecoveryRevision(ctx, first)
+	if err != nil || !replayed.Replay || replayed.Revision.RecoveryEpoch != 1 {
+		t.Fatalf("replay of superseded revision: %+v, %v", replayed, err)
 	}
 	latest, err := repository.ReadLatestRecoveryRevision(ctx, "ptid:alice")
 	if err != nil {
@@ -285,6 +294,74 @@ func TestStoreRecoveryRevisionRejectsRevokedDeviceInsideTransaction(t *testing.T
 	}
 }
 
+func TestLegacyRecoveryMigrationRetainsArchiveAndRequiresConsistentEpoch(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		pool             int
+		archive          string
+		ambiguous        bool
+		wantEpoch        uint64
+		wantWriteBlocked bool
+	}{
+		{name: "no prior pool", archive: `{"recovery_epoch":7,"manifest":[1,2]}`, wantEpoch: 7},
+		{name: "original envelope", pool: 1, archive: `{"manifest":[1,2]}`, wantEpoch: 1},
+		{name: "matching existing pool", pool: 5, archive: `{"recovery_epoch":5,"manifest":[1,2]}`, wantEpoch: 5},
+		{name: "mismatching pool", pool: 5, archive: `{"recovery_epoch":4,"manifest":[1,2]}`, wantWriteBlocked: true},
+		{name: "ambiguous legacy epoch", pool: 1, archive: `{"manifest":[1,2]}`, ambiguous: true, wantWriteBlocked: true},
+		{name: "unknown envelope", archive: `{"recovery_epoch":null,"manifest":[1,2]}`, wantWriteBlocked: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, repo := openRepository(t)
+			ctx := context.Background()
+			const actor = "ptid:alice"
+			putLegacy := func(id string, when time.Time) {
+				archive := []byte(tc.archive)
+				digest := sha256.Sum256(archive)
+				if err := db.Create(&persistence.RecoveryRevisionModel{
+					RevisionID: id, PTID: actor, FormatVersion: 1, EncryptedArchive: archive,
+					EncryptedArchiveSHA256: digest[:], CreatedByDeviceID: "alice-device", CreatedAt: when,
+				}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			now := time.Now()
+			putLegacy("existing", now)
+			if tc.ambiguous {
+				putLegacy("older-competing", now.Add(-time.Hour))
+			}
+			if tc.pool != 0 {
+				if err := db.Exec(`CREATE TABLE key_exchange_content_prekey_pools (
+					kind INTEGER, principal_ptid TEXT, principal_device_id TEXT, current_epoch INTEGER)`).Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Exec(`INSERT INTO key_exchange_content_prekey_pools VALUES (?, ?, '', ?)`,
+					securecontentpb.ContentPreKeyKind_CONTENT_PREKEY_KIND_ACTOR_RECOVERY, actor, tc.pool).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 2 {
+				if err := repo.Migrate(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			head, err := repo.ReadRecoveryHead(ctx, actor)
+			if err != nil || head.RevisionID != "existing" || head.RecoveryEpoch != tc.wantEpoch || head.WritesBlocked != tc.wantWriteBlocked {
+				t.Fatalf("migrated head=%+v, err=%v", head, err)
+			}
+			latest, err := repo.ReadLatestRecoveryRevision(ctx, actor)
+			if err != nil || string(latest.EncryptedArchive) != tc.archive || latest.RecoveryEpoch != tc.wantEpoch {
+				t.Fatalf("migrated archive epoch=%d, err=%v", latest.RecoveryEpoch, err)
+			}
+			if tc.wantWriteBlocked {
+				candidate := revision(t, "should-not-overwrite", actor, "alice-device", "new", time.Second)
+				if _, err := repo.StoreRecoveryRevision(ctx, candidate); !domain.IsCode(err, domain.ErrorCodeHeadConflict) {
+					t.Fatalf("unsafe legacy write, err=%v", err)
+				}
+			}
+		})
+	}
+}
+
 func openRepository(t *testing.T) (*gorm.DB, *persistence.Repository) {
 	t.Helper()
 	db, err := gorm.Open(
@@ -351,13 +428,19 @@ func revision(
 	deviceID string,
 	archive string,
 	createdOffset time.Duration,
+	parent ...domain.Head,
 ) domain.Revision {
 	t.Helper()
 	policy, err := domain.NewArchivePolicy(1024)
 	if err != nil {
 		t.Fatal(err)
 	}
-	archiveBytes := []byte(archive)
+	var head domain.Head
+	if len(parent) != 0 {
+		head = parent[0]
+	}
+	epoch := head.RecoveryEpoch + 1
+	archiveBytes := []byte(fmt.Sprintf(`{"manifest":[1],"recovery_epoch":%d,"fixture":%q}`, epoch, archive))
 	hash := sha256.Sum256(archiveBytes)
 	result, err := domain.NewRevision(
 		revisionID,
@@ -370,6 +453,9 @@ func revision(
 		policy,
 	)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := result.BindCommit(head, epoch); err != nil {
 		t.Fatal(err)
 	}
 	return result

@@ -146,7 +146,9 @@ Desktop composer requirements:
   No-selection, direct-open intent and selected-conversation branches share
   a persistent guide and the same `WindowDragRegion > div` content root.
   Presentation Back preserves business selection, composer, attachments and
-  reading position. Selecting a different object dismisses the old inner task.
+  reading position. Opening the same contact again reveals its existing
+  conversation without discarding any of that state. Selecting a different
+  object dismisses the old inner task.
 - Detail/thread belongs inside the main work bay, fills a compressed bay and
   docks at the shared leaf width when a readable parent remainder fits.
   Opening it does not reflow the main timeline. Retain only the current inner

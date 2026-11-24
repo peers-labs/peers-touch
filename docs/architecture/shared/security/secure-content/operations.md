@@ -60,6 +60,15 @@ reject an epoch mismatch or empty inventory without creating another revision.
 Runtime owners do not import development source-module URLs to obtain Store
 scope; the same action operates in the prepared Native executable.
 
+Desktop backup creation binds the upload to the active Station lifecycle and
+checks the exact revision receipt. After persisting the corresponding local
+recovery master, it wakes the existing prekey maintainer through the same
+authenticated actor/device lease. If the lease is absent or no longer
+current, the next normal activation resumes maintenance from the stored
+epoch. The revision receipt proves backup creation; only successful
+publication and inventory readback establish the availability of recovery
+PreKeys.
+
 ### 2.1 Accepted Client Publication Boundary
 
 Under accepted `SC-D20`, Native publishes and inventories Content PreKeys only

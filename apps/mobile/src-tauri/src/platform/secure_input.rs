@@ -9,6 +9,7 @@ use crate::error::{MobileError, MobileResult};
 
 const PRIVATE_SOCIAL_RECOVERY_PURPOSE: &str = "private_social_recovery";
 const ACTOR_IDENTITY_RECOVERY_PURPOSE: &str = "actor_identity_recovery";
+const BACKUP_CONFIRMATION_PURPOSE: &str = "backup_confirmation";
 const PRIVATE_SOCIAL_RECOVERY_DEADLINE_MS: u64 = 120_000;
 
 pub struct PrivateSocialRecoveryScope<'a> {
@@ -77,20 +78,69 @@ pub async fn request_private_social_recovery_phrase<R: Runtime>(
     app: &AppHandle<R>,
     lifecycle_generation: u64,
 ) -> MobileResult<Zeroizing<String>> {
-    request_recovery_phrase(app, lifecycle_generation, PRIVATE_SOCIAL_RECOVERY_PURPOSE).await
+    request_recovery_phrase(
+        app,
+        lifecycle_generation,
+        PRIVATE_SOCIAL_RECOVERY_PURPOSE,
+        None,
+    )
+    .await
 }
 
 pub async fn request_actor_identity_recovery_phrase<R: Runtime>(
     app: &AppHandle<R>,
     lifecycle_generation: u64,
 ) -> MobileResult<Zeroizing<String>> {
-    request_recovery_phrase(app, lifecycle_generation, ACTOR_IDENTITY_RECOVERY_PURPOSE).await
+    request_recovery_phrase(
+        app,
+        lifecycle_generation,
+        ACTOR_IDENTITY_RECOVERY_PURPOSE,
+        None,
+    )
+    .await
+}
+
+pub(crate) async fn confirm_new_backup_phrase<R: Runtime>(
+    app: &AppHandle<R>,
+    lifecycle_generation: u64,
+    phrase: &str,
+) -> MobileResult<()> {
+    let confirmed = request_recovery_phrase(
+        app,
+        lifecycle_generation,
+        BACKUP_CONFIRMATION_PURPOSE,
+        Some(phrase),
+    )
+    .await?;
+    verify_backup_confirmation(phrase, &confirmed)
+}
+
+fn verify_backup_confirmation(phrase: &str, confirmed: &str) -> MobileResult<()> {
+    if !confirmed.split_whitespace().eq(phrase.split_whitespace().skip(20)) {
+        return Err(MobileError::coded(
+            "MOBILE_BACKUP_WORDS_MISMATCH",
+            "the last four recovery words did not match",
+        ));
+    }
+    Ok(())
+}
+
+/// Only the disposable Acceptance backup fixture calls this provider. It
+/// answers the generated challenge in native memory; the Settings command
+/// always presents the native prompt. The fixture never supplies a master.
+#[cfg(feature = "acceptance-harness")]
+pub(crate) fn confirm_backup_fixture(phrase: &str) -> MobileResult<()> {
+    let confirmation = Zeroizing::new(
+        phrase.split_whitespace().skip(20).collect::<Vec<_>>().join(" "),
+    );
+    verify_backup_confirmation(phrase, &confirmation)
 }
 
 async fn request_recovery_phrase<R: Runtime>(
     app: &AppHandle<R>,
     lifecycle_generation: u64,
     purpose: &'static str,
+    backup_phrase: Option<&str>,
 ) -> MobileResult<Zeroizing<String>> {
     if lifecycle_generation == 0 {
         return Err(MobileError::coded(
@@ -106,7 +156,9 @@ async fn request_recovery_phrase<R: Runtime>(
             purpose,
             lifecycle_generation,
             deadline_ms: PRIVATE_SOCIAL_RECOVERY_DEADLINE_MS,
-            acceptance_autofill_allowed: cfg!(feature = "acceptance-harness"),
+            acceptance_autofill_allowed: backup_phrase.is_none()
+                && cfg!(feature = "acceptance-harness"),
+            backup_phrase,
         })
         .await
         .map_err(|_| {

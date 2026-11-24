@@ -1,31 +1,29 @@
-"""Shared Mobile public-write denial Journey through the original UI owner."""
+"""Observe a signed public post from the original Mobile composer."""
 
 from typing import Any
 
 from tooling.acceptance.core import GateError
 
 
-def assert_public_composer_denial(gate: Any, session: Any, text: str) -> dict[str, Any]:
-    rejected = session.call_action("moments.publish", {"text": text, "audienceKind": 1})
-    if not isinstance(rejected, dict) or rejected.get("rejected") is not True or rejected.get("code") != "FEED_SIGNED_WRITE_REQUIRED":
-        raise GateError("Mobile accepted an unsigned public write")
+def assert_public_composer_signed(
+    gate: Any, session: Any, receiver: Any, actor_ptid: str, text: str,
+) -> dict[str, Any]:
     session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:moments"})
     gate._click_ui(session, '[data-acceptance-id="social-composer-open"]', "Public composer")
     gate._set_ui_value(session, '[data-acceptance-id="social-composer-text"]', text, "Public draft")
-    gate._click_ui(session, '[data-acceptance-id="social-composer-publish"]', "Unsigned public publish")
-    gate._wait_ui(session, '[data-acceptance-id="social-public-write-rejected"]', "Public write rejection")
-    gate._wait_ui_attribute(session, '[data-acceptance-id="social-composer"]',
-                            "data-draft-persisted", "true", "Retained public draft")
-    retained = session.social_ui("query", {"selector": '[data-acceptance-id="social-composer-text"]'})
-    if retained.get("attributes", {}).get("value") != text:
-        raise GateError("Public denial changed the composer draft")
-    drafts = session.call_action("reliability.draft.read", {"kind": "moment"})
-    if not isinstance(drafts, list) or not drafts:
-        raise GateError("Public denial did not retain a durable Moment draft")
-    result = {"publicWriteRejected": True, "composerDraftRetained": True,
-              "draftPayloadSha256": [draft["payloadSha256"] for draft in drafts],
-              "rejectionScreenshot": session.capture_screenshot("public-write-rejected").to_dict()}
-    # Capture rejection before the next scenario changes namespaced business state.
-    gate._click_ui(session, '[data-acceptance-id="social-composer-clear"]', "Clear retained test draft")
-    session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:chat"})
-    return result
+    gate._click_ui(session, '[data-acceptance-id="social-composer-publish"]', "Signed public publish")
+    gate._wait_ui_absent(session, '[data-acceptance-id="social-composer"]', "Committed public composer")
+    feed = session.call_action("moments.feed.read")
+    posts = feed.get("posts") if isinstance(feed, dict) else None
+    matching = [row for row in posts if isinstance(row, dict)
+                and row.get("text") == text and row.get("authorPtid") == actor_ptid] if isinstance(posts, list) else []
+    if len(matching) != 1:
+        raise GateError("Verified sender feed did not read back exactly one authored public post")
+    post_id = matching[0].get("postId")
+    if not isinstance(post_id, str) or not post_id.isascii() or not post_id.isdecimal():
+        raise GateError("Verified sender feed did not return a canonical public post ID")
+    receiver.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:moments"})
+    gate._click_ui(receiver, '[data-acceptance-id="social-feed-scope-explore"]', "Public Explore")
+    received = gate._wait_post_visible(receiver, post_id, text)
+    return {"publicPostId": post_id, "publicReceiverReadback": received,
+            "publicReceiverScreenshot": receiver.capture_screenshot("public-signed-mobile-received").to_dict()}

@@ -3,15 +3,27 @@ use libp2p_identity::Keypair;
 use prost::Message;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use social_feed_journal::PublicFeedStore;
 use std::sync::Arc;
 use station_trust::feed_log::{self as feed, proto::*};
 use tauri::{State, Window};
 use zeroize::Zeroizing;
 
 use crate::domain::crypto::load_identity_key;
-use crate::infrastructure::local_scope::LocalScope;
+use crate::domain::storage::database::DatabaseOpenSpec;
+use crate::infrastructure::local_scope::{self, LocalScope};
+use crate::infrastructure::storage::{self, key_provider::PlatformKeyProvider};
 use crate::state::AppState;
-use super::public_feed_store::PublicFeedStore;
+
+pub(super) fn open_feed_journal(actor: &str) -> Result<PublicFeedStore, String> {
+    if actor.trim().is_empty() {
+        return Err("FEED_INVALID".into());
+    }
+    let spec = DatabaseOpenSpec::new_social_feed_main(local_scope::user_scope_for_actor_ptid(actor));
+    let connection = storage::open_database(&spec, PlatformKeyProvider::shared())
+        .map_err(|e| e.to_string())?;
+    PublicFeedStore::from_connection(connection)
+}
 
 struct PreparedFeed {
     store: PublicFeedStore,
@@ -71,30 +83,11 @@ fn prepare(state: &AppState, window: &Window, input: &PublicFeedPrepareInput)
     }
     let seed = Zeroizing::new(signing_key.to_bytes());
     let writer = Keypair::ed25519_from_bytes(*seed).map_err(|_| "FEED_DEVICE_REQUIRED")?;
-    let mut store = PublicFeedStore::open(&actor)?;
-    store.pin_actor(&actor,&scope.station_peer_id,&root)?;
+    let actor_seed = Zeroizing::new(identity.seed_bytes());
+    let root_key = Keypair::ed25519_from_bytes(*actor_seed).map_err(|_| "FEED_IDENTITY_REQUIRED")?;
+    let mut store = open_feed_journal(&actor)?;
+    store.authorize_writer(&actor, &scope.station_peer_id, &device, &key_id, &root_key, &writer)?;
     let now = now_ms()?;
-    if let Some(bundle) = store.authorization(&actor, &root)? {
-        let grant = bundle.writer_grant.as_ref().and_then(|g| g.statement.as_ref()).ok_or("FEED_INVALID")?;
-        if grant.device_id != device || grant.signing_key_id != key_id ||
-            grant.device_public_key != signing_key.verifying_key().to_bytes() {
-            return Err("FEED_WRITER_NOT_AUTHORIZED".into());
-        }
-    } else {
-        let actor_seed = Zeroizing::new(identity.seed_bytes());
-        let root_key = Keypair::ed25519_from_bytes(*actor_seed).map_err(|_| "FEED_IDENTITY_REQUIRED")?;
-        let genesis = feed::sign_genesis(FeedGenesisStatement{
-            format_version: 1, actor_ptid: actor.clone(), chain_id: feed::PUBLIC_CHAIN_ID.into(),
-            actor_identity_public_key: root.clone(),
-        }, &root_key).map_err(|e| e.to_string())?;
-        let grant = feed::sign_grant(FeedWriterGrantStatement{
-            format_version: 1, actor_ptid: actor.clone(), chain_id: feed::PUBLIC_CHAIN_ID.into(),
-            genesis_hash: feed::hash(feed::GENESIS_DOMAIN, &genesis).map_err(|e| e.to_string())?,
-            device_id: device.clone(), signing_key_id: key_id.clone(),
-            device_public_key: signing_key.verifying_key().to_bytes().to_vec(),
-        }, &root_key).map_err(|e| e.to_string())?;
-        store.initialize(&genesis, &grant, &actor, &root)?;
-    }
     let payload: FeedPayload = feed::decode_canonical(
         &STANDARD.decode(&input.payload_b64).map_err(|_| "FEED_INVALID")?).map_err(|e| e.to_string())?;
     validate_session(state, window, &actor, &active.account_id, &active.jwt, &device, &key_id, &scope)?;
@@ -170,8 +163,8 @@ pub fn social_public_feed_submit(state: State<'_, Arc<AppState>>, window: Window
             super::public_feed_faults::observe_submission_rejection(&fault_scope, &error);
             error
         })?;
-    // Network success may arrive after logout, account switch, device restart
-    // or Station replacement. Such an ACK cannot touch the new session.
+    // Keep validation and journal confirmation under one guard: the network
+    // ACK may have arrived after an identity transition.
     let _identity = state.identity_transition.lock().map_err(|_| "FEED_SESSION_CHANGED")?;
     validate_prepared(&state, &window, &p)?;
     #[cfg(feature = "acceptance-webdriver")]
@@ -180,10 +173,6 @@ pub fn social_public_feed_submit(state: State<'_, Arc<AppState>>, window: Window
     }
     let head = response.head.as_ref().ok_or("FEED_INVALID")?;
     p.store.confirm(&p.actor, &p.root, &input.command_id, head)?;
-    // Network success may arrive after logout, account switch, device restart
-    // or Station replacement. Such an ACK cannot touch the new session.
-    let _identity = state.identity_transition.lock().map_err(|_| "FEED_SESSION_CHANGED")?;
-    validate_prepared(&state, &window, &p)?;
     let result = json!({"commandId": input.command_id, "state": "COMMITTED",
         "sourceState": "COMMITTED", "duplicate": response.duplicate,
         "headB64": STANDARD.encode(head.encode_to_vec()), "sequence": head.sequence.to_string(),
@@ -203,7 +192,7 @@ pub fn social_public_feed_status(state: State<'_, Arc<AppState>>, window: Window
     let identity = load_identity_key(&LocalScope::from_actor_ptid(actor).identity_key_ref())
         .map_err(|e| e.to_string())?.ok_or("FEED_IDENTITY_REQUIRED")?;
     let root = identity.verifying_key.to_bytes();
-    let store = PublicFeedStore::open(actor)?;
+    let store = open_feed_journal(actor)?;
     if store.authorization(actor, &root)?.is_none() {
         return Ok(json!({"state": "NOT_INITIALIZED", "pending": []}));
     }

@@ -17,10 +17,11 @@ use messaging_core::engine::{
     EngineLifecycleRecord, EnginePhase,
 };
 use messaging_core::identity::{
-    generate_fresh_device_identity_for_device, DeviceEnrollmentRepository,
+    generate_device_identity_for_device_from_parts, DeviceEnrollmentRepository,
 };
 use messaging_core::inbox::DrainProgress;
 use messaging_core::outbox::CommandDispatchProgress;
+use messaging_core::recovery::{MessagingRecoveryArchive, RecoveryReconciliation};
 use messaging_core::ports::LifecycleCancellation;
 use messaging_core::store::MessagingRepository;
 use rand::rngs::OsRng;
@@ -34,9 +35,11 @@ use crate::domain::crypto::identity_keys;
 use crate::error::{MobileError, MobileResult};
 use crate::platform::secure_storage::SecureStorage;
 
+use messaging_core::recovery::commit::{RestoredRecoveryMaster, RevisionScope};
+
 use super::engine::{
     validate_account_scope, DeviceSigningSeedBackup, MessageDraftResumeProgress,
-    MobileMessagingEngine, SecureContentRuntimeIdentity,
+    MobileMessagingEngine,
 };
 use super::transport::MOBILE_MESSAGING_IDENTITY_RECOVERY_REQUIRED;
 
@@ -466,25 +469,23 @@ impl MobileMessagingRuntime {
         station_origin: String,
         actor_ptid: String,
         device_id: String,
-        actor_identity_seed: [u8; 32],
+        archive: &MessagingRecoveryArchive,
+        reconciliation: &RecoveryReconciliation,
+        recovery_master: &RestoredRecoveryMaster,
         actor_profile_version: u64,
         access_token: String,
     ) -> MobileResult<MessagingRuntimeStatus> {
         validate_account_scope(&station_peer_id, &station_origin, &actor_ptid)
             .map_err(MobileError::messaging)?;
-        if device_id.trim().is_empty() || actor_profile_version == 0 {
+        if device_id.trim().is_empty()
+            || archive.ptid != actor_ptid
+            || actor_profile_version < archive.actor_profile_version
+        {
             return Err(MobileError::coded(
                 "MOBILE_MESSAGING_IDENTITY_RECOVERY_INVALID",
                 "recovered messaging identity is incomplete",
             ));
         }
-        let recovered = generate_fresh_device_identity_for_device(
-            &actor_ptid,
-            &device_id,
-            actor_identity_seed,
-            actor_profile_version,
-        )
-        .map_err(MobileError::messaging)?;
         let mut active = self
             .active
             .lock()
@@ -493,12 +494,26 @@ impl MobileMessagingRuntime {
             .as_ref()
             .ok_or_else(|| MobileError::messaging("mobile messaging runtime is not active"))?;
         validate_active_scope(&current.engine, &station_peer_id, &actor_ptid)?;
-        if current.engine.scope().device_id != device_id {
+        if current.engine.scope().device_id != device_id
+            || current.engine.scope().station_origin != station_origin
+        {
             return Err(MobileError::coded(
                 "MOBILE_MESSAGING_IDENTITY_RECOVERY_STALE_SCOPE",
                 "recovered messaging identity does not match the active Session device",
             ));
         }
+        let (device_seed, _) = current.engine.store().device_signing_seed()
+            .map_err(MobileError::messaging)?
+            .ok_or_else(|| MobileError::messaging("replacement device signing key is unavailable"))?;
+        let recovered = generate_device_identity_for_device_from_parts(
+            &actor_ptid,
+            &device_id,
+            &archive.actor_identity_seed,
+            actor_profile_version,
+            Some(&device_seed),
+        )
+        .map_err(MobileError::messaging)?;
+        current.engine.attachment_file_access.revoke_all();
         let current = active
             .take()
             .ok_or_else(|| MobileError::messaging("mobile messaging runtime is not active"))?;
@@ -513,12 +528,15 @@ impl MobileMessagingRuntime {
             storage,
             &user_scope,
             &actor_ptid,
-            &actor_identity_seed,
+            &archive.actor_identity_seed,
         )?;
         if let Err(error) = current
             .engine
             .store()
-            .replace_fresh_install_identity(&recovered)
+            .replace_fresh_install_identity(
+                &recovered, archive, reconciliation,
+                Some((RevisionScope { station_peer_id: &station_peer_id, actor_ptid: &actor_ptid, device_id: &device_id }, recovery_master)),
+            )
         {
             let rollback = identity_keys::restore_identity_seed(
                 storage,
@@ -725,41 +743,33 @@ impl MobileMessagingRuntime {
 
     /// Publication shares the active-runtime lock with suspend, resume and
     /// replacement. Pointer identity rejects A→B→A engine reincarnations.
-    pub(crate) fn with_search_engine<T>(
+    pub(crate) fn with_live_engine<T, E: Clone>(
         &self,
         engine: &Arc<MobileMessagingEngine>,
-        publish: impl FnOnce() -> Result<T, search_core::SearchError>,
-    ) -> Result<T, search_core::SearchError> {
+        cancelled: E,
+        publish: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
         let active = self
             .active
             .lock()
-            .map_err(|_| search_core::SearchError::Cancelled)?;
-        let current = active.as_ref().ok_or(search_core::SearchError::Cancelled)?;
+            .map_err(|_| cancelled.clone())?;
+        let current = active.as_ref().ok_or_else(|| cancelled.clone())?;
         if !Arc::ptr_eq(&current.engine, engine)
             || current
                 .worker
                 .phase()
-                .map_err(|_| search_core::SearchError::Cancelled)?
+                .map_err(|_| cancelled.clone())?
                 == MessagingWorkerPhase::Suspended
             || !current
                 .worker
                 .is_active()
-                .map_err(|_| search_core::SearchError::Cancelled)?
+                .map_err(|_| cancelled.clone())?
         {
-            return Err(search_core::SearchError::Cancelled);
+            return Err(cancelled);
         }
         publish()
     }
 
-    pub(crate) fn secure_content_runtime_identity(
-        &self,
-        station_peer_id: &str,
-        actor_ptid: &str,
-    ) -> MobileResult<SecureContentRuntimeIdentity> {
-        self.active_engine(station_peer_id, actor_ptid)?
-            .secure_content_runtime_identity()
-            .map_err(MobileError::messaging)
-    }
 }
 
 struct WorkerState {

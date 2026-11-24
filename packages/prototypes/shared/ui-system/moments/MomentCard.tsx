@@ -8,18 +8,18 @@
  * replies rendered in a tinted reply block (a reply to a reply attaches
  * to the root). Delete exists solely on the viewer's own content.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
-  Globe, Lock, MessagesSquare, Pencil, Trash2, UserCheck,
+  Globe, Lock, MessagesSquare, Pencil, Share2, Trash2, UserCheck,
   UserRoundX, Users, UsersRound,
 } from 'lucide-react';
 import {
   Avatar, Button, Dialog, IconButton, ImageGrid, MomentAuthor, MomentCard as PeerMomentCard,
-  MomentCommentRow, MomentCommentComposer, MomentReactionBar, MomentTrustMeta, TextArea, TextField,
+  MomentCommentRow, MomentCommentComposer, MomentOriginalLink, MomentReactionBar, MomentShareDialog, MomentTrustMeta, TextArea, TextField,
 } from '@peers-touch/ui';
 import { AuthorTrigger } from './AuthorCard';
 import {
-  REACTION_CATALOG, VIEWER_NAME, reactionLabel,
+  MOMENT_SHARE_COPY, REACTION_CATALOG, VIEWER_NAME, reactionLabel,
   type AudienceKind, type Moment, type MomentComment, type Person, type ReactionKind, type TrustReason,
 } from './moments-data';
 
@@ -85,11 +85,12 @@ function TrustMeta({ post }: { post: Moment }) {
   );
 }
 
-function ReactionBar({ post, commentsOpen, onToggleComments, onToggleReaction }: {
+function ReactionBar({ post, commentsOpen, onToggleComments, onToggleReaction, trailingAction }: {
   post: Moment;
   commentsOpen: boolean;
   onToggleComments: () => void;
   onToggleReaction: (id: string, kind: ReactionKind) => void;
+  trailingAction?: ReactNode;
 }) {
   const countComments = (comments: Moment['comments']): number =>
     comments.reduce((sum, c) => sum + 1 + countComments(c.replies ?? []), 0);
@@ -100,7 +101,7 @@ function ReactionBar({ post, commentsOpen, onToggleComments, onToggleReaction }:
       selected: (post.viewerReactions ?? []).includes(meta.kind), count: post.reactions[meta.kind] ?? 0,
     }))} copy={{
       picker: '选择反应', add: '添加反应', comments: count => `${count} 条评论`, selected: '，点击取消',
-    }} onToggleComments={onToggleComments}
+    }} onToggleComments={onToggleComments} trailingAction={trailingAction}
     onToggleReaction={kind => onToggleReaction(post.id, kind as ReactionKind)} />;
 }
 
@@ -195,16 +196,20 @@ export interface MomentCardProps extends AuthorTriggerProps {
   onDeleteComment: (postId: string, commentId: string) => void;
   onDeletePost: (postId: string) => void;
   onEditPost: (postId: string, text: string) => void;
+  onSharePost: (postId: string, shareId: string) => void;
+  resolveOriginal: (postId: string) => Promise<string>;
+  onOpenOriginal: (postId: string) => void;
 }
 
 export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onToggleBlock,
   onToggleReaction, onComment, onLikeComment,
-  onReplyComment, onDeleteComment, onDeletePost, onEditPost }: MomentCardProps) {
+  onReplyComment, onDeleteComment, onDeletePost, onEditPost, onSharePost, resolveOriginal, onOpenOriginal }: MomentCardProps) {
   const [commentsOpen, setCommentsOpen] = useState(true);
   const [commentPage, setCommentPage] = useState(1);
   const [draft, setDraft] = useState('');
   const [confirmTarget, setConfirmTarget] = useState<'post' | MomentComment | null>(null);
   const [editDraft, setEditDraft] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
 
   // Communicative equality: comments have one order — newest first by time.
   // Like counts are expression only and never reorder anyone's voice.
@@ -260,7 +265,13 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
             title: '图片', close: '关闭', previous: '上一张', next: '下一张',
             singleImage: '只有一张图片', openImage: (index, total) => `查看图片 ${index}/${total}`,
           }} />}
+      content={post.originalPostId && <MomentOriginalLink postId={post.id} reference={post.originalPostId}
+        label={MOMENT_SHARE_COPY.openOriginal} unavailable={MOMENT_SHARE_COPY.unavailable}
+        resolve={resolveOriginal} onOpen={onOpenOriginal} />}
       actions={<ReactionBar post={post} commentsOpen={commentsOpen}
+        trailingAction={post.audience === 'public' && <Button emphasis="quiet" density="compact"
+          actionId={`moment.share.${post.id}`} leading={<Share2 size={14} />} aria-label={MOMENT_SHARE_COPY.action}
+          data-acceptance-id="social-share-open" onActivate={() => setShareOpen(true)} />}
         onToggleComments={() => setCommentsOpen(value => !value)}
         onToggleReaction={onToggleReaction} />}
       commentsOpen={commentsOpen}
@@ -296,7 +307,11 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
               onActivate={submitComment} />
           </MomentCommentComposer>
       </>}
-      dialogs={<>{editDraft !== null && (
+      dialogs={<>
+      {shareOpen && <MomentShareDialog postId={post.id} copy={MOMENT_SHARE_COPY}
+        onClose={() => setShareOpen(false)} errorLabel={() => '分享未完成，请重试。'}
+        onShare={async id => onSharePost(post.id, id)} />}
+      {editDraft !== null && (
         <Dialog open title="编辑动态" onDismiss={() => setEditDraft(null)} closeLabel="取消"
           description="仅修改公开正文，保留原动态、附件和受众。编辑后追加签名更新，已取得的副本可能保留旧版本。"
           footer={<>

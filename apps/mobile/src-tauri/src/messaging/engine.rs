@@ -3026,8 +3026,31 @@ impl MobileMessagingEngine {
         })
     }
 
-    pub(crate) fn store(&self) -> &MobileMessagingStore {
-        self.store.as_ref()
+pub(crate) fn store(&self) -> &MobileMessagingStore {
+        &self.store
+    }
+
+    pub(crate) fn handoff_restored_recovery_master(
+        &self,
+        install: impl FnOnce(&messaging_core::recovery::commit::RestoredRecoveryMaster) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let scope = messaging_core::recovery::commit::RevisionScope {
+            station_peer_id: &self.scope.station_peer_id,
+            actor_ptid: &self.scope.actor_ptid,
+            device_id: &self.scope.device_id,
+        };
+        self.store.with_transaction(|tx| messaging_core::recovery::sqlite::handoff_restored_master(tx, scope, install))
+    }
+
+    pub(crate) fn recovery_snapshot(
+        &self,
+    ) -> Result<messaging_core::recovery::MessagingRecoveryArchive, String> {
+        let seed = Zeroizing::new(self.actor_identity.seed_bytes());
+        self.store.recovery_snapshot(
+            &self.scope.actor_ptid,
+            &self.scope.device_id,
+            &seed,
+        )
     }
 
     pub(crate) fn secure_content_runtime_identity(
@@ -4907,7 +4930,7 @@ fn validate_friend_request_identifier(field: &str, value: &str) -> Result<(), St
     Ok(())
 }
 
-fn now_unix_ms() -> i64 {
+pub(super) fn now_unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()

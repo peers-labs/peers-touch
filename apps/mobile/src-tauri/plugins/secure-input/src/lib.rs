@@ -83,7 +83,7 @@ pub enum NativeSecretInputResult {
     PlatformFailure,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeSecretInputRequest<'a> {
     pub request_id: &'a str,
@@ -91,6 +91,8 @@ pub struct NativeSecretInputRequest<'a> {
     pub lifecycle_generation: u64,
     pub deadline_ms: u64,
     pub acceptance_autofill_allowed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backup_phrase: Option<&'a str>,
 }
 
 #[derive(Clone)]

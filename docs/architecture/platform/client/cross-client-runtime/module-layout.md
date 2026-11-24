@@ -84,6 +84,7 @@ packages/
 ├── client-storage/                 # Shared client storage contracts/helpers
 ├── messaging-core/                  # Portable messaging protocol/security core
 ├── secure-content-core/             # Portable secure-content mechanism core
+├── social-feed-journal/             # Native signed public feed journal and verified index
 ├── station-libp2p-http/             # Shared Station transport library
 ├── station-trust/                   # Shared Station trust library
 └── ui/

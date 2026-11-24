@@ -60,17 +60,17 @@ impl PrivateSocialRuntime {
             if self.store.is_cancelled() {
                 Err("private Social search backfill was cancelled".into())
             } else {
-                crate::platform::lifecycle_bridge::with_visible_generation(None, |_| Ok(()))
+                crate::platform::lifecycle_bridge::with_visible_generation(None, (), |_| Ok(()))
                     .map_err(|_| "private Social search backfill is suspended".to_string())
             }
         })? {}
         self.reconcile_prekey_publications()?;
         let endpoint_prekeys_available =
-            self.maintain_prekey_pool(ContentPreKeyPoolKind::Endpoint)?;
+            self.maintain_prekey_pool(ContentPreKeyPoolKind::Endpoint, None)?;
         let recovery_prekeys_available = self
             .store
-            .latest_recovery_epoch(&self.session.scope.actor_ptid)?
-            .map(|_| self.maintain_prekey_pool(ContentPreKeyPoolKind::ActorRecovery))
+            .latest_recovery_publication(&self.session.scope.actor_ptid)?
+            .map(|(epoch, revision)| self.maintain_prekey_pool(ContentPreKeyPoolKind::ActorRecovery, Some((epoch, revision.as_str()))))
             .transpose()?;
         let mut report = PrivateSocialReconciliationReport {
             endpoint_prekeys_available,
@@ -287,7 +287,7 @@ impl PrivateSocialRuntime {
         Ok(())
     }
 
-    fn maintain_prekey_pool(&self, kind: ContentPreKeyPoolKind) -> Result<u32, String> {
+    fn maintain_prekey_pool(&self, kind: ContentPreKeyPoolKind, recovery: Option<(u64, &str)>) -> Result<u32, String> {
         let wire_kind = wire_prekey_kind(kind);
         let inventory = match self.transport.inventory(wire_kind) {
             Ok(inventory) => Some(ContentPreKeyInventory {
@@ -303,12 +303,7 @@ impl PrivateSocialRuntime {
             kind,
             inventory,
             self.session.profile_version,
-            match kind {
-                ContentPreKeyPoolKind::Endpoint => None,
-                ContentPreKeyPoolKind::ActorRecovery => self
-                    .store
-                    .latest_recovery_epoch(&self.session.scope.actor_ptid)?,
-            },
+            recovery.map(|(epoch, _)| epoch),
         )
         .map_err(|error| error.to_string())?;
         let ContentPreKeyMaintenancePlan::Publish(plan) = plan else {
@@ -317,7 +312,7 @@ impl PrivateSocialRuntime {
                 ContentPreKeyMaintenancePlan::Publish(_) => unreachable!(),
             };
         };
-        let command_id = self.create_prekey_publication(plan)?;
+        let command_id = self.create_prekey_publication(plan, recovery.map(|(_, revision)| revision))?;
         self.dispatch_prekey_publication(&command_id)?;
         self.transport
             .inventory(wire_kind)
@@ -328,9 +323,11 @@ impl PrivateSocialRuntime {
     fn create_prekey_publication(
         &self,
         plan: ContentPreKeyPublicationPlan,
+        recovery_revision_id: Option<&str>,
     ) -> Result<String, String> {
         let prepared = prepare_content_prekey_publication(
             plan,
+            recovery_revision_id,
             &ContentPreKeyPublisher {
                 actor_ptid: self.session.scope.actor_ptid.clone(),
                 device_id: self.session.scope.device_id.clone(),

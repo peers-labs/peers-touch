@@ -111,7 +111,13 @@ holders. An ambiguous name returns candidates for selection from that list.
 
 Both Make and `pnpm --dir apps/mobile run tauri:ios:dev -- '<name-or-purpose>'`
 use the same slot and physical-device owner. Xcode builds for the held UUID;
-the generated Tauri build phase uses the configured dev URL. Web edits reload;
+the generated Tauri build phase uses the configured dev URL. Live builds
+exclude the staged `assets` folder from Xcode resources; bundled builds own
+that folder independently of the live Vite server. The final Xcode link
+retains the native build identity for Machine Dev to verify before installation,
+without enabling the Acceptance harness. Xcode ad-hoc signs the Simulator
+application and includes its simulated app identity for iOS Keychain access.
+Web edits reload;
 native edits require rerunning the entry. Mobile checks the configured Station
 connection and starts offline when unavailable.
 

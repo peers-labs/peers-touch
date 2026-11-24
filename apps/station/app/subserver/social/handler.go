@@ -40,6 +40,8 @@ const (
 	// Moments
 	routeSocialMoments               = "/api/v1/social/moments"
 	routeSocialMoment                = "/api/v1/social/moments/:post_id"
+	socialMomentByRefPrefix          = "/api/v1/social/moments/by-ref/"
+	routeSocialMomentByRef           = socialMomentByRefPrefix + ":home_station/:object_id"
 	routeSocialMomentComment         = "/api/v1/social/moments/:post_id/comments"
 	routeSocialMomentCommentResource = "/api/v1/social/moments/:post_id/comments/:comment_id"
 	routeSocialPreparePrivateMoment  = "/api/v1/social/moments/prepare-private"
@@ -132,6 +134,7 @@ func (s *subServer) Handlers() []server.Handler {
 		server.NewStrictTypedHandler("social-list-recoverable-private-content", routeSocialRecoverablePrivateContent, server.GET, s.handleListRecoverablePrivateContent, socialRecoverableQueryWrapper, cw, privateContentAuthenticationFailureWrapper, privateContentJWTWrapper),
 		server.NewStrictTypedHandler("social-list-remote-private-moments", routeSocialRemotePrivateMomentReferences, server.GET, s.handleListRemotePrivateMomentReferences, socialRecoverableQueryWrapper, cw, privateContentAuthenticationFailureWrapper, privateContentJWTWrapper),
 		server.NewTypedHandler("social-get-moment", routeSocialMoment, server.GET, s.handleGetMomentResource, socialMomentPathWrapper, cw, privateContentAuthenticationFailureWrapper, deviceIDWrapper, privateContentOptionalJWTWrapper),
+		server.NewTypedHandler("social-get-moment-by-ref", routeSocialMomentByRef, server.GET, s.handleGetMomentByRef, socialMomentFeedRefWrapper, cw, privateContentAuthenticationFailureWrapper, deviceIDWrapper, privateContentOptionalJWTWrapper),
 		server.NewTypedHandler("social-get-timeline", routeSocialTimeline, server.GET, s.handleGetTimeline, cw, ojw),
 		server.NewTypedHandler("social-sync-moments-projection", routeSocialMomentsSync, server.POST, s.handleSyncMomentsProjection, cw, jw),
 
@@ -595,6 +598,24 @@ func (s *subServer) privateObjectEndpoint(
 type socialObjectPathContextKey struct{}
 
 type socialMomentPathContextKey struct{}
+
+type socialMomentFeedRefContextKey struct{}
+
+func socialMomentFeedRefWrapper(next server.EndpointHandler) server.EndpointHandler {
+	return func(ctx context.Context, req server.Request, resp server.Response) error {
+		path, matched := strings.CutPrefix(req.Path(), socialMomentByRefPrefix)
+		home, objectID, split := strings.Cut(path, "/")
+		ref := "oss://" + home + "/post/" + objectID
+		_, _, err := domain.FeedTargetPost(ref)
+		if !matched || !split || err != nil {
+			return server.BadRequest("invalid public moment reference")
+		}
+		if err := rejectSocialRequestBody(req, "moment point-read body is forbidden"); err != nil {
+			return err
+		}
+		return next(context.WithValue(ctx, socialMomentFeedRefContextKey{}, ref), req, resp)
+	}
+}
 
 func socialMomentPathWrapper(next server.EndpointHandler) server.EndpointHandler {
 	return func(
@@ -1209,6 +1230,53 @@ func (s *subServer) handleGetMomentResource(
 	return s.handleGetMomentResourceWithReader(ctx, req, privateReader)
 }
 
+func (s *subServer) handleGetMomentByRef(
+	ctx context.Context,
+	req *privatecontentpb.GetMomentResourceRequest,
+) (*privatecontentpb.GetMomentResourceResponse, error) {
+	ref, ok := ctx.Value(socialMomentFeedRefContextKey{}).(string)
+	if !ok || req == nil || req.GetPostId() != "" {
+		return nil, server.BadRequest("invalid public moment reference request")
+	}
+	viewerPTID, _ := getActorPTID(ctx)
+	post, err := s.momentSvc.GetMomentByFeedRef(ctx, ref, viewerPTID)
+	if err != nil {
+		return nil, server.InternalErrorWithCause("failed to resolve public moment", err)
+	}
+	if post == nil {
+		return nil, privateContentResponseError(nethttp.StatusNotFound,
+			model.ErrorCode_ERROR_CODE_POST_NOT_FOUND, "moment not found", nil)
+	}
+	return publicMomentResource(ctx, post)
+}
+
+func publicMomentResource(ctx context.Context, post *model.Post) (*privatecontentpb.GetMomentResourceResponse, error) {
+	authorRecord, err := actor.GetActorByPTID(ctx, post.GetAuthorPtid())
+	if err != nil {
+		return nil, server.InternalErrorWithCause("resolve public moment author", err)
+	}
+	authorRef, err := canonicalPrivateContentActorRef(post.GetAuthorPtid(), authorRecord)
+	if err != nil {
+		return nil, server.InternalErrorWithCause("resolve canonical public moment author", err)
+	}
+	return &privatecontentpb.GetMomentResourceResponse{
+		Post: post,
+		Explanation: application.BuildFeedObjectExplanation(
+			post, model.RelationshipReason_RELATIONSHIP_REASON_PROFILE_VIEW),
+		Resource: &privatecontentpb.PostResource{
+			Metadata: &privatecontentpb.PostMetadata{
+				PostId: post.GetId(), ContentId: post.GetId(), Author: authorRef,
+				Type: post.GetType(), AudienceKind: model.Audience_PUBLIC,
+				CreatedAt: post.GetCreatedAt(), UpdatedAt: post.GetUpdatedAt(),
+				IsDeleted: post.GetIsDeleted(), Stats: post.GetStats(),
+			},
+			Body: &privatecontentpb.PostResource_PublicContent{
+				PublicContent: &privatecontentpb.PublicPostContent{Post: post},
+			},
+		},
+	}, nil
+}
+
 type privateMomentReader interface {
 	GetPrivateMoment(
 		context.Context,
@@ -1254,51 +1322,7 @@ func (s *subServer) handleGetMomentResourceWithReader(
 			)
 		} else if publicPost != nil &&
 			domain.IsPublic(publicPost.GetAudience()) {
-			authorRecord, actorErr := actor.GetActorByPTID(
-				ctx,
-				publicPost.GetAuthorPtid(),
-			)
-			if actorErr != nil {
-				return nil, server.InternalErrorWithCause(
-					"resolve public moment author",
-					actorErr,
-				)
-			}
-			authorRef, actorErr := canonicalPrivateContentActorRef(
-				publicPost.GetAuthorPtid(),
-				authorRecord,
-			)
-			if actorErr != nil {
-				return nil, server.InternalErrorWithCause(
-					"resolve canonical public moment author",
-					actorErr,
-				)
-			}
-			return &privatecontentpb.GetMomentResourceResponse{
-				Post: publicPost,
-				Explanation: application.BuildFeedObjectExplanation(
-					publicPost,
-					model.RelationshipReason_RELATIONSHIP_REASON_PROFILE_VIEW,
-				),
-				Resource: &privatecontentpb.PostResource{
-					Metadata: &privatecontentpb.PostMetadata{
-						PostId:       publicPost.GetId(),
-						ContentId:    publicPost.GetId(),
-						Author:       authorRef,
-						Type:         publicPost.GetType(),
-						AudienceKind: model.Audience_PUBLIC,
-						CreatedAt:    publicPost.GetCreatedAt(),
-						UpdatedAt:    publicPost.GetUpdatedAt(),
-						IsDeleted:    publicPost.GetIsDeleted(),
-						Stats:        publicPost.GetStats(),
-					},
-					Body: &privatecontentpb.PostResource_PublicContent{
-						PublicContent: &privatecontentpb.PublicPostContent{
-							Post: publicPost,
-						},
-					},
-				},
-			}, nil
+			return publicMomentResource(ctx, publicPost)
 		}
 	}
 	if err := domain.ValidatePrivateContentID(

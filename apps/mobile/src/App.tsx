@@ -4,6 +4,7 @@ import { Button, Dialog, Text } from '@peers-touch/ui';
 import { confirm } from './app/feedback/mobileFeedback';
 
 import { AppProviders } from './app/AppProviders';
+import { readableErrorMessage } from './utils/errorMessage';
 import {
   getMobileLifecycleKernel,
   useLifecycleKernel,
@@ -46,7 +47,6 @@ import {
   activateAndVerifyStationRoute,
   discoverStationConnection,
   verifyBoundStationRoute,
-  type StationIdentityResult,
 } from './features/station/stationConnection';
 import { EntryProgressScreen } from './features/station/EntryProgressScreen';
 import {
@@ -1100,8 +1100,7 @@ function MobileAppRoot() {
           }
           return await addDiscoveredRoute(discovery.routes[0]);
         } catch (error) {
-          const msg = error instanceof Error ? error.message : '';
-          setStationError(translateMobileError(t, msg, 'mobile.launch.stationUnavailable'));
+          setStationError(translateMobileError(t, readableErrorMessage(error), 'mobile.launch.stationUnavailable'));
           return false;
         } finally {
           setStationChecking(false);
@@ -1120,8 +1119,7 @@ function MobileAppRoot() {
           if (!route) throw new Error('mobile.launch.stationRouteUnavailable');
           return await addDiscoveredRoute(route);
         } catch (error) {
-          const msg = error instanceof Error ? error.message : '';
-          setStationError(translateMobileError(t, msg, 'mobile.launch.stationUnavailable'));
+          setStationError(translateMobileError(t, readableErrorMessage(error), 'mobile.launch.stationUnavailable'));
           return false;
         } finally {
           setStationChecking(false);
@@ -1156,28 +1154,10 @@ function MobileAppRoot() {
 
         setStationChecking(true);
         setStationError(null);
-        let identity: StationIdentityResult;
+        let routeVerified = false;
         try {
-          identity = await verifyStationEntryRuntime(selectedStation);
-          setCheckedStationUrls((urls) => (
-            urls.includes(selectedStation.url) ? urls : [...urls, selectedStation.url]
-          ));
-        } catch (error) {
-          setCheckedStationUrls((urls) => (
-            urls.includes(selectedStation.url) ? urls : [...urls, selectedStation.url]
-          ));
-          await updateStationRegistryProjection((registry) => (
-            updateStationEntryStatus(registry, selectedStation.stationPeerId, {
-              checkedAt: Date.now(),
-              online: false,
-            })
-          ));
-          const msg = error instanceof Error ? error.message : '';
-          setStationError(translateMobileError(t, msg, 'mobile.launch.stationUnavailable'));
-          return;
-        }
-
-        try {
+          const identity = await verifyStationEntryRuntime(selectedStation);
+          routeVerified = true;
           let verifiedRegistry = current;
           let verifiedStation = selectedStation;
           if (identity.stationPeerId !== selectedStation.stationPeerId) {
@@ -1213,9 +1193,19 @@ function MobileAppRoot() {
           if (!nextStation) throw new Error('mobile.launch.stationIdentityInvalid');
           await startAccessGateChainFor(nextStation);
         } catch (error) {
-          const msg = error instanceof Error ? error.message : '';
-          setStationError(translateMobileError(t, msg, 'mobile.launch.stationUnavailable'));
+          if (!routeVerified) {
+            await updateStationRegistryProjection((registry) => (
+              updateStationEntryStatus(registry, selectedStation.stationPeerId, {
+                checkedAt: Date.now(),
+                online: false,
+              })
+            ));
+          }
+          setStationError(translateMobileError(t, readableErrorMessage(error), 'mobile.launch.stationUnavailable'));
         } finally {
+          setCheckedStationUrls((urls) => (
+            urls.includes(selectedStation.url) ? urls : [...urls, selectedStation.url]
+          ));
           setStationChecking(false);
         }
       }}

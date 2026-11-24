@@ -95,6 +95,10 @@ Rules:
 - Detail surfaces should not duplicate the same border hierarchy as list surfaces.
 - Nested cards are allowed only when each level has a separate user intent.
 - Card internal actions must align to the same action row model.
+- The Mobile Me and Desktop Account profile headers use the same transparent
+  dashed frame when no cover is set. Each client owns its crop and edit
+  control. A custom image replaces the frame; the frame is never saved as
+  profile data.
 - Foreground identity elements that overlap a cover keep their separation
   contour visible on every edge and rounded corner. The cover, clipping, and
   transient menus must not erase it or hide the face. A separation ring is

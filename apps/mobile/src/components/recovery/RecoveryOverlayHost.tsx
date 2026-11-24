@@ -278,6 +278,7 @@ export function RecoveryOverlayHost({
       }
     },
     [
+      actorIdentityBackup,
       handleLegacyReliabilityAction,
       handleCommandRecoveryAction,
       fixture.revision,

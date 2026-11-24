@@ -16,6 +16,27 @@ CREATE TABLE IF NOT EXISTS messaging_recovery_state (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     status TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS messaging_pending_recovery_revision (
+    station_peer_id TEXT NOT NULL,
+    actor_ptid TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    request_bytes BLOB NOT NULL,
+    recovery_master BLOB NOT NULL CHECK(length(recovery_master) = 32),
+    recovery_epoch INTEGER NOT NULL CHECK(recovery_epoch > 0),
+    receipt_verified INTEGER NOT NULL DEFAULT 0 CHECK(receipt_verified IN (0, 1)),
+    PRIMARY KEY(station_peer_id, actor_ptid, device_id)
+);
+CREATE TABLE IF NOT EXISTS messaging_restored_recovery_master (
+    station_peer_id TEXT NOT NULL,
+    actor_ptid TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL CHECK(length(revision_id) > 0),
+    recovery_epoch INTEGER NOT NULL CHECK(recovery_epoch > 0),
+    recovery_master BLOB NOT NULL CHECK(length(recovery_master) = 32),
+    publication_bound INTEGER NOT NULL CHECK(publication_bound IN (0, 1)),
+    PRIMARY KEY(station_peer_id, actor_ptid, device_id)
+);
 CREATE TABLE IF NOT EXISTS messaging_conversations (
     conversation_id TEXT PRIMARY KEY,
     authority_station_id TEXT NOT NULL,

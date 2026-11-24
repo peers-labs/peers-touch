@@ -8,6 +8,7 @@ private let acceptanceSecretFileEnvironment =
   "PEERS_TOUCH_ACCEPTANCE_RECOVERY_SECRET_FILE"
 private let privateSocialRecoveryPurpose = "private_social_recovery"
 private let actorIdentityRecoveryPurpose = "actor_identity_recovery"
+private let backupConfirmationPurpose = "backup_confirmation"
 private let maximumSecretBytes = 1024
 
 private struct SecretInputArgs: Decodable {
@@ -16,6 +17,7 @@ private struct SecretInputArgs: Decodable {
   let lifecycleGeneration: Int
   let deadlineMs: Int
   let acceptanceAutofillAllowed: Bool
+  var backupPhrase: String?
 }
 
 private struct SecretInputResponse: Encodable {
@@ -48,14 +50,37 @@ private final class ActiveSecretInput {
 
 final class SecureInputPlugin: Plugin {
   private var activeInput: ActiveSecretInput?
+  private var visibilityObserver: NSObjectProtocol?
+
+  override func load(webview: WKWebView) {
+    super.load(webview: webview)
+    if visibilityObserver == nil {
+      visibilityObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.willResignActiveNotification,
+        object: nil,
+        queue: .main
+      ) { [weak self] _ in
+        guard self?.activeInput?.args.purpose == backupConfirmationPurpose else { return }
+        self?.complete(outcome: "cancelled", errorCode: nil)
+      }
+    }
+  }
+
+  deinit {
+    if let visibilityObserver { NotificationCenter.default.removeObserver(visibilityObserver) }
+  }
 
   @objc public func requestSecret(_ invoke: Invoke) {
     do {
-      let args = try invoke.parseArgs(SecretInputArgs.self)
+      var args = try invoke.parseArgs(SecretInputArgs.self)
+      let isBackup = args.purpose == backupConfirmationPurpose
       guard
         !args.requestId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         args.purpose == privateSocialRecoveryPurpose
-          || args.purpose == actorIdentityRecoveryPurpose,
+          || args.purpose == actorIdentityRecoveryPurpose || isBackup,
+        isBackup ? args.backupPhrase?.split(whereSeparator: \.isWhitespace).count == 24
+                 : args.backupPhrase == nil,
+        !isBackup || !args.acceptanceAutofillAllowed,
         args.lifecycleGeneration > 0,
         args.deadlineMs >= 1_000,
         args.deadlineMs <= 300_000
@@ -66,8 +91,11 @@ final class SecureInputPlugin: Plugin {
         )
         return
       }
+      let backupPhrase = args.backupPhrase
+      args.backupPhrase = nil
+      let metadata = args
       DispatchQueue.main.async { [weak self] in
-        self?.present(args: args, invoke: invoke)
+        self?.present(args: metadata, backupPhrase: backupPhrase, invoke: invoke)
       }
     } catch {
       invoke.reject(
@@ -77,7 +105,11 @@ final class SecureInputPlugin: Plugin {
     }
   }
 
-  private func present(args: SecretInputArgs, invoke: Invoke) {
+  private func present(args: SecretInputArgs, backupPhrase: String?, invoke: Invoke) {
+    if backupPhrase != nil, UIApplication.shared.applicationState != .active {
+      resolve(invoke, args: args, outcome: "cancelled")
+      return
+    }
     guard activeInput == nil else {
       resolve(
         invoke,
@@ -100,10 +132,12 @@ final class SecureInputPlugin: Plugin {
     let actorIdentityRecovery = args.purpose == actorIdentityRecoveryPurpose
     let alert = UIAlertController(
       title: localized(
-        actorIdentityRecovery
+        backupPhrase != nil ? "backup_title" : actorIdentityRecovery
           ? "actor_identity_recovery_title" : "recovery_title"
       ),
-      message: localized(
+      message: backupPhrase.map {
+        localized("backup_message") + "\n\n" + $0
+      } ?? localized(
         actorIdentityRecovery
           ? "actor_identity_recovery_message" : "recovery_message"
       ),
@@ -115,7 +149,9 @@ final class SecureInputPlugin: Plugin {
       field.textContentType = .password
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
-      field.placeholder = self?.localized("recovery_placeholder")
+      field.placeholder = self?.localized(
+        args.purpose == backupConfirmationPurpose ? "backup_placeholder" : "recovery_placeholder"
+      )
       field.accessibilityIdentifier = "peers-touch.secure-input.recovery-field"
       if args.acceptanceAutofillAllowed,
          ProcessInfo.processInfo.environment[acceptanceSecretFileEnvironment] != nil
@@ -147,7 +183,7 @@ final class SecureInputPlugin: Plugin {
       }
     ))
     alert.addAction(UIAlertAction(
-      title: localized("recover"),
+      title: localized(args.purpose == backupConfirmationPurpose ? "backup_confirm" : "recover"),
       style: .default,
       handler: { [weak self, weak field] _ in
         self?.complete(
@@ -200,6 +236,7 @@ final class SecureInputPlugin: Plugin {
     activeInput = nil
     active.deadline?.cancel()
     active.field.text = nil
+    active.alert.message = nil
     active.field.accessibilityCustomActions = nil
     active.alert.dismiss(animated: true)
     resolve(

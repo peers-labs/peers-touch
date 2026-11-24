@@ -169,15 +169,13 @@ pub fn plan_content_prekey_maintenance(
                     "Content PreKey recovery epoch must be positive",
                 ));
             }
-            if expected_pool_epoch == 0 {
-                1
-            } else if latest_recovery_epoch > expected_pool_epoch {
-                expected_pool_epoch
-                    .checked_add(1)
-                    .ok_or_else(|| invalid_plan("Content PreKey recovery epoch is exhausted"))?
-            } else {
-                expected_pool_epoch
+            if latest_recovery_epoch < expected_pool_epoch {
+                return Err(OperationFailure::terminal(
+                    OperationErrorCode::KeyMaterialUnavailable,
+                    "the active recovery pool requires a newer local recovery master",
+                ));
             }
+            latest_recovery_epoch
         }
     };
     if pool_epoch == 0 {
@@ -288,12 +286,14 @@ pub fn classify_content_prekey_publish(
 
 pub fn prepare_content_prekey_publication(
     plan: ContentPreKeyPublicationPlan,
+    recovery_revision_id: Option<&str>,
     publisher: &ContentPreKeyPublisher,
     key_material: &dyn ContentKeyMaterial,
     clock: &dyn OperationClock,
 ) -> Result<PreparedContentPreKeyPublication, OperationFailure> {
     prepare_content_prekey_publication_with_ids(
         plan,
+        recovery_revision_id,
         publisher,
         key_material,
         clock,
@@ -303,12 +303,19 @@ pub fn prepare_content_prekey_publication(
 
 pub fn prepare_content_prekey_publication_with_ids(
     plan: ContentPreKeyPublicationPlan,
+    recovery_revision_id: Option<&str>,
     publisher: &ContentPreKeyPublisher,
     key_material: &dyn ContentKeyMaterial,
     clock: &dyn OperationClock,
     ids: &mut dyn ContentPreKeyIdSource,
 ) -> Result<PreparedContentPreKeyPublication, OperationFailure> {
     validate_publication_input(plan, publisher)?;
+    match (plan.kind, recovery_revision_id) {
+        (ContentPreKeyPoolKind::Endpoint, None) => {}
+        (ContentPreKeyPoolKind::ActorRecovery, Some(id))
+            if !id.is_empty() && id.len() <= 128 && id.trim() == id && !id.contains('\0') => {}
+        _ => return Err(invalid_plan("Content PreKey publication revision binding is invalid")),
+    }
     let now_unix_ms = clock.now_unix_ms();
     if now_unix_ms <= 0 {
         return Err(invalid_plan("Content PreKey publication clock is invalid"));
@@ -407,14 +414,16 @@ pub fn prepare_content_prekey_publication_with_ids(
         }
     }
 
-    let command_payload =
-        encode_publication_request(publisher, plan.expected_pool_epoch, &encoded_prekeys, None)?;
+    let command_payload = encode_publication_request(
+        publisher, plan.expected_pool_epoch, &encoded_prekeys, None, recovery_revision_id,
+    )?;
     let command_id = content_prekey_publication_command_id(&command_payload)?;
     let proof_free_request_bytes = encode_publication_request(
         publisher,
         plan.expected_pool_epoch,
         &encoded_prekeys,
         Some(&command_id),
+        recovery_revision_id,
     )?;
     let operation = OperationRecord::new(
         &command_id,
@@ -500,6 +509,7 @@ fn encode_publication_request(
     expected_pool_epoch: u64,
     prekeys: &[Vec<u8>],
     command_id: Option<&str>,
+    recovery_revision_id: Option<&str>,
 ) -> Result<Vec<u8>, OperationFailure> {
     let endpoint = ContentPreKeyEndpoint::new(&publisher.actor_ptid, &publisher.device_id);
     let mut request = CanonicalMessageEncoder::new();
@@ -523,6 +533,11 @@ fn encode_publication_request(
     if let Some(command_id) = command_id {
         request
             .singular_bytes(6, command_id.as_bytes())
+            .map_err(canonical_failure)?;
+    }
+    if let Some(revision_id) = recovery_revision_id {
+        request
+            .singular_bytes(8, revision_id.as_bytes())
             .map_err(canonical_failure)?;
     }
     let encoded = request.finish();
@@ -666,7 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn recovery_pool_advances_one_epoch_at_a_time() {
+    fn recovery_pool_targets_latest_local_committed_epoch() {
         let plan = plan_content_prekey_maintenance(
             ContentPreKeyPoolKind::ActorRecovery,
             Some(ContentPreKeyInventory {
@@ -684,7 +699,7 @@ mod tests {
             plan,
             ContentPreKeyMaintenancePlan::Publish(ContentPreKeyPublicationPlan {
                 kind: ContentPreKeyPoolKind::ActorRecovery,
-                pool_epoch: 4,
+                pool_epoch: 7,
                 expected_pool_epoch: 3,
                 count: 100,
             })
@@ -853,6 +868,7 @@ mod tests {
                 expected_pool_epoch: 6,
                 count: 2,
             },
+            None,
             &publisher,
             &FakeKeyMaterial { recovery: None },
             &FixedClock(10_000),

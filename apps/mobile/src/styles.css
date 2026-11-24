@@ -1523,7 +1523,8 @@ select {
   margin-top: 4px;
 }
 
-.mobile-messages-header {
+.mobile-messages-header,
+.mobile-moments-header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1532,12 +1533,21 @@ select {
   padding: 0 14px;
 }
 
-.mobile-messages-scopes {
+.mobile-moments-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background-color: inherit;
+}
+
+.mobile-messages-scopes,
+.mobile-moments-scopes {
   min-width: 0;
   margin-inline-end: auto;
 }
 
-.mobile-messages-search {
+.mobile-messages-search,
+.mobile-moments-search {
   display: grid;
   flex: 1;
   min-width: 0;
@@ -3963,6 +3973,10 @@ span.message-avatar {
 .settings-page {
   gap: 0;
   padding-bottom: calc(var(--tabbar-height) + var(--safe-area-bottom) + 32px);
+}
+
+.settings-page[data-product-surface="settings.summary"] {
+  overscroll-behavior-y: none;
 }
 
 .settings-body {

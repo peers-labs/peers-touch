@@ -16,6 +16,7 @@ import {
   Audience,
   CreateImagePostRequestSchema,
   CreatePostRequestSchema,
+  CreateRepostRequestSchema,
   CreateTextPostRequestSchema,
   PostType,
   type CreatePostRequest,
@@ -77,7 +78,13 @@ export interface MobileImageMomentDraft extends MobileMomentDraftBase {
   images?: ImageAttachment[];
 }
 
-export type MobileMomentDraft = MobileTextMomentDraft | MobileImageMomentDraft;
+export interface MobileRepostMomentDraft extends MobileMomentDraftBase {
+  kind: 'repost';
+  originalPostId: string;
+  text: string;
+}
+
+export type MobileMomentDraft = MobileTextMomentDraft | MobileImageMomentDraft | MobileRepostMomentDraft;
 
 // ---------------------------------------------------------------------------
 // Moment post request builder
@@ -91,6 +98,15 @@ export function buildMobileCreatePostRequest(draft: MobileMomentDraft): CreatePo
   };
 
   switch (draft.kind) {
+    case 'repost':
+      return create(CreatePostRequestSchema, {
+        ...base,
+        type: PostType.REPOST,
+        content: {
+          case: 'repost',
+          value: create(CreateRepostRequestSchema, { originalPostId: draft.originalPostId, comment: draft.text }),
+        },
+      });
     case 'text':
       return create(CreatePostRequestSchema, {
         ...base,
