@@ -4810,6 +4810,22 @@ return Array.from(document.querySelectorAll('[data-message-ulid]'))
                         raise GateError("Chat sender DOM did not return message rows")
                     if len(rows) > 1:
                         raise GateError("The native Chat text was rendered more than once")
+                    if not rows:
+                        error = sender.execute_script(
+                            """
+return Array.from(document.querySelectorAll('[role="alert"]'))
+  .filter(node => !node.closest('[hidden], [inert]')
+    && node.getClientRects().length > 0
+    && getComputedStyle(node).visibility !== 'hidden')
+  .map(node => node.textContent.trim()).filter(Boolean).join('; ');
+"""
+                        )
+                        if error:
+                            recovery = sender.call_action("recovery.snapshot")
+                            raise GateError(
+                                f"{kind} {direction} visible send failed: {error}; "
+                                f"recovery={json.dumps(recovery, sort_keys=True)}"
+                            )
                     return self._mapping(rows[0], "Chat sender row") if rows else None
 
                 message_id = self._text(
