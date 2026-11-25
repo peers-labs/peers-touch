@@ -11,6 +11,8 @@ owns:
   - tooling/acceptance/provisioners/mobile_search.py
   - tooling/acceptance/provisioners/native_tauri_embedded_webdriver.py
   - tooling/development/secure_content/prepared_native.py
+  - tooling/development/secure_content/runtime_owner.py
+  - tooling/development/secure_content/test_runtime_owner.py
   - tooling/acceptance/gates/social/cross_station_support.py
   - tooling/acceptance/tests/test_private_social_native_provisioner.py
   - apps/station/app/subserver/social/infrastructure/secure_content_reset_types.go
@@ -110,6 +112,12 @@ readiness. Keep friendship preparation, live reset lease and target verification
 with their original owners. Other Gates retain their original follow baseline.
 The private provisioner regressions require both exact subsets, ordering within
 the reset context, and refusal to mark ready after a reset failure.
+
+Federation fixture preparation receives both deployment environments from the
+prepared Stations' attestations. It must not combine current Station URLs with
+fixed `fedlab-a` / `fedlab-b` deployment definitions: the reset owner rejects
+that host and URL mismatch before seeding. Seeding and cleanup retain the same
+two explicit targets, and the regression uses non-fedlab targets.
 
 ## How to detect a recurrence
 
