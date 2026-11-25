@@ -1346,6 +1346,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
         sender.screenshot_bytes.return_value = b"png"
         sender.execute_script.side_effect = [
             None,
+            None, True,
             DriverError("An attempt was made to operate on a modal dialog when one was not open"),
             False,
             ["Don't Allow", "Allow"], None, True,

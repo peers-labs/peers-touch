@@ -5151,54 +5151,45 @@ return null;
         journey_id: str, journey: MobileMessagingJourney,
     ) -> dict[str, Any]:
         text = f"recorded-voice-{journey_id}"
-        self._write_chat_composer_draft(sender_session, text)
         self._wait_ui(sender_session, '[data-action-id="chat.composer.voice"]', "Visible Chat voice action")
         sender_session.execute_script(
             """
 window.__peersChatVoiceActivation?.dispose();
-const button = Array.from(document.querySelectorAll('[data-action-id="chat.composer.voice"]'))
-  .find(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
-const rect = button?.getBoundingClientRect();
-const controller = new AbortController();
-const state = {
-  initial: rect ? {x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-    route: button.closest('[data-navigation-frame]')?.getAttribute('data-navigation-frame'),
-    hitAtCenter: button.contains(document.elementFromPoint(
-      rect.x + rect.width / 2, rect.y + rect.height / 2
-    ))} : null,
-  events: [],
+const voiceSelector = '[data-action-id="chat.composer.voice"]';
+const sample = () => {
+  const button = Array.from(document.querySelectorAll(voiceSelector))
+    .find(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
+  if (!button) return null;
+  const rect = button.getBoundingClientRect();
+  const hit = document.elementFromPoint(
+    rect.x + rect.width / 2, rect.y + rect.height / 2
+  );
+  return {
+    x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+    disabled: button.disabled || button.getAttribute('aria-disabled') === 'true',
+    hitAtCenter: button.contains(hit),
+    hitTag: hit?.localName ?? null,
+    hitAction: hit?.closest('[data-action-id]')?.getAttribute('data-action-id') ?? null,
+    hitSurface: hit?.closest('[data-product-surface]')?.getAttribute('data-product-surface') ?? null,
+  };
 };
-const timer = setTimeout(() => controller.abort(), 30000);
+const controller = new AbortController();
+const state = {initial: sample(), ready: null, events: []};
+const timer = setTimeout(() => controller.abort(), 60000);
 for (const type of ['touchstart', 'touchend', 'click']) document.addEventListener(type, event => {
   if (state.events.length >= 12) return;
   const point = event.changedTouches?.[0] ?? event;
   const action = event.target instanceof Element ? event.target.closest('[data-action-id]') : null;
   state.events.push({type, trusted: event.isTrusted, x: point.clientX, y: point.clientY,
-    actionId: action?.getAttribute('data-action-id') ?? '', reachedVoice: button.contains(event.target)});
+    actionId: action?.getAttribute('data-action-id') ?? '',
+    reachedVoice: action?.matches(voiceSelector) ?? false});
 }, {capture: true, signal: controller.signal});
 window.__peersChatVoiceActivation = {
-  state, dispose() {clearTimeout(timer); controller.abort();}
+  state, sample, dispose() {clearTimeout(timer); controller.abort();}
 };
 """
         )
-        sender_session.switch_to_native()
         base = f"mobile-simulator-social/chat/native-media/{journey_id}/voice"
-        artifacts.write_bytes(
-            f"{base}-before.xml", _redacted_markup(sender_session.get_page_source()),
-            media_type="application/xml", role=f"mobile-chat-native-voice-entry/{journey_id}",
-        )
-        artifacts.write_bytes(
-            f"{base}-before.png", sender_session.screenshot_bytes(),
-            media_type="image/png", role=f"mobile-chat-native-voice-entry-screenshot/{journey_id}",
-        )
-        voice_button = self._wait_for_value(
-            lambda: self._find_native_element_or_none(
-                sender_session,
-                "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true "
-                "AND (label == 'Voice' OR label == '语音')",
-            ), "Native Chat voice recording button",
-        )
-        sender_session.click_element(voice_button)
 
         def recording() -> bool | None:
             sender_session.switch_to_native()
@@ -5210,6 +5201,39 @@ window.__peersChatVoiceActivation = {
             ) else None
 
         try:
+            # Receiver delivery can precede sender adoption of the prior photo.
+            # XCTest's enabled attribute does not cover DOM aria-disabled or
+            # whether WebKit actually routes a touch to this button.
+            self._wait_for_value(
+                lambda: sender_session.execute_script(
+                    """
+const probe = window.__peersChatVoiceActivation;
+const sample = probe?.sample();
+if (!sample || sample.disabled || !sample.hitAtCenter) return null;
+probe.state.ready = sample;
+return true;
+"""
+                ),
+                "Chat voice control is enabled and reachable",
+            )
+            self._write_chat_composer_draft(sender_session, text)
+            sender_session.switch_to_native()
+            artifacts.write_bytes(
+                f"{base}-before.xml", _redacted_markup(sender_session.get_page_source()),
+                media_type="application/xml", role=f"mobile-chat-native-voice-entry/{journey_id}",
+            )
+            artifacts.write_bytes(
+                f"{base}-before.png", sender_session.screenshot_bytes(),
+                media_type="image/png", role=f"mobile-chat-native-voice-entry-screenshot/{journey_id}",
+            )
+            voice_button = self._wait_for_value(
+                lambda: self._find_native_element_or_none(
+                    sender_session,
+                    "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true "
+                    "AND (label == 'Voice' OR label == '语音')",
+                ), "Native Chat voice recording button",
+            )
+            sender_session.click_element(voice_button)
             self._wait_for_value(recording, "Real MediaRecorder reaches recording")
         finally:
             # Supporting input observations never replace recording or mask its
@@ -5219,11 +5243,7 @@ window.__peersChatVoiceActivation = {
                 activation = sender_session.execute_script(
                     """
 const probe = window.__peersChatVoiceActivation;
-const button = Array.from(document.querySelectorAll('[data-action-id="chat.composer.voice"]'))
-  .find(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
-const rect = button?.getBoundingClientRect();
-const result = {...probe?.state, final: rect
-  ? {x: rect.x, y: rect.y, width: rect.width, height: rect.height} : null};
+const result = {...probe?.state, final: probe?.sample() ?? null};
 probe?.dispose();
 delete window.__peersChatVoiceActivation;
 return result;
