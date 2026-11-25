@@ -147,6 +147,7 @@
       "environment": "chat-storage-native",
       "provisioner": "chat-storage-native",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "ephemeralCapabilities": ["mobile.station-outage"],
       "tier": "env-evidence",
@@ -738,6 +739,7 @@
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run two isolated embedded-WebDriver Tauri clients on one Station and prove a no-federation Local Direct with bidirectional plaintext, DELIVERED receipt visibility, and Local scope persistence."
     },
@@ -1931,6 +1933,7 @@
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "description": "Prove same-actor Desktop + Mobile multi-device sender companion fan-out, actor read cursor convergence, revoke, and identity isolation."
     },
     "chat-lifecycle-mixed-client-group-mls-e2e": {
