@@ -62,6 +62,13 @@ their epoch before invoking the native command. Otherwise the force-release
 veil can reveal Ready content while the native window still has Auth chrome.
 Verify a cold background launch as well as explicit surface command calls.
 
+A native surface command must read back the standard buttons' hidden state
+after AppKit lays out the window on the main thread. An asynchronous dispatch
+receipt only proves that work was queued. The WebView can still release a
+stalled veil for usability, but that release must leave the last confirmed
+native surface unknown. Native hidden-state readback does not replace the
+painted-circle and live-resize checks above.
+
 ## How to detect perimeter material recurrence
 
 Deleting the left border left the top/upper-left corner painted with L2

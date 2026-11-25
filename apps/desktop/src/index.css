@@ -284,23 +284,14 @@ input, textarea, [contenteditable="true"] {
   align-items: center;
 }
 
-/* Right-side header cluster: the Station gear (dedicated setup card entry)
-   and the language switcher share one quiet, evenly-spaced track. */
+/* Keep the language switcher fixed at the trailing edge of the auth header. */
 .pt-auth-head__actions {
   display: flex;
   align-items: center;
-  gap: 2px;
   flex-shrink: 0;
 }
 
-/* Back control pinned to the top of the gear-opened Station setup card. */
-.pt-station-panel__back {
-  align-self: flex-start;
-  margin-bottom: 4px;
-}
-
-/* First-run "continue to sign in" shares the top-left slot; it is a quiet
-   text action whose disabled state communicates that a Station is required. */
+/* The first-run action explains why signing in requires a Station. */
 .pt-station-panel__proceed {
   align-self: flex-start;
   margin-bottom: 4px;

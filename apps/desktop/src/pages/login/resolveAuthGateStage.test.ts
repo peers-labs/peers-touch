@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  isAutoStationSetup,
   resolveAuthGateStage,
   type AuthGateInput,
 } from './resolveAuthGateStage';
@@ -9,10 +8,10 @@ import {
 function input(partial: Partial<AuthGateInput>): AuthGateInput {
   return {
     hydrated: false,
+    needsInitialSetup: false,
     hasStation: false,
     hasAccounts: false,
     proceeded: false,
-    override: null,
     ...partial,
   };
 }
@@ -55,64 +54,20 @@ describe('resolveAuthGateStage', () => {
     ).toBe('auth');
   });
 
-  it('rule 3: an explicit proceed leaves first-run setup after a Station is configured', () => {
+  it('keeps first-run setup mounted after adding a Station until the user proceeds', () => {
+    const firstRun = input({ hydrated: true, needsInitialSetup: true });
+    expect(resolveAuthGateStage(firstRun)).toBe('station_setup');
     expect(
-      resolveAuthGateStage(
-        input({ hydrated: true, hasStation: false, hasAccounts: false, proceeded: false }),
-      ),
+      resolveAuthGateStage({ ...firstRun, hasStation: true }),
     ).toBe('station_setup');
     expect(
-      resolveAuthGateStage(
-        input({ hydrated: true, hasStation: false, hasAccounts: false, proceeded: true }),
-      ),
+      resolveAuthGateStage({ ...firstRun, hasStation: true, proceeded: true }),
     ).toBe('auth');
   });
 
-  it('lets a manual override re-open Station setup after configuration', () => {
+  it('does not let a prior proceed bypass a missing Station', () => {
     expect(
-      resolveAuthGateStage(
-        input({
-          hydrated: true,
-          hasStation: true,
-          hasAccounts: true,
-          override: 'station_setup',
-        }),
-      ),
+      resolveAuthGateStage(input({ hydrated: true, needsInitialSetup: true, proceeded: true })),
     ).toBe('station_setup');
-    // And a manual pin to auth is honored too.
-    expect(
-      resolveAuthGateStage(
-        input({
-          hydrated: true,
-          hasStation: false,
-          hasAccounts: false,
-          override: 'auth',
-        }),
-      ),
-    ).toBe('auth');
-  });
-});
-
-describe('isAutoStationSetup', () => {
-  it('is true only for the automatic first-run rule without an override', () => {
-    expect(
-      isAutoStationSetup(input({ hydrated: true, hasStation: false, hasAccounts: false })),
-    ).toBe(true);
-    expect(
-      isAutoStationSetup(
-        input({
-          hydrated: true,
-          hasStation: true,
-          hasAccounts: true,
-          override: 'station_setup',
-        }),
-      ),
-    ).toBe(false);
-    expect(
-      isAutoStationSetup(input({ hydrated: true, hasStation: true, hasAccounts: false })),
-    ).toBe(false);
-    expect(
-      isAutoStationSetup(input({ hydrated: true, hasStation: false, hasAccounts: true })),
-    ).toBe(false);
   });
 });

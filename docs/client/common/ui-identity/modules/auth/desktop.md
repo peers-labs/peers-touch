@@ -77,13 +77,13 @@ Rules:
   surface, not a tile floating on one.
 - The surface carries the light pine tint; the shell uses the same tint so
   overscroll never reveals a second background.
-- Inner content (header, brand hero, form, Station footer) keeps a fixed
+- Inner content (header, brand hero, form) keeps a fixed
   reading measure (`--pt-auth-card-width`, 336px) and centers, so wide windows
   do not stretch the controls even though the surface itself is full-bleed.
   Header controls sit on a tight 12px horizontal inset so they hug the window
   edges instead of floating in wide gutters.
-- The Station footer pins to the window bottom via a flex column
-  (`margin-top: auto`); the body absorbs the free space.
+- Station setup uses the compact centered first-run card. The credential and
+  account surfaces have no persistent Station control in the header or footer.
 - Short windows scroll within the shell (no visible scrollbar) instead of
   clipping; the layout is size-independent and has no auth width breakpoints.
 - Do not split the window into two equally-weighted halves. A side-by-side
@@ -169,18 +169,14 @@ Auth must represent each state on the same calm backdrop:
 The outer Station gate resolves a single surface with this priority (first
 match wins), implemented in `resolveAuthGateStage`:
 
-1. A manual override (the header gear re-opening Station setup) always wins.
-2. Before the Station registry hydrates, stay on Station setup to avoid a
+1. Before the Station registry hydrates, stay on Station setup to avoid a
    login-form flash.
-3. Any existing signed-in account → the auth surface (account list card),
+2. Any existing signed-in account → the auth surface (account list card),
    even when no Station is configured. Account presence outranks Station setup.
-4. No account but a configured Station → the auth surface (sign-in) directly.
-5. No account and no Station → the Station setup card. Its top-left
-   "Continue to sign in" action is disabled until a Station exists; enabling it
-   and activating it is the only first-run exit to the auth surface.
-
-The gear-opened Station card uses a back control instead of the continue
-action; the two are mutually exclusive and share the same top-left slot.
+3. No account but a Station already configured at startup → sign-in directly.
+4. No account and no Station → inline Station setup. Adding the first Station
+   preserves this card and enables “Continue to sign in” after configuration
+   completes. Activating that control advances to credentials.
 
 ## 8. Acceptance States
 
@@ -190,8 +186,8 @@ Every Desktop Auth implementation must capture or manually verify:
 - Sign-in form (email and OAuth entry points).
 - PIN entry and PIN set/relink.
 - Expired-session re-auth banner.
-- Active station selected (friendly name shown in the Station switcher).
-- Active station with no label (friendly placeholder, not an IP/host).
+- First-run Station setup shows the configured Station and enables “Continue to
+  sign in”; credential and account views have no Station switcher or gear.
 - Long account name and long station name.
 - Narrow desktop window (full-bleed surface holds; content stays centered at the reading measure).
 - Reduced-motion enabled.

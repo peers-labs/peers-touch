@@ -7,35 +7,17 @@ type StationRegistry = ReturnType<typeof useStationRegistry>;
 
 interface StationSetupPanelProps {
   registry: StationRegistry;
-  /**
-   * First-run guidance shown above the list when the card is the automatic
-   * gate (not when re-opened from the gear). Undefined renders nothing extra.
-   */
-  autoHint?: string;
-  /**
-   * Back control rendered at the top of the card when the panel is opened
-   * from the gear (a deliberate re-configuration). Undefined on the
-   * automatic first-run gate, where leaving is impossible until a Station
-   * exists.
-   */
-  onBack?: () => void;
-  /**
-   * First-run "continue to sign in" control rendered at the top-left instead
-   * of a back arrow. It is disabled until a Station is configured, then
-   * explicitly advances to the auth surface. Mutually exclusive with onBack.
-   */
-  proceed?: {
+  autoHint: string;
+  proceed: {
     disabled: boolean;
     onActivate: () => void;
   };
 }
 
 /**
- * Station configuration surface shared by the inline first-run gate card and
- * the gear popover. Pure presentation — all data and mutations come from
- * `useStationRegistry`, so both entry points stay behavior-identical.
+ * Inline first-run presentation. The Station registry owns data and mutations.
  */
-export function StationSetupPanel({ registry, autoHint, onBack, proceed }: StationSetupPanelProps) {
+export function StationSetupPanel({ registry, autoHint, proceed }: StationSetupPanelProps) {
   const { t } = useTranslation('common');
   const {
     entries,
@@ -52,39 +34,23 @@ export function StationSetupPanel({ registry, autoHint, onBack, proceed }: Stati
 
   return (
     <div className="pt-station-panel" data-pt-station-setup>
-      {onBack && (
-        <Button
-          actionId="auth.station.back"
-          emphasis="quiet"
-          density="compact"
-          className="pt-station-panel__back"
-          onActivate={onBack}
-          leading={<Icon iconId="arrow-left" size={14} />}
-        >
-          <span style={{ fontSize: 12 }}>{t('common.stationPicker.back')}</span>
-        </Button>
-      )}
-      {proceed && (
-        <Button
-          actionId="auth.station.continue-to-login"
-          emphasis="quiet"
-          density="compact"
-          className="pt-station-panel__proceed"
-          availability={proceed.disabled
-            ? {
-                kind: 'disabled',
-                reason: t('common.stationPicker.continueToLoginDisabled'),
-              }
-            : undefined}
-          onActivate={proceed.onActivate}
-        >
-          <span style={{ fontSize: 12 }}>{t('common.stationPicker.continueToLogin')}</span>
-        </Button>
-      )}
+      <Button
+        actionId="auth.station.continue-to-login"
+        emphasis="quiet"
+        density="compact"
+        className="pt-station-panel__proceed"
+        availability={proceed.disabled
+          ? {
+              kind: 'disabled',
+              reason: t('common.stationPicker.continueToLoginDisabled'),
+            }
+          : undefined}
+        onActivate={proceed.onActivate}
+      >
+        <span style={{ fontSize: 12 }}>{t('common.stationPicker.continueToLogin')}</span>
+      </Button>
       <div className="pt-station-panel-title">{t('common.stationPicker.title')}</div>
-      {autoHint && (
-        <p className="pt-station-panel__hint">{autoHint}</p>
-      )}
+      <p className="pt-station-panel__hint">{autoHint}</p>
       <div className="pt-station-list">
         {entries.map((entry) => {
           const route = entry.routes.find((r) => r.route_id === entry.active_route_id);

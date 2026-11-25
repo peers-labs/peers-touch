@@ -620,9 +620,6 @@ fn main() {
         .manage(Arc::new(
             application::window_sizing::WindowSizingState::default(),
         ))
-        .manage(Arc::new(
-            application::traffic_lights::TrafficLightState::default(),
-        ))
         .on_window_event(|window, event| {
             application::window_lifecycle::handle_window_event(window, event);
             if let Some(sizing) = window
@@ -646,15 +643,12 @@ fn main() {
                 let main_window = app
                     .get_webview_window("main")
                     .ok_or_else(|| std::io::Error::other("main window is missing"))?;
-                let traffic_light_state = app
-                    .state::<Arc<application::traffic_lights::TrafficLightState>>()
-                    .inner()
-                    .clone();
-                application::traffic_lights::TrafficLightState::apply(
+                if let Err(error) = application::traffic_lights::apply(
                     &main_window,
-                    traffic_light_state,
                     application::traffic_lights::TrafficLightMode::Auth,
-                );
+                ) {
+                    tracing::warn!(%error, "initial native auth chrome did not settle");
+                }
             }
             #[cfg(feature = "acceptance-webdriver")]
             if std::env::var_os("PT_ACCEPTANCE_WINDOW_SLOT").is_some() {
