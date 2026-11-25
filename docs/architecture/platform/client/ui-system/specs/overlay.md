@@ -212,6 +212,7 @@ UI Overlay Owner管anchor/focus；Task Owner管dirty。人员映射：OWNER_UNAS
 
 - purpose=info/short-task；默认 info，长输入用Dialog/Drawer。
 - modality=nonmodal；默认固定，modal任务用Dialog。
+- density=normal/compact；默认 normal。短选项列表可用 compact 按内容定宽。
 - dismiss=outside/explicit/dirty-aware；默认 outside，dirty-aware保草稿。
 
 禁止：pointer开强制focus、非modaltrap、点击外部丢草稿、global portal跨native window。

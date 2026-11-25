@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, Icon } from '@peers-touch/ui';
+import { Button, Card, Icon, IconButton } from '@peers-touch/ui';
 import { feedbackChannel, notifyError } from '../../ui/feedback';
 import { WindowDragRegion } from '../../components/shell/WindowDragRegion';
 import { BRANDING } from '../../branding';
@@ -130,6 +130,8 @@ export function LoginPage({
   const { t: tCommon } = useTranslation('common');
   const stationRegistry = useStationRegistry();
   const [firstRunProceeded, setFirstRunProceeded] = useState(false);
+  const [stationSettingsOpen, setStationSettingsOpen] = useState(false);
+  const stationSettingsButton = useRef<HTMLButtonElement>(null);
   // Account presence outranks Station setup: an existing signed-in account
   // always lands on the account list card even if no Station is configured.
   const hasExistingAccount = hasMultipleAccounts || hasValidRestoredUser;
@@ -1017,9 +1019,11 @@ export function LoginPage({
     }
   };
 
-  // The back control lives in the card header, symmetric with the language
-  // switcher. The form views render their own back only when embedded or when
-  // the current state has no header back.
+  const showStationSettings = !embedded && !showInlineStationSetup
+    && stationSettingsOpen && !isClaimantWaitingStage(claimant);
+
+  // Form views render their own back only when embedded or when the current
+  // state has no header back.
   const isRecoveryAuth = loginState === 'pin_recovery_auth';
   const showHeaderBack =
     !embedded
@@ -1050,11 +1054,6 @@ export function LoginPage({
           </Button>
         )}
       </div>
-      {!embedded && (
-        <div className="pt-auth-head__actions">
-          <LanguageSwitcher />
-        </div>
-      )}
     </div>
   );
 
@@ -1080,9 +1079,29 @@ export function LoginPage({
       ].filter(Boolean).join(' ')}
       data-pt-login-card
     >
-      {cardHead}
-      {brandHero}
-      {renderCardContent()}
+      <div className="pt-auth-content" hidden={showStationSettings}>
+        {cardHead}
+        {brandHero}
+        {renderCardContent()}
+      </div>
+      {showStationSettings && (
+        <div className="pt-auth-station-settings" id="auth-station-settings">
+          <div className="pt-auth-head">
+            <Button
+              actionId="auth.station.back"
+              emphasis="quiet"
+              density="compact"
+              leading={<Icon iconId="arrow-left" size={14} />}
+              label={tCommon('common.stationPicker.back')}
+              onActivate={() => {
+                setStationSettingsOpen(false);
+                stationSettingsButton.current?.focus({ preventScroll: true });
+              }}
+            />
+          </div>
+          <StationSetupPanel registry={stationRegistry} />
+        </div>
+      )}
     </Card>
   );
 
@@ -1090,7 +1109,26 @@ export function LoginPage({
 
   return (
     <WindowDragRegion><div className="pt-auth-shell">
-      <div className="pt-auth-region">{card}</div>
+      <div className="pt-auth-region">
+        {card}
+        <div className="pt-auth-corner">
+          {!showInlineStationSetup && !isClaimantWaitingStage(claimant) && (
+            <IconButton
+              ref={stationSettingsButton}
+              actionId="auth.station.open"
+              iconId="settings"
+              iconSize={15}
+              label={tCommon('common.stationPicker.triggerLabel')}
+              emphasis="quiet"
+              density="compact"
+              aria-expanded={showStationSettings}
+              aria-controls={showStationSettings ? 'auth-station-settings' : undefined}
+              onActivate={() => setStationSettingsOpen((open) => !open)}
+            />
+          )}
+          <LanguageSwitcher />
+        </div>
+      </div>
     </div></WindowDragRegion>
   );
 }

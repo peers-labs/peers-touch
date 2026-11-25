@@ -80,10 +80,12 @@ Rules:
 - Inner content (header, brand hero, form) keeps a fixed
   reading measure (`--pt-auth-card-width`, 336px) and centers, so wide windows
   do not stretch the controls even though the surface itself is full-bleed.
-  Header controls sit on a tight 12px horizontal inset so they hug the window
-  edges instead of floating in wide gutters.
-- Station setup uses the compact centered first-run card. The credential and
-  account surfaces have no persistent Station control in the header or footer.
+  Back stays in the header. Language and the Station gear share a compact
+  utility row at the bottom-right window edge; the language menu opens upwards
+  at the width of its contents.
+- First-run Station setup uses the compact centered card. The gear on the
+  credential and account surfaces opens Station management inside the same
+  full-bleed auth surface. Back restores the original auth view.
 - Short windows scroll within the shell (no visible scrollbar) instead of
   clipping; the layout is size-independent and has no auth width breakpoints.
 - Do not split the window into two equally-weighted halves. A side-by-side
@@ -113,9 +115,10 @@ Rules:
   no drop shadow on edges or nodes.
 - The pine tint is the calm background; decoration is confined to the centered
   content measure, never spread across the full window.
-- Any identity/network metadata uses friendly names (Alice, Station, Relay,
-  Service, Agent, Storage) and the selected station's friendly name. Never an
-  IP, host, port, internal id, or raw i18n key.
+- Identity labels use friendly names. In explicit Station management, rows
+  lead with the Station name; connection address and Station ID are secondary
+  metadata at the same visual weight. An unnamed Station uses a friendly
+  fallback instead of promoting its address or ID into the title.
 - A header chip or status label is quiet metadata weight, not a badge that
   competes with the card title.
 
@@ -187,7 +190,8 @@ Every Desktop Auth implementation must capture or manually verify:
 - PIN entry and PIN set/relink.
 - Expired-session re-auth banner.
 - First-run Station setup shows the configured Station and enables “Continue to
-  sign in”; credential and account views have no Station switcher or gear.
+  sign in”. From credentials or the account picker, the bottom-right gear opens
+  Station management in the same surface and Back restores the auth view.
 - Long account name and long station name.
 - Narrow desktop window (full-bleed surface holds; content stays centered at the reading measure).
 - Reduced-motion enabled.

@@ -124,9 +124,9 @@ describe('auth full-bleed surface grammar', () => {
     expect(stylesheet).toMatch(
       /\.pt-auth-shell \.pt-auth-card\.pt-auth-card--station\s*\{[\s\S]*?min-height:\s*0[\s\S]*?align-self:\s*center/,
     );
-    // Station setup has no persistent entry on the credential surface.
-    expect(pageSource).not.toContain('actionId="auth.station.open"');
-    expect(stylesheet).toContain('.pt-auth-head__actions');
+    // Station management shares the regular auth surface and its utility corner.
+    expect(pageSource).toContain('actionId="auth.station.open"');
+    expect(stylesheet).toMatch(/\.pt-auth-corner\s*\{[^}]*inset-inline-end:[^}]*inset-block-end:/);
     expect(pageSource).not.toContain('<StationSwitcher />');
   });
 
@@ -408,11 +408,11 @@ describe('auth surface polish', () => {
   });
 });
 
-describe('auth symmetric header back control', () => {
-  it('places back in the head lead slot, symmetric with the language switcher', () => {
+describe('auth header and utility corner', () => {
+  it('keeps Back in the header and Language in the bottom utility corner', () => {
     expect(stylesheet).toContain('.pt-auth-head__lead');
     expect(pageSource).toContain('actionId="auth.back"');
-    expect(pageSource).toContain('<LanguageSwitcher />');
+    expect(pageSource).toMatch(/className="pt-auth-corner"[\s\S]*?<LanguageSwitcher \/>/);
     // The form suppresses its inline back once promoted to the header.
     expect(formSource).toContain('backInHeader = false');
     expect(formSource).toContain('hasBackButton && !backInHeader');
@@ -421,12 +421,13 @@ describe('auth symmetric header back control', () => {
 });
 
 describe('auth surface structural hooks', () => {
-  it('keeps the login card marker with the inline-only Station card', () => {
+  it('keeps the login card marker and uses the same surface for Station management', () => {
     expect(pageSource).toContain('data-pt-login-card');
     // Zero-config installs get the inline first-run gate card.
     expect(pageSource).toContain('pt-auth-card--station');
     expect(setupPanelSource).toContain('data-pt-station-setup');
-    expect(setupPanelSource).not.toContain('actionId="auth.station.back"');
+    expect(pageSource).toContain('actionId="auth.station.back"');
+    expect(pageSource).toMatch(/showInlineStationSetup \? 'pt-auth-card--station' : ''/);
   });
 
   it('drives first-run Station setup through an explicit gate stage machine', () => {

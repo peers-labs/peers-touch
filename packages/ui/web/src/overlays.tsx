@@ -247,13 +247,15 @@ export interface PopoverProps {
   children: ReactNode; content: ReactNode;
   open?: boolean; onOpenChange?: (open: boolean) => void; placement?: OverlayPlacement;
   label?: string; className?: string;
+  /** Compact content-sized surface, for short lists of choices. */
+  density?: 'compact' | 'normal';
 }
-export function Popover({ children, content, open: controlled, onOpenChange, placement, label, className }: PopoverProps) {
+export function Popover({ children, content, open: controlled, onOpenChange, placement, label, className, density }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, inputMode } = useTrigger(children, open, toggle, 'popover');
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} placement={placement}
-    inputMode={inputMode} label={label} className={className} onDismiss={() => toggle(false)}>{content}</OverlayLayer></>;
+    inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={() => toggle(false)}>{content}</OverlayLayer></>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
   label: ReactNode; leading?: ReactNode; kind?: 'action'|'separator';
@@ -261,7 +263,7 @@ export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
   /** App-owned class merged onto the rendered menu item for surface layout. */
   className?: string;
 }
-export interface MenuProps extends Omit<PopoverProps, 'content'> {
+export interface MenuProps extends Omit<PopoverProps, 'content' | 'density'> {
   actions: readonly MenuEntry[]; anchorPoint?: {x:number;y:number};
   onAction?: (id:string,event:React.MouseEvent<HTMLElement>)=>void;
   contentFrame?:(content:ReactNode)=>ReactNode;

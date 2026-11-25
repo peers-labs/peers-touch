@@ -104,6 +104,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
   .pt-overlay.pt-popover,.pt-overlay.pt-menu,.pt-overlay.pt-dialog,.pt-overlay.pt-drawer,.pt-modal-layer{animation:none}
 }
 .pt-popover{padding:var(--pt-space-sm);min-width:180px}
+.pt-popover[data-density=compact]{width:max-content;min-width:0;padding:var(--pt-space-xxs)}
 .pt-tooltip{padding:var(--pt-space-xxs) var(--pt-space-xs);font-size:12px;pointer-events:none;max-width:280px}
 .pt-tooltip-trigger{display:inline-flex}
 .pt-menu{min-width:180px;padding:var(--pt-space-xxs)}

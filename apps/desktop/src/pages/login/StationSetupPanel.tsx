@@ -7,15 +7,15 @@ type StationRegistry = ReturnType<typeof useStationRegistry>;
 
 interface StationSetupPanelProps {
   registry: StationRegistry;
-  autoHint: string;
-  proceed: {
+  autoHint?: string;
+  proceed?: {
     disabled: boolean;
     onActivate: () => void;
   };
 }
 
 /**
- * Inline first-run presentation. The Station registry owns data and mutations.
+ * Station setup and management presentation. The registry owns mutations.
  */
 export function StationSetupPanel({ registry, autoHint, proceed }: StationSetupPanelProps) {
   const { t } = useTranslation('common');
@@ -34,7 +34,7 @@ export function StationSetupPanel({ registry, autoHint, proceed }: StationSetupP
 
   return (
     <div className="pt-station-panel" data-pt-station-setup>
-      <Button
+      {proceed && <Button
         actionId="auth.station.continue-to-login"
         emphasis="quiet"
         density="compact"
@@ -48,9 +48,9 @@ export function StationSetupPanel({ registry, autoHint, proceed }: StationSetupP
         onActivate={proceed.onActivate}
       >
         <span style={{ fontSize: 12 }}>{t('common.stationPicker.continueToLogin')}</span>
-      </Button>
+      </Button>}
       <div className="pt-station-panel-title">{t('common.stationPicker.title')}</div>
-      <p className="pt-station-panel__hint">{autoHint}</p>
+      {autoHint && <p className="pt-station-panel__hint">{autoHint}</p>}
       <div className="pt-station-list">
         {entries.map((entry) => {
           const route = entry.routes.find((r) => r.route_id === entry.active_route_id);
@@ -63,24 +63,29 @@ export function StationSetupPanel({ registry, autoHint, proceed }: StationSetupP
                 revoked: 'offline',
               } as const)[route.health]
             : 'unknown';
-          const name = entry.display_name || entry.station_peer_id;
+          const displayName = entry.display_name?.trim();
+          const name = displayName && displayName !== entry.station_peer_id
+            ? displayName
+            : t('common.stationPicker.fallbackLabel');
           return (
-            <div key={entry.station_peer_id} className="pt-station-row" style={{ display: 'flex', gap: 4 }}>
+            <div key={entry.station_peer_id} className="pt-station-entry">
               <Button
                 actionId={`auth.station.select.${entry.station_peer_id}`}
                 fullWidth
                 emphasis={isActive ? 'secondary' : 'quiet'}
                 className="pt-station-row"
+                aria-current={isActive || undefined}
                 leading={<span className="pt-station-dot" data-status={status} />}
                 trailing={isActive ? <Icon iconId="check" size={14} /> : undefined}
                 onActivate={() => route && void selectRoute(entry, route)}
               >
-                <span className="pt-station-meta">
-                  <span>
-                    {name}
-                    <span className="pt-station-row-endpoint">
-                      {route?.endpoint_origin}
-                    </span>
+                <span className="pt-station-entry-copy">
+                  <span className="pt-station-entry-name" title={name}>{name}</span>
+                  <span className="pt-station-entry-detail">
+                    {route?.endpoint_origin && (
+                      <span title={route.endpoint_origin}>{route.endpoint_origin}</span>
+                    )}
+                    <span title={entry.station_peer_id}>ID: {entry.station_peer_id}</span>
                   </span>
                 </span>
               </Button>
