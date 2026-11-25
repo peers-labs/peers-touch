@@ -6170,36 +6170,39 @@ return {
             post_id,
             {comment_id, reply_id},
         )
-        private_post = self._mapping(
-            sender_session.call_action("moments.private.publishText", {
-                "draftId": f"notification-{journey_id}", "draftRevision": 1,
-                "text": f"Notification journey {journey_id}",
-                "audience": {"kind": "CUSTOM_ALLOW", "actorPtids": [receiver.ptid]},
-            }), "Mention notification parent Moment",
-        )
-        if private_post.get("state") != "PUBLISHED":
-            raise GateError("Mention notification parent Moment was not published")
-        private_post_id = self._text(private_post.get("postId"), "Mention notification parent ID")
-        self._wait_for_value(
-            lambda: True if self._mapping(
-                receiver_session.call_action("moments.private.readText", {"postId": private_post_id}),
-                "Mention parent receiver readback",
-            ).get("state") == "CONTENT_READY" else None,
-            "Receiver can read the notification parent",
-        )
         mention_ids: set[str] = set()
-        for index in range(31):
-            mention = self._mapping(
-                receiver_session.call_action("moments.private.comment.submit", {
-                    "draftId": f"mention-{journey_id}-{index}", "draftRevision": 1,
-                    "postId": private_post_id, "text": f"@Alice notification {journey_id}-{index}",
-                    "mentions": [{"actorPtid": sender.ptid, "offset": 0, "length": 6, "display": "Alice"}],
-                }), "Committed comment mention",
+        # Notifications paginate across posts. Keep each real thread below the
+        # private Comment limit of 30 per actor and post in the current window.
+        for batch, indices in enumerate((range(16), range(16, 31)), start=1):
+            private_post = self._mapping(
+                sender_session.call_action("moments.private.publishText", {
+                    "draftId": f"notification-{journey_id}-{batch}", "draftRevision": 1,
+                    "text": f"Notification journey {journey_id} ({batch})",
+                    "audience": {"kind": "CUSTOM_ALLOW", "actorPtids": [receiver.ptid]},
+                }), "Mention notification parent Moment",
             )
-            if mention.get("state") != "COMMENT_POSTED" or mention.get("mentionCount") != 1:
-                raise GateError("Comment mention was not committed by its real owner")
-            mention_id = self._text(mention.get("commentId"), "Mention comment ID")
-            mention_ids.add(mention_id)
+            if private_post.get("state") != "PUBLISHED":
+                raise GateError("Mention notification parent Moment was not published")
+            private_post_id = self._text(private_post.get("postId"), "Mention notification parent ID")
+            self._wait_for_value(
+                lambda: True if self._mapping(
+                    receiver_session.call_action("moments.private.readText", {"postId": private_post_id}),
+                    "Mention parent receiver readback",
+                ).get("state") == "CONTENT_READY" else None,
+                "Receiver can read the notification parent",
+            )
+            for index in indices:
+                mention = self._mapping(
+                    receiver_session.call_action("moments.private.comment.submit", {
+                        "draftId": f"mention-{journey_id}-{index}", "draftRevision": 1,
+                        "postId": private_post_id, "text": f"@Alice notification {journey_id}-{index}",
+                        "mentions": [{"actorPtid": sender.ptid, "offset": 0, "length": 6, "display": "Alice"}],
+                    }), "Committed comment mention",
+                )
+                if mention.get("state") != "COMMENT_POSTED" or mention.get("mentionCount") != 1:
+                    raise GateError("Comment mention was not committed by its real owner")
+                mention_id = self._text(mention.get("commentId"), "Mention comment ID")
+                mention_ids.add(mention_id)
         if len(mention_ids) != 31:
             raise GateError("Notification page fixture must contain distinct real comments")
         notification_ui = self._run_notification_ui(

@@ -3015,7 +3015,8 @@ class SimulatorSocialGateTests(unittest.TestCase):
                 if action == "moments.comment":
                     return {"commentId": "reply-1"}
                 if action == "moments.private.publishText":
-                    return {"postId": "private-1", "state": self.publication_state}
+                    assert isinstance(payload, dict)
+                    return {"postId": payload["draftId"], "state": self.publication_state}
                 if action == "reliability.draft.write":
                     return draft
                 if action == "lifecycle.restart":
@@ -3062,7 +3063,8 @@ class SimulatorSocialGateTests(unittest.TestCase):
                         {"commentId": "reply-1"},
                     ]
                 if action == "moments.private.readText":
-                    return {"postId": "private-1", "state": "CONTENT_READY"}
+                    assert isinstance(payload, dict)
+                    return {"postId": payload["postId"], "state": "CONTENT_READY"}
                 if action == "moments.private.comment.submit":
                     assert isinstance(payload, dict)
                     self.mention_payloads.append(payload)
@@ -3110,11 +3112,15 @@ class SimulatorSocialGateTests(unittest.TestCase):
             self.assertEqual(prepare.call_count, 2)
             self.assertEqual(result["audience"], "CUSTOM_ALLOW")
             notification.assert_called_once_with(
-                sender_session, comment_id="mention-run-30", post_id="private-1",
+                sender_session, comment_id="mention-run-30", post_id="notification-run-2",
                 expected_comment_ids={f"mention-run-{index}" for index in range(31)},
             )
             self.assertEqual(result["notificationUi"], notification_ui)
             self.assertEqual(len(receiver_session.mention_payloads), 31)
+            self.assertEqual(
+                [payload["postId"] for payload in receiver_session.mention_payloads],
+                ["notification-run-1"] * 16 + ["notification-run-2"] * 15,
+            )
             self.assertEqual(receiver_session.mention_payloads[0]["mentions"], [{
                 "actorPtid": sender.ptid, "offset": 0, "length": 6, "display": "Alice",
             }])
