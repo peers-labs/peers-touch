@@ -85,6 +85,9 @@ makes a new valid device fail `FEED_WRITER_NOT_AUTHORIZED`. Shared comment and
 reaction tables delete only public rows; private schema activation retains its
 existing separate owner. Stable Profile protection and the original live reset
 lease remain mandatory. Production continuity never substitutes a new root.
+The same reset transaction clears Recovery's actor heads alongside its
+revisions and Key Exchange pools. Leaving a head behind makes the clean
+Mobile fixture see an existing backup and correctly refuse to overwrite it.
 
 ## How to detect a recurrence
 

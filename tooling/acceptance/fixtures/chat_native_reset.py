@@ -104,6 +104,7 @@ CHAT_TABLES = (
     "notifications",
     "realtime_actor_event_sequences",
     "realtime_events",
+    "recovery_actor_heads",
     "recovery_revisions",
     "social_friend_request_commands",
     "social_friend_request_effects",
