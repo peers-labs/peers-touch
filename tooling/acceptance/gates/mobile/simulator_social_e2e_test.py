@@ -3106,6 +3106,10 @@ class SimulatorSocialGateTests(unittest.TestCase):
         journey.ensure_accepted_relationship.side_effect = (
             lambda *_args, **_kwargs: steps.append("relationship-accepted")
         )
+        journey.call_write_action.side_effect = (
+            lambda session, _client_id, action, payload, _label:
+            session.call_action(action, payload)
+        )
         notification_ui = {"read": {"unread": False}, "delete": {"ownerRowAbsent": True}}
         with (
             patch.object(gate, "_prepare_private_keys", return_value={
@@ -3129,6 +3133,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                 expected_comment_ids={f"mention-run-{index}" for index in range(31)},
             )
             self.assertEqual(result["notificationUi"], notification_ui)
+            self.assertEqual(journey.call_write_action.call_count, 33)
             self.assertEqual(len(receiver_session.mention_payloads), 31)
             self.assertEqual(
                 [payload["postId"] for payload in receiver_session.mention_payloads],

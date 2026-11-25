@@ -6185,12 +6185,14 @@ return {
         # Notifications paginate across posts. Keep each real thread below the
         # private Comment limit of 30 per actor and post in the current window.
         for batch, indices in enumerate((range(16), range(16, 31)), start=1):
-            private_post = self._mapping(
-                sender_session.call_action("moments.private.publishText", {
+            private_post = journey.call_write_action(
+                sender_session, sender.client_id, "moments.private.publishText",
+                {
                     "draftId": f"notification-{journey_id}-{batch}", "draftRevision": 1,
                     "text": f"Notification journey {journey_id} ({batch})",
                     "audience": {"kind": "CUSTOM_ALLOW", "actorPtids": [receiver.ptid]},
-                }), "Mention notification parent Moment",
+                },
+                "Mention notification parent Moment",
             )
             if private_post.get("state") != "PUBLISHED":
                 raise GateError("Mention notification parent Moment was not published")
@@ -6203,12 +6205,14 @@ return {
                 "Receiver can read the notification parent",
             )
             for index in indices:
-                mention = self._mapping(
-                    receiver_session.call_action("moments.private.comment.submit", {
+                mention = journey.call_write_action(
+                    receiver_session, receiver.client_id, "moments.private.comment.submit",
+                    {
                         "draftId": f"mention-{journey_id}-{index}", "draftRevision": 1,
                         "postId": private_post_id, "text": f"@Alice notification {journey_id}-{index}",
                         "mentions": [{"actorPtid": sender.ptid, "offset": 0, "length": 6, "display": "Alice"}],
-                    }), "Committed comment mention",
+                    },
+                    "Committed comment mention",
                 )
                 if mention.get("state") != "COMMENT_POSTED" or mention.get("mentionCount") != 1:
                     raise GateError("Comment mention was not committed by its real owner")

@@ -644,7 +644,7 @@ class MobileMessagingJourneyTests(unittest.TestCase):
         session = Mock()
         session.call_action.return_value = {"messageId": "m-1"}
 
-        result = self.journey._call_write_action(
+        result = self.journey.call_write_action(
             session,
             "sim-ios",
             "messaging.send",
@@ -717,7 +717,7 @@ class MobileMessagingJourneyTests(unittest.TestCase):
         )
         session = RevokedThenOpenSession()
 
-        result = journey._call_write_action(
+        result = journey.call_write_action(
             session,
             "sim-ios",
             "messaging.send",
@@ -730,6 +730,48 @@ class MobileMessagingJourneyTests(unittest.TestCase):
         self.assertEqual(session.reconcile_calls, 1)
         self.assertIn("social.reconcile", session.actions)
 
+    def test_private_moment_writes_resume_the_same_draft_after_revocation(self) -> None:
+        for action, result in (
+            ("moments.private.publishText", {"state": "PUBLISHED", "postId": "p1"}),
+            ("moments.private.comment.submit", {"state": "COMMENT_POSTED", "commentId": "c1"}),
+        ):
+            with self.subTest(action=action):
+                clock = IncrementingClock()
+                journey = MobileMessagingJourney(
+                    monotonic=clock.monotonic,
+                    sleep=clock.sleep,
+                )
+                session = Mock()
+                payload = {"draftId": "draft-original", "draftRevision": 2}
+                writes = []
+
+                def call_action(name, value=None):
+                    if name == action:
+                        writes.append(value)
+                        if len(writes) == 1:
+                            raise DriverError(MOBILE_WRITE_REVOKED_ERROR_KEY)
+                        return result
+                    if name == "social.reconcile":
+                        return None
+                    if name == "recovery.snapshot":
+                        return {
+                            "isWriteBlocked": False,
+                            "writeAdmission": {"open": True},
+                            "states": [],
+                        }
+                    raise AssertionError(f"unexpected action: {name}")
+
+                session.call_action.side_effect = call_action
+                self.assertEqual(
+                    journey.call_write_action(session, "sim-ios", action, payload, action),
+                    result,
+                )
+                self.assertEqual(writes, [payload, payload])
+                self.assertEqual(
+                    [call.args[0] for call in session.call_action.call_args_list].count("social.reconcile"),
+                    1,
+                )
+
     def test_write_action_propagates_non_admission_driver_error(self) -> None:
         session = Mock()
         session.call_action.side_effect = DriverError(
@@ -737,7 +779,7 @@ class MobileMessagingJourneyTests(unittest.TestCase):
         )
 
         with self.assertRaises(DriverError):
-            self.journey._call_write_action(
+            self.journey.call_write_action(
                 session,
                 "sim-ios",
                 "messaging.send",
@@ -830,7 +872,7 @@ class MobileMessagingJourneyTests(unittest.TestCase):
         with patch.object(
             self.journey, "_wait_for_mobile_write_admission"
         ) as wait_admission:
-            result = self.journey._call_write_action(
+            result = self.journey.call_write_action(
                 session,
                 "sim-ios-peer",
                 "messaging.read",
@@ -860,7 +902,7 @@ class MobileMessagingJourneyTests(unittest.TestCase):
         with patch.object(
             self.journey, "_wait_for_mobile_write_admission"
         ) as wait_admission:
-            result = self.journey._call_write_action(
+            result = self.journey.call_write_action(
                 session,
                 "sim-ios",
                 "messaging.interact",
@@ -878,7 +920,7 @@ class MobileMessagingJourneyTests(unittest.TestCase):
         with self.assertRaisesRegex(
             GateError, "not a mobile write-admission-gated action"
         ):
-            self.journey._call_write_action(
+            self.journey.call_write_action(
                 Mock(),
                 "sim-ios",
                 "social.people.search",
