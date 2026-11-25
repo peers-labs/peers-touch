@@ -271,6 +271,7 @@
       "environment": "chat-mobile-search-simulator",
       "provisioner": "chat-mobile-search-simulator",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "ephemeralCapabilities": ["mobile.station-outage"],
       "tier": "env-evidence",
@@ -728,6 +729,7 @@
         "desktop-linux-native",
         "desktop-windows-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run two isolated embedded-WebDriver Tauri clients and prove bidirectional Direct plaintext, DELIVERED receipt visibility, unobscured newest-message geometry, and bundled demo-avatar rendering."
     },
@@ -905,6 +907,7 @@
         "desktop-linux-native",
         "desktop-windows-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run visible native direct-message acceptance with one recipient actor on two isolated devices."
     },
@@ -942,6 +945,7 @@
         "desktop-linux-native",
         "desktop-windows-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run visible native reinstall and 24-word recovery history-restore acceptance."
     },
@@ -950,6 +954,7 @@
       "timeout_seconds": 2400,
       "environment": "native-tauri-embedded-webdriver",
       "provisioner": "native-tauri-embedded-webdriver",
+      "runtimeCellCapabilities": [],
       "requiredRuntimeCells": [
         "desktop-macos-native",
         "desktop-linux-native",
@@ -1841,6 +1846,7 @@
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
+      "runtimeCellCapabilities": ["file-chooser"],
       "tier": "env-evidence",
       "description": "Run two isolated exact-source Native Desktop clients from one canonical worktree through bidirectional Direct messaging, live transcript updates, per-conversation unread state, restart-stable previews, paged history, message-identity-preserving retry, authoritative Station identity and presence, immediate local background preview with durable persistence, canonical local message search, and irreversible current-device conversation clearing."
     },
@@ -1892,6 +1898,7 @@
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "description": "Run same-Station Desktop and iOS Direct and Group text through both native senders and receivers; observe Direct read and typing in both directions and retain supporting Mobile-to-Desktop attachment byte readback."
     },
     "chat-lifecycle-mixed-client-cross-station-e2e": {
@@ -1917,6 +1924,7 @@
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "description": "Run cross-Station Desktop-to-iOS, iOS-to-Desktop and both iOS-to-iOS directions through native Chat composers and visible Direct and Group message rows, with Direct typing/read receipts, mixed Mobile resume and visible Desktop and Mobile restart readback."
     },
     "chat-lifecycle-mixed-client-multi-device-e2e": {
@@ -1950,6 +1958,7 @@
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "description": "Prove three-actor mixed-client Group membership + MLS epoch + remove/rejoin."
     },
     "chat-lifecycle-rich-voice-e2e": {
@@ -1957,6 +1966,7 @@
       "timeout_seconds": 1800,
       "environment": "native-tauri-embedded-webdriver",
       "provisioner": "native-tauri-embedded-webdriver",
+      "runtimeCellCapabilities": ["file-chooser"],
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
@@ -2011,6 +2021,7 @@
       "environment": "cross-station-social-native",
       "provisioner": "cross-station-social-native",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "ephemeralCapabilities": ["social-feed-notification", "social-relay-opaque"],
       "tier": "env-evidence",
@@ -2130,6 +2141,7 @@
       "environment": "cross-station-social-native",
       "provisioner": "cross-station-social-native",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "tier": "env-evidence",
       "e2e": {
@@ -2172,6 +2184,7 @@
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
+      "runtimeCellCapabilities": [],
       "timeout_seconds": 10800,
       "environment": "social-cross-station-mobile-desktop",
       "provisioner": "social-cross-station-mobile-desktop",
