@@ -721,6 +721,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 receiver_session=sessions["sim-ios-peer"],
                 sender=sender,
                 receiver=receiver,
+                journey=journey,
                 journey_id=artifacts.run_id[-12:],
             )
         elif self.scenario == "storage-cache-cleanup":
@@ -6108,6 +6109,7 @@ return {
         receiver_session: Any,
         sender: MessagingActor,
         receiver: MessagingActor,
+        journey: MobileMessagingJourney,
         journey_id: str,
     ) -> dict[str, Any]:
         text = f"mobile-moment-{journey_id}"
@@ -6152,6 +6154,15 @@ return {
         comment_id = self._text(
             comment.get("commentId"),
             "Moment comment ID",
+        )
+        # A granted viewer can comment to the post author before becoming
+        # friends. The author's reply requires the accepted relationship.
+        journey.ensure_accepted_relationship(
+            sender_session,
+            receiver_session,
+            sender=sender,
+            receiver=receiver,
+            federation_id=sender.federation_id,
         )
         reply = self._mapping(
             sender_session.call_action(

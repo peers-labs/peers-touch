@@ -70,6 +70,13 @@ Comment. Mobile required the source-signed plan key ID to equal its local
 pinned Station key and ignored the receiver Station's localized signing-key
 attestation.
 
+In the same-Station Moments Journey, the granted viewer can Comment to the
+Post author before becoming friends. The author's reply cannot target that
+viewer until the original accepted relationship exists. Preset mutual follows
+are not that relationship. Use the existing Mobile Friend Request and acceptance
+flow between the viewer's root Comment and the author's reply, then keep the
+original bilateral Comment and notification assertions.
+
 Cross-Station prepare also resolves asynchronously. Its first HTTP attempt can
 return an unknown dependency result while the exact command is in flight. The
 UI retry path generated a fresh draft ID, so it could not replay the resolved

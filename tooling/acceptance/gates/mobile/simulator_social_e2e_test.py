@@ -2994,6 +2994,8 @@ class SimulatorSocialGateTests(unittest.TestCase):
             "payloadSha256": "b" * 64,
         }
 
+        steps: list[str] = []
+
         class SenderSession:
             publication_state = "PUBLISHED"
 
@@ -3013,6 +3015,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                         "text": "mobile-moment-run",
                     }
                 if action == "moments.comment":
+                    steps.append("author-reply")
                     return {"commentId": "reply-1"}
                 if action == "moments.private.publishText":
                     assert isinstance(payload, dict)
@@ -3056,6 +3059,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                         }]
                     return []
                 if action == "moments.comment":
+                    steps.append("viewer-comment")
                     return {"commentId": "comment-1"}
                 if action == "moments.comments.read":
                     return [
@@ -3098,6 +3102,10 @@ class SimulatorSocialGateTests(unittest.TestCase):
         gate = SimulatorSocialGate("moments")
         sender_session = SenderSession()
         receiver_session = ReceiverSession()
+        journey = Mock(spec=MobileMessagingJourney)
+        journey.ensure_accepted_relationship.side_effect = (
+            lambda *_args, **_kwargs: steps.append("relationship-accepted")
+        )
         notification_ui = {"read": {"unread": False}, "delete": {"ownerRowAbsent": True}}
         with (
             patch.object(gate, "_prepare_private_keys", return_value={
@@ -3107,10 +3115,15 @@ class SimulatorSocialGateTests(unittest.TestCase):
         ):
             result = gate._run_moments_journey(
                 sender_session=sender_session, receiver_session=receiver_session,
-                sender=sender, receiver=receiver, journey_id="run",
+                sender=sender, receiver=receiver, journey=journey, journey_id="run",
             )
             self.assertEqual(prepare.call_count, 2)
             self.assertEqual(result["audience"], "CUSTOM_ALLOW")
+            self.assertEqual(steps, ["viewer-comment", "relationship-accepted", "author-reply"])
+            journey.ensure_accepted_relationship.assert_called_once_with(
+                sender_session, receiver_session, sender=sender, receiver=receiver,
+                federation_id=sender.federation_id,
+            )
             notification.assert_called_once_with(
                 sender_session, comment_id="mention-run-30", post_id="notification-run-2",
                 expected_comment_ids={f"mention-run-{index}" for index in range(31)},
@@ -3132,7 +3145,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     with self.assertRaises(GateError):
                         gate._run_moments_journey(
                             sender_session=sender_session, receiver_session=receiver_session,
-                            sender=sender, receiver=receiver, journey_id="run",
+                            sender=sender, receiver=receiver, journey=journey, journey_id="run",
                         )
 
         self.assertEqual(result["post"]["postId"], "post-1")

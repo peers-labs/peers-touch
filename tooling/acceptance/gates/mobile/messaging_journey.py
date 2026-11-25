@@ -337,12 +337,11 @@ class MobileMessagingJourney:
                 sender=sender,
                 receiver=receiver,
             )
-            self._ensure_accepted_relationship(
+            self.ensure_accepted_relationship(
                 sender_session,
                 receiver_session,
                 sender=sender,
                 receiver=receiver,
-                receiver_home_station_peer_id=receiver.station_peer_id,
                 federation_id=federation_id,
             )
             open_payload["federationId"] = federation_id
@@ -450,14 +449,13 @@ class MobileMessagingJourney:
             )
         return federation_id
 
-    def _ensure_accepted_relationship(
+    def ensure_accepted_relationship(
         self,
         sender_session: MessagingJourneySession,
         receiver_session: MessagingJourneySession,
         *,
         sender: MessagingActor,
         receiver: MessagingActor,
-        receiver_home_station_peer_id: str,
         federation_id: str,
     ) -> None:
         request_id = self._accepted_relationship_request_id(
@@ -471,7 +469,7 @@ class MobileMessagingJourney:
                 "social.request.send",
                 {
                     "receiverPtid": receiver.ptid,
-                    "receiverHomeStationPeerId": receiver_home_station_peer_id,
+                    "receiverHomeStationPeerId": receiver.station_peer_id,
                     "federationId": federation_id,
                     "message": "mobile acceptance",
                 },
