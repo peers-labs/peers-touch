@@ -29,6 +29,7 @@ use station_trust::transport_identity::TransportIdentityScope;
 
 const ACCESS_PATH: &str = "/.well-known/peers-touch/access";
 const ACCESS_ENDPOINT_DOMAIN: &[u8] = b"peers-touch/access-endpoint/v1\0";
+const ACCESS_DISPLAY_NAME_DOMAIN: &[u8] = b"peers-touch/access-endpoint-display-name/v1\0";
 const ACCESS_ENDPOINT_SOURCE_PROOF_DOMAIN: &[u8] = b"peers-touch/access-endpoint-source-proof/v1\0";
 const ACCESS_PROTOCOL_VERSION: u32 = 1;
 const DISCOVERY_CHALLENGE_SIZE: usize = 32;
@@ -48,6 +49,7 @@ pub struct VerifiedEndpoint {
     pub endpoint_peer_id: String,
     pub canonical_origin: String,
     pub endpoint_public_key: Vec<u8>,
+    pub display_name: Option<String>,
     pub routes: Vec<VerifiedStationRoute>,
 }
 
@@ -207,6 +209,7 @@ where
     let response = discovery_client(expected)?
         .post(endpoint)
         .header("Accept", "application/protobuf")
+        .header("X-Peers-Touch-Station-Presentation", "1")
         .header("Content-Type", "application/protobuf")
         .body(request.encode_to_vec())
         .send()
@@ -436,6 +439,7 @@ fn verify_discovery_response(
                 role: VerifiedEndpointRole::DirectStation,
                 endpoint_peer_id: statement.endpoint_peer_id.clone(),
                 canonical_origin: canonical_origin.clone(),
+                display_name: verified_display_name(&response, &statement.endpoint_peer_id),
                 endpoint_public_key,
                 routes,
             })
@@ -463,6 +467,7 @@ fn verify_discovery_response(
                 role: VerifiedEndpointRole::Relay,
                 endpoint_peer_id: statement.endpoint_peer_id,
                 canonical_origin,
+                display_name: None,
                 endpoint_public_key,
                 routes,
             })
@@ -473,6 +478,28 @@ fn verify_discovery_response(
         validate_public_discovery_identity(&verified, expected)?;
     }
     Ok(verified)
+}
+
+fn verified_display_name(response: &AccessEndpointResponse, node_peer_id: &str) -> Option<String> {
+    let name = &response.station_display_name;
+    if name.is_empty()
+        || name.len() > 256
+        || name.trim() != name
+        || name.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let digest = Sha256::digest(&response.endpoint_statement_bytes);
+    let message = [digest.as_slice(), name.as_bytes()].concat();
+    verify_signed_statement(
+        &response.endpoint_public_key,
+        &response.station_display_name_signature,
+        ACCESS_DISPLAY_NAME_DOMAIN,
+        &message,
+        node_peer_id,
+    )
+    .ok()
+    .map(|_| name.clone())
 }
 
 fn validate_public_discovery_identity(
@@ -790,7 +817,39 @@ mod tests {
                 node_authorization: Some(authorization.clone()),
             }],
             node_authorization: Some(authorization),
+            ..Default::default()
         }
+    }
+
+    #[test]
+    fn direct_discovery_accepts_only_a_name_signed_for_the_current_challenge() {
+        let root = Keypair::generate_ed25519();
+        let node = Keypair::generate_ed25519();
+        let challenge = [0x42; DISCOVERY_CHALLENGE_SIZE];
+        let origin = "https://station.example:443";
+        let now = unix_ms();
+        let mut response = direct_response(&root, &node, &challenge, origin, now);
+        let verify = |response| {
+            verify_discovery_response(origin, None, &challenge, response, now, None).unwrap()
+        };
+        let expected = verify(response.clone());
+        assert_eq!(expected.display_name, None);
+        let name = "家里的 Station";
+        let digest = Sha256::digest(&response.endpoint_statement_bytes);
+        response.station_display_name = name.to_owned();
+        response.station_display_name_signature = sign(
+            &node,
+            ACCESS_DISPLAY_NAME_DOMAIN,
+            &[&digest[..], name.as_bytes()].concat(),
+        );
+        let verified = verify(response.clone());
+        assert_eq!(verified.display_name.as_deref(), Some(name));
+        assert_eq!(verified.routes, expected.routes);
+
+        response.station_display_name = "Another Station".to_owned();
+        let altered = verify(response);
+        assert_eq!(altered.display_name, None);
+        assert_eq!(altered.routes, expected.routes);
     }
 
     #[test]
@@ -859,8 +918,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
         let runtime = StationRuntime::start(&directory).unwrap();
-        runtime.store_verified_routes(&endpoint.routes).unwrap();
-        runtime.store_verified_routes(&replacement.routes).unwrap();
+        runtime.store_discovered_endpoint(&endpoint).unwrap();
+        runtime.store_discovered_endpoint(&replacement).unwrap();
         let route = &endpoint.routes[0];
         runtime
             .switch_station_with_teardown(

@@ -335,6 +335,7 @@ impl StationRegistry {
     pub fn replace_verified_routes(
         &self,
         routes: &[VerifiedStationRoute],
+        display_name: Option<&str>,
     ) -> io::Result<Vec<StationEntry>> {
         if routes.is_empty() {
             return Err(io::Error::new(
@@ -355,6 +356,7 @@ impl StationRegistry {
         }
         let mut station_ids = grouped.keys().copied().collect::<Vec<_>>();
         station_ids.sort_unstable();
+        let display_name = display_name.filter(|_| station_ids.len() == 1);
 
         let now = now_rfc3339();
         let now_unix_ms = unix_ms();
@@ -462,6 +464,9 @@ impl StationRegistry {
                 mark_stale_authorizations_revoked(&mut candidates);
                 candidates.push(previous_active);
                 entry.routes = candidates;
+                if let Some(name) = display_name {
+                    entry.display_name = Some(name.to_owned());
+                }
                 entry.candidate_route_refreshes = retained_active_refresh.into_iter().collect();
                 entry.updated_at = now.clone();
                 replaced.push(entry.clone());
@@ -479,7 +484,7 @@ impl StationRegistry {
                     allocate_lifecycle_generation(&mut next, station_peer_id);
                 let entry = StationEntry {
                     station_peer_id: station_peer_id.to_string(),
-                    display_name: None,
+                    display_name: display_name.map(str::to_owned),
                     pinned_station_root_public_key: station_root_public_key.clone(),
                     routes: candidates,
                     candidate_route_refreshes: Vec::new(),
@@ -1325,16 +1330,36 @@ mod tests {
     }
 
     #[test]
+    fn verified_display_name_updates_without_replacing_the_route_identity() {
+        let root = temp_dir("replace-route-name");
+        let registry = StationRegistry::new(&root);
+        let direct = route("station-one", "direct-a", "https://station.example", false);
+        let routes = std::slice::from_ref(&direct);
+        let original = registry.replace_verified_routes(routes, None).unwrap();
+        let named = registry
+            .replace_verified_routes(routes, Some("Home Station"))
+            .unwrap();
+        assert_eq!(named[0].display_name.as_deref(), Some("Home Station"));
+        assert_eq!(named[0].route_revision, original[0].route_revision);
+        assert_eq!(named[0].lifecycle_generation, original[0].lifecycle_generation);
+
+        drop(registry);
+        let reopened = StationRegistry::new(&root);
+        let unchanged = reopened.replace_verified_routes(routes, None).unwrap();
+        assert_eq!(unchanged[0].display_name.as_deref(), Some("Home Station"));
+    }
+
+    #[test]
     fn authoritative_route_refresh_removes_omitted_routes() {
         let registry = StationRegistry::new(&temp_dir("replace-routes"));
         let direct = route("station-one", "direct-a", "https://station.example", false);
         let relay = route("station-one", "relay-b", "https://relay.example", true);
         registry
-            .replace_verified_routes(&[direct.clone(), relay])
+            .replace_verified_routes(&[direct.clone(), relay], None)
             .unwrap();
 
         let entries = registry
-            .replace_verified_routes(std::slice::from_ref(&direct))
+            .replace_verified_routes(std::slice::from_ref(&direct), None)
             .unwrap();
 
         assert_eq!(entries.len(), 1);
@@ -1349,11 +1374,11 @@ mod tests {
         let mut node_b = route("station-one", "direct-b", "https://node-b.example", false);
         node_b.node_peer_id = "station-one-node-b".to_string();
         registry
-            .replace_verified_routes(&[node_a.clone(), node_b.clone()])
+            .replace_verified_routes(&[node_a.clone(), node_b.clone()], None)
             .unwrap();
 
         let entries = registry
-            .replace_verified_routes(std::slice::from_ref(&node_b))
+            .replace_verified_routes(std::slice::from_ref(&node_b), None)
             .unwrap();
 
         assert_eq!(entries.len(), 1);
@@ -1379,7 +1404,7 @@ mod tests {
             false,
         );
         registry
-            .replace_verified_routes(std::slice::from_ref(&current))
+            .replace_verified_routes(std::slice::from_ref(&current), None)
             .unwrap();
         let before = registry.set_active_station("station-one").unwrap();
 
@@ -1391,7 +1416,7 @@ mod tests {
         );
         candidate.authorization_epoch = 2;
         let refreshed = registry
-            .replace_verified_routes(std::slice::from_ref(&candidate))
+            .replace_verified_routes(std::slice::from_ref(&candidate), None)
             .unwrap()
             .remove(0);
 
@@ -1428,7 +1453,7 @@ mod tests {
             false,
         );
         registry
-            .replace_verified_routes(std::slice::from_ref(&current))
+            .replace_verified_routes(std::slice::from_ref(&current), None)
             .unwrap();
         let before = registry.set_active_station("station-one").unwrap();
 
@@ -1437,7 +1462,7 @@ mod tests {
         refreshed_contract.node_authorization_digest = [9; 32];
         refreshed_contract.expires_at_unix_ms = Some(i64::MAX);
         let refreshed = registry
-            .replace_verified_routes(std::slice::from_ref(&refreshed_contract))
+            .replace_verified_routes(std::slice::from_ref(&refreshed_contract), None)
             .unwrap()
             .remove(0);
 
@@ -1480,14 +1505,14 @@ mod tests {
         let mut current = route("station-one", "direct-a", "https://station.example", false);
         current.authorization_epoch = 2;
         registry
-            .replace_verified_routes(std::slice::from_ref(&current))
+            .replace_verified_routes(std::slice::from_ref(&current), None)
             .unwrap();
 
         let mut stale = current;
         stale.authorization_epoch = 1;
         assert_eq!(
             registry
-                .replace_verified_routes(std::slice::from_ref(&stale))
+                .replace_verified_routes(std::slice::from_ref(&stale), None)
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::PermissionDenied
