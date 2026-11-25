@@ -114,6 +114,9 @@
      only while the work pane is closed/inert, so it never overlaps an
      interactive surface; the centered Empty is a non-interactive descendant. */
 }
+/* The decorative Empty fills this grid cell. Pass its hits to the marked
+   background root so Tauri's direct-target self check can start the drag. */
+.sc-chat-rest-placeholder > * { pointer-events: none; }
 
 /* ── Messaging continuity recovery gate ─────────────────────────────────── */
 .sc-recovery {

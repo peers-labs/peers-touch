@@ -408,11 +408,8 @@ export function SocialChatPage() {
       </div>
       </div>
       {!assembly.open && assembly.navigation === 0 && (
-        // self: the empty work-area background drags the window, while the
-        // centered Empty glyph/hint (a descendant) keeps normal hit behavior.
-        // The layer must receive pointer events; pointer-events:none let hits
-        // fall through to the non-draggable .sc-chat root, so the blank work
-        // area could not move the window before a conversation was opened.
+        // self: the background receives hits, including through its decorative
+        // Empty child, so Tauri can match the event target to this region root.
         <WindowDragRegion mode="self">
         <div className="sc-chat-rest-placeholder" aria-hidden="true">
           <Empty icon={<Icon iconId="inbox" size={40} />}
