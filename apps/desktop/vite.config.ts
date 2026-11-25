@@ -47,6 +47,8 @@ function appletDistPlugin() {
   const lynxStaticTargetDir = path.resolve(configDir, 'dist/lynx-web-core/static')
   return {
     name: 'peers-touch-applet-dist',
+    // Closing a dev or test server must not rewrite a concurrent native build's assets.
+    apply: 'build' as const,
     closeBundle() {
       if (!existsSync(path.join(sourceDir, 'index.json'))) {
         throw new Error('apps/desktop/applets-dist/index.json is missing; run pnpm applets:build before Desktop packaging')
