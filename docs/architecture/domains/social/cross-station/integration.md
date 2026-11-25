@@ -264,8 +264,11 @@ delegate unchanged. The two rule schemas share only their bounded, same-euid,
 no-follow, flock-protected atomic file owner.
 
 The Suite-owned `social-private-delivery` capability installs a digest-bound
-probe once in each existing PostgreSQL container. AS21 observes one original
-outbox frame during both pending attempts, then the same delivered frame and
+probe once in each existing PostgreSQL container. Preparation builds one
+stripped probe per target architecture and compresses it for the bounded SSH
+transfer; install and invocation verify the digest of the unpacked executable.
+AS21 observes one original outbox frame during both pending attempts, then
+the same delivered frame and
 one actual receiver resource row. The probe reads credentials and the existing
 Station key inside the container; it cannot create, rotate or export Station keys.
 Its standalone replay composition installs the unchanged canonical

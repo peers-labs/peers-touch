@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -50,7 +51,7 @@ fi
 [ "$(stat -c '%a:%u' "$root")" = "700:$(id -u)" ] || exit 23
 if [ "$operation" = install ]; then
   printf '%s' "$digest" > "$root/binding"
-  base64 -d > "$root/probe"
+  base64 -d | gzip -dc > "$root/probe"
   chmod 0700 "$root/probe"
 fi
 [ ! -L "$root/binding" ] || exit 24
@@ -250,7 +251,7 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
     def prepare(self) -> None:
         """Build and install once, before any Suite Scenario starts."""
         options = {"deadline": time.monotonic() + 180, "cancellation": threading.Event()}
-        binaries: dict[str, tuple[bytes, str]] = {}
+        binaries: dict[str, tuple[str, str]] = {}
         with tempfile.TemporaryDirectory(prefix="social-private-delivery-") as temporary:
             for role in self._transports:
                 self._verify(role, **options)
@@ -263,7 +264,7 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
                     if hashlib.sha256(PROBE.read_bytes()).hexdigest() != self._source_digest:
                         raise ValueError("private delivery fixture source changed")
                     built = subprocess.run(
-                        ["go", "build", "-o", str(output), str(PROBE)],
+                        ["go", "build", "-ldflags=-s -w", "-o", str(output), str(PROBE)],
                         cwd=self.repo_root / "apps/station/frame",
                         env={**os.environ, "GOOS": "linux", "GOARCH": arch, "CGO_ENABLED": "0"},
                         capture_output=True, text=True, check=False,
@@ -272,13 +273,16 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
                     if built.returncode:
                         raise ValueError("private delivery fixture compilation failed")
                     data = output.read_bytes()
-                    binaries[arch] = data, hashlib.sha256(data).hexdigest()
-                data, digest = binaries[arch]
+                    packed = gzip.compress(data, compresslevel=3, mtime=0)
+                    binaries[arch] = (
+                        base64.b64encode(packed).decode("ascii"),
+                        hashlib.sha256(data).hexdigest(),
+                    )
+                wire, digest = binaries[arch]
                 self._remote(role, ["docker", "exec", f"{self._projects[role]}-postgres-1",
                                     "ls", "-d", "/tmp"], **options)
                 self._attempted[role] = digest
-                observed = self._control(role, "install", digest, **options,
-                                         wire=base64.b64encode(data).decode("ascii"))
+                observed = self._control(role, "install", digest, **options, wire=wire)
                 if observed != "INSTALLED":
                     raise ValueError("private delivery fixture installation was not acknowledged")
                 self._installed[role] = digest
