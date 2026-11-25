@@ -76,6 +76,10 @@ The Evidence Run ID and provisioning epoch are different. Actor/schema
 inventories bind the provisioning epoch inside original current-run ArtifactRefs.
 Consumer manifests must preserve both identities and retain successful cleanup.
 Historical activation ancestry cannot replace that current binding.
+The private consumer must carry the original producer's sealed provisioning
+manifest into its evidence report. The Suite lifecycle summary intentionally
+omits the full source/worktree identity; using it as the consumer's runtime
+manifest passes local labels but fails the canonical formal proof reader.
 
 Public Poll rows use `encoding/json` of the canonical
 `model.CreatePollPostRequest`. The reset owner's strict attachment audit must

@@ -209,6 +209,11 @@ The existing `social-private-desktop-e2e` remains the same-Station and public
 continuity regression. No Mobile gate is added retroactively to this Desktop plan;
 Mobile owns separate required iOS, Android and interop cells.
 
+The private consumer retains the original Native producer's sealed runtime
+manifest, including its current source and absolute worktree. The Suite's
+`runtimeManifest` is a separate lifecycle summary and cannot replace that
+provisioning identity in formal proof.
+
 ### Runner-owned Private Suite
 
 `social-cross-station-native-e2e` is the sole producer of the original AS17 through

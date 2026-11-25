@@ -293,10 +293,10 @@ class SocialPrivateDesktopGate(AcceptanceGate):
         result = load_suite_result(
             consumer_gate_id=self.gate_id, execution_policy=self.e2e_preflight["executionPolicy"],
         )
-        same_station, resource_reuse, runtime_manifest = (
+        same_station, resource_reuse, _ = (
             _validate_attached_suite(result.payload)
         )
-        self.report.manifest = runtime_manifest
+        self.report.manifest = result.producer_runtime_manifest
         attach_suite_evidence(self, result)
         observations = tuple(
             _interaction_observations(result, scenario)
