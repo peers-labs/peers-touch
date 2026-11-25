@@ -535,11 +535,10 @@ gate.wait_step(
             start,
         )
         function = main[start:end]
-        resize = function.rindex(".set_size(")
-        direct_position = function.rindex("position_acceptance_window(")
+        direct_position = function.rindex("initialize_acceptance_placement(")
         show = function.rindex(".show()")
 
-        self.assertLess(resize, direct_position)
+        self.assertNotIn(".set_size(", function)
         self.assertLess(direct_position, show)
 
     def test_initial_authentication_never_logs_out(self) -> None:

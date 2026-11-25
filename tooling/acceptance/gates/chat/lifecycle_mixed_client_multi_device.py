@@ -70,8 +70,8 @@ class MixedClientMultiDeviceGate(AcceptanceGate):
             for index, client_id in enumerate(client_ids):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=index,
-                    window_count=len(client_ids),
+                    window_slot=index if client_id != "sim-ios" else 0,
+                    window_count=2,
                 )
                 self.report.add_actor(
                     self.runtime.actor_runtime(client_id)

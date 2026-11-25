@@ -20,6 +20,11 @@ the reservation; messages and drafts remain in their original owners.
 
 ## 2. Required Screen Model
 
+The conversation catalogue uses the shared 36px / 6px avatar geometry from
+Desktop, with unread counts attached to the avatar corner. The second line
+keeps time unwrapped at the trailing edge. The message preview takes the
+remaining space and ends with an ellipsis when it does not fit.
+
 Mobile conversation detail MUST use a dedicated Chat shell:
 
 ```text

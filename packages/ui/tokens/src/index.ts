@@ -135,6 +135,7 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   out['--pt-avatar-navigation-size'] = `${geometry.avatar.navigation.size}px`;
   out['--pt-avatar-navigation-radius'] = `${geometry.avatar.navigation.radius}px`;
   out['--pt-avatar-catalog-size'] = `${geometry.avatar.catalog.size}px`;
+  out['--pt-avatar-catalog-radius'] = `${geometry.avatar.catalog.radius}px`;
   out['--pt-chat-session-row-height'] = `${geometry.chatRail.rowHeight}px`;
   for (const [key, value] of Object.entries(geometry.motion)) out[`--pt-motion-${key}`] = typeof value === 'number' ? `${value}ms` : value;
   out['--pt-font'] = geometry.font.sans;

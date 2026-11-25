@@ -34,7 +34,7 @@ pub fn native_dock_set_badge(input: DockBadgeInput) -> AppResult<StubPayload> {
 }
 
 /// Apply compact auth geometry and confirm single-close native chrome.
-/// The acceptance build leaves geometry to the harness, but still applies chrome.
+/// Acceptance uses the same geometry and chrome as the product.
 #[tauri::command]
 pub fn native_window_apply_auth_surface(
     window: tauri::Window,

@@ -164,8 +164,8 @@ class Gate(AcceptanceGate):
             ):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=index,
-                    window_count=3,
+                    window_slot=1 if client_id == eve_id else 0,
+                    window_count=2,
                 )
                 self.ledger.record(
                     SuiteRuntimeAction.CLIENT_LAUNCH,

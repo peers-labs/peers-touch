@@ -44,8 +44,9 @@ window with empty space. Geometry is owned by the native shell
   remembered ready size. Logging out shrinks the window back to 360×640.
 - The hard window floor stays 320×440; persisted geometry below it or outside a
   sane maximum is discarded in favor of the default.
-- Window geometry is inert under the `acceptance-webdriver` build, where
-  harness window placement remains the single authority. Native button
+- Acceptance builds use the same Auth/Ready sizing owner. Closed window slots
+  control horizontal placement only; a single client stays centered and Mobile
+  clients do not consume Desktop slots. Native button
   visibility still follows the real Auth/Ready surface: Auth shows Close only;
   Ready restores Close, Minimize and Zoom, including diagnostic builds.
 - macOS chrome uses `titleBarStyle: "Overlay"` with `hiddenTitle: true` and

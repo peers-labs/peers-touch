@@ -573,8 +573,10 @@ describe('native auth/ready window surface', () => {
     expect(windowSizingRs).toContain('applying_programmatic');
   });
 
-  it('stays inert under the acceptance-webdriver build', () => {
-    expect(windowSizingRs).toContain('cfg!(feature = "acceptance-webdriver")');
+  it('keeps real auth and ready sizing in acceptance builds', () => {
+    expect(windowSizingRs).not.toContain('cfg!(feature = "acceptance-webdriver")');
+    expect(windowSizingRs).toContain('initialize_acceptance_placement');
+    expect(mainRs).not.toContain('acceptance_window_inner_width');
   });
 
   it('registers both surface commands on the native surface module', () => {

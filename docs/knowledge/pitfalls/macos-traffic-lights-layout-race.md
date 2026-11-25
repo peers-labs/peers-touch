@@ -46,7 +46,8 @@ repeated surface changes do not accumulate scaling. Do not use a layer
 transform: AppKit owns and rewrites the view's layer transform during layout.
 Verify the colored circle's pixel bounds in a normal development NSWindow,
 not only Accessibility bounds. Diagnostic builds must retain the same native
-Auth/Ready visibility transition; only their window geometry is harness-owned.
+Auth/Ready visibility and geometry transitions. Acceptance window slots affect
+horizontal placement only, through the same native sizing owner.
 Skipping the Ready chrome update left the two secondary lights hidden after
 login even though the Chat shell was already visible.
 

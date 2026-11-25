@@ -129,50 +129,6 @@ fn acceptance_request_activation() -> error::AppResult<serde_json::Value> {
 }
 
 #[cfg(feature = "acceptance-webdriver")]
-fn acceptance_window_x(
-    monitor_x: f64,
-    monitor_width: f64,
-    window_width: f64,
-    slot: u32,
-    count: u32,
-) -> Option<f64> {
-    if window_width > monitor_width {
-        return None;
-    }
-
-    let available_span = monitor_width - window_width;
-    let slot_ratio = if count <= 1 {
-        0.0
-    } else {
-        f64::from(slot) / f64::from(count - 1)
-    };
-    Some(monitor_x + available_span * slot_ratio)
-}
-
-#[cfg(feature = "acceptance-webdriver")]
-fn acceptance_window_inner_width(
-    monitor_width: f64,
-    outer_frame_width: f64,
-    minimum_window_width: f64,
-    count: u32,
-) -> Option<f64> {
-    if count == 0 {
-        return None;
-    }
-
-    let maximum_inner_width = monitor_width - outer_frame_width.max(0.0);
-    if minimum_window_width > maximum_inner_width {
-        return None;
-    }
-
-    Some(
-        (monitor_width / f64::from(count))
-            .max(minimum_window_width)
-            .min(maximum_inner_width),
-    )
-}
-
-#[cfg(feature = "acceptance-webdriver")]
 fn acceptance_input_mode_is_exclusive(
     mode: Option<&str>,
     isolation: Option<&str>,
@@ -196,153 +152,14 @@ fn acceptance_input_mode_is_exclusive(
 }
 
 #[cfg(feature = "acceptance-webdriver")]
-fn position_acceptance_window(
-    window: &tauri::WebviewWindow,
-    monitor_x: f64,
-    monitor_width: f64,
-    window_y: f64,
-    scale: f64,
-    slot: u32,
-    count: u32,
-) -> std::io::Result<()> {
-    let actual_window_width = window
-        .outer_size()
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window size lookup failed: {error}"))
-        })?
-        .to_logical::<f64>(scale)
-        .width;
-    let window_x = acceptance_window_x(monitor_x, monitor_width, actual_window_width, slot, count)
-        .ok_or_else(|| {
-            std::io::Error::other(format!(
-                "acceptance window width {actual_window_width} exceeds monitor width {monitor_width}"
-            ))
-        })?;
-    window
-        .set_position(tauri::LogicalPosition::new(window_x, window_y))
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window positioning failed: {error}"))
-        })
-}
-
-#[cfg(feature = "acceptance-webdriver")]
 fn configure_acceptance_window(
     window: &tauri::WebviewWindow,
-    minimum_window_width: f64,
     exclusive_native_input: bool,
 ) -> std::io::Result<()> {
-    let slot = std::env::var("PT_ACCEPTANCE_WINDOW_SLOT")
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window slot is missing: {error}"))
-        })?
-        .parse::<u32>()
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window slot is invalid: {error}"))
-        })?;
-    let count = std::env::var("PT_ACCEPTANCE_WINDOW_COUNT")
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window count is missing: {error}"))
-        })?
-        .parse::<u32>()
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window count is invalid: {error}"))
-        })?;
-    if count == 0 || slot >= count {
-        return Err(std::io::Error::other(format!(
-            "acceptance window slot {slot} is outside window count {count}"
-        )));
-    }
-
-    let monitor = window
-        .current_monitor()
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance monitor lookup failed: {error}"))
-        })?
-        .ok_or_else(|| std::io::Error::other("acceptance window has no current monitor"))?;
-    let scale = monitor.scale_factor();
-    let monitor_size = monitor.size();
-    let monitor_position = monitor.position();
-    let logical_width = f64::from(monitor_size.width) / scale;
-    let logical_height = f64::from(monitor_size.height) / scale;
-    let logical_x = f64::from(monitor_position.x) / scale;
-    let logical_y = f64::from(monitor_position.y) / scale;
-    let initial_inner_width = window
-        .inner_size()
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance client size lookup failed: {error}"))
-        })?
-        .to_logical::<f64>(scale)
-        .width;
-    let initial_outer_width = window
-        .outer_size()
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window size lookup failed: {error}"))
-        })?
-        .to_logical::<f64>(scale)
-        .width;
-    let outer_frame_width = (initial_outer_width - initial_inner_width).max(0.0);
-    let window_width = acceptance_window_inner_width(
-        logical_width,
-        outer_frame_width,
-        minimum_window_width,
-        count,
-    )
-    .ok_or_else(|| {
-        std::io::Error::other(format!(
-            "acceptance minimum client width {minimum_window_width} with outer frame width \
-             {outer_frame_width} exceeds monitor width {logical_width}"
-        ))
-    })?;
-    let window_height = (logical_height - 64.0).min(800.0);
-    let window_y = logical_y + 32.0;
-
-    window
-        .set_position(tauri::LogicalPosition::new(logical_x, window_y))
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window positioning failed: {error}"))
-        })?;
-    let placement_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let positioned_window = window.clone();
-    let expected_resize_width = window_width * scale;
-    window.on_window_event(move |event| {
-        let tauri::WindowEvent::Resized(size) = event else {
-            return;
-        };
-        if (f64::from(size.width) - expected_resize_width).abs() > 1.0
-            || placement_started.swap(true, std::sync::atomic::Ordering::AcqRel)
-        {
-            return;
-        }
-
-        let positioned_window = positioned_window.clone();
-        std::thread::spawn(move || {
-            if let Err(error) = position_acceptance_window(
-                &positioned_window,
-                logical_x,
-                logical_width,
-                window_y,
-                scale,
-                slot,
-                count,
-            ) {
-                tracing::error!(error = %error, "acceptance window placement failed");
-            }
-        });
-    });
-    window
-        .set_size(tauri::LogicalSize::new(window_width, window_height))
-        .map_err(|error| {
-            std::io::Error::other(format!("acceptance window resize failed: {error}"))
-        })?;
-    position_acceptance_window(
-        window,
-        logical_x,
-        logical_width,
-        window_y,
-        scale,
-        slot,
-        count,
-    )?;
+    let state = window.state::<Arc<application::window_sizing::WindowSizingState>>();
+    application::window_sizing::initialize_acceptance_placement(
+        &window.as_ref().window(), &state,
+    ).map_err(std::io::Error::other)?;
     #[cfg(not(target_os = "macos"))]
     window.show().map_err(|error| {
         std::io::Error::other(format!("acceptance window show failed: {error}"))
@@ -363,9 +180,7 @@ fn configure_acceptance_window(
 
 #[cfg(all(test, feature = "acceptance-webdriver"))]
 mod acceptance_window_tests {
-    use super::{
-        acceptance_input_mode_is_exclusive, acceptance_window_inner_width, acceptance_window_x,
-    };
+    use super::acceptance_input_mode_is_exclusive;
 
     #[test]
     fn semantic_input_is_the_default() {
@@ -387,62 +202,6 @@ mod acceptance_window_tests {
         assert!(acceptance_input_mode_is_exclusive(Some("legacy"), None).is_err());
     }
 
-    #[test]
-    fn single_actor_client_width_reserves_native_window_frame() {
-        let inner_width =
-            acceptance_window_inner_width(1920.0, 16.0, 860.0, 1).expect("window should fit");
-
-        assert_eq!(inner_width, 1904.0);
-        assert!(inner_width + 16.0 <= 1920.0);
-    }
-
-    #[test]
-    fn multi_actor_client_width_preserves_product_minimum() {
-        let inner_width =
-            acceptance_window_inner_width(1920.0, 16.0, 860.0, 3).expect("window should fit");
-
-        assert_eq!(inner_width, 860.0);
-        assert!(inner_width + 16.0 <= 1920.0);
-    }
-
-    #[test]
-    fn minimum_client_width_wider_than_framed_monitor_fails_closed() {
-        assert_eq!(acceptance_window_inner_width(800.0, 16.0, 790.0, 1), None);
-    }
-
-    #[test]
-    fn three_actor_windows_stay_within_monitor_bounds() {
-        let monitor_width = 1920.0;
-        for (window_width, expected_positions) in [
-            (860.0, vec![0.0, 530.0, 1060.0]),
-            (862.0, vec![0.0, 529.0, 1058.0]),
-        ] {
-            let positions = (0..3)
-                .map(|slot| {
-                    acceptance_window_x(0.0, monitor_width, window_width, slot, 3)
-                        .expect("window should fit")
-                })
-                .collect::<Vec<_>>();
-
-            assert_eq!(positions, expected_positions);
-            assert!(positions
-                .iter()
-                .all(|position| position + window_width <= monitor_width));
-        }
-    }
-
-    #[test]
-    fn single_actor_window_uses_monitor_origin() {
-        assert_eq!(
-            acceptance_window_x(320.0, 1920.0, 1200.0, 0, 1),
-            Some(320.0)
-        );
-    }
-
-    #[test]
-    fn window_wider_than_monitor_fails_closed() {
-        assert_eq!(acceptance_window_x(0.0, 800.0, 862.0, 0, 1), None);
-    }
 }
 
 fn main() {
@@ -652,20 +411,11 @@ fn main() {
             }
             #[cfg(feature = "acceptance-webdriver")]
             if std::env::var_os("PT_ACCEPTANCE_WINDOW_SLOT").is_some() {
-                let minimum_window_width = app
-                    .config()
-                    .app
-                    .windows
-                    .iter()
-                    .find(|config| config.label == "main")
-                    .and_then(|config| config.min_width)
-                    .unwrap_or_default();
                 let window = app
                     .get_webview_window("main")
                     .ok_or_else(|| std::io::Error::other("acceptance main window is missing"))?;
                 configure_acceptance_window(
                     &window,
-                    minimum_window_width,
                     exclusive_native_input,
                 )?;
             }

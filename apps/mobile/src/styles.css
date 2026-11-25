@@ -1835,21 +1835,6 @@ select {
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.16);
 }
 
-.conversation-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  align-self: stretch;
-  justify-content: center;
-  gap: 7px;
-  min-width: 50px;
-  padding-left: 8px;
-}
-
-.conversation-meta .conversation-time {
-  font-size: 12px;
-}
-
 .conversation-title-row {
   display: inline-flex;
   align-items: center;
@@ -1887,6 +1872,10 @@ select {
   width: 100%;
 }
 
+.conversation-row-avatar {
+  --mobile-user-avatar-radius: var(--pt-avatar-catalog-radius);
+}
+
 .conversation-body {
   flex: 1 1 auto;
   min-width: 0;
@@ -1905,10 +1894,28 @@ select {
   white-space: nowrap;
 }
 
-.conversation-body .conversation-preview {
+.conversation-preview-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.conversation-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
   color: var(--pt-secondary);
   font-size: 14px;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-time {
+  flex: 0 0 auto;
+  color: var(--pt-secondary);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .chat-search-bar .chat-search-field {
@@ -4247,30 +4254,6 @@ span.message-avatar {
 .conversation-state-icon {
   flex: 0 0 auto;
   color: rgba(0, 0, 0, 0.36);
-}
-
-.conversation-preview {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.conversation-time {
-  font-size: 11px !important;
-}
-
-.conversation-badge > span {
-  font-size: 10px;
-  font-weight: 600;
-  min-width: 18px;
-  height: 18px;
-  line-height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
 }
 
 /* ── Contacts page — prototype-aligned sections ── */

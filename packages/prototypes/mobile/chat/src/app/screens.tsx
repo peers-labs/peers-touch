@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type R
 import {
   Alert, Avatar, AvatarGroup, BottomSheet, Button, Dialog, Empty, Field, FieldFrame, FilePicker, GroupAvatar,
   Icon, IconButton, ListRow, ListSection, Menu, MobileNavBar, Popover, Segmented, Select,
-  Spin, Switch, Tag, TextArea, TextField,
+  Spin, Switch, Tag, TextArea, TextField, geometry,
 } from '@peers-touch/ui';
 import type { IconId } from '@peers-touch/ui';
 import {
@@ -45,10 +45,10 @@ import { currentStation, ME, messagesFor, PROFILE } from './model';
 type Dispatch = (a: Action) => void;
 
 /** Person avatar: the peers-ui Avatar owns shape and presence punctuation. */
-function PersonAvatar({ name, size, tone, online }: {
-  name: string; size: number; tone: string; online?: boolean;
+function PersonAvatar({ name, size, radius, tone, online }: {
+  name: string; size: number; radius?: number; tone: string; online?: boolean;
 }) {
-  return <Avatar name={name} size={size} background={tone} presence={online} />;
+  return <Avatar name={name} size={size} radius={radius} background={tone} presence={online} />;
 }
 
 /** Pushed secondary-page scaffold: library nav bar over a scrolling body. */
@@ -280,8 +280,8 @@ function SessionRow({ conversation: c, dispatch, onPick }: {
         onClick={() => { onPick(); dispatch({ type: 'navigate', route: { tab: 'chats', conversationId: c.id } }); }}>
         <span className="ma-conv-avatar">
           {c.kind === 'group'
-            ? <GroupAvatar name={c.name} members={c.members ?? []} size={44} />
-            : <PersonAvatar name={c.name} size={44} tone={c.tone} online={c.online} />}
+            ? <GroupAvatar name={c.name} members={c.members ?? []} {...geometry.avatar.catalog} />
+            : <PersonAvatar name={c.name} tone={c.tone} online={c.online} {...geometry.avatar.catalog} />}
           {c.unread > 0 && (
             <span className={`ma-unread-badge${c.muted ? ' is-muted' : ''}`} data-unread={c.unread}>
               {c.unread > 99 ? '99+' : c.unread}

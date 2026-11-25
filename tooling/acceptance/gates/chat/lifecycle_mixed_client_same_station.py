@@ -76,8 +76,8 @@ class MixedClientSameStationGate(AcceptanceGate):
             for index, client_id in enumerate((desktop_id, mobile_id)):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=index,
-                    window_count=2,
+                    window_slot=0,
+                    window_count=1,
                 )
                 self.report.add_actor(
                     self.runtime.actor_runtime(client_id)
