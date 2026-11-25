@@ -495,7 +495,7 @@ func TestPrivateContentServiceRejectsRemoteRecipientsBeforePrepareSideEffects(
 				if err := fixture.service.ConfigureFederatedPrivateDelivery(
 					"station-local",
 					allowFederatedPrivateMembership{},
-					NewMomentEventPublisher(),
+					privateContentFixtureEventPublisher(t, fixture),
 				); err != nil {
 					t.Fatal(err)
 				}

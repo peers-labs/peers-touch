@@ -12,6 +12,7 @@ import {
   type MobileSocialFacadeController,
 } from '../features/social/mobileSocialFacade';
 import type { RealtimeWireEvent } from '../features/social/socialWire';
+import { Audience_Kind } from '../gen/proto/domain/social/post_pb';
 import {
   createNotificationPreferenceGateway,
   createProfileGateway,
@@ -322,6 +323,10 @@ export function createSocialProjectionRuntime(
         return;
       case 'moments':
         momentsProjection.ingestEvent(event);
+        if (event.kind === 'post-created' && event.postId && isPrivateMomentAudience(event.payload.audience)) {
+          await moments.intents.readPrivate(event.postId);
+          return;
+        }
         if (event.kind === 'post-deleted' && event.postId) {
           momentsFeed.removePost(event.postId);
           await invalidatePrivateMoments([{
@@ -704,6 +709,14 @@ function toIngressEvents(event: RealtimeWireEvent): SocialIngressEvent[] {
     case 'group-call-room':
       return [];
   }
+}
+
+function isPrivateMomentAudience(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const kind = Audience_Kind[value as keyof typeof Audience_Kind];
+  return typeof kind === 'number'
+    && kind !== Audience_Kind.KIND_UNSPECIFIED
+    && kind !== Audience_Kind.PUBLIC;
 }
 
 function removeMomentAuthorFromFeeds(

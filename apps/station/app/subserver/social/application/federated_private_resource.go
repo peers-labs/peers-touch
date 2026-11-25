@@ -1215,14 +1215,13 @@ func (s *PrivateContentService) ReceiveFederatedPrivateResource(
 	switch projected.GetResourceKind() {
 	case privatecontentpb.FederatedPrivateResourceKind_FEDERATED_PRIVATE_RESOURCE_KIND_POST:
 		post := projected.GetPost()
-		if err := s.events.StageImportedCreated(
+		if err := s.events.StagePrivateCreated(
 			ctx,
 			transaction,
 			post.GetPostId(),
 			post.GetAuthor().GetPtid(),
 			targetPTID,
 			post.GetAudienceKind(),
-			projected.GetLifecycleRevision(),
 		); err != nil {
 			return federationdelivery.Result{}, err
 		}

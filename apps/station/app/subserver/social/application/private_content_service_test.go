@@ -24,12 +24,103 @@ import (
 	actormodel "github.com/peers-labs/peers-touch/station/frame/touch/model"
 	dbmodel "github.com/peers-labs/peers-touch/station/frame/touch/model/db"
 	privatecontentpb "github.com/peers-labs/peers-touch/station/frame/touch/model/privatecontent"
+	realtime "github.com/peers-labs/peers-touch/station/frame/touch/model/realtime"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
+
+func TestPrivateMomentCommitPublishesOnlyToLocalAuthorizedActors(t *testing.T) {
+	ctx := context.Background()
+	fixture := newPrivateContentServiceFixture(t)
+	publisher, bus := newPrivateContentTestEventPublisher(t, fixture)
+	if err := fixture.service.ConfigureFederatedPrivateDelivery(
+		"station-local", allowFederatedPrivateMembership{}, publisher,
+	); err != nil {
+		t.Fatal(err)
+	}
+	subscriptions := make(map[string]*events.Subscription)
+	for _, ptid := range []string{"ptid:alice", "ptid:bob", "ptid:eve"} {
+		subscription, cancel, err := bus.Subscribe(ctx, ptid, "device", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(cancel)
+		subscriptions[ptid] = subscription
+	}
+	prepared, err := fixture.service.PreparePrivateMoment(
+		ctx, fixture.author, privateMomentPrepareRequest("prepare-live", "content-live"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := privateTextSubmitRequest(
+		t, prepared.GetPlan(), fixture.author.Endpoint, fixture.authorPrivateKey,
+		"submit-live", "private body",
+	)
+	publisher.bus = func() events.EventBus { return nil }
+	if _, err := fixture.service.SubmitPrivateMoment(ctx, fixture.author.Endpoint, request); err == nil {
+		t.Fatal("submit succeeded without the transactional event publisher")
+	}
+	assertPrivateContentCount(t, fixture.database, &dbmodel.SocialPrivateContentPost{}, 0)
+
+	publisher.bus = func() events.EventBus { return bus }
+	post, err := fixture.service.SubmitPrivateMoment(ctx, fixture.author.Endpoint, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postID := post.GetPost().GetMetadata().GetPostId()
+	for _, ptid := range []string{"ptid:alice", "ptid:bob"} {
+		select {
+		case event := <-subscriptions[ptid].Events:
+			want := &realtime.MomentEvent{
+				Kind: realtime.MomentEvent_CREATED, PostId: postID,
+				AuthorActorPtid: "ptid:alice", ActorPtid: "ptid:alice", TargetActorPtid: ptid,
+				Audience: "FRIENDS", OccurredTsUnixMs: fixture.clock.now.UnixMilli(),
+			}
+			if !proto.Equal(want, event.GetMoment()) {
+				t.Fatalf("event for %s: got %v, want %v", ptid, event.GetMoment(), want)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("no committed Moment event for %s", ptid)
+		}
+	}
+	if _, err := fixture.service.SubmitPrivateMoment(ctx, fixture.author.Endpoint, request); err != nil {
+		t.Fatal(err)
+	}
+	var eventCount int64
+	if err := fixture.database.Table("realtime_events").Count(&eventCount).Error; err != nil || eventCount != 2 {
+		t.Fatalf("durable event count after retry and replay = %d, err = %v; want 2", eventCount, err)
+	}
+	select {
+	case event := <-subscriptions["ptid:eve"].Events:
+		t.Fatalf("unauthorized subscriber received an event: %v", event)
+	default:
+	}
+}
+
+func newPrivateContentTestEventPublisher(
+	t *testing.T, fixture *privateContentServiceFixture,
+) (*MomentEventPublisher, events.EventBus) {
+	t.Helper()
+	bus, err := events.NewDurableEventBus(fixture.database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(bus.Close)
+	publisher := NewMomentEventPublisher()
+	publisher.bus = func() events.EventBus { return bus }
+	publisher.now = func() time.Time { return fixture.clock.now }
+	return publisher, bus
+}
+
+func privateContentFixtureEventPublisher(t *testing.T, fixture *privateContentServiceFixture) *MomentEventPublisher {
+	t.Helper()
+	publisher, _ := newPrivateContentTestEventPublisher(t, fixture)
+	return publisher
+}
 
 func TestPrivateContentServicePrepareSubmitReplay(t *testing.T) {
 	fixture := newPrivateContentServiceFixture(t)

@@ -14,10 +14,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// MomentEventPublisher bridges committed social writes into the unified
-// realtime stream. It deliberately publishes only actor-scoped self echo
-// in this phase; full audience fan-out belongs to the Delivery Inbox so
-// visibility decisions stay durable and auditable.
+// MomentEventPublisher bridges social writes into actor-scoped realtime
+// streams. Private references are staged in the same transaction as the
+// authorized resource; remote recipients are notified by their Home Station.
 type MomentEventPublisher struct {
 	bus func() events.EventBus
 	now func() time.Time
@@ -41,17 +40,16 @@ func (p *MomentEventPublisher) PublishCreated(ctx context.Context, postID uint64
 	})
 }
 
-func (p *MomentEventPublisher) StageImportedCreated(
+func (p *MomentEventPublisher) StagePrivateCreated(
 	ctx context.Context,
 	transaction delivery.Transaction,
 	postID string,
 	authorPTID string,
 	targetActorPTID string,
 	audience model.Audience_Kind,
-	_ uint64,
 ) error {
 	if p == nil || postID == "" || authorPTID == "" || targetActorPTID == "" {
-		return fmt.Errorf("imported Moment event identity is incomplete")
+		return fmt.Errorf("private Moment event identity is incomplete")
 	}
 	bus := p.bus
 	if bus == nil {
