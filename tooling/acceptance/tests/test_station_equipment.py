@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.core.errors import BlockedError, EphemeralLaunchCleanupFailed
 from tooling.acceptance.core import ENVIRONMENTS_DIR, EnvironmentContract
@@ -15,6 +15,7 @@ from tooling.acceptance.core.evidence_store import EvidenceStore, write_current_
 from tooling.acceptance.fixtures.social_feed_notification import SocialFeedNotificationHandler
 from tooling.acceptance.provisioners.native_tauri_embedded_webdriver import CrossStationSocialNativeProvisioner
 from tooling.acceptance.provisioners.station_equipment import equip_station_profile
+from tooling.acceptance.transports.ssh import SshTransport
 
 
 class StationEquipmentTests(unittest.TestCase):
@@ -89,6 +90,7 @@ class StationEquipmentTests(unittest.TestCase):
         self.assertEqual(environment["PT_STATION_RECREATE_RUNTIME"], "true")
         self.assertNotIn("PT_ACCEPTANCE_RUN_ID", environment)
         owner = SocialFeedNotificationHandler(
+            transport=Mock(spec=SshTransport),
             deployment={
                 "PT_DEPLOY_ROLE": "station",
                 "PT_DEPLOY_BUILD_CMD": "docker compose -p pt-fixture build station",

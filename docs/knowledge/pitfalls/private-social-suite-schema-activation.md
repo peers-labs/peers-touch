@@ -90,6 +90,16 @@ environment and provisioning epoch before using the receiver and outsider
 identities. Regression must use the real RuntimeManifest and ActorManifest
 types; adding `actors` to a permissive runtime substitute hides this failure.
 
+Private delivery and public notification must receive SSH transports for the
+attested deployment targets from the Suite parent. Raw deployment files do
+not contain the Chat reset projection `PT_ACCEPTANCE_ENVIRONMENT`. Calling the
+Chat reset transport from these handlers therefore failed before private
+delivery could even inspect its Station. Use the reviewed transport resolver,
+which binds the deployment resource and its configured SSH port. Keep this
+projection in the parent and do not forward reset authority or read an
+ambient Profile. The regression runs the original launch-context builders
+with files lacking the Chat reset field and checks each role's SSH binding.
+
 The cross-Station private Suite starts its FOLLOWERS relationship baseline
 after the original bound Actor producer, inside the same reset-profile context.
 Chat reset seeds preset follows; those can target local accounts without an
