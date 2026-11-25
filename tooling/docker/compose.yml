@@ -140,8 +140,8 @@ services:
       STATION_RELAY_TLS_CA_FILE: ${STATION_RELAY_TLS_CA_FILE:-}
       # Envelope federation peer map: peer_id=base_url pairs for cross-station delivery.
       PEERS_FEDERATION_PEER_MAP: ${PEERS_FEDERATION_PEER_MAP:-}
-      # Actor display_name pattern: replaces __NODE__ in actor.yml
-      PEERS_NODE_LABEL: ${PEERS_NODE_LABEL:-}
+      # Station presentation and preset actor names use the configured label.
+      PEERS_NODE_LABEL: ${PEERS_NODE_LABEL:-${PT_STATION_NAME:-}}
       # Host-installed CLI providers (e.g. traecli). When PEERS_HOST_CLI_BIN is
       # set to an absolute binary path on the host, the entrypoint symlinks it
       # into /usr/local/bin so the agent can spawn CLI providers without baking

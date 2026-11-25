@@ -270,7 +270,7 @@ reset remains forbidden.
 | `PT_DEV_PROFILE` | yes | `one` | Profile name identifier |
 | `PT_DEV_SLOT` | yes | `0` | Port slot for multi-profile isolation |
 | `PT_STATION_MODE` | yes | `local` or `remote` | How Station is run (see §3) |
-| `PT_STATION_NAME` | yes | `one` | Human-readable Station label |
+| `PT_STATION_NAME` | yes | `one` | Human-readable Station label; used by remote Station Compose when `PEERS_NODE_LABEL` is unset or empty |
 | `PT_STATION_URL` | yes | `http://192.0.2.10:18080` | Station base URL |
 | `PT_STATION_PORT` | yes | `18080` | Station HTTP port |
 | `PT_STATION_DEPLOY_ENV` | if remote | `station-1` | Maps to `.local/deploy/envs/<name>.env` |
