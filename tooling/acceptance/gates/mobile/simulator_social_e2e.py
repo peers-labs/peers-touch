@@ -4921,12 +4921,26 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>{
   const controls=Array.from(frame?.querySelectorAll('[data-action-id]')||[]).filter(visible);
   const sheet=Array.from(document.querySelectorAll('.chat-action-sheet[role="dialog"]')).find(visible);
   const canvas=page?getComputedStyle(page).backgroundColor:'';
+  const palette=document.createElement('canvas').getContext('2d');
+  const color=value=>{palette.fillStyle=value;return palette.fillStyle;};
+  const theme=getComputedStyle(page);
+  const ownFill=color(theme.getPropertyValue('--pt-ownBubble').trim());
+  const ownText=color(theme.getPropertyValue('--pt-onPrimary').trim());
+  const ownBubbleColors=Array.from(page.querySelectorAll(
+    '.message-bubble-row.mine .message-bubble:not(.message-bubble--bare-image)'
+  )).filter(visible).map(n=>({
+    fill:color(getComputedStyle(n).backgroundColor),
+    text:color(getComputedStyle(n).color)
+  }));
   done({
     sharedFrame:!!frame&&page.querySelectorAll('[data-appearance="composer"]').length===1,
     embeddedInput:!!input&&getComputedStyle(input).borderTopWidth==='0px'
       &&getComputedStyle(input).backgroundColor==='rgba(0, 0, 0, 0)',
     neutralCanvas:canvas===getComputedStyle(page.querySelector('.chat-thread-header')).backgroundColor
       &&canvas!=='rgb(238, 243, 251)',
+    ownBubblesAligned:ownBubbleColors.length>0
+      &&ownBubbleColors.every(n=>n.fill===ownFill&&n.text===ownText),
+    ownBubbleColors,expectedOwnBubble:{fill:ownFill,text:ownText},
     controlsContained:!!fr&&controls.length>=3&&controls.every(n=>{
       const r=rect(n);return r.left>=fr.left&&r.right<=fr.right&&r.top>=fr.top&&r.bottom<=fr.bottom;
     }),
@@ -4953,7 +4967,8 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>{
                     clearance = observation.get("lastMessageClearance")
                     valid = (
                         all(observation.get(key) is True for key in
-                            ("sharedFrame", "embeddedInput", "neutralCanvas", "controlsContained"))
+                            ("sharedFrame", "embeddedInput", "neutralCanvas",
+                             "ownBubblesAligned", "controlsContained"))
                         and 0 <= frame.get("left", -1) < frame.get("right", 0) <= viewport.get("width", 0)
                         and 0 <= frame.get("top", -1) < frame.get("bottom", 0) <= viewport.get("height", 0)
                         and (state == "sheet" or
