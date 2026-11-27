@@ -1173,6 +1173,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     patch.object(gate, "_run_native_profile_images") as profile,
                     patch.object(gate, "run_chat_native_media", return_value=self._native_chat_media()) as media,
                     patch.object(gate, "run_chat_native_text", return_value=self._native_chat_text()) as text,
+                    patch.object(gate, "run_chat_composer_ux", return_value=self._native_chat_ux()) as ux,
                 ):
                     result = gate._run_social_journey(artifacts, manifest)
 
@@ -1190,7 +1191,23 @@ class SimulatorSocialGateTests(unittest.TestCase):
                 self.assertEqual(contacts.call_count, int(scenario == "chat-contacts"))
                 self.assertEqual(profile.call_count, int(scenario == "chat-contacts"))
                 self.assertEqual(media.call_count, int(scenario == "chat"))
+                self.assertEqual(ux.call_count, int(scenario == "chat"))
                 text.assert_called_once()
+
+    @staticmethod
+    def _native_chat_ux() -> dict[str, object]:
+        return {
+            f"{kind}:{client_id}": {
+                state: {
+                    "screenshot": {"path": f"{kind}-{client_id}-{state}.png"},
+                    **({"keyboardAudit": {"keyboardTop": 600, "textFieldBottom": 500}}
+                       if state == "keyboard" else {}),
+                }
+                for state in ("default", "keyboard", "emoji", "tools", "sheet")
+            }
+            for kind in ("direct", "group")
+            for client_id in ("sim-ios", "sim-ios-peer")
+        }
 
     @staticmethod
     def _native_chat_text() -> dict[str, object]:
@@ -1434,9 +1451,10 @@ class SimulatorSocialGateTests(unittest.TestCase):
 
     def test_chat_media_proof_rejects_bytes_only_and_injected_capture(self) -> None:
         gate = SimulatorSocialGate("chat")
-        for missing in (None, "photo", "playback", "microphone", "reverse"):
+        for missing in (None, "photo", "playback", "microphone", "reverse", "keyboard", "panel"):
             with self.subTest(missing=missing):
                 media = self._native_chat_media()
+                ux = self._native_chat_ux()
                 if missing == "photo":
                     media["group"]["reverse"]["image"]["receiverDecoded"] = {}
                 elif missing == "playback":
@@ -1445,8 +1463,13 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     media["group"]["forward"]["voice"]["syntheticAudioInjected"] = True
                 elif missing == "reverse":
                     del media["direct"]["reverse"]
+                elif missing == "keyboard":
+                    del ux["direct:sim-ios"]["keyboard"]["keyboardAudit"]
+                elif missing == "panel":
+                    del ux["group:sim-ios-peer"]["tools"]
                 evidence = self._social_evidence(journey_result={
                     "nativeMedia": media, "nativeText": self._native_chat_text(),
+                    "composerUx": ux,
                 })
                 assertions = gate._assertions_from_social_evidence(
                     report_base=gate._result_base("PASS"), **evidence,

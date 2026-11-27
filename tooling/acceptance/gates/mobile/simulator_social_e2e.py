@@ -48,6 +48,7 @@ from tooling.acceptance.gates.mobile.simulator_e2e import (
     _validate_runtime_identity,
     _validate_source_identity,
 )
+from tooling.acceptance.gates.mobile.surface_audit import audit_keyboard_tree
 
 
 ENVIRONMENT_ID = "mobile-direct-simulator"
@@ -679,6 +680,10 @@ Promise.race([check, new Promise(resolve => setTimeout(
                     conversations=journey_result,
                     journey=journey,
                     journey_id=artifacts.run_id[-12:],
+                )
+                journey_result["composerUx"] = self.run_chat_composer_ux(
+                    artifacts=artifacts, sessions=sessions,
+                    conversations=journey_result,
                 )
             if self.scenario == "chat-contacts":
                 journey_result["contactPreferencesAndClipboard"] = (
@@ -4918,6 +4923,139 @@ return state === 'delivered' || state === 'read' ? state : null;
             result[kind] = directions
         return result
 
+    def run_chat_composer_ux(
+        self, *, artifacts: ArtifactSession, sessions: Mapping[str, Any],
+        conversations: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Observe real Chat frames using the already-owned native sessions."""
+        result: dict[str, Any] = {}
+        for kind in ("direct", "group"):
+            conversation = self._mapping(conversations.get(kind), f"{kind} Chat UX")
+            for client_id in ("sim-ios", "sim-ios-peer"):
+                session = sessions[client_id]
+                self._open_chat_conversation(
+                    session, self._text(conversation.get("conversationId"), "Chat UX conversation"),
+                    kind=kind,
+                )
+                self._wait_ui(session, ".message-composer-bar", "Shared Chat writing dock")
+                original = session.execute_script(
+                    "return Array.from(document.querySelectorAll('textarea.message-composer-input'))"
+                    ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length)?.value;"
+                )
+                self._write_chat_composer_draft(session, "")
+                states: dict[str, Any] = {}
+
+                def capture(state: str) -> None:
+                    session.switch_to_app_webview()
+                    session.execute_script(
+                        "const v=Array.from(document.querySelectorAll('[data-message-viewport]'))"
+                        ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
+                        "if(v)v.scrollTop=v.scrollHeight;"
+                    )
+                    observation = session.execute_async_script("""
+const done=arguments[arguments.length-1];
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  const visible=n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length>0;
+  const input=Array.from(document.querySelectorAll('textarea.message-composer-input')).find(visible);
+  const page=input?.closest('.chat-thread-page');
+  const frame=input?.closest('[data-appearance="composer"]');
+  const panels=Array.from(page?.querySelectorAll('.message-composer-panel')||[]).filter(visible);
+  const rect=n=>{const r=n.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};};
+  const rows=Array.from(page?.querySelectorAll('[data-message-ulid]')||[]).filter(visible);
+  const last=rows.at(-1);
+  const occluder=panels[0]||frame;
+  const fr=frame?rect(frame):null;
+  const controls=Array.from(frame?.querySelectorAll('[data-action-id]')||[]).filter(visible);
+  const sheet=Array.from(document.querySelectorAll('.chat-action-sheet[role="dialog"]')).find(visible);
+  const canvas=page?getComputedStyle(page).backgroundColor:'';
+  done({
+    sharedFrame:!!frame&&page.querySelectorAll('[data-appearance="composer"]').length===1,
+    embeddedInput:!!input&&getComputedStyle(input).borderTopWidth==='0px'
+      &&getComputedStyle(input).backgroundColor==='rgba(0, 0, 0, 0)',
+    neutralCanvas:canvas===getComputedStyle(page.querySelector('.chat-thread-header')).backgroundColor
+      &&canvas!=='rgb(238, 243, 251)',
+    controlsContained:!!fr&&controls.length>=3&&controls.every(n=>{
+      const r=rect(n);return r.left>=fr.left&&r.right<=fr.right&&r.top>=fr.top&&r.bottom<=fr.bottom;
+    }),
+    frame:fr,viewport:{width:window.innerWidth,height:window.innerHeight},
+    lastMessageClearance:last&&occluder?rect(occluder).top-rect(last).bottom:null,
+    requiredClearance:parseFloat(getComputedStyle(page).getPropertyValue('--chat-scroll-bottom-clearance')),
+    editableFocus:document.activeElement===input,
+    panelCount:panels.length,
+    sheet:sheet?rect(sheet):null
+  });
+}));
+""")
+                    observation = self._mapping(observation, "Native Chat UX observation")
+                    states[state] = {
+                        "observation": observation,
+                        **self._capture_client(artifacts, session, f"ux-{kind}-{client_id}-{state}"),
+                    }
+                    artifacts.write_json(
+                        f"mobile-simulator-social/chat/ux-{kind}-{client_id}-{state}/geometry.json",
+                        observation, role=f"mobile-chat-composer-geometry/{kind}/{client_id}/{state}",
+                    )
+                    frame = observation.get("frame") or {}
+                    viewport = observation.get("viewport") or {}
+                    clearance = observation.get("lastMessageClearance")
+                    valid = (
+                        all(observation.get(key) is True for key in
+                            ("sharedFrame", "embeddedInput", "neutralCanvas", "controlsContained"))
+                        and 0 <= frame.get("left", -1) < frame.get("right", 0) <= viewport.get("width", 0)
+                        and 0 <= frame.get("top", -1) < frame.get("bottom", 0) <= viewport.get("height", 0)
+                        and (state == "sheet" or
+                             isinstance(clearance, (int, float))
+                             and clearance >= observation.get("requiredClearance", 12) - 1)
+                    )
+                    if not valid:
+                        raise GateError(f"Chat UX {kind}/{client_id}/{state}: {json.dumps(observation)}")
+
+                capture("default")
+                session.switch_to_native()
+                native_input = self._wait_for_value(
+                    lambda: self._find_native_element_or_none(
+                        session, "type == 'XCUIElementTypeTextView' AND visible == true AND enabled == true",
+                    ), "Native Chat text field",
+                )
+                session.click_element(native_input)
+                self._wait_for_value(
+                    lambda: self._find_native_element_or_none(
+                        session, "type == 'XCUIElementTypeKeyboard' AND visible == true",
+                    ), "Real iOS Chat keyboard",
+                )
+                keyboard_markup = session.get_page_source()
+                keyboard = audit_keyboard_tree(keyboard_markup)
+                artifacts.write_bytes(
+                    f"mobile-simulator-social/chat/ux-{kind}-{client_id}-keyboard/accessibility.xml",
+                    _redacted_markup(keyboard_markup), media_type="application/xml",
+                    role=f"mobile-chat-keyboard-accessibility/{kind}/{client_id}",
+                )
+                capture("keyboard")
+                states["keyboard"]["keyboardAudit"] = keyboard
+                self._click_ui(session, '[data-action-id="chat.composer.emoji"]', "Open Chat emoji panel")
+                self._wait_ui(session, ".emoji-panel", "Visible Chat emoji panel")
+                capture("emoji")
+                if states["emoji"]["observation"]["editableFocus"]:
+                    raise GateError("Chat emoji panel retained editing focus")
+                self._click_ui(session, '[data-action-id="chat.composer.tools"]', "Open Chat attachment panel")
+                self._wait_ui(session, ".composer-tools-panel", "Visible Chat attachment panel")
+                capture("tools")
+                if states["tools"]["observation"]["panelCount"] != 1:
+                    raise GateError("Chat input panels are not mutually exclusive")
+                self._click_ui(session, '[data-action-id="chat.composer.tools"]', "Close Chat attachment panel")
+                self._click_ui(session, "[data-chat-actions-open]", "Open conversation action sheet")
+                self._wait_ui(session, ".chat-action-sheet[role=dialog]", "Conversation action sheet")
+                capture("sheet")
+                sheet = states["sheet"]["observation"].get("sheet") or {}
+                viewport = states["sheet"]["observation"]["viewport"]
+                if not (0 <= sheet.get("left", -1) and sheet.get("right", 1e6) <= viewport["width"]
+                        and 0 <= sheet.get("top", -1) < sheet.get("bottom", 0) <= viewport["height"] + 1):
+                    raise GateError("Chat conversation action sheet escapes the viewport")
+                self._click_ui(session, ".chat-action-sheet-header button", "Close conversation action sheet")
+                self._write_chat_composer_draft(session, original if isinstance(original, str) else "")
+                result[f"{kind}:{client_id}"] = states
+        return result
+
     def _run_native_chat_image(
         self, *, artifacts: ArtifactSession, sender_session: Any,
         receiver_session: Any, conversation_id: str, journey_id: str,
@@ -6918,6 +7056,19 @@ return {
                         ),
                     })
         if scenario == "chat":
+            composer_ux = journey_result.get("composerUx", {})
+            for kind in ("direct", "group"):
+                for client_id in ("sim-ios", "sim-ios-peer"):
+                    states = composer_ux.get(f"{kind}:{client_id}", {})
+                    assertions.append({
+                        "name": f"chat:{kind}:{client_id}:native-composer-keyboard-panels-and-sheet",
+                        "passed": (
+                            isinstance(states, Mapping)
+                            and set(states) == {"default", "keyboard", "emoji", "tools", "sheet"}
+                            and all(bool(state.get("screenshot", {}).get("path")) for state in states.values())
+                            and isinstance(states.get("keyboard", {}).get("keyboardAudit"), Mapping)
+                        ),
+                    })
             native_media = journey_result.get("nativeMedia", {})
             for kind in ("direct", "group"):
                 directions = native_media.get(kind, {}) if isinstance(native_media, Mapping) else {}
