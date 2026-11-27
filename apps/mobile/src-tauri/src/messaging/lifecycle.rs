@@ -1206,7 +1206,14 @@ fn worker_loop(
                         cycle.drain.consumer_epoch,
                     ) {
                         Ok(lifecycle) => guard.lifecycle = lifecycle,
-                        Err(error) => result = Err(error.to_string()),
+                        Err(error) => {
+                            result = Err(format!(
+                                "{error}; phase={:?}, current_epoch={}, observed_epoch={}",
+                                guard.lifecycle.phase,
+                                guard.lifecycle.consumer_epoch,
+                                cycle.drain.consumer_epoch,
+                            ));
+                        }
                     }
                 }
                 guard.cycle_running = false;
