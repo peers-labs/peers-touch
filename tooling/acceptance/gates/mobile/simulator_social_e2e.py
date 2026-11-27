@@ -478,6 +478,39 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 }
                 if surface:
                     value["chatSurface"] = surface
+                if self.scenario == "chat":
+                    try:
+                        messaging = self._mapping(
+                            session.call_action("messaging.projection.read"),
+                            f"{client_id} failed Messaging projection",
+                        )
+                        runtime = messaging.get("runtime")
+                        value["messaging"] = (
+                            {
+                                key: runtime.get(key)
+                                for key in (
+                                    "active", "deviceEnrolled", "laneSequence",
+                                    "consumerEpoch", "conversationCount",
+                                    "activationGeneration", "workerPhase",
+                                )
+                            }
+                            if isinstance(runtime, Mapping)
+                            else None
+                        )
+                    except Exception as error:
+                        value["messagingReadError"] = {
+                            "errorType": type(error).__name__,
+                            "reason": redact_text(str(error)),
+                        }
+                    try:
+                        value["messagingWake"] = session.call_action(
+                            "messaging.reconcile",
+                        )
+                    except Exception as error:
+                        value["messagingWakeError"] = {
+                            "errorType": type(error).__name__,
+                            "reason": redact_text(str(error)),
+                        }
                 reference = artifacts.write_json(
                     f"mobile-simulator-social/{self.scenario}/"
                     f"{client_id}/failure-runtime.json",
