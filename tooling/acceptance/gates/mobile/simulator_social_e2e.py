@@ -502,15 +502,6 @@ Promise.race([check, new Promise(resolve => setTimeout(
                             "errorType": type(error).__name__,
                             "reason": redact_text(str(error)),
                         }
-                    try:
-                        value["messagingWake"] = session.call_action(
-                            "messaging.reconcile",
-                        )
-                    except Exception as error:
-                        value["messagingWakeError"] = {
-                            "errorType": type(error).__name__,
-                            "reason": redact_text(str(error)),
-                        }
                 reference = artifacts.write_json(
                     f"mobile-simulator-social/{self.scenario}/"
                     f"{client_id}/failure-runtime.json",
@@ -697,11 +688,6 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 journey_id=artifacts.run_id[-12:],
             )
             if self.scenario == "chat":
-                artifacts.write_json(
-                    "mobile-simulator-social/chat/messaging-before-media.json",
-                    journey_result,
-                    role="mobile-chat-messaging-supporting-diagnostic",
-                )
                 journey_result["nativeMedia"] = self.run_chat_native_media(
                     artifacts=artifacts,
                     sender_session=sessions["sim-ios"],

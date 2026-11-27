@@ -124,6 +124,16 @@ or overwrite a different retained seed. The native import rejects that conflict.
 Keep the affected device's contents; select an explicitly created empty
 Acceptance pair through Machine Dev when its original seed is unavailable.
 
+The same retained lifecycle applies to Station state. Same-Station Mobile
+fixtures preserve Actor roots, devices, sessions, Key Exchange material and
+device queue lanes through setup and cleanup. Clearing the Station queue while
+retaining the native database leaves its cursor and consumer epoch ahead of the
+new lane. Chat prepares only the selected accepted contact. Recovery resets only
+the selected pair's requests, command results, effects, accepted relationship
+and follow edges under the existing verified Profile reset lease. Its cleanup
+repeats that scoped operation and retains messaging state. The Social Suite
+prepares committed Content PreKey inventory through its existing owner.
+
 ## 8. Network Setup
 
 - iOS Simulator uses host networking but still verifies signed Station

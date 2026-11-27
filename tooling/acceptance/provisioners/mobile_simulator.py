@@ -8157,7 +8157,8 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
     cross_station_friendship_gate_ids: frozenset[str] = frozenset()
     cross_station_friendship_roles: tuple[str, ...] = ()
     reset_cross_station_follow_edges = False
-    requires_actor_reset = True
+    requires_fixture_mutation = True
+    resets_actor_continuity = True
     derives_fixture_federation_id = True
     fixture_federation_context_gate_ids: frozenset[str] = frozenset()
     actor_manifest_kind = ""
@@ -8340,7 +8341,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 profile_name=self.environment_id,
                 slot=0,
             )
-            if self.requires_actor_reset:
+            if self.requires_fixture_mutation:
                 require_station_reset_authority(self._reset_scope())
             runtime_environment = self._inject_station_profile_bindings(
                 os.environ
@@ -8382,7 +8383,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 for binding in service_bindings.values():
                     if binding.kind != "station":
                         continue
-                    if self.requires_actor_reset:
+                    if self.requires_fixture_mutation:
                         verify_reset_target(
                             binding.endpoint,
                             binding.deployment_environment,
@@ -8841,7 +8842,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         # active/lease Profile and the fail-closed target guard rejects the
         # secondary Station. Non-reset provisioners never touch Station data, so
         # they keep their existing authority and skip the lease requirement.
-        if not self.requires_actor_reset:
+        if not self.requires_fixture_mutation:
             yield
             return
         with bound_reset_profiles(self._required_station_profiles().values()):
@@ -9052,7 +9053,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         clients: Sequence[EnvironmentClient] | None = None,
     ) -> dict[str, Any]:
         environment_clients = tuple(clients or self.contract.clients)
-        if self.requires_actor_reset:
+        if self.requires_fixture_mutation:
             reset_scope = self._reset_scope()
             require_station_reset_authority(reset_scope)
         else:
@@ -9075,12 +9076,13 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         resolved_actors: dict[str, dict[str, Any]] = {}
         for service_id in station_service_ids:
             binding = service_bindings[service_id]
-            if self.requires_actor_reset:
+            if self.requires_fixture_mutation:
                 assert reset_scope is not None
                 verify_reset_target(
                     binding.endpoint,
                     binding.deployment_environment,
                 )
+            if self.resets_actor_continuity and self.requires_fixture_mutation:
                 reset_fixture(
                     binding.deployment_environment,
                     fixture_roles,
@@ -9104,7 +9106,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                         binding.deployment_environment,
                         role,
                     )
-                    if self.requires_actor_reset
+                    if self.requires_fixture_mutation
                     else self._actor_identity_resolver(
                         binding.endpoint,
                         binding.deployment_environment,
@@ -9136,16 +9138,26 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                             "friend-request-lifecycle"
                         ),
                     )
-                prepare_local_friend_request_lifecycle(
-                    binding.deployment_environment,
-                    alice.ptid,
-                    bob.ptid,
-                    reset_authorized=True,
+                assert reset_scope is not None
+                self.register_cleanup(
+                    f"friend-request-fixture:{service_id}",
+                    partial(
+                        self._reset_friend_request_fixture_target,
+                        binding.deployment_environment,
+                        alice.ptid,
+                        bob.ptid,
+                        reset_scope,
+                    ),
+                )
+                self._reset_friend_request_fixture_target(
+                    binding.deployment_environment, alice.ptid, bob.ptid,
+                    reset_scope,
                 )
                 friend_request_lifecycle_prepared = True
             stations[service_id] = {
-                "targetVerified": self.requires_actor_reset,
-                "existingActorsVerified": not self.requires_actor_reset,
+                "targetVerified": self.requires_fixture_mutation,
+                "existingActorsVerified": not self.resets_actor_continuity,
+                "actorContinuityPreserved": not self.resets_actor_continuity,
                 "friendRequestLifecyclePrepared": (
                     friend_request_lifecycle_prepared
                 ),
@@ -9250,7 +9262,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             federation_id = fixture_federation_id_from_station_ids(
                 actor["homeStationPeerId"] for actor in selected_actor_routes
             )
-            if self.requires_actor_reset:
+            if self.requires_fixture_mutation:
                 federation_targets = {}
                 for service_id in station_service_ids:
                     roles = tuple(sorted({
@@ -9302,13 +9314,16 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 for client in environment_clients
             ],
             "reset": {
-                "authorized": self.requires_actor_reset,
+                "authorized": self.requires_fixture_mutation,
                 "authorizationRef": (
                     station_reset_authorization_ref(reset_scope)
-                    if self.requires_actor_reset
+                    if self.requires_fixture_mutation
                     else None
                 ),
-                "targetVerified": self.requires_actor_reset,
+                "targetVerified": self.requires_fixture_mutation,
+                "actorContinuityReset": (
+                    self.requires_fixture_mutation and self.resets_actor_continuity
+                ),
             },
             "proofScope": dict(overlay["proof_scope"]),
         }
@@ -9330,6 +9345,20 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             reset_fixture(
                 deployment_environment,
                 roles,
+                reset_authorized=True,
+            )
+
+    def _reset_friend_request_fixture_target(
+        self,
+        deployment_environment: str,
+        sender_ptid: str,
+        receiver_ptid: str,
+        reset_scope: str,
+    ) -> None:
+        with self._bound_reset_profiles():
+            require_station_reset_authority(reset_scope)
+            prepare_local_friend_request_lifecycle(
+                deployment_environment, sender_ptid, receiver_ptid,
                 reset_authorized=True,
             )
 
@@ -9604,7 +9633,8 @@ class MobileRelaySimulatorProvisioner(
 ):
     environment_id = MOBILE_RELAY_SIMULATOR_ENVIRONMENT_ID
     overlay_filename = "mobile-relay-simulator.yaml"
-    requires_actor_reset = False
+    requires_fixture_mutation = False
+    resets_actor_continuity = False
     derives_fixture_federation_id = False
     actor_manifest_kind = "mobile-relay-simulator-actor-manifest"
     actor_manifest_path = "runtime/mobile-relay-simulator-actors.json"
@@ -9697,6 +9727,12 @@ class MobileDirectSimulatorProvisioner(
     environment_id = DIRECT_SIMULATOR_ENVIRONMENT_ID
     overlay_filename = "mobile-direct-simulator.yaml"
     station_profile_keys = MOBILE_DIRECT_STATION_PROFILE_KEYS
+    resets_actor_continuity = False
+    cross_station_friendship_gate_ids = frozenset({
+        "mobile-simulator-chat-e2e",
+        "mobile-simulator-chat-contacts-e2e",
+        "mobile-simulator-recovery-ui-e2e",
+    })
     actor_manifest_kind = "mobile-direct-simulator-actor-manifest"
     actor_manifest_path = "runtime/mobile-direct-simulator-actors.json"
     station_outage_gate_ids = frozenset({MOBILE_RECOVERY_GATE_ID})
@@ -9858,7 +9894,9 @@ class MobileSocialIOSSimulatorProvisioner(
     environment_id = "mobile-social-ios-simulator"
     overlay_filename = "mobile-social-ios-simulator.yaml"
     station_profile_keys = MOBILE_DIRECT_STATION_PROFILE_KEYS
-    requires_actor_reset = True
+    resets_actor_continuity = False
+    cross_station_friendship_gate_ids = frozenset({"mobile-social-ios-native"})
+    cross_station_friendship_roles = ("alice", "bob")
     actor_manifest_kind = "mobile-social-ios-simulator-actor-manifest"
     actor_manifest_path = "runtime/mobile-social-ios-simulator-actors.json"
     additional_fixture_roles_by_gate = {
@@ -10278,7 +10316,7 @@ class StationAccessNativeProvisioner(ChatMixedNativeProvisioner):
     cross_station_friendship_gate_ids = frozenset(
         {"station-access-federation-boundary-e2e"}
     )
-    requires_actor_reset = True
+    requires_fixture_mutation = True
     derives_fixture_federation_id = False
     fixture_federation_context_gate_ids = frozenset(
         {"station-access-federation-boundary-e2e"}

@@ -28,7 +28,8 @@ class StationAccessProvisioningContractTest(unittest.TestCase):
             station_profiles={"station": "chat-native-disposable"},
         )
         self.assertIsInstance(provisioner, StationAccessNativeProvisioner)
-        self.assertTrue(provisioner.requires_actor_reset)
+        self.assertTrue(provisioner.requires_fixture_mutation)
+        self.assertTrue(provisioner.resets_actor_continuity)
         self.assertFalse(provisioner.derives_fixture_federation_id)
         self.assertEqual(
             provisioner.gate_ids,
@@ -145,12 +146,13 @@ class StationAccessProvisioningContractTest(unittest.TestCase):
                     storage_root=str(root / "desktop-bob-peer"),
                 ),
             )
-            (
-                StationAccessNativeProvisioner
-                ._prepare_desktop_actor_identity_fixtures(
-                    clients,
-                    actor_manifest,
-                )
+            provisioner = StationAccessNativeProvisioner(
+                EnvironmentContract.from_yaml(
+                    REPO_ROOT / "tooling/acceptance/environments/station-access-native.yaml",
+                ),
+            )
+            provisioner._prepare_desktop_actor_identity_fixtures(
+                clients, actor_manifest,
             )
             identity_files = sorted(
                 path for path in root.rglob("*") if path.is_file()

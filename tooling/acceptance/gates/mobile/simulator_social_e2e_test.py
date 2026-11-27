@@ -820,9 +820,8 @@ class SimulatorSocialGateTests(unittest.TestCase):
             .additional_fixture_roles_by_gate["mobile-social-ios-native"],
             ("eve",),
         )
-        self.assertTrue(
-            MobileSocialIOSSimulatorProvisioner.requires_actor_reset,
-        )
+        self.assertTrue(MobileSocialIOSSimulatorProvisioner.requires_fixture_mutation)
+        self.assertFalse(MobileSocialIOSSimulatorProvisioner.resets_actor_continuity)
         self.assertEqual(
             SimulatorSocialGate("ios-social-parity").environment_id,
             IOS_SOCIAL_ENVIRONMENT_ID,

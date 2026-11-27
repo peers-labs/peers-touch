@@ -2829,8 +2829,23 @@ def prepare_local_friend_request_lifecycle(
         environment_name,
     )
     verify_disposable_station_runtime(environment)
-    sql = f"""
-BEGIN;
+    pair = f"""(
+  ({_sql_literal(sender_ptid)}, {_sql_literal(receiver_ptid)}),
+  ({_sql_literal(receiver_ptid)}, {_sql_literal(sender_ptid)})
+)"""
+    mutations = f"""
+CREATE TEMP TABLE acceptance_friend_request_ids AS
+SELECT request_id FROM social_friend_requests
+WHERE (sender_ptid, receiver_ptid) IN {pair};
+DELETE FROM social_friend_request_commands
+WHERE request_id IN (SELECT request_id FROM acceptance_friend_request_ids);
+DELETE FROM social_friend_request_effects
+WHERE request_id IN (SELECT request_id FROM acceptance_friend_request_ids)
+OR (actor_a_ptid, actor_b_ptid) IN {pair};
+DELETE FROM social_relationship_projections
+WHERE (owner_ptid, peer_ptid) IN {pair};
+DELETE FROM social_friend_requests
+WHERE (sender_ptid, receiver_ptid) IN {pair};
 DELETE FROM follows
 WHERE (follower_id, following_id) IN (
   SELECT sender.id, receiver.id
@@ -2845,32 +2860,56 @@ WHERE (follower_id, following_id) IN (
     ON receiver.ptid = {_sql_literal(receiver_ptid)}
   WHERE sender.ptid = {_sql_literal(sender_ptid)}
 );
+"""
+    remaining_query = f"""
+SELECT
+  (SELECT count(*) FROM social_friend_request_commands
+   WHERE request_id IN (SELECT request_id FROM acceptance_friend_request_ids))
+  + (SELECT count(*) FROM social_friend_request_effects
+     WHERE (actor_a_ptid, actor_b_ptid) IN {pair})
+  + (SELECT count(*) FROM social_relationship_projections
+     WHERE (owner_ptid, peer_ptid) IN {pair})
+  + (SELECT count(*) FROM social_friend_requests
+     WHERE (sender_ptid, receiver_ptid) IN {pair})
+  + (SELECT count(*) FROM follows
+     WHERE (follower_id, following_id) IN (
+       SELECT sender.id, receiver.id FROM touch_actor AS sender
+       JOIN touch_actor AS receiver ON receiver.ptid = {_sql_literal(receiver_ptid)}
+       WHERE sender.ptid = {_sql_literal(sender_ptid)}
+       UNION ALL
+       SELECT receiver.id, sender.id FROM touch_actor AS sender
+       JOIN touch_actor AS receiver ON receiver.ptid = {_sql_literal(receiver_ptid)}
+       WHERE sender.ptid = {_sql_literal(sender_ptid)}
+     ))
+"""
+    if environment.get("PT_ACCEPTANCE_RUNTIME_KIND") == LOCAL_SOURCE_RUNTIME:
+        with closing(sqlite3.connect(
+            environment["PT_ACCEPTANCE_LOCAL_DATABASE"], timeout=10,
+        )) as connection:
+            connection.executescript("BEGIN IMMEDIATE;\n" + mutations)
+            remaining = connection.execute(remaining_query).fetchone()
+            if remaining is None or int(remaining[0]) != 0:
+                raise RuntimeError(
+                    "friend-request lifecycle relationship reset is incomplete"
+                )
+            connection.execute("DROP TABLE acceptance_friend_request_ids")
+            connection.commit()
+        return
+    sql = f"""
+BEGIN;
+{mutations}
 DO $acceptance$
 DECLARE
   remaining_count integer;
 BEGIN
-  SELECT count(*)
-  INTO remaining_count
-  FROM follows
-  WHERE (follower_id, following_id) IN (
-    SELECT sender.id, receiver.id
-    FROM touch_actor AS sender
-    JOIN touch_actor AS receiver
-      ON receiver.ptid = {_sql_literal(receiver_ptid)}
-    WHERE sender.ptid = {_sql_literal(sender_ptid)}
-    UNION ALL
-    SELECT receiver.id, sender.id
-    FROM touch_actor AS sender
-    JOIN touch_actor AS receiver
-      ON receiver.ptid = {_sql_literal(receiver_ptid)}
-    WHERE sender.ptid = {_sql_literal(sender_ptid)}
-  );
+  {remaining_query} INTO remaining_count;
   IF remaining_count <> 0 THEN
     RAISE EXCEPTION
       'friend-request lifecycle relationship reset is incomplete';
   END IF;
 END
 $acceptance$;
+DROP TABLE acceptance_friend_request_ids;
 COMMIT;
 """
     _remote_psql(environment, sql)

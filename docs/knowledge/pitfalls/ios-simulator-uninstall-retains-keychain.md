@@ -52,12 +52,21 @@ retained storage as fresh.
   seeds and refuses a different retained identity. Keep already affected
   devices and their data; an unrecoverable seed requires an explicitly created
   empty pair through Machine Dev, then stable seed reuse across Gates.
+- Retained native cursors and consumer epochs also require retained Station
+  queue lanes, device enrollment and sessions. Same-Station Mobile setup and
+  cleanup must not invoke the global Desktop fixture reset. Prepare accepted
+  contacts through the existing contact owner and reset recovery relationships
+  only for the selected pair, keeping the target check and live reset lease.
 
 ### What guards against regression
 
 `MobileSimulatorProvisionerTests` forbids direct per-run creation and uninstall,
 and requires shared-content projections and release-only cleanup. Native/data
 proof separately verifies preserved Keychain and explicit reset effects.
+The single-Station fixture regressions forbid global reset at preparation and
+cleanup. The relationship fixture regression runs its actual SQL against
+retained queue/device rows and an unrelated Actor pair, and verifies rollback
+when scoped cleanup is incomplete.
 
 ## How to detect a recurrence
 

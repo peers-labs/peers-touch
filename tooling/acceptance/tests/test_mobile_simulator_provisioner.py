@@ -1311,9 +1311,10 @@ class MobileSimulatorContractTests(unittest.TestCase):
             provisioner,
             MobileSocialIOSSimulatorProvisioner,
         )
-        self.assertTrue(provisioner.requires_actor_reset)
+        self.assertTrue(provisioner.requires_fixture_mutation)
+        self.assertFalse(provisioner.resets_actor_continuity)
 
-    def test_mobile_social_ios_fixture_resets_actors_and_prekeys(
+    def test_mobile_social_ios_fixture_preserves_actors_and_prekeys(
         self,
     ) -> None:
         path = ENVIRONMENTS_DIR / "mobile-social-ios-simulator.yaml"
@@ -1369,6 +1370,10 @@ class MobileSimulatorContractTests(unittest.TestCase):
             ) as prepare_federation,
             patch(
                 "tooling.acceptance.provisioners.mobile_simulator."
+                "prepare_bound_friendships",
+            ) as prepare_friendships,
+            patch(
+                "tooling.acceptance.provisioners.mobile_simulator."
                 "require_station_reset_authority",
             ),
         ):
@@ -1390,17 +1395,20 @@ class MobileSimulatorContractTests(unittest.TestCase):
                 ("https://station.example", "station-four", "eve"),
             ],
         )
-        reset.assert_called_once_with(
-            "station-four",
-            ("alice", "bob", "eve"),
-            reset_authorized=True,
-        )
+        reset.assert_not_called()
+        self.assertFalse(any(
+            name.startswith("actor-fixture:")
+            for name, _ in provisioner._cleanup_handlers
+        ))
+        prepare_friendships.assert_called_once()
         prepare_federation.assert_called_once()
         payload = evidence.writes[-1][1]
         self.assertTrue(payload["reset"]["authorized"])
         station = payload["stations"]["station"]
         self.assertTrue(station["targetVerified"])
-        self.assertFalse(station["existingActorsVerified"])
+        self.assertTrue(station["existingActorsVerified"])
+        self.assertTrue(station["actorContinuityPreserved"])
+        self.assertFalse(payload["reset"]["actorContinuityReset"])
 
     def test_station_access_federation_boundary_prepares_fixture_context(
         self,
@@ -2535,12 +2543,14 @@ class MobileSimulatorContractTests(unittest.TestCase):
                 bindings,
                 provisioner._load_overlay(),
             )
+            cleanup_names = [name for name, _ in provisioner._cleanup_handlers]
+            self.assertIn("friend-request-fixture:station", cleanup_names)
+            self.assertNotIn("actor-fixture:station", cleanup_names)
+            for name, cleanup in provisioner._cleanup_handlers:
+                if name == "friend-request-fixture:station":
+                    cleanup()
 
-        reset.assert_called_once_with(
-            "chat-native-disposable-station",
-            ("alice", "bob"),
-            reset_authorized=True,
-        )
+        reset.assert_not_called()
         self.assertEqual(
             resolve_actor.call_args_list,
             [
@@ -2575,12 +2585,12 @@ class MobileSimulatorContractTests(unittest.TestCase):
             },
             {"station-direct"},
         )
-        prepare_friend_request.assert_called_once_with(
-            "chat-native-disposable-station",
-            "ptid:alice",
-            "ptid:bob",
-            reset_authorized=True,
-        )
+        self.assertEqual(prepare_friend_request.call_args_list, [
+            call(
+                "chat-native-disposable-station", "ptid:alice", "ptid:bob",
+                reset_authorized=True,
+            ),
+        ] * 2)
         self.assertTrue(
             actor_payload["stations"]["station"][
                 "friendRequestLifecyclePrepared"
