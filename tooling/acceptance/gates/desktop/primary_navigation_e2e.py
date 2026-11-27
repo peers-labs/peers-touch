@@ -31,6 +31,9 @@ from tooling.acceptance.drivers.native import (
 from tooling.acceptance.drivers.native.runtime import NativeLaunchOptions
 from tooling.acceptance.drivers.tauri import TauriSession
 from tooling.acceptance.gates.chat.native_support import DEV_ACCOUNT_PASSWORD
+from tooling.acceptance.gates.desktop.settings_surface import observe_settings
+from tooling.acceptance.gates.desktop.settings_effects import verify_account_settings
+from tooling.acceptance.gates.desktop.settings_preferences import verify_local_preferences, verify_logs_page
 
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -526,6 +529,27 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
         )
         assertions["discover_owned_by_settings_ai"] = True
 
+        settings_observation = observe_settings(session, self.evidence_dir / "settings")
+        self.assert_condition(
+            "all_settings_sections_share_native_geometry",
+            settings_observation["geometryStatus"] == "OBSERVED",
+            json.dumps(settings_observation, ensure_ascii=False),
+        )
+        for row in (*settings_observation["observations"], *settings_observation["overlays"]):
+            for path in row["screenshots"]:
+                shot = Path(path)
+                self.report.add_evidence_file(f"settings-{shot.stem}", shot)
+        observation_ref = self.report.add_evidence_file(
+            "settings-observations", self.evidence_dir / "settings" / "observations.json")
+        self.report.runtime["settingsSurfaceObservation"] = {
+            "geometryStatus": settings_observation["geometryStatus"],
+            "visualVerdict": settings_observation["visualVerdict"],
+            "sections": settings_observation["sections"],
+            "viewports": settings_observation["viewports"],
+            "artifact": observation_ref,
+        }
+        self._click(session, '[data-pt-secondary-tab="ai"]')
+
         self._click(session, '[data-pt-section-item="memory"]')
         self._wait(
             session,
@@ -534,7 +558,7 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
         )
         assertions["memory_owned_by_settings_ai"] = True
 
-        # Cron folded into the AI group under the five-group settings IA.
+        # Cron belongs to AI in the confirmed four-group Settings IA.
         self._click(session, '[data-pt-secondary-tab="ai"]')
         self._click(session, '[data-pt-section-item="cron"]')
         self._wait(
@@ -562,7 +586,7 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
         )
         assertions["cron_jobs_controls_available_in_settings"] = True
 
-        # Command palette lives in the advanced group under the five-group IA.
+        # Command palette belongs to Advanced.
         self._click(
             session,
             '[data-pt-secondary-tab="advanced"]',
@@ -687,6 +711,37 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
                 NativeLaunchOptions(),
             )
             assertions, native_input = self._run_journey(session)
+            def restart_settings_process() -> tuple[TauriSession, dict[str, Any]]:
+                old_pid = session.process_id
+                session.stop(preserve_state=True)
+                session.start()
+                self._wait(session, "document.querySelector('[data-pt-primary-nav]')",
+                           "authenticated shell after Settings process restart", 60)
+                return session, {"scope": "process", "oldProcessId": old_pid, "newProcessId": session.process_id}
+
+            settings_effects = verify_account_settings(
+                session,
+                lambda name: self.save_screenshot(session, name),
+                restart_settings_process,
+            )
+            for name, passed in settings_effects["assertions"].items():
+                self.assert_condition(name, passed)
+                assertions[name] = passed
+            evidence["settingsEffects"] = settings_effects
+            local_preferences = verify_local_preferences(
+                session,
+                lambda name: self.save_screenshot(session, name),
+                restart_settings_process,
+                lambda account: self._login(session),
+                first_account=str(self.actor["accountRef"]).removeprefix("station-account:"),
+            )
+            logs = verify_logs_page(session, lambda name: self.save_screenshot(session, name))
+            for observation in (local_preferences, logs):
+                for name, passed in observation["assertions"].items():
+                    self.assert_condition(name, passed)
+                    assertions[name] = passed
+            evidence["localPreferences"] = local_preferences
+            evidence["logsPage"] = logs
             evidence["rendererScreenshot"] = self.save_screenshot(
                 session,
                 "desktop-primary-navigation-renderer",

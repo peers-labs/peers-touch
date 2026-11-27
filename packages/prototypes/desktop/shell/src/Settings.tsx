@@ -716,11 +716,11 @@ function AccountSection({ federations }: { federations: JoinedFederation[] }) {
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} style={inputStyle} />
           </Field>
           <Field label="Bio" hint={`${bio.length}/280`}>
-            <textarea
+            <input
               value={bio}
-              onChange={(e) => setBio(e.target.value.slice(0, 280))}
-              rows={3}
-              style={{ ...inputStyle, resize: 'vertical' }}
+              onChange={(e) => setBio(e.target.value)}
+              maxLength={280}
+              style={inputStyle}
             />
           </Field>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

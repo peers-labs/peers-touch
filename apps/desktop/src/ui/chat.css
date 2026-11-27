@@ -97,15 +97,17 @@
 }
 .sc-chat-work[data-visible='false'],
 .sc-chat-leaf[data-visible='false'] { visibility: hidden; }
-.sc-chat-work__body { width: 100%; height: 100%; min-height: 0; }
+.sc-chat-work__body { width: var(--sc-work-content-width); height: 100%; min-height: 0; }
 .sc-chat-leaf {
   position: absolute; top: 0; bottom: 0; right: 0;
   width: var(--sc-leaf-width);
   transform: translateX(var(--sc-leaf-x));
   background: var(--pt-reading); z-index: 3; overflow: clip;
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--pt-borderStrong);
 }
 .sc-chat-leaf > .sc-detail,
-.sc-chat-leaf > .sc-thread { width: 100%; min-width: 0; }
+.sc-chat-leaf > .sc-thread { width: 100%; min-width: 0; border-inline-start: 0; }
 .sc-chat-rest-placeholder {
   position: absolute; top: 0; bottom: 0;
   left: var(--pt-chat-rail-width); right: 0;
@@ -2349,6 +2351,7 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   max-width: 100%;
   min-width: 0;
   height: 100%;
+  border-inline-start: 1px solid var(--pt-border);
   background: var(--pt-reading);
   overflow: hidden;
   display: flex;
@@ -3829,6 +3832,12 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Header badges share a center line; text annotations keep their baseline. */
+.sc-chat-head-name > .sc-presence-tag,
+.sc-chat-head-name > .sc-chat-head__station {
+  align-self: center;
 }
 
 .sc-chat-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-right: -8px; }

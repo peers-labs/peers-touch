@@ -23,7 +23,7 @@
         acceptance-desktop-performance-cell-template-static acceptance-desktop-performance-cell-template \
         acceptance-desktop-performance-cell-collect-static acceptance-desktop-performance-cell-collect \
         acceptance-desktop-performance-sampler-static acceptance-desktop-performance-sampler \
-        acceptance-desktop-performance-matrix
+        acceptance-desktop-performance-matrix acceptance-settings-single-station
 
 ACCEPTANCE_RANGE ?= HEAD
 ACCEPTANCE_PLAN ?=
@@ -76,6 +76,17 @@ acceptance-plan-self:
 
 acceptance-run:
 	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG)
+
+# Explicit Settings regression scope; topology levels are not fixed domain menus.
+acceptance-settings-single-station:
+	@test -n "$(PROFILE)" || { echo "PROFILE is required for the single Station"; exit 2; }
+	"$(PT_ACCEPTANCE_PYTHON)" tooling/scripts/acceptance-run.py \
+		--gate desktop-command-dispatch-source \
+		--gate desktop-primary-navigation-e2e \
+		--gate chat-lifecycle-mixed-client-same-station-e2e \
+		--runtime-cell "$(RUNTIME_CELL)" \
+		--station-profile "station-primary=$(PROFILE)" \
+		$(if $(filter 1 true,$(DRY_RUN)),--dry-run,)
 
 acceptance-run-completion:
 	python3 tooling/scripts/acceptance-run.py --completion

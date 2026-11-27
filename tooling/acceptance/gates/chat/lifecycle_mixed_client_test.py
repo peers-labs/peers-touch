@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 import hashlib
 import json
 import unittest
@@ -759,7 +760,8 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
             "bound",
         )
 
-    def test_desktop_restart_projects_authenticated_state(self) -> None:
+    @staticmethod
+    def _desktop_restart_runtime():
         predecessor = object()
         successor = object()
         identity = MixedClientIdentity(
@@ -799,6 +801,10 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
             return_value={"ptid": "ptid:bob"}
         )
         runtime._identity_with_device = MagicMock(return_value=identity)
+        return runtime, identity
+
+    def test_desktop_restart_projects_authenticated_state(self) -> None:
+        runtime, identity = self._desktop_restart_runtime()
 
         result = runtime.restart_desktop_session(
             "desktop-bob",
@@ -807,12 +813,60 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
         )
 
         self.assertTrue(result["authenticated"])
+        launch = runtime.desktop_binding.create_bound_session.call_args
+        self.assertEqual(launch.args[0], "desktop-bob")
+        self.assertTrue(launch.args[1].restore_session)
+        self.assertEqual(launch.args[1].window_slot, 0)
+        self.assertEqual(launch.args[1].window_count, 1)
         self.assertEqual(result["actorPtid"], identity.ptid)
         self.assertEqual(result["stationPeerId"], identity.station_peer_id)
         self.assertEqual(
             result["deviceIdentityDigest"],
             identity.device_id,
         )
+
+    def test_desktop_restart_waits_for_original_endpoint_projection(self) -> None:
+        runtime, identity = self._desktop_restart_runtime()
+        pending = GateError("authenticated actor has no canonical PTID")
+        runtime._identity_with_device.side_effect = [pending, identity]
+        runtime.wait_until = MixedNativeRuntime.wait_until
+
+        with patch("tooling.acceptance.gates.chat.mixed_native_runtime.time.sleep"):
+            result = runtime.restart_desktop_session(
+                "desktop-bob", window_slot=0, window_count=1,
+            )
+
+        self.assertEqual(result["actorPtid"], identity.ptid)
+        self.assertEqual(runtime._identity_with_device.call_count, 2)
+        runtime._desktop_identity_action.assert_called_once_with(
+            runtime.desktop_sessions["desktop-bob"], "identityState", {}, timeout=10,
+        )
+        self.assertTrue(
+            runtime.desktop_binding.create_bound_session.call_args.args[1].restore_session
+        )
+
+    def test_desktop_restart_shares_identity_wait_deadline(self) -> None:
+        runtime, _identity = self._desktop_restart_runtime()
+        with patch(
+            "tooling.acceptance.gates.chat.mixed_native_runtime.time.monotonic",
+            side_effect=[100.0, 104.0],
+        ):
+            runtime.restart_desktop_session(
+                "desktop-bob", window_slot=0, window_count=1, timeout_seconds=60,
+            )
+        self.assertEqual(runtime.wait_until.call_count, 2)
+        self.assertEqual(runtime.wait_until.call_args_list[0].kwargs["timeout_seconds"], 60)
+        self.assertEqual(runtime.wait_until.call_args_list[1].kwargs["timeout_seconds"], 56)
+
+    def test_desktop_restart_still_rejects_device_identity_drift(self) -> None:
+        runtime, identity = self._desktop_restart_runtime()
+        runtime._identity_with_device.return_value = replace(
+            identity, device_id="foreign-device-digest",
+        )
+        with self.assertRaisesRegex(GateError, "scope changed across restart"):
+            runtime.restart_desktop_session(
+                "desktop-bob", window_slot=0, window_count=1,
+            )
 
     def test_mobile_start_waits_for_messaging_endpoint_activation(self) -> None:
         runtime = object.__new__(MixedNativeRuntime)

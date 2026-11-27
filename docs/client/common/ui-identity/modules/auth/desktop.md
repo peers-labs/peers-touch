@@ -34,6 +34,8 @@ window with empty space. Geometry is owned by the native shell
 
 - The window opens at **360×640** (declared in `tauri.conf.json` so first paint
   is already compact) and stays compact across `onboarding` and `resuming`.
+  A new renderer must confirm its initial surface with the native sizing owner:
+  reloading the renderer does not recreate the window or reset its geometry.
 - On entering the ready shell it expands to the **last user-adjusted ready
   size**, persisted in logical pixels under config storage
   (`window/geometry.json`); with no saved value it falls back to **1200×800**.

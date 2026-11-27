@@ -312,7 +312,9 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-switch:focus-visible{outline:2px solid var(--pt-focus);outline-offset:2px}
 .pt-switch:disabled{opacity:.55;cursor:not-allowed}
 .pt-select-trigger{width:100%;display:flex;justify-content:space-between;font-weight:400;min-width:0}
-.pt-select-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-select-trigger>.pt-button-content{width:100%;justify-content:space-between}
+.pt-select-trigger>.pt-button-content>svg{flex-shrink:0}
+.pt-select-label{flex:1;min-width:0;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* The options panel shrink-fits its widest item (max-content) while never
    going narrower than the trigger (panel min-width, set per-instance). A
    fixed floor here is what produced ~150px of dead space beside 2-character
@@ -403,10 +405,13 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-alert-body{flex:1;min-width:0}
 .pt-alert-title{font-weight:600}
 .pt-alert-description{color:var(--pt-secondary);margin-top:var(--pt-space-xxs)}
-.pt-card{background:var(--pt-surface);border:1px solid var(--pt-border);border-radius:var(--pt-radius-lg);min-width:0;box-shadow:var(--pt-shadow-rest)}
+.pt-card{background:var(--pt-surface);border:1px solid var(--pt-card-border,var(--pt-border));border-radius:var(--pt-card-radius,var(--pt-radius-lg));min-width:0;box-shadow:var(--pt-card-shadow,var(--pt-shadow-rest))}
 /* flat: cards already inside a raised region (nested cards, in-dialog panels)
    keep the hairline but drop the resting shadow to avoid double elevation. */
 .pt-card[data-flat="true"]{box-shadow:none}
+.pt-card[data-appearance="plain"]{background:transparent;border:0;border-radius:0;box-shadow:none}
+.pt-card[data-appearance="plain"]>.pt-card-header{padding:0 0 var(--pt-space-sm)}
+.pt-card[data-appearance="plain"]>.pt-card-body,.pt-card[data-appearance="plain"]>footer{padding:0}
 .pt-card-body,.pt-card>footer{padding:var(--pt-space-md)}
 .pt-card-header{display:flex;align-items:center;justify-content:space-between;gap:var(--pt-space-xs);padding:var(--pt-space-md);padding-bottom:var(--pt-space-sm)}
 .pt-card-title{font-size:15px;font-weight:600}
@@ -440,6 +445,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-table th,.pt-table td{padding:var(--pt-space-xs) var(--pt-space-sm);border-bottom:1px solid var(--pt-border);vertical-align:top}
 .pt-table th{background:var(--pt-subtle);font-weight:600}
 .pt-table tr:last-child td{border-bottom:0}
+.pt-table-empty{position:sticky;left:0;width:100%}
 .pt-list{list-style:none;padding:0;margin:0}
 .pt-list-item{display:flex;align-items:center;gap:var(--pt-space-sm);padding:var(--pt-space-sm) 0;border-bottom:1px solid var(--pt-border);min-width:0}
 .pt-list-meta{display:flex;align-items:center;gap:var(--pt-space-sm);flex:1;min-width:0}

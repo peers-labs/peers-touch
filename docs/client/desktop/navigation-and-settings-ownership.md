@@ -107,6 +107,11 @@ must introduce a RuntimeProjection before enabling hidden freshness.
 The Settings section may invoke `openMenu()` but cannot duplicate command
 catalog, query, selection, or keyboard handling.
 
+Search (`Mod+K`) and the command directory (`Mod+Shift+K`) handle unconsumed
+keyboard events after the focused control. A Settings shortcut recorder can
+consume its combination without opening either overlay. An extra Alt modifier
+does not match those global shortcuts.
+
 ### DPNC-D03: Primary navigation is explicit shell policy
 
 **Status**: accepted

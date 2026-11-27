@@ -78,7 +78,47 @@ Do not install dependencies implicitly during a Gate. Input owners qualify the
 actual selected tools and fail closed when required equipment is absent or has
 drifted.
 
+Select iOS devices through `PT_IOS_RESOURCE_SELECTIONS_JSON`, mapping each
+client to its reviewed Profile and readable selector. A selection does not
+authorize overwriting installed content. When the current request explicitly
+authorizes a concrete non-stable Acceptance installation, the caller may supply
+`PT_IOS_ACCEPTANCE_INSTALL_TARGETS_JSON`. Each selected client maps to
+`{profile, selector, target}`, where `target` is the complete observed Machine
+Dev `impact.targetContent`, including the exact package digest, bundle ID,
+purpose and current source identity. The original iOS Provisioner consumes only
+that exact target, refuses foreign holders/sessions or cross-Profile sharing,
+and makes a fresh `resource-decide` for the current impact before the original
+`resource-mutate` revalidates the held lease. Stable targets remain protected.
+Omitting the grant preserves the existing specific-overwrite decision path.
+Installation preserves app data and Keychain; this grant covers no other
+resource operation.
+
 ## Select Scope
+
+For the Settings regression requested with level-one topology, explicitly include
+Desktop↔Mobile communication on the same Station:
+
+```bash
+make acceptance-settings-single-station PROFILE=fiveArm DRY_RUN=1
+make acceptance-settings-single-station PROFILE=fiveArm
+```
+
+This task scope selects command-dispatch source checks, native primary navigation
+and Settings, and `chat-lifecycle-mixed-client-same-station-e2e`. It selects no
+Agent business Gate. Level one describes a single-Station topology; it does not
+define a fixed package of business domains for unrelated tasks.
+
+The Chat producer binds only `station-primary`, Desktop Alice and iOS Simulator
+Charlie before Fixture authority and equipment. Its original seven assertions
+remain required: Direct and Group delivery in both directions through the native
+composers and visible sender/receiver rows, read receipts, typing, supporting
+Mobile→Desktop attachment byte readback, conversation lists and isolated Desktop
+drafts. This is macOS/iOS Simulator coverage; Android, physical devices and
+cross-Station behavior require their own selected scope.
+
+The dry run confirms selection only. A passed source check, prepared Fixture or
+blocked native Cell does not prove communication. Select the simulator through
+the Machine Dev resource owner described above before execution.
 
 Plan the current diff:
 

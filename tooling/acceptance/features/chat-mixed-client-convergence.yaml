@@ -13,6 +13,7 @@
     "tooling/acceptance/gates/chat/mixed_native_text.py",
     "tooling/acceptance/gates/chat/lifecycle_call_resolution.py",
     "tooling/acceptance/gates/chat/lifecycle_mixed_client_*.py",
+    "tooling/acceptance/gates/desktop/settings_effects.py",
     "tooling/acceptance/tests/test_mobile_simulator_provisioner.py"
   ],
   "required_gates": [
@@ -28,6 +29,7 @@
       "Desktop and Mobile preserve message identity, receipts, interactions, attachments, offline delivery, and restart readback across Stations",
       "Two Mobile actors on distinct Stations exchange Direct and Group text in both directions through their native Chat composers, with typing on both ends and Direct read receipts",
       "one actor's Desktop and Mobile devices converge sender companion messages, read cursors, revocation, and call resolution",
+      "Desktop Display name and Bio controls persist to the Station, converge to the same actor's visible Mobile account fields, survive full Desktop process replacement, and restore their original values",
       "Mobile incoming and outgoing Direct audio/video calls carry bidirectional RTP, real microphone/camera controls, ICE restart, receiver chat and media release on the original mixed call-resolution runtime",
       "a mixed three-actor Group converges membership and MLS epochs across Desktop and Mobile"
     ],

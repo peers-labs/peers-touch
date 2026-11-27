@@ -554,9 +554,33 @@ impl StationClient {
             request.expected_scope = Some(scope.clone());
         }
         let replay_policy = request.replay_policy.clone();
-        self.executor
-            .execute(request)
+        self.execute_observed(request, |request| self.executor.execute(request))
             .map_err(|error| map_transport_error(error, replay_policy))
+    }
+
+    fn execute_observed(
+        &self,
+        mut request: StationRequest,
+        execute: impl FnOnce(StationRequest) -> Result<StationResponse, StationTransportError>,
+    ) -> Result<StationResponse, StationTransportError> {
+        use crate::infrastructure::runtime_diagnostics::request::RequestObservation;
+        let observation = RequestObservation::start(&mut request.headers, request.method.as_str());
+        match execute(request) {
+            Ok(mut response) => {
+                response.body = observation.headers(response.status, response.body);
+                Ok(response)
+            }
+            Err(error) => {
+                let reason = match error.kind {
+                    StationTransportErrorKind::Timeout => "timeout",
+                    StationTransportErrorKind::Cancelled => "cancelled",
+                    StationTransportErrorKind::Unavailable => "unavailable",
+                    _ => "transport_error",
+                };
+                observation.transport_failed(reason);
+                Err(error)
+            }
+        }
     }
 
     /// A generated read at an already authenticated Station scope, bounded by
@@ -614,8 +638,7 @@ impl StationClient {
                 }
             });
             let result = self
-                .executor
-                .execute_bounded(request, deadline)
+                .execute_observed(request, |request| self.executor.execute_bounded(request, deadline))
                 .map_err(|error| map_transport_error(error, replay.clone()))
                 .and_then(|response| buffer_response(path, response, &replay))
                 .and_then(|response| {
@@ -1442,8 +1465,7 @@ impl StationClient {
             replay_policy,
         )?;
         let response = self
-            .executor
-            .execute_for_station(station_peer_id, request)
+            .execute_observed(request, |request| self.executor.execute_for_station(station_peer_id, request))
             .map_err(|error| map_transport_error(error, replay_policy.clone()))?;
         buffer_response(path, response, &replay_policy)
     }

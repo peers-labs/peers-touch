@@ -4175,7 +4175,7 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                 "ios_udid": str(first_ios),
                 "runtime_root": str(runtime_root),
             }
-            ios_dist_snapshot: Path | None = None
+            build_roots = {platform: runtime_root for platform in platforms}
             for platform in platforms:
                 platform_env = {
                     **command_env,
@@ -4185,6 +4185,19 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                         ).decode("ascii")
                     ),
                 }
+                if platform == "ios":
+                    build_identities[platform] = self._prepare_ios_application_build(
+                        manifest,
+                        spec,
+                        platform_env,
+                        runtime_root=runtime_root,
+                        ios_udid=str(first_ios),
+                        apple_assets_guard=apple_assets_guard,
+                    )
+                    build_roots[platform] = self._ios_incremental_build_root(
+                        manifest, spec
+                    )
+                    continue
                 for name in ("web", platform):
                     if name in spec.artifact_patterns:
                         self._remove_artifact_matches(
@@ -4219,21 +4232,6 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                             timeout=1800,
                             resource=f"mobile-simulator:build:{name}",
                         )
-                        if name == "web" and platform == "ios":
-                            # Freeze the harness web build so the native
-                            # compile and the bundle copy share one immutable
-                            # source instead of the mutable worktree dist.
-                            ios_dist_snapshot = _snapshot_ios_web_dist(
-                                self.repo_root, runtime_root
-                            )
-                            apple_assets_guard.stage(ios_dist_snapshot)
-                            platform_env[
-                                IOS_TAURI_FRONTEND_CONFIG_ENV
-                            ] = str(
-                                _write_ios_tauri_frontend_config(
-                                    runtime_root, ios_dist_snapshot
-                                )
-                            )
                     finally:
                         if (
                             name == "android"
@@ -4241,34 +4239,6 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                         ):
                             android_manifest_guard.restore()
 
-            if "ios" in platforms:
-                if ios_dist_snapshot is None:
-                    raise BlockedError(
-                        reason=(
-                            "iOS build skipped the immutable web dist snapshot"
-                        ),
-                        resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                    )
-                ios_applications = self._artifact_matches(
-                    spec, "ios", runtime_root
-                )
-                if len(ios_applications) != 1:
-                    raise BlockedError(
-                        reason=(
-                            "iOS build produced "
-                            f"{len(ios_applications)} application artifacts; "
-                            "exactly one is required for embedded asset "
-                            "verification"
-                        ),
-                        resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                    )
-                _assert_ios_embedded_web_assets(
-                    ios_applications[0],
-                    ios_dist_snapshot,
-                    harness_enabled=(
-                        command_env.get("VITE_ACCEPTANCE_HARNESS") == "1"
-                    ),
-                )
             self._validate_runtime_source(manifest)
             for platform, identity in build_identities.items():
                 if self._build_inputs_digest(platform) != identity["buildInputsDigest"]:
@@ -4281,7 +4251,8 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                 application = self._stage_application(
                     spec,
                     platform,
-                    runtime_root,
+                    build_roots[platform],
+                    stage_root=runtime_root,
                 )
                 application["buildIdentity"] = build_identities[platform]
                 applications[platform] = application
@@ -5944,9 +5915,12 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                 ),
             }
         if operation == "semantic_observe":
+            fields = {"clientId", "selector", "expectedText"}
+            if "expectedValue" in payload:
+                fields.add("expectedValue")
             self._require_exact_fields(
                 payload,
-                {"clientId", "selector", "expectedText"},
+                fields,
                 operation,
             )
             return {
@@ -5960,6 +5934,9 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                         limit=65536,
                         allow_empty=True,
                     ),
+                    self._semantic_text(
+                        payload, "expectedValue", limit=65536, allow_empty=True,
+                    ) if "expectedValue" in payload else None,
                 ),
             }
         if operation == "semantic_set_value":
@@ -6199,6 +6176,7 @@ return {
         session: Any,
         selector: str,
         expected_text: str,
+        expected_value: str | None = None,
     ) -> dict[str, object]:
         value = session.execute_script(
             """
@@ -6213,15 +6191,21 @@ const visible = style.display !== 'none'
   && rect.width > 0
   && rect.height > 0;
 const expected = arguments[1];
+const expectedValue = arguments[2];
+const matched = expectedValue !== null
+  ? ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)
+    && typeof node.value === 'string' && node.value === expectedValue
+  : expected.length === 0 || (node.textContent || '').includes(expected);
 return {
   found: true,
   visible,
-  matched: expected.length === 0 || (node.textContent || '').includes(expected),
+  matched,
   tagName: node.tagName.toLowerCase(),
 };
 """,
             selector,
             expected_text,
+            expected_value,
         )
         return MobileSimulatorAppiumCapabilityHandler._semantic_observation(
             value,
@@ -8668,7 +8652,10 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         self,
         gate_id: str,
         overlay: Mapping[str, Any],
+        *,
+        contract: EnvironmentContract | None = None,
     ) -> tuple[EnvironmentClient, ...]:
+        contract = contract or self.contract
         service_variants = overlay.get(
             "gate_client_service_bindings",
             {},
@@ -8687,7 +8674,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 ),
                 resource=f"{self.environment_id}:client-bindings",
             )
-        known_clients = {client.id: client for client in self.contract.clients}
+        known_clients = {client.id: client for client in contract.clients}
         default_client_ids = overlay.get(
             "default_client_ids",
             list(known_clients),
@@ -8745,7 +8732,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                     else None
                 )
                 service = (
-                    self.contract.services.get(service_id)
+                    contract.services.get(service_id)
                     if isinstance(service_id, str)
                     else None
                 )
@@ -8830,7 +8817,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                     ),
                 },
             )
-            for client in self.contract.clients
+            for client in contract.clients
             if client.id in selected_client_ids
         )
 
@@ -9913,6 +9900,85 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
             MobileSimulatorAppiumCapabilityHandler | None
         ) = None
         self._appium_cleanup_registered = False
+        self._same_station_catalog: EnvironmentContract | None = None
+
+    def prepare_fixture_authority(self, *, budget_seconds: float) -> dict[str, str]:
+        self._select_same_station_topology(self.evidence_run.gate_id)
+        return super().prepare_fixture_authority(budget_seconds=budget_seconds)
+
+    def _select_same_station_topology(self, gate_id: str) -> None:
+        scopes = {
+            "chat-lifecycle-mixed-client-same-station-e2e": (
+                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "charlie"},
+            ),
+            "chat-lifecycle-mixed-client-multi-device-e2e": (
+                "station-secondary",
+                {"desktop-alice": "alice", "desktop-bob": "bob", "sim-ios": "bob"},
+            ),
+        }
+        scope = scopes.get(gate_id)
+        if scope is None:
+            return
+        if self._same_station_catalog is not None:
+            return
+        service_id, actors = scope
+        catalog = self.contract
+        selected = super()._clients_for_gate(gate_id, self._load_overlay())
+        if (
+            {client.id: client.actor for client in selected} != actors
+            or {client.service_bindings["station"].service_id for client in selected}
+            != {service_id}
+        ):
+            raise BlockedError(
+                reason=f"Same-Station Chat {gate_id} requires its declared actors on {service_id}",
+                resource="chat-mixed-native:same-station-topology",
+            )
+        # Keep the complete catalog for validating unrelated Gate variants.
+        # Only the selected service participates in authority, equipment and reset.
+        self._same_station_catalog = catalog
+        self.contract = dataclasses.replace(
+            catalog,
+            services={service_id: catalog.services[service_id]},
+            clients=selected,
+        )
+        self.station_profile_keys = {
+            service_id: MOBILE_SOCIAL_STATION_PROFILE_KEYS[service_id],
+        }
+        self.required_mobile_client_count = 1
+        self.allowed_desktop_client_sets = (
+            frozenset(client.id for client in selected if client.runtime == "native-tauri"),
+        )
+
+    def _clients_for_gate(
+        self, gate_id: str, overlay: Mapping[str, Any],
+        *, contract: EnvironmentContract | None = None,
+    ) -> tuple[EnvironmentClient, ...]:
+        return super()._clients_for_gate(
+            gate_id, overlay,
+            contract=contract or self._same_station_catalog or self.contract,
+        )
+
+    def _new_base_provisioner(
+        self, contract: EnvironmentContract, source_commit: str,
+    ) -> MobileSimulatorProvisioner:
+        if (
+            self._same_station_catalog is None
+            or self.base_factory is not MobileSimulatorProvisioner
+        ):
+            return super()._new_base_provisioner(contract, source_commit)
+        return SelectedMobileSimulatorProvisioner(
+            contract,
+            clients=tuple(
+                client for client in load_mobile_simulator_spec().clients
+                if client.id in {
+                    declared.id for declared in self.contract.clients
+                    if declared.runtime == "tauri-ios-simulator"
+                } and client.platform == "ios"
+            ),
+            runtime_source_commit=source_commit,
+            repo_root=REPO_ROOT,
+            build_environment=self._transport_environment,
+        )
 
     def provision(self, gate_id: str) -> RuntimeManifest:
         if gate_id not in self.gate_ids:
@@ -9922,6 +9988,7 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
                 reason=f"unsupported Chat mixed-native Gate: {gate_id}",
                 resource=f"gate-environment:{gate_id}",
             )
+        self._select_same_station_topology(gate_id)
         manifest = super().provision(gate_id)
         if (
             manifest.is_blocked()

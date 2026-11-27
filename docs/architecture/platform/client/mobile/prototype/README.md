@@ -1,10 +1,45 @@
 # Mobile Prototype
 
-> **Status**: pending-review（当前消息布局修正；既有确认范围保留）
-> **Version**: v1.2
-> **Created**: 2026-07-08 | **Updated**: 2026-11-08
+> **Status**: pending-review（一级页连续性与「我的」封面；既有确认范围保留）
+> **Version**: v1.3
+> **Created**: 2026-07-08 | **Updated**: 2026-11-24
 > **Owner**: Mobile Product Team
 > **Module**: `packages/prototypes/mobile/chat/`
+
+## 一级页连续性与「我的」封面
+
+- 消息、动态、我的使用同一画布；状态栏、内容视口和底栏各只有一个，不随一级页切换改变位置。消息和动态共用 52px 工具栏，搜索与新增使用相同的 44×44px 控件；搜索仍然原地展开。「我的」直接显示身份区，不占一条空工具栏。
+- 一级页继续沿用现有最多三个保留页面的容器。返回保留已有内容、滚动位置和局部状态，不按切换动作清空列表、重挂页面、淡入或弹出键盘。没有变化的后台读回不改展示（包括已确认的空态）；内容确认后才更新列表内容。
+- 「我的」首页封面全宽铺到屏幕顶边，状态栏浮在封面上；离开封面区域后恢复普通画布。未设置时虚线直接描在同一裁切边界。名字在封面内靠近右侧头像，封面下沿穿过头像中心（上下各 34px）；2px 连续细白边始终位于封面之上。
+- 只有触顶的纵向下拉会有阻尼地拉开封面。底边、身份和下面的内容一道移动，状态栏与底栏原位不动；松手回到静止高度，不发起刷新。横滑和普通纵向滚动保留原行为，减少动效模式不拉伸。`/?site=mobile&scenario=me-cover` 打开带示例封面的同一页面。
+
+原型 Portal：`make run-prototype` → `/?site=mobile`。证据入口
+`/?site=mobile&scenario=primary-continuity` 使用同一个产品界面：初始为已确认的空列表，
+模拟一次无变化读回，再收到一条会话和一条动态。进度不会变成页面状态。
+`scripts/check-primary-continuity.mjs` 验证逐帧清空/进度/位移、触摸切页、
+动态滚动位置及文件选择前后几何，并输出 `continuity.json` 和真实渲染截图。
+`me-cover-rest.png` 和 `me-cover-pulled.png` 使用 390px 手机内宽的亮色渲染。
+相同手机内宽下，空态和有图都使用 390×195px 裁切；下拉 140px 手势时封面
+伸到约 256px，松手回到 195px。头像在两种状态都以 34/34px 跨在下沿。
+横滑和点按时外壳位移为 0px，动态返回保留 280px 滚动位置，消息和动态均从
+「已确认空」直接变为一项。`check-layout.mjs` 在 554px 外部视口通过。
+此处覆盖浏览器亮色原型；Native 网络恢复、缓存状态、物理设备手势与深色主题
+仍需对应实现的验证。示例上传图仅用于验证裁切，不是默认封面。
+
+重跑（在 Portal 已启动时）：
+
+```bash
+PROTOTYPE_BROWSER_CHANNEL=chrome \
+PROTOTYPE_EVIDENCE_DIR=.trae/documents/mobile-primary-review \
+node packages/prototypes/mobile/chat/scripts/check-primary-continuity.mjs
+```
+
+## 公开动态编辑
+
+本人公开动态的「更多」中提供编辑。编辑层按需挂载，预填已发布正文；
+保存只改正文，受众和附件不变，并提示公开旧版本可能仍留有副本。原型验证入口
+与草稿交互；实际签名、失败重试和接收侧读回由
+[Mobile Social](../social-parity/native-write-and-recovery-proposal.md) 的原生验收负责。
 
 ## 2026-11-08 Station Access Gate Contract Alignment
 
@@ -489,6 +524,10 @@ Editable owner-backed details expose one local dirty/save surface. Storage,
 Station change, cache clearing, and logout use explicit confirmation surfaces.
 This is product/prototype alignment only; native foreground proof remains owned
 by `MWPU-07-SETTINGS`.
+
+The Me summary keeps a compact 60px cover band below the status bar and
+stops overscroll on its own scroll region. An unset cover uses the shared
+transparent dashed frame; a custom upload fills the same slot.
 
 Evidence captured on 2026-08-27 at the Portal mobile preview:
 

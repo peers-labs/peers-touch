@@ -91,6 +91,7 @@
       "getRealtimeDevice",
       "lifecycle.restart",
       "lifecycle.scope.read",
+      "lifecycle.waitReady",
       "messaging.reconcile",
       "recovery.backup.fixture.prepare",
       "recovery.backup.inventory",

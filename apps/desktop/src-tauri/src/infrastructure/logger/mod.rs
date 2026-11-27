@@ -1,6 +1,6 @@
 use std::path::Path;
 use tracing_appender::non_blocking::WorkerGuard;
-use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+use tracing_subscriber::{fmt, filter::LevelFilter, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Layer};
 
 const LOG_FILE_NAME: &str = "app.log";
 const DEFAULT_LOG_LEVEL: &str = "info";
@@ -32,6 +32,7 @@ pub fn initialize(logs_dir: &Path) -> Result<WorkerGuard, String> {
         .with(env_filter)
         .with(file_layer)
         .with(stdout_layer)
+        .with(sentry::integrations::tracing::ErrorLayer::default().with_filter(LevelFilter::ERROR))
         .init();
 
     Ok(guard)

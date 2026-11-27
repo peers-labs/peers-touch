@@ -18,7 +18,7 @@
      block is one elevated card on the paper floor; titles read as a clear
      hierarchy above the card, rows breathe, and hairlines stay inside. */
   --pt-list-well: var(--sk-overlay);
-  --pt-list-well-border: color-mix(in srgb, var(--sk-text) 4%, transparent);
+  --pt-list-well-border: var(--pt-card-border);
   --pt-list-well-radius: 12px;
   --pt-list-title-size: 13.5px;
   --pt-list-title-weight: 600;
@@ -71,6 +71,8 @@
 .sk-settings-scroll {
   flex: 1; min-width: 0; overflow: auto;
   padding: 18px 28px 48px;
+  container-type: inline-size;
+  container-name: settings-prototype-content;
 }
 
 /* Section = a titled CARD (Trae grouping): title sits above an elevated
@@ -95,7 +97,7 @@
 /* The card: one surface per related block, matching the inset ListSection. */
 .sk-settings-card {
   background: var(--sk-overlay);
-  border: 1px solid color-mix(in srgb, var(--sk-text) 4%, transparent);
+  border: 1px solid var(--pt-card-border);
   border-radius: 12px;
   padding: 0 14px;
 }
@@ -293,6 +295,9 @@
 }
 .sk-form-grid .sk-settings-row-control { flex: 1; justify-content: flex-end; }
 .sk-form-grid .pt-field-frame { width: 100%; }
+@container settings-prototype-content (max-width: 620px) {
+  .sk-settings .sk-form-grid { grid-template-columns: 1fr; }
+}
 .sk-tag-editor { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sk-tag-input { width: 150px; }
 .sk-links-head {

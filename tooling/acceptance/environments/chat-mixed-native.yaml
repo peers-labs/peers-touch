@@ -110,6 +110,15 @@
     "sim-ios-peer"
   ],
   "gate_client_ids": {
+    "chat-lifecycle-mixed-client-multi-device-e2e": [
+      "desktop-alice",
+      "desktop-bob",
+      "sim-ios"
+    ],
+    "chat-lifecycle-mixed-client-same-station-e2e": [
+      "desktop-alice",
+      "sim-ios-peer"
+    ],
     "chat-lifecycle-group-live-e2e": [
       "desktop-alice",
       "desktop-bob",
@@ -153,6 +162,7 @@
       "lifecycle.resume",
       "lifecycle.restart",
       "lifecycle.scope.read",
+      "lifecycle.waitReady",
       "messaging.createDirect",
       "messaging.createGroup",
       "messaging.attachment.stage",
@@ -167,6 +177,7 @@
       "messaging.projection.read",
       "navigation.apply",
       "navigation.snapshot",
+      "settings.profile.read",
       "recovery.snapshot",
       "social.reconcile",
       "social.projection.read",
@@ -180,7 +191,7 @@
       "groupCallStart", "groupCallLeave", "groupCallToggleMic",
       "groupCallToggleCamera", "groupCallSnapshot", "groupCallMediaStats"
     ],
-    "policy": "Chat production actions only; Station endpoints and Appium authority remain parent-owned"
+    "policy": "Chat production actions and same-actor Profile owner readback; Station endpoints and Appium authority remain parent-owned"
   },
   "proof_scope": {
     "proves": [

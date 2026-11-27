@@ -47,7 +47,7 @@ use interface::tauri_commands::{
     desktop_capture, evaluation, federation, frontend_log, frontend_telemetry, home, host_events,
     i18n, ice, key_exchange, mcp, memory, messaging as messaging_commands, messaging_files,
     messaging_recovery, native_surface, notebook, notification, oauth2, oss,
-    presence, profile, provider, realtime, runtime_evidence, search, skills,
+    presence, profile, provider, realtime, runtime_evidence, runtime_diagnostics, search, skills,
     browser,
     skills_market, social as social_commands, station, system, terminal, tools, x_config,
 };
@@ -205,6 +205,7 @@ mod acceptance_window_tests {
 }
 
 fn main() {
+    if application::runtime_diagnostics::export_cli() { return; }
     #[cfg(feature = "acceptance-webdriver")]
     let exclusive_native_input = acceptance_input_mode_is_exclusive(
         std::env::var("PT_ACCEPTANCE_DESKTOP_INPUT_MODE")
@@ -229,6 +230,7 @@ fn main() {
     ));
 
     let builder = tauri::Builder::default()
+        .plugin(ctx.diagnostic_sdk_plugin)
         .plugin(tauri_plugin_opener::init())
         .register_uri_scheme_protocol("chat-file", |context, request| {
             let state = context.app_handle().state::<Arc<state::AppState>>();
@@ -367,7 +369,19 @@ fn main() {
         context
     };
 
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        infrastructure::runtime_diagnostics::record("webview_terminated",
+            serde_json::json!({"state": "TERMINATED", "reason": "platform_does_not_report_reason",
+                "webview": webview.label(), "internalStack": "UNAVAILABLE"}));
+        tauri_plugin_sentry::web_content_process_terminated(webview);
+        if let Err(error) = webview.reload() {
+            tracing::warn!(%error, "terminated WebView reload failed");
+        }
+    });
+
     let app = builder
+        .manage(ctx.diagnostics)
         .manage(app_state)
         .manage(capability_worker_supervisor)
         .manage(desktop_capture::ChatScreenshotShortcutState::default())
@@ -380,6 +394,11 @@ fn main() {
             application::window_sizing::WindowSizingState::default(),
         ))
         .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Focused(focused) = event {
+                    application::runtime_diagnostics::foreground(*focused);
+                }
+            }
             application::window_lifecycle::handle_window_event(window, event);
             if let Some(sizing) = window
                 .try_state::<Arc<application::window_sizing::WindowSizingState>>()
@@ -392,6 +411,10 @@ fn main() {
             }
         })
         .setup(move |app| {
+            application::runtime_diagnostics::start(
+                app.handle(),
+                app.state::<Arc<infrastructure::runtime_diagnostics::Recorder>>().inner().clone(),
+            );
             app.state::<Arc<state::AppState>>()
                 .secure_content
                 .bind_app_handle(app.handle().clone());
@@ -557,7 +580,10 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(interface::tauri_commands::device_link::with_admission(tauri::generate_handler![
+        .invoke_handler(interface::tauri_commands::device_link::with_admission(
+            interface::command_dispatch::with_background_dispatch(tauri::generate_handler![
+            #[cfg(feature = "acceptance-webdriver")]
+            interface::command_dispatch::acceptance_command_dispatch_probe,
             #[cfg(feature = "acceptance-webdriver")]
             application::updater_verification::acceptance_updater_verify,
             #[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
@@ -566,6 +592,15 @@ fn main() {
             acceptance_request_activation,
             interface::tauri_commands::meta_contract_version,
             frontend_log::frontend_log,
+            frontend_log::frontend_log_batch,
+            runtime_diagnostics::runtime_diagnostics_heartbeat,
+            runtime_diagnostics::runtime_diagnostics_record,
+            runtime_diagnostics::runtime_diagnostics_status,
+            runtime_diagnostics::runtime_diagnostics_flush,
+            runtime_diagnostics::runtime_diagnostics_set_mode,
+            runtime_diagnostics::runtime_diagnostics_export,
+            #[cfg(feature = "acceptance-webdriver")]
+            runtime_diagnostics::acceptance_runtime_diagnostics_probe,
             frontend_telemetry::frontend_telemetry_upload,
             i18n::i18n_load_resources,
             actor::actor_search_actors,
@@ -1224,7 +1259,7 @@ fn main() {
             conversation::device_revoke,
             conversation::dkx_send,
             application::error_resolver::resolve_error_action
-        ]))
+        ])))
         .build(context)
         .expect("error while building tauri application");
     #[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
@@ -1246,6 +1281,7 @@ fn main() {
         // bound by a generous wall-clock budget so a wedged station
         // cannot prevent shutdown.
         if matches!(event, tauri::RunEvent::Resumed) {
+            application::runtime_diagnostics::resume();
             // Arm the blank-webview watchdog before emitting resume; the
             // renderer acks through desktop_wake_ack once its event loop runs.
             application::wake_watchdog::arm(app);
@@ -1268,6 +1304,7 @@ fn main() {
             application::tray::restore_main_window(app);
         }
         if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+            application::runtime_diagnostics::stop();
             let _ = (api, code);
             let capability_supervisor = app
                 .state::<Arc<application::desktop_executor_worker::CapabilityWorkerSupervisor>>();

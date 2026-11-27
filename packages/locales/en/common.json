@@ -1592,5 +1592,7 @@
   "mobile.loginApproval.pollFailed": "Could not reach the Station. Retrying…",
   "mobile.loginApproval.createFailed": "Could not start the approval request.",
   "mobile.loginApproval.cancelFailed": "Could not cancel the approval request.",
-  "mobile.loginApproval.decideFailed": "Could not submit your decision."
+  "mobile.loginApproval.decideFailed": "Could not submit your decision.",
+  "common.availability.operationInProgress": "An operation is in progress for this item. Wait for it to finish.",
+  "common.availability.revoked": "This item has been revoked and cannot be modified."
 }

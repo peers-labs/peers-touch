@@ -70,9 +70,9 @@ export function useWindowSurface(viewState: AppState): WindowSurfaceTransition {
   const [readyShellMayMount, setReadyShellMayMount] = useState(false);
 
   const epochRef = useRef(0);
-  // The window is created at auth geometry in tauri.conf.json, so the first
-  // confirmed surface is auth.
-  const appliedSurfaceRef = useRef<WindowSurface | null>('auth');
+  // A renderer reload can inherit a ready-sized native window. Confirm the
+  // first surface with its native owner instead of assuming the config size.
+  const appliedSurfaceRef = useRef<WindowSurface | null>(null);
   // True while a transition is unfinished. An interrupted effect (StrictMode
   // remount, rapid view flip) leaves this true so the next run re-applies the
   // target geometry instead of assuming the previous frame landed.

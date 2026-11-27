@@ -548,6 +548,7 @@ class MixedNativeRuntime:
             NativeLaunchOptions(
                 window_slot=window_slot,
                 window_count=window_count,
+                restore_session=True,
             ),
         )
         self.desktop_instances.append(successor)
@@ -559,6 +560,7 @@ class MixedNativeRuntime:
         self.desktop_lifecycles.mark_live(successor)
         self.desktop_sessions[client_id] = successor
 
+        identity_deadline = time.monotonic() + timeout_seconds
         state = self.wait_until(
             lambda: (
                 candidate
@@ -581,10 +583,14 @@ class MixedNativeRuntime:
             timeout_seconds=timeout_seconds,
         )
         self.desktop_lifecycles.mark_authenticated(successor)
-        restored = self._identity_with_device(
-            client_id,
-            self._actor_for_client(client_id),
-            runtime="desktop-macos-native",
+        restored = self.wait_until(
+            lambda: self._identity_with_device(
+                client_id,
+                self._actor_for_client(client_id),
+                runtime="desktop-macos-native",
+            ),
+            f"{client_id} restored Desktop messaging endpoint",
+            timeout_seconds=max(0.0, identity_deadline - time.monotonic()),
         )
         if restored != identity:
             raise GateError(
@@ -1713,11 +1719,39 @@ class MixedNativeRuntime:
                 runtime=MOBILE_RUNTIME,
             )
 
-        return self.wait_until(
-            reconcile_messaging_identity,
-            f"{client_id} active messaging endpoint",
-            timeout_seconds=60.0,
-        )
+        try:
+            return self.wait_until(
+                reconcile_messaging_identity,
+                f"{client_id} active messaging endpoint",
+                timeout_seconds=60.0,
+            )
+        except GateError as primary:
+            # Preserve the failure and read the original lifecycle owner before
+            # cleanup removes this WebView's native startup diagnostics.
+            try:
+                ready = self._mapping(
+                    self.call_action(
+                        client_id,
+                        "lifecycle.waitReady",
+                        {"includeDiagnostics": True},
+                        timeout=15.0,
+                    ),
+                    f"{client_id} failed startup diagnostics",
+                )
+            except Exception as observation_error:
+                raise GateError(
+                    f"{primary}; startup diagnostics unavailable: "
+                    f"{type(observation_error).__name__}"
+                ) from primary
+            diagnostics = {
+                "phase": ready.get("phase"),
+                "generation": ready.get("generation"),
+                "runtimeErrors": ready.get("runtimeErrors", []),
+                "runtimes": ready.get("runtimes", []),
+            }
+            raise GateError(
+                f"{primary}; startup diagnostics={compact_json(diagnostics)}"
+            ) from primary
 
     def _identity_with_device(
         self,

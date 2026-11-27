@@ -5085,7 +5085,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Ok(v) => v,
                 Err(e) => return e,
             };
-            to_json(app_system::logs_tail(input))
+            to_json(app_system::logs_tail(input, &state.storage))
         }
         "oauth_simulate_lark_start" => {
             let input = match parse_args::<OAuthSimulateStartInput>(args) {

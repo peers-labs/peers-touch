@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { bindRuntimeOperation, diagnosticInvoke as invoke } from '../kernel/runtimeDiagnostics';
 import {
   create,
   fromBinary,
@@ -427,13 +427,13 @@ async function invokeRustCommand<TInput, TData>(
   const quiet = isQuietCommand(command);
   const start = Date.now();
   if (!quiet) {
-    log.info('api', `→ ${command}`, input != null ? { req: input } : undefined);
+    log.info('api', `→ ${command}`);
   }
 
-  const executeFn = async (): Promise<RustCommandResult<TData>> => {
+  const executeFn = bindRuntimeOperation(async (): Promise<RustCommandResult<TData>> => {
     const payload = input === undefined ? undefined : { input };
     return invoke<RustCommandResult<TData>>(command, payload);
-  };
+  });
 
   try {
     const { deferred, promise } = throttleInvoke<RustCommandResult<TData>>(command, executeFn);
@@ -646,7 +646,7 @@ async function invokeAppResultStub<TOut>(command: string, payload?: Record<strin
   const quiet = isQuietCommand(command);
   const start = Date.now();
   if (!quiet) {
-    log.info('api', `→ ${command}`, payload != null ? { req: payload } : undefined);
+    log.info('api', `→ ${command}`);
   }
   try {
     const result = payload === undefined
@@ -10167,41 +10167,22 @@ export const executeAgentTurn = streamAgentTurn;
 // ---------------------------------------------------------------------------
 
 export interface GrowthSnapshot {
-  agent_id: string;
-  total_memories: number;
-  total_skills: number;
-  total_reviews: number;
-  total_turns: number;
-  positive_feedback: number;
-  negative_feedback: number;
-  feedback_ratio: number;
-  error_rate: number;
-  growth_score: number;
-  growth_verdict: string;
-  window_start: string;
-  window_end: string;
+  agentId: string;
+  totalMemories: number;
+  totalSkills: number;
+  totalReviews: number;
+  totalTurns: number;
+  positiveFeedback: number;
+  negativeFeedback: number;
+  feedbackRatio: number;
+  errorRate: number;
+  growthScore: number;
+  growthVerdict: string;
+  windowStart: string;
+  windowEnd: string;
 }
 
 export type AgentMemoryStatus = 'candidate' | 'confirmed' | 'rejected';
-
-// Legacy shape referenced by the growth debug tab. New code should use
-// AgentMemoryEntry, which matches the camelCase JSON actually returned by the
-// station memory proxy.
-export interface MemoryItem {
-  id: string;
-  agent_id: string;
-  target: string;
-  content: string;
-  source: string;
-  is_frozen: boolean;
-  trust_score: number;
-  retrieval_count: number;
-  helpful_count: number;
-  harmful_count: number;
-  created_at: string;
-  updated_at: string;
-  status?: AgentMemoryStatus;
-}
 
 // Accurate station-proxy shape for the candidate review lifecycle.
 export interface AgentMemoryEntry {
@@ -10223,33 +10204,21 @@ export const AGENT_MEMORY_STATUS_CONFIRMED = 2;
 export const AGENT_MEMORY_STATUS_REJECTED = 3;
 
 export interface SkillItem {
-  id: string;
-  agent_id: string;
+  skillId: string;
+  agentId: string;
   name: string;
   description: string;
   category: string;
-  trust_level: string;
-  scan_verdict: string;
-  enabled: boolean;
+  trustLevel: string;
+  scanVerdict: string;
   version: number;
-  view_count: number;
-  apply_count: number;
-  patch_count: number;
-  last_used_at: string | null;
-  created_at: string;
+  createdAt: number | null;
+  updatedAt: number | null;
 }
 
 export async function getAgentGrowthSnapshot(agentId: string): Promise<GrowthSnapshot> {
   const result = await invokeRustDataFromStatus<{ agent_id: string }, GrowthSnapshot>(
     'agent_growth_snapshot',
-    { agent_id: agentId },
-  );
-  return result;
-}
-
-export async function getAgentMemories(agentId: string): Promise<MemoryItem[]> {
-  const result = await invokeRustDataFromStatus<{ agent_id: string }, MemoryItem[]>(
-    'agent_memory_list',
     { agent_id: agentId },
   );
   return result;
@@ -10286,11 +10255,11 @@ export async function reviewAgentMemory(
 }
 
 export async function getAgentSkills(agentId: string): Promise<SkillItem[]> {
-  const result = await invokeRustDataFromStatus<{ agent_id: string }, SkillItem[]>(
+  const result = await invokeRustDataFromStatus<{ agent_id: string }, { skills?: SkillItem[] }>(
     'agent_skill_list',
     { agent_id: agentId },
   );
-  return result;
+  return result?.skills ?? [];
 }
 
 export async function submitAgentFeedback(

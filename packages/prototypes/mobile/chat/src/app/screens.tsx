@@ -2,19 +2,16 @@
  * MobileApp screens — thin, stateless views derived from AppState.
  *
  * Interaction grammar mirrors the desktop north-star surfaces ONE-FOR-ONE:
- * the messages header is the ChatRail row (compact icon segmented, an
- * in-place search morph, a plus Menu), and the moments sub-bar is the
- * MomentsFeature scope island (feed/circles, a search tile that expands in
- * place, a primary plus, the 最新/热门 chip). Search never navigates: the
- * icon expands into the same row and filters the live list locally.
+ * Messages and Moments share one primary toolbar for scope, in-place search
+ * and creation. Each view owns its results and action destinations.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import {
-  Alert, Avatar, AvatarGroup, BottomSheet, Button, Dialog, Empty, Field, FieldFrame, FilePicker, GroupAvatar,
+  Alert, Avatar, AvatarGroup, BottomSheet, Button, Dialog, Empty, EmptyProfileCover, Field, FieldFrame, FilePicker, GroupAvatar,
   Icon, IconButton, ListRow, ListSection, Menu, MobileNavBar, Popover, Segmented, Select,
-  Spin, Switch, Tag, TextArea, TextField, geometry,
+  MomentOriginalLink, MomentShareDialog, Spin, Switch, Tag, TextArea, TextField, geometry,
 } from '@peers-touch/ui';
-import type { IconId } from '@peers-touch/ui';
+import type { IconButtonProps, IconId } from '@peers-touch/ui';
 import {
   REACTION_CATALOG, REACTION_BY_KIND, reactionLabel,
   QUICK_REACTION_KINDS, emojiForKind, orderedKinds,
@@ -41,6 +38,8 @@ import type {
   AppState, AudienceKind, ChatMessage, ChatPane, Circle, Conversation, Group, Moment, Person,
 } from './model';
 import { currentStation, ME, messagesFor, PROFILE } from './model';
+import { MOMENT_SHARE_COPY, VIEWER_COVER } from '../../../../shared/ui-system/moments/moments-data';
+import { useMeCoverPull } from './useMeCoverPull';
 
 type Dispatch = (a: Action) => void;
 
@@ -80,6 +79,63 @@ function PressRow({ onClick, icon, label, description, control, ariaLabel }: {
 
 /* ── Messages (chats + contacts, one shared header and action menu) ──── */
 
+function PrimaryTool(props: IconButtonProps & { ref?: Ref<HTMLButtonElement> }) {
+  return <IconButton {...props} emphasis="quiet" density="comfortable" />;
+}
+
+function PrimaryToolbar<T extends string>({ scope, search, create }: {
+  scope: {
+    label: string;
+    value: T;
+    options: readonly { value: T; label: ReactNode }[];
+    onChange: (value: T) => void;
+  };
+  search: {
+    open: boolean;
+    query: string;
+    placeholder: string;
+    actionId: string;
+    cancelId: string;
+    onOpen: () => void;
+    onChange: (query: string) => void;
+    onClose: () => void;
+  };
+  create: ReactNode;
+}) {
+  const { t } = useT();
+  return (
+    <header className="ma-primary-toolbar" data-primary-search={search.open ? 'active' : 'idle'}>
+      {search.open ? (
+        <>
+          <span className="ma-primary-search">
+            <TextField appearance="search" reveal density="comfortable"
+              leading={<Icon iconId="search" size={18} />}
+              aria-label={search.placeholder} placeholder={search.placeholder}
+              value={search.query} onValueChange={search.onChange}
+              onKeyDown={event => { if (event.key === 'Escape') search.onClose(); }} />
+          </span>
+          <Button actionId={search.cancelId} emphasis="quiet" density="comfortable"
+            className="ma-search-cancel" label={t('common.cancel')} onActivate={search.onClose} />
+        </>
+      ) : (
+        <>
+          <div className="ma-primary-scope">
+            <Segmented<T> label={scope.label} density="comfortable" value={scope.value}
+              options={scope.options} onValueChange={value => { if (value) scope.onChange(value); }} />
+          </div>
+          <PrimaryTool actionId={search.actionId} iconId="search" iconSize={17} label={t('rail.search')}
+            onActivate={search.onOpen} />
+          {create}
+        </>
+      )}
+    </header>
+  );
+}
+
+function primaryScopeLabel(iconId: IconId, label: string) {
+  return <span className="ma-subnav-label"><Icon iconId={iconId} size={13} />{label}</span>;
+}
+
 export function ChatsScreen({ state, dispatch }: { state: AppState; dispatch: Dispatch }) {
   const { t } = useT();
   const pane = state.chatPane;
@@ -109,44 +165,29 @@ export function ChatsScreen({ state, dispatch }: { state: AppState; dispatch: Di
 
   return (
     <div className="ma-page" data-chat-pane={pane}>
-      <header className="ma-rail-header" data-rail-search={searchOpen ? 'active' : 'idle'}>
-        {searchOpen ? (
-          <>
-            <span className="ma-rail-search">
-              <TextField appearance="search" reveal density="comfortable" leading={<Icon iconId="search" size={18} />}
-                aria-label={t('rail.search')} placeholder={pane === 'contacts' ? t('mobile.search.contacts') : t('mobile.search.chats')}
-                value={query} onValueChange={setQuery}
-                onKeyDown={event => { if (event.key === 'Escape') closeSearch(); }} />
-            </span>
-            <Button actionId="ma.rail-search-close" emphasis="quiet" density="comfortable"
-              className="ma-search-cancel" label={t('common.cancel')} onActivate={closeSearch} />
-          </>
-        ) : (
-          <>
-            <div className="ma-rail-tabs">
-              <Segmented<ChatPane> className="ma-chat-subnav" label={t('mobile.tabScope')}
-                density="comfortable" value={pane}
-                options={[
-                  { value: 'chats', label: <span className="ma-subnav-label"><Icon iconId="message-circle" size={13} />{t('tab.chats')}</span> },
-                  { value: 'contacts', label: <span className="ma-subnav-label"><Icon iconId="users" size={13} />{t('tab.contacts')}</span> },
-                ]}
-                onValueChange={value => { closeSearch(); dispatch({ type: 'chats/pane', pane: value ?? 'chats' }); }} />
-            </div>
-            <IconButton actionId="ma.rail-search" iconId="search" iconSize={17}
-              className="ma-rail-icon-tile" label={t('rail.search')} emphasis="quiet"
-              onActivate={() => setSearchOpen(true)} />
-            <Menu placement="bottom" actions={[
-              { id: 'ma.new-person', label: t('mobile.newContact'), leading: <Icon iconId="user-plus" size={14} />,
-                onActivate: () => dispatch({ type: 'navigate', route: { tab: 'chats', findPeople: true } }) },
-              { id: 'ma.new-group', label: t('mobile.newGroup'), leading: <Icon iconId="users" size={14} />,
-                onActivate: () => dispatch({ type: 'chats/sheet', sheet: 'start-group' }) },
-            ]}>
-              <IconButton actionId="ma.new-menu" iconId="plus" iconSize={19}
-                className="ma-rail-icon-tile" label={t('mobile.newChatMenu')} emphasis="quiet" />
-            </Menu>
-          </>
-        )}
-      </header>
+      <PrimaryToolbar<ChatPane>
+        scope={{
+          label: t('mobile.tabScope'), value: pane,
+          options: [
+            { value: 'chats', label: primaryScopeLabel('message-circle', t('tab.chats')) },
+            { value: 'contacts', label: primaryScopeLabel('users', t('tab.contacts')) },
+          ],
+          onChange: value => { closeSearch(); dispatch({ type: 'chats/pane', pane: value }); },
+        }}
+        search={{
+          open: searchOpen, query, actionId: 'ma.rail-search', cancelId: 'ma.rail-search-close',
+          placeholder: pane === 'contacts' ? t('mobile.search.contacts') : t('mobile.search.chats'),
+          onOpen: () => setSearchOpen(true), onChange: setQuery, onClose: closeSearch,
+        }}
+        create={<Menu placement="bottom" actions={[
+          { id: 'ma.new-person', label: t('mobile.newContact'), leading: <Icon iconId="user-plus" size={14} />,
+            onActivate: () => dispatch({ type: 'navigate', route: { tab: 'chats', findPeople: true } }) },
+          { id: 'ma.new-group', label: t('mobile.newGroup'), leading: <Icon iconId="users" size={14} />,
+            onActivate: () => dispatch({ type: 'chats/sheet', sheet: 'start-group' }) },
+        ]}>
+          <PrimaryTool actionId="ma.new-menu" iconId="plus" iconSize={19} label={t('mobile.newChatMenu')} />
+        </Menu>}
+      />
 
       {pane === 'chats' ? (
         <ul className="ma-conv-list" data-session-count={visibleSessions.length}>
@@ -1102,10 +1143,6 @@ export function ThreadScreen({ state, dispatch, conversation }: { state: AppStat
 type MomentsTab = 'feed' | 'circles';
 type FeedSort = 'recent' | 'hot';
 
-const TAB_OPTIONS: { value: MomentsTab; label: string }[] = [
-  { value: 'feed', label: '动态' },
-  { value: 'circles', label: '圈友' },
-];
 const TAB_SEARCH_PLACEHOLDER = '搜索动态与圈友';
 
 const AUDIENCE_OPTIONS: { value: AudienceKind; label: string }[] = [
@@ -1183,7 +1220,6 @@ function FeedSortFloat({ value, onChange, scrollRef }: {
 }
 
 export function MomentsScreen({ state, dispatch }: { state: AppState; dispatch: Dispatch }) {
-  const { t } = useT();
   const [tab, setTab] = useState<MomentsTab>('feed');
   const [query, setQuery] = useState('');
   const [searchActive, setSearchActive] = useState(false);
@@ -1191,6 +1227,7 @@ export function MomentsScreen({ state, dispatch }: { state: AppState; dispatch: 
   const [circleCreateOpen, setCircleCreateOpen] = useState(false);
   const [circleManageId, setCircleManageId] = useState<string | null>(null);
   const [circleDeleteTarget, setCircleDeleteTarget] = useState<Circle | null>(null);
+  const [originalStack, setOriginalStack] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const switchTab = (next: MomentsTab) => { setTab(next); setQuery(''); };
@@ -1211,44 +1248,46 @@ export function MomentsScreen({ state, dispatch }: { state: AppState; dispatch: 
       [c.name, c.desc, ...c.members.map(m => m.name)].join(' ').toLowerCase().includes(q))
     : state.circles;
 
+  if (originalStack.length) {
+    const currentOriginal = originalStack[originalStack.length - 1];
+    const detail = state.moments.find(moment => moment.id === currentOriginal && moment.audience === 'public');
+    return <DetailPage title="动态" onBack={() => setOriginalStack(stack => stack.slice(0, -1))}>
+      {detail ? <MomentCard key={detail.id} moment={detail} state={state} dispatch={dispatch}
+        onOpenOriginal={id => setOriginalStack(stack => [...stack, id])} />
+        : <Empty description={MOMENT_SHARE_COPY.unavailable} />}
+    </DetailPage>;
+  }
   return (
     <div className="ma-page ma-moments-page">
-      <div className="ma-moments-subbar" data-subbar-search={searchActive ? 'active' : 'idle'}>
-        {searchActive ? (
-          <>
-            <span className="ma-subbar-search">
-              <TextField appearance="search" reveal className="ma-subbar-search-field" density="comfortable"
-                aria-label={TAB_SEARCH_PLACEHOLDER} placeholder={TAB_SEARCH_PLACEHOLDER}
-                value={query} onValueChange={setQuery}
-                leading={<Icon iconId="search" size={15} />}
-                onKeyDown={event => { if (event.key === 'Escape') closeSearch(); }} />
-            </span>
-            <Button actionId="ma.subbar-search-close" emphasis="quiet" density="comfortable"
-              className="ma-search-cancel" label={t('common.cancel')} onActivate={closeSearch} />
-          </>
-        ) : (
-          <>
-            <Segmented<MomentsTab> label="动态范围" density="compact" className="ma-scope-island"
-              options={TAB_OPTIONS} value={tab}
-              onValueChange={value => switchTab(value ?? 'feed')} />
-            <IconButton actionId="ma.subbar-search" iconId="search" iconSize={17}
-              className="ma-rail-icon-tile" label={t('rail.search')} emphasis="quiet"
-              onActivate={() => setSearchActive(true)} />
-            <IconButton actionId={tab === 'feed' ? 'moments.compose' : 'circle.open-create'}
-              iconId="plus" iconSize={19} label={tab === 'feed' ? '发动态' : '新建圈子'}
-              emphasis="quiet" className="ma-subbar-add"
-              onActivate={() => (tab === 'feed'
-                ? dispatch({ type: 'composer/open' })
-                : setCircleCreateOpen(true))} />
-          </>
-        )}
-      </div>
+      <PrimaryToolbar<MomentsTab>
+        scope={{
+          label: '动态范围', value: tab,
+          options: [
+            { value: 'feed', label: primaryScopeLabel('sparkles', '动态') },
+            { value: 'circles', label: primaryScopeLabel('users', '圈友') },
+          ],
+          onChange: switchTab,
+        }}
+        search={{
+          open: searchActive, query, actionId: 'ma.subbar-search', cancelId: 'ma.subbar-search-close',
+          placeholder: TAB_SEARCH_PLACEHOLDER, onOpen: () => setSearchActive(true),
+          onChange: setQuery, onClose: closeSearch,
+        }}
+        create={<PrimaryTool actionId={tab === 'feed' ? 'moments.compose' : 'circle.open-create'}
+          iconId="plus" iconSize={19} label={tab === 'feed' ? '发动态' : '新建圈子'}
+          onActivate={() => (tab === 'feed'
+            ? dispatch({ type: 'composer/open' })
+            : setCircleCreateOpen(true))} />}
+      />
 
       {tab === 'feed' ? (
         <div className="ma-moments-scroll" ref={scrollRef}>
-          {!q && <FeedSortFloat value={sort} onChange={setSort} scrollRef={scrollRef} />}
-          {timeline.map(m => <MomentCard key={m.id} moment={m} state={state} dispatch={dispatch} />)}
-          {timeline.length === 0 && <Empty description={`没有匹配「${query.trim()}」的动态`} />}
+          {!q && timeline.length > 0 && <FeedSortFloat value={sort} onChange={setSort} scrollRef={scrollRef} />}
+          {timeline.map(m => <MomentCard key={m.id} moment={m} state={state} dispatch={dispatch}
+            onOpenOriginal={id => setOriginalStack([id])} />)}
+          {timeline.length === 0 && <div className="ma-list-empty">
+            <Empty description={q ? `没有匹配「${query.trim()}」的动态` : '还没有动态'} />
+          </div>}
         </div>
       ) : (
         <div className="ma-moments-scroll">
@@ -1550,8 +1589,12 @@ function useEdgeMask(ref: RefObject<HTMLElement | null>, deps: unknown[]): EdgeM
   return mask;
 }
 
-function MomentCard({ moment, state, dispatch }: { moment: Moment; state: AppState; dispatch: Dispatch }) {
+function MomentCard({ moment, state, dispatch, onOpenOriginal }: {
+  moment: Moment; state: AppState; dispatch: Dispatch; onOpenOriginal: (id: string) => void;
+}) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editDraft, setEditDraft] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   // Progressive disclosure on the narrow surface: the comment composer is
   // never painted until the reader taps the comment action — an empty input
   // row must not occupy vertical space by default ("不点就不显示").
@@ -1610,11 +1653,18 @@ function MomentCard({ moment, state, dispatch }: { moment: Moment; state: AppSta
           <em>{moment.at}</em>
         </span>
         {ownPost && (
-          <Menu placement="bottom" label="动态操作" actions={[{
-            id: `moment.delete.${moment.id}`, label: '删除动态', tone: 'danger',
-            leading: <Icon iconId="delete" size={14} />,
-            onActivate: () => setConfirmDelete(true),
-          }]}>
+          <Menu placement="bottom" label="动态操作" actions={[
+            ...(moment.audience === 'public' ? [{
+              id: `moment.edit.${moment.id}`, label: '编辑',
+              leading: <Icon iconId="edit" size={14} />,
+              onActivate: () => setEditDraft(moment.text),
+            }] : []),
+            {
+              id: `moment.delete.${moment.id}`, label: '删除动态', tone: 'danger',
+              leading: <Icon iconId="delete" size={14} />,
+              onActivate: () => setConfirmDelete(true),
+            },
+          ]}>
             <IconButton actionId={`moment.menu.${moment.id}`} iconId="more-horizontal" iconSize={16}
               label="更多" emphasis="quiet" density="compact" />
           </Menu>
@@ -1631,7 +1681,13 @@ function MomentCard({ moment, state, dispatch }: { moment: Moment; state: AppSta
         ))}
       </div>
 
-      <p className="ma-moment-text">{moment.text}</p>
+      {moment.text && <p className="ma-moment-text">{moment.text}</p>}
+      {moment.originalPostId && <MomentOriginalLink postId={moment.id} reference={moment.originalPostId}
+        label={MOMENT_SHARE_COPY.openOriginal} unavailable={MOMENT_SHARE_COPY.unavailable}
+        onOpen={onOpenOriginal} resolve={async id => {
+          if (!state.moments.some(post => post.id === id && post.audience === 'public')) throw new Error('original unavailable');
+          return id;
+        }} />}
       {moment.images && moment.images.length > 0 && (
         <div className={`ma-post-images ma-grid-${Math.min(moment.images.length, 9)}`} data-count={moment.images.length}>
           {moment.images.map((src, i) => (
@@ -1667,6 +1723,9 @@ function MomentCard({ moment, state, dispatch }: { moment: Moment; state: AppSta
             leading={<Icon iconId="message-circle" size={15} />} label={String(commentCount)}
             aria-label={`${commentCount} 条评论`} aria-expanded={commentsOpen && composerOpen}
             onActivate={toggleComments} />
+          {moment.audience === 'public' && <IconButton actionId={`moment.share.${moment.id}`}
+            iconId="share-2" label={MOMENT_SHARE_COPY.action} emphasis="quiet" density="compact"
+            data-acceptance-id="social-share-open" onActivate={() => setShareOpen(true)} />}
         </span>
       </div>
 
@@ -1710,6 +1769,26 @@ function MomentCard({ moment, state, dispatch }: { moment: Moment; state: AppSta
         </div>
       )}
 
+      {shareOpen && <MomentShareDialog postId={moment.id} copy={MOMENT_SHARE_COPY}
+        onClose={() => setShareOpen(false)} errorLabel={() => '分享未完成，请重试。'}
+        onShare={async shareId => dispatch({ type: 'moment/share', id: moment.id, shareId })} />}
+      {editDraft !== null && (
+        <Dialog open onDismiss={() => setEditDraft(null)} title="编辑公开动态"
+          description="更新正文，保留附件和公开可见范围。已传播的旧版本可能仍有副本。"
+          footer={<>
+            <Button actionId={`moment.edit.cancel.${moment.id}`} label="取消" emphasis="quiet" onActivate={() => setEditDraft(null)} />
+            <Button actionId={`moment.edit.save.${moment.id}`} label="保存" emphasis="primary"
+              availability={editDraft.trim() && editDraft !== moment.text
+                ? undefined : { kind: 'disabled', reason: '请修改正文后保存。' }}
+              onActivate={() => {
+                dispatch({ type: 'moment/edit', id: moment.id, text: editDraft });
+                setEditDraft(null);
+              }} />
+          </>}>
+          <TextArea value={editDraft} onValueChange={setEditDraft}
+            minimumRows={5} maximumRows={10} autoFocus aria-label="编辑公开动态" />
+        </Dialog>
+      )}
       <Dialog open={confirmDelete} onDismiss={() => setConfirmDelete(false)} title="删除这条动态？"
         description="删除仅作用于本地原型视图。"
         footer={<>
@@ -1832,29 +1911,50 @@ export function CredentialsScreen({ dispatch }: { state: AppState; dispatch: Dis
   );
 }
 
-export function MeScreen({ state, dispatch }: { state: AppState; dispatch: Dispatch }) {
+const ME_AVATAR_SIZE = 68;
+
+export function MeScreen({ state, dispatch, sampleCover }: { state: AppState; dispatch: Dispatch; sampleCover: boolean }) {
   const { t, locale } = useT();
   const s = state.settings;
   const station = currentStation(state);
   const [avatar, setAvatar] = useState('');
-  const [cover, setCover] = useState('');
+  const [cover, setCover] = useState(sampleCover ? VIEWER_COVER : '');
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [identityEditing, setIdentityEditing] = useState(false);
-  const holdTimer = useRef<number | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const coverFrame = useRef<HTMLDivElement>(null);
+  useMeCoverPull(page);
+  const cancelHold = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelHold.current?.(), []);
   const beginHold = (event: { clientX: number; clientY: number }) => {
+    cancelHold.current?.();
     const origin = { x: event.clientX, y: event.clientY };
-    holdTimer.current = window.setTimeout(() => setIdentityEditing(true), 500);
+    const timer = window.setTimeout(() => setIdentityEditing(true), 500);
     const cancel = () => {
-      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
-      holdTimer.current = null;
+      window.clearTimeout(timer);
+      cancelHold.current = null;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', cancel);
+      window.removeEventListener('pointercancel', cancel);
     };
+    cancelHold.current = cancel;
     const move = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) cancel();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', cancel);
+    window.addEventListener('pointercancel', cancel);
+  };
+  const editFromKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    setIdentityEditing(true);
+  };
+  const updateChrome = () => {
+    const el = page.current;
+    if (!el || !coverFrame.current) return;
+    const bar = el.closest('.ma-root')?.querySelector<HTMLElement>('.ma-statusbar');
+    el.toggleAttribute('data-cover-scrolled', el.scrollTop >= coverFrame.current.offsetHeight - (bar?.offsetHeight ?? 0));
   };
   const readImage = (setter: (dataUrl: string) => void) => (files: readonly File[]) => {
     const file = files[0];
@@ -1864,34 +1964,39 @@ export function MeScreen({ state, dispatch }: { state: AppState; dispatch: Dispa
     reader.readAsDataURL(file);
   };
   return (
-    <div className="ma-page ma-me">
-      {/* Layer 1 — identity hero: plant-artwork cover bleeds edge to edge,
-          the avatar overlaps the cover's lower edge with a cutting ring.
-          Identity facts carry the page; no settings actions live here.
-          Both the cover and the avatar carry an image-change action. */}
-      <header className={`ma-hero${identityEditing ? ' is-editing' : ''}`} data-me-profile>
+    <div className="ma-page ma-me" ref={page} onScroll={updateChrome}>
+      {/* The empty frame fills the image crop. Its bottom edge runs behind
+          the avatar's center, with the white ring above both cover states. */}
+      <header className={`ma-hero${identityEditing ? ' is-editing' : ''}`}
+        data-has-cover={cover ? '' : undefined}
+        style={{ '--ma-hero-avatar-size': `${ME_AVATAR_SIZE}px` } as CSSProperties} data-me-profile>
         {/* Identity-edit controls stay hidden until a long-press enters the
             editing state; they render as small translucent dashed chips. */}
-        <div className="ma-hero-cover" data-hero-cover
-          style={{ backgroundImage: `url("${cover || PROFILE.cover}")` }}
-          onPointerDown={beginHold}>
+        <div ref={coverFrame} className="ma-hero-cover" data-hero-cover data-cover-image={cover ? '' : undefined}
+          style={cover ? { backgroundImage: `url("${cover}")` } : undefined}
+          role="group" aria-label="个人封面" tabIndex={0} onKeyDown={editFromKeyboard} onPointerDown={beginHold}>
+          {!cover && <EmptyProfileCover />}
           <span className="ma-hero-cover-action ma-hero-edit-chip">
             <FilePicker iconOnly iconId="edit" accept="image/*" label="更换封面" onFiles={readImage(setCover)} />
           </span>
         </div>
-        <div className="ma-hero-body">
-          <div className="ma-hero-avatar" data-hero-avatar onPointerDown={beginHold}>
-            <Avatar name={ME.name} source={avatar || undefined} size={68} background={ME.tone}
-              style={{ borderRadius: 18 }} />
+        <div className="ma-hero-identity">
+          <div className="ma-hero-name-row">
+            <strong data-hero-name>{ME.name}</strong>
+          </div>
+          <div className="ma-hero-avatar" data-hero-avatar role="group" aria-label="个人头像"
+            tabIndex={0} onKeyDown={editFromKeyboard} onPointerDown={beginHold}>
+            <Avatar name={ME.name} source={avatar || undefined} size={ME_AVATAR_SIZE} radius={18} background={ME.tone} />
             <span className="ma-hero-avatar-action ma-hero-edit-chip">
               <FilePicker iconOnly iconId="edit" accept="image/*" label="更换头像" onFiles={readImage(setAvatar)} />
             </span>
           </div>
-          <div className="ma-hero-name-row">
-            <strong data-hero-name>{ME.name}</strong>
+        </div>
+        <div className="ma-hero-body">
+          <div className="ma-hero-meta">
             <span data-hero-tag><Tag>{PROFILE.localTag}</Tag></span>
+            <span className="ma-hero-handle" data-hero-handle>{ME.handle}</span>
           </div>
-          <div className="ma-hero-handle" data-hero-handle>{ME.handle}</div>
           <div className="ma-hero-stats" data-hero-stats>
             <span><strong>{PROFILE.posts}</strong> 动态</span>
             <span><strong>{PROFILE.follows}</strong> 关注</span>

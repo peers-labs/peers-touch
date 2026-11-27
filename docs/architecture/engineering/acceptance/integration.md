@@ -2,11 +2,21 @@
 
 > **Status**: active
 > **Version**: v2.2
-> **Created**: 2026-08-15 | **Updated**: 2026-10-16
+> **Created**: 2026-08-15 | **Updated**: 2026-11-27
 
 
 > **Owner**: Architecture Team
 > **Module**: `tooling/acceptance/core/`
+
+产品日志与性能采集组件的位置由
+[模块目录](module-layout.md#产品采集器的现有源码位置) 集中列出。
+当前专项 telemetry Gate 集合与 Chat / Social 的 domain 总验收是不同选择，
+总验收没有自动包含所有 Settings 行为与故障诊断检查。
+补齐方案见[诊断集成设计](proposals/runtime-diagnostics/integration.md)；
+其中的发布构建采集策略、SDK / 平台故障观察和业务 Gate 映射尚未落地；
+自建独立观察进程不是默认接入条件。
+采集器属于产品 Infra 与平台适配层，业务模块声明诊断断言，
+Acceptance Core 继续负责原有的执行、证据存储和证明判定。
 
 当前 [执行预算合同](execution-budget.md) 在既有 Runner 和
 GateProcessLauncher 集成 scope、deadline、计时和停止记录。
@@ -92,6 +102,12 @@ domain-neutral `core.runtime_cell.runtime_source_matches` 负责。
 同一源码构建可供多个隔离客户端实例使用，实例隔离由进程、端口、设备与
 storage identity 证明。恢复 Fixture 必须在运行内通过真实产品操作形成状态，
 再执行故障、重启和 receiver readback；不依赖旧 worktree 或外部种子。
+Mixed Chat 的两个单 Station Gate 在 fixture authority 和资源准备之前，
+由原 `ChatMixedNativeProvisioner` 核对所选客户端的完整 actor / Station 绑定。
+Desktop Alice 与 Mobile Charlie 的 Gate 只准备 `station-primary`；
+同账号多设备 Gate 只准备 `station-secondary`、Desktop Alice / Bob 与 Mobile Bob。
+原环境总目录仍用于验证其它跨站变体，未选站点和客户端不进入本轮装备或重置。
+原 Machine Dev owner 继续负责模拟器与租约，单个 Gate 的通过不能证明模块全量。
 当前 Profile 的 Chat Provisioner 复用现有生产账号 registrar，为每个运行创建
 独立账号；Fixture 只初始化这些新账号的头像和 contact/Federation context，
 不重置既有 Station Actor。两个客户端共用 Desktop build owner 验证的同一产物，
@@ -249,6 +265,11 @@ Gate Catalog
 
 Business Gate 只能依赖 adapter interface。平台实现不得 import Chat Gate，也不得改变
 selector、actor journey、timeout budget 或 success assertion。
+
+Mobile 的原 `semantic_observe` 提供两种只读匹配：`expectedText` 检查显示文本；
+可选 `expectedValue` 精确比较 input、textarea 或 select 的当前 `value`，包括空值。
+期望值只在 parent-owned 调用中使用，响应仍只含 found / visible / matched / tagName，
+不返回或保存输入内容。具体字段、操作与业务结果由原 Gate 声明，不放进 Driver。
 
 macOS 窗口状态、定位、激活和关闭由 Native adapter 通过
 `AXUIElementCreateApplication(actorPid)` 直接访问进程的 Accessibility 对象；
@@ -600,6 +621,10 @@ D-18 在 D-17 services map 上增加 typed dependency edge，不增加第二份�
   to persist one verified `BindingProofRecord` per role, and automatically
   contributes the proof refs to Gate evidence before returning the session.
   Gate code cannot supply generation, service URL, or service identity.
+  Preserved Desktop restarts pass `NativeLaunchOptions.restore_session=True`:
+  the binding observes the persisted Station and verifies the new launch
+  generation without rediscovery or activation racing automatic session
+  restoration. The Gate still verifies the original Actor and device.
 - `launch_options` is a closed typed contract owned by each Runtime Binding.
   Unknown fields, arbitrary environment maps, and topology-bearing values fail
   before launch with `ENDPOINT_COPY_DETECTED`.

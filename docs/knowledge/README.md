@@ -158,6 +158,7 @@ Pick one based on intent:
 
 ### Invariants (active)
 
+- [runtime-diagnostics-local-boundary](invariants/runtime-diagnostics-local-boundary.md) — Local diagnostics, exact operation identity and offline fault observation.
 - [`invariants/profile-resources-use-machine-owner.md`](invariants/profile-resources-use-machine-owner.md) — Profile resource callers consume the existing machine owner; physical allocation, recovery and data-scope checks cannot drift into launchers.
 - [`invariants/provider-execution-owner-boundary.md`](invariants/provider-execution-owner-boundary.md) — Provider resources, grants, credentials and shared binaries preserve the requesting actor's execution boundary.
 - [`invariants/relay-readloop-discipline.md`](invariants/relay-readloop-discipline.md) — readLoop goroutines must dispatch blocking work asynchronously.
@@ -224,6 +225,7 @@ Pick one based on intent:
 - [`pitfalls/acceptance-active-docs-must-not-promote-drafts.md`](pitfalls/acceptance-active-docs-must-not-promote-drafts.md) — active Acceptance docs must keep draft proposals non-normative, inventory implemented paths only, and treat Plans as optional.
 - [`pitfalls/native-chat-gates-require-federation-context.md`](pitfalls/native-chat-gates-require-federation-context.md) — Native Direct and Group creation must pass a Federation shared by every participating client.
 - [`pitfalls/native-semantic-startup-with-object-identity.md`](pitfalls/native-semantic-startup-with-object-identity.md) — startup and chooser proof keep one scoped AX object baseline, strict deadlines, original selector and complete cleanup.
+- [`pitfalls/desktop-ipc-main-thread-blocking.md`](pitfalls/desktop-ipc-main-thread-blocking.md) — application IPC executes on workers; native responsiveness requires an actual UI action while synchronous work remains pending.
 - [`pitfalls/native-social-controls-must-reveal-clipped-targets.md`](pitfalls/native-social-controls-must-reveal-clipped-targets.md) — reveal exact Social controls before viewport visibility waits and check canonical geometry tokens; hidden targets, stale sizes and missing tokens remain failures.
 - [`pitfalls/public-feed-integrity-recovery-phases.md`](pitfalls/public-feed-integrity-recovery-phases.md) — retain the original bounded Native rejection before observing the next passive Runtime recovery cycle.
 - [`pitfalls/modal-feedback-must-escape-inert-content.md`](pitfalls/modal-feedback-must-escape-inert-content.md) — render window-local modal failure feedback through the existing overlay host while retaining identity lifetime and background isolation.

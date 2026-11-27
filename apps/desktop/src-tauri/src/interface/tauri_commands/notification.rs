@@ -237,6 +237,7 @@ pub fn notification_list(
 pub async fn notification_unread_counts(
     app: tauri::AppHandle,
     window: Window,
+    diagnostics: crate::infrastructure::runtime_diagnostics::InvocationContext,
 ) -> AppResult<StubPayload> {
     // Run the Station round-trip on the blocking pool so a slow notification
     // fetch does not freeze the wry IPC main thread on tab entry.
@@ -246,7 +247,7 @@ pub async fn notification_unread_counts(
         Err(e) => return e,
     };
     let client = state.station.client().clone();
-    tokio::task::spawn_blocking(move || notification_unread_counts_blocking(client, token))
+    tokio::task::spawn_blocking(move || diagnostics.run(|| notification_unread_counts_blocking(client, token)))
         .await
         .unwrap_or_else(|_| {
             AppResult::fail(

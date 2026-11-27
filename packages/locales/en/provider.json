@@ -880,5 +880,9 @@
   "provider.updateProvider.providerLogoPlaceholder": "https://example.com/logo.png",
   "provider.detail.enabled": "Enabled",
   "provider.detail.enabledDesc": "Include this provider in model discovery and routing.",
-  "provider.detail.checking": "Checking…"
+  "provider.detail.checking": "Checking…",
+  "provider.skills.zip.chooseFirst": "Choose a ZIP file before validating.",
+  "provider.skills.zip.validateFirst": "Choose a ZIP file and complete validation before importing.",
+  "provider.skills.detail.readOnly": "Built-in skills are read-only. Create an installed skill to edit its content.",
+  "provider.skills.detail.currentVersion": "This version is already active."
 }

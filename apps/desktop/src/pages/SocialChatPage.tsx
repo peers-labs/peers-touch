@@ -325,6 +325,7 @@ export function SocialChatPage() {
         '--sc-catalog-visible': `${pose.visibleCatalog}px`,
         '--sc-catalog-exposure': `${pose.exposure}px`,
         '--sc-work-width': `${pose.workWidth}px`,
+        '--sc-work-content-width': `${pose.workContentWidth}px`,
         '--sc-work-x': `${pose.mainX}px`,
         '--sc-leaf-width': `${pose.leafWidth}px`,
         '--sc-leaf-x': `${pose.leafX}px`,
@@ -386,8 +387,8 @@ export function SocialChatPage() {
         inert={!assembly.open || assembly.navigation < 1}
         aria-hidden={!assembly.open || assembly.navigation < 1}>
       <div className="sc-chat-work__body"
-        inert={!!assembly.leaf || assembly.leafProgress > 0}
-        aria-hidden={!!assembly.leaf || assembly.leafProgress > 0}>
+        inert={!pose.workInteractive || (!!assembly.leaf && assembly.leafProgress === 0)}
+        aria-hidden={!pose.workInteractive || (!!assembly.leaf && assembly.leafProgress === 0)}>
       {selectedContact?.kind === 'person' ? (
         <ChatContactsDetailPanel selection={selectedContact} />
       ) : (
@@ -400,6 +401,7 @@ export function SocialChatPage() {
       )}
       </div>
       <div className="sc-chat-leaf" data-visible={!!assembly.leaf || assembly.leafProgress > 0}
+        data-docked={pose.leafDocked}
         inert={!assembly.leaf || assembly.leafProgress < 1}
         aria-hidden={!assembly.leaf || assembly.leafProgress < 1}>
         {assembly.leafContent?.kind === 'thread'

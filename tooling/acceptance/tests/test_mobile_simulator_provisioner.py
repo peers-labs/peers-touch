@@ -4935,6 +4935,51 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
         self.assertNotIn("chromedriver", manifest.to_dict()["mobileSimulator"])
         self.provisioner.cleanup()
 
+    def test_selected_ios_cache_preserves_exact_package_across_suites(self) -> None:
+        spec = load_mobile_simulator_spec(self.contract_path)
+        self.executor.ios_resource_source = {"head": "1" * 40, "workspaceDigest": "clean"}
+
+        def provision():
+            owner = TestSelectedMobileSimulatorProvisioner(
+                self.contract,
+                clients=tuple(client for client in spec.clients if client.platform == "ios"),
+                runtime_source_commit="1" * 40,
+                executor=self.executor,
+                repo_root=self.repo_root,
+                runtime_base=self.root / "selected-runtime",
+                runtime_cache_base=self.cache_root,
+                contract_path=self.contract_path,
+                status_reader=lambda url, timeout: {
+                    "value": {"build": {"version": "2.19.0"}}
+                },
+                sleep=lambda _: None,
+            )
+            manifest = owner.provision("selected-cache")
+            self.assertEqual(manifest.state, ProvisioningState.FIXTURE_READY)
+            application = manifest.to_dict()["mobileSimulator"]["applications"]["ios"]
+            owner.cleanup()
+            self.assertFalse(Path(application["artifact"]).exists())
+            return application
+
+        first = provision()
+        second = provision()
+        self.assertNotEqual(first["artifact"], second["artifact"])
+        self.assertEqual(first["sha256"], second["sha256"])
+        self.assertEqual(first["buildIdentity"], second["buildIdentity"])
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands), 1
+        )
+        derived_data = next(
+            Path(command[command.index("-derivedDataPath") + 1])
+            for command in self.executor.commands if command[:1] == ("xcodebuild",)
+        )
+        next(derived_data.glob("**/*.app/Peers")).write_text("tampered\n", encoding="utf-8")
+        third = provision()
+        self.assertNotEqual(first["buildIdentity"]["buildId"], third["buildIdentity"]["buildId"])
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands), 2
+        )
+
     def test_selected_build_preserves_exact_dirty_source_identity(self) -> None:
         spec = load_mobile_simulator_spec(self.contract_path)
         provisioner = TestSelectedMobileSimulatorProvisioner(

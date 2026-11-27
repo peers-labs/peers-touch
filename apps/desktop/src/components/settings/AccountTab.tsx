@@ -10,7 +10,6 @@ import {
   Select,
   Spin,
   Tag,
-  TextArea,
   TextField,
   Tooltip,
 } from '@peers-touch/ui';
@@ -22,6 +21,7 @@ import {
 } from '../../services/desktop_api';
 import { UserSquareAvatar } from '../common/UserSquareAvatar';
 import { identityRuntime } from '../../kernel/identityRuntime';
+import { bindRuntimeOperation } from '../../kernel/runtimeDiagnostics';
 import { useAccountIdentityStore } from '../../store/accountIdentity';
 import { useSessionStore } from '../../store/session';
 import { useTranslation } from 'react-i18next';
@@ -556,7 +556,7 @@ export function AccountTab() {
 
   const autoSave = (nextProfile: AccountProfile) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(async () => {
+    saveTimerRef.current = setTimeout(bindRuntimeOperation(async () => {
       setSaving(true);
       try {
         const result = await api.profileUpdate({
@@ -584,14 +584,15 @@ export function AccountTab() {
       } finally {
         setSaving(false);
       }
-    }, AUTO_SAVE_DELAY);
+    }), AUTO_SAVE_DELAY);
   };
 
   const onFieldChange = <K extends keyof AccountProfile>(key: K, value: AccountProfile[K]) => {
+    const save = bindRuntimeOperation(autoSave);
     setProfile((current) => {
       if (!current) return current;
       const next = { ...current, [key]: value };
-      autoSave(next);
+      save(next);
       return next;
     });
   };
@@ -808,19 +809,19 @@ export function AccountTab() {
             placeholder={t('provider.account.identity.name')}
             maxLength={60}
             aria-label={t('provider.account.identity.name')}
+            data-action-id="settings.account.display-name"
           />
         </SettingsRow>
 
-        <SettingsRow vertical label={t('provider.account.profile.bio')}>
-          <TextArea
-            framing="embedded"
+        <SettingsRow label={t('provider.account.profile.bio')}>
+          <TextField
             value={profile.note}
             onValueChange={(value) => onFieldChange('note', value)}
-            rows={4}
             maxLength={280}
-            characterCount
+            aria-label={t('provider.account.profile.bio')}
             placeholder={t('provider.account.profile.bioPlaceholder')}
             data-bio-value={profile.note}
+            data-action-id="settings.account.bio"
           />
         </SettingsRow>
 

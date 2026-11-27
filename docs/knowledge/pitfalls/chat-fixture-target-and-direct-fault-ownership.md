@@ -14,6 +14,13 @@ owns:
   - tooling/acceptance/tests/test_tauri_smoke.py
   - tooling/acceptance/gates/chat/native_interactions_runner.py
   - tooling/acceptance/gates/chat/native_product_closure_runner.py
+  - tooling/acceptance/gates/chat/mixed_native_runtime.py
+  - tooling/acceptance/gates/chat/lifecycle_mixed_client_test.py
+  - tooling/acceptance/gates/mobile/simulator_harness_contract.py
+  - tooling/acceptance/provisioners/mobile_simulator.py
+  - tooling/acceptance/gates/mobile/simulator_runtime_binding_test.py
+  - tooling/acceptance/environments/chat-mixed-native.yaml
+  - tooling/acceptance/environments/social-cross-station-mobile-desktop.yaml
   - tooling/acceptance/gates/chat/contact_message_resilience_runner.py
   - tooling/acceptance/tests/test_chat_reset_target_resolution.py
 referenced-by: []
@@ -230,11 +237,46 @@ unrelated and blocking feedback, target descendants, absent/hidden/disabled
 controls, zero geometry and read failure. The complete current-source Native
 Journey must independently prove its next clicks and receiver outcomes.
 
-The product closure's preserved-session launch must pass its restore policy
+The product closure and mixed-client preserved-session launches must pass their restore policy
 through `NativeLaunchOptions.restore_session`. Skipping password login in the
 caller alone still lets Runtime Binding rediscover and reconfigure Station.
 For restoration, observe the persisted binding and produce a fresh live proof
 for the new client generation; keep Actor, device and successor ownership exact.
 Normal launches retain configuration and login. Regression executes the real
 caller and lifecycle ledger for initial launch, restoration, device drift and
-original launch failure. Full Native restart qualification remains required.
+original launch failure. The mixed-client restart regression must also assert
+the typed restore policy, not only a mocked authenticated result. Full Native
+restart qualification remains required.
+
+If a restored Mobile auth scope is active but its messaging endpoint remains
+inactive, collect `lifecycle.waitReady` with `includeDiagnostics` through the
+same runtime before cleanup. Preserve the endpoint failure and the lifecycle
+owner's underlying error chain. Auth scope readiness alone is not messaging
+readiness; an unavailable diagnostic must not turn the original failure into
+success or trigger a replacement login.
+The shared child action contract and each mixed environment must both declare
+`lifecycle.waitReady`. Otherwise the original Binding rejects the diagnostic
+before it reaches the parent. The admission regression must invoke the real
+Binding for Chat and Social, retain `includeDiagnostics`, check the environment
+declaration, and still reject parent-owned topology mutations.
+
+Each disposable mixed Suite creates a fresh Desktop actor seed, while installing
+an iOS package retains the previous application's database and Keychain.
+`_prepare_shared_actor_identity` copies the new seed into the Mobile Keychain;
+an old messaging device certificate then correctly fails actor identity
+continuity. A new fixture epoch must start from an empty dedicated Acceptance
+device through the original Machine Dev resource owner and an exact authorized
+reset. Package installation alone does not establish that precondition.
+Do not weaken production continuity, substitute a login, or reset during a
+Journey that must prove retained-session restart. After reset, verify the same
+provider UUID, empty application content and no holders or sessions; after the
+Journey starts, preserve its data and credentials through every restart.
+
+A preserved Desktop session can authenticate before the Chat projection has
+restored its canonical PTID. A one-shot endpoint read after session readiness
+fails on that valid intermediate state. The original mixed restart owner must
+observe the original endpoint within the same identity deadline, then compare
+the complete predecessor identity. Keep the device-drift rejection and original
+read exception when the deadline expires. Do not hydrate the Store, log in again,
+or extend the wait. Regression covers pending-to-ready projection, one shared
+deadline, and a foreign device; the full Native restart remains required.

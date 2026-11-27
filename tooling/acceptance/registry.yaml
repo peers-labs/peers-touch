@@ -2,6 +2,64 @@
   "version": 1,
   "rules": [
     {
+      "id": "desktop-runtime-diagnostics",
+      "features": ["desktop-runtime-diagnostics"],
+      "when": {"paths": [
+        "apps/desktop/src/kernel/runtimeDiagnostics*",
+        "apps/desktop/src-tauri/src/application/runtime_diagnostics.rs",
+        "apps/desktop/src-tauri/src/infrastructure/runtime_diagnostics/**",
+        "apps/desktop/src-tauri/src/application/station_runtime/client.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/notification.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/profile.rs",
+        "apps/desktop/src-tauri/tests/runtime_diagnostics*.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/runtime_diagnostics.rs",
+        "apps/desktop/src-tauri/src/infrastructure/logger/mod.rs",
+        "tooling/acceptance/features/desktop-runtime-diagnostics.yaml",
+        "tooling/acceptance/gates/desktop/runtime_diagnostics_e2e.py",
+        "docs/architecture/platform/client/desktop/runtime-diagnostics.md"
+      ]},
+      "require": ["desktop-runtime-diagnostics-source", "desktop-runtime-diagnostics-native-e2e"]
+    },
+    {
+      "id": "desktop-settings-surface",
+      "features": ["desktop-settings-surface"],
+      "when": {"paths": [
+        "apps/desktop/src/pages/SettingsPage.tsx",
+        "apps/desktop/src/components/settings/**",
+        "apps/desktop/src/components/ModelServiceTab.tsx",
+        "apps/desktop/src/components/SkillsTab.tsx",
+        "apps/desktop/src/components/CronJobDrawer.tsx",
+        "packages/ui/web/src/layout.tsx",
+        "packages/ui/web/src/data.tsx",
+        "packages/ui/web/src/styles.css",
+        "packages/ui/tokens/src/index.ts",
+        "apps/desktop/src/components/MCPTab.tsx",
+        "apps/desktop/src/components/LogsTab.tsx",
+        "apps/desktop/src/modules/voice/**",
+        "apps/desktop/src/ui/northstar.css",
+        "tooling/acceptance/features/desktop-settings-surface.yaml",
+        "tooling/acceptance/gates/desktop/settings_surface.py",
+        "tooling/acceptance/gates/desktop/settings_effects.py",
+        "tooling/acceptance/gates/desktop/settings_preferences.py",
+        "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+      ]},
+      "require": ["desktop-primary-navigation-e2e"]
+    },
+    {
+      "id": "desktop-command-dispatch",
+      "features": ["desktop-command-dispatch"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/interface/mod.rs",
+        "apps/desktop/src-tauri/src/interface/command_dispatch.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/device_link.rs",
+        "tooling/acceptance/features/desktop-command-dispatch.yaml",
+        "tooling/acceptance/gates/desktop/command_dispatch_e2e.py",
+        "docs/architecture/platform/client/desktop/runtime.md"
+      ]},
+      "require": ["desktop-command-dispatch-source", "desktop-command-dispatch-native-e2e"]
+    },
+    {
       "id": "mobile-profile-resource-dependencies",
       "features": ["mobile-profile-resource-dependencies"],
       "when": {"paths": [
@@ -2213,7 +2271,8 @@
       },
       "require": [
         "desktop-check",
-        "applet-desktop-lifecycle-smoothness"
+        "applet-desktop-lifecycle-smoothness",
+        "applet-desktop-lifecycle-native-e2e"
       ]
     },
     {
@@ -3146,6 +3205,7 @@
           "tooling/acceptance/gates/chat/mixed_native_text.py",
           "tooling/acceptance/gates/chat/lifecycle_call_resolution.py",
           "tooling/acceptance/gates/chat/lifecycle_mixed_client_*.py",
+          "tooling/acceptance/gates/desktop/settings_effects.py",
           "tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
           "tooling/acceptance/features/chat-mixed-client-convergence.yaml"
         ]

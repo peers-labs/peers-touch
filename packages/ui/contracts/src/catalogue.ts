@@ -705,7 +705,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Directory/Model/Form Owner供真实候选和权限；UI管选择投影",
-    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；MultiSelect另有ChipList与Remove。",
+    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；ValueSummary 占剩余宽度并截断，展开箭头固定在触发器 trailing slot；MultiSelect另有ChipList与Remove。",
     "statePolicy": "closed→open→querying/options/failed→choose→draft；multi选择不每次关闭；失效已选值保留可读信息并要求修正。",
     "invalidCombinations": "自由文本当合法ID、多选截断无数量、菜单关闭自动保存、加载时清空既有选择。",
     "lifecycleAndCleanup": "query取消、选中按stableID；dataset切换不把旧ID解释为新对象；关闭不清已选draft。",
@@ -2546,7 +2546,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "purpose=read-table/interactive-grid；默认 read-table。",
       "data=client/server；默认 server，sort语义与来源一致。",
       "selection=none/single/multiple；默认 none。",
-      "scale=ordinary/virtual；默认 ordinary。"
+      "scale=ordinary/virtual；默认 ordinary；数值 column.width 是最小阅读宽度，窄容器内横向滚动，不压成逐字表头。"
     ],
     "geometryAndMotion": "共享column tracks、sticky边界统一；长单元格有展开；resize跟手；不以卡片替代精确比较。",
     "extremeData": "0行、上万行、缺字段、长路径、冻结列、服务器排序、分页全选与权限混合。",
@@ -3144,7 +3144,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "implementationRefs": [
       "packages/ui/web/src/layout.tsx"
     ],
-    "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#card",
+    "specimenRef": "packages/prototypes/shared/ui-system/ElementSamples.tsx#Card",
     "platformSupport": [
       {
         "renderer": "web",
@@ -3167,7 +3167,8 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "role=reading/action/recovery；默认 reading。",
       "activation=none/navigate；默认 none，动作区另有按钮。",
-      "emphasis=flat/selected；默认 flat，选中不等于hover。"
+      "emphasis=flat/selected；默认 flat，选中不等于hover。",
+      "appearance=contained/plain；默认 contained；plain 内容共享父级表面，无描边、填充、圆角、阴影与额外内缩。"
     ],
     "geometryAndMotion": "统一标题/body/action轨道；高度由内容；不默认多层shadow或圆角巨卡。",
     "extremeData": "长摘要、多动作、缺图、失败对象、批量card与200%字。",

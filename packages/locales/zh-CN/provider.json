@@ -880,5 +880,9 @@
   "provider.updateProvider.providerLogoPlaceholder": "https://example.com/logo.png",
   "provider.detail.enabled": "启用",
   "provider.detail.enabledDesc": "将该服务商纳入模型发现与路由。",
-  "provider.detail.checking": "检测中…"
+  "provider.detail.checking": "检测中…",
+  "provider.skills.zip.chooseFirst": "请先选择 ZIP 文件，再进行校验。",
+  "provider.skills.zip.validateFirst": "请先选择 ZIP 文件并完成校验，再导入。",
+  "provider.skills.detail.readOnly": "内置技能为只读，请创建已安装技能后编辑内容。",
+  "provider.skills.detail.currentVersion": "此版本已经是当前使用版本。"
 }

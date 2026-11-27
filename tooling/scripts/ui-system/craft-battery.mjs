@@ -38,6 +38,24 @@ export function craftBatterySource(rootSelector) {
       const cls = (el.getAttribute('class') || '').split(/\\s+/).filter(Boolean).slice(0, 2).join('.');
       return (el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (id ? '#' + id : '')).slice(0, 80);
     };
+    // Plain cards share their parent surface, including when nested.
+    root.querySelectorAll('.pt-card[data-appearance="plain"]').forEach(el => {
+      if (!visible(el)) return;
+      const s = cs(el);
+      if (parseFloat(s.borderTopWidth) || parseFloat(s.borderTopLeftRadius) ||
+          s.boxShadow !== 'none' || (s.backgroundColor !== 'transparent' &&
+          s.backgroundColor !== 'rgba(0, 0, 0, 0)')) {
+        flag('plain-card-added-frame', describe(el));
+      }
+      const body = el.querySelector(':scope > .pt-card-body');
+      if (body && ['paddingTop','paddingRight','paddingBottom','paddingLeft'].some(p => parseFloat(cs(body)[p])))
+        flag('plain-card-added-inset', describe(el));
+    });
+    // Numeric columns keep their declared reading width in narrow frames.
+    root.querySelectorAll('.pt-table th').forEach(el => {
+      if (visible(el) && box(el).width + 1 < parseFloat(el.style.minWidth))
+        flag('table-column-compressed', describe(el), { width: box(el).width, minimum: el.style.minWidth });
+    });
     // Resolved paint alpha. Engines serialize colors as either rgba(r,g,b,a)
     // or the modern color(srgb r g b / a) form; both must yield a number.
     const rgbaAlpha = value => {
@@ -52,6 +70,24 @@ export function craftBatterySource(rootSelector) {
       if (slash) return parseFloat(slash[1]);
       return rgbaAlpha(value);
     };
+    // Selection affordances occupy the trailing edge, independent of the
+    // current value length. A short placeholder must not pull the arrow inward.
+    root.querySelectorAll('.pt-select-trigger').forEach(el => {
+      if (!visible(el)) return;
+      const glyph = el.querySelector('.pt-button-content > svg:last-child');
+      const label = el.querySelector('.pt-select-label');
+      if (!glyph || !label) return;
+      const r = box(el), g = box(glyph), l = box(label), s = cs(el);
+      const rtl = s.direction === 'rtl';
+      const inset = parseFloat(rtl ? s.paddingLeft : s.paddingRight)
+        + parseFloat(rtl ? s.borderLeftWidth : s.borderRightWidth);
+      const trailing = rtl ? g.left - r.left : r.right - g.right;
+      if (Math.abs(trailing - inset) > 1 ||
+          Math.abs((g.top + g.bottom - r.top - r.bottom) / 2) > 1)
+        flag('select-affordance-off-track', describe(el), { trailing, inset });
+      if (rtl ? l.left < g.right - 1 : l.right > g.left + 1)
+        flag('select-label-overlaps-affordance', describe(el));
+    });
     // Identity images are the whole control, never padded button cards.
     root.querySelectorAll('button[data-appearance="identity"]').forEach(el => {
       if (!visible(el)) return;

@@ -1592,5 +1592,7 @@
   "mobile.loginApproval.pollFailed": "无法连接 Station，正在重试…",
   "mobile.loginApproval.createFailed": "无法发起审批请求。",
   "mobile.loginApproval.cancelFailed": "无法取消审批请求。",
-  "mobile.loginApproval.decideFailed": "无法提交你的决定。"
+  "mobile.loginApproval.decideFailed": "无法提交你的决定。",
+  "common.availability.operationInProgress": "此项操作正在进行，请等待完成后再操作。",
+  "common.availability.revoked": "此项已撤销，无法再修改。"
 }

@@ -51,9 +51,10 @@ canonical Chat 原型与 Desktop 由 shared assembly 统一分配目录、工作
    `#F1F3F2`。二级目录为 `#F7F8F7`，三级内容为 `#FDFEFD`。
    颜色按下方材料角色映射到 shared token；原型的 `--sk-*` 只作消费适配。
    禁止把外框刷成二级菜单的 `subtle`，或让一级菜单渐变/透底后与外框变色。
-   60px 一级菜单自然占据左边；其余三边内缩 1px，内容区内圆角为外圆角减
+   60px 一级菜单自然占据左边；其余三边内缩 4px，内容区内圆角为外圆角减
    内缩量，露出的转角仍是一级菜单底座。毛玻璃只用于内嵌内容表面。
-   层级沿用原有表面明度关系，不额外画硬分隔线；内容分组内部允许分隔。
+   层级沿用原有表面明度关系；同属阅读表面的会话与详情由详情面板左侧的
+   1px `border.default` 分隔，贯穿面板全高。内容分组内部允许分隔。
    会话标题栏与消息区统一使用原有三级表面色
    （Desktop `--pt-reading`，原型不透明阅读表面 `--sk-overlay`），仅以细分割线分隔，
    不画二级灰色标题带。自己的会话、普通私聊、群聊共用这条标题栏。
@@ -150,8 +151,27 @@ canonical Chat 原型与 Desktop 由 shared assembly 统一分配目录、工作
   Advanced，不另起顶层标签，也不添加文章式 Settings 大标题。
 - `SettingsPage` 根节点必须挂载 `.sc-settings`。它同时承担定高布局和
   `--sk-*`、`--pt-settings-edge-gutter` 的继承边界；所有分区由其内部的
-  `.sc-settings__scroll` → `SectionHost` 挂载，卡片列不再叠加外侧留白。
+  `.sc-settings__scroll` → `SectionHost` 挂载。滚动面统一提供 18/28/48px
+  上/横/底留白，窄窗横向收为 16px；列自身不再叠加留白。
   CSS 声明存在不能证明组合正确，需同时检查实际渲染的页面根节点。
+- 所有分区使用 `SettingsContainer`，以现有 `PageWidthTier` 限定表单、
+  管理列表与控制台的阅读宽度，左侧同轴，不居中另造小页面。分组为白色纸面、
+  12px 圆角和共享 `--pt-card-border` 中性细边框；组内行使用 14px 横内缩，
+  行间仍使用 6% 发丝线。相关内容共享一个
+  表面，禁止在分组里再包灰色描边卡。详情里的内嵌内容使用
+  `Card appearance="plain"`；危险提示和独立输入控件仍保留其语义边界。
+- Public Profile 的 Bio 使用单行 `TextField`，与 Name 同一行高和标签轴线；
+  继续保留 280 字符上限、完整已有值和原有自动保存路径，不默认占多行写作区。
+  Select 的标签占据剩余宽度并按需截断，箭头固定在触发器右侧，不随文案长度移动；
+  展开浮层仍由共享 Popover 负责贴合触发器并处理窗口边界。
+- 窄内容列的标签宽度仅约束横向行；垂直行不得将标签的宽度基准当成高度。
+  Region / Timezone 两列在内容宽度不足 620px 时合为一列，输入控件保留可编辑宽度。
+- AI 目录包含已注册的 Knowledge 与 Agent Growth；其业务状态与权限仍由
+  各原 owner 负责。目录、每个分区和其宽窄画面必须进入原生 Settings 走查。
+  CSS/SSR 检查只证明源码结构；几何通过与截图采集不自动产生 UI/UX 通过结论。
+- 创建、导入和详情使用同一 peers-ui Dialog/Drawer，Cron 编辑表单也使用共享
+  Form/Field；不得保留第三方渐变面板和一节一框。表格列保留阅读宽度，在表格内
+  横向滚动；Growth 四项指标在窄窗改为均匀两列。
 - Provider 与 Federation 管理的产品边界以
   [Provider control plane](../../../../domains/agent/provider-control-plane.md#desktop-and-federation)
   为准。恢复布局不得恢复已迁到 Dashboard 的管理入口。

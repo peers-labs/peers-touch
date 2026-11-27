@@ -105,10 +105,58 @@ class MobileIOSResources:
         # Queue Suite mutations without replacing its physical/resource fences.
         with self._mutation_lock:
             operation = self.call("resource-propose", profile, *arguments, lease=lease)
+            if operation["status"] == "pending" and action == "install":
+                operation = self.decide_install(client_id, operation, lease=lease)
             if operation["status"] != "ready":
                 raise BlockedError(reason=f"Specific overwrite decision required: {json.dumps(operation, ensure_ascii=False)}",
                                    resource="mobile-simulator:resource-overwrite")
             return self.call("resource-mutate", profile, "--operation-id", operation["id"], lease=lease, timeout=360)
+
+    def decide_install(self, client_id: str, operation: Mapping[str, Any], *, lease):
+        """Consume one explicit exact-content grant through the Machine owner."""
+        try:
+            grants = json.loads(self.env.get("PT_IOS_ACCEPTANCE_INSTALL_TARGETS_JSON", "{}"))
+        except json.JSONDecodeError as error:
+            raise BlockedError(reason="iOS Acceptance install targets are invalid JSON",
+                               resource="mobile-simulator:resource-overwrite") from error
+        if not isinstance(grants, dict):
+            raise BlockedError(reason="iOS Acceptance install targets must map selected clients",
+                               resource="mobile-simulator:resource-overwrite")
+        grant = grants.get(client_id)
+        selection = self.selections[client_id]
+        binding = self.bindings[client_id]
+        impact = operation.get("impact")
+        if not isinstance(grant, dict) or not isinstance(impact, dict):
+            return operation
+        target = impact.get("targetContent")
+        shared = impact.get("sharedProfiles")
+        profile = selection["profile"]
+        authorized = (
+            set(grant) == {"profile", "selector", "target"}
+            and grant["profile"] == profile
+            and grant["selector"] == selection["selector"]
+            and not profile.lower().endswith("stable")
+            and operation.get("action") == "install"
+            and operation.get("profile") == profile
+            and impact.get("resourceId") == binding["id"]
+            and isinstance(target, dict)
+            and grant["target"] == target
+            and target.get("source") == binding.get("source")
+            and target.get("purpose") == "Acceptance"
+            and impact.get("holders") == []
+            and impact.get("sessions") == []
+            and isinstance(shared, list)
+            and bool(shared)
+            and all(isinstance(item, dict) and item.get("profile") == profile for item in shared)
+            and bool(operation.get("impactDigest"))
+        )
+        if not authorized:
+            return operation
+        return self.call(
+            "resource-decide", profile, "--operation-id", operation["id"],
+            "--decision", "force", "--impact-digest", operation["impactDigest"],
+            lease=lease,
+        )
 
     def boot(self, client_id: str):
         return self.mutate(client_id, "boot")

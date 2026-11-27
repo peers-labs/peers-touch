@@ -1,4 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
+import copy
+import json
 from pathlib import Path
 import threading
 import unittest
@@ -92,6 +94,66 @@ class MobileIOSMutationTests(unittest.TestCase):
             bridge.boot("first")
         self.assertEqual(bridge.boot("second"), {"operation": "second"})
         self.assertEqual(bridge.call.call_count, 4)
+
+    def install_context(self):
+        bridge = self.bridge()
+        source = {"branch": "candidate", "head": "current-head", "workspaceDigest": "current-source"}
+        target = {"artifactDigest": "exact-package", "bundleId": "com.peers.touch.mobile",
+                  "purpose": "Acceptance", "source": source}
+        bridge.bindings["first"]["source"] = source
+        bridge.env["PT_IOS_ACCEPTANCE_INSTALL_TARGETS_JSON"] = json.dumps({
+            "first": {"profile": "test", "selector": "first", "target": target},
+        })
+        operation = {
+            "id": "one-operation", "status": "pending", "action": "install",
+            "profile": "test", "impactDigest": "current-impact",
+            "impact": {"resourceId": "first", "targetContent": target,
+                       "holders": [], "sessions": [], "sharedProfiles": [{"profile": "test"}]},
+        }
+        return bridge, operation
+
+    def test_exact_install_grant_decides_and_executes_under_same_lease(self):
+        bridge, operation = self.install_context()
+        bridge.call = Mock(side_effect=[
+            operation, {**operation, "status": "ready"}, {"installed": True},
+        ])
+        self.assertEqual(bridge.mutate("first", "install"), {"installed": True})
+        self.assertEqual([call.args[0] for call in bridge.call.call_args_list], [
+            "resource-propose", "resource-decide", "resource-mutate",
+        ])
+        decision = bridge.call.call_args_list[1]
+        self.assertIn("current-impact", decision.args)
+        self.assertIn("force", decision.args)
+        self.assertTrue(all(call.kwargs["lease"] is bridge.leases["first"]
+                            for call in bridge.call.call_args_list))
+
+    def test_install_grant_does_not_cover_changed_or_foreign_impact(self):
+        for mutation in ("package", "source", "holder", "session", "shared-profile", "stable"):
+            with self.subTest(mutation=mutation):
+                bridge, operation = self.install_context()
+                operation = copy.deepcopy(operation)
+                impact = operation["impact"]
+                if mutation == "package":
+                    impact["targetContent"]["artifactDigest"] = "different-package"
+                elif mutation == "source":
+                    impact["targetContent"]["source"]["head"] = "different-head"
+                elif mutation == "holder":
+                    impact["holders"] = [{"owner": "foreign"}]
+                elif mutation == "session":
+                    impact["sessions"] = [{"owner": "foreign"}]
+                elif mutation == "shared-profile":
+                    impact["sharedProfiles"].append({"profile": "another"})
+                else:
+                    bridge.selections["first"]["profile"] = "teststable"
+                    grants = json.loads(bridge.env["PT_IOS_ACCEPTANCE_INSTALL_TARGETS_JSON"])
+                    grants["first"]["profile"] = "teststable"
+                    bridge.env["PT_IOS_ACCEPTANCE_INSTALL_TARGETS_JSON"] = json.dumps(grants)
+                    operation["profile"] = "teststable"
+                    impact["sharedProfiles"] = [{"profile": "teststable"}]
+                bridge.call = Mock(return_value=operation)
+                with self.assertRaises(BlockedError):
+                    bridge.mutate("first", "install")
+                self.assertEqual(bridge.call.call_count, 1)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ import {
 } from '../../services/desktop_api';
 import { useAgentStore } from '../../store/agent';
 import { AgentIconTile } from '../agent/AgentIconTile';
-import { PageColumn } from '../../layout/PageColumn';
+import { SettingsContainer } from './SettingsLayout';
 import { MemorySettingsTab } from './MemorySettingsTab';
 import { notifyError, notifySuccess } from '../../ui/feedback';
 
@@ -197,10 +197,7 @@ export function MemorySettingsSection() {
       data-pt-memory-settings
       className="sc-memory"
     >
-      <PageColumn
-        tier="standard"
-        style={{ display: 'flex', flexDirection: 'column', gap: 18, minHeight: 0, height: '100%' }}
-      >
+      <SettingsContainer tier="standard">
         <header className="sc-memory__header">
           <div className="sc-memory__heading">
             <Text strong style={{ fontSize: 18 }}>{t('memory.header.title')}</Text>
@@ -247,7 +244,7 @@ export function MemorySettingsSection() {
           {activeTab === 'events' && <EventsTab mutationVersion={mutationVersion} />}
           {activeTab === 'configuration' && <MemorySettingsTab />}
         </div>
-      </PageColumn>
+      </SettingsContainer>
     </div>
   );
 }

@@ -394,7 +394,11 @@ class MobileSimulatorRuntimeBinding:
         selector: str,
         *,
         expected_text: str = "",
+        expected_value: str | None = None,
     ) -> dict[str, object]:
+        value_match = {} if expected_value is None else {
+            "expectedValue": self._semantic_text(
+                expected_value, "expected value", limit=65536, allow_empty=True)}
         return self._semantic_operation(
             "semantic_observe",
             client_id,
@@ -410,6 +414,7 @@ class MobileSimulatorRuntimeBinding:
                     limit=65536,
                     allow_empty=True,
                 ),
+                **value_match,
             },
             state_field="matched",
         )

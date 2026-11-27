@@ -692,6 +692,7 @@
         "chat-lifecycle-mixed-client-group-mls-e2e"
       ],
       "synthetic_paths": [
+        "tooling/acceptance/gates/desktop/settings_effects.py",
         "tooling/acceptance/environments/chat-mixed-native.yaml",
         "tooling/acceptance/provisioners/mobile_simulator.py",
         "tooling/acceptance/gates/mobile/simulator_runtime_binding.py",

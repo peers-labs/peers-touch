@@ -67,6 +67,7 @@ CHAT_MIXED_NATIVE_CHILD_HARNESS_ACTIONS = frozenset(
         "lifecycle.resume",
         "lifecycle.scope.read",
         "lifecycle.suspend",
+        "lifecycle.waitReady",
         "messaging.attachment.open",
         "messaging.attachment.stage",
         "messaging.command.read",
@@ -83,6 +84,7 @@ CHAT_MIXED_NATIVE_CHILD_HARNESS_ACTIONS = frozenset(
         "navigation.snapshot",
         "recovery.snapshot",
         "rejectCall",
+        "settings.profile.read",
         "social.projection.read",
         "social.reconcile",
     }
@@ -94,6 +96,7 @@ SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS = frozenset(
         "getRealtimeDevice",
         "lifecycle.restart",
         "lifecycle.scope.read",
+        "lifecycle.waitReady",
         "messaging.reconcile",
         "recovery.backup.fixture.prepare",
         "recovery.backup.inventory",

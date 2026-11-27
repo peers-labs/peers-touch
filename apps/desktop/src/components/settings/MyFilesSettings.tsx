@@ -564,6 +564,7 @@ export function MyFilesSettings() {
     {
       id: 'name',
       label: t('settings.myFiles.column.name'),
+      width: 220,
       renderCell: (row) => (
         <span className="sc-myfiles-name">
           <Tooltip label={row.name}>
@@ -644,7 +645,7 @@ export function MyFilesSettings() {
                 iconSize={14}
                 density="compact"
                 label={t('settings.myFiles.action.restore')}
-                availability={busy ? { kind: 'disabled', reason: '' } : undefined}
+                availability={busy ? { kind: 'disabled', reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
                 onActivate={() => void onRestore(file)}
               />
             ) : (
@@ -655,7 +656,7 @@ export function MyFilesSettings() {
                   iconSize={14}
                   density="compact"
                   label={t('settings.myFiles.action.edit')}
-                  availability={busy ? { kind: 'disabled', reason: '' } : undefined}
+                  availability={busy ? { kind: 'disabled', reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
                   onActivate={() => setEditTarget(file)}
                 />
                 <ConfirmAction
@@ -673,7 +674,7 @@ export function MyFilesSettings() {
                     density="compact"
                     className="sc-myfiles-row-actions__danger"
                     label={t('settings.myFiles.action.delete')}
-                    availability={busy ? { kind: 'disabled', reason: '' } : undefined}
+                    availability={busy ? { kind: 'disabled', reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
                   />
                 </ConfirmAction>
               </>

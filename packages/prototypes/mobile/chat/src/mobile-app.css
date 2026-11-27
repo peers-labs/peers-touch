@@ -10,26 +10,20 @@
 
 .ma-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 
+.ma-root:has(>.ma-statusbar){--ma-statusbar-inset:54px}
+.ma-root>.ma-statusbar{position:absolute;inset:0 0 auto;z-index:4;pointer-events:none;background:var(--pt-canvas)}
+.ma-root:has(>.ma-statusbar)>.ma-body{box-sizing:border-box;padding-top:var(--ma-statusbar-inset)}
+.ma-root[data-me-home]>.ma-body{padding-top:0}
 .ma-navigation-frame{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 .ma-tabbar-host{flex:0 0 auto}
 .ma-tabbar-host[hidden]{display:none}
 
 .ma-page{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
 
-.ma-rail-header{flex-shrink:0;display:flex;align-items:center;gap:8px;min-height:52px;box-sizing:border-box;padding:0 14px}
-
-/* Messages scopes lead the row; the elastic gap pushes search/＋ to the
-   right. Segmented owns control appearance and keyboard/touch behavior. */
-.ma-rail-tabs{flex:0 0 auto;min-width:0;margin-right:auto}
+.ma-primary-toolbar{flex:0 0 52px;display:flex;align-items:center;gap:8px;box-sizing:border-box;padding:0 14px}
+.ma-primary-scope{flex:0 0 auto;min-width:0;margin-right:auto}
 .ma-subnav-label{display:inline-flex;align-items:center;gap:5px}
-
-.ma-rail-icon-tile,.ma-rail-icon-tile:hover,.ma-rail-icon-tile:active{border-color:transparent;background:transparent}
-
-.ma-rail-icon-tile{flex:0 0 auto;color:var(--pt-secondary)}
-
-.ma-rail-icon-tile:hover{color:var(--pt-text);background:var(--pt-subtle)}
-
-.ma-rail-search{flex:1 1 auto;min-width:0;display:grid}
+.ma-primary-search{flex:1 1 auto;min-width:0;display:grid}
 
 /* One cancel affordance per active search: a borderless text button (iOS
    grammar). The in-field clearable ✕ is removed so two identical crosses never
@@ -296,25 +290,6 @@
 .ma-chat-img img{width:100%;height:100%;object-fit:cover;display:block}
 
 .ma-moments-page{overflow:hidden}
-
-.ma-moments-subbar{flex-shrink:0;display:flex;align-items:center;gap:8px;min-height:62px;box-sizing:border-box;padding:8px 10px 10px;flex-wrap:nowrap}
-
-/* Primary nav never shrinks/wraps (主在前). */
-.ma-scope-island{flex:0 0 auto}
-.ma-scope-island .pt-button{flex:0 0 auto}
-
-/* Resting row: the search tile springs right, carrying the ＋ to the subbar's
-   content right edge (same margin-auto grammar as the old scope wrap). */
-.ma-moments-subbar [data-action-id='ma.subbar-search']{margin-left:auto}
-
-/* Active search REPLACES the whole row — same grammar as the chat rail morph:
-   the field fills every pixel except the fixed close tile, so it never sits
-   in a narrow slot beside the segmented and ＋. */
-.ma-subbar-search{flex:1 1 auto;min-width:0;display:grid}
-
-.ma-subbar-add{flex-shrink:0;width:36px;height:36px;border-color:transparent;background:transparent;color:var(--pt-secondary)}
-
-.ma-subbar-add:hover,.ma-subbar-add:active{border-color:transparent;background:var(--pt-subtle);color:var(--pt-text)}
 
 .ma-moments-scroll{position:relative;flex:1;min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;padding:2px 10px 24px;display:flex;flex-direction:column;gap:12px}
 
@@ -665,39 +640,37 @@
 
 .ma-station-dot:not([data-online]){background:var(--pt-border-strong)}
 
-.ma-me{padding-bottom:20px;background:var(--pt-canvas)}
+.ma-me{padding-bottom:20px;overscroll-behavior-y:none}
 
-/* ── Identity hero: edge-to-edge plant cover + overlapping avatar ──
-   On the Me surface the cover is immersive: the status bar floats over it
-   (absolute, out of flow) so the artwork runs under the Dynamic Island to
-   the very top instead of leaving a paper strip. Other tabs keep the status
-   bar in normal flow. */
-.ma-root[data-immersive] .pt-mobile-statusbar{position:absolute;top:0;left:0;right:0;z-index:12}
+.ma-root[data-me-home]:has(.ma-me:not([data-cover-scrolled])) .ma-statusbar{background:transparent}
+.ma-root[data-me-home]:has(.ma-me:not([data-cover-scrolled]) .ma-hero[data-has-cover]) .ma-statusbar{color:var(--pt-white)}
 
-.ma-hero{flex-shrink:0}
+.ma-hero{flex-shrink:0;position:relative;--ma-hero-gutter:16px}
+.ma-hero-cover{position:relative;container-type:inline-size;overflow:hidden;width:100%;background-size:cover;background-position:center;--pt-profile-cover-inset:0;--pt-profile-cover-radius:0;user-select:none}
+.ma-hero-cover::before{content:'';display:block;height:calc(clamp(174px,50cqi,248px) + var(--ma-hero-pull,0px));transition:height var(--pt-motion-normal) var(--pt-motion-out)}
+.ma-me[data-cover-pulling] .ma-hero-cover::before{transition:none}
+.ma-hero[data-has-cover] .ma-hero-cover::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.57),transparent 36%,transparent 58%,rgba(0,0,0,.55))}
+@media(prefers-reduced-motion:reduce){.ma-hero-cover::before{transition:none}}
 
-.ma-hero-cover{position:relative;height:188px;width:100%;overflow:hidden;background-color:var(--pt-subtle);background-size:cover;background-position:center;border-bottom:1px solid var(--pt-border)}
+/* Keep the edit chip in the safe action area, away from the avatar/name seam. */
+.ma-hero-cover-action{position:absolute;right:var(--ma-hero-gutter);top:calc(var(--ma-statusbar-inset) + 6px);z-index:2}
 
-/* Edit chip mirrors desktop Settings identity: the library iconOnly FilePicker
-   paints a 30px radius-md dark-scrim pencil; this only pins it to the banner's
-   bottom-right corner (right:12/bottom:12). */
-.ma-hero-cover-action{position:absolute;right:12px;bottom:12px;z-index:2}
+.ma-hero-body{padding:calc(var(--ma-hero-avatar-size) / 2 + 10px) var(--ma-hero-gutter) 0;text-align:right}
 
-.ma-hero-body{padding:0 16px}
-
-.ma-hero-avatar{position:relative;width:68px;height:68px;margin:-34px 0 10px}
-
-.ma-hero-avatar .pt-avatar{box-shadow:0 0 0 2px var(--pt-surface),var(--pt-shadow-rest)}
+.ma-hero-identity{position:relative;z-index:1;height:0;display:flex;justify-content:flex-end;align-items:flex-end;gap:12px;padding-inline:var(--ma-hero-gutter);pointer-events:none}
+.ma-hero-avatar{position:relative;flex:none;width:var(--ma-hero-avatar-size);height:var(--ma-hero-avatar-size);align-self:center;border-radius:18px;outline:2px solid var(--pt-white);pointer-events:auto}
 
 /* Avatar edit chip: same iconOnly FilePicker as the cover, pinned inside the
    avatar's bottom-right corner (desktop grammar right:6/bottom:6). */
 .ma-hero-avatar-action{position:absolute;right:6px;bottom:6px;z-index:2}
 
-.ma-hero-name-row{display:flex;align-items:center;gap:8px}
+.ma-hero-name-row{min-width:0;margin-bottom:10px;text-align:right}
+.ma-hero[data-has-cover] .ma-hero-name-row{color:var(--pt-white)}
 
-.ma-hero-name-row strong{font-size:20px;font-weight:650;letter-spacing:-.01em}
+.ma-hero-name-row strong{font-size:22px;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
 
-.ma-hero-handle{margin-top:3px;font-size:12.5px;color:var(--pt-muted)}
+.ma-hero-meta{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--pt-space-xs)}
+.ma-hero-handle{font-size:12.5px;color:var(--pt-muted);overflow-wrap:anywhere;min-width:0}
 
 .ma-hero-stats{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--pt-muted)}
 
@@ -708,12 +681,12 @@
 /* Identity-edit controls: hidden until a long-press reveals the editing state,
    then shown as small translucent dashed chips (element selectors only, so the
    peers-ui primitive chrome is not restyled). */
-.ma-hero-edit-chip{opacity:0;pointer-events:none;transition:opacity .18s ease}
-.ma-hero.is-editing .ma-hero-edit-chip{opacity:1;pointer-events:auto}
+.ma-hero-edit-chip{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease}
+.ma-hero.is-editing .ma-hero-edit-chip{opacity:1;visibility:visible;pointer-events:auto}
 .ma-hero-edit-chip label{width:32px;height:32px;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.72);border-radius:10px;background:rgba(15,23,42,.22);box-shadow:none}
 .ma-hero-edit-chip span{width:32px;height:32px;min-height:32px;padding:0;border:1px dashed rgba(255,255,255,.72);border-radius:10px;background:transparent;color:#fff}
-.ma-hero-avatar-action.ma-hero-edit-chip label{border-color:var(--pt-border-strong,#94a3b8);background:color-mix(in srgb,var(--pt-surface,#fff) 72%,transparent)}
-.ma-hero-avatar-action.ma-hero-edit-chip span{border-color:var(--pt-border-strong,#94a3b8);background:transparent;color:var(--pt-secondary)}
+.ma-hero :is(.ma-hero-avatar-action,.ma-hero-cover:not([data-cover-image]) .ma-hero-cover-action).ma-hero-edit-chip label{border-color:var(--pt-border-strong,#94a3b8);background:color-mix(in srgb,var(--pt-surface,#fff) 72%,transparent)}
+.ma-hero :is(.ma-hero-avatar-action,.ma-hero-cover:not([data-cover-image]) .ma-hero-cover-action).ma-hero-edit-chip span{border-color:var(--pt-border-strong,#94a3b8);background:transparent;color:var(--pt-secondary)}
 
 /* ── Credentials (pushed page only) ── */
 .ma-cred-text{display:flex;flex-direction:column;gap:2px;min-width:0}

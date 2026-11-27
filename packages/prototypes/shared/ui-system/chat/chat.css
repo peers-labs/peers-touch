@@ -461,10 +461,13 @@
   position: absolute; top: 0; bottom: 0; right: 0;
   width: var(--sk-leaf-width); transform: translateX(var(--sk-leaf-x));
   z-index: 8;
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--pt-borderStrong);
 }
 .sk-leaf-guide[data-drawn='false'] { visibility: hidden; }
 .sk-leaf-guide > .sk-side-sheet {
   position: relative; inset: auto; width: 100%; height: 100%;
+  border-inline-start: 0;
 }
 .sk-leaf-guide .sk-side-head {
   justify-content: space-between; gap: 8px;

@@ -1,4 +1,19 @@
 use crate::contracts::FrontendLogInput;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct FrontendLogBatch {
+    entries: Vec<FrontendLogInput>,
+}
+
+#[tauri::command]
+pub fn frontend_log_batch(input: FrontendLogBatch) -> Result<(), String> {
+    if input.entries.len() > 64 {
+        return Err("frontend log batch exceeds 64 entries".into());
+    }
+    for entry in input.entries { frontend_log(entry); }
+    Ok(())
+}
 
 fn sanitize_log_data(data: Option<&str>) -> String {
     let Some(data) = data else {

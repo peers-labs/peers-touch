@@ -130,7 +130,8 @@ export function DataTable<T>({ rows, columns, rowKey, loading, emptyLabel, pageS
     {loading && <Spin label="Loading" />}
     <div className="pt-table-container"><table className="pt-table">
       <thead><tr>{renderExpanded && <th scope="col" aria-label="Details" />}
-        {columns.map(column => <th key={column.id} scope="col" style={{ width: column.width, textAlign: column.align }}
+        {columns.map(column => <th key={column.id} scope="col" style={{ width: column.width,
+          minWidth: typeof column.width === 'number' ? column.width : undefined, textAlign: column.align }}
           aria-sort={sort?.column === column.id ? sort.reverse ? 'descending' : 'ascending' : undefined}>
           {column.compare ? <Button actionId={`table.sort.${column.id}`} emphasis="quiet"
             onActivate={() => setSort({ column: column.id, reverse: sort?.column === column.id ? !sort.reverse : false })}>{column.label}</Button> : column.label}
@@ -146,8 +147,8 @@ export function DataTable<T>({ rows, columns, rowKey, loading, emptyLabel, pageS
             {columns.map(column => <td key={column.id} style={{ textAlign: column.align }}>{cell(column)}</td>)}</tr>
           {renderExpanded && expanded.has(key) && <tr><td colSpan={columns.length+1}>{renderExpanded(row)}</td></tr>}
         </Fragment>;
-      }) : <tr><td colSpan={columns.length+(renderExpanded ? 1 : 0)}><Empty description={emptyLabel} /></td></tr>}</tbody>
-    </table></div>
+      }) : null}</tbody>
+    </table>{!visible.length && <div className="pt-table-empty"><Empty description={emptyLabel} /></div>}</div>
     {pageSize && rows.length > pageSize && <Pagination page={activePage} total={rows.length} pageSize={pageSize} onPageChange={setPage} />}
   </div>;
 }

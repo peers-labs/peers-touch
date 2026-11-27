@@ -7,6 +7,7 @@ pub mod i18n;
 pub mod identity_event;
 pub mod local_scope;
 pub mod logger;
+pub mod runtime_diagnostics;
 #[cfg(target_os = "macos")]
 pub mod native_file_dialog;
 pub mod oss_cache;

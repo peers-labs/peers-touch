@@ -608,7 +608,10 @@ querying→rows/empty/failed；sort/filter变query；selection范围冻结于批
 
 ### 图形、几何与动效
 
-共享column tracks、sticky边界统一；长单元格有展开；resize跟手；不以卡片替代精确比较。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+共享column tracks、sticky边界统一；长单元格有展开；resize跟手；不以卡片替代精确比较。
+Web `DataTable` 的数值 `column.width` 同时作为最小阅读宽度；总列宽超过容器时，
+由表格内部横向滚动，不能将表头压成逐字竖排，也不能撑宽整个 Settings 页面。
+轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
 
 ### 极端数据与生命周期
 
@@ -967,4 +970,3 @@ secretId/maskedSummary/revealPort/copyPort/revealDeadline/visibilityPolicy。这
 反例至少包括本项所有禁止组合；极端数据使用本项边界，再叠加总入口的主题、文字放大、RTL、输入模式和 reduced-motion 条件。生命周期验证本项资源释放与身份切换，不只验证默认截图。
 
 specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、原生或业务 Journey PASS。业务事实与 receiver 侧结果仍需对应业务 Gate。
-

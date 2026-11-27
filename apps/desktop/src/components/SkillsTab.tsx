@@ -744,7 +744,7 @@ function MarketBrowserDialog({
                         density="compact"
                         emphasis="quiet"
                         execution={installing === entry.filePath ? 'pending' : 'idle'}
-                        availability={entry.installPolicy === 'blocked' || entry.revoked ? { kind: 'disabled', reason: '' } : undefined}
+                        availability={entry.installPolicy === 'blocked' || entry.revoked ? { kind: 'disabled', reason: t('provider.skills.market.installBlocked') } : undefined}
                         label={t('provider.skills.market.install')}
                         onActivate={() => void handleInstall(entry)}
                       />
@@ -845,7 +845,7 @@ function MarketSkillDetailModal({
                   emphasis="primary"
                   leading={<Icon iconId="download" size={14} />}
                   execution={installing ? 'pending' : 'idle'}
-                  availability={skillData.installPolicy === 'blocked' || skillData.revoked ? { kind: 'disabled', reason: '' } : undefined}
+                  availability={skillData.installPolicy === 'blocked' || skillData.revoked ? { kind: 'disabled', reason: t('provider.skills.market.installBlocked') } : undefined}
                   label={t('provider.skills.market.install')}
                   onActivate={onInstall}
                 />
@@ -1179,7 +1179,9 @@ function ImportZipModal({
           <Button
             actionId="skill-zip-validate"
             execution={loading ? 'pending' : 'idle'}
-            availability={!file || stage === 'importing' ? { kind: 'disabled', reason: '' } : undefined}
+            availability={!file || stage === 'importing' ? { kind: 'disabled', reason: !file
+              ? t('provider.skills.zip.chooseFirst')
+              : t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
             label={t('provider.skills.zip.validate')}
             onActivate={() => void handleValidate()}
           />
@@ -1187,7 +1189,9 @@ function ImportZipModal({
             actionId="skill-zip-import"
             emphasis="primary"
             execution={loading ? 'pending' : 'idle'}
-            availability={!validation?.valid || stage !== 'ready' ? { kind: 'disabled', reason: '' } : undefined}
+            availability={!validation?.valid || stage !== 'ready' ? { kind: 'disabled', reason: stage === 'importing'
+              ? t('common.availability.operationInProgress', { ns: 'common' })
+              : t('provider.skills.zip.validateFirst') } : undefined}
             label={t('provider.skills.zip.import')}
             onActivate={() => void handleImport()}
           />
@@ -1425,7 +1429,7 @@ function SkillDetailBoard({
     <Button
       actionId="skill-detail-edit"
       leading={<Icon iconId="edit" size={14} />}
-      availability={!canEdit ? { kind: 'disabled', reason: '' } : undefined}
+      availability={!canEdit ? { kind: 'disabled', reason: t('provider.skills.detail.readOnly') } : undefined}
       label={t('provider.skills.detail.editContent')}
       onActivate={() => setEditing(true)}
     />
@@ -1601,7 +1605,7 @@ function SkillVersionHistory({
               const createdAt = version.created_at || version.createdAt || '';
               const versionId = version.version_id || version.versionId || `${versionNumber}`;
               return (
-                <Card key={versionId} flat className="sc-skill-version-item">
+                <Card key={versionId} flat appearance="plain" className="sc-skill-version-item">
                   <Flex direction="row" justify="space-between" align="center" gap={8}>
                     <Flex gap={4}>
                       <Flex direction="row" gap={6} align="center">
@@ -1622,7 +1626,7 @@ function SkillVersionHistory({
                         density="compact"
                         leading={<Icon iconId="rotate-ccw" size={14} />}
                         execution={rollbackVersion === versionNumber ? 'pending' : 'idle'}
-                        availability={versionNumber === currentVersion ? { kind: 'disabled', reason: '' } : undefined}
+                        availability={versionNumber === currentVersion ? { kind: 'disabled', reason: t('provider.skills.detail.currentVersion') } : undefined}
                         label={t('provider.skills.detail.rollback')}
                       />
                     </ConfirmAction>
@@ -1699,7 +1703,7 @@ function SkillResourceRow({
   const hash = resource.sha256 ? `${resource.sha256.slice(0, 12)}...` : '';
 
   return (
-    <Card flat className="sc-skill-resource-row">
+    <Card flat appearance="plain" className="sc-skill-resource-row">
       <Flex gap={6}>
         <Flex direction="row" justify="space-between" align="center">
           <Flex direction="row" gap={8} align="center">

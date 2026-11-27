@@ -6,7 +6,7 @@
  * file only routes and composes. All device chrome and overlay shapes are
  * @peers-touch/ui product primitives.
  */
-import { Activity, useCallback, useMemo, useReducer, useRef, useState } from 'react';
+import { Activity, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MobileStatusBar, MobileTabBar, useMobileTabSwipe } from '@peers-touch/ui';
 import type { IconId } from '@peers-touch/ui';
 import { createInitialState, resolveConversation } from './model';
@@ -27,7 +27,7 @@ const TABS: { id: TabId; label: string; icon: IconId }[] = [
 ];
 const SWIPE_TABS = TABS.map(tab => tab.id);
 
-function resolveScreen(state: AppState, dispatch: (a: Action) => void) {
+function resolveScreen(state: AppState, dispatch: (a: Action) => void, scenario: ProductScenario) {
   const { route } = state;
 
   if (route.tab === 'chats') {
@@ -52,13 +52,24 @@ function resolveScreen(state: AppState, dispatch: (a: Action) => void) {
     if (route.setting === 'credentials') return <CredentialsScreen state={state} dispatch={dispatch} />;
     if (route.setting === 'station') return <StationScreen state={state} dispatch={dispatch} />;
     if (route.setting === 'about') return <AboutScreen state={state} dispatch={dispatch} />;
-    return <MeScreen state={state} dispatch={dispatch} />;
+    return <MeScreen state={state} dispatch={dispatch} sampleCover={scenario === 'me-cover'} />;
   }
   return null;
 }
 
 export function MobileAppView({ scenario = 'default' }: { scenario?: ProductScenario } = {}) {
   const [state, dispatch] = useReducer(reducer, scenario, createInitialState);
+  useEffect(() => {
+    if (scenario !== 'primary-continuity') return;
+    // Evidence-only source: a no-change receipt, then one settled arrival
+    // in each list. No transport progress becomes a presentation state.
+    const empty = window.setTimeout(() => dispatch({ type: 'primary/receive', conversations: [], moments: [] }), 1500);
+    const incoming = window.setTimeout(() => {
+      const seed = createInitialState();
+      dispatch({ type: 'primary/receive', conversations: seed.conversations.slice(0, 1), moments: seed.moments.slice(0, 1) });
+    }, 4000);
+    return () => { window.clearTimeout(empty); window.clearTimeout(incoming); };
+  }, [scenario]);
   const unread = useMemo(() => state.conversations.reduce((sum, c) => sum + c.unread, 0), [state.conversations]);
   const activeTab: TabId = state.route.tab;
   const [visitedTabs, setVisitedTabs] = useState<readonly TabId[]>([activeTab]);
@@ -71,9 +82,6 @@ export function MobileAppView({ scenario = 'default' }: { scenario?: ProductScen
     ? state.route.findPeople ? 'find-people'
       : state.route.conversationId || state.route.contactDetail?.id
     : state.route.tab === 'settings' ? state.route.setting : undefined;
-  // Immersive cover belongs ONLY to the settings landing surface; pushed detail
-  // pages (credentials/station/about) keep their own nav bar + in-flow bar.
-  const immersive = state.route.tab === 'settings' && !state.route.setting;
   // A bottom sheet physically covers the tab-bar strip; suppress the bar
   // while either messages or moments sheet is open (no chrome ghosting
   // through the frosted material).
@@ -97,16 +105,16 @@ export function MobileAppView({ scenario = 'default' }: { scenario?: ProductScen
   }
 
   return (
-    <div className="ma-root" data-tab={activeTab} data-immersive={immersive ? '' : undefined}>
-      <MobileStatusBar island time="9:41" carrier="5G" signalLevel={4} wifi battery={100} />
+    <div className="ma-root" data-tab={activeTab} data-me-home={activeTab === 'settings' && !detail ? '' : undefined}>
+      <MobileStatusBar className="ma-statusbar" island time="9:41" carrier="5G" signalLevel={4} wifi battery={100} />
       <div className="ma-body" ref={body}>
         {tabs.map(tab => <Activity key={tab} mode={tab === activeTab && !detail ? 'visible' : 'hidden'}>
           <div className="ma-navigation-frame" data-ma-page={tab}>
-            {resolveScreen({ ...state, route: { tab } }, dispatch)}
+            {resolveScreen({ ...state, route: { tab } }, dispatch, scenario)}
           </div>
         </Activity>)}
         {detail ? <div className="ma-navigation-frame" key={detailKey} data-ma-detail={detailKey}>
-          {resolveScreen(state, dispatch)}
+          {resolveScreen(state, dispatch, scenario)}
         </div> : null}
       </div>
 

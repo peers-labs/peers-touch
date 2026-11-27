@@ -69,6 +69,7 @@ from tooling.acceptance.provisioners.preset_actor import (
 
 
 GATE_ROLES = {
+    "applet-desktop-lifecycle-native-e2e": ("alice",),
     "agent-chat-profile-native": ("alice",),
     "agent-chat-models-native": ("alice",),
     "agent-chat-topics-native": ("alice",),
@@ -179,7 +180,9 @@ AGENT_V2_CREDENTIAL_REFS = (
 )
 
 CLIENT_ROLES = {
+    "applet-desktop-lifecycle-native-e2e": ("alice",),
     "desktop-primary-navigation-e2e": ("alice",),
+    "desktop-runtime-diagnostics-native-e2e": ("alice",),
     "chat-lifecycle-onboarding-e2e": ("alice", "bob"),
     "chat-lifecycle-direct-e2e": ("alice", "bob"),
     "chat-lifecycle-rich-voice-e2e": ("alice", "bob"),
@@ -2056,7 +2059,8 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                 station_url=station_url,
                 profile_env=profile_env,
                 require_runtime_identity=(
-                    agent_native_requires_runtime_binding(gate_id)
+                    self.contract.services["station"].runtime_identity_required
+                    or agent_native_requires_runtime_binding(gate_id)
                     or gate_id == MESSAGE_PUBLISHING_GATE
                 ),
                 remote_source_identity_provider=resolve_remote_source_identity,
@@ -2246,6 +2250,20 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     station_url=station_url,
                     deployment_environment=deployment_environment,
                     profile_env=profile_env,
+                )
+                self._manifest = manifest
+                return self._ready(manifest)
+
+            if gate_id == "desktop-runtime-diagnostics-native-e2e":
+                if self.contract.fixtures or self.contract.credentials:
+                    raise BlockedError(
+                        reason="Unauthenticated diagnostics must not allocate actor fixtures or credentials",
+                        resource="desktop-runtime-diagnostics-native",
+                    )
+                manifest = dataclasses.replace(
+                    manifest,
+                    clients=self._clients(gate_id, manifest.run_id, slot),
+                    cleanup_resources=self.contract.cleanup.resources,
                 )
                 self._manifest = manifest
                 return self._ready(manifest)

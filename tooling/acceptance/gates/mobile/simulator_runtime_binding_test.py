@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import inspect
+import json
 import unittest
 from collections.abc import Mapping
 
-from tooling.acceptance.core import ArtifactRef, DriverError, EphemeralCapabilityBlocked
+from tooling.acceptance.core import (
+    ArtifactRef, DriverError, EphemeralCapabilityBlocked, REPO_ROOT,
+)
 from tooling.acceptance.gates.mobile.simulator_runtime_binding import (
     CAPABILITY_ID,
     DEFAULT_GATE_ID,
@@ -338,6 +341,39 @@ class MobileSimulatorRuntimeBindingTests(unittest.TestCase):
                 "actionPayload": {},
             },
         )
+
+    def test_mixed_startup_diagnostics_reach_the_original_parent(self) -> None:
+        for gate_id, environment in (
+            ("chat-lifecycle-mixed-client-multi-device-e2e", "chat-mixed-native"),
+            ("social-cross-station-mobile-desktop-e2e", "social-cross-station-mobile-desktop"),
+        ):
+            with self.subTest(gate_id=gate_id):
+                client = RecordingClient(gate_id)
+                binding = MobileSimulatorRuntimeBinding(  # type: ignore[arg-type]
+                    client,
+                    gate_id=gate_id,
+                )
+                result = binding.call_action(
+                    "sim-ios", "lifecycle.waitReady", {"includeDiagnostics": True},
+                )
+                self.assertEqual(result, {"ok": True})
+                self.assertEqual(client.calls[-1][1:3], (
+                    "harness_action",
+                    {
+                        "clientId": "sim-ios",
+                        "action": "lifecycle.waitReady",
+                        "actionPayload": {"includeDiagnostics": True},
+                    },
+                ))
+                contract = json.loads((
+                    REPO_ROOT / "tooling/acceptance/environments"
+                    / f"{environment}.yaml"
+                ).read_text())
+                self.assertIn("lifecycle.waitReady", contract["harness"]["required_actions"])
+                before = len(client.calls)
+                with self.assertRaisesRegex(DriverError, "not callable"):
+                    binding.call_action("sim-ios", "access.submit", {})
+                self.assertEqual(len(client.calls), before)
 
     def test_semantic_dom_operations_are_closed_and_do_not_echo_content(
         self,

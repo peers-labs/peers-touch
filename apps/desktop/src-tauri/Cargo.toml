@@ -49,6 +49,9 @@ prost-types = "0.14.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-appender = "0.2"
+sentry = { version = "=0.49.5", default-features = false, features = ["backtrace", "contexts", "panic", "tracing"] }
+tauri-plugin-sentry = { version = "=0.9.0", default-features = false, features = ["wry", "webview-crashes"] }
+fs2 = "0.4"
 rfd = "0.15"
 tauri-plugin-opener = "=2.5.4"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
@@ -79,6 +82,9 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["libc
 objc2-foundation = { version = "0.3.2", features = ["NSString", "NSDictionary", "NSBundle", "NSObject", "NSError", "NSURL", "NSNotification", "NSDistributedNotificationCenter"] }
 objc2-user-notifications = "0.3"
 block2 = "0.6"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

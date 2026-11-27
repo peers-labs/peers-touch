@@ -1,7 +1,7 @@
 # Desktop Runtime Architecture
 
 > **Status**: active
-> **Updated**: 2026-10-16
+> **Updated**: 2026-11-26
 > **Owner**: Client Platform Team
 
 ## 1. Scope
@@ -53,11 +53,58 @@ Desktop Rust embeds portable libraries such as `messaging-core` and
 `secure-content-core`. Each is an in-process mechanism with a device-local
 instance/store, not a service or shared business authority.
 
+### Command execution and the native event loop
+
+The application IPC registry has one scheduling owner:
+[`interface/command_dispatch.rs`](../../../../../apps/desktop/src-tauri/src/interface/command_dispatch.rs).
+Every business command, including synchronous commands, enters Tauri's blocking
+worker pool before parameter extraction and execution. Station waits, storage
+work and identity locks must never occupy the AppKit event loop. Async commands
+retain Tauri's existing future and response lifecycle. The worker pool bounds
+executing threads; this is not a new overload or cancellation policy.
+
+Tauri validates origin and ACL before this boundary. The original `Invoke`,
+window, arguments and ACL move together; the dispatcher neither authenticates
+again nor retries a command. Unknown commands reject with Tauri's existing
+`Command <name> not found` error. A handler panic before reply rejects the
+pending call with `Command <name> failed`; domain errors keep their typed result.
+Commands own their normal response, and must not panic after responding.
+
+Device-link create/cancel admission remains outside the worker dispatcher:
+reservation and withdrawal happen in IPC arrival order, with preparation and
+RPC on workers. Identity and Station transitions keep their existing domain
+mutexes and activation checks. Independent commands may run concurrently;
+callers requiring completion order must await the preceding invocation.
+The dispatcher never serializes unrelated work behind a slow network call.
+
+Only the two macOS acceptance activation commands execute directly on the main
+thread. Product window geometry, traffic lights, Dock badges and native panels
+marshal AppKit work through their own native capability owner. Their business
+entrypoints still use background dispatch.
+
+This boundary replaces direct synchronous execution of the business registry;
+there is no per-business-command opt-in or fallback path. Verification must
+cover a pending Station request alongside responsive native UI, independent
+commands, malformed/unknown command replies, native geometry, and device-link
+admission ordering. Source tests alone do not prove installed-app responsiveness.
+
+The [native regression Journey](../../../../../tooling/acceptance/gates/desktop/command_dispatch_e2e.py)
+is shared by development checks and `desktop-command-dispatch-native-e2e`.
+Its bounded acceptance-only synchronous wait uses the same generated command
+registry as production and records a real menu action while the wait is pending.
+
 ### Station
 
 Owns shared cross-device business truth and service behavior. Desktop does not
 bypass the Desktop Rust boundary when a local capability or lifecycle contract
 belongs there.
+
+### 运行诊断采集器
+
+Desktop 采集器属于产品运行时，使用现有 tracing、Sentry/Tauri SDK、
+后台响应观察和平台取栈；组件位置、模式、预算、导出及未支持范围由
+[运行诊断合同](runtime-diagnostics.md)维护。它保存本机观察，业务模块仍拥有
+Settings 效果与错误恢复断言，Acceptance 仍拥有执行和证明。
 
 ## 3. Launch Contract
 

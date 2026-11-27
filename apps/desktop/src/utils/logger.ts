@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { redactJsonValue } from '../security/redaction';
+import { recordRuntimeObservation } from '../kernel/runtimeDiagnostics';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -16,6 +17,7 @@ const MAX_BUFFER_SIZE = 64;
 let buffer: LogEntry[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let flushInFlight = false;
+let dropped = 0;
 
 function serializeForLog(data: unknown): string | undefined {
   if (data === undefined) return undefined;
@@ -45,29 +47,25 @@ function flush(): void {
   try {
     invoke('frontend_log_batch', { input: { entries: batch } })
       .catch(() => {
-        // Fallback: send individually if batch command not available
-        for (const entry of batch) {
-          invoke('frontend_log', { input: entry }).catch(() => {});
-        }
+        dropped += batch.length;
+        recordRuntimeObservation({ kind: 'frontend_dropped', dropped });
       })
       .finally(() => {
         flushInFlight = false;
         if (buffer.length > 0) scheduleFlush();
       });
   } catch {
-    // Fallback for non-Tauri env
     flushInFlight = false;
-    for (const entry of batch) {
-      try {
-        invoke('frontend_log', { input: entry }).catch(() => {});
-      } catch {
-        // noop
-      }
-    }
+    dropped += batch.length;
+    recordRuntimeObservation({ kind: 'frontend_dropped', dropped });
   }
 }
 
 function send(level: LogLevel, tag: string, message: string, data?: unknown) {
+  if (buffer.length >= MAX_BUFFER_SIZE) {
+    dropped += 1;
+    return;
+  }
   const entry: LogEntry = {
     level,
     tag,
@@ -90,3 +88,7 @@ export const log = {
   warn: (tag: string, msg: string, data?: unknown) => send('warn', tag, msg, data),
   error: (tag: string, msg: string, data?: unknown) => send('error', tag, msg, data),
 };
+
+export function getFrontendLogStatus(): { queued: number; inFlight: boolean; dropped: number } {
+  return { queued: buffer.length, inFlight: flushInFlight, dropped };
+}
