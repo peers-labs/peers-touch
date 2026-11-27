@@ -1,6 +1,6 @@
 import { useState, type ReactNode, type Ref, type RefObject } from 'react';
 import {
-  Button, Icon, IconButton, Text, TextArea,
+  Button, FieldFrame, Icon, IconButton, Text, TextArea,
   geometry, type TextAreaProps,
 } from '@peers-touch/ui';
 
@@ -131,7 +131,8 @@ export function MobileChatComposer(props: MobileChatComposerProps) {
               emphasis="quiet" density="comfortable" onActivate={props.context.onCancel} />
           </div>
         )}
-        <div className="message-composer-bar" data-composer-mode={props.editing ? 'editing' : 'compose'}>
+        <FieldFrame appearance="composer" className="message-composer-bar"
+          disabled={props.inputDisabled} data-composer-mode={props.editing ? 'editing' : 'compose'}>
           <IconButton actionId="chat.composer.voice" iconId="audio-lines" iconSize={22}
             label={t('mobile.chat.composerVoice')} emphasis="quiet" density="comfortable"
             availability={unavailable} onActivate={props.onRecordVoice} />
@@ -160,7 +161,7 @@ export function MobileChatComposer(props: MobileChatComposerProps) {
               aria-pressed={toolsOpen} availability={unavailable}
               onActivate={toggleTools} />
           )}
-        </div>
+        </FieldFrame>
         {props.nativePickers}
       </div>
     </footer>

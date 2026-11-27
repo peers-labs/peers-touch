@@ -2279,7 +2279,7 @@ select {
 }
 
 .chat-thread-page {
-  background: #eef3fb;
+  background: var(--pt-canvas);
   overflow: hidden;
 }
 
@@ -2291,7 +2291,7 @@ select {
   padding: 0 8px;
   gap: 4px;
   border-bottom: 0.5px solid rgba(15, 23, 42, 0.08);
-  background: #eef3fb;
+  background: var(--pt-canvas);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -3228,16 +3228,8 @@ span.message-avatar {
   display: flex;
   flex-direction: column;
   padding-bottom: var(--safe-area-bottom);
-  /* Fade the composer into the conversation instead of a hard top rule:
-     transparent at the edge, easing to an opaque surface lower down. */
   border-top: 0;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--pt-surface) 0%, transparent) 0,
-    color-mix(in srgb, var(--pt-surface) 72%, transparent) 18px,
-    var(--pt-surface) 34px
-  );
-  box-shadow: 0 -6px 20px -16px rgba(15, 23, 42, 0.18);
+  background: var(--pt-canvas);
 }
 
 .message-composer-surface {
@@ -3280,17 +3272,6 @@ span.message-avatar {
 .chat-thread-page .message-list {
   padding: 10px 8px var(--chat-bottom-occlusion);
   scroll-padding-bottom: var(--chat-bottom-occlusion);
-}
-
-.chat-thread-page .message-composer {
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0) 0,
-    rgba(255, 255, 255, 0.72) 18px,
-    #fff 34px
-  );
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .chat-keyboard-context {
@@ -3400,24 +3381,10 @@ span.message-avatar {
   min-width: 0;
 }
 
-/* Writing bar: voice | white input pill | emoji + (plus/send). The bar itself
-   is transparent so only the input reads as a floating white card against the
-   fading composer surface. */
+/* The shared FieldFrame owns the complete writing dock's chrome. */
 .message-composer-bar {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
+  min-width: 0;
   width: 100%;
-  background: transparent;
-}
-
-.message-composer-bar .message-composer-input {
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 0.5px solid rgba(15, 23, 42, 0.08);
-  border-radius: 22px;
-  background: var(--pt-surface);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
 }
 
 /* "+" capability grid (album / camera / voice), modelled on the system
