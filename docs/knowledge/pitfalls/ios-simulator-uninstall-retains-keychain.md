@@ -5,6 +5,8 @@ status: active
 owns:
   - tooling/acceptance/provisioners/mobile_simulator.py
   - tooling/acceptance/tests/test_mobile_simulator_provisioner.py
+  - tooling/acceptance/gates/mobile/simulator_social_e2e.py
+  - apps/mobile/src-tauri/src/domain/crypto/identity_keys.rs
 referenced-by: []
 related:
   - docs/architecture/engineering/acceptance/design.md
@@ -44,6 +46,12 @@ retained storage as fresh.
   impact/decision and actual provider/data readback.
 - Installation preserves app data and Keychain. Suite cleanup releases sessions
   and locks while retaining devices and contents. Detach is not deletion.
+- Same-Station Chat and Social use the parent's retained preset Actor seed.
+  A random per-run seed combined with a retained Messaging certificate fails
+  Actor continuity. Native acceptance import permits only absent or identical
+  seeds and refuses a different retained identity. Keep already affected
+  devices and their data; an unrecoverable seed requires an explicitly created
+  empty pair through Machine Dev, then stable seed reuse across Gates.
 
 ### What guards against regression
 

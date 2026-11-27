@@ -9368,6 +9368,27 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             )
         return fixture.id
 
+    def _register_retained_actor_identity(
+        self,
+        context: EphemeralGateLaunchContext,
+    ) -> None:
+        from tooling.acceptance.provisioners.mobile_social_identity import (
+            CAPABILITY_ID,
+            MobileSocialIdentityHandler,
+        )
+        service = self._manifest.to_dict()["services"]["station"]
+        context.register_capability(
+            CAPABILITY_ID,
+            MobileSocialIdentityHandler(
+                session_factory=lambda client_id: (
+                    MobileStationLifecycleSimulatorProvisioner
+                    ._new_appium_session(self, client_id)
+                ),
+                station_url=service["endpoint"],
+                station_peer_id=service["runtimeIdentity"],
+            ),
+        )
+
 
 class MobileSocialSimulatorProvisioner(
     _MobileTwoActorSimulatorProvisioner
@@ -9739,15 +9760,29 @@ class MobileDirectSimulatorProvisioner(
         provisioning_run_id: str,
         required_capabilities: tuple[str, ...],
     ) -> EphemeralGateLaunchContext:
+        from tooling.acceptance.gates.mobile.simulator_social_e2e import (
+            SCENARIO_GATES,
+        )
+        from tooling.acceptance.provisioners.mobile_social_identity import (
+            CAPABILITY_ID,
+        )
+        identity_gate_ids = set(SCENARIO_GATES.values()) - {
+            "mobile-social-ios-native",
+        }
+        expected_capabilities = (
+            ((CAPABILITY_ID,) if gate_id in identity_gate_ids else ())
+            + ((MOBILE_STATION_OUTAGE_CAPABILITY_ID,)
+            if gate_id in self.station_outage_gate_ids
+            else ())
+        )
         if (
-            gate_id not in self.station_outage_gate_ids
-            or required_capabilities
-            != (MOBILE_STATION_OUTAGE_CAPABILITY_ID,)
+            gate_id not in identity_gate_ids | set(self.station_outage_gate_ids)
+            or required_capabilities != expected_capabilities
         ):
             raise BlockedError(
                 reason=(
-                    "Mobile Direct recovery Gate requires the exact "
-                    "Station outage capability"
+                    "Mobile Direct Gate requires its exact retained identity "
+                    "and scenario capabilities"
                 ),
                 resource=f"ephemeral-capabilities:{gate_id}",
             )
@@ -9761,6 +9796,18 @@ class MobileDirectSimulatorProvisioner(
                 reason="Mobile Direct parent authorities are not ready",
                 resource=f"ephemeral-capabilities:{gate_id}:run-identities",
             )
+        context = EphemeralGateLaunchContext(
+            required_capabilities=required_capabilities,
+            request_timeout_seconds=(
+                MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS
+                if gate_id in self.station_outage_gate_ids
+                else SIMULATOR_CAPABILITY_TIMEOUT_SECONDS
+            ),
+        )
+        if CAPABILITY_ID in required_capabilities:
+            self._register_retained_actor_identity(context)
+        if gate_id not in self.station_outage_gate_ids:
+            return context
         service = self._manifest.services.get("station")
         if (
             service is None
@@ -9779,12 +9826,6 @@ class MobileDirectSimulatorProvisioner(
         handler = MobileStationOutageCapabilityHandler(
             deployment_environment=service.deployment_environment,
             expected_commit=service.live_commit,
-        )
-        context = EphemeralGateLaunchContext(
-            required_capabilities=required_capabilities,
-            request_timeout_seconds=(
-                MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS
-            ),
         )
         context.register_capability(
             MOBILE_STATION_OUTAGE_CAPABILITY_ID,
@@ -9833,7 +9874,6 @@ class MobileSocialIOSSimulatorProvisioner(
     ) -> EphemeralGateLaunchContext:
         from tooling.acceptance.provisioners.mobile_social_identity import (
             CAPABILITY_ID,
-            MobileSocialIdentityHandler,
         )
         if (
             gate_id != "mobile-social-ios-native"
@@ -9846,20 +9886,11 @@ class MobileSocialIOSSimulatorProvisioner(
                 reason="iOS Social identity preparation requires its ready owner",
                 resource=CAPABILITY_ID,
             )
-        service = self._manifest.to_dict()["services"]["station"]
-        handler = MobileSocialIdentityHandler(
-            session_factory=lambda client_id: (
-                MobileStationLifecycleSimulatorProvisioner
-                ._new_appium_session(self, client_id)
-            ),
-            station_url=service["endpoint"],
-            station_peer_id=service["runtimeIdentity"],
-        )
         context = EphemeralGateLaunchContext(
             required_capabilities=required_capabilities,
             request_timeout_seconds=180,
         )
-        context.register_capability(CAPABILITY_ID, handler)
+        self._register_retained_actor_identity(context)
         return context
 
 

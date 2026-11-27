@@ -116,6 +116,14 @@ Cross-session, receiver, call, and cross-device scenarios require independent:
 
 Do not reuse one session to simulate both sides.
 
+Same-Station Chat and Social Gates prepare Actor identities through the
+parent-owned `mobile.social.actor-identity` capability. It reuses the retained
+preset seed for the verified Station and Actor. Installing a package preserves
+device storage, so preparation must never generate another seed for that Actor
+or overwrite a different retained seed. The native import rejects that conflict.
+Keep the affected device's contents; select an explicitly created empty
+Acceptance pair through Machine Dev when its original seed is unavailable.
+
 ## 8. Network Setup
 
 - iOS Simulator uses host networking but still verifies signed Station

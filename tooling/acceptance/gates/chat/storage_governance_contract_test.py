@@ -144,14 +144,14 @@ class StorageGovernanceContractTest(unittest.TestCase):
             ROOT / "apps/mobile/src/pages/settings/SettingsSections.tsx"
         ).read_text(encoding="utf-8")
 
-        for gate_id in (
-            "chat-storage-desktop-batch-clear-e2e",
-            "chat-storage-mobile-batch-clear-e2e",
-        ):
-            self.assertIn(
-                "pnpm --filter @peers-touch/client-chat-core test",
-                gates[gate_id]["command"],
-            )
+        self.assertIn(
+            "pnpm --filter @peers-touch/client-chat-core test",
+            gates["chat-storage-desktop-batch-clear-e2e"]["command"],
+        )
+        self.assertIn(
+            "pnpm --filter @peers-touch/client-chat-core test",
+            gates["chat-storage-mobile-batch-clear-e2e"]["argv"],
+        )
         for contract in (
             "maxActiveCalls",
             "partial_failure",
@@ -240,13 +240,13 @@ class StorageGovernanceContractTest(unittest.TestCase):
         self.assertEqual(gate["provisioner"], "mobile-direct-simulator")
         self.assertEqual(set(environment["services"]), {"station"})
         self.assertIn("storage.cache.seed", environment["harness"]["required_actions"])
-        self.assertIn(
+        self.assertTrue(any(
             "env -u PT_ACCEPTANCE_WORKSPACE_ID "
             "-u PT_ACCEPTANCE_GATE_ID "
-            "-u PT_ACCEPTANCE_RUN_ID python3 -m unittest",
-            gate["command"],
-        )
-        self.assertIn("--scenario storage-cache-cleanup", gate["command"])
+            "-u PT_ACCEPTANCE_RUN_ID python3 -m unittest" in argument
+            for argument in gate["argv"]
+        ))
+        self.assertEqual(gate["argv"][3:5], ["--scenario", "storage-cache-cleanup"])
 
     def test_retention_is_shared_scope_fenced_and_native_visible(self) -> None:
         proto = (ROOT / "model/domain/chat/storage.proto").read_text(encoding="utf-8")
@@ -328,7 +328,7 @@ class StorageGovernanceContractTest(unittest.TestCase):
         self.assertEqual(gate["provisioner"], "mobile-direct-simulator")
         self.assertEqual(set(environment["services"]), {"station"})
         self.assertIn("storage.retention.seed", environment["harness"]["required_actions"])
-        self.assertIn("--scenario storage-retention", gate["command"])
+        self.assertEqual(gate["argv"][3:5], ["--scenario", "storage-retention"])
 
     def test_conversation_clear_is_connected_and_physically_proven(self) -> None:
         gates = json.loads(
@@ -416,12 +416,15 @@ class StorageGovernanceContractTest(unittest.TestCase):
             delete_gate["provisioner"],
             "mobile-direct-simulator",
         )
-        self.assertIn(
-            "--scenario storage-conversation-clear",
-            delete_gate["command"],
+        self.assertEqual(
+            delete_gate["argv"][3:5],
+            ["--scenario", "storage-conversation-clear"],
         )
-        self.assertIn("pnpm --dir apps/desktop check", delete_gate["command"])
-        self.assertNotIn("apps/desktop exec tsc -b", delete_gate["command"])
+        self.assertIn("pnpm --dir apps/desktop check", delete_gate["argv"])
+        self.assertFalse(any(
+            "apps/desktop exec tsc -b" in argument
+            for argument in delete_gate["argv"]
+        ))
         self.assertEqual(
             gates["chat-storage-dead-contract-zero-e2e"]["environment"],
             "local",

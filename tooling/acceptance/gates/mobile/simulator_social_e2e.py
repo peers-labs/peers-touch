@@ -7,7 +7,6 @@ import base64
 import hashlib
 import json
 import os
-import secrets
 import signal
 import subprocess
 import sys
@@ -604,17 +603,14 @@ Promise.race([check, new Promise(resolve => setTimeout(
         )
         actors = self._load_actors(artifacts, manifest)
         actor_identity_preparation = {
-            client_id: self._prepare_fresh_actor_identity(
+            client_id: self._prepare_actor_identity(
                 sessions[client_id],
-                actor,
+                actor.role,
             )
             for client_id, actor in actors.items()
             if client_id in sessions
         }
         journey = MobileMessagingJourney(timeout_seconds=30)
-        if self.scenario == "ios-social-parity":
-            for client_id, session in sessions.items():
-                self._prepare_actor_identity(session, actors[client_id].role)
         authentication = {
             client_id: journey.authenticate(
                 sessions[client_id],
@@ -792,54 +788,6 @@ Promise.race([check, new Promise(resolve => setTimeout(
             "journey": journey_result,
             "captures": captures,
             "assertions": assertions,
-        }
-
-    @staticmethod
-    def _prepare_fresh_actor_identity(
-        session: Any,
-        actor: MessagingActor,
-        *,
-        seed: bytearray | None = None,
-    ) -> dict[str, Any]:
-        if (
-            not actor.station_peer_id.strip()
-            or not actor.ptid.startswith("ptid:")
-        ):
-            raise GateError(
-                f"{actor.client_id} fresh Actor identity scope is invalid"
-            )
-        user_scope = f"{actor.station_peer_id}|{actor.ptid}"
-        digest = hashlib.sha256(
-            user_scope.encode("utf-8")
-            + b"\x1f"
-            + actor.ptid.encode("utf-8")
-        ).digest()[:16].hex()
-        identity_seed = bytearray(secrets.token_bytes(32) if seed is None else seed)
-        if len(identity_seed) != 32:
-            identity_seed[:] = b"\x00" * len(identity_seed)
-            raise GateError("fresh Actor identity seed must contain 32 bytes")
-        seed_base64 = base64.b64encode(identity_seed).decode("ascii")
-        try:
-            prepared = session.call_action(
-                "runtime.prepareActorIdentity",
-                {
-                    "storageKey": (
-                        f"mobile-crypto-identity.v1.identity.{digest}"
-                    ),
-                    "seedBase64": seed_base64,
-                },
-            )
-        finally:
-            identity_seed[:] = b"\x00" * len(identity_seed)
-            seed_base64 = ""
-        if prepared != {"prepared": True}:
-            raise GateError(
-                f"{actor.client_id} fresh Actor identity was not prepared"
-            )
-        return {
-            "clientId": actor.client_id,
-            "devicePolicy": "fresh",
-            "prepared": True,
         }
 
     def _start_social_session(
@@ -1874,13 +1822,13 @@ return {
             "screenshotBytes": len(screenshot),
         }
 
-    def _prepare_actor_identity(self, session: Any, role: str) -> None:
+    def _prepare_actor_identity(self, session: Any, role: str) -> dict[str, Any]:
         if self.capability_client is None:
             self.capability_client = EphemeralGateClient.from_environment()
         client = self.capability_client
         if client is None:
             raise SimulatorGateBlocked(
-                "iOS Social Actor Identity capability is unavailable",
+                "Mobile retained Actor Identity capability is unavailable",
                 "mobile.social.actor-identity",
             )
         result = client.invoke(
@@ -1894,7 +1842,12 @@ return {
             timeout_seconds=180,
         )
         if result != {"prepared": True}:
-            raise GateError("iOS Social Actor Identity was not prepared")
+            raise GateError("Mobile retained Actor Identity was not prepared")
+        return {
+            "clientId": session.client_id,
+            "devicePolicy": "persistent-acceptance",
+            "prepared": True,
+        }
 
     @staticmethod
     def _prepare_private_keys(session: Any) -> dict[str, int | str]:
@@ -7010,7 +6963,7 @@ return {
                 {
                     "name": (
                         f"{scenario}:{client_id}:"
-                        "fresh-actor-identity-prepared"
+                        "retained-actor-identity-prepared"
                     ),
                     "passed": isinstance(
                         actor_identity_preparation.get(client_id), Mapping

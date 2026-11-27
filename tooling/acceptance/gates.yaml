@@ -1824,7 +1824,8 @@
       "description": "Measure real database sidecars and managed files, then prove non-zero total and per-conversation usage plus search, sorting, refresh, scope fencing, and rendering through one exact-source native Desktop."
     },
     "chat-storage-cache-clear-e2e": {
-      "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::cache --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop cache_cleanup --offline && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib cache_cleanup --offline && pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts && pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario storage-cache-cleanup",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-cache-cleanup", "--check-command", "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::cache --offline", "--check-command", "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop cache_cleanup --offline", "--check-command", "cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib cache_cleanup --offline", "--check-command", "pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts", "--check-command", "pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -1832,7 +1833,8 @@
       "description": "Prove immutable cache cleanup journals and protected-state preservation in shared Core and both adapters, then clear a real cache fixture through the native Mobile Settings UI and report physically released bytes."
     },
     "chat-storage-retention-e2e": {
-      "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::retention --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop retention_ --offline && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib retention_ --offline && pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts && pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario storage-retention",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-retention", "--check-command", "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::retention --offline", "--check-command", "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop retention_ --offline", "--check-command", "cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib retention_ --offline", "--check-command", "pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts", "--check-command", "pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -1849,7 +1851,8 @@
       "description": "Prove actor-scoped hide and participant-wide retract commit durable local redaction before ACK, survive native restart, and remain redacted after restoring older Recovery archives."
     },
     "chat-storage-delete-reclaim-e2e": {
-      "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::conversation_clear --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop conversation_clear_ --offline -- --test-threads=1 && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib conversation_clear_ --offline -- --test-threads=1 && pnpm --dir apps/desktop check && pnpm --dir apps/mobile exec tsc --noEmit -p tsconfig.json --pretty false && pnpm --dir apps/mobile exec vitest run src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario storage-conversation-clear",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-conversation-clear", "--check-command", "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::conversation_clear --offline", "--check-command", "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop conversation_clear_ --offline -- --test-threads=1", "--check-command", "cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib conversation_clear_ --offline -- --test-threads=1", "--check-command", "pnpm --dir apps/desktop check", "--check-command", "pnpm --dir apps/mobile exec tsc --noEmit -p tsconfig.json --pretty false", "--check-command", "pnpm --dir apps/mobile exec vitest run src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 3600,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -1866,7 +1869,8 @@
       "description": "Select and clear two conversations through the native Desktop Storage UI, prove canonical serial execution, physical reclamation, and restart-stable absence."
     },
     "chat-storage-mobile-batch-clear-e2e": {
-      "command": "pnpm --filter @peers-touch/client-chat-core test && pnpm --dir apps/mobile exec vitest run src/pages/settings/SettingsSections.test.tsx src/runtimes/chatStorageRuntime.test.ts src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario storage-batch-clear",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-batch-clear", "--check-command", "pnpm --filter @peers-touch/client-chat-core test", "--check-command", "pnpm --dir apps/mobile exec vitest run src/pages/settings/SettingsSections.test.tsx src/runtimes/chatStorageRuntime.test.ts src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 3600,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -3495,7 +3499,8 @@
           "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario social-convergence",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "social-convergence"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -3528,7 +3533,8 @@
           "invalidatedBy": ["source", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario chat",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "chat"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -3555,7 +3561,8 @@
           "invalidatedBy": ["source", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario chat-contacts",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "chat-contacts"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -3577,7 +3584,7 @@
         }]
       },
       "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "recovery"],
-      "ephemeralCapabilities": ["mobile.station-outage"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity", "mobile.station-outage"],
       "timeout_seconds": 3600,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -3585,7 +3592,8 @@
       "description": "Prove same-Station unknown-outcome reconciliation, normal process restart, SIGKILL, real Chat composer draft/history restoration, route-attestation renewal across expiry, source-bound Station outage with visible Retry, and receiver-visible post-recovery send on the required iOS Simulator pair."
     },
     "mobile-simulator-recovery-ui-e2e": {
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario recovery-ui",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "recovery-ui"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -3606,7 +3614,8 @@
           "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_entry --scenario moments",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "moments"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",

@@ -9,6 +9,10 @@ from tooling.acceptance.core import EphemeralCapabilityBlocked
 from tooling.acceptance.provisioners.mobile_social_identity import (
     MobileSocialIdentityHandler,
 )
+from tooling.acceptance.provisioners.mobile_simulator import (
+    MobileDirectSimulatorProvisioner,
+    MobileSimulatorRuntimeManifest,
+)
 
 
 class MobileSocialIdentityTests(unittest.TestCase):
@@ -98,3 +102,85 @@ class MobileSocialIdentityTests(unittest.TestCase):
             "error": {"code": "FIXTURE_MISSING"},
         }
         self.assertEqual(self.handler.project_response("prepare", blocked), blocked)
+
+    def test_direct_gate_registers_retained_identity_with_its_parent_run(self) -> None:
+        provisioner = object.__new__(MobileDirectSimulatorProvisioner)
+        manifest = Mock(spec=MobileSimulatorRuntimeManifest)
+        manifest.is_ready.return_value = True
+        manifest.run_id = "provisioning-run"
+        manifest.to_dict.return_value = {
+            "services": {
+                "station": {
+                    "endpoint": "https://station.example",
+                    "runtimeIdentity": "station-peer",
+                },
+            },
+        }
+        provisioner._manifest = manifest
+        provisioner._evidence_run = Mock(run_id="evidence-run")
+        with patch(
+            "tooling.acceptance.provisioners.mobile_simulator."
+            "EphemeralGateLaunchContext",
+        ) as context:
+            result = provisioner.create_gate_launch_context(
+                gate_id="mobile-simulator-chat-e2e",
+                evidence_run_id="evidence-run",
+                provisioning_run_id="provisioning-run",
+                required_capabilities=("mobile.social.actor-identity",),
+            )
+        self.assertIs(result, context.return_value)
+        capability, handler = result.register_capability.call_args.args
+        self.assertEqual(capability, "mobile.social.actor-identity")
+        self.assertIsInstance(handler, MobileSocialIdentityHandler)
+
+    def test_direct_gate_rejects_missing_identity_and_foreign_parent_run(self) -> None:
+        from tooling.acceptance.core import BlockedError
+
+        provisioner = object.__new__(MobileDirectSimulatorProvisioner)
+        provisioner._manifest = Mock(spec=MobileSimulatorRuntimeManifest)
+        provisioner._manifest.is_ready.return_value = True
+        provisioner._manifest.run_id = "provisioning-run"
+        provisioner._evidence_run = Mock(run_id="evidence-run")
+        for capabilities, run_id in (
+            ((), "evidence-run"),
+            (("mobile.social.actor-identity",), "foreign-run"),
+        ):
+            with self.subTest(capabilities=capabilities, run_id=run_id):
+                with self.assertRaises(BlockedError):
+                    provisioner.create_gate_launch_context(
+                        gate_id="mobile-simulator-chat-e2e",
+                        evidence_run_id=run_id,
+                        provisioning_run_id="provisioning-run",
+                        required_capabilities=capabilities,
+                    )
+
+    def test_subclass_outage_gate_keeps_its_existing_capability_contract(self) -> None:
+        provisioner = object.__new__(MobileDirectSimulatorProvisioner)
+        provisioner.station_outage_gate_ids = frozenset({"social-content-search-mobile-native-e2e"})
+        provisioner._station_outage_cleanup_registered = True
+        manifest = Mock(spec=MobileSimulatorRuntimeManifest)
+        manifest.is_ready.return_value = True
+        manifest.run_id = "provisioning-run"
+        manifest.services = {
+            "station": SimpleNamespace(
+                service_kind="station", workspace_digest="clean",
+                deployment_environment="reviewed-target", live_commit="a" * 40,
+            ),
+        }
+        provisioner._manifest = manifest
+        provisioner._evidence_run = Mock(run_id="evidence-run")
+        module = "tooling.acceptance.provisioners.mobile_simulator."
+        with (
+            patch(module + "EphemeralGateLaunchContext") as context,
+            patch(module + "MobileStationOutageCapabilityHandler") as outage,
+        ):
+            result = provisioner.create_gate_launch_context(
+                gate_id="social-content-search-mobile-native-e2e",
+                evidence_run_id="evidence-run",
+                provisioning_run_id="provisioning-run",
+                required_capabilities=("mobile.station-outage",),
+            )
+        self.assertIs(result, context.return_value)
+        result.register_capability.assert_called_once_with(
+            "mobile.station-outage", outage.return_value,
+        )

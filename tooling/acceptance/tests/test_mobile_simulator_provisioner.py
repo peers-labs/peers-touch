@@ -1060,7 +1060,7 @@ class MobileSimulatorContractTests(unittest.TestCase):
         recovery = gates[MOBILE_RECOVERY_GATE_ID]
         self.assertEqual(
             recovery["ephemeralCapabilities"],
-            [MOBILE_STATION_OUTAGE_CAPABILITY_ID],
+            ["mobile.social.actor-identity", MOBILE_STATION_OUTAGE_CAPABILITY_ID],
         )
         self.assertEqual(
             recovery["argv"][-2:],

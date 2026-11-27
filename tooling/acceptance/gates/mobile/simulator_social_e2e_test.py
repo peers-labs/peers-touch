@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import contextlib
-import hashlib
+import json
 import inspect
 import signal
 import unittest
@@ -1162,7 +1162,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     )),
                     patch.object(gate, "_start_social_session", side_effect=sessions),
                     patch.object(gate, "_load_actors", return_value=actors),
-                    patch.object(gate, "_prepare_fresh_actor_identity", return_value={
+                    patch.object(gate, "_prepare_actor_identity", return_value={
                         "prepared": True,
                     }),
                     patch.object(gate, "_capture_client", return_value={
@@ -1825,7 +1825,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
             patch.object(gate, "_load_actors", return_value=actors),
             patch.object(
                 gate,
-                "_prepare_fresh_actor_identity",
+                "_prepare_actor_identity",
                 side_effect=[
                     {"clientId": "sim-ios", "prepared": True},
                     {"clientId": "sim-ios-peer", "prepared": True},
@@ -1904,7 +1904,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
             patch.object(gate, "_load_actors", return_value=actors),
             patch.object(
                 gate,
-                "_prepare_fresh_actor_identity",
+                "_prepare_actor_identity",
                 side_effect=[
                     {"clientId": "sim-ios", "prepared": True},
                     {"clientId": "sim-ios-peer", "prepared": True},
@@ -2002,49 +2002,93 @@ class SimulatorSocialGateTests(unittest.TestCase):
 
         journey.run_social_convergence.assert_called_once()
 
-    def test_fresh_actor_identity_is_prepared_without_exposing_seed(
+    def test_retained_actor_identity_is_prepared_without_exposing_seed(
         self,
     ) -> None:
         actor = self._actor("sim-ios", "alice")
-        session = Mock()
-        session.call_action.return_value = {"prepared": True}
-
-        with patch(
-            "tooling.acceptance.gates.mobile.simulator_social_e2e."
-            "secrets.token_bytes",
-            return_value=b"a" * 32,
-        ):
-            result = SimulatorSocialGate._prepare_fresh_actor_identity(
-                session,
-                actor,
-            )
-
-        user_scope = f"{actor.station_peer_id}|{actor.ptid}"
-        expected_digest = hashlib.sha256(
-            user_scope.encode("utf-8")
-            + b"\x1f"
-            + actor.ptid.encode("utf-8")
-        ).digest()[:16].hex()
-        session.call_action.assert_called_once_with(
-            "runtime.prepareActorIdentity",
+        session = Mock(client_id=actor.client_id, session_id="owned-session")
+        gate = SimulatorSocialGate("chat")
+        gate.capability_client = Mock()
+        gate.capability_client.invoke.return_value = {"prepared": True}
+        result = gate._prepare_actor_identity(session, actor.role)
+        gate.capability_client.invoke.assert_called_once_with(
+            "mobile.social.actor-identity",
+            "prepare",
             {
-                "storageKey": (
-                    "mobile-crypto-identity.v1.identity."
-                    + expected_digest
-                ),
-                "seedBase64": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
+                "clientId": "sim-ios",
+                "sessionId": "owned-session",
+                "role": "alice",
             },
+            timeout_seconds=180,
         )
+        session.call_action.assert_not_called()
         self.assertEqual(
             result,
             {
                 "clientId": "sim-ios",
-                "devicePolicy": "fresh",
+                "devicePolicy": "persistent-acceptance",
                 "prepared": True,
             },
         )
         self.assertNotIn("seedBase64", result)
         self.assertNotIn("storageKey", result)
+
+    def test_every_same_station_scenario_declares_retained_identity(self) -> None:
+        from tooling.acceptance.core import REPO_ROOT
+
+        catalog = json.loads((REPO_ROOT / "tooling/acceptance/gates.yaml").read_text())
+        for scenario, gate_id in SCENARIO_GATES.items():
+            with self.subTest(scenario=scenario):
+                gate = catalog["gates"][gate_id]
+                expected = ["mobile.social.actor-identity"]
+                if scenario == "recovery":
+                    expected.append("mobile.station-outage")
+                self.assertEqual(gate["ephemeralCapabilities"], expected)
+                self.assertEqual(
+                    gate["argv"][:3],
+                    ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry"],
+                )
+
+    def test_original_entry_preserves_checks_before_native_journey(self) -> None:
+        from tooling.acceptance.gates.mobile.simulator_social_entry import main
+
+        module = "tooling.acceptance.gates.mobile.simulator_social_entry."
+        with (
+            patch("sys.argv", [
+                "simulator-social-entry", "--scenario", "storage-retention",
+                "--check-command", "cargo test retention --offline",
+                "--check-command", "python3 -m unittest contract",
+            ]),
+            patch(module + "subprocess.run", return_value=SimpleNamespace(returncode=0)) as run,
+            patch(module + "SimulatorSocialGate") as factory,
+        ):
+            factory.return_value.execute.return_value = 0
+            self.assertEqual(main(), 0)
+        self.assertEqual(
+            [call.args[0] for call in run.call_args_list],
+            [
+                ["cargo", "test", "retention", "--offline"],
+                ["python3", "-m", "unittest", "contract"],
+            ],
+        )
+        factory.assert_called_once_with("storage-retention")
+
+    def test_original_entry_stops_before_native_on_contract_failure(self) -> None:
+        from tooling.acceptance.gates.mobile.simulator_social_entry import main
+
+        module = "tooling.acceptance.gates.mobile.simulator_social_entry."
+        with (
+            patch("sys.argv", [
+                "simulator-social-entry", "--scenario", "storage-retention",
+                "--check-command", "cargo test retention --offline",
+                "--check-command", "python3 -m unittest contract",
+            ]),
+            patch(module + "subprocess.run", return_value=SimpleNamespace(returncode=9)) as run,
+            patch(module + "SimulatorSocialGate") as factory,
+        ):
+            self.assertEqual(main(), 9)
+        run.assert_called_once()
+        factory.assert_not_called()
 
     def test_recovery_command_diagnostics_distinguish_identity_and_state(
         self,

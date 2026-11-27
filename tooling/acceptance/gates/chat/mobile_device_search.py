@@ -886,6 +886,26 @@ return input && !input.disabled && document.documentElement.lang === arguments[0
                       sessions: Mapping[str, Any]) -> None:
         """Prepare subclass-owned resources before the first attach-only scenario."""
 
+    @staticmethod
+    def _prepare_search_actor_identity(session: Any, actor: Any, seed: bytearray) -> None:
+        """Import the explicit Search fixture seed through the guarded native owner."""
+        require(
+            actor.station_peer_id.strip() and actor.ptid.startswith("ptid:") and len(seed) == 32,
+            "Search fixture Actor identity scope is invalid",
+        )
+        digest = hashlib.sha256(
+            f"{actor.station_peer_id}|{actor.ptid}".encode("utf-8")
+            + b"\x1f" + actor.ptid.encode("utf-8")
+        ).digest()[:16].hex()
+        prepared = session.call_action(
+            "runtime.prepareActorIdentity",
+            {
+                "storageKey": f"mobile-crypto-identity.v1.identity.{digest}",
+                "seedBase64": base64.b64encode(seed).decode("ascii"),
+            },
+        )
+        require(prepared == {"prepared": True}, "Search fixture Actor identity was not imported")
+
     def _run_social_journey(self, artifacts: ArtifactSession, manifest: Mapping[str, Any]) -> dict:
         source = _validate_source_identity(manifest)
         resources = self._required_object(manifest, "mobileSimulator", "Search runtime")
@@ -911,7 +931,7 @@ return input && !input.disabled && document.documentElement.lang === arguments[0
             seed = bytearray(secrets.token_bytes(32))
             try:
                 for client_id, session in sessions.items():
-                    self._prepare_fresh_actor_identity(
+                    self._prepare_search_actor_identity(
                         session, replace(actor, client_id=client_id), seed=seed,
                     )
             finally:
