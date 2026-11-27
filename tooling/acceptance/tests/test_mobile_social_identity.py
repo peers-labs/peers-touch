@@ -11,6 +11,7 @@ from tooling.acceptance.provisioners.mobile_social_identity import (
 )
 from tooling.acceptance.provisioners.mobile_simulator import (
     MobileDirectSimulatorProvisioner,
+    MobileSocialIOSSimulatorProvisioner,
     MobileSimulatorRuntimeManifest,
 )
 
@@ -153,6 +154,72 @@ class MobileSocialIdentityTests(unittest.TestCase):
                         provisioning_run_id="provisioning-run",
                         required_capabilities=capabilities,
                     )
+
+    def test_retained_identity_parents_construct_owned_ios_session(self) -> None:
+        resources = {
+            "appium": {
+                "serverUrl": "http://127.0.0.1:4723",
+                "drivers": {"ios": {"automationName": "XCUITest"}},
+            },
+            "applications": {
+                "ios": {
+                    "artifact": "/protected/Peers.app",
+                    "id": "com.peers.touch.mobile",
+                    "callbackScheme": "peers-touch",
+                },
+            },
+            "clients": {
+                "sim-ios": {
+                    "platform": "ios",
+                    "device": "owned-simulator",
+                    "deviceRole": "primary-simulator",
+                    "storageRoot": "/protected/sim-ios",
+                    "ports": {"wda-local": 8100, "mjpeg": 9100, "webview": 27753},
+                },
+            },
+        }
+        for provisioner_type, gate_id in (
+            (MobileDirectSimulatorProvisioner, "mobile-simulator-chat-e2e"),
+            (MobileSocialIOSSimulatorProvisioner, "mobile-social-ios-native"),
+        ):
+            with self.subTest(provisioner=provisioner_type.__name__):
+                provisioner = object.__new__(provisioner_type)
+                manifest = Mock(spec=MobileSimulatorRuntimeManifest)
+                manifest.is_ready.return_value = True
+                manifest.run_id = "provisioning-run"
+                manifest.services = {
+                    "station": SimpleNamespace(endpoint="https://station.example"),
+                }
+                manifest.to_dict.return_value = {
+                    "services": {
+                        "station": {
+                            "endpoint": "https://station.example",
+                            "runtimeIdentity": "station-peer",
+                        },
+                    },
+                }
+                provisioner._manifest = manifest
+                provisioner._base_manifest = SimpleNamespace(
+                    simulator_resources=resources,
+                )
+                provisioner._evidence_run = Mock(run_id="evidence-run")
+                with patch(
+                    "tooling.acceptance.provisioners.mobile_simulator."
+                    "EphemeralGateLaunchContext",
+                ) as context:
+                    result = provisioner.create_gate_launch_context(
+                        gate_id=gate_id,
+                        evidence_run_id="evidence-run",
+                        provisioning_run_id="provisioning-run",
+                        required_capabilities=("mobile.social.actor-identity",),
+                    )
+                self.assertIs(result, context.return_value)
+                _, handler = result.register_capability.call_args.args
+                session = handler._session_factory("sim-ios")
+                self.assertEqual(session.device.identifier, "owned-simulator")
+                self.assertEqual(session.session_id, "")
+                self.assertTrue(callable(session.ios_launch))
+                self.assertTrue(callable(session.capture_native_output))
 
     def test_subclass_outage_gate_keeps_its_existing_capability_contract(self) -> None:
         provisioner = object.__new__(MobileDirectSimulatorProvisioner)

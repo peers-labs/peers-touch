@@ -8069,7 +8069,8 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
                 directory=Path(_required_text(client, "storageRoot", "native-output:storage")) / "native-output",
                 client_id=client_id, device=_required_text(client, "device", "native-output:device"),
                 application_id=_required_text(application, "id", "native-output:application"),
-                writer=self.evidence_run, sensitive_values=self._raw_authority_values(),
+                writer=self.evidence_run,
+                sensitive_values=MobileStationLifecycleSimulatorProvisioner._raw_authority_values(self),
             )
         return SimulatorAppiumSession(
             UrllibAppiumTransport(
