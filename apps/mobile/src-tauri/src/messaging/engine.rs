@@ -650,6 +650,10 @@ impl MobileMessagingEngine {
         &self.profile_id
     }
 
+    pub(crate) fn runtime_consumer_epoch(&self) -> u64 {
+        self.consumer_epoch.load(Ordering::Acquire)
+    }
+
     pub(crate) fn incarnation(&self) -> &str {
         &self.incarnation
     }
@@ -3120,7 +3124,7 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         }
         let token = self.access_token()?;
         let (cursor, _) = MessagingRepository::lane_checkpoint(self.store.as_ref())?;
-        let expected_epoch = self.consumer_epoch.load(Ordering::Acquire);
+        let expected_epoch = self.runtime_consumer_epoch();
         let mut drain = QueueDrain::new(
             StationQueueTransport::new(
                 self.scope.station_origin.clone(),

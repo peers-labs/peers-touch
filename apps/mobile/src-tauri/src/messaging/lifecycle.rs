@@ -838,11 +838,10 @@ impl MobileMessagingWorker {
             next_lifecycle_time(&baseline),
         )
         .map_err(|error| error.to_string())?;
-        let (_, consumer_epoch) = MessagingRepository::lane_checkpoint(engine.store())?;
         let active = complete_engine_start(
             &starting,
             starting.fence(),
-            consumer_epoch,
+            engine.runtime_consumer_epoch(),
             next_lifecycle_time(&starting),
         )
         .map_err(|error| error.to_string())?;
@@ -1206,14 +1205,7 @@ fn worker_loop(
                         cycle.drain.consumer_epoch,
                     ) {
                         Ok(lifecycle) => guard.lifecycle = lifecycle,
-                        Err(error) => {
-                            result = Err(format!(
-                                "{error}; phase={:?}, current_epoch={}, observed_epoch={}",
-                                guard.lifecycle.phase,
-                                guard.lifecycle.consumer_epoch,
-                                cycle.drain.consumer_epoch,
-                            ));
-                        }
+                        Err(error) => result = Err(error.to_string()),
                     }
                 }
                 guard.cycle_running = false;
@@ -1787,6 +1779,80 @@ mod tests {
                 .active
         );
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn reopening_worker_does_not_inherit_the_durable_consumer_epoch() {
+        let path = temp_database("consumer-epoch-restart");
+        let open = || {
+            MobileMessagingEngine::open(
+                &path,
+                "profile-1".to_string(),
+                "station-1".to_string(),
+                "https://station.example".to_string(),
+                "ptid:alice".to_string(),
+                "mobile-device-1".to_string(),
+                &[11; 32],
+                [12; 32],
+                1,
+                "token-1".to_string(),
+                &crate::messaging::engine::NoopSeedBackup,
+                crate::messaging::engine::noop_prekey_backup(),
+            )
+            .unwrap()
+        };
+        let first = open();
+        let hash = [7; 32];
+        first
+            .store()
+            .persist_claimed_item(
+                "item-1",
+                "event-1",
+                "conversation-1",
+                1,
+                40,
+                &hash,
+                b"payload",
+                10,
+            )
+            .unwrap();
+        first
+            .store()
+            .commit_rejected_endpoint_payload(
+                &messaging_core::contracts::RejectedItemReceiveCommit {
+                    item_id: "item-1",
+                    event_id: "event-1",
+                    conversation_id: "conversation-1",
+                    lane_sequence: 1,
+                    consumer_epoch: 40,
+                    payload_sha256: &hash,
+                    reject_code: "PAYLOAD_INVALID",
+                    reject_detail: "fixture",
+                    receipt_id: "receipt-1",
+                    receipt_bytes: b"receipt",
+                    rejected_at_unix_ms: 11,
+                },
+            )
+            .unwrap();
+        drop(first);
+
+        let reopened = Arc::new(open());
+        assert_eq!(reopened.store().lane_checkpoint().unwrap(), (1, 40));
+        let worker =
+            MobileMessagingWorker::start(reopened.clone(), None, discard_events()).unwrap();
+        let lifecycle = worker.state.0.lock().unwrap().lifecycle.clone();
+        assert_eq!(lifecycle.consumer_epoch, 0);
+        let advanced = advance_engine_consumer_epoch(&lifecycle, worker.fence, 1).unwrap();
+        assert_eq!(advanced.consumer_epoch, 1);
+        assert!(advance_engine_consumer_epoch(&advanced, worker.fence, 0).is_err());
+        assert_eq!(reopened.store().lane_checkpoint().unwrap(), (1, 40));
+        assert!(reopened
+            .store()
+            .consumption_marker_matches("item-1", &hash)
+            .unwrap());
+        worker.stop().unwrap();
+        drop(reopened);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
