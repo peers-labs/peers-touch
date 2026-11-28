@@ -1236,6 +1236,72 @@ process.stdout.write(JSON.stringify(result ?? null));
                     preflight.assert_called_once_with(gate_id)
                     self.assertEqual(gate.gate_id, gate_id)
 
+    def test_native_profile_capture_preserves_failure_and_restores_in_webview(self) -> None:
+        for restore_fails in (False, True):
+            with self.subTest(restore_fails=restore_fails):
+                gate = SimulatorSocialGate("chat-contacts")
+                original = {"avatar": "original-avatar", "header": "original-header"}
+                events = []
+                context = {"name": "webview"}
+                primary_error = GateError("native picker close failed")
+
+                def switch(name):
+                    context["name"] = name
+                    events.append(name)
+
+                def action(name, input=None):
+                    self.assertEqual(context["name"], "webview")
+                    if name == "settings.profile.read":
+                        return original
+                    if name == "settings.profile.update":
+                        self.assertEqual(input, original)
+                        events.append("restore")
+                        if restore_fails:
+                            raise DriverError("original image restore denied")
+                        return {"profile": original}
+                    return {}
+
+                session = SimpleNamespace(
+                    platform="ios",
+                    device=SimpleNamespace(identifier="retained-ios"),
+                    call_action=Mock(side_effect=action),
+                    switch_to_native=lambda: switch("native"),
+                    switch_to_app_webview=lambda: switch("webview"),
+                    get_page_source=Mock(return_value="<AppiumAUT/>"),
+                    screenshot_bytes=Mock(return_value=b"native-png"),
+                    click_element=Mock(side_effect=primary_error),
+                )
+                artifacts = Mock()
+                artifacts.write_bytes.return_value.to_dict.return_value = {"path": "native"}
+                with (
+                    patch(
+                        "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
+                        return_value=SimpleNamespace(returncode=0),
+                    ),
+                    patch.object(gate, "_click_ui"),
+                    patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
+                    patch.object(gate, "_find_native_element_or_none", return_value="cancel"),
+                    self.assertRaises(GateError) as caught,
+                ):
+                    gate._run_native_profile_images(
+                        artifacts=artifacts,
+                        session=session,
+                        actor=self._actor("sim-ios", "alice"),
+                        journey=Mock(),
+                        expected_build_identity={},
+                    )
+                session.screenshot_bytes.assert_called_once_with()
+                self.assertEqual(events[-2:], ["webview", "restore"])
+                image = artifacts.write_bytes.call_args_list[1]
+                self.assertEqual(image.args[1], b"native-png")
+                self.assertEqual(image.kwargs["role"], "mobile-profile-image-picker-screenshot/avatar")
+                if restore_fails:
+                    self.assertIn(str(primary_error), str(caught.exception))
+                    self.assertIn("original image restore denied", str(caught.exception))
+                    self.assertIs(caught.exception.__cause__, primary_error)
+                else:
+                    self.assertIs(caught.exception, primary_error)
+
     def test_chat_scope_reuses_full_messaging_and_preserves_contact_extensions(
         self,
     ) -> None:

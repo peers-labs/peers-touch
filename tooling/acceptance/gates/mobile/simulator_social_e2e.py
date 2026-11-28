@@ -4187,6 +4187,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
         if seeded.returncode != 0:
             raise GateError("Could not seed the owned Simulator's photo library")
         images: dict[str, Any] = {}
+        failure: Exception | None = None
         try:
             session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:settings"})
             for field in ("avatar", "header"):
@@ -4207,7 +4208,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 )
                 native_image = artifacts.write_bytes(
                     f"mobile-simulator-social/chat-contacts/{field}/picker.png",
-                    session.get_screenshot(), media_type="image/png",
+                    session.screenshot_bytes(), media_type="image/png",
                     role=f"mobile-profile-image-picker-screenshot/{field}",
                 )
                 session.click_element(cancel)
@@ -4260,15 +4261,27 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
                 "images": images, "nativeRestart": restart, "buildIdentity": identity,
                 "restartReadbackMatched": True, "fixturePickerResultInjected": False,
             }
+        except Exception as error:
+            failure = error
+            raise
         finally:
-            restored = self._mapping(
-                session.call_action("settings.profile.update", {
-                    "avatar": original.get("avatar", ""), "header": original.get("header", ""),
-                }), "Restore original profile images",
-            )
-            profile = self._mapping(restored.get("profile"), "Restored original image profile")
-            if any(profile.get(field) != original.get(field) for field in ("avatar", "header")):
-                raise GateError("Original profile image restoration did not converge")
+            try:
+                session.switch_to_app_webview()
+                restored = self._mapping(
+                    session.call_action("settings.profile.update", {
+                        "avatar": original.get("avatar", ""), "header": original.get("header", ""),
+                    }), "Restore original profile images",
+                )
+                profile = self._mapping(restored.get("profile"), "Restored original image profile")
+                if any(profile.get(field) != original.get(field) for field in ("avatar", "header")):
+                    raise GateError("Original profile image restoration did not converge")
+            except Exception as restore_error:
+                if failure is not None:
+                    raise GateError(
+                        f"{redact_text(str(failure))}; original profile image restoration "
+                        f"also failed: {redact_text(str(restore_error))}"
+                    ) from failure
+                raise
 
     def _run_recovery_journey(
         self,

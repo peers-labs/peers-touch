@@ -128,3 +128,13 @@ exposes `capture_screenshot`. Calling the Android method on the iOS session
 raises before the evidence report is written. Keep capture with each existing
 owner and let capture failures fail the Journey. Unexpected adapter exceptions
 must preserve the failure capture before session cleanup and remain UNPROVEN.
+
+The native profile-image Journey uses that same iOS `screenshot_bytes` method;
+`get_screenshot` is not part of its session contract. Its original-image
+restoration must first return to the application WebView, including when
+capture or picker interaction fails in native context. A restoration error must
+retain the original failure as its cause and include both failures in the Gate
+reason. The regression invokes the original Journey with only the real session
+methods and checks native capture, context transition, restoration and failure
+preservation. Native picker cancellation, selection and restart readback still
+require the current-source Contacts Gate.
