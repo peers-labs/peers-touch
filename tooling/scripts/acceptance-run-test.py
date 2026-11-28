@@ -54,6 +54,60 @@ def load_module() -> Any:
 
 
 class AcceptanceRunTest(unittest.TestCase):
+    def test_unbudgeted_stop_on_failure_does_not_execute_downstream(self) -> None:
+        module = load_module()
+        source = {
+            "commit": "a" * 40,
+            "workspaceDigest": "clean",
+            "canonicalWorktreeHash": workspace_id(REPO_ROOT),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "first.py"
+            downstream = root / "downstream.py"
+            marker = root / "executed"
+            first.write_text("raise SystemExit(1)\n")
+            downstream.write_text(
+                "from pathlib import Path\n"
+                f"Path({str(marker)!r}).write_text('executed')\n"
+            )
+            catalog = root / "catalog.json"
+            catalog.write_text(json.dumps({"gates": {
+                gate_id: {
+                    "argv": [sys.executable, str(script)],
+                    "environment": "local", "tier": "ci-cheap",
+                    "timeout_seconds": 30,
+                }
+                for gate_id, script in (
+                    ("synthetic-first", first),
+                    ("synthetic-downstream", downstream),
+                )
+            }}))
+            with (
+                mock.patch.dict(os.environ, {
+                    "PT_ACCEPTANCE_ARTIFACT_ROOT": str(root / "artifacts"),
+                }),
+                mock.patch.object(sys, "argv", [
+                    "acceptance-run.py", "--gates", str(catalog),
+                    "--gate", "synthetic-first", "--gate", "synthetic-downstream",
+                    "--stop-on-failure",
+                ]),
+                mock.patch("tooling.acceptance.core.source_identity", return_value=source),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(module.main(), 2)
+            self.assertFalse(marker.exists())
+            store = EvidenceStore(root / "artifacts", worktree=REPO_ROOT)
+            aggregate = store.latest("acceptance-run")
+            report = store.read_json(ArtifactRef.from_dict(aggregate["artifacts"]["run"]))
+            self.assertNotIn("executionBudget", report)
+            self.assertEqual([item["id"] for item in report["results"]], [
+                "synthetic-first", "synthetic-downstream",
+            ])
+            self.assertEqual(report["results"][0]["status"], "failed")
+            self.assertEqual(report["results"][1]["status"], "blocked")
+            self.assertNotIn("runManifest", report["results"][1])
+
     def test_runtime_capability_selection_is_frozen_and_cannot_omit_file_proof(self) -> None:
         module = load_module()
         definition = {

@@ -4207,7 +4207,9 @@ def main() -> int:
                         "policyDigest": policy.identity,
                         "resumePolicy": "diagnose and repair before a new attempt",
                     }
-            elif owner_interrupted or result.get("cleanupStatus") == "failed":
+            elif owner_interrupted or result.get("cleanupStatus") == "failed" or (
+                args.stop_on_failure and result_is_incomplete(result)
+            ):
                 execution_stop = {
                     "gateId": gate_id,
                     "reason": "OWNER_INTERRUPTED" if owner_interrupted else "EXECUTION_FAILURE_STOP",

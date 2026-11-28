@@ -367,11 +367,11 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         for session in self.sessions:
             client_id = session.client_id
             surface: dict[str, Any] = {}
-            if self.scenario == "chat":
+            if self.scenario in {"chat", "chat-contacts"}:
                 try:
                     session.switch_to_native()
                     native_ax = artifacts.write_bytes(
-                        f"mobile-simulator-social/chat/{client_id}/failure/native-ax.xml",
+                        f"mobile-simulator-social/{self.scenario}/{client_id}/failure/native-ax.xml",
                         _redacted_markup(session.get_page_source()),
                         media_type="application/xml",
                         role=f"mobile-chat-failure-native-ax/{client_id}",
@@ -1946,7 +1946,33 @@ return true;
                 )
             return True if value is True else None
 
-        SimulatorSocialGate._wait_for_value(click, label)
+        try:
+            SimulatorSocialGate._wait_for_value(click, label)
+        except GateError as error:
+            if str(error) != f"{label} did not converge":
+                raise
+            state = session.execute_script(
+                """
+const visible = node => !node.closest('[hidden], [inert]')
+  && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+const candidates = Array.from(document.querySelectorAll(arguments[0]));
+return {
+  documentVisibility: document.visibilityState,
+  candidates: candidates.map(node => ({
+    visible: visible(node), disabled: Boolean(node.disabled),
+    ariaDisabled: node.getAttribute('aria-disabled'),
+  })),
+  composerInputs: Array.from(document.querySelectorAll('textarea.message-composer-input'))
+    .filter(visible).map(node => ({length: node.value.length, disabled: node.disabled})),
+  composerTools: Array.from(document.querySelectorAll('[data-action-id="chat.composer.tools"]'))
+    .filter(visible).length,
+};
+""",
+                selector,
+            )
+            raise GateError(
+                f"{label} did not converge: {redact_text(json.dumps(state))}"
+            ) from error
 
     @staticmethod
     def _select_radio(
