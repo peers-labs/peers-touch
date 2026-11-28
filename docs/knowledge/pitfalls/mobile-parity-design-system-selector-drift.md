@@ -138,3 +138,12 @@ reason. The regression invokes the original Journey with only the real session
 methods and checks native capture, context transition, restoration and failure
 preservation. Native picker cancellation, selection and restart readback still
 require the current-source Contacts Gate.
+
+The profile image buttons are native HTML buttons. Their busy state uses
+`disabled` and `aria-disabled`; they do not emit `data-execution`. After
+cancellation, require the original button to become available. Native restart
+or picker return can also reveal the retained-draft decision overlay. The
+Contacts Journey observes its visible frame, reads the current durable draft
+identities and delegates to the original Restore action and identity check.
+It preserves those drafts before continuing; it does not discard them or click
+the underlying profile control through the overlay.

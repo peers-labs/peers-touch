@@ -4137,6 +4137,7 @@ return {
             sender_session, expected_build_identity, "Contact preference restart build"
         )
         journey.wait_for_authenticated_runtime(sender_session, sender)
+        self._restore_visible_recovery_drafts(sender_session)
         open_contact(sender_session, receiver.ptid)
         profile = self._wait_for_value(
             lambda: sender_session.execute_script(
@@ -4190,6 +4191,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
         failure: Exception | None = None
         try:
             session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:settings"})
+            self._restore_visible_recovery_drafts(session)
             for field in ("avatar", "header"):
                 selector = f'[data-action-id="settings.profile.change-{field}"]'
                 before = self._mapping(session.call_action("settings.profile.read"), "Image profile before edit")
@@ -4213,7 +4215,11 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 )
                 session.click_element(cancel)
                 session.switch_to_app_webview()
-                self._wait_ui(session, selector + '[data-execution="idle"]', "Cancelled image edit returns idle")
+                self._restore_visible_recovery_drafts(session)
+                self._wait_ui(
+                    session, selector + ':not([disabled]):not([aria-disabled="true"])',
+                    "Cancelled image edit returns idle",
+                )
                 cancelled = self._mapping(session.call_action("settings.profile.read"), "Cancelled image readback")
                 if cancelled.get(field) != before.get(field):
                     raise GateError("Cancelling the native picker changed the profile image")
@@ -4227,6 +4233,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 )
                 session.click_element(image)
                 session.switch_to_app_webview()
+                self._restore_visible_recovery_drafts(session)
 
                 def committed() -> dict[str, Any] | None:
                     value = self._mapping(session.call_action("settings.profile.read"), "Image owner readback")
@@ -4254,6 +4261,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             self._require_runtime_graph_ready(session, "Image edit native restart")
             identity = self._verify_build_identity(session, expected_build_identity, "Image edit restart build")
             journey.wait_for_authenticated_runtime(session, actor)
+            self._restore_visible_recovery_drafts(session)
             readback = self._mapping(session.call_action("settings.profile.read"), "Images after native restart")
             if any(readback.get(field) != saved.get(field) for field in images):
                 raise GateError("Profile image edits did not survive native restart")
@@ -4777,6 +4785,25 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             "draftDiscarded": True,
             "recoveryProjection": recovery_ui,
         }
+
+    def _restore_visible_recovery_drafts(self, session: Any) -> dict[str, Any] | None:
+        visible = session.execute_script(
+            """
+return Array.from(document.querySelectorAll(
+  '[data-acceptance-id="recovery-draft-restore"]'
+)).some(node => !node.closest('[hidden], [inert]')
+  && node.getClientRects().length > 0
+  && getComputedStyle(node).visibility !== 'hidden');
+"""
+        )
+        if not isinstance(visible, bool):
+            raise GateError("Draft restore visibility observation is invalid")
+        if not visible:
+            return None
+        snapshot = self._wait_for_reliability_snapshot(
+            session, "Retained drafts before the visible restore decision",
+        )
+        return self._restore_recovery_drafts(session, tuple(snapshot["drafts"]))
 
     def _restore_recovery_drafts(
         self,

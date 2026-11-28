@@ -1270,6 +1270,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                     get_page_source=Mock(return_value="<AppiumAUT/>"),
                     screenshot_bytes=Mock(return_value=b"native-png"),
                     click_element=Mock(side_effect=primary_error),
+                    execute_script=Mock(return_value=False),
                 )
                 artifacts = Mock()
                 artifacts.write_bytes.return_value.to_dict.return_value = {"path": "native"}
@@ -1301,6 +1302,75 @@ process.stdout.write(JSON.stringify(result ?? null));
                     self.assertIs(caught.exception.__cause__, primary_error)
                 else:
                     self.assertIs(caught.exception, primary_error)
+
+    def test_cancelled_native_profile_picker_waits_for_actual_button_availability(self) -> None:
+        gate = SimulatorSocialGate("chat-contacts")
+        original = {"avatar": "original-avatar", "header": "original-header"}
+        session = SimpleNamespace(
+            platform="ios",
+            device=SimpleNamespace(identifier="retained-ios"),
+            call_action=Mock(side_effect=[original, {}, original, {"profile": original}]),
+            switch_to_native=Mock(),
+            switch_to_app_webview=Mock(),
+            get_page_source=Mock(return_value="<AppiumAUT/>"),
+            screenshot_bytes=Mock(return_value=b"native-png"),
+            click_element=Mock(),
+            execute_script=Mock(return_value=False),
+        )
+        artifacts = Mock()
+
+        def available(_, selector, label):
+            self.assertEqual(label, "Cancelled image edit returns idle")
+            self.assertEqual(selector,
+                '[data-action-id="settings.profile.change-avatar"]'
+                ':not([disabled]):not([aria-disabled="true"])')
+            raise GateError("cancelled button availability observed")
+
+        with (
+            patch(
+                "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
+                return_value=SimpleNamespace(returncode=0),
+            ),
+            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
+            patch.object(gate, "_find_native_element_or_none", return_value="cancel"),
+            patch.object(gate, "_wait_ui", side_effect=available),
+            self.assertRaisesRegex(GateError, "cancelled button availability observed"),
+        ):
+            gate._run_native_profile_images(
+                artifacts=artifacts,
+                session=session,
+                actor=self._actor("sim-ios", "alice"),
+                journey=Mock(),
+                expected_build_identity={},
+            )
+
+    def test_visible_profile_recovery_uses_original_restore_and_preserves_all_drafts(self) -> None:
+        gate = SimulatorSocialGate("chat-contacts")
+        drafts = [
+            {"kind": "chat", "targetId": "direct", "payloadSha256": "a" * 64},
+            {"kind": "chat", "targetId": "group", "payloadSha256": "b" * 64},
+        ]
+        for exclusion in (None, "hidden", "inert", "noRects", "invisible"):
+            with self.subTest(exclusion=exclusion):
+                session = self._visible_dom_session(
+                    [{}] if exclusion is None else [{exclusion: True}],
+                )
+                with (
+                    patch.object(gate, "_wait_for_reliability_snapshot",
+                        return_value={"drafts": drafts}) as snapshot,
+                    patch.object(gate, "_restore_recovery_drafts",
+                        return_value={"durableDraftsPreserved": True}) as restore,
+                ):
+                    result = gate._restore_visible_recovery_drafts(session)
+                if exclusion is None:
+                    snapshot.assert_called_once()
+                    restore.assert_called_once_with(session, tuple(drafts))
+                    self.assertEqual(result, {"durableDraftsPreserved": True})
+                else:
+                    snapshot.assert_not_called()
+                    restore.assert_not_called()
+                    self.assertIsNone(result)
 
     def test_chat_scope_reuses_full_messaging_and_preserves_contact_extensions(
         self,
