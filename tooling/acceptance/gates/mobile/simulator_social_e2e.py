@@ -370,7 +370,9 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         for session in self.sessions:
             client_id = session.client_id
             surface: dict[str, Any] = {}
-            if self.scenario in {"chat", "chat-contacts"}:
+            if self.scenario in {
+                "chat", "chat-contacts", "ios-social-parity", "recovery", "recovery-ui",
+            }:
                 try:
                     session.switch_to_native()
                     native_ax = artifacts.write_bytes(

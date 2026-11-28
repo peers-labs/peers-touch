@@ -522,32 +522,39 @@ class SimulatorSocialGateTests(unittest.TestCase):
         artifacts = Mock()
         session = Mock(client_id="sim-ios")
         session.call_action.side_effect = DriverError("session closed")
+        session.get_page_source.side_effect = DriverError("native session closed")
         gate = SimulatorSocialGate("ios-social-parity")
         gate.sessions.append(session)
 
         self.assertEqual(
             gate._capture_runtime_failure(artifacts),
-            [{"clientId": "sim-ios", "captureErrorType": "DriverError"}],
+            [{
+                "clientId": "sim-ios", "captureErrorType": "DriverError",
+                "chatSurface": {"captureErrorType": "DriverError"},
+            }],
         )
         artifacts.write_json.assert_not_called()
 
-    def test_chat_failure_preserves_native_surface_before_runtime_diagnostics(self) -> None:
-        artifacts = Mock()
-        artifacts.write_bytes.return_value.to_dict.return_value = {"path": "native-ax.xml"}
-        session = Mock(client_id="sim-ios")
-        session.get_page_source.return_value = "<App><Image label='photo.png'/></App>"
-        session.call_action.side_effect = DriverError("runtime snapshot unavailable")
-        gate = SimulatorSocialGate("chat")
-        gate.sessions.append(session)
-        captured = {"screenshot": {"path": "screenshot.png"}, "dom": {"path": "web-dom.html"}}
-        with patch.object(gate, "_capture_client", return_value=captured) as capture:
-            diagnostics = gate._capture_runtime_failure(artifacts)
-        capture.assert_called_once_with(artifacts, session, "sim-ios/failure")
-        self.assertEqual(diagnostics[0]["captureErrorType"], "DriverError")
-        self.assertEqual(diagnostics[0]["chatSurface"]["dom"], captured["dom"])
-        self.assertEqual(diagnostics[0]["chatSurface"]["nativeAccessibility"], {"path": "native-ax.xml"})
-        self.assertIn("/failure/native-ax.xml", artifacts.write_bytes.call_args.args[0])
-        artifacts.write_json.assert_not_called()
+    def test_native_failure_preserves_surface_before_runtime_diagnostics(self) -> None:
+        for scenario in ("chat", "chat-contacts", "ios-social-parity", "recovery", "recovery-ui"):
+            with self.subTest(scenario=scenario):
+                artifacts = Mock()
+                artifacts.write_bytes.return_value.to_dict.return_value = {"path": "native-ax.xml"}
+                session = Mock(client_id="sim-ios")
+                session.get_page_source.return_value = "<App><Image label='photo.png'/></App>"
+                session.execute_async_script.return_value = {"documentVisibility": "visible"}
+                session.call_action.side_effect = DriverError("runtime snapshot unavailable")
+                gate = SimulatorSocialGate(scenario)
+                gate.sessions.append(session)
+                captured = {"screenshot": {"path": "screenshot.png"}, "dom": {"path": "web-dom.html"}}
+                with patch.object(gate, "_capture_client", return_value=captured) as capture:
+                    diagnostics = gate._capture_runtime_failure(artifacts)
+                capture.assert_called_once_with(artifacts, session, "sim-ios/failure")
+                self.assertEqual(diagnostics[0]["captureErrorType"], "DriverError")
+                self.assertEqual(diagnostics[0]["chatSurface"]["dom"], captured["dom"])
+                self.assertEqual(diagnostics[0]["chatSurface"]["nativeAccessibility"], {"path": "native-ax.xml"})
+                self.assertIn("/failure/native-ax.xml", artifacts.write_bytes.call_args.args[0])
+                artifacts.write_json.assert_not_called()
 
     def test_canonical_simulator_gate_claims_declared_proof(self) -> None:
         artifacts = Artifacts()
