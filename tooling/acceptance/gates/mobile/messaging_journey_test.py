@@ -947,6 +947,74 @@ class MobileMessagingJourneyTests(unittest.TestCase):
             ["BOOTSTRAPPING", "ACTIVE"],
         )
 
+    def test_authentication_reuses_granted_retained_access_session(self) -> None:
+        original_call = self.sender_session.call_action
+
+        def retained_access(
+            action: str, payload: Mapping[str, Any] | None = None
+        ) -> Any:
+            if action == "access.submit":
+                if payload != {"kind": "start"}:
+                    raise AssertionError("Granted access must not submit login again")
+                return {
+                    "decision": {
+                        "state": "ACCESS_DECISION_STATE_GRANTED",
+                        "attemptId": "retained-attempt",
+                        "currentGateId": "",
+                    },
+                    "session": {
+                        "stationPeerId": self.sender.station_peer_id,
+                        "actorPtid": self.sender.ptid,
+                    },
+                }
+            return original_call(action, payload)
+
+        with patch.object(
+            self.sender_session, "call_action", side_effect=retained_access
+        ):
+            result = self.journey.authenticate(
+                self.sender_session, self.sender, password="1"
+            )
+
+        self.assertEqual(result["actorPtid"], self.sender.ptid)
+        self.assertEqual(self.sender_session.login_emails, [])
+        self.assertEqual(self.sender_session.lifecycle_restart_count, 1)
+        self.assertTrue(self.sender_session.social_runtime_active)
+
+    def test_granted_access_still_requires_the_exact_fixture_session(self) -> None:
+        for retained in (
+            None,
+            {"stationPeerId": "other-station", "actorPtid": self.sender.ptid},
+            {"stationPeerId": self.sender.station_peer_id, "actorPtid": "other-actor"},
+        ):
+            with self.subTest(retained=retained):
+                original_call = self.sender_session.call_action
+
+                def retained_access(
+                    action: str, payload: Mapping[str, Any] | None = None
+                ) -> Any:
+                    if action == "access.submit":
+                        if payload != {"kind": "start"}:
+                            raise AssertionError("Do not replace a foreign retained session")
+                        return {
+                            "decision": {
+                                "state": "ACCESS_DECISION_STATE_GRANTED",
+                                "attemptId": "retained-attempt",
+                                "currentGateId": "",
+                            },
+                            "session": retained,
+                        }
+                    return original_call(action, payload)
+
+                with patch.object(
+                    self.sender_session, "call_action", side_effect=retained_access
+                ), self.assertRaises(GateError):
+                    self.journey.authenticate(
+                        self.sender_session, self.sender, password="1"
+                    )
+                self.assertEqual(self.sender_session.login_emails, [])
+                self.assertEqual(self.sender_session.lifecycle_restart_count, 0)
+
     def test_post_restart_waits_for_full_harness_registration(self) -> None:
         actor = self.sender
 

@@ -100,22 +100,24 @@ class MobileMessagingJourney:
             started.get("decision"),
             f"{actor.client_id} access decision",
         )
-        attempt_id = self._text(
-            decision.get("attemptId"),
-            f"{actor.client_id} access attempt",
-        )
-        authenticated = self._mapping(
-            session.call_action(
-                "access.submit",
-                {
-                    "kind": "login",
-                    "attemptId": attempt_id,
-                    "email": email,
-                    "password": password,
-                },
-            ),
-            f"{actor.client_id} login",
-        )
+        authenticated = started
+        if decision.get("state") != "ACCESS_DECISION_STATE_GRANTED":
+            attempt_id = self._text(
+                decision.get("attemptId"),
+                f"{actor.client_id} access attempt",
+            )
+            authenticated = self._mapping(
+                session.call_action(
+                    "access.submit",
+                    {
+                        "kind": "login",
+                        "attemptId": attempt_id,
+                        "email": email,
+                        "password": password,
+                    },
+                ),
+                f"{actor.client_id} login",
+            )
         authenticated_session = self._mapping(
             authenticated.get("session"),
             f"{actor.client_id} authenticated session",

@@ -6,6 +6,8 @@ owns:
   - tooling/acceptance/provisioners/mobile_simulator.py
   - tooling/acceptance/tests/test_mobile_simulator_provisioner.py
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
+  - tooling/acceptance/gates/mobile/messaging_journey.py
+  - tooling/acceptance/gates/mobile/messaging_journey_test.py
   - apps/mobile/src-tauri/src/domain/crypto/identity_keys.rs
 referenced-by: []
 related:
@@ -57,6 +59,12 @@ retained storage as fresh.
   cleanup must not invoke the global Desktop fixture reset. Prepare accepted
   contacts through the existing contact owner and reset recovery relationships
   only for the selected pair, keeping the target check and live reset lease.
+- Retained access may return `ACCESS_DECISION_STATE_GRANTED` from the original
+  access-start action. The shared Messaging Journey must verify that returned
+  session against the selected Station and Actor, then use its existing Shell
+  activation. Submitting login again has no current login Gate and fails with
+  `acceptance.mobile.accessGateNotReady`. A missing or foreign retained session
+  remains a failure; login is used only when the decision still requires it.
 
 ### What guards against regression
 
@@ -67,6 +75,9 @@ The single-Station fixture regressions forbid global reset at preparation and
 cleanup. The relationship fixture regression runs its actual SQL against
 retained queue/device rows and an unrelated Actor pair, and verifies rollback
 when scoped cleanup is incomplete.
+The shared Messaging Journey regressions cover already-granted access without
+another login, reject missing/foreign retained sessions, and retain the
+original unauthenticated login and runtime activation checks.
 
 ## How to detect a recurrence
 
@@ -80,7 +91,8 @@ The search must return no matches.
 ```bash
 PATH="$PWD/.local/acceptance/python-venv/bin:$PATH" \
   python3 -m unittest \
-  tooling.acceptance.tests.test_mobile_simulator_provisioner
+  tooling.acceptance.tests.test_mobile_simulator_provisioner \
+  tooling.acceptance.gates.mobile.messaging_journey_test
 ```
 
 Run the selected resource native Gate. Its provider/data oracle must distinguish
