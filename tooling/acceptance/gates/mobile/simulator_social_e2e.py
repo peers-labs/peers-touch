@@ -1584,7 +1584,10 @@ return [...document.querySelectorAll(selector)].some(node => {
             "MPS-09 private post state",
         )
         for index in range(40):
-            session.call_action(
+            # The real policy admits at most 30 comments per author/Post/hour.
+            # Both granted actors prepare 20, leaving room for the UI comment.
+            author_session = session if index % 2 else peer_session
+            author_session.call_action(
                 "moments.comment",
                 {
                     "postId": post_id,
