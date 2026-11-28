@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import contextlib
 import json
 import inspect
@@ -2279,6 +2280,74 @@ process.stdout.write(JSON.stringify(result ?? null));
             with self.assertRaisesRegex(GateError, "drafts changed identity"):
                 gate._restore_recovery_drafts(session, (draft,))
         session.call_action.assert_not_called()
+
+    def test_recovery_media_waits_for_settled_admission_before_real_send(self) -> None:
+        # 执行原 Journey 的发送阶段，不在测试中复制其步骤。
+        module = ast.parse(inspect.getsource(inspect.getmodule(SimulatorSocialGate)))
+        gate_class = next(node for node in module.body if isinstance(node, ast.ClassDef)
+                          and node.name == "SimulatorSocialGate")
+        method = next(node for node in gate_class.body if isinstance(node, ast.FunctionDef)
+                      and node.name == "_run_recovery_journey")
+        start = next(i for i, node in enumerate(method.body)
+                     if isinstance(node, ast.Assign)
+                     and any(isinstance(target, ast.Name) and target.id == "recovered_text"
+                             for target in node.targets))
+        end = next(i for i, node in enumerate(method.body)
+                   if isinstance(node, ast.FunctionDef) and node.name == "received_media")
+        segment = compile(ast.Module(body=method.body[start:end], type_ignores=[]),
+                          "<original-recovery-send-phase>", "exec")
+        for settles in (True, False):
+            with self.subTest(settles=settles):
+                clock = [0.0]
+                events = []
+                snapshot_count = [0]
+                session = Mock()
+
+                def action(name: str, payload: object = None) -> object:
+                    events.append(name)
+                    if name == "messaging.send":
+                        return {"messageId": "recovered-text"}
+                    if name == "recovery.snapshot":
+                        snapshot_count[0] += 1
+                        opened = snapshot_count[0] == 1 or (
+                            settles and clock[0] not in (0.0, 0.75)
+                        )
+                        return {"isWriteBlocked": not opened,
+                                "writeAdmission": {"open": opened}, "states": []}
+                    if name == "social.reconcile":
+                        return {}
+                    raise AssertionError(f"Unexpected action: {name}")
+
+                def sleep(seconds: float) -> None:
+                    clock[0] += seconds
+
+                def click(_session: object, selector: str, _label: str) -> None:
+                    self.assertGreaterEqual(clock[0], 2.25)
+                    self.assertEqual(events.count("social.reconcile"), 1)
+                    self.assertEqual(selector, '[data-action-id="chat.send-message"]')
+                    events.append("real-composer-click")
+
+                session.call_action.side_effect = action
+                journey = MobileMessagingJourney(
+                    timeout_seconds=3.0, monotonic=lambda: clock[0], sleep=sleep,
+                )
+                namespace = {
+                    "self": SimulatorSocialGate("recovery"), "journey": journey,
+                    "sender": self._actor("sim-ios", "alice"), "sender_session": session,
+                    "receiver_session": Mock(), "conversation_id": "conversation",
+                    "journey_id": "test",
+                }
+                with (
+                    patch.object(journey, "wait_for_message", return_value=({}, 0)),
+                    patch.object(namespace["self"], "_click_ui", side_effect=click),
+                ):
+                    if settles:
+                        exec(segment, namespace)
+                        self.assertEqual(events.count("real-composer-click"), 1)
+                    else:
+                        with self.assertRaisesRegex(GateError, "did not reopen"):
+                            exec(segment, namespace)
+                        self.assertNotIn("real-composer-click", events)
 
     def test_recovery_dispatch_receives_journey_and_build_identity(
         self,

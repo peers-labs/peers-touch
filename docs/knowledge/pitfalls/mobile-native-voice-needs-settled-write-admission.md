@@ -34,3 +34,15 @@ composer capture. Then run the current-source `mobile-simulator-chat-e2e` on
 the retained pair. Both directions of Direct and Group Chat must record real
 microphone input and the receiver must open, decode and play the resulting
 audio. Source tests alone do not prove those outcomes.
+
+The Recovery Journey has the same requirement before sending its restored
+media draft through the real composer. A single open snapshot after Station
+restart can precede another reconciliation; later text delivery does not
+establish stable admission for the composer click. Use the same forced
+reconcile and stable-open wait immediately before that click. The regression
+executes the original send-phase statements with the real Messaging wait and a
+controlled clock: another revocation restarts the stable window, and a permanent
+closure times out without clicking. Keep the receiver delivery, private MIME,
+available bytes, duplicate prevention and composer-clear assertions intact.
+The current-source `mobile-simulator-recovery-e2e` must still deliver the restored
+media and exercise native recording.

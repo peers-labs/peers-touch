@@ -4654,6 +4654,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             "post-recovery receiver delivery",
         )
 
+        journey._wait_for_mobile_write_admission(
+            sender_session, sender.client_id, force_reconcile=True,
+        )
         self._click_ui(
             sender_session, '[data-action-id="chat.send-message"]',
             "Send restored media draft through the real composer",
