@@ -452,6 +452,28 @@ process.stdout.write(JSON.stringify(result ?? null));
         self.assertIsNone(gate.capability_client)
         self.assertEqual(gate.cleanup[-1]["status"], "passed")
 
+    def test_unexpected_adapter_error_captures_failure_before_cleanup(self) -> None:
+        artifacts = Artifacts()
+        gate = SimulatorSocialGate("ios-social-parity")
+        order = []
+        with (
+            patch(
+                "tooling.acceptance.gates.mobile.simulator_social_e2e.ArtifactSession",
+                return_value=artifacts,
+            ),
+            patch.object(gate, "_load_social_manifest", return_value={}),
+            patch.object(gate, "_run_social_journey", side_effect=AttributeError("missing adapter method")),
+            patch.object(gate, "_capture_runtime_failure", side_effect=lambda _: order.append("capture") or []),
+            patch.object(gate, "_cleanup_sessions", side_effect=lambda _: order.append("cleanup")),
+        ):
+            self.assertEqual(gate.execute(), 1)
+        self.assertEqual(order, ["capture", "cleanup"])
+        self.assertEqual(artifacts.completed["proof_status"], "UNPROVEN")
+        result = next(value for _, value, role in artifacts.writes
+                      if role == "mobile-simulator-social-result")
+        self.assertEqual(result["errorType"], "AttributeError")
+        self.assertEqual(result["reason"], "missing adapter method")
+
     @staticmethod
     def _actor(client_id: str, role: str) -> MessagingActor:
         return MessagingActor(
@@ -1017,6 +1039,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                 },
                 journey=object(),  # type: ignore[arg-type]
                 journey_id="journey",
+                capture_public_receiver=Mock(),
             )
 
         self.assertEqual(
@@ -1070,6 +1093,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                 self._actor("sim-ios-peer", "bob"),
                 "journey",
                 {},
+                capture_public_receiver=Mock(),
             )
 
         self.assertTrue(hot_selected)

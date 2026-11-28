@@ -7,6 +7,7 @@ owns:
   - tooling/acceptance/gates/mobile/simulator_social_e2e_test.py
   - tooling/acceptance/gates/mobile/moments_cutover.py
   - tooling/acceptance/gates/mobile/moments_cutover_test.py
+  - tooling/acceptance/gates/mobile/android_social_e2e.py
   - packages/ui/web/src/actions.tsx
   - packages/ui/web/src/selection.tsx
   - apps/mobile/src/pages/moments/SocialSearchPage.tsx
@@ -119,3 +120,11 @@ The Journey regression executes the actual JavaScript readers against retained
 frames. It rejects hidden receiver proof and checks each visibility exclusion.
 The old readers fail those regressions. A passing source test still requires
 the original native Journey and its receiver screenshots.
+
+The public-composer helper must receive its caller's screenshot operation.
+The iOS Appium session exposes `screenshot_bytes`; its Gate writes that native
+image and DOM through `_capture_client`. The Android actor-scoped adapter
+exposes `capture_screenshot`. Calling the Android method on the iOS session
+raises before the evidence report is written. Keep capture with each existing
+owner and let capture failures fail the Journey. Unexpected adapter exceptions
+must preserve the failure capture before session cleanup and remain UNPROVEN.

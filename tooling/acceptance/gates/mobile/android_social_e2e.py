@@ -730,6 +730,9 @@ class AndroidSocialGate(AcceptanceGate):
     ) -> dict[str, Any]:
         public = assert_public_composer_signed(
             self, sender_session, receiver_session, sender.ptid, f"public-{journey_id}",
+            capture_receiver=lambda: receiver_session.capture_screenshot(
+                "public-signed-mobile-received",
+            ).to_dict(),
         )
         for actor_session in (sender_session, receiver_session):
             prepare_mobile_backup(actor_session.call_action)

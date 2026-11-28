@@ -241,7 +241,7 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                     }
                 )
                 exit_code = 2
-            except (DriverError, GateError, ProvisioningError) as error:
+            except Exception as error:
                 result = self._result_base("FAIL")
                 result.update(
                     {
@@ -659,6 +659,10 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 actors=actors,
                 journey=journey,
                 journey_id=artifacts.run_id[-12:],
+                capture_public_receiver=lambda: self._capture_client(
+                    artifacts, sessions["sim-ios-peer"],
+                    "sim-ios-peer/public-signed-mobile-received",
+                )["screenshot"],
             )
         elif self.scenario == "social-convergence":
             journey_result = journey.run_social_convergence(
@@ -991,6 +995,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
         actors: Mapping[str, MessagingActor],
         journey: MobileMessagingJourney,
         journey_id: str,
+        capture_public_receiver: Callable[[], Mapping[str, Any]],
     ) -> dict[str, Any]:
         sender_session = sessions["sim-ios"]
         receiver_session = sessions["sim-ios-peer"]
@@ -1042,6 +1047,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
                     receiver,
                     journey_id,
                     state,
+                    capture_public_receiver=capture_public_receiver,
                 ),
             ),
             (
@@ -1145,10 +1151,12 @@ Promise.race([check, new Promise(resolve => setTimeout(
         receiver: MessagingActor,
         journey_id: str,
         state: dict[str, Any],
+        *, capture_public_receiver: Callable[[], Mapping[str, Any]],
     ) -> dict[str, Any]:
         text = f"mps09-private-{journey_id}"
         public = assert_public_composer_signed(
             self, sender_session, receiver_session, sender.ptid, f"public-{journey_id}",
+            capture_receiver=capture_public_receiver,
         )
         published = self._mapping(
             sender_session.call_action(

@@ -1,5 +1,6 @@
 """Observe a signed public post from the original Mobile composer."""
 
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from tooling.acceptance.core import GateError
@@ -25,6 +26,7 @@ def open_mobile_moments_scope(gate: Any, session: Any, scope: str) -> None:
 
 def assert_public_composer_signed(
     gate: Any, session: Any, receiver: Any, actor_ptid: str, text: str,
+    *, capture_receiver: Callable[[], Mapping[str, Any]],
 ) -> dict[str, Any]:
     session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:moments"})
     gate._click_ui(session, '[data-acceptance-id="social-composer-open"]', "Public composer")
@@ -44,4 +46,4 @@ def assert_public_composer_signed(
     open_mobile_moments_scope(gate, receiver, "explore")
     received = gate._wait_post_visible(receiver, post_id, text)
     return {"publicPostId": post_id, "publicReceiverReadback": received,
-            "publicReceiverScreenshot": receiver.capture_screenshot("public-signed-mobile-received").to_dict()}
+            "publicReceiverScreenshot": dict(capture_receiver())}
