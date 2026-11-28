@@ -630,7 +630,7 @@ function MomentsPageInner({
 
   const feedContent = (
     <div
-      className="page-container moments-page"
+      className="mobile-moments-page moments-page"
       data-acceptance-id="social-moments-page"
       data-feed-scope={feedScope}
       data-product-surface="moments.feed"
@@ -639,6 +639,7 @@ function MomentsPageInner({
           setReactionPickerPostId(null);
           setShowNewPost(true);
       })}
+      <div className="page-container mobile-moments-scroll">
       <div className="mobile-moments-feed-tools">
         <Button actionId="moments.feed.refresh" emphasis="quiet" density="comfortable"
           leading={<Icon iconId="refresh-cw" size={16} />} onActivate={feed.refresh}>
@@ -857,6 +858,7 @@ function MomentsPageInner({
           </BoundedList>
         </div>
       )}
+      </div>
       {mediaSelection && facade && (
         <MomentMediaOverlay
           selection={mediaSelection}

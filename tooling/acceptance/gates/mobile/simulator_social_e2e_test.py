@@ -1052,6 +1052,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             ),
         ):
             suite = gate._run_ios_social_parity_suite(
+                artifacts=Mock(),
                 manifest={"runId": "fixture-epoch"},
                 source_identity={"commit": "a" * 40},
                 sessions={

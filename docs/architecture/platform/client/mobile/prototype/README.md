@@ -6,6 +6,31 @@
 > **Owner**: Mobile Product Team
 > **Module**: `packages/prototypes/mobile/chat/`
 
+## 2026-11-28 Social 长评论滚动边界确认
+
+Owner 在查看当前 Native 与 Web 原型对照后回复「可以」，确认右侧原型的
+Social 长评论布局：顶部安全区、52px 工具栏和底部导航保持原位；
+动态及展开评论只在工具栏下方的列表视口滚动，并在视口边缘裁切。
+本次仅确认这一边界，整体原型仍为 `pending-review`，恢复提示不在确认范围内。
+
+确认绑定 `de563fc1e00ce6271648902a7de6c29b1292ace2` 的原型源码。
+`src/app/screens.tsx` SHA-256 为
+`be148b83dc22a13ad85206cce1b2fc92c27093003a0f60ff41ea1b4518d5673c`；
+`src/mobile-app.css` 为
+`8dcc1411ea8d9b027ff13b05a66a7df52255c4b390c231215c34227fe40cfce9`。
+两者位于 `packages/prototypes/mobile/chat/`，分别声明 `MomentsScreen`
+的工具栏/列表结构与 `.ma-moments-scroll` 的裁切边界；修改该布局后须重新确认。
+对照图 SHA-256 为
+`ec1a298f6e10c7f539b740eecfb6f25829bfd4cfde57ea7c837993d92b54ec6d`，
+其原型侧包含 41 条评论和 900px 滚动。
+
+Native 布局由 `apps/mobile/src/pages/MomentsPage.tsx` 与
+`apps/mobile/src/styles.css` 实现；`.page-container` 继续作为导航恢复的
+列表滚动 owner，页壳负责安全区与固定工具栏。业务状态、评论顺序和
+导航生命周期沿用原 owner。原 `mobile-social-ios-native` Journey 须在同
+Profile 的双端检查长评论触摸滚动、边缘裁切、工具栏及底栏位置，并保存原生截图。
+此处的确认允许该布局落地，不构成 Native 验收通过或已落地声明。
+
 ## 一级页连续性与「我的」封面
 
 - 消息、动态、我的使用同一画布；状态栏、内容视口和底栏各只有一个，不随一级页切换改变位置。消息和动态共用 52px 工具栏，搜索与新增使用相同的 44×44px 控件；搜索仍然原地展开。「我的」直接显示身份区，不占一条空工具栏。

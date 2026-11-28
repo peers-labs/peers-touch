@@ -662,6 +662,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
         receiver = actors["sim-ios-peer"]
         if self.scenario == "ios-social-parity":
             journey_result = self._run_ios_social_parity_suite(
+                artifacts=artifacts,
                 manifest=manifest,
                 source_identity=source_identity,
                 sessions=sessions,
@@ -1006,6 +1007,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
     def _run_ios_social_parity_suite(
         self,
         *,
+        artifacts: ArtifactSession,
         manifest: Mapping[str, Any],
         source_identity: Mapping[str, str],
         sessions: Mapping[str, Any],
@@ -1080,6 +1082,11 @@ Promise.race([check, new Promise(resolve => setTimeout(
                     receiver_session,
                     journey_id,
                     state,
+                    peer_session=sender_session,
+                    capture_client=lambda session, stage: self._capture_client(
+                        artifacts, session,
+                        f"{session.client_id}/long-comments/{stage}",
+                    ),
                 ),
             ),
             (
@@ -1568,12 +1575,15 @@ return [...document.querySelectorAll(selector)].some(node => {
         session: Any,
         journey_id: str,
         state: Mapping[str, Any],
+        *,
+        peer_session: Any,
+        capture_client: Callable[[Any, str], Mapping[str, Any]],
     ) -> dict[str, Any]:
         post_id = self._text(
             state.get("privatePostId"),
             "MPS-09 private post state",
         )
-        for index in range(11):
+        for index in range(40):
             session.call_action(
                 "moments.comment",
                 {
@@ -1654,12 +1664,59 @@ return [...document.querySelectorAll(selector)].some(node => {
                 ),
                 f"Reaction kind {reaction_kind}",
             )
+        from .social_scroll_boundary import observe_long_comments
+
+        boundaries = {}
+        for client in (session, peer_session):
+            open_mobile_moments_feed(self, client)
+            self._wait_post_visible(client, post_id, "")
+            thread_state = self._moment_thread_state(client, post_id)
+            if not thread_state["threads"]:
+                self._click_ui_for_post(client, post_id, "social-thread-open", "Open long comments")
+            self._wait_ui(client, thread_selector, "Long comments thread")
+            expanded = client.execute_script(
+                "const thread=Array.from(document.querySelectorAll(arguments[0]))"
+                ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
+                "return Boolean(thread?.querySelector('[data-action-id=\"moment-comments-collapse\"]'));",
+                thread_selector,
+            )
+            if expanded is not True:
+                self._click_ui(client,
+                    f'{thread_selector} [data-action-id="moment-comments-expand"]',
+                    "Expand long comments")
+            for _ in range(8):
+                def read_count() -> int:
+                    return int(client.execute_script(
+                        "const thread=Array.from(document.querySelectorAll(arguments[0]))"
+                        ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
+                        "return Number(thread?.querySelector('[data-comment-visible]')"
+                        "?.getAttribute('data-comment-visible') || 0);",
+                        thread_selector,
+                    ))
+                visible = read_count()
+                if isinstance(visible, (int, float)) and visible >= 41:
+                    break
+                self._click_ui(client,
+                    f'{thread_selector} [data-action-id="moment-comments-load-more"]',
+                    "Load long comments")
+                self._wait_for_value(
+                    lambda: read_count() if read_count() > visible else None,
+                    "Long comment page readback",
+                )
+            self._click_ui(client, '[data-action-id="moments.feed.top"]', "Read from feed top")
+            client.execute_script("document.activeElement?.blur();")
+            self._wait_for_chat_keyboard_dismissal(client)
+            client.switch_to_app_webview()
+            boundaries[client.client_id] = observe_long_comments(
+                client, capture=lambda stage: capture_client(client, stage),
+            )
         return {
             "uiAction": f"thread-comment-reactions:{post_id}",
             "receiverAssertion": f"inline-comment-visible:{post_id}",
             "supportingObservation": "comments-default-visible:10",
             "postId": post_id,
             "reactionKinds": [1, 2, 3, 4, 5],
+            "longCommentBoundaries": boundaries,
         }
 
     def _run_ios_recovery_lifecycle(
@@ -7172,6 +7229,27 @@ return {
                     "passed": journey_result.get("directScope") == "local",
                 }
             )
+        if scenario == "ios-social-parity":
+            from .social_scroll_boundary import require_boundary
+
+            thread = next((item for item in journey_result.get("scenarios", [])
+                if item.get("scenarioId") == "rc01-thread-reaction"), {})
+            boundaries = thread.get("longCommentBoundaries", {})
+            for client_id in ("sim-ios", "sim-ios-peer"):
+                observation = boundaries.get(client_id, {})
+                try:
+                    require_boundary(observation["before"], observation["after"])
+                    passed = all(
+                        observation.get("captures", {}).get(stage, {})
+                        .get("screenshot", {}).get("path")
+                        for stage in ("top", "scrolled")
+                    )
+                except (GateError, KeyError, TypeError):
+                    passed = False
+                assertions.append({
+                    "name": f"{scenario}:{client_id}:native-long-comments-clipped-below-fixed-toolbar",
+                    "passed": bool(passed),
+                })
         if scenario in {"chat", "chat-contacts"}:
             native_text = journey_result.get("nativeText", {})
             for kind in ("direct", "group"):

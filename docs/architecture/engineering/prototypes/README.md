@@ -74,6 +74,12 @@
 
 > 状态取值：`drafting`（搭建中）· `pending-review`（待确认）· `confirmed`（已确认，可落地）· `landed`（已落地）· `superseded`（已废弃）。
 > 登记表的一级维度是原型站点；`frontend-eles` 承载共享元素/风格，applet、通话、聊天等仍挂在所属产品站点下。
+`mobile-chat` 的 Social 长评论滚动边界于 2026-11-28 获 Owner 确认，
+该修正为 `confirmed`；整体原型仍为 `pending-review`。
+源码摘要、截图及 Native owner 见
+[本次确认](../../platform/client/mobile/prototype/README.md#2026-11-28-social-长评论滚动边界确认)。
+确认仅覆盖安全区、工具栏与列表裁切，不覆盖恢复提示或其他待审界面。
+> 登记表的一级维度是原型站点；`frontend-eles` 承载共享元素/风格，applet、通话、聊天等仍挂在所属产品站点下。
 
 Desktop Shell 与 Station Dashboard 内新增的模型服务生命周期候选保持
 `drafting`，不增加独立入口卡片，也不提升既有原型确认状态。
