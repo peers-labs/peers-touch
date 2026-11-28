@@ -1,9 +1,29 @@
 """Observe a signed public post from the original Mobile composer."""
 
 from collections.abc import Callable, Mapping
+import json
 from typing import Any
 
-from tooling.acceptance.core import GateError
+from tooling.acceptance.core import DriverError, GateError
+
+
+def read_mobile_moments_feed(session: Any) -> dict[str, Any] | None:
+    """Leave a superseded refresh pending; propagate actual read failures."""
+    try:
+        value = session.call_action("moments.feed.read")
+    except DriverError as error:
+        marker = "acceptance.mobile.momentsFeedUnavailable:"
+        detail = str(error).partition(marker)[2]
+        try:
+            snapshot = json.loads(detail)
+        except (TypeError, ValueError):
+            raise error
+        if snapshot == {"loadState": "idle", "failure": None, "errorMessage": ""}:
+            return None
+        raise
+    if not isinstance(value, Mapping):
+        raise GateError("Mobile Moments feed did not return an object")
+    return dict(value)
 
 
 def open_mobile_moments_feed(gate: Any, session: Any) -> None:
@@ -46,7 +66,9 @@ def assert_public_composer_signed(
     gate._set_ui_value(session, '[data-acceptance-id="social-composer-text"]', text, "Public draft")
     gate._click_ui(session, '[data-acceptance-id="social-composer-publish"]', "Signed public publish")
     gate._wait_ui_absent(session, '[data-acceptance-id="social-composer"]', "Committed public composer")
-    feed = session.call_action("moments.feed.read")
+    feed = gate._wait_for_value(
+        lambda: read_mobile_moments_feed(session), "Verified public author feed",
+    )
     posts = feed.get("posts") if isinstance(feed, dict) else None
     matching = [row for row in posts if isinstance(row, dict)
                 and row.get("text") == text and row.get("authorPtid") == actor_ptid] if isinstance(posts, list) else []

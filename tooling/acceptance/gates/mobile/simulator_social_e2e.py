@@ -42,6 +42,7 @@ from tooling.acceptance.gates.mobile.moments_cutover import (
     assert_public_composer_signed,
     open_mobile_moments_feed,
     open_mobile_moments_scope,
+    read_mobile_moments_feed,
 )
 from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 from tooling.acceptance.gates.mobile.simulator_e2e import (
@@ -6579,8 +6580,11 @@ return {
         text: str,
     ) -> dict[str, Any]:
         def read() -> dict[str, Any] | None:
+            value = read_mobile_moments_feed(session)
+            if value is None:
+                return None
             feed = self._mapping(
-                session.call_action("moments.feed.read"),
+                value,
                 "receiver Moments feed",
             )
             posts = feed.get("posts")
