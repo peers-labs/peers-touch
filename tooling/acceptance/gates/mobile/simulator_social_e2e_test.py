@@ -307,6 +307,34 @@ process.stdout.write(JSON.stringify(result ?? null));
             SimulatorSocialGate._click_ui(session, '[data-action-id="remark"]', "Remark")
         session.execute_script.assert_called_once()
 
+    def test_circle_publish_returns_to_feed_before_opening_composer(self) -> None:
+        gate = SimulatorSocialGate("ios-social-parity")
+        sender = Mock()
+        sender.call_action.return_value = {"publish": []}
+        pane = {"value": "feed"}
+
+        def click(_session, selector, _label):
+            if selector == '.mobile-moments-scopes [data-action-id="segment.circles"]':
+                pane["value"] = "circles"
+            elif selector == '.mobile-moments-scopes [data-action-id="segment.feed"]':
+                pane["value"] = "feed"
+            elif selector == '[data-acceptance-id="social-composer-open"]':
+                self.assertEqual(pane["value"], "feed", "Composer is hidden in Audiences")
+                raise RuntimeError("visible Feed composer reached")
+
+        with (
+            patch.object(gate, "_wait_ui"),
+            patch.object(gate, "_set_ui_value"),
+            patch.object(gate, "_select_antd_option"),
+            patch.object(gate, "_wait_ui_attribute_value", return_value="circle-42"),
+            patch.object(gate, "_wait_ui_text"),
+            patch.object(gate, "_click_ui", side_effect=click),
+            self.assertRaisesRegex(RuntimeError, "visible Feed composer reached"),
+        ):
+            gate._run_ios_circles_publish(
+                sender, Mock(), self._actor("sim-ios-peer", "bob"), "journey-1", {},
+            )
+
     def test_circle_audience_selects_the_created_circle_row(self) -> None:
         gate = SimulatorSocialGate("ios-social-parity")
         sender_session = Mock()
@@ -1236,6 +1264,52 @@ process.stdout.write(JSON.stringify(result ?? null));
                     preflight.assert_called_once_with(gate_id)
                     self.assertEqual(gate.gate_id, gate_id)
 
+    def test_profile_picker_cancel_excludes_the_webview_recovery_button(self) -> None:
+        gate = SimulatorSocialGate("chat-contacts")
+        original = {"avatar": "original-avatar", "header": "original-header"}
+        journey = Mock()
+
+        def find(using, selector):
+            if using == "xpath":
+                self.assertIn("not(ancestor::XCUIElementTypeWebView)", selector)
+                return "native-photo-cancel"
+            return "webview-recovery-cancel"
+
+        def cancel(element):
+            self.assertEqual(element, "native-photo-cancel", "Clicked the App recovery Cancel")
+            raise RuntimeError("native photo cancellation reached")
+
+        session = SimpleNamespace(
+            platform="ios",
+            device=SimpleNamespace(identifier="retained-ios"),
+            call_action=Mock(side_effect=lambda name, *_: (
+                {"profile": original} if name == "settings.profile.update" else original
+            )),
+            switch_to_native=Mock(),
+            switch_to_app_webview=Mock(),
+            get_page_source=Mock(return_value="<AppiumAUT/>"),
+            screenshot_bytes=Mock(return_value=b"native-png"),
+            click_element=Mock(side_effect=cancel),
+            find_element=Mock(side_effect=find),
+            execute_script=Mock(return_value=False),
+        )
+        with (
+            patch(
+                "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
+                return_value=SimpleNamespace(returncode=0),
+            ),
+            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
+            self.assertRaisesRegex(RuntimeError, "native photo cancellation reached"),
+        ):
+            gate._run_native_profile_images(
+                artifacts=Mock(), session=session, actor=self._actor("sim-ios", "alice"),
+                journey=journey, expected_build_identity={},
+            )
+        journey._wait_for_mobile_write_admission.assert_called_once_with(
+            session, "Native profile avatar picker", force_reconcile=True,
+        )
+
     def test_native_profile_capture_preserves_failure_and_restores_in_webview(self) -> None:
         for restore_fails in (False, True):
             with self.subTest(restore_fails=restore_fails):
@@ -1281,7 +1355,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                     ),
                     patch.object(gate, "_click_ui"),
                     patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
-                    patch.object(gate, "_find_native_element_or_none", return_value="cancel"),
+                    patch.object(gate, "_find_native_photo_cancel", return_value="cancel"),
                     self.assertRaises(GateError) as caught,
                 ):
                     gate._run_native_profile_images(
@@ -1333,7 +1407,9 @@ process.stdout.write(JSON.stringify(result ?? null));
             ),
             patch.object(gate, "_click_ui"),
             patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
-            patch.object(gate, "_find_native_element_or_none", return_value="cancel"),
+            patch.object(gate, "_find_native_photo_cancel", side_effect=lambda _: (
+                None if session.click_element.call_count else "cancel"
+            )),
             patch.object(gate, "_wait_ui", side_effect=available),
             self.assertRaisesRegex(GateError, "cancelled button availability observed"),
         ):
@@ -1406,6 +1482,9 @@ process.stdout.write(JSON.stringify(result ?? null));
             patch.object(gate, "_click_ui"),
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_wait_for_value", side_effect=wait),
+            patch.object(gate, "_find_native_photo_cancel", side_effect=lambda _: (
+                None if session.click_element.call_count else "cancel"
+            )),
             patch.object(gate, "_find_native_element_or_none", side_effect=find),
             self.assertRaisesRegex(GateError, "profile commit reached"),
         ):
@@ -3006,7 +3085,7 @@ process.stdout.write(JSON.stringify(result ?? null));
         self.assertIn('"true"', source)
         restart = source.index('"lifecycle.restart"')
         restore = source.index('"recovery-draft-restore-action"')
-        renavigate = source.index('"navigation.apply"', restore)
+        renavigate = source.index("open_mobile_moments_feed", restore)
         reopen = source.index('"social-composer-open"', restore)
         restored_text = source.index('"Restored Moment draft"')
         self.assertLess(restart, restore)

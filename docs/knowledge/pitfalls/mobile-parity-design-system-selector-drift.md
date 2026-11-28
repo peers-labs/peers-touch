@@ -129,6 +129,12 @@ raises before the evidence report is written. Keep capture with each existing
 owner and let capture failures fail the Journey. Unexpected adapter exceptions
 must preserve the failure capture before session cleanup and remain UNPROVEN.
 
+Selecting the primary Moments route retains its Feed/Audiences pane. After
+editing a circle, the composer button belongs to the hidden Feed header.
+Use the visible `segment.feed` control before opening a composer or selecting
+a feed scope. The shared Moments navigation helper owns this step; the circle
+regression requires returning to Feed before its original publish action.
+
 The native profile-image Journey uses that same iOS `screenshot_bytes` method;
 `get_screenshot` is not part of its session contract. Its original-image
 restoration must first return to the application WebView, including when
@@ -159,3 +165,12 @@ Both require native closure, and profile checks retain their owner revision,
 decoded image and restart assertions. The regression executes the original
 profile Journey with a virtual element whose ordinary click has no effect;
 it must reach the owner commit through the native tap.
+
+The connection-recovery notice also exposes a native-accessible `Cancel`
+button inside the WebView. A global label match accepted it as the profile
+photo picker's cancel action. Profile cancellation must select a visible,
+enabled native button outside every `XCUIElementTypeWebView`, reacquire it
+after capture, and observe picker closure. Before either opening or selecting
+an image, use the original Messaging Journey's settled write-admission check.
+The regression rejects the WebView button; current native evidence must show
+the system picker for both avatar and cover cancellation.

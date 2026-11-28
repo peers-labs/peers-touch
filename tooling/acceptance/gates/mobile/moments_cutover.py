@@ -6,10 +6,23 @@ from typing import Any
 from tooling.acceptance.core import GateError
 
 
+def open_mobile_moments_feed(gate: Any, session: Any) -> None:
+    """Return through the retained pane's visible Feed control."""
+    session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:moments"})
+    gate._click_ui(
+        session, '.mobile-moments-scopes [data-action-id="segment.feed"]',
+        "Select Moments Feed",
+    )
+    gate._wait_ui(
+        session, '[data-acceptance-id="social-moments-page"]', "Visible Moments Feed",
+    )
+
+
 def open_mobile_moments_scope(gate: Any, session: Any, scope: str) -> None:
     """Use the current header menu and observe its controlled feed scope."""
     if scope not in {"home", "explore"}:
         raise GateError("Unknown Mobile Moments feed scope")
+    open_mobile_moments_feed(gate, session)
     page = '[data-acceptance-id="social-moments-page"]'
     gate._wait_ui(session, page, "Moments feed before scope selection")
     current = gate._wait_ui_attribute_value(
@@ -28,7 +41,7 @@ def assert_public_composer_signed(
     gate: Any, session: Any, receiver: Any, actor_ptid: str, text: str,
     *, capture_receiver: Callable[[], Mapping[str, Any]],
 ) -> dict[str, Any]:
-    session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:moments"})
+    open_mobile_moments_feed(gate, session)
     gate._click_ui(session, '[data-acceptance-id="social-composer-open"]', "Public composer")
     gate._set_ui_value(session, '[data-acceptance-id="social-composer-text"]', text, "Public draft")
     gate._click_ui(session, '[data-acceptance-id="social-composer-publish"]', "Signed public publish")
@@ -42,7 +55,6 @@ def assert_public_composer_signed(
     post_id = matching[0].get("postId")
     if not isinstance(post_id, str) or not post_id.isascii() or not post_id.isdecimal():
         raise GateError("Verified sender feed did not return a canonical public post ID")
-    receiver.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:moments"})
     open_mobile_moments_scope(gate, receiver, "explore")
     received = gate._wait_post_visible(receiver, post_id, text)
     return {"publicPostId": post_id, "publicReceiverReadback": received,

@@ -62,6 +62,7 @@ class MomentsCutoverTests(unittest.TestCase):
         self.gate._wait_ui_attribute_value.return_value = "home"
         open_mobile_moments_scope(self.gate, self.receiver, "explore")
         self.assertEqual([call.args[1] for call in self.gate._click_ui.call_args_list], [
+            '.mobile-moments-scopes [data-action-id="segment.feed"]',
             '[data-action-id="moments.more"]',
             '[data-action-id="moments.explore"]',
         ])
@@ -73,5 +74,7 @@ class MomentsCutoverTests(unittest.TestCase):
     def test_scope_selection_preserves_an_already_selected_explore_feed(self) -> None:
         self.gate._wait_ui_attribute_value.return_value = "explore"
         open_mobile_moments_scope(self.gate, self.receiver, "explore")
-        self.gate._click_ui.assert_not_called()
+        self.assertEqual([call.args[1] for call in self.gate._click_ui.call_args_list], [
+            '.mobile-moments-scopes [data-action-id="segment.feed"]',
+        ])
         self.gate._wait_ui_attribute.assert_called_once()

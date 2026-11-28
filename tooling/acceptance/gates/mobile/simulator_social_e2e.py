@@ -40,6 +40,7 @@ from tooling.acceptance.gates.mobile.messaging_journey import (
 )
 from tooling.acceptance.gates.mobile.moments_cutover import (
     assert_public_composer_signed,
+    open_mobile_moments_feed,
     open_mobile_moments_scope,
 )
 from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
@@ -1325,15 +1326,7 @@ return {
         journey_id: str,
         state: dict[str, Any],
     ) -> dict[str, Any]:
-        sender_session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
-        self._wait_ui(
-            sender_session,
-            '[data-acceptance-id="social-moments-page"]',
-            "Moments page before Circles",
-        )
+        open_mobile_moments_feed(self, sender_session)
         self._click_ui(
             sender_session,
             '.mobile-moments-scopes [data-action-id="segment.circles"]',
@@ -1452,10 +1445,7 @@ return {
             for item in before.get("publish", [])
             if isinstance(item, Mapping) and item.get("postId")
         }
-        sender_session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
+        open_mobile_moments_feed(self, sender_session)
         self._click_ui(
             sender_session,
             '[data-acceptance-id="social-composer-open"]',
@@ -1664,10 +1654,7 @@ return [...document.querySelectorAll(selector)].some(node => {
         journey_id: str,
         state: Mapping[str, Any],
     ) -> dict[str, Any]:
-        session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
+        open_mobile_moments_feed(self, session)
         self._click_ui(
             session,
             '[data-acceptance-id="social-composer-open"]',
@@ -1703,15 +1690,7 @@ return [...document.querySelectorAll(selector)].some(node => {
             '[data-acceptance-id="recovery-draft-restore"]',
             "Dismiss restored Moment draft prompt",
         )
-        session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
-        self._wait_ui(
-            session,
-            '[data-acceptance-id="social-moments-page"]',
-            "Return to Moments after draft restoration",
-        )
+        open_mobile_moments_feed(self, session)
         self._click_ui(
             session,
             '[data-acceptance-id="social-composer-open"]',
@@ -4195,13 +4174,14 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
             for field in ("avatar", "header"):
                 selector = f'[data-action-id="settings.profile.change-{field}"]'
                 before = self._mapping(session.call_action("settings.profile.read"), "Image profile before edit")
+                journey._wait_for_mobile_write_admission(
+                    session, f"Native profile {field} picker", force_reconcile=True,
+                )
                 self._click_ui(session, selector, f"Open the native {field} photo picker")
                 session.switch_to_native()
-                cancel = self._wait_for_value(
-                    lambda: self._find_native_element_or_none(
-                        session,
-                        "type == 'XCUIElementTypeButton' AND (label == 'Cancel' OR label == '取消')",
-                    ), "Native photo picker cancel control",
+                self._wait_for_value(
+                    lambda: self._find_native_photo_cancel(session),
+                    "Native photo picker cancel control",
                 )
                 native_ax = artifacts.write_bytes(
                     f"mobile-simulator-social/chat-contacts/{field}/picker.xml",
@@ -4213,7 +4193,15 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                     session.screenshot_bytes(), media_type="image/png",
                     role=f"mobile-profile-image-picker-screenshot/{field}",
                 )
+                cancel = self._wait_for_value(
+                    lambda: self._find_native_photo_cancel(session),
+                    "Cancel the presented native profile photo picker",
+                )
                 session.click_element(cancel)
+                self._wait_for_value(
+                    lambda: True if self._find_native_photo_cancel(session) is None else None,
+                    "Native profile photo picker closes after cancellation",
+                )
                 session.switch_to_app_webview()
                 self._restore_visible_recovery_drafts(session)
                 self._wait_ui(
@@ -4223,6 +4211,9 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 cancelled = self._mapping(session.call_action("settings.profile.read"), "Cancelled image readback")
                 if cancelled.get(field) != before.get(field):
                     raise GateError("Cancelling the native picker changed the profile image")
+                journey._wait_for_mobile_write_admission(
+                    session, f"Native profile {field} selection", force_reconcile=True,
+                )
                 self._click_ui(session, selector, f"Select the native {field} image")
                 session.switch_to_native()
                 selection = self._select_native_photo(session, confirm_selection=False)
@@ -6232,6 +6223,18 @@ return {
             "Mobile route Retry control did not converge and the client did "
             f"not auto-recover: phase={readiness.get('phase')}"
         )
+
+    @staticmethod
+    def _find_native_photo_cancel(session: Any) -> str | None:
+        try:
+            return session.find_element(
+                "xpath",
+                "//XCUIElementTypeButton[(@label='Cancel' or @label='取消') "
+                "and @visible='true' and @enabled='true' "
+                "and not(ancestor::XCUIElementTypeWebView)]",
+            )
+        except DriverError:
+            return None
 
     @staticmethod
     def _find_native_element_or_none(session: Any, predicate: str) -> str | None:

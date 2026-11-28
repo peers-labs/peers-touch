@@ -179,6 +179,17 @@ The Mobile avatar adapter supplies the renderable `src` from its authenticated
 asset runtime to shared Avatar. The asset's `source` remains its identity
 locator and is not an image download substitute.
 
+Profile cancellation selects the system picker's visible, enabled Cancel
+button outside the WebView, reacquires it after capture and observes closure.
+Before opening or selecting an image, settle write admission through the
+original Messaging Journey. The connection-recovery notice's Cancel button
+cannot serve as native photo cancellation evidence.
+
+Moments navigation retains the Feed/Audiences pane. Return through the visible
+Feed control before opening the public, circle-audience or recovery composer,
+and before selecting Home/Explore. A primary-route action alone does not expose
+the Feed's composer button.
+
 ## 10. Failure Handling
 
 - Missing required environment or lease: `BLOCKED`.
