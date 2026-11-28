@@ -17,6 +17,14 @@ interface RootErrorState {
   componentStack: string;
   diagnosticsCopied: boolean;
   diagnosticsCopyFailed: boolean;
+  globalEvent?: {
+    message: string;
+    filename: string;
+    line: number;
+    column: number;
+    hasOriginalError: boolean;
+    trusted: boolean;
+  };
 }
 
 class RootErrorBoundary extends Component<{ children: ReactNode }, RootErrorState> {
@@ -24,16 +32,24 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, RootErrorStat
 
   private readonly onGlobalError = (event: ErrorEvent) => {
     if (isIgnorableGlobalError(event.error ?? event.message)) return;
-    this.setState({ error: normalizeError(event.error ?? event.message), source: 'global', componentStack: '', diagnosticsCopied: false, diagnosticsCopyFailed: false });
+    this.setState({
+      error: normalizeError(event.error ?? event.message), source: 'global',
+      componentStack: '', diagnosticsCopied: false, diagnosticsCopyFailed: false,
+      globalEvent: {
+        message: event.message, filename: event.filename,
+        line: event.lineno, column: event.colno,
+        hasOriginalError: event.error != null, trusted: event.isTrusted,
+      },
+    });
   };
 
   private readonly onUnhandledRejection = (event: PromiseRejectionEvent) => {
     if (isIgnorableGlobalError(event.reason)) return;
-    this.setState({ error: normalizeError(event.reason), source: 'global', componentStack: '', diagnosticsCopied: false, diagnosticsCopyFailed: false });
+    this.setState({ error: normalizeError(event.reason), source: 'global', componentStack: '', diagnosticsCopied: false, diagnosticsCopyFailed: false, globalEvent: undefined });
   };
 
   static getDerivedStateFromError(error: Error) {
-    return { error, source: 'render' };
+    return { error, source: 'render', globalEvent: undefined };
   }
 
   componentDidMount() {
@@ -53,7 +69,7 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, RootErrorStat
   private readonly copyDiagnostics = async () => {
     if (!this.state.error) return;
     try {
-      await copyTextToClipboard(formatRootErrorDiagnostics(this.state.error, this.state.source, this.state.componentStack));
+      await copyTextToClipboard(formatRootErrorDiagnostics(this.state.error, this.state.source, this.state.componentStack, this.state.globalEvent));
       this.setState({ diagnosticsCopied: true, diagnosticsCopyFailed: false });
     } catch {
       this.setState({ diagnosticsCopied: false, diagnosticsCopyFailed: true });
@@ -77,6 +93,9 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, RootErrorStat
               {import.meta.env.VITE_ACCEPTANCE_HARNESS === '1' && this.state.error.stack ? (
                 <pre data-acceptance-root-error-stack>{this.state.error.stack}</pre>
               ) : null}
+              {import.meta.env.VITE_ACCEPTANCE_HARNESS === '1' && this.state.globalEvent ? (
+                <pre data-acceptance-root-error-event>{JSON.stringify(this.state.globalEvent)}</pre>
+              ) : null}
               {this.state.componentStack ? (
                 <details className="root-error-details">
                   <summary>{mobileRootT('mobile.error.technicalDetails')}</summary>
@@ -97,7 +116,7 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, RootErrorStat
                 </button>
               ) : null}
               {canDismiss ? (
-                <button type="button" className="root-error-secondary" onClick={() => this.setState({ error: null, source: 'global', componentStack: '', diagnosticsCopied: false, diagnosticsCopyFailed: false })}>
+                <button type="button" className="root-error-secondary" onClick={() => this.setState({ error: null, source: 'global', componentStack: '', diagnosticsCopied: false, diagnosticsCopyFailed: false, globalEvent: undefined })}>
                   {mobileRootT('mobile.error.dismiss')}
                 </button>
               ) : null}
@@ -167,11 +186,12 @@ async function copyTextToClipboard(text: string): Promise<void> {
   document.body.removeChild(textarea);
 }
 
-function formatRootErrorDiagnostics(error: Error, source: RootErrorSource, componentStack: string): string {
+function formatRootErrorDiagnostics(error: Error, source: RootErrorSource, componentStack: string, globalEvent?: RootErrorState['globalEvent']): string {
   return [
     `Source: ${source}`,
     `Name: ${error.name || 'Error'}`,
     `Message: ${error.message || mobileRootT('mobile.error.fallbackMessage')}`,
+    ...(globalEvent ? [`Global event: ${JSON.stringify(globalEvent)}`] : []),
     '',
     'Stack:',
     error.stack || mobileRootT('mobile.error.noStack'),

@@ -1,8 +1,10 @@
 """Native output capture shared by the existing simulator session owners."""
 from __future__ import annotations
 
+import shutil
 import subprocess
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +18,22 @@ def ios_native_output_callbacks(
 ) -> tuple[Callable[[], None], Callable[[], None]]:
     generation = 0
     captured_generation = 0
+    launches: dict[int, tuple[Path, str, int]] = {}
 
     def launch() -> None:
         nonlocal generation
         generation += 1
         directory.mkdir(parents=True, exist_ok=True)
+        resources = subprocess.run(
+            ("xcrun", "simctl", "getenv", device, "SIMULATOR_SHARED_RESOURCES_DIRECTORY"),
+            capture_output=True, text=True, timeout=15, check=False,
+        )
+        device_root = Path(resources.stdout.strip())
+        if resources.returncode or not device_root.is_absolute() or not device_root.is_dir():
+            raise DriverError("Owned iOS native output requires the device data directory")
+        # simctl interprets output paths inside the simulator filesystem.
+        native_directory = device_root / directory.absolute().relative_to("/")
+        started = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
         result = subprocess.run(
             (
                 "xcrun", "simctl", "launch", "--terminate-running-process",
@@ -32,14 +45,38 @@ def ios_native_output_callbacks(
         )
         if result.returncode:
             raise DriverError("Owned iOS native launch failed: " + redact_text(result.stderr or result.stdout))
+        process_id = result.stdout.strip().rsplit(": ", 1)[-1]
+        if not process_id.isdigit():
+            raise DriverError("Owned iOS native launch did not report its process identity")
+        launches[generation] = (native_directory, started, int(process_id))
 
     def capture() -> None:
         nonlocal captured_generation
         for index in range(captured_generation + 1, generation + 1):
-            for stream in ("stdout", "stderr"):
-                path = directory / f"{index}-{stream}.log"
+            if index not in launches:
+                continue
+            native_directory, started, process_id = launches[index]
+            unified_path = directory / f"{index}-unified.log"
+            with unified_path.open("w") as destination:
+                result = subprocess.run(
+                    (
+                        "xcrun", "simctl", "spawn", device, "log", "show",
+                        "--style", "compact", "--debug", "--info",
+                        "--start", started,
+                        "--end", datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S"),
+                        "--predicate", f"processID == {process_id}",
+                    ),
+                    stdout=destination, stderr=subprocess.PIPE,
+                    text=True, timeout=30, check=False,
+                )
+            if result.returncode:
+                raise DriverError("Owned iOS unified log capture failed: " + redact_text(result.stderr))
+            paths = {stream: native_directory / f"{index}-{stream}.log"
+                     for stream in ("stdout", "stderr")}
+            paths["unified"] = unified_path
+            for stream, path in paths.items():
                 if not path.is_file():
-                    continue
+                    raise DriverError(f"Owned iOS native {stream} output is missing")
                 with path.open("rb") as source:
                     source.seek(max(0, path.stat().st_size - 8 * 1024 * 1024))
                     value = source.read().decode("utf-8", errors="replace")
@@ -51,6 +88,13 @@ def ios_native_output_callbacks(
                     redact_text(value).encode("utf-8"), media_type="text/plain",
                     role=f"mobile-native-{stream}/{client_id}/{index}",
                 )
+            writer.write_json(
+                f"runtime/mobile-simulator/native-output/{client_id}/{index}-identity.json",
+                {"device": device, "applicationId": application_id,
+                 "processId": process_id, "started": started},
+                role=f"mobile-native-output-identity/{client_id}/{index}",
+            )
+            shutil.rmtree(native_directory)
         captured_generation = generation
 
     return launch, capture
