@@ -4895,6 +4895,28 @@ return state === 'delivered' || state === 'read' ? state : null;
             result[kind] = directions
         return result
 
+    def _wait_for_chat_keyboard_dismissal(self, session: Any) -> dict[str, Any]:
+        session.switch_to_native()
+
+        def read() -> dict[str, Any] | None:
+            markup = session.get_page_source()
+            try:
+                tree = ElementTree.fromstring(markup)
+            except ElementTree.ParseError as error:
+                raise GateError("Chat keyboard dismissal tree is malformed") from error
+            if not any(node.tag == "XCUIElementTypeApplication" for node in tree.iter()):
+                raise GateError("Chat keyboard dismissal tree has no application")
+            visible_keyboards = [
+                node for node in tree.iter()
+                if node.tag == "XCUIElementTypeKeyboard"
+                and node.attrib.get("visible", "true") != "false"
+            ]
+            if visible_keyboards:
+                return None
+            return {"visibleKeyboardCount": len(visible_keyboards), "markup": markup}
+
+        return self._wait_for_value(read, "Native Chat keyboard dismissal")
+
     def run_chat_composer_ux(
         self, *, artifacts: ArtifactSession, sessions: Mapping[str, Any],
         conversations: Mapping[str, Any],
@@ -5021,7 +5043,17 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>{
                 states["keyboard"]["keyboardAudit"] = keyboard
                 self._click_ui(session, '[data-action-id="chat.composer.emoji"]', "Open Chat emoji panel")
                 self._wait_ui(session, ".emoji-panel", "Visible Chat emoji panel")
+                dismissal = self._wait_for_chat_keyboard_dismissal(session)
+                dismissal_ref = artifacts.write_bytes(
+                    f"mobile-simulator-social/chat/ux-{kind}-{client_id}-emoji/accessibility.xml",
+                    _redacted_markup(dismissal["markup"]), media_type="application/xml",
+                    role=f"mobile-chat-emoji-keyboard-accessibility/{kind}/{client_id}",
+                )
                 capture("emoji")
+                states["emoji"]["keyboardDismissal"] = {
+                    "visibleKeyboardCount": dismissal["visibleKeyboardCount"],
+                    "accessibility": dismissal_ref,
+                }
                 if states["emoji"]["observation"]["editableFocus"]:
                     raise GateError("Chat emoji panel retained editing focus")
                 self._click_ui(session, '[data-action-id="chat.composer.tools"]', "Open Chat attachment panel")
@@ -7054,6 +7086,8 @@ return {
                             and set(states) == {"default", "keyboard", "emoji", "tools", "sheet"}
                             and all(bool(state.get("screenshot", {}).get("path")) for state in states.values())
                             and isinstance(states.get("keyboard", {}).get("keyboardAudit"), Mapping)
+                            and states.get("emoji", {}).get("keyboardDismissal", {}).get("visibleKeyboardCount") == 0
+                            and bool(states.get("emoji", {}).get("keyboardDismissal", {}).get("accessibility", {}).get("path"))
                         ),
                     })
             native_media = journey_result.get("nativeMedia", {})

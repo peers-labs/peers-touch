@@ -1201,6 +1201,10 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     "screenshot": {"path": f"{kind}-{client_id}-{state}.png"},
                     **({"keyboardAudit": {"keyboardTop": 600, "textFieldBottom": 500}}
                        if state == "keyboard" else {}),
+                    **({"keyboardDismissal": {
+                        "visibleKeyboardCount": 0,
+                        "accessibility": {"path": f"{kind}-{client_id}-emoji.xml"},
+                    }} if state == "emoji" else {}),
                 }
                 for state in ("default", "keyboard", "emoji", "tools", "sheet")
             }
@@ -1450,7 +1454,10 @@ class SimulatorSocialGateTests(unittest.TestCase):
 
     def test_chat_media_proof_rejects_bytes_only_and_injected_capture(self) -> None:
         gate = SimulatorSocialGate("chat")
-        for missing in (None, "photo", "playback", "microphone", "reverse", "keyboard", "panel"):
+        for missing in (
+            None, "photo", "playback", "microphone", "reverse", "keyboard", "panel",
+            "emoji-keyboard", "emoji-keyboard-ax", "visible-emoji-keyboard",
+        ):
             with self.subTest(missing=missing):
                 media = self._native_chat_media()
                 ux = self._native_chat_ux()
@@ -1466,6 +1473,12 @@ class SimulatorSocialGateTests(unittest.TestCase):
                     del ux["direct:sim-ios"]["keyboard"]["keyboardAudit"]
                 elif missing == "panel":
                     del ux["group:sim-ios-peer"]["tools"]
+                elif missing == "emoji-keyboard":
+                    del ux["direct:sim-ios"]["emoji"]["keyboardDismissal"]
+                elif missing == "emoji-keyboard-ax":
+                    ux["group:sim-ios-peer"]["emoji"]["keyboardDismissal"]["accessibility"] = {}
+                elif missing == "visible-emoji-keyboard":
+                    ux["direct:sim-ios-peer"]["emoji"]["keyboardDismissal"]["visibleKeyboardCount"] = 1
                 evidence = self._social_evidence(journey_result={
                     "nativeMedia": media, "nativeText": self._native_chat_text(),
                     "composerUx": ux,
@@ -1478,6 +1491,38 @@ class SimulatorSocialGateTests(unittest.TestCase):
             report_base=gate._result_base("PASS"), **self._social_evidence(),
         )
         self.assertFalse(assertions_pass(assertions))
+
+    def test_chat_keyboard_dismissal_waits_for_native_visibility(self) -> None:
+        session = Mock()
+        visible = (
+            '<AppiumAUT><XCUIElementTypeApplication>'
+            '<XCUIElementTypeKeyboard visible="true"/>'
+            '</XCUIElementTypeApplication></AppiumAUT>'
+        )
+        hidden = visible.replace('visible="true"', 'visible="false"')
+        session.get_page_source.side_effect = (visible, hidden)
+        with patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            observation = SimulatorSocialGate("chat")._wait_for_chat_keyboard_dismissal(session)
+        self.assertEqual(observation["visibleKeyboardCount"], 0)
+        self.assertEqual(observation["markup"], hidden)
+        session.switch_to_native.assert_called_once()
+        self.assertEqual(session.get_page_source.call_count, 2)
+
+    def test_chat_keyboard_dismissal_does_not_hide_native_read_failures(self) -> None:
+        for markup, reason in (
+            ("<AppiumAUT>", "malformed"),
+            ("<AppiumAUT/>", "no application"),
+        ):
+            with self.subTest(markup=markup):
+                session = Mock()
+                session.get_page_source.return_value = markup
+                with self.assertRaisesRegex(GateError, reason):
+                    SimulatorSocialGate("chat")._wait_for_chat_keyboard_dismissal(session)
+        session = Mock()
+        session.get_page_source.side_effect = DriverError("native read failed")
+        with self.assertRaisesRegex(DriverError, "native read failed"):
+            SimulatorSocialGate("chat")._wait_for_chat_keyboard_dismissal(session)
+        session.get_page_source.assert_called_once()
 
     def test_native_text_proof_rejects_projection_only_missing_reverse_and_draft_loss(self) -> None:
         for scenario in ("chat", "chat-contacts"):

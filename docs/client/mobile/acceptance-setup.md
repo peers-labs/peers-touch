@@ -160,6 +160,14 @@ Required artifacts include:
 
 Evidence from one OS cannot satisfy the other OS.
 
+Chat composer checks use the same two native sessions for default, keyboard,
+emoji, attachment and conversation-sheet states in Direct and Group Chat.
+Before capturing the emoji state, read the native accessibility tree and wait
+until no visible iOS keyboard remains. Browser input blur and browser animation
+frames do not prove that the system keyboard has finished closing. Preserve the
+native tree reference with the state; malformed or failed native reads remain
+failures.
+
 ## 10. Failure Handling
 
 - Missing required environment or lease: `BLOCKED`.
