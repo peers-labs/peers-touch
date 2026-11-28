@@ -5,6 +5,8 @@ status: active
 owns:
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
   - tooling/acceptance/gates/mobile/simulator_social_e2e_test.py
+  - tooling/acceptance/gates/mobile/moments_cutover.py
+  - tooling/acceptance/gates/mobile/moments_cutover_test.py
   - packages/ui/web/src/actions.tsx
   - packages/ui/web/src/selection.tsx
   - apps/mobile/src/pages/moments/SocialSearchPage.tsx
@@ -99,3 +101,21 @@ be classified without attaching a debugger. The input value contract itself is
 guarded by `apps/mobile/src/components/designSystemRadioGroup.test.tsx`, which
 renders `RadioGroup` to static markup and asserts each radio carries its option
 value (never the browser default `"on"`).
+
+## Follow-up defect: retained pages supplied hidden readback
+
+The native receiver showed Explore and the newly published post, but the Gate
+failed with `Moments explore readback did not converge`. The captured DOM
+contained a hidden Home frame before the active Explore frame. Both retained
+pages carried `social-moments-page`; `document.querySelector` read Home.
+
+Read attributes, text and receiver posts from the visible matching node.
+Exclude ancestors marked `hidden` or `inert`, empty client rectangles and
+computed hidden visibility. Use the same selection rule for the initial scope
+read and its final readback, so revisiting Explore cannot toggle it back to Home.
+Receiver proof must also exclude hidden cards with the same post ID.
+
+The Journey regression executes the actual JavaScript readers against retained
+frames. It rejects hidden receiver proof and checks each visibility exclusion.
+The old readers fail those regressions. A passing source test still requires
+the original native Journey and its receiver screenshots.

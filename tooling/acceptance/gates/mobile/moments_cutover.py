@@ -11,9 +11,11 @@ def open_mobile_moments_scope(gate: Any, session: Any, scope: str) -> None:
         raise GateError("Unknown Mobile Moments feed scope")
     page = '[data-acceptance-id="social-moments-page"]'
     gate._wait_ui(session, page, "Moments feed before scope selection")
-    current = session.execute_script(
-        "return document.querySelector(arguments[0])?.getAttribute('data-feed-scope');",
+    current = gate._wait_ui_attribute_value(
+        session,
         page,
+        "data-feed-scope",
+        "Current visible Moments feed scope",
     )
     if current != scope:
         gate._click_ui(session, '[data-action-id="moments.more"]', "Moments more menu")

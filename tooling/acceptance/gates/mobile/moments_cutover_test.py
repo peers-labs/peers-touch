@@ -45,7 +45,7 @@ class MomentsCutoverTests(unittest.TestCase):
         self.receiver.capture_screenshot.assert_not_called()
 
     def test_scope_selection_opens_menu_before_toggle_and_requires_readback(self) -> None:
-        self.receiver.execute_script.return_value = "home"
+        self.gate._wait_ui_attribute_value.return_value = "home"
         open_mobile_moments_scope(self.gate, self.receiver, "explore")
         self.assertEqual([call.args[1] for call in self.gate._click_ui.call_args_list], [
             '[data-action-id="moments.more"]',
@@ -57,7 +57,7 @@ class MomentsCutoverTests(unittest.TestCase):
         )
 
     def test_scope_selection_preserves_an_already_selected_explore_feed(self) -> None:
-        self.receiver.execute_script.return_value = "explore"
+        self.gate._wait_ui_attribute_value.return_value = "explore"
         open_mobile_moments_scope(self.gate, self.receiver, "explore")
         self.gate._click_ui.assert_not_called()
         self.gate._wait_ui_attribute.assert_called_once()

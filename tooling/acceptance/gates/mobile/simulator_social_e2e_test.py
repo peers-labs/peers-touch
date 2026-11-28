@@ -4,6 +4,7 @@ import contextlib
 import json
 import inspect
 import signal
+import subprocess
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -64,6 +65,81 @@ class Artifacts:
 
 
 class SimulatorSocialGateTests(unittest.TestCase):
+    @staticmethod
+    def _visible_dom_session(nodes: list[dict[str, object]]) -> Mock:
+        session = Mock()
+
+        def execute(script: str, *args: object) -> object:
+            completed = subprocess.run(
+                ["node", "-e", """
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const nodes = input.nodes.map(value => ({
+  ...value,
+  closest: () => value.hidden || value.inert ? {} : null,
+  getClientRects: () => value.noRects ? [] : [{}],
+  getAttribute: name => value.attributes?.[name] ?? null,
+}));
+global.document = {
+  querySelector: () => nodes[0] ?? null,
+  querySelectorAll: () => nodes,
+};
+global.getComputedStyle = node => ({
+  visibility: node.invisible ? 'hidden' : 'visible',
+});
+const result = new Function(input.script)(...input.args);
+process.stdout.write(JSON.stringify(result ?? null));
+"""],
+                input=json.dumps({"nodes": nodes, "script": script, "args": args}),
+                text=True, capture_output=True, check=True, timeout=10,
+            )
+            return json.loads(completed.stdout)
+
+        session.execute_script.side_effect = execute
+        return session
+
+    def test_ui_readback_uses_visible_retained_frame(self) -> None:
+        for excluded in ("hidden", "inert", "noRects", "invisible"):
+            with self.subTest(excluded=excluded):
+                session = self._visible_dom_session([
+                    {excluded: True, "attributes": {"data-feed-scope": "home"}},
+                    {"attributes": {"data-feed-scope": "explore"}},
+                ])
+                self.assertEqual(SimulatorSocialGate._wait_ui_attribute_value(
+                    session, "page", "data-feed-scope", "Visible scope",
+                ), "explore")
+                SimulatorSocialGate._wait_ui_attribute(
+                    session, "page", "data-feed-scope", "explore", "Explore scope",
+                )
+
+    def test_text_and_receiver_post_readback_exclude_hidden_frames(self) -> None:
+        session = self._visible_dom_session([
+            {"hidden": True, "textContent": "hidden retained post",
+             "attributes": {"data-post-id": "42"}},
+            {"textContent": "visible received post", "attributes": {
+                "data-post-id": "42", "data-moment-content-kind": "public",
+            }},
+        ])
+        SimulatorSocialGate._wait_ui_text(session, "card", "visible", "Visible text")
+        observed = SimulatorSocialGate._wait_post_visible(session, "42", "visible")
+        self.assertEqual(observed["contentKind"], "public")
+        self.assertTrue(observed["textVisible"])
+
+    def test_hidden_post_cannot_supply_receiver_visible_proof(self) -> None:
+        session = self._visible_dom_session([{
+            "hidden": True, "textContent": "expected post",
+            "attributes": {"data-post-id": "42"},
+        }])
+
+        def check_once(read: object, label: str) -> object:
+            value = read()
+            if value is None:
+                raise GateError(f"{label} did not converge")
+            return value
+
+        with patch.object(SimulatorSocialGate, "_wait_for_value", side_effect=check_once):
+            with self.assertRaisesRegex(GateError, "did not converge"):
+                SimulatorSocialGate._wait_post_visible(session, "42", "expected")
+
     def test_search_selects_bound_federation_before_submitting(self) -> None:
         gate = SimulatorSocialGate("ios-social-parity")
         session = Mock()
@@ -966,8 +1042,6 @@ class SimulatorSocialGateTests(unittest.TestCase):
 
         def click_visible(script: str, selector: str) -> object:
             nonlocal sort_sheet_open, hot_selected
-            if "getAttribute('data-feed-scope')" in script:
-                return "explore"
             if selector.endswith('moments.feed.sort"]'):
                 sort_sheet_open = True
             elif selector.endswith('social-explore-sort-hot"]'):
@@ -985,6 +1059,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
             ),
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_wait_ui_attribute"),
+            patch.object(gate, "_wait_ui_attribute_value", return_value="explore"),
             patch.object(gate, "_wait_for_moment", return_value={"found": True}),
             patch.object(gate, "_wait_post_visible"),
         ):

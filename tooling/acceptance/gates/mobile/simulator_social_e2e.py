@@ -2247,7 +2247,11 @@ return true;
             lambda: True
             if session.execute_script(
                 """
-const node = document.querySelector(arguments[0]);
+const node = Array.from(document.querySelectorAll(arguments[0])).find(
+  candidate => !candidate.closest('[hidden], [inert]')
+    && candidate.getClientRects().length > 0
+    && getComputedStyle(candidate).visibility !== 'hidden'
+);
 return node?.getAttribute(arguments[1]) || null;
 """,
                 selector,
@@ -2267,7 +2271,11 @@ return node?.getAttribute(arguments[1]) || null;
         return str(SimulatorSocialGate._wait_for_value(
             lambda: session.execute_script(
                 """
-const node = document.querySelector(arguments[0]);
+const node = Array.from(document.querySelectorAll(arguments[0])).find(
+  candidate => !candidate.closest('[hidden], [inert]')
+    && candidate.getClientRects().length > 0
+    && getComputedStyle(candidate).visibility !== 'hidden'
+);
 return node?.getAttribute(arguments[1]) || null;
 """,
                 selector,
@@ -2287,7 +2295,11 @@ return node?.getAttribute(arguments[1]) || null;
             lambda: True
             if expected in str(session.execute_script(
                 """
-const node = document.querySelector(arguments[0]);
+const node = Array.from(document.querySelectorAll(arguments[0])).find(
+  candidate => !candidate.closest('[hidden], [inert]')
+    && candidate.getClientRects().length > 0
+    && getComputedStyle(candidate).visibility !== 'hidden'
+);
 return node?.textContent || null;
 """,
                 selector,
@@ -2309,7 +2321,9 @@ const postId = arguments[0];
 const expectedText = arguments[1];
 const card = Array.from(document.querySelectorAll(
   '[data-acceptance-id="social-moment-card"]'
-)).find((node) => node.getAttribute('data-post-id') === postId);
+)).find((node) => node.getAttribute('data-post-id') === postId
+  && !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+  && getComputedStyle(node).visibility !== 'hidden');
 if (!card) return null;
 const text = card.textContent || '';
 if (expectedText && !text.includes(expectedText)) return null;
