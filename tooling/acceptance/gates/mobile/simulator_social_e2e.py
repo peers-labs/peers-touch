@@ -5052,7 +5052,7 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>{
                 capture("emoji")
                 states["emoji"]["keyboardDismissal"] = {
                     "visibleKeyboardCount": dismissal["visibleKeyboardCount"],
-                    "accessibility": dismissal_ref,
+                    "accessibility": dismissal_ref.to_dict(),
                 }
                 if states["emoji"]["observation"]["editableFocus"]:
                     raise GateError("Chat emoji panel retained editing focus")
@@ -5367,9 +5367,13 @@ window.__peersChatVoiceActivation = {
             ) else None
 
         try:
+            self._write_chat_composer_draft(sender_session, text)
+            journey._wait_for_mobile_write_admission(
+                sender_session, "Native Chat voice sender", force_reconcile=True,
+            )
             # Receiver delivery can precede sender adoption of the prior photo.
             # XCTest's enabled attribute does not cover DOM aria-disabled or
-            # whether WebKit actually routes a touch to this button.
+            # a recovery notice covering the button while admission settles.
             self._wait_for_value(
                 lambda: sender_session.execute_script(
                     """
@@ -5382,7 +5386,6 @@ return true;
                 ),
                 "Chat voice control is enabled and reachable",
             )
-            self._write_chat_composer_draft(sender_session, text)
             sender_session.switch_to_native()
             artifacts.write_bytes(
                 f"{base}-before.xml", _redacted_markup(sender_session.get_page_source()),

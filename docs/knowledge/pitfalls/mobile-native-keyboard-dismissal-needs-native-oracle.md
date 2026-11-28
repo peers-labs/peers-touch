@@ -26,6 +26,12 @@ observation and its artifact reference. Transport failures, malformed XML and
 a missing application tree fail the check; they never mean the keyboard is gone.
 Product animations and device data remain intact.
 
+`ArtifactSession.write_bytes` returns an `ArtifactRef`. The Journey converts it
+with `to_dict()` before adding it to the result, as it does for screenshots and
+DOM captures. Keeping the object in the result makes the in-memory proof reader
+fail before the JSON writer can serialize it. The regression runs the composer
+capture with real reference objects, then serializes and validates its result.
+
 Run `python3 -m unittest tooling.acceptance.gates.mobile.simulator_social_e2e_test`.
 The regression requires waiting past a visible keyboard and propagating invalid
 native reads, and rejects missing or positive keyboard observations in Chat

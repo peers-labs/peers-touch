@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import (
+    ArtifactRef,
     DriverError,
     GateError,
     SuiteRuntimeAction,
@@ -1362,6 +1363,16 @@ class SimulatorSocialGateTests(unittest.TestCase):
     def test_recorded_voice_uses_live_permission_prompt_without_simctl_mutation(self) -> None:
         gate = SimulatorSocialGate("chat")
         sender, receiver, journey, artifacts = Mock(), Mock(), Mock(), Mock()
+        prepared = {"draft": False, "admission": False}
+
+        def admit(*_args: object, **_kwargs: object) -> None:
+            self.assertTrue(prepared["draft"], "admission must settle after draft entry")
+            prepared["admission"] = True
+
+        journey._wait_for_mobile_write_admission.side_effect = admit
+        sender.click_element.side_effect = lambda _button: self.assertTrue(
+            prepared["admission"], "native input cannot precede settled admission",
+        )
         sender.get_page_source.return_value = "<App/>"
         sender.screenshot_bytes.return_value = b"png"
         sender.execute_script.side_effect = [
@@ -1398,7 +1409,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
                   side_effect=AssertionError("Live recorder must not change Simulator permissions")),
             patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
                   side_effect=[0, 3]),
-            patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_write_chat_composer_draft") as draft,
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_click_ui") as click,
             patch.object(gate, "_find_native_element_or_none", return_value="voice-button"),
@@ -1406,12 +1417,18 @@ class SimulatorSocialGateTests(unittest.TestCase):
             patch.object(gate, "_wait_received_media_message", return_value=message),
             patch.object(gate, "_wait_chat_media", return_value={"decoded": True}),
         ):
+            draft.side_effect = lambda *_args: prepared.update(draft=True)
             result = gate._run_recorded_voice(
                 artifacts=artifacts,
                 sender_session=sender, receiver_session=receiver,
                 conversation_id="direct-id", journey_id="live-voice", journey=journey,
             )
         self.assertEqual(sender.switch_to_native.call_count, 3)
+        draft.assert_called_once_with(sender, "recorded-voice-live-voice")
+        self.assertEqual(journey._wait_for_mobile_write_admission.call_args_list[0].args,
+                         (sender, "Native Chat voice sender"))
+        self.assertEqual(journey._wait_for_mobile_write_admission.call_args_list[0].kwargs,
+                         {"force_reconcile": True})
         sender.click_element.assert_called_once_with("voice-button")
         sender.execute_script.assert_any_call(
             "mobile: alert", {"action": "accept", "buttonLabel": "Allow"},
@@ -1507,6 +1524,68 @@ class SimulatorSocialGateTests(unittest.TestCase):
         self.assertEqual(observation["markup"], hidden)
         session.switch_to_native.assert_called_once()
         self.assertEqual(session.get_page_source.call_count, 2)
+
+    def test_chat_composer_serializes_real_keyboard_artifact_references(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        sessions = {client: Mock() for client in ("sim-ios", "sim-ios-peer")}
+        observation = {
+            **{key: True for key in (
+                "sharedFrame", "embeddedInput", "neutralCanvas",
+                "ownBubblesAligned", "controlsContained",
+            )},
+            "frame": {"left": 0, "right": 390, "top": 700, "bottom": 800},
+            "viewport": {"width": 390, "height": 844},
+            "lastMessageClearance": 18, "requiredClearance": 12,
+            "editableFocus": False, "panelCount": 1,
+            "sheet": {"left": 0, "right": 390, "top": 400, "bottom": 844},
+        }
+        for session in sessions.values():
+            session.execute_script.return_value = ""
+            session.execute_async_script.return_value = observation
+            session.get_page_source.return_value = "<App/>"
+            session.screenshot_bytes.return_value = b"png"
+        artifacts = Mock()
+
+        def write_bytes(path: str, _data: bytes, *, media_type: str, role: str) -> ArtifactRef:
+            return ArtifactRef.from_dict({
+                "artifactKind": "acceptance-artifact-ref",
+                "workspaceId": "a" * 16,
+                "gateId": gate.gate_id,
+                "runId": Artifacts.run_id,
+                "path": path, "sha256": "b" * 64, "mediaType": media_type,
+            })
+
+        artifacts.write_bytes.side_effect = write_bytes
+        with (
+            patch.object(gate, "_wait_ui"),
+            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_find_native_element_or_none", return_value="native-control"),
+            patch.object(gate, "_wait_for_chat_keyboard_dismissal", return_value={
+                "visibleKeyboardCount": 0, "markup": "<App/>",
+            }),
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.audit_keyboard_tree",
+                  return_value={"keyboardTop": 600, "textFieldBottom": 500}),
+        ):
+            ux = gate.run_chat_composer_ux(
+                artifacts=artifacts, sessions=sessions,
+                conversations={
+                    "direct": {"conversationId": "direct-id"},
+                    "group": {"conversationId": "group-id"},
+                },
+            )
+        json.dumps(ux)
+        for states in ux.values():
+            ref = ArtifactRef.from_dict(states["emoji"]["keyboardDismissal"]["accessibility"])
+            self.assertTrue(ref.path.endswith("-emoji/accessibility.xml"))
+        assertions = gate._assertions_from_social_evidence(
+            report_base=gate._result_base("PASS"),
+            **self._social_evidence(journey_result={
+                "nativeMedia": self._native_chat_media(),
+                "nativeText": self._native_chat_text(), "composerUx": ux,
+            }),
+        )
+        self.assertTrue(assertions_pass(assertions))
 
     def test_chat_keyboard_dismissal_does_not_hide_native_read_failures(self) -> None:
         for markup, reason in (
