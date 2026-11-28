@@ -1,3 +1,6 @@
+import ast
+import inspect
+import textwrap
 import unittest
 from unittest.mock import Mock
 
@@ -5,6 +8,62 @@ from tooling.acceptance.core.errors import GateError
 from tooling.acceptance.gates.mobile.social_scroll_boundary import (
     MEASURE, observe_long_comments, require_boundary,
 )
+from tooling.acceptance.gates.mobile.simulator_social_e2e import SimulatorSocialGate
+
+
+class SocialCommentSeedTest(unittest.TestCase):
+    def seed_loop(self):
+        source = ast.parse(textwrap.dedent(inspect.getsource(
+            SimulatorSocialGate._run_ios_thread_reaction,
+        )))
+        loop = next(node for node in source.body[0].body if isinstance(node, ast.For))
+        return compile(ast.fix_missing_locations(ast.Module(
+            body=[loop], type_ignores=[],
+        )), "<original-social-comment-seed>", "exec")
+
+    def test_retained_recipient_pools_are_maintained_without_retrying_comments(self):
+        pools = {"alice": 54, "bob": 27}
+        counts = {"alice": 0, "bob": 0}
+        comments = []
+
+        def action(actor, name, payload=None):
+            if name == "moments.private.reconcile":
+                if pools[actor] <= 20:
+                    pools[actor] = 100
+                return
+            self.assertEqual(name, "moments.comment")
+            self.assertEqual(payload["postId"], "post")
+            if not all(pools.values()):
+                raise RuntimeError("SOCIAL_PRIVATE_RECIPIENT_KEY_UNAVAILABLE")
+            for recipient in pools:
+                pools[recipient] -= 1
+            counts[actor] += 1
+            if counts[actor] > 30:
+                raise RuntimeError("SOCIAL_PRIVATE_RATE_LIMITED")
+            comments.append(payload["content"])
+
+        session = Mock()
+        session.call_action.side_effect = lambda *args: action("bob", *args)
+        peer = Mock()
+        peer.call_action.side_effect = lambda *args: action("alice", *args)
+        exec(self.seed_loop(), {
+            "session": session, "peer_session": peer, "post_id": "post",
+        })
+        self.assertEqual(counts, {"alice": 20, "bob": 20})
+        self.assertEqual(len(comments), 40)
+        self.assertEqual(len(set(comments)), 40)
+        self.assertTrue(all(value > 0 for value in pools.values()))
+
+    def test_failed_pool_maintenance_stops_before_any_comment(self):
+        session = Mock()
+        session.call_action.side_effect = RuntimeError("pool publication failed")
+        peer = Mock()
+        with self.assertRaisesRegex(RuntimeError, "pool publication failed"):
+            exec(self.seed_loop(), {
+                "session": session, "peer_session": peer, "post_id": "post",
+            })
+        session.call_action.assert_called_once_with("moments.private.reconcile")
+        peer.call_action.assert_not_called()
 
 
 class SocialScrollBoundaryTest(unittest.TestCase):

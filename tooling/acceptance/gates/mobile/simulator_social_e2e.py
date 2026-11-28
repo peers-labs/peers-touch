@@ -1584,6 +1584,11 @@ return [...document.querySelectorAll(selector)].some(node => {
             "MPS-09 private post state",
         )
         for index in range(40):
+            # Each private comment consumes recipient endpoint/recovery keys.
+            # Let both real runtimes maintain their pools between seed batches.
+            if index % 10 == 0:
+                for recipient in (session, peer_session):
+                    recipient.call_action("moments.private.reconcile")
             # The real policy admits at most 30 comments per author/Post/hour.
             # Both granted actors prepare 20, leaving room for the UI comment.
             author_session = session if index % 2 else peer_session
