@@ -194,6 +194,7 @@ Pick one based on intent:
 
 ### Pitfalls
 
+- [iOS 原生日志采集](pitfalls/mobile-native-output-uses-simulator-filesystem.md) — 读取设备文件系统，并按启动进程、时间范围和应用 subsystem 采集统一日志。
 - [MLS 已发布历史与可用库存](pitfalls/mls-published-history-is-not-available-inventory.md) — 根据 Station 设备库存补充新包，保留旧私钥和 pending 上传字节。
 
 - [`pitfalls/private-outage-must-follow-source-commit.md`](pitfalls/private-outage-must-follow-source-commit.md) — private delivery outage starts after an online commit and an observed original undelivered frame.

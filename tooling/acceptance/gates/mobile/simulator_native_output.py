@@ -1,6 +1,7 @@
 """Native output capture shared by the existing simulator session owners."""
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
@@ -64,7 +65,8 @@ def ios_native_output_callbacks(
                         "--style", "compact", "--debug", "--info",
                         "--start", started,
                         "--end", datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S"),
-                        "--predicate", f"processID == {process_id}",
+                        "--predicate",
+                        f"processID == {process_id} AND subsystem == {json.dumps(application_id)}",
                     ),
                     stdout=destination, stderr=subprocess.PIPE,
                     text=True, timeout=30, check=False,
