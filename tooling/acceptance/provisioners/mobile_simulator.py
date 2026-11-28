@@ -4816,86 +4816,32 @@ class MobileIOSLayoutSimulatorProvisioner(MobileSimulatorProvisioner):
                 }
 
             first_device = device_resources[spec.clients[0].id]
-            substitutions = {
-                "ios_udid": str(first_device["udid"]),
-                "runtime_root": str(runtime_root),
-            }
-            ios_build_env = dict(command_env)
-            ios_dist_snapshot: Path | None = None
-            for name in ("web", "ios"):
-                if name in base.artifact_patterns:
-                    self._remove_artifact_matches(
-                        base,
-                        name,
-                        runtime_root,
-                    )
-                    self.register_cleanup(
-                        f"build-artifact:{name}",
-                        lambda platform=name: self._remove_artifact_matches(
-                            base,
-                            platform,
-                            runtime_root,
-                        ),
-                    )
-                command = tuple(
-                    item.replace(
-                        "{ios_udid}",
-                        substitutions["ios_udid"],
-                    ).replace(
-                        "{runtime_root}",
-                        substitutions["runtime_root"],
-                    )
-                    for item in base.build_commands[name]
-                )
-                self._run_checked(
-                    command,
-                    env=ios_build_env if name == "ios" else command_env,
-                    timeout=1800,
-                    resource=f"{self.environment_id}:build:{name}",
-                )
-                if name == "web":
-                    # Freeze the harness web build so the native compile and
-                    # the bundle copy share one immutable source.
-                    ios_dist_snapshot = _snapshot_ios_web_dist(
-                        self.repo_root, runtime_root
-                    )
-                    apple_assets_guard.stage(ios_dist_snapshot)
-                    ios_build_env[IOS_TAURI_FRONTEND_CONFIG_ENV] = str(
-                        _write_ios_tauri_frontend_config(
-                            runtime_root, ios_dist_snapshot
-                        )
-                    )
-
-            if ios_dist_snapshot is None:
-                raise BlockedError(
-                    reason="iOS build skipped the immutable web dist snapshot",
-                    resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                )
-            ios_applications = self._artifact_matches(
-                base, "ios", runtime_root
+            build_identity = self._platform_build_identity(
+                manifest,
+                platform="ios",
+                command_env=command_env,
             )
-            if len(ios_applications) != 1:
-                raise BlockedError(
-                    reason=(
-                        "iOS build produced "
-                        f"{len(ios_applications)} application artifacts; "
-                        "exactly one is required for embedded asset "
-                        "verification"
-                    ),
-                    resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                )
-            _assert_ios_embedded_web_assets(
-                ios_applications[0],
-                ios_dist_snapshot,
-                harness_enabled=(
-                    command_env.get("VITE_ACCEPTANCE_HARNESS") == "1"
-                ),
+            command_env["PT_MOBILE_BUILD_IDENTITY_JSON"] = (
+                canonical_json_bytes(build_identity).decode("ascii")
+            )
+            build_identity = self._prepare_ios_application_build(
+                manifest,
+                base,
+                command_env,
+                runtime_root=runtime_root,
+                ios_udid=str(first_device["udid"]),
+                apple_assets_guard=apple_assets_guard,
+            )
+            command_env["PT_MOBILE_BUILD_IDENTITY_JSON"] = (
+                canonical_json_bytes(build_identity).decode("ascii")
             )
             application = self._stage_application(
                 base,
                 "ios",
-                runtime_root,
+                self._ios_incremental_build_root(manifest, base),
+                stage_root=runtime_root,
             )
+            application["buildIdentity"] = build_identity
             for device in device_resources.values():
                 self._deploy_ios(
                     str(device["udid"]),

@@ -37,6 +37,10 @@ CREATE TABLE social_relationship_projections (owner_ptid TEXT, peer_ptid TEXT);
 INSERT INTO social_relationship_projections VALUES
   ('ptid:alice', 'ptid:bob'), ('ptid:bob', 'ptid:alice'),
   ('ptid:alice', 'ptid:eve');
+CREATE TABLE friend_chat_friendships (actor_ptid TEXT, peer_ptid TEXT, status INTEGER);
+INSERT INTO friend_chat_friendships VALUES
+  ('ptid:alice', 'ptid:bob', 2), ('ptid:bob', 'ptid:alice', 2),
+  ('ptid:alice', 'ptid:eve', 2);
 CREATE TABLE device_queue_lanes (device_id TEXT, consumer_epoch INTEGER, head INTEGER);
 INSERT INTO device_queue_lanes VALUES ('alice-device', 43, 44);
 CREATE TABLE device_queue_items (device_id TEXT, sequence INTEGER, payload BLOB);
@@ -102,6 +106,10 @@ INSERT INTO actor_identity_keys VALUES ('ptid:alice', X'9abc');
                 self.assertEqual(
                     connection.execute("SELECT * FROM social_relationship_projections").fetchall(),
                     [("ptid:alice", "ptid:eve")],
+                )
+                self.assertEqual(
+                    connection.execute("SELECT * FROM friend_chat_friendships").fetchall(),
+                    [("ptid:alice", "ptid:eve", 2)],
                 )
 
     def test_incomplete_reset_rolls_back_every_pair_mutation(self) -> None:

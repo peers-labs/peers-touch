@@ -403,6 +403,11 @@ class FakeMobileIOSLayoutSimulatorProvisioner(
     def _git_workspace_digest(self) -> str:
         return "sha256:workspace"
 
+    @staticmethod
+    def _build_inputs_digest(platform: str) -> str:
+        assert platform == "ios"
+        return "sha256:" + ("c" * 64)
+
     def acquire_profile_lease(self, resource: str, owner: str) -> None:
         del owner
         self.register_cleanup(
@@ -5188,11 +5193,15 @@ class MobileIOSLayoutSimulatorProvisionerTests(unittest.TestCase):
             ENVIRONMENTS_DIR / "mobile-ios-layout-simulator.yaml"
         )
         self.contract = EnvironmentContract.from_yaml(self.contract_path)
-        self.provisioner = FakeMobileIOSLayoutSimulatorProvisioner(
+        self.provisioner = self._new_provisioner()
+
+    def _new_provisioner(self) -> FakeMobileIOSLayoutSimulatorProvisioner:
+        return FakeMobileIOSLayoutSimulatorProvisioner(
             self.contract,
             executor=self.executor,
             repo_root=self.root,
             runtime_base=self.root / "runtime",
+            runtime_cache_base=self.root / "cache",
             contract_path=self.contract_path,
             base_contract_path=ENVIRONMENTS_DIR / "mobile-simulator.yaml",
             status_reader=lambda url, timeout: {
@@ -5209,6 +5218,26 @@ class MobileIOSLayoutSimulatorProvisionerTests(unittest.TestCase):
             get_provisioner(self.contract),
             MobileIOSLayoutSimulatorProvisioner,
         )
+
+    def test_layout_reuses_exact_source_bound_application_after_cleanup(self) -> None:
+        gate = "mobile-ios-simulator-layout-accessibility-e2e"
+        first = self.provisioner.provision(gate)
+        first_application = first.to_dict()["mobileSimulator"]["applications"]["ios"]
+        first_artifact = Path(first_application["artifact"])
+        self.provisioner.cleanup()
+        self.assertFalse(first_artifact.exists())
+
+        self.provisioner = self._new_provisioner()
+        second = self.provisioner.provision(gate)
+        second_application = second.to_dict()["mobileSimulator"]["applications"]["ios"]
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands),
+            1,
+        )
+        self.assertEqual(second_application["sha256"], first_application["sha256"])
+        self.assertEqual(second_application["buildIdentity"], first_application["buildIdentity"])
+        self.assertNotEqual(second_application["artifact"], first_application["artifact"])
+        self.provisioner.cleanup()
 
     def test_provision_emits_current_iphone_cell_without_android_resources(
         self,

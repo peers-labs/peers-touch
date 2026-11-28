@@ -129,10 +129,18 @@ fixtures preserve Actor roots, devices, sessions, Key Exchange material and
 device queue lanes through setup and cleanup. Clearing the Station queue while
 retaining the native database leaves its cursor and consumer epoch ahead of the
 new lane. Chat prepares only the selected accepted contact. Recovery resets only
-the selected pair's requests, command results, effects, accepted relationship
-and follow edges under the existing verified Profile reset lease. Its cleanup
+the selected pair's requests, command results, effects, relationship projections,
+`friend_chat_friendships` rows and follow edges under the existing verified
+Profile reset lease. The transaction checks that each selected relation is
+absent before it commits. Its cleanup
 repeats that scoped operation and retains messaging state. The Social Suite
 prepares committed Content PreKey inventory through its existing owner.
+
+The iOS layout Provisioner uses the same source-bound build cache as the other
+simulator Provisioners. Every run stages its own copy of the sealed application;
+unchanged source, inputs and configuration retain the original build identity
+and package digest. Cleanup removes the run copy and releases device leases,
+while the sealed build and installed device contents remain available.
 
 ## 8. Network Setup
 

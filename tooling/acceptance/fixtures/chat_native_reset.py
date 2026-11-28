@@ -2844,6 +2844,8 @@ WHERE request_id IN (SELECT request_id FROM acceptance_friend_request_ids)
 OR (actor_a_ptid, actor_b_ptid) IN {pair};
 DELETE FROM social_relationship_projections
 WHERE (owner_ptid, peer_ptid) IN {pair};
+DELETE FROM friend_chat_friendships
+WHERE (actor_ptid, peer_ptid) IN {pair};
 DELETE FROM social_friend_requests
 WHERE (sender_ptid, receiver_ptid) IN {pair};
 DELETE FROM follows
@@ -2869,6 +2871,8 @@ SELECT
      WHERE (actor_a_ptid, actor_b_ptid) IN {pair})
   + (SELECT count(*) FROM social_relationship_projections
      WHERE (owner_ptid, peer_ptid) IN {pair})
+  + (SELECT count(*) FROM friend_chat_friendships
+     WHERE (actor_ptid, peer_ptid) IN {pair})
   + (SELECT count(*) FROM social_friend_requests
      WHERE (sender_ptid, receiver_ptid) IN {pair})
   + (SELECT count(*) FROM follows
