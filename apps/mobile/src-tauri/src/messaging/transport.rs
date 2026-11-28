@@ -52,7 +52,8 @@ use messaging_core::proto::chat::{
 };
 use messaging_core::proto::common::PeersResponse;
 use messaging_core::proto::key_exchange::{
-    DirectKeyBundle, FetchDirectKeyBundlesRequest, FetchDirectKeyBundlesResponse,
+    CountMlsKeyPackagesRequest, CountMlsKeyPackagesResponse, DirectKeyBundle,
+    FetchDirectKeyBundlesRequest, FetchDirectKeyBundlesResponse,
     UploadDirectKeyBundleRequest, UploadDirectKeyBundleResponse, UploadMlsKeyPackageRequest,
     UploadMlsKeyPackageResponse,
 };
@@ -758,6 +759,26 @@ impl StationMlsKeyPackageTransport {
 }
 
 impl MlsKeyPackageTransport for StationMlsKeyPackageTransport {
+    fn count(&self, request: &CountMlsKeyPackagesRequest) -> Result<i64, String> {
+        let device = request
+            .device
+            .as_ref()
+            .ok_or_else(|| "mobile messaging MLS KeyPackage device is missing".to_string())?;
+        actor_device_ptid(device)?;
+        if device.device_id != self.device_id {
+            return Err("mobile messaging MLS KeyPackage endpoint binding mismatch".to_string());
+        }
+        get_proto::<_, CountMlsKeyPackagesResponse>(
+            &self.station_origin,
+            self.access_token.as_str(),
+            &self.device_id,
+            "/key-exchange/mls/key-package/count",
+            request,
+        )
+        .map(|response| response.count)
+        .map_err(|error| error.to_string())
+    }
+
     fn upload(&self, request: &UploadMlsKeyPackageRequest) -> Result<(), String> {
         if request
             .device

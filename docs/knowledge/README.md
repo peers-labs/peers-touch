@@ -194,6 +194,8 @@ Pick one based on intent:
 
 ### Pitfalls
 
+- [MLS 已发布历史与可用库存](pitfalls/mls-published-history-is-not-available-inventory.md) — 根据 Station 设备库存补充新包，保留旧私钥和 pending 上传字节。
+
 - [`pitfalls/private-outage-must-follow-source-commit.md`](pitfalls/private-outage-must-follow-source-commit.md) — private delivery outage starts after an online commit and an observed original undelivered frame.
 - [`pitfalls/standalone-federation-probe-scope-initialization.md`](pitfalls/standalone-federation-probe-scope-initialization.md) — standalone replay probes install canonical peer scopes before real HTTP token minting.
 - [`pitfalls/private-audience-fixture-must-exclude-author.md`](pitfalls/private-audience-fixture-must-exclude-author.md) — explicit recipient fixtures exclude the author while retaining its original implicit-grant readback.
