@@ -467,7 +467,7 @@ export async function submitPrivateComment(
         (thread) => ({
           ...thread,
           comments: mergeCommentLists(thread.comments, [result.comment!]),
-          initialized: true,
+          // A submitted row does not acquire the list or its continuation cursor.
           errorMessage: null,
         }),
       )
