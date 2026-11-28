@@ -397,6 +397,13 @@ impl MobileMessagingRuntime {
                 }
                 return status_for_active(runtime);
             }
+            log::debug!(
+                target: "messaging-lifecycle",
+                "replacing worker: generation={} phase={:?} same_origin={}",
+                runtime.worker.lifecycle_generation()?,
+                runtime.worker.phase()?,
+                runtime.engine.scope().station_origin == station_origin,
+            );
         }
         let previous_lifecycle =
             if let Some(ActiveMessagingRuntime { engine, worker }) = active.take() {
@@ -445,6 +452,11 @@ impl MobileMessagingRuntime {
             };
         let runtime = ActiveMessagingRuntime { engine, worker };
         let status = status_for_active(&runtime)?;
+        log::debug!(
+            target: "messaging-lifecycle",
+            "started worker: generation={}",
+            status.activation_generation,
+        );
         *active = Some(runtime);
         Ok(status)
     }
@@ -1015,6 +1027,14 @@ impl MobileMessagingWorker {
         let mut state = state
             .lock()
             .map_err(|_| "mobile messaging worker state lock poisoned".to_string())?;
+        log::debug!(
+            target: "messaging-lifecycle",
+            "stop requested: generation={} phase={:?} completed_cycle={} cycle_running={}",
+            state.lifecycle.lifecycle_generation,
+            state.lifecycle.phase,
+            state.completed_cycle_id,
+            state.cycle_running,
+        );
         if !matches!(
             state.lifecycle.phase,
             EnginePhase::Inactive | EnginePhase::Stopping
@@ -1066,6 +1086,15 @@ impl MessagingCycleWaiter {
                 state.lifecycle.phase,
                 EnginePhase::Inactive | EnginePhase::Stopping | EnginePhase::Failed
             ) {
+                log::warn!(
+                    target: "messaging-lifecycle",
+                    "reconcile interrupted: generation={} phase={:?} requested_cycle={} completed_cycle={} last_error={:?}",
+                    state.lifecycle.lifecycle_generation,
+                    state.lifecycle.phase,
+                    cycle_id,
+                    state.completed_cycle_id,
+                    state.last_result.as_ref().and_then(|result| result.as_ref().err()),
+                );
                 return Err("mobile messaging worker stopped before reconcile".to_string());
             }
             state = wake
@@ -1165,6 +1194,7 @@ fn worker_loop(
         ) {
             WorkerBatchOutcome::TerminalFailure(error) => {
                 log::warn!(
+                    target: "messaging-lifecycle",
                     "mobile messaging worker cycle failed terminally; parking the engine: {error}"
                 );
                 let Ok(mut guard) = state.0.lock() else {

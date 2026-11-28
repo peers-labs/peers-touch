@@ -49,7 +49,19 @@ pub fn run() {
                 .level(log::LevelFilter::Off)
                 .level_for("search", log::LevelFilter::Debug)
                 .level_for("station-route", log::LevelFilter::Warn)
-                .filter(|metadata| matches!(metadata.target(), "search" | "station-route"))
+                .level_for(
+                    "messaging-lifecycle",
+                    if cfg!(feature = "acceptance-harness") {
+                        log::LevelFilter::Debug
+                    } else {
+                        log::LevelFilter::Off
+                    },
+                )
+                .filter(|metadata| {
+                    matches!(metadata.target(), "search" | "station-route")
+                        || (cfg!(feature = "acceptance-harness")
+                            && metadata.target() == "messaging-lifecycle")
+                })
                 .targets([tauri_plugin_log::Target::new(
                     tauri_plugin_log::TargetKind::Stdout,
                 )])

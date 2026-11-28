@@ -10,6 +10,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable, Mapping
@@ -46,6 +47,7 @@ from tooling.acceptance.gates.mobile.moments_cutover import (
 )
 from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 from tooling.acceptance.gates.mobile.simulator_e2e import (
+    SimulatorAppiumSession,
     SimulatorCallbackRoutingGate,
     SimulatorGateBlocked,
     _redacted_markup,
@@ -53,6 +55,7 @@ from tooling.acceptance.gates.mobile.simulator_e2e import (
     _validate_source_identity,
 )
 from tooling.acceptance.gates.mobile.surface_audit import audit_keyboard_tree
+from tooling.acceptance.gates.mobile.simulator_native_output import ios_native_output_callbacks
 
 
 ENVIRONMENT_ID = "mobile-direct-simulator"
@@ -214,6 +217,7 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         )
         self.suite_runtime_ledger: SuiteRuntimeLedger | None = None
         self.capability_client: EphemeralGateClient | None = None
+        self._native_output_roots: list[tempfile.TemporaryDirectory] = []
 
     def execute(self) -> int:
         with ArtifactSession(
@@ -256,6 +260,9 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                 )
             finally:
                 self._cleanup_sessions(artifacts)
+                for directory in self._native_output_roots:
+                    directory.cleanup()
+                self._native_output_roots = []
                 if self.capability_client is not None:
                     try:
                         self.capability_client.close()
@@ -827,6 +834,14 @@ Promise.race([check, new Promise(resolve => setTimeout(
         spec: Any,
     ) -> Any:
         session = self._create_session(server_url, spec)
+        if spec.platform == "ios" and isinstance(session, SimulatorAppiumSession):
+            directory = tempfile.TemporaryDirectory(prefix="peers-mobile-native-output-")
+            self._native_output_roots.append(directory)
+            session.ios_launch, session.capture_native_output = ios_native_output_callbacks(
+                directory=Path(directory.name), client_id=spec.client_id,
+                device=spec.device.identifier, application_id=spec.build.application_id,
+                writer=artifacts, sensitive_values=(ACTOR_PASSWORD,),
+            )
         self.sessions.append(session)
         session.start()
         self._record(spec.client_id, "session-created")
