@@ -183,15 +183,21 @@
       "id": "social-private-platform-boundary",
       "domain": "social",
       "direction": "acceptance_validates_product",
-      "features": ["social-private-moments-desktop"],
-      "required_gates": ["social-private-desktop-e2e"],
-      "synthetic_paths": ["docs/architecture/domains/social/core/product-definition.md"],
+      "features": ["social-private-moments-desktop", "social-private-same-station-mixed-native"],
+      "required_gates": ["social-private-desktop-e2e", "social-same-station-mobile-desktop-e2e"],
+      "synthetic_paths": [
+        "docs/architecture/domains/social/core/product-definition.md",
+        "tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py"
+      ],
       "evidence": {
         "truth_sources": ["Social platform matrix and current Native Desktop runtime report"],
-        "surfaces": ["Native Desktop Private Moments"],
-        "proven_by": ["social-private-desktop-e2e"],
-        "proven_scope": ["AS20, AS23 and same-station-regression comment interaction only when the attached original Suite passes"],
-        "unproven_scope": ["SOC-SEC-AS14 Mobile parity"]
+        "surfaces": ["Native Desktop Private Moments", "single-Station macOS Desktop and iOS composers, feeds, comments and reactions"],
+        "proven_by": ["social-private-desktop-e2e", "social-same-station-mobile-desktop-e2e"],
+        "proven_scope": [
+          "AS20, AS23 and same-station-regression comment interaction only when the attached original Suite passes",
+          "single-Station bidirectional Desktop and iOS private text, comments and post reactions only when the exact-source mixed Suite passes"
+        ],
+        "unproven_scope": ["SOC-SEC-AS14 full Mobile parity", "public feed, media, restart and revocation in the bounded mixed Suite"]
       }
     },
     {

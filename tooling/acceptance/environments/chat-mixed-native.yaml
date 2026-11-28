@@ -110,6 +110,10 @@
     "sim-ios-peer"
   ],
   "gate_client_ids": {
+    "social-same-station-mobile-desktop-e2e": [
+      "desktop-alice",
+      "sim-ios-peer"
+    ],
     "chat-lifecycle-mixed-client-multi-device-e2e": [
       "desktop-alice",
       "desktop-bob",
@@ -154,6 +158,17 @@
       "sim-ios-peer": "station-primary"
     }
   },
+  "gate_harness_actions": {
+    "social-same-station-mobile-desktop-e2e": [
+      "cleanup", "getRealtimeDevice", "lifecycle.restart", "lifecycle.scope.read",
+      "lifecycle.waitReady", "messaging.reconcile", "recovery.backup.fixture.prepare",
+      "recovery.backup.inventory", "moments.private.comment.submit",
+      "moments.private.comments.read", "moments.private.interaction.replay",
+      "moments.private.interaction.observe", "moments.private.publishText",
+      "moments.private.read", "moments.private.reconcile", "moments.private.snapshot",
+      "navigation.apply", "navigation.snapshot", "recovery.snapshot", "social.reconcile"
+    ]
+  },
   "harness": {
     "namespace": "__PEERS_MOBILE_ACCEPTANCE__",
     "required_actions": [
@@ -196,6 +211,7 @@
   "proof_scope": {
     "proves": [
       "macOS Desktop and iOS simulator mixed-client Chat convergence",
+      "same-Station Desktop and iOS private Social through its separately selected production Harness contract",
       "same-Station and cross-Station Direct and Group receiver behavior",
       "same-actor Desktop and Mobile continuity",
       "cross-device durable call resolution",

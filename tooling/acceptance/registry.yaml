@@ -2,6 +2,17 @@
   "version": 1,
   "rules": [
     {
+      "id": "social-same-station-mixed-native",
+      "features": ["social-private-same-station-mixed-native", "social-private-moments-desktop"],
+      "when": {"paths": [
+        "tooling/acceptance/features/social-private-same-station-mixed-native.yaml",
+        "tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py",
+        "tooling/acceptance/gates/social/test_same_station_mobile_desktop_e2e.py",
+        "docs/architecture/domains/social/core/product-definition.md"
+      ]},
+      "require": ["social-private-desktop-e2e", "social-same-station-mobile-desktop-e2e", "social-domain-validation"]
+    },
+    {
       "id": "desktop-runtime-diagnostics",
       "features": ["desktop-runtime-diagnostics"],
       "when": {"paths": [

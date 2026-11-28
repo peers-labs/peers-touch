@@ -98,6 +98,7 @@ from tooling.acceptance.gates.mobile.simulator_harness_contract import (
     CHAT_MIXED_NATIVE_GATE_IDS,
     SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS,
     SOCIAL_CROSS_STATION_MIXED_GATE_IDS,
+    SOCIAL_SAME_STATION_MIXED_GATE_ID,
     STATION_ACCESS_NATIVE_CHILD_HARNESS_ACTIONS,
     STATION_ACCESS_NATIVE_GATE_IDS,
     STATION_LIFECYCLE_CHILD_HARNESS_ACTIONS,
@@ -9917,6 +9918,28 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
         ) = None
         self._appium_cleanup_registered = False
         self._same_station_catalog: EnvironmentContract | None = None
+        self._same_station_gate_id: str | None = None
+
+    def _load_overlay(self) -> dict[str, Any]:
+        overlay = super()._load_overlay()
+        if getattr(self, "_same_station_gate_id", None) == SOCIAL_SAME_STATION_MIXED_GATE_ID:
+            overlay["harness"]["required_actions"] = self._same_station_social_harness_actions(overlay)
+        return overlay
+
+    def _same_station_social_harness_actions(self, overlay: Mapping[str, Any]) -> list[str]:
+        by_gate = overlay.get("gate_harness_actions")
+        actions = by_gate.get(SOCIAL_SAME_STATION_MIXED_GATE_ID) if isinstance(by_gate, Mapping) else None
+        if (
+            not isinstance(actions, list)
+            or not all(isinstance(action, str) for action in actions)
+            or len(actions) != len(SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS)
+            or set(actions) != SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
+        ):
+            raise BlockedError(
+                reason="Same-Station Social requires its exact production Harness actions",
+                resource=f"{self.environment_id}:social-harness",
+            )
+        return actions
 
     def prepare_fixture_authority(self, *, budget_seconds: float) -> dict[str, str]:
         self._select_same_station_topology(self.evidence_run.gate_id)
@@ -9924,6 +9947,9 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
 
     def _select_same_station_topology(self, gate_id: str) -> None:
         scopes = {
+            SOCIAL_SAME_STATION_MIXED_GATE_ID: (
+                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "charlie"},
+            ),
             "chat-lifecycle-mixed-client-same-station-e2e": (
                 "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "charlie"},
             ),
@@ -9939,19 +9965,25 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
             return
         service_id, actors = scope
         catalog = self.contract
-        selected = super()._clients_for_gate(gate_id, self._load_overlay())
+        overlay = self._load_overlay()
+        if gate_id == SOCIAL_SAME_STATION_MIXED_GATE_ID:
+            self._same_station_social_harness_actions(overlay)
+        selected = super()._clients_for_gate(gate_id, overlay)
         if (
             {client.id: client.actor for client in selected} != actors
             or {client.service_bindings["station"].service_id for client in selected}
             != {service_id}
         ):
             raise BlockedError(
-                reason=f"Same-Station Chat {gate_id} requires its declared actors on {service_id}",
+                reason=f"Same-Station native {gate_id} requires its declared actors on {service_id}",
                 resource="chat-mixed-native:same-station-topology",
             )
         # Keep the complete catalog for validating unrelated Gate variants.
         # Only the selected service participates in authority, equipment and reset.
         self._same_station_catalog = catalog
+        self._same_station_gate_id = gate_id
+        if gate_id == SOCIAL_SAME_STATION_MIXED_GATE_ID:
+            self.child_harness_actions = SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
         self.contract = dataclasses.replace(
             catalog,
             services={service_id: catalog.services[service_id]},

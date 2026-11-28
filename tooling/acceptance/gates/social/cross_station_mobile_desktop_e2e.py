@@ -93,6 +93,7 @@ def revocation_restart_no_resurrection(
 
 
 class Gate(AcceptanceGate):
+    runtime_reuse = RUNTIME_REUSE
     gate_id = GATE_ID
     phase = "R001-06 Cross-Station Desktop and iOS Moments"
     bom = ("SOC-SEC-RC09", "SOC-SEC-AS25")
@@ -129,7 +130,7 @@ class Gate(AcceptanceGate):
             or ""
         )
         self.ledger = SuiteRuntimeLedger(
-            RUNTIME_REUSE,
+            self.runtime_reuse,
             suite_runtime_id=fixture_epoch,
             source_digest=source_commit,
             fixture_epoch=fixture_epoch,

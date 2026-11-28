@@ -2317,6 +2317,25 @@
       },
       "description": "Run the original nine private Social scenarios through one Runner preparation, three Native launches and at most two windows; preserve original receiver, painted, retry and recovery proof."
     },
+    "social-same-station-mobile-desktop-e2e": {
+      "e2e": {
+        "journeys": [{"id": "single-station-mobile-desktop-private-social", "uses": ["tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py#Gate.run"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py#Gate.run", "purpose": "Compose bounded native private publish, comments and post reactions on one Station", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Bind and authenticate the existing native Chat clients once", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]}
+        ]
+      },
+      "argv": ["python3", "-m", "tooling.acceptance.gates.social.same_station_mobile_desktop_e2e"],
+      "ephemeralCapabilities": ["mobile.simulator.appium-session"],
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
+      "timeout_seconds": 1800,
+      "environment": "chat-mixed-native",
+      "provisioner": "chat-mixed-native",
+      "tier": "env-evidence",
+      "description": "Prove one-Station macOS Desktop and iOS private text publication, comments and post reactions through both native controls and receivers, using one Suite Runtime and the original mixed-client Provisioner."
+    },
     "social-cross-station-mobile-desktop-e2e": {
       "e2e": {"journeys": [{"id": "mobile-desktop-private-social", "uses": ["tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py#Gate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py#Gate.run", "purpose": "Execute original mixed private publish, read, comment, like and cleanup Suite", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
