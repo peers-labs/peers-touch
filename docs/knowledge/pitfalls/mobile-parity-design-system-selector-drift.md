@@ -147,3 +147,15 @@ Contacts Journey observes its visible frame, reads the current durable draft
 identities and delegates to the original Restore action and identity check.
 It preserves those drafts before continuing; it does not discard them or click
 the underlying profile control through the overlay.
+
+PhotoKit's virtual grid images can report `visible=false` while their pixels are
+on screen. The original profile-image Journey used `click_element` on such an
+image; Appium returned success but the picker remained open and the profile
+revision did not change. Chat already handled this native behavior by tapping
+the semantic grid element at its observed center. Both Journeys now use that
+single selection operation. Chat requires enabled Add/Done confirmation;
+the profile's single-item picker closes automatically after selection.
+Both require native closure, and profile checks retain their owner revision,
+decoded image and restart assertions. The regression executes the original
+profile Journey with a virtual element whose ordinary click has no effect;
+it must reach the owner commit through the native tap.

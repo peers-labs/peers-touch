@@ -168,6 +168,14 @@ frames do not prove that the system keyboard has finished closing. Preserve the
 native tree reference with the state; malformed or failed native reads remain
 failures.
 
+Chat and profile-image Journeys use the same native photo selection operation.
+PhotoKit grid images may report `visible=false` while rendered; select the
+semantic grid element by tapping its observed native center. Require the native
+picker to close before reading the application. Chat's multiple-item picker
+requires its enabled Add/Done control; the single-item avatar and cover picker
+closes after selection. Profile proof additionally requires the authoritative
+revision and decoded image, then retained-image readback after native restart.
+
 ## 10. Failure Handling
 
 - Missing required environment or lease: `BLOCKED`.

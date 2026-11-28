@@ -1345,6 +1345,81 @@ process.stdout.write(JSON.stringify(result ?? null));
                 expected_build_identity={},
             )
 
+    def test_profile_photo_selection_taps_virtual_item_before_owner_commit(self) -> None:
+        gate = SimulatorSocialGate("chat-contacts")
+        original = {"avatar": "original-avatar", "header": "original-header", "profileRevision": "0"}
+        profile = dict(original)
+        selected = []
+        readbacks = []
+
+        def action(name, input=None):
+            if name == "settings.profile.read":
+                readbacks.append(dict(profile))
+                return dict(profile)
+            if name == "settings.profile.update":
+                return {"profile": original}
+            return {}
+
+        def native_script(script, input=None):
+            if script == "mobile: tap":
+                self.assertEqual(input, {"elementId": "photo", "x": 66.5, "y": 66.5})
+                selected.append(input)
+                profile.update(avatar="selected-avatar", profileRevision="1")
+            return False
+
+        session = SimpleNamespace(
+            platform="ios",
+            device=SimpleNamespace(identifier="retained-ios"),
+            call_action=Mock(side_effect=action),
+            switch_to_native=Mock(),
+            switch_to_app_webview=Mock(),
+            get_page_source=Mock(return_value=(
+                '<App><XCUIElementTypeImage type="XCUIElementTypeImage" name="PXGGridLayout-Info" '
+                'label="Photo, seeded" visible="false" x="0" y="312" width="133" height="133"/></App>'
+            )),
+            screenshot_bytes=Mock(return_value=b"native-png"),
+            click_element=Mock(),
+            execute_script=Mock(side_effect=native_script),
+        )
+
+        def find(_, predicate):
+            if "XCUIElementTypeImage" in predicate:
+                return "photo"
+            if "Add" in predicate or "Done" in predicate:
+                return None
+            return None if selected else "cancel"
+
+        def wait(read, label):
+            if label == "Committed avatar decodes in Me":
+                raise GateError("profile commit reached")
+            for _ in range(3):
+                value = read()
+                if value is not None:
+                    return value
+            raise GateError(f"{label} did not converge")
+
+        with (
+            patch(
+                "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
+                return_value=SimpleNamespace(returncode=0),
+            ),
+            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_wait_ui"),
+            patch.object(gate, "_wait_for_value", side_effect=wait),
+            patch.object(gate, "_find_native_element_or_none", side_effect=find),
+            self.assertRaisesRegex(GateError, "profile commit reached"),
+        ):
+            gate._run_native_profile_images(
+                artifacts=Mock(),
+                session=session,
+                actor=self._actor("sim-ios", "alice"),
+                journey=Mock(),
+                expected_build_identity={},
+            )
+        self.assertEqual(len(selected), 1)
+        session.click_element.assert_called_once_with("cancel")
+        self.assertTrue(any(value["profileRevision"] == "1" for value in readbacks))
+
     def test_visible_profile_recovery_uses_original_restore_and_preserves_all_drafts(self) -> None:
         gate = SimulatorSocialGate("chat-contacts")
         drafts = [
@@ -1966,7 +2041,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             patch.object(gate, "_find_native_element_or_none", side_effect=find),
             patch.object(gate, "_wait_for_value", side_effect=wait),
         ):
-            result = gate._select_native_chat_photo(session)
+            result = gate._select_native_photo(session, confirm_selection=True)
         session.execute_script.assert_called_once_with(
             "mobile: tap", {"elementId": "photo", "x": 66.5, "y": 66.5},
         )
@@ -2018,7 +2093,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_find_native_element_or_none", side_effect=find),
             patch.object(gate, "_wait_for_value", side_effect=lambda probe, _: probe()),
-            patch.object(gate, "_select_native_chat_photo", return_value={"selectionConfirmed": True}),
+            patch.object(gate, "_select_native_photo", return_value={"selectionConfirmed": True}),
             patch.object(gate, "_wait_received_media_message", return_value={
                 "messageId": "image-message",
                 "attachments": [{

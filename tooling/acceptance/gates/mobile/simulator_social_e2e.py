@@ -4225,13 +4225,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                     raise GateError("Cancelling the native picker changed the profile image")
                 self._click_ui(session, selector, f"Select the native {field} image")
                 session.switch_to_native()
-                image = self._wait_for_value(
-                    lambda: self._find_native_element_or_none(
-                        session,
-                        "type == 'XCUIElementTypeImage' AND (label CONTAINS 'Photo' OR label CONTAINS '照片')",
-                    ), "Seeded photo in the native picker",
-                )
-                session.click_element(image)
+                selection = self._select_native_photo(session, confirm_selection=False)
                 session.switch_to_app_webview()
                 self._restore_visible_recovery_drafts(session)
 
@@ -4251,6 +4245,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
                 )
                 images[field] = {
                     "cancelPreservedProfile": True,
+                    "nativeSelection": selection,
                     "committedRevision": saved["profileRevision"],
                     "assetUrlSha256": hashlib.sha256(saved[field].encode("utf-8")).hexdigest(),
                     "nativeAccessibility": native_ax.to_dict(),
@@ -5268,7 +5263,7 @@ return {
         if cancelled["attachmentCount"] != 0 or cancelled["editableFocus"]:
             raise GateError("Cancelling Chat photo selection changed attachments or focused an input")
         open_picker()
-        selection = self._select_native_chat_photo(sender_session)
+        selection = self._select_native_photo(sender_session, confirm_selection=True)
         sender_session.switch_to_app_webview()
         draft = self._wait_for_value(
             lambda: sender_session.execute_script(
@@ -5304,11 +5299,13 @@ return image?.complete && image.naturalWidth > 0
             "fixturePickerResultInjected": False,
         }
 
-    def _select_native_chat_photo(self, session: Any) -> dict[str, Any]:
+    def _select_native_photo(
+        self, session: Any, *, confirm_selection: bool,
+    ) -> dict[str, Any]:
         photo = self._wait_for_value(
             lambda: self._find_native_element_or_none(
                 session, "type == 'XCUIElementTypeImage' AND name == 'PXGGridLayout-Info'",
-            ), "Native Chat photo grid item",
+            ), "Native photo grid item",
         )
         tree = ElementTree.fromstring(session.get_page_source())
         item = next(
@@ -5318,24 +5315,25 @@ return image?.complete && image.naturalWidth > 0
             None,
         )
         if item is None:
-            raise GateError("Selected native Chat photo has no matching accessibility bounds")
+            raise GateError("Selected native photo has no matching accessibility bounds")
         width, height = float(item.get("width", "0")), float(item.get("height", "0"))
         if not (0 < width < 10000 and 0 < height < 10000):
-            raise GateError("Native Chat photo accessibility bounds are invalid")
+            raise GateError("Native photo accessibility bounds are invalid")
         # PhotoKit's virtual AX images can report visible=false even while
         # rendered. Tap the semantic element's observed center directly;
         # XCUIElement.tap() may otherwise try to scroll that virtual item.
         session.execute_script("mobile: tap", {
             "elementId": photo, "x": width / 2, "y": height / 2,
         })
-        confirm = self._wait_for_value(
-            lambda: self._find_native_element_or_none(
-                session,
-                "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true AND "
-                "(label == 'Add' OR label == '添加' OR label == 'Done' OR label == '完成')",
-            ), "Native Chat photo selection enables confirmation",
-        )
-        session.click_element(confirm)
+        if confirm_selection:
+            confirm = self._wait_for_value(
+                lambda: self._find_native_element_or_none(
+                    session,
+                    "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true AND "
+                    "(label == 'Add' OR label == '添加' OR label == 'Done' OR label == '完成')",
+                ), "Native photo selection enables confirmation",
+            )
+            session.click_element(confirm)
         self._wait_for_value(
             lambda: True if self._find_native_element_or_none(
                 session,
@@ -5343,7 +5341,7 @@ return image?.complete && image.naturalWidth > 0
                 "(label == 'Cancel' OR label == '取消' OR label == 'Done' OR label == '完成' "
                 "OR label == 'Add' OR label == '添加')",
             ) is None else None,
-            "Native Chat photo picker closes after confirmation",
+            "Native photo picker closes after selection",
         )
         return {
             "photoLabel": item.get("label", ""),
