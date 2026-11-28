@@ -38,7 +38,10 @@ from tooling.acceptance.gates.mobile.messaging_journey import (
     MobileMessagingJourney,
     MessagingActor,
 )
-from tooling.acceptance.gates.mobile.moments_cutover import assert_public_composer_signed
+from tooling.acceptance.gates.mobile.moments_cutover import (
+    assert_public_composer_signed,
+    open_mobile_moments_scope,
+)
 from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 from tooling.acceptance.gates.mobile.simulator_e2e import (
     SimulatorCallbackRoutingGate,
@@ -1169,21 +1172,10 @@ Promise.race([check, new Promise(resolve => setTimeout(
             '[data-acceptance-id="social-moments-page"]',
             "Moments page",
         )
+        open_mobile_moments_scope(self, receiver_session, "explore")
         self._click_ui(
             receiver_session,
-            '[data-acceptance-id="social-feed-scope-explore"]',
-            "Explore tab",
-        )
-        self._wait_ui_attribute(
-            receiver_session,
-            '[data-acceptance-id="social-moments-page"]',
-            "data-feed-scope",
-            "explore",
-            "Explore scope",
-        )
-        self._click_ui(
-            receiver_session,
-            '[data-acceptance-id="social-explore-sort-open"]',
+            '[data-action-id="moments.feed.sort"]',
             "Explore sort sheet",
         )
         self._click_ui(
@@ -1191,18 +1183,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
             '[data-acceptance-id="social-explore-sort-hot"]',
             "Explore hot sort",
         )
-        self._click_ui(
-            receiver_session,
-            '[data-acceptance-id="social-feed-scope-home"]',
-            "Home tab",
-        )
-        self._wait_ui_attribute(
-            receiver_session,
-            '[data-acceptance-id="social-moments-page"]',
-            "data-feed-scope",
-            "home",
-            "Home scope",
-        )
+        open_mobile_moments_scope(self, receiver_session, "home")
         receiver_post = self._wait_for_moment(
             receiver_session,
             post_id,
@@ -1233,7 +1214,12 @@ Promise.race([check, new Promise(resolve => setTimeout(
         )
         self._click_ui(
             session,
-            '[data-acceptance-id="social-search-open"]',
+            '[data-action-id="moments.more"]',
+            "Moments more menu before People search",
+        )
+        self._click_ui(
+            session,
+            '[data-action-id="moments.people-search"]',
             "Social Search",
         )
         self._wait_ui(
@@ -1340,7 +1326,7 @@ return {
         )
         self._click_ui(
             sender_session,
-            '[data-acceptance-id="social-circles-open"]',
+            '.mobile-moments-scopes [data-action-id="segment.circles"]',
             "Social Circles",
         )
         self._wait_ui(
@@ -1782,28 +1768,28 @@ return [...document.querySelectorAll(selector)].some(node => {
 const page = document.querySelector(
   '[data-acceptance-id="social-moments-page"]'
 );
-const tablist = page?.querySelector('[role="tablist"]');
+const scopes = page?.querySelector('.mobile-moments-scopes .pt-segmented[role="group"]');
 const cards = page?.querySelectorAll(
   '[data-acceptance-id="social-moment-card"]'
 ) || [];
 const pageRect = page?.getBoundingClientRect();
-const scopeRect = page?.querySelector('[role="tablist"]')?.getBoundingClientRect();
+const headerRect = page?.querySelector('.mobile-moments-header')?.getBoundingClientRect();
 const firstCardStyle = cards[0] ? getComputedStyle(cards[0]) : null;
 return {
   viewportWidth: window.visualViewport?.width || window.innerWidth,
   viewportHeight: window.visualViewport?.height || window.innerHeight,
-  tabCount: tablist?.querySelectorAll('[role="tab"]').length || 0,
+  tabCount: scopes?.querySelectorAll('button[aria-pressed]').length || 0,
   cardCount: cards.length,
   searchLabelled: Boolean(
-    page?.querySelector('[data-acceptance-id="social-search-open"][aria-label]')
+    page?.querySelector('[data-action-id="moments.search.open"][aria-label]')
   ),
   circlesLabelled: Boolean(
-    page?.querySelector('[data-acceptance-id="social-circles-open"][aria-label]')
+    scopes?.querySelector('[data-action-id="segment.circles"]')?.textContent.trim()
   ),
   composerLabelled: Boolean(
     page?.querySelector('[data-acceptance-id="social-composer-open"][aria-label]')
   ),
-  scopeWidth: Number(scopeRect?.width || 0),
+  headerWidth: Number(headerRect?.width || 0),
   pageWidth: Number(pageRect?.width || 0),
   flatFeed: !firstCardStyle || (
     Number.parseFloat(firstCardStyle.borderTopLeftRadius || '0') <= 1
@@ -1821,7 +1807,7 @@ return {
             or metrics.get("searchLabelled") is not True
             or metrics.get("circlesLabelled") is not True
             or metrics.get("composerLabelled") is not True
-            or float(metrics.get("scopeWidth", 0))
+            or float(metrics.get("headerWidth", 0))
             < float(metrics.get("pageWidth", 0)) - 40
             or metrics.get("flatFeed") is not True
         ):
@@ -1963,7 +1949,7 @@ return {
     ariaDisabled: node.getAttribute('aria-disabled'),
   })),
   composerInputs: Array.from(document.querySelectorAll('textarea.message-composer-input'))
-    .filter(visible).map(node => ({length: node.value.length, disabled: node.disabled})),
+    .filter(visible).map(node => ({valueLength: node.value.length, disabled: node.disabled})),
   composerTools: Array.from(document.querySelectorAll('[data-action-id="chat.composer.tools"]'))
     .filter(visible).length,
 };

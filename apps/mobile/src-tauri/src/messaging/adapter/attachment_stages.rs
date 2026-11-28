@@ -3,6 +3,7 @@ use super::MobileMessagingStore;
 use messaging_core::proto::chat::AttachmentSourceStageRecord;
 use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
+use std::path::{Component, Path};
 
 const MAX_STAGE_COUNT: i64 = 128;
 const MAX_STAGE_BYTES: i64 = 512 * 1024 * 1024;
@@ -29,6 +30,39 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), String> {
 }
 
 impl MobileMessagingStore {
+    /// An iOS data container can move while its encrypted database is retained.
+    /// Rebind only this profile's engine-managed sources and cache, atomically,
+    /// before startup cleanup or workers inspect their durable ownership.
+    pub(crate) fn rebind_attachment_paths(&self, root: &Path) -> Result<(), String> {
+        self.with_transaction(|transaction| {
+            for (table, column) in [
+                ("mobile_attachment_source_stages", "source_local_ref"),
+                ("messaging_attachment_transfers", "source_local_ref"),
+                ("messaging_attachment_transfers", "partial_local_ref"),
+                ("messaging_attachment_projections", "local_cache_path"),
+            ] {
+                let paths = {
+                    let mut statement = transaction.prepare(&format!(
+                        "SELECT DISTINCT {column} FROM {table}
+                         WHERE {column} IS NOT NULL AND {column} <> ''",
+                    )).map_err(|error| error.to_string())?;
+                    let rows = statement.query_map([], |row| row.get::<_, String>(0))
+                        .map_err(|error| error.to_string())?;
+                    rows.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?
+                };
+                for old in paths {
+                    if let Some(current) = relocated_attachment_path(&old, root)? {
+                        transaction.execute(
+                            &format!("UPDATE {table} SET {column}=?1 WHERE {column}=?2"),
+                            params![current, old],
+                        ).map_err(|error| error.to_string())?;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
     pub(crate) fn save_attachment_source_stage(
         &self,
         source: &str,
@@ -166,5 +200,127 @@ impl MobileMessagingStore {
             .execute("DELETE FROM mobile_attachment_source_stages WHERE stage_id=?1",
                 params![stage_id]).map_err(|error| error.to_string())?;
         Ok(())
+    }
+}
+
+fn relocated_attachment_path(source: &str, root: &Path) -> Result<Option<String>, String> {
+    let profile = root.file_name().and_then(|value| value.to_str())
+        .ok_or("mobile attachment profile path is invalid")?;
+    if root.parent().and_then(Path::file_name) != Some(std::ffi::OsStr::new("attachments")) {
+        return Err("mobile attachment root is invalid".into());
+    }
+    let marker = format!("/attachments/{profile}/");
+    let Some((container, relative)) = source.rsplit_once(&marker) else { return Ok(None) };
+    if !Path::new(container).is_absolute() {
+        return Ok(None);
+    }
+    let mut components = Path::new(relative).components();
+    let managed = matches!(components.next(), Some(Component::Normal(name))
+        if name == "sources" || name == "cache");
+    let leaf = matches!(components.next(), Some(Component::Normal(name))
+        if name.to_str().is_some_and(|name| !name.is_empty()
+            && name.bytes().all(|byte| byte.is_ascii_alphanumeric()
+                || matches!(byte, b'.' | b'-' | b'_'))));
+    if !managed || !leaf || components.next().is_some() {
+        return Ok(None);
+    }
+    let current = root.join(relative).to_str()
+        .ok_or("mobile attachment path is not UTF-8")?.to_string();
+    Ok((current != source).then_some(current))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{relocated_attachment_path, MobileMessagingStore};
+    use rusqlite::Connection;
+    use std::path::Path;
+
+    #[test]
+    fn relocation_covers_only_managed_paths_in_the_same_profile() {
+        let root = Path::new("/new-container/attachments/profile-1");
+        for suffix in [
+            "sources/01SOURCE.stage",
+            "sources/01SOURCE.stage.transfer-01ATTACHMENT.part",
+            "cache/01ATTACHMENT",
+            "cache/01ATTACHMENT.part",
+        ] {
+            assert_eq!(
+                relocated_attachment_path(&format!("/old-container/attachments/profile-1/{suffix}"), root).unwrap(),
+                Some(format!("/new-container/attachments/profile-1/{suffix}")),
+            );
+        }
+        for unchanged in [
+            "/new-container/attachments/profile-1/sources/01SOURCE.stage",
+            "/old-container/attachments/other-profile/sources/01SOURCE.stage",
+            "/tmp/external-source",
+            "/old-container/attachments/profile-1/sources/../foreign",
+            "/old-container/attachments/profile-1/cache/nested/file",
+        ] {
+            assert_eq!(relocated_attachment_path(unchanged, root).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn relocation_rebinds_all_durable_path_columns_without_changing_transfer_state() {
+        let store = MobileMessagingStore::from_connection(Connection::open_in_memory().unwrap()).unwrap();
+        {
+            let connection = store.connection.lock().unwrap();
+            connection.execute_batch(
+                "INSERT INTO messaging_attachment_transfers VALUES (
+                    'attachment', 'conversation', 'message', 'station', 1, 1, '', 0,
+                    zeroblob(32), X'00', '/old/attachments/profile-1/sources/source.stage',
+                    '/old/attachments/profile-1/sources/source.stage.transfer-attachment.part',
+                    zeroblob(32), zeroblob(12), 17, 1024, 3, 10, 0, 10
+                 );
+                 INSERT INTO messaging_attachment_projections (
+                    message_id, attachment_id, object_id, storage_ref, filename, mime_type,
+                    plaintext_size, plaintext_sha256, object_key, base_nonce, descriptor_bytes,
+                    availability_state, local_cache_path
+                 ) VALUES (
+                    'message', 'attachment', 'object', 'ref', 'note.txt', 'text/plain',
+                    17, zeroblob(32), zeroblob(32), zeroblob(12), X'01', 'available',
+                    '/old/attachments/profile-1/cache/attachment'
+                 );",
+            ).unwrap();
+        }
+        let root = Path::new("/new/attachments/profile-1");
+        store.rebind_attachment_paths(root).unwrap();
+        store.rebind_attachment_paths(root).unwrap();
+        let connection = store.connection.lock().unwrap();
+        let transfer: (String, String, i64, i64, Vec<u8>) = connection.query_row(
+            "SELECT source_local_ref, partial_local_ref, state, attempt_count, completed_chunk_bitmap
+             FROM messaging_attachment_transfers", [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        ).unwrap();
+        assert_eq!(transfer, (
+            "/new/attachments/profile-1/sources/source.stage".into(),
+            "/new/attachments/profile-1/sources/source.stage.transfer-attachment.part".into(),
+            1, 3, vec![0],
+        ));
+        let cache: String = connection.query_row(
+            "SELECT local_cache_path FROM messaging_attachment_projections", [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(cache, "/new/attachments/profile-1/cache/attachment");
+    }
+
+    #[test]
+    fn relocation_conflict_rolls_back_every_rebound_source() {
+        let store = MobileMessagingStore::from_connection(Connection::open_in_memory().unwrap()).unwrap();
+        {
+            let connection = store.connection.lock().unwrap();
+            connection.execute_batch(
+                "INSERT INTO mobile_attachment_source_stages VALUES
+                 ('first', 'conversation', '/old/attachments/profile-1/sources/a.stage', 1, X'01'),
+                 ('second', 'conversation', '/old/attachments/profile-1/sources/b.stage', 1, X'02'),
+                 ('conflict', 'conversation', '/new/attachments/profile-1/sources/b.stage', 1, X'03');",
+            ).unwrap();
+        }
+        assert!(store.rebind_attachment_paths(Path::new("/new/attachments/profile-1")).is_err());
+        let connection = store.connection.lock().unwrap();
+        let first: String = connection.query_row(
+            "SELECT source_local_ref FROM mobile_attachment_source_stages WHERE stage_id='first'",
+            [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(first, "/old/attachments/profile-1/sources/a.stage");
     }
 }

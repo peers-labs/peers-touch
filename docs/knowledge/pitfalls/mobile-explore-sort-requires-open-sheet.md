@@ -26,9 +26,13 @@ is rendered only after the visible sort control opens the sheet.
 
 ## Mitigation
 
-The Home/Explore journey opens `social-explore-sort-open` before selecting
+The Home/Explore journey opens `moments.feed.sort` before selecting
 `social-explore-sort-hot`. Both operations use the existing real UI path;
 the Gate does not inject sort state or bypass the sheet.
+
+The current header exposes Explore through `moments.more` → `moments.explore`.
+Read `data-feed-scope` before toggling and verify it after the menu action, so a
+retained Explore selection is not accidentally switched back to Home.
 
 ## How To Detect A Recurrence
 

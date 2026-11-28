@@ -1064,6 +1064,11 @@ UI typed intent
   ciphertext URL 或 transfer token。restore 从 validated archive 重建 FTS。
 - transfer checkpoint 和 decrypted cache 不进入 recovery；descriptor、private metadata、
   plaintext hash 和 trust 进入 recovery。fresh device 按需重新下载 ciphertext。
+- Mobile 原安装的数据目录迁移后，Engine 必须先在同一数据库事务中重绑定该
+  Profile 的 composer source、transfer source/partial 和 cache 路径，再清理
+  不完整源文件并启动 worker。重绑定保留 stage/message identity、传输状态和
+  hash；其他 Profile、外部路径及越界路径不参与。目录变化不能使已完成的草稿
+  源文件变成无归属文件。
 
 ### 12.5 Forbidden Relationships
 

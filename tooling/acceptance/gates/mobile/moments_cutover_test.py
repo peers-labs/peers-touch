@@ -4,7 +4,10 @@ import unittest
 from unittest.mock import Mock
 
 from tooling.acceptance.core import GateError
-from tooling.acceptance.gates.mobile.moments_cutover import assert_public_composer_signed
+from tooling.acceptance.gates.mobile.moments_cutover import (
+    assert_public_composer_signed,
+    open_mobile_moments_scope,
+)
 
 
 class MomentsCutoverTests(unittest.TestCase):
@@ -40,3 +43,21 @@ class MomentsCutoverTests(unittest.TestCase):
         with self.assertRaisesRegex(GateError, "not received"):
             self.run_cutover([self.post])
         self.receiver.capture_screenshot.assert_not_called()
+
+    def test_scope_selection_opens_menu_before_toggle_and_requires_readback(self) -> None:
+        self.receiver.execute_script.return_value = "home"
+        open_mobile_moments_scope(self.gate, self.receiver, "explore")
+        self.assertEqual([call.args[1] for call in self.gate._click_ui.call_args_list], [
+            '[data-action-id="moments.more"]',
+            '[data-action-id="moments.explore"]',
+        ])
+        self.gate._wait_ui_attribute.assert_called_once_with(
+            self.receiver, '[data-acceptance-id="social-moments-page"]',
+            "data-feed-scope", "explore", "Moments explore readback",
+        )
+
+    def test_scope_selection_preserves_an_already_selected_explore_feed(self) -> None:
+        self.receiver.execute_script.return_value = "explore"
+        open_mobile_moments_scope(self.gate, self.receiver, "explore")
+        self.gate._click_ui.assert_not_called()
+        self.gate._wait_ui_attribute.assert_called_once()

@@ -5,6 +5,22 @@ from typing import Any
 from tooling.acceptance.core import GateError
 
 
+def open_mobile_moments_scope(gate: Any, session: Any, scope: str) -> None:
+    """Use the current header menu and observe its controlled feed scope."""
+    if scope not in {"home", "explore"}:
+        raise GateError("Unknown Mobile Moments feed scope")
+    page = '[data-acceptance-id="social-moments-page"]'
+    gate._wait_ui(session, page, "Moments feed before scope selection")
+    current = session.execute_script(
+        "return document.querySelector(arguments[0])?.getAttribute('data-feed-scope');",
+        page,
+    )
+    if current != scope:
+        gate._click_ui(session, '[data-action-id="moments.more"]', "Moments more menu")
+        gate._click_ui(session, '[data-action-id="moments.explore"]', f"Moments {scope} scope")
+    gate._wait_ui_attribute(session, page, "data-feed-scope", scope, f"Moments {scope} readback")
+
+
 def assert_public_composer_signed(
     gate: Any, session: Any, receiver: Any, actor_ptid: str, text: str,
 ) -> dict[str, Any]:
@@ -23,7 +39,7 @@ def assert_public_composer_signed(
     if not isinstance(post_id, str) or not post_id.isascii() or not post_id.isdecimal():
         raise GateError("Verified sender feed did not return a canonical public post ID")
     receiver.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:moments"})
-    gate._click_ui(receiver, '[data-acceptance-id="social-feed-scope-explore"]', "Public Explore")
+    open_mobile_moments_scope(gate, receiver, "explore")
     received = gate._wait_post_visible(receiver, post_id, text)
     return {"publicPostId": post_id, "publicReceiverReadback": received,
             "publicReceiverScreenshot": receiver.capture_screenshot("public-signed-mobile-received").to_dict()}

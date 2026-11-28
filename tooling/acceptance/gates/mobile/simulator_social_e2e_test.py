@@ -957,9 +957,11 @@ class SimulatorSocialGateTests(unittest.TestCase):
         sort_sheet_open = False
         hot_selected = False
 
-        def click_visible(_script: str, selector: str) -> bool:
+        def click_visible(script: str, selector: str) -> object:
             nonlocal sort_sheet_open, hot_selected
-            if selector.endswith('social-explore-sort-open"]'):
+            if "getAttribute('data-feed-scope')" in script:
+                return "explore"
+            if selector.endswith('moments.feed.sort"]'):
                 sort_sheet_open = True
             elif selector.endswith('social-explore-sort-hot"]'):
                 if not sort_sheet_open:

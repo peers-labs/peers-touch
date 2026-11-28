@@ -512,6 +512,7 @@ impl MobileMessagingEngine {
             .ok_or_else(|| "mobile messaging database parent is unavailable".to_string())?
             .join("attachments")
             .join(&profile_id);
+        store.rebind_attachment_paths(&attachment_root)?;
         cleanup_incomplete_attachment_stages(&attachment_root, store.as_ref())?;
         let enrollment = match store.device_enrollment()? {
             Some(_) => load_or_create_device_identity_for_device(
@@ -5679,6 +5680,32 @@ mod tests {
         assert!(engine.attachment_file_access.read_asset("main:1", &handle, None, false).is_err());
         drop(engine);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn completed_composer_source_survives_data_container_relocation() {
+        let (engine, root) = test_engine("composer-container-relocation");
+        let stage = engine.begin_attachment_stage(
+            "conversation-a", "note.txt", "text/plain", 6,
+            AttachmentContentKind::File as i32, 0, None,
+        ).unwrap();
+        engine.write_attachment_stage(&stage.stage_id, 0, b"abcdef").unwrap();
+        engine.complete_attachment_stage(&stage.stage_id).unwrap();
+        drop(engine);
+        let relocated = root.with_extension("relocated");
+        std::fs::rename(&root, &relocated).unwrap();
+        let engine = reopen_test_engine(&relocated);
+        let path = engine.attachment_stage_path(&stage.stage_id).unwrap();
+        assert!(path.exists(), "completed bytes were deleted after the container path changed");
+        let (recovered, adopted) = engine.recover_attachment_composer("conversation-a", &[]).unwrap();
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(recovered[0].stage_id, stage.stage_id);
+        assert!(adopted.is_none());
+        let (_, _, handle) = engine.restore_attachment_stage(&stage.stage_id, "composer-a").unwrap();
+        let asset = engine.attachment_file_access.read_asset("composer-a", &handle, None, false).unwrap();
+        assert_eq!(asset.bytes, b"abcdef");
+        drop(engine);
+        std::fs::remove_dir_all(relocated).unwrap();
     }
 
     #[test]
