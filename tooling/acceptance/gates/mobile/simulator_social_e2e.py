@@ -5324,6 +5324,7 @@ const sample = () => {
   return {
     x: rect.x, y: rect.y, width: rect.width, height: rect.height,
     disabled: button.disabled || button.getAttribute('aria-disabled') === 'true',
+    pointerEvents: getComputedStyle(button).pointerEvents,
     hitAtCenter: button.contains(hit),
     hitTag: hit?.localName ?? null,
     hitAction: hit?.closest('[data-action-id]')?.getAttribute('data-action-id') ?? null,
@@ -5337,8 +5338,16 @@ for (const type of ['touchstart', 'touchend', 'click']) document.addEventListene
   if (state.events.length >= 12) return;
   const point = event.changedTouches?.[0] ?? event;
   const action = event.target instanceof Element ? event.target.closest('[data-action-id]') : null;
+  const target = event.target instanceof Element ? event.target : null;
+  const hit = document.elementFromPoint(point.clientX, point.clientY);
   state.events.push({type, trusted: event.isTrusted, x: point.clientX, y: point.clientY,
     actionId: action?.getAttribute('data-action-id') ?? '',
+    targetTag: target?.localName ?? null,
+    targetClass: target?.getAttribute('class')?.slice(0, 200) ?? null,
+    targetSurface: target?.closest('[data-product-surface]')?.getAttribute('data-product-surface') ?? null,
+    hitTag: hit?.localName ?? null,
+    hitClass: hit?.getAttribute('class')?.slice(0, 200) ?? null,
+    sampleAtEvent: sample(),
     reachedVoice: action?.matches(voiceSelector) ?? false});
 }, {capture: true, signal: controller.signal});
 window.__peersChatVoiceActivation = {
