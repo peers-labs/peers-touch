@@ -1923,6 +1923,10 @@ return {
         def click() -> bool | None:
             value = session.execute_script(
                 """
+const rootError = document.querySelector('.root-error-screen');
+if (rootError) return {
+  rootError: rootError.querySelector('.root-error-message')?.textContent || '',
+};
 const node = Array.from(document.querySelectorAll(arguments[0])).find(
   candidate => !candidate.closest('[hidden], [inert]')
     && candidate.getClientRects().length > 0
@@ -1935,6 +1939,11 @@ return true;
 """,
                 selector,
             )
+            if isinstance(value, Mapping) and "rootError" in value:
+                raise GateError(
+                    f"{label} stopped by Mobile root error: "
+                    f"{redact_text(str(value['rootError']))}"
+                )
             return True if value is True else None
 
         SimulatorSocialGate._wait_for_value(click, label)
@@ -6167,13 +6176,14 @@ return {
         except DriverError:
             return None
 
-    @staticmethod
     def _restart_source_bound_station(
+        self,
         *,
         during_outage: Callable[[], None],
-        capability_client: EphemeralGateClient | None = None,
     ) -> dict[str, Any]:
-        client = capability_client or EphemeralGateClient.from_environment()
+        if self.capability_client is None:
+            self.capability_client = EphemeralGateClient.from_environment()
+        client = self.capability_client
         if client is None:
             raise GateError(
                 "Mobile Station outage capability is unavailable"
@@ -6201,9 +6211,6 @@ return {
                 f"Station outage capability failed: "
                 f"{redact_text(str(error))}"
             ) from error
-        finally:
-            if capability_client is None:
-                client.close()
         if (
             stopped.get("stopped") is not True
             or restored.get("restored") is not True

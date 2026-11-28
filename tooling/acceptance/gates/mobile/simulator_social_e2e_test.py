@@ -224,6 +224,13 @@ class SimulatorSocialGateTests(unittest.TestCase):
             str(state),
         )
 
+    def test_ui_action_stops_immediately_on_root_render_failure(self) -> None:
+        session = Mock()
+        session.execute_script.return_value = {"rootError": "TypeError: render failed"}
+        with self.assertRaisesRegex(GateError, "stopped by Mobile root error"):
+            SimulatorSocialGate._click_ui(session, '[data-action-id="remark"]', "Remark")
+        session.execute_script.assert_called_once()
+
     def test_circle_audience_selects_the_created_circle_row(self) -> None:
         gate = SimulatorSocialGate("ios-social-parity")
         sender_session = Mock()
@@ -2602,23 +2609,29 @@ class SimulatorSocialGateTests(unittest.TestCase):
             "buildCommit": "a" * 40,
         }
         capability = Mock()
-        capability.invoke.side_effect = [stopped, restored]
+        capability.invoke.side_effect = [{"prepared": True}, stopped, restored]
         outage_observed: list[str] = []
+        gate = SimulatorSocialGate("recovery")
 
         with patch(
             "tooling.acceptance.gates.mobile.simulator_social_e2e."
             "EphemeralGateClient.from_environment",
             return_value=capability,
-        ):
-            result = SimulatorSocialGate._restart_source_bound_station(
+        ) as bind:
+            gate._prepare_actor_identity(
+                Mock(client_id="sim-ios", session_id="owned-session"), "alice",
+            )
+            result = gate._restart_source_bound_station(
                 during_outage=lambda: outage_observed.append("stopped"),
             )
 
+        bind.assert_called_once_with()
         self.assertEqual(outage_observed, ["stopped"])
         self.assertEqual(result["beforeProcessIds"], [101])
         self.assertEqual(result["afterProcessIds"], [202])
-        self.assertEqual(capability.invoke.call_count, 2)
-        capability.close.assert_called_once_with()
+        self.assertEqual(capability.invoke.call_count, 3)
+        capability.close.assert_not_called()
+        self.assertIs(gate.capability_client, capability)
 
     def test_recovery_ui_uses_restart_and_authoritative_draft_readback(
         self,

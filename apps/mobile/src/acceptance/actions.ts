@@ -1505,7 +1505,12 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
   'moments.feed.read': async () => {
     const runtime = requireMomentsRuntime();
     if (!await runtime.intents.refreshPublicFeed()) {
-      throw new Error('acceptance.mobile.momentsFeedUnavailable');
+      const snapshot = runtime.state().home;
+      throw new Error(`acceptance.mobile.momentsFeedUnavailable:${JSON.stringify({
+        loadState: snapshot.loadState,
+        failure: snapshot.failure,
+        errorMessage: snapshot.errorMessage,
+      })}`);
     }
     const snapshot = runtime.state().home;
     return {
