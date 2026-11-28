@@ -175,6 +175,9 @@ picker to close before reading the application. Chat's multiple-item picker
 requires its enabled Add/Done control; the single-item avatar and cover picker
 closes after selection. Profile proof additionally requires the authoritative
 revision and decoded image, then retained-image readback after native restart.
+The Mobile avatar adapter supplies the renderable `src` from its authenticated
+asset runtime to shared Avatar. The asset's `source` remains its identity
+locator and is not an image download substitute.
 
 ## 10. Failure Handling
 
