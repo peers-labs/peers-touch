@@ -125,6 +125,8 @@ pub struct AcceptanceArchiveMessage {
     pub event_sequence: i64,
     pub event_hash: String,
     pub committed_at_unix_ms: i64,
+    pub sender_ptid: String,
+    pub sender_device_id: String,
     pub original_plaintext_sha256: String,
     pub edited_text_sha256: Option<String>,
     pub edited_at_unix_ms: Option<i64>,
@@ -2914,7 +2916,8 @@ impl MobileMessagingStore {
                         message.plaintext, message.edited_text, message.edited_at_unix_ms,
                         message.reply_to_message_id, message.thread_root_message_id,
                         message.retracted, message.hidden_for_actor,
-                        authority.committed_at_unix_ms
+                        authority.committed_at_unix_ms,
+                        message.sender_ptid, message.sender_device_id
                  FROM messaging_message_projections message
                  LEFT JOIN messaging_authority_events authority
                    ON authority.conversation_id = message.conversation_id
@@ -2936,6 +2939,8 @@ impl MobileMessagingStore {
                                 event_sequence: row.get(2)?,
                                 event_hash: String::new(),
                                 committed_at_unix_ms: row.get(4)?,
+                                sender_ptid: row.get(13)?,
+                                sender_device_id: row.get(14)?,
                                 original_plaintext_sha256: hex::encode(Sha256::digest(plaintext.as_bytes())),
                                 edited_text_sha256: edited.as_ref().map(|text| hex::encode(Sha256::digest(text.as_bytes()))),
                                 edited_at_unix_ms: row.get(7)?,
@@ -2956,6 +2961,8 @@ impl MobileMessagingStore {
                     || message.committed_at_unix_ms <= 0
                     || authority_time != Some(message.committed_at_unix_ms)
                     || message.event_id.is_empty() || message.event_id.len() > 512
+                    || message.sender_ptid.is_empty() || message.sender_ptid.len() > 512
+                    || message.sender_device_id.is_empty() || message.sender_device_id.len() > 512
                     || message.reply_to_message_id.as_ref().is_some_and(|id| id.len() > 512)
                     || message.thread_root_message_id.as_ref().is_some_and(|id| id.len() > 512)
                 {
@@ -15410,6 +15417,10 @@ mod tests {
         assert_eq!(reply.event_sequence, 3);
         assert_eq!(reply.event_hash, hex::encode([6; 32]));
         assert_eq!(reply.committed_at_unix_ms, 2_000);
+        assert_eq!(reply.sender_ptid, rows.messages[0].sender_ptid);
+        assert_eq!(reply.sender_device_id, rows.messages[0].sender_device_id);
+        assert!(!reply.sender_ptid.is_empty());
+        assert!(!reply.sender_device_id.is_empty());
         assert_eq!(reply.original_plaintext_sha256, hex::encode(Sha256::digest(b"reply-original-only body")));
         assert_eq!(reply.edited_text_sha256, Some(hex::encode(Sha256::digest(b"edited-only body"))));
         assert_eq!(reply.edited_at_unix_ms, Some(3_000));
@@ -15425,6 +15436,8 @@ mod tests {
     #[test]
     fn archive_observer_falsifies_persisted_field_loss() {
         for mutation in [
+            "UPDATE messaging_message_projections SET sender_ptid = 'foreign-actor' WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET sender_device_id = 'foreign-device' WHERE message_id = 'reply-message'",
             "UPDATE messaging_message_projections SET edited_text = NULL, edited_at_unix_ms = NULL WHERE message_id = 'reply-message'",
             "UPDATE messaging_message_projections SET reply_to_message_id = NULL WHERE message_id = 'reply-message'",
             "UPDATE messaging_message_projections SET thread_root_message_id = NULL WHERE message_id = 'reply-message'",

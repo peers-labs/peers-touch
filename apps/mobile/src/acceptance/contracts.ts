@@ -138,6 +138,7 @@ export const MOBILE_ACCEPTANCE_ACTION_NAMES = [
   'recovery.backup.fixture.prepare',
   'recovery.backup.inventory',
   'recovery.archive.observation',
+  'recovery.backup.completion',
   'moments.private.publish',
   'moments.private.publishText',
   'moments.private.read',
@@ -1501,6 +1502,10 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
   'recovery.archive.observation': {
     input: Pick<MessagingArchiveObservationInput, 'action' | 'selection'>;
     output: MessagingArchiveReadback | null;
+  };
+  'recovery.backup.completion': {
+    input: undefined;
+    output: import('../pages/settings/RecoveryBackupSection').SettingsBackupCompletion | null;
   };
   'social.people.search': {
     input: SocialPeopleSearchActionInput;

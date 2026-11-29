@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button, Text } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
@@ -6,8 +6,32 @@ import type { MobileAuthSession } from '../../features/auth/mobileAuthIdentity';
 import {
   messagingBackupStatus,
   messagingCreateOrRetryBackup,
+  type MessagingBackupInput,
   type MessagingBackupStatus,
 } from '../../services/mobileCommands';
+
+export interface SettingsBackupCompletion {
+  operationId: string;
+  lifecycleGeneration: number;
+  result: MessagingBackupStatus;
+}
+
+const completionReader = Symbol('settings.backup.completion');
+type BackupSectionElement = HTMLElement & {
+  [completionReader]?: (scope: MessagingBackupInput) => SettingsBackupCompletion | null;
+};
+
+// Reads the mounted Settings operation. It never submits, retries or infers
+// completion from the pending-reservation status query.
+export function readSettingsBackupCompletion(
+  scope: MessagingBackupInput,
+): SettingsBackupCompletion | null {
+  const sections = document.querySelectorAll<BackupSectionElement>(
+    '[data-product-surface="settings.recovery-backup"]',
+  );
+  if (sections.length !== 1) return null;
+  return sections[0][completionReader]?.(scope) ?? null;
+}
 
 const statusKeys: Record<MessagingBackupStatus['state'], string> = {
   no_pending_revision: 'mobile.settings.backup.description',
@@ -40,9 +64,17 @@ export function RecoveryBackupSection({ session }: { session: MobileAuthSession 
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const generation = useRef(0);
+  const operationOwner = useId();
+  const operationSequence = useRef(0);
+  const completion = useRef<{
+    scope: MessagingBackupInput;
+    generation: number;
+    value: SettingsBackupCompletion;
+  } | null>(null);
 
   useEffect(() => {
     const owner = ++generation.current;
+    completion.current = null;
     setBusy(false);
     setStatus(null);
     setFailure(null);
@@ -54,18 +86,38 @@ export function RecoveryBackupSection({ session }: { session: MobileAuthSession 
         setFailure('mobile.settings.backup.failed');
       }
     });
-    return () => { generation.current += 1; };
+    return () => {
+      generation.current += 1;
+      completion.current = null;
+    };
   }, [input]);
 
   const retry = status === 'pending_confirmation' || status === 'pending_keys';
   const run = async () => {
     if (busy || status === null) return;
     const owner = generation.current;
+    const operationId = `${operationOwner}/${++operationSequence.current}`;
+    completion.current = null;
     setBusy(true);
     setFailure(null);
     try {
       const result = await messagingCreateOrRetryBackup(input, retry);
-      if (owner === generation.current) setStatus(result.state);
+      if (owner === generation.current) {
+        completion.current = {
+          scope: input,
+          generation: owner,
+          value: {
+            operationId,
+            lifecycleGeneration,
+            result: {
+              state: result.state,
+              revisionId: result.revisionId,
+              recoveryEpoch: result.recoveryEpoch,
+            },
+          },
+        };
+        setStatus(result.state);
+      }
     } catch (error) {
       if (owner === generation.current) setFailure(errorKey(error));
     } finally {
@@ -74,7 +126,23 @@ export function RecoveryBackupSection({ session }: { session: MobileAuthSession 
   };
 
   return (
-    <section className="settings-section" data-product-surface="settings.recovery-backup">
+    <section
+      className="settings-section"
+      data-product-surface="settings.recovery-backup"
+      ref={(element: BackupSectionElement | null) => {
+        if (!element) return;
+        element[completionReader] = (scope) => {
+          const observed = completion.current;
+          if (!observed || observed.generation !== generation.current
+            || (['stationPeerId', 'actorPtid', 'deviceId', 'sessionId', 'lifecycleGeneration'] as const)
+              .some(key => observed.scope[key] !== scope[key])) return null;
+          return {
+            ...observed.value,
+            result: { ...observed.value.result },
+          };
+        };
+      }}
+    >
       <h2 className="settings-section-title">{t('mobile.settings.backup.title')}</h2>
       <div className="settings-section-body">
         <div role="status">

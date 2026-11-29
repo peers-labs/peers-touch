@@ -637,6 +637,8 @@ export interface MessagingArchiveReadback {
       eventSequence: number;
       eventHash: string;
       committedAtUnixMs: number;
+      senderPtid: string;
+      senderDeviceId: string;
       originalPlaintextSha256: string;
       editedTextSha256: string | null;
       editedAtUnixMs: number | null;

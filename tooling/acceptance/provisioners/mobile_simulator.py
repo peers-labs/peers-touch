@@ -6974,6 +6974,63 @@ return {
             session.capture_native_output = capture
         return session
 
+    def recovery_archive_spec(self, source_spec: Any) -> Any:
+        """Resolve the already-created third installation, without allocating it."""
+        from tooling.acceptance.gates.mobile.simulator_e2e import SimulatorDeviceTarget
+
+        self.recovery_guard()
+        self.assert_recovery_source()
+        if source_spec.client_id != "sim-ios" or source_spec.platform != "ios":
+            raise ValueError("Recovery archive must derive from its original Alice")
+        resources = _required_object(self._manifest, "mobileSimulator", "Recovery runtime")
+        clients = _required_object(resources, "archiveClients", "Recovery archive clients")
+        if set(clients) != {"sim-ios-recovery"}:
+            raise ValueError("Recovery archive requires its separately admitted installation")
+        target = _required_object(clients, "sim-ios-recovery", "Recovery archive client")
+        preparation = _required_object(resources, "archivePreparation", "Recovery archive preparation")
+        source = _required_object(preparation, "source", "Recovery archive source")
+        created = _required_object(preparation, "preparation", "Recovery archive creation")
+        observation = _required_object(preparation, "observation", "Recovery archive observation")
+        if (
+            preparation.get("provenance") != "machine-created"
+            or preparation.get("progress") != "present" or preparation.get("content") is not None
+            or source.get("head") != self._artifact_writer.source["commit"]
+            or source.get("workspaceDigest") != "clean"
+            or not isinstance(created.get("beforeProviderIds"), list)
+            or preparation.get("providerId") != target.get("device")
+            or target.get("device") in created["beforeProviderIds"]
+            or observation.get("providerId") != target.get("device")
+            or observation.get("sessions") != []
+            or target.get("platform") != "ios"
+            or target.get("device") == source_spec.device.identifier
+            or self._runtime_client("sim-ios-recovery").get("actor") != "alice"
+        ):
+            raise ValueError("Recovery archive installation lost its original creation binding")
+        return dataclasses.replace(
+            source_spec, client_id="sim-ios-recovery",
+            device=SimulatorDeviceTarget(
+                "ios", _required_text(target, "device", "Recovery archive device"),
+                _required_text(target, "deviceRole", "Recovery archive device"),
+            ),
+            ports=dict(_required_object(target, "ports", "Recovery archive ports")),
+        )
+
+    def recovery_native_operation(
+        self, operation: str, payload: Mapping[str, object],
+    ) -> Mapping[str, object]:
+        """Only the running complete parent Journey can use its native channel."""
+        self.recovery_guard()
+        self.assert_recovery_source()
+        if (
+            not self._recovery_terminal or self._recovery_settled.is_set()
+            or not self._recovery_dependencies or operation not in self._NATIVE_RECOVERY_OPERATIONS
+        ):
+            raise ValueError("Recovery native operation is outside its running parent Journey")
+        return self._invoke_native_recovery(
+            operation, payload, deadline_monotonic=self._recovery_deadline,
+            cancellation=self._recovery_cancellation,
+        )
+
     def dispose_recovery_session(self, client_id: str) -> None:
         if client_id in self._sessions:
             self._stop_session(client_id)
@@ -7193,18 +7250,28 @@ return {
         # Appium native protocol response is ephemeral parent input, never evidence.
         return ElementTree.fromstring(session.get_page_source())
 
-    def _native_recovery_prompt(self, session: Any, *, backup: bool) -> tuple[Any, tuple[str, ...]]:
-        tree = self._native_recovery_tree(session)
-        alerts = [
-            alert for alert in tree.iter("XCUIElementTypeAlert")
-            if alert.get("visible") == "true" and any(
-                field.get("name") == self._NATIVE_RECOVERY_FIELD
-                and field.get("visible") == "true"
-                for field in alert.iter("XCUIElementTypeSecureTextField")
-            )
-        ]
-        if len(alerts) != 1:
-            raise ValueError("native recovery prompt is absent or ambiguous")
+    def _native_recovery_prompt(
+        self, session: Any, *, backup: bool,
+        deadline_monotonic: float, cancellation: threading.Event,
+    ) -> tuple[Any, tuple[str, ...]]:
+        # The visible React action requests the native prompt asynchronously.
+        # Wait for that same prompt within the original operation allowance.
+        while True:
+            self._require_active(deadline_monotonic, cancellation)
+            tree = self._native_recovery_tree(session)
+            alerts = [
+                alert for alert in tree.iter("XCUIElementTypeAlert")
+                if alert.get("visible") == "true" and any(
+                    field.get("name") == self._NATIVE_RECOVERY_FIELD
+                    and field.get("visible") == "true"
+                    for field in alert.iter("XCUIElementTypeSecureTextField")
+                )
+            ]
+            if len(alerts) == 1:
+                break
+            if len(alerts) > 1:
+                raise ValueError("native recovery prompt is ambiguous")
+            cancellation.wait(min(0.1, max(0, deadline_monotonic - time.monotonic())))
         alert = alerts[0]
         labels = {
             node.get("label", "") for node in alert.iter("XCUIElementTypeStaticText")
@@ -7306,7 +7373,10 @@ return {
             elif operation == "native_recovery_confirm_backup":
                 if self._native_recovery_phase != "backup":
                     raise ValueError("native backup is not armed")
-                alert, labels = self._native_recovery_prompt(session, backup=True)
+                alert, labels = self._native_recovery_prompt(
+                    session, backup=True, deadline_monotonic=deadline_monotonic,
+                    cancellation=cancellation,
+                )
                 candidates: set[tuple[str, ...]] = set()
                 for node in alert.iter("XCUIElementTypeStaticText"):
                     for field in ("label", "value"):
@@ -7349,7 +7419,10 @@ return {
                     raise ValueError("native restore is not armed")
                 target = self._require_session(self._native_recovery_destination)
                 self._native_secret_transport_check(target)
-                _, labels = self._native_recovery_prompt(target, backup=False)
+                _, labels = self._native_recovery_prompt(
+                    target, backup=False, deadline_monotonic=deadline_monotonic,
+                    cancellation=cancellation,
+                )
                 field = target.find_element("accessibility id", self._NATIVE_RECOVERY_FIELD)
                 target.send_keys(field, self._native_recovery_phrase.decode("utf-8"))
                 self._require_active(deadline_monotonic, cancellation)

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import ast
+import copy
 import contextlib
+import dataclasses
+import hashlib
 import json
 import inspect
 import signal
@@ -2779,6 +2782,8 @@ process.stdout.write(JSON.stringify(result ?? null));
     def test_recovery_dispatch_receives_journey_and_build_identity(
         self,
     ) -> None:
+        from tooling.acceptance.gates.mobile.recovery_parent_report_test import archive_tail_fixture
+
         gate = SimulatorSocialGate("recovery")
         artifacts = Artifacts()
         expected_identity = {
@@ -2859,7 +2864,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                 gate,
                 "_run_recovery_journey",
                 autospec=True,
-                return_value={"scenario": "recovery"},
+                return_value={"scenario": "recovery", "archiveRecovery": archive_tail_fixture()},
             ) as run_recovery,
             patch.object(
                 gate,
@@ -2881,6 +2886,9 @@ process.stdout.write(JSON.stringify(result ?? null));
             journey=journey,
             journey_id=artifacts.run_id[-12:],
             expected_build_identity=expected_identity,
+            source_spec=SimpleNamespace(client_id="sim-ios"),
+            resources=manifest["mobileSimulator"],
+            server_url="http://127.0.0.1:4723",
         )
 
     def _patch_social_convergence_dispatch(
@@ -4256,6 +4264,156 @@ process.stdout.write(JSON.stringify(result ?? null));
         self.assertTrue(result["reactionCommitted"])
         self.assertTrue(result["reactionRolledBack"])
         self.assertTrue(result["draftRestartReadback"])
+
+
+class RecoveryArchiveTailExecutionTests(unittest.TestCase):
+    def exercise(self, *, fail: str | None = None):
+        from tooling.acceptance.gates.mobile.recovery_parent_report_test import archive_tail_fixture
+
+        fixture = archive_tail_fixture()
+        journey_id = "testarchive"
+        texts = {
+            "root": f"archiveroot{journey_id}", "quote": f"archivequote{journey_id}",
+            "thread": f"archivethread{journey_id}", "edited": f"archiveoriginal{journey_id}",
+            "control": f"archivecontrol{journey_id}",
+        }
+        digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
+        for identity, value in fixture["knownMessages"].items():
+            value["originalPlaintextSha256"] = digest(texts[identity])
+            value["editedTextSha256"] = digest(f"archiveedited{journey_id}") if identity == "edited" else None
+        for key in ("source", "afterBackup", "restored", "redaction"):
+            for row in fixture[key]["rows"]["messages"]:
+                if key != "redaction" or row["messageId"] != "edited":
+                    row.update(fixture["knownMessages"][row["messageId"]])
+        fixture["visibleHistory"].update(
+            editedTextSha256=digest(f"archiveedited{journey_id}"), quotePreview=texts["root"],
+        )
+        for key, query in (
+            ("edited", f"archiveedited{journey_id}"), ("original", texts["edited"]),
+            ("redactedEdited", f"archiveedited{journey_id}"),
+            ("redactedOriginal", texts["edited"]), ("control", texts["control"]),
+        ):
+            fixture["search"][key]["visible"]["query"] = query
+        if fail == "source-drift":
+            fixture["afterBackup"]["rows"]["authorityHead"]["eventHash"] = "07" * 32
+        elif fail == "lost-edit":
+            fixture["restored"]["rows"]["messages"][3].update(editedTextSha256=None, editedAtUnixMs=None)
+        elif fail == "read-null":
+            fixture["restored"] = None
+        elif fail == "redaction-body":
+            fixture["redaction"]["rows"]["messages"][3]["originalPlaintextSha256"] = digest(texts["edited"])
+        events = []
+        parent, sender_session, receiver_session, target = Mock(), Mock(), Mock(), Mock()
+        receiver_session.session_id = "bob-appium"
+        receiver_session.device.identifier = "bob-simulator"
+        target.client_id = "sim-ios-recovery"
+        parent.recovery_archive_spec.return_value = SimpleNamespace(client_id=target.client_id)
+        parent.recovery_native_operation.side_effect = lambda op, payload: events.append(op)
+        reads = iter((fixture["source"], fixture["afterBackup"]))
+
+        def source_action(action, payload=None):
+            events.append(f"source:{action}")
+            if action == "recovery.archive.observation":
+                return next(reads)
+            if action == "recovery.backup.completion":
+                return fixture["backupCompletion"]
+            if action == "recovery.backup.inventory":
+                return fixture["inventory"]
+            return None
+
+        def target_action(action, payload=None):
+            events.append(f"target:{action}:{(payload or {}).get('action', '')}")
+            if action == "station.add":
+                return {"verifiedStationPeerId": "station"}
+            if action == "access.submit":
+                if payload["kind"] == "start":
+                    return {"decision": {"state": "LOGIN_REQUIRED", "attemptId": "attempt"}}
+                return {"session": fixture["destinationAuthentication"]}
+            if action == "lifecycle.scope.read":
+                return {"activeStationPeerId": "station", "activeActorPtid": "alice", "deviceId": "fresh-device"}
+            if action == "recovery.archive.observation":
+                return (fixture["restored"] if payload["action"] == "read" else
+                        fixture["redaction"] if payload["action"] == "source" else None)
+            return None
+
+        sender_session.call_action.side_effect = source_action
+        target.call_action.side_effect = target_action
+        target.execute_script.return_value = fixture["redactionUi"]
+        receiver_session.call_action.return_value = fixture["receiverScopeBefore"]["scope"]
+        sender = MessagingActor("sim-ios", "alice", "https://station.example.test", "station",
+                                "alice", "station-account:alice", "@alice@station.example.test", "federation")
+        receiver = dataclasses.replace(sender, client_id="sim-ios-peer", role="bob", ptid="bob")
+        journey = Mock()
+        sends = iter(fixture["messageIds"].values())
+
+        def write(session, client, action, payload, label):
+            events.append(f"write:{action}")
+            identity = (next(sends) if action == "messaging.send" and not payload["plaintext"].startswith("archivecontinuation")
+                        else payload.get("messageId", "continuation-message"))
+            return {"state": "pending", "messageId": identity, "commandId": "command"}
+
+        def consumed(session, conversation, identity, predicate, label):
+            events.append("consume")
+            text = (f"archiveedited{journey_id}" if identity == "edited" and "edit" in label.lower()
+                    else texts.get(identity, f"archivecontinuation{'forward' if session is receiver_session else 'reverse'}{journey_id}"))
+            # The actual predicate distinguishes original body, edit and retraction.
+            row = {"plaintext": text, "editedText": f"archiveedited{journey_id}", "eventSequence": 20,
+                   "retracted": True, "senderPtid": "bob" if identity == "continuation-message" and session is target else "alice"}
+            if not predicate(row):
+                raise GateError("Synthetic receiver did not meet the original predicate")
+            return row, 0
+
+        journey.call_write_action.side_effect = write
+        journey.wait_for_message.side_effect = consumed
+        journey.wait_for_authenticated_runtime.side_effect = lambda *args: events.append("wait-active")
+        gate = SimulatorSocialGate("recovery", parent_runtime=parent)
+        gate._click_ui = Mock(side_effect=lambda *args: events.append("visible-click"))
+        gate._start_social_session = Mock(side_effect=lambda *args: (events.append("target-start"), target)[1])
+        gate._verify_build_identity = Mock(return_value=fixture["destinationBuildIdentity"])
+        gate._restart_ios_application = Mock(side_effect=lambda *args, **kwargs: events.append("target-restart"))
+        gate._open_chat_conversation = Mock()
+        gate._archive_visible_history = Mock(side_effect=lambda *args: (events.append("visible-history"), fixture["visibleHistory"])[1])
+        searches = iter(fixture["search"].values())
+        gate._archive_search = Mock(side_effect=lambda *args: next(searches))
+        gate._wait_for_value = lambda check, label: check()
+        try:
+            result = gate._run_recovery_archive_tail(
+                artifacts=Mock(), sender_session=sender_session, receiver_session=receiver_session,
+                sender=sender, receiver=receiver, journey=journey, journey_id=journey_id,
+                conversation_id="conversation", source_spec=Mock(),
+                resources={"archivePreparation": fixture["destinationPreparation"]},
+                server_url="http://127.0.0.1:4723", expected_build_identity={},
+            )
+            return result, events
+        except GateError:
+            if fail is None:
+                raise
+            return None, events
+
+    def test_actual_tail_consumes_saved_archive_before_active_wait_and_keeps_bob(self):
+        from tooling.acceptance.gates.mobile.recovery_parent_report import require_archive_tail
+
+        result, events = self.exercise()
+        self.assertIsNotNone(result)
+        require_archive_tail(result)
+        self.assertLess(events.index("target:recovery.archive.observation:arm"),
+                        events.index("native_recovery_begin_restore"))
+        self.assertLess(events.index("target:recovery.archive.observation:read"), events.index("wait-active"))
+        self.assertLess(events.index("wait-active"), events.index("visible-history"))
+        self.assertNotIn("target:runtime.prepareActorIdentity:", events)
+        self.assertEqual(events[-1], "native_recovery_clear")
+
+    def test_original_tail_refuses_drift_lost_edit_null_capture_and_plaintext_redaction(self):
+        for failure in ("source-drift", "lost-edit", "read-null", "redaction-body"):
+            with self.subTest(failure=failure):
+                result, events = self.exercise(fail=failure)
+                self.assertIsNone(result)
+                self.assertIn("native_recovery_clear", events)
+                if failure == "source-drift":
+                    self.assertNotIn("target-start", events)
+                if failure in {"lost-edit", "read-null"}:
+                    self.assertNotIn("wait-active", events)
+                    self.assertIn("target:recovery.archive.observation:cancel", events)
 
 
 if __name__ == "__main__":

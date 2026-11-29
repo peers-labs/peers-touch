@@ -20,6 +20,7 @@ function readback(): MessagingArchiveReadback {
       messages: [{
         eventId: 'reply-event', messageId: 'reply-message', eventSequence: 3,
         eventHash: '06'.repeat(32), committedAtUnixMs: 2000,
+        senderPtid: 'actor', senderDeviceId: 'original-device',
         originalPlaintextSha256: '01'.repeat(32), editedTextSha256: '02'.repeat(32),
         editedAtUnixMs: 3000, replyToMessageId: 'original-message',
         threadRootMessageId: 'original-message', retracted: false, hiddenForActor: false,
@@ -41,6 +42,7 @@ describe('bounded native archive readback', () => {
     'editedTextSha256', 'editedAtUnixMs', 'replyToMessageId', 'threadRootMessageId',
     'originalPlaintextSha256', 'eventId', 'messageId', 'eventSequence',
     'eventHash', 'committedAtUnixMs',
+    'senderPtid', 'senderDeviceId',
   ])('does not erase the counterexample when %s is lost', (field) => {
     const native = readback();
     const lost = structuredClone(native);

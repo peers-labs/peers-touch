@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { SearchResponseSchema } from '../gen/proto/domain/search/search_pb';
 import { mobileSearchAcceptanceActions } from './searchActions';
 import { mobileSocialSearchAcceptanceActions } from './socialSearchActions';
+import { readSettingsBackupCompletion } from '../pages/settings/RecoveryBackupSection';
 
 import {
   currentAccessGate,
@@ -1022,6 +1023,10 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
       action: input.action, selection: input.selection,
     }));
   },
+
+  'recovery.backup.completion': async () => (
+    readSettingsBackupCompletion(requireBackupAccount())
+  ),
 
   'federation.context.read': async () => ({
     federations: await readFederationContexts(),

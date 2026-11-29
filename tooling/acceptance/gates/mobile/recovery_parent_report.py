@@ -57,6 +57,310 @@ _NATIVE_STARTUP_FAILURES = {
     "Owned Mobile process group did not stop": "native-process-cleanup-failed",
 }
 
+_ARCHIVE_MESSAGE_FIELDS = frozenset({
+    "eventId", "messageId", "eventSequence", "eventHash", "committedAtUnixMs",
+    "senderPtid", "senderDeviceId", "originalPlaintextSha256", "editedTextSha256",
+    "editedAtUnixMs", "replyToMessageId", "threadRootMessageId", "retracted", "hiddenForActor",
+})
+
+
+def _archive_object(value: object, fields: set[str] | frozenset[str]) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping) or set(value) != fields:
+        raise GateError("Recovery archive observation has missing or unknown fields")
+    return value
+
+
+def _archive_id(value: object) -> str:
+    if not isinstance(value, str) or not value or value != value.strip() or len(value.encode()) > 512:
+        raise GateError("Recovery archive identity is invalid")
+    return value
+
+
+def _archive_integer(value: object) -> int:
+    if type(value) is not int or not 0 < value <= 2**53 - 1:
+        raise GateError("Recovery archive integer is invalid")
+    return value
+
+
+def _archive_hash(value: object, *, authority: bool = False) -> str:
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value) or (
+        authority and value == "0" * 64
+    ):
+        raise GateError("Recovery archive hash is invalid")
+    return value
+
+
+def require_archive_readback(
+    value: object, *, selection: Mapping[str, Any], phase: str,
+    scope: Mapping[str, Any] | None = None,
+) -> Mapping[str, Any]:
+    """Validate the original transaction observation, retaining explicit nulls."""
+    _archive_object(selection, {"conversationId", "messageIds"})
+    conversation_id = _archive_id(selection["conversationId"])
+    ids = selection["messageIds"]
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 16:
+        raise GateError("Recovery archive selection is invalid")
+    if len(set(_archive_id(identity) for identity in ids)) != len(ids):
+        raise GateError("Recovery archive selection contains duplicate messages")
+    observed = _archive_object(value, {
+        "profileId", "stationPeerId", "actorPtid", "deviceId", "capturePhase", "rows",
+    })
+    for key in ("profileId", "stationPeerId", "actorPtid", "deviceId"):
+        _archive_id(observed[key])
+        if scope is not None and observed[key] != scope.get(key):
+            raise GateError("Recovery archive observation belongs to another native scope")
+    if phase not in {
+        "source_persisted_before_backup", "after_restore_commit_before_activate",
+    } or observed["capturePhase"] != phase:
+        raise GateError("Recovery archive capture phase is invalid")
+    rows = _archive_object(observed["rows"], {"conversationId", "authorityHead", "messages"})
+    if rows["conversationId"] != conversation_id:
+        raise GateError("Recovery archive observation selected another conversation")
+    head = _archive_object(rows["authorityHead"], {"eventSequence", "eventHash"})
+    sequence = _archive_integer(head["eventSequence"])
+    _archive_hash(head["eventHash"], authority=True)
+    messages = rows["messages"]
+    if not isinstance(messages, list) or len(messages) != len(ids):
+        raise GateError("Recovery archive observation lost selected messages")
+    for expected_id, message in zip(ids, messages, strict=True):
+        _archive_object(message, _ARCHIVE_MESSAGE_FIELDS)
+        if _archive_id(message["messageId"]) != expected_id:
+            raise GateError("Recovery archive message identity or order changed")
+        for key in ("eventId", "senderPtid", "senderDeviceId"):
+            _archive_id(message[key])
+        if _archive_integer(message["eventSequence"]) > sequence:
+            raise GateError("Recovery archive message is newer than its committed head")
+        _archive_integer(message["committedAtUnixMs"])
+        _archive_hash(message["eventHash"], authority=True)
+        _archive_hash(message["originalPlaintextSha256"])
+        edited_hash, edited_time = message["editedTextSha256"], message["editedAtUnixMs"]
+        if (edited_hash is None) != (edited_time is None):
+            raise GateError("Recovery archive consumed edit is incomplete")
+        if edited_hash is not None:
+            _archive_hash(edited_hash)
+            _archive_integer(edited_time)
+        for key in ("replyToMessageId", "threadRootMessageId"):
+            if message[key] is not None:
+                _archive_id(message[key])
+        for key in ("retracted", "hiddenForActor"):
+            if type(message[key]) is not bool:
+                raise GateError("Recovery archive redaction flag is invalid")
+    return observed
+
+
+def require_archive_preserved(
+    source: object, after_backup: object, restored: object, *,
+    selection: Mapping[str, Any], destination_scope: Mapping[str, Any],
+) -> None:
+    baseline = require_archive_readback(
+        source, selection=selection, phase="source_persisted_before_backup",
+    )
+    after = require_archive_readback(
+        after_backup, selection=selection, phase="source_persisted_before_backup",
+    )
+    target = require_archive_readback(
+        restored, selection=selection, phase="after_restore_commit_before_activate",
+        scope=destination_scope,
+    )
+    if after != baseline:
+        raise GateError("Recovery archive source changed while its backup was being committed")
+    if any(target[key] != baseline[key] for key in ("profileId", "stationPeerId", "actorPtid")):
+        raise GateError("Recovery archive source and destination identities differ")
+    if target["deviceId"] == baseline["deviceId"]:
+        raise GateError("Recovery archive destination reused its source installation")
+    if target["rows"] != baseline["rows"]:
+        raise GateError("Recovery archive did not preserve every selected persisted field")
+
+
+def require_settings_backup_ready(value: object, inventory: object) -> None:
+    completion = _archive_object(value, {"operationId", "lifecycleGeneration", "result"})
+    _archive_id(completion["operationId"])
+    _archive_integer(completion["lifecycleGeneration"])
+    result = _archive_object(completion["result"], {"state", "revisionId", "recoveryEpoch"})
+    if result["state"] != "ready":
+        raise GateError("Recovery Settings operation has not committed READY")
+    revision, epoch = _archive_id(result["revisionId"]), _archive_integer(result["recoveryEpoch"])
+    pools = _archive_object(inventory, {
+        "revisionId", "recoveryEpoch", "endpointPrekeysAvailable", "recoveryPrekeysAvailable",
+    })
+    if _archive_id(pools["revisionId"]) != revision or _archive_integer(pools["recoveryEpoch"]) != epoch:
+        raise GateError("Recovery backup and live inventory refer to different revisions")
+    for key in ("endpointPrekeysAvailable", "recoveryPrekeysAvailable"):
+        _archive_integer(pools[key])
+
+
+ARCHIVE_ASSERTION_NAMES = (
+    "visible-settings-ready-and-positive-current-inventory",
+    "source-history-frozen-through-backup",
+    "fresh-alice-committed-archive-before-activation",
+    "persisted-original-edit-quote-thread-and-authority-preserved",
+    "restored-edit-quote-and-thread-visible",
+    "effective-body-only-ready-search",
+    "retraction-clears-original-edit-and-search-with-control-retained",
+    "encrypted-bidirectional-continuation-with-unchanged-bob",
+)
+
+
+def require_archive_tail(value: object) -> Mapping[str, Any]:
+    """Recheck mandatory observations before a Recovery PASS is projected."""
+    archive = _archive_object(value, {
+        "selection", "messageIds", "knownMessages", "source", "afterBackup", "restored",
+        "destinationScope", "destinationPreparation", "destinationAuthentication",
+        "destinationBuildIdentity", "backupCompletion", "inventory", "visibleHistory",
+        "search", "redaction", "redactionUi", "continuation",
+        "receiverScopeBefore", "receiverScopeAfter",
+    })
+    selection = archive["selection"]
+    ids = _archive_object(archive["messageIds"], {"root", "quote", "thread", "edited", "control"})
+    if not isinstance(selection, Mapping) or selection.get("messageIds") != list(ids.values()):
+        raise GateError("Recovery archive roles do not bind the selected history")
+    destination = _archive_object(archive["destinationScope"], {
+        "profileId", "stationPeerId", "actorPtid", "deviceId",
+    })
+    require_settings_backup_ready(archive["backupCompletion"], archive["inventory"])
+    require_archive_preserved(
+        archive["source"], archive["afterBackup"], archive["restored"],
+        selection=selection, destination_scope=destination,
+    )
+    known = _archive_object(archive["knownMessages"], set(ids.values()))
+    source = archive["source"]
+    rows = source["rows"]["messages"]
+    by_id = {row["messageId"]: row for row in rows}
+    for identity, hashes in known.items():
+        _archive_object(hashes, {"originalPlaintextSha256", "editedTextSha256"})
+        _archive_hash(hashes["originalPlaintextSha256"])
+        if hashes["editedTextSha256"] is not None:
+            _archive_hash(hashes["editedTextSha256"])
+        if any(by_id[identity][key] != digest for key, digest in hashes.items()):
+            raise GateError("Recovery archive differs from independently known plaintext hashes")
+    if (
+        by_id[ids["quote"]]["replyToMessageId"] != ids["root"]
+        or by_id[ids["quote"]]["threadRootMessageId"] is not None
+        or by_id[ids["thread"]]["replyToMessageId"] != ids["root"]
+        or by_id[ids["thread"]]["threadRootMessageId"] != ids["root"]
+        or known[ids["edited"]]["editedTextSha256"] is None
+        or any(row["retracted"] or row["hiddenForActor"] for row in rows)
+    ):
+        raise GateError("Recovery archive did not preserve distinct edit/quote/thread history")
+    preparation = archive["destinationPreparation"]
+    if not isinstance(preparation, Mapping):
+        raise GateError("Recovery archive lacks its original fresh-device preparation")
+    provenance, created, observed, bound_source = (
+        preparation.get("provenance"), preparation.get("preparation"),
+        preparation.get("observation"), preparation.get("source"),
+    )
+    if (
+        provenance != "machine-created" or preparation.get("progress") != "present"
+        or preparation.get("content") is not None
+        or not isinstance(created, Mapping) or not isinstance(observed, Mapping)
+        or not isinstance(bound_source, Mapping) or bound_source.get("workspaceDigest") != "clean"
+        or not isinstance(created.get("beforeProviderIds"), list)
+        or not isinstance(preparation.get("providerId"), str) or not preparation["providerId"]
+        or preparation["providerId"] in created["beforeProviderIds"]
+        or observed.get("providerId") != preparation["providerId"] or observed.get("sessions") != []
+    ):
+        raise GateError("Recovery archive has no original empty-installation observation")
+    auth = archive["destinationAuthentication"]
+    build = archive["destinationBuildIdentity"]
+    if (
+        not isinstance(auth, Mapping) or not isinstance(build, Mapping) or not build
+        or auth.get("stationPeerId") != destination["stationPeerId"]
+        or auth.get("actorPtid") != destination["actorPtid"]
+    ):
+        raise GateError("Recovery archive destination authentication/build is absent")
+    visible = _archive_object(archive["visibleHistory"], {
+        "editedMessageId", "editedTextSha256", "editedLabel", "quoteMessageId",
+        "quoteTargetMessageId", "quotePreview", "thread",
+    })
+    thread = _archive_object(visible["thread"], {"rootMessageId", "replyMessageId", "visibleMessageIds"})
+    if (
+        visible["editedMessageId"] != ids["edited"]
+        or visible["editedTextSha256"] != known[ids["edited"]]["editedTextSha256"]
+        or visible["editedLabel"] not in {"Edited", "edited", "已编辑"}
+        or visible["quoteMessageId"] != ids["quote"] or visible["quoteTargetMessageId"] != ids["root"]
+        or not isinstance(visible["quotePreview"], str) or not visible["quotePreview"]
+        or thread["rootMessageId"] != ids["root"] or thread["replyMessageId"] != ids["thread"]
+        or not isinstance(thread["visibleMessageIds"], list)
+        or not {ids["root"], ids["thread"]}.issubset(thread["visibleMessageIds"])
+    ):
+        raise GateError("Recovery archive restored history was not visibly rendered")
+    searches = _archive_object(archive["search"], {
+        "edited", "original", "redactedEdited", "redactedOriginal", "control",
+    })
+    tokens: dict[str, str] = {}
+    for key, expected in (
+        ("edited", [ids["edited"]]), ("original", []),
+        ("redactedEdited", []), ("redactedOriginal", []), ("control", [ids["control"]]),
+    ):
+        search = _archive_object(searches[key], {"nativeMessageIds", "visible"})
+        ui = _archive_object(search["visible"], {"query", "messageIds", "coverage"})
+        token = _archive_id(ui["query"])
+        if search["nativeMessageIds"] != expected or ui["messageIds"] != expected or (
+            not isinstance(ui["coverage"], list) or not ui["coverage"]
+            or any(state != "1" for state in ui["coverage"])
+        ):
+            raise GateError("Recovery archive search was stale, partial or retained redacted text")
+        tokens[key] = token
+    if (
+        tokens["edited"] == tokens["original"]
+        or tokens["edited"] != tokens["redactedEdited"]
+        or tokens["original"] != tokens["redactedOriginal"]
+        or hashlib.sha256(tokens["edited"].encode()).hexdigest() != known[ids["edited"]]["editedTextSha256"]
+        or hashlib.sha256(tokens["original"].encode()).hexdigest() != known[ids["edited"]]["originalPlaintextSha256"]
+        or hashlib.sha256(tokens["control"].encode()).hexdigest() != known[ids["control"]]["originalPlaintextSha256"]
+    ):
+        raise GateError("Recovery archive search queries do not bind original and effective bodies")
+    redaction = require_archive_readback(
+        archive["redaction"], selection=selection, phase="source_persisted_before_backup",
+        scope=destination,
+    )
+    for row in redaction["rows"]["messages"]:
+        expected = dict(by_id[row["messageId"]])
+        if row["messageId"] == ids["edited"]:
+            expected.update(
+                retracted=True, originalPlaintextSha256=hashlib.sha256(b"").hexdigest(),
+                editedTextSha256=None, editedAtUnixMs=None,
+            )
+        if row != expected:
+            raise GateError("Recovery retraction lost control history or retained plaintext")
+    redaction_ui = _archive_object(archive["redactionUi"], {
+        "messageId", "controlMessageId", "bodyAbsent", "controlVisible",
+    })
+    if (
+        redaction_ui["messageId"] != ids["edited"] or redaction_ui["controlMessageId"] != ids["control"]
+        or redaction_ui["bodyAbsent"] is not True or redaction_ui["controlVisible"] is not True
+    ):
+        raise GateError("Recovery retraction lacks its visible placeholder and retained control")
+    continuation = _archive_object(archive["continuation"], {"forward", "reverse"})
+    before, after = archive["receiverScopeBefore"], archive["receiverScopeAfter"]
+    _archive_object(before, {"appiumSessionId", "providerId", "scope"})
+    _archive_id(before["appiumSessionId"])
+    _archive_id(before["providerId"])
+    receiver_scope = before["scope"]
+    if not isinstance(receiver_scope, Mapping) or (
+        receiver_scope.get("phase") != "ACTIVE"
+        or receiver_scope.get("activeStationPeerId") != destination["stationPeerId"]
+        or not receiver_scope.get("activeActorPtid")
+        or receiver_scope["activeActorPtid"] == destination["actorPtid"]
+        or not receiver_scope.get("deviceId")
+        or before != after
+    ):
+        raise GateError("Recovery encrypted continuation did not preserve Bob's original session")
+    for name, direction in continuation.items():
+        _archive_object(direction, {
+            "messageId", "expectedPlaintextSha256", "plaintextSha256", "eventSequence", "senderPtid",
+        })
+        _archive_id(direction["messageId"])
+        _archive_integer(direction["eventSequence"])
+        _archive_hash(direction["expectedPlaintextSha256"])
+        expected_sender = destination["actorPtid"] if name == "forward" else receiver_scope["activeActorPtid"]
+        if (
+            direction["plaintextSha256"] != direction["expectedPlaintextSha256"]
+            or direction["senderPtid"] != expected_sender
+        ):
+            raise GateError("Recovery encrypted continuation was not decrypted by its receiver")
+    return archive
+
 
 def project_recovery_report(
     report: Mapping[str, Any], *, source: Mapping[str, Any],
@@ -85,6 +389,20 @@ def project_recovery_report(
         report["completionStatus"], report["proofStatus"]
     ) != status_fields[report["status"]]:
         raise GateError("Recovery report terminal state is inconsistent")
+    if report["status"] == "PASS":
+        journey = report.get("journey")
+        if not isinstance(journey, Mapping):
+            raise GateError("Recovery PASS has no original Journey")
+        archive = require_archive_tail(journey.get("archiveRecovery"))
+        if archive["destinationPreparation"]["source"].get("head") != source["commit"]:
+            raise GateError("Recovery archive creation is not bound to the current source")
+        assertions = report.get("assertions")
+        required = {f"recovery:archive:{name}" for name in ARCHIVE_ASSERTION_NAMES}
+        if not isinstance(assertions, list) or not required.issubset({
+            item.get("name") for item in assertions
+            if isinstance(item, Mapping) and item.get("passed") is True
+        }):
+            raise GateError("Recovery PASS lacks mandatory archive assertions")
     metadata = SCENARIO_METADATA["recovery"]
     expected = {
         "artifactKind": "acceptance-gate-evidence-report",

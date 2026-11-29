@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import copy
 import dataclasses
 import http.server
 import threading
@@ -15,9 +17,12 @@ from unittest.mock import Mock, patch
 from tooling.acceptance.core import ArtifactRef, ClientRuntime, EphemeralCapabilityBlocked, GateError
 from tooling.acceptance.gates.mobile.recovery_parent_report import (
     project_recovery_cleanup, project_recovery_report,
+    require_archive_readback, require_archive_preserved, require_settings_backup_ready,
+    require_archive_tail, ARCHIVE_ASSERTION_NAMES,
 )
 from tooling.acceptance.gates.mobile.simulator_e2e import (
     SimulatorAppiumSession, SimulatorOperationCancelled, UrllibAppiumTransport,
+    SimulatorClientSpec, SimulatorDeviceTarget, SimulatorBuildTarget,
 )
 from tooling.acceptance.gates.mobile.simulator_social_e2e import SimulatorSocialGate
 from tooling.acceptance.gates.mobile.simulator_native_output import ios_native_output_callbacks
@@ -31,7 +36,8 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
         # Existing producer's real fixed report fields, with no new constructor.
         gate = SimpleNamespace(scenario="recovery", scenario_metadata=SimulatorSocialGate.scenario_metadata,
                                gate_id="mobile-simulator-recovery-e2e", environment_id="mobile-direct-simulator")
-        return SimulatorSocialGate._result_base(gate, "PASS")
+        # Projection tests describe partial observations, not a complete PASS.
+        return SimulatorSocialGate._result_base(gate, "FAIL")
 
     def project(self, report):
         return project_recovery_report(
@@ -86,6 +92,66 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             handler.allocate_recovery_session(spec)
         self.assertEqual(handler._session_factory.call_count, 1)
+
+    def test_archive_spec_uses_original_creation_and_never_changes_pair_or_allocates(self):
+        handler = self.handler()
+        handler._artifact_writer.source = {"commit": "a" * 40, "workspaceDigest": "clean"}
+        handler._recovery_deadline = time.monotonic() + 10
+        handler._manifest = {
+            "source": {"commit": "a" * 40, "workspaceDigest": "clean"},
+            "clients": [{"id": "sim-ios-recovery", "actor": "alice"}],
+            "mobileSimulator": {
+                "clients": {"sim-ios": {"device": "source"}, "sim-ios-peer": {"device": "bob"}},
+                "archiveClients": {"sim-ios-recovery": {
+                    "device": "fresh", "platform": "ios", "deviceRole": "archive-simulator",
+                    "ports": {"wda-local": 8101, "mjpeg": 8102, "webview": 8103},
+                }},
+                "archivePreparation": {
+                    "provenance": "machine-created", "progress": "present", "content": None,
+                    "providerId": "fresh", "source": {"head": "a" * 40, "workspaceDigest": "clean"},
+                    "preparation": {"beforeProviderIds": ["source", "bob"]},
+                    "observation": {"providerId": "fresh", "sessions": []},
+                },
+            },
+        }
+        source = SimulatorClientSpec(
+            "sim-ios", "ios", "XCUITest", SimulatorDeviceTarget("ios", "source", "primary-simulator"),
+            SimulatorBuildTarget("ios", Path("/synthetic/app"), "com.peers.touch.mobile"),
+            "peers-touch", {"wda-local": 8001, "mjpeg": 8002, "webview": 8003}, (),
+        )
+        pair = copy.deepcopy(handler._manifest["mobileSimulator"]["clients"])
+        target = handler.recovery_archive_spec(source)
+        self.assertEqual(target.client_id, "sim-ios-recovery")
+        self.assertEqual(target.device.identifier, "fresh")
+        self.assertIs(target.build, source.build)
+        self.assertEqual(handler._manifest["mobileSimulator"]["clients"], pair)
+        handler._session_factory.assert_not_called()
+        for field, value in (("content", {"retained": True}), ("providerId", "source")):
+            previous = handler._manifest["mobileSimulator"]["archivePreparation"][field]
+            handler._manifest["mobileSimulator"]["archivePreparation"][field] = value
+            with self.assertRaises(ValueError):
+                handler.recovery_archive_spec(source)
+            handler._manifest["mobileSimulator"]["archivePreparation"][field] = previous
+
+    def test_native_channel_is_available_only_inside_running_original_parent(self):
+        handler = self.handler()
+        handler._recovery_deadline = time.monotonic() + 10
+        handler.assert_recovery_source = Mock()
+        handler._invoke_native_recovery = Mock(return_value={"clientId": "sim-ios", "completed": True})
+        with self.assertRaises(ValueError):
+            handler.recovery_native_operation("native_recovery_begin_backup", {"clientId": "sim-ios"})
+        handler._recovery_terminal = True
+        handler._recovery_settled.clear()
+        handler.recovery_native_operation("native_recovery_begin_backup", {"clientId": "sim-ios"})
+        handler._invoke_native_recovery.assert_called_once()
+        for operation in ("execute_script", "call_action", "run_recovery_journey"):
+            with self.assertRaises(ValueError):
+                handler.recovery_native_operation(operation, {})
+        with self.assertRaises(EphemeralCapabilityBlocked):
+            handler.invoke(
+                "native_recovery_begin_backup", {"clientId": "sim-ios"},
+                deadline_monotonic=time.monotonic() + 10, cancellation=threading.Event(),
+            )
 
     def test_private_native_authority_is_digest_only(self):
         report = self.report()
@@ -400,6 +466,288 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             server_thread.join(1)
+
+
+class RecoveryArchiveObservationTests(unittest.TestCase):
+    selection = {"conversationId": "conversation", "messageIds": ["root", "reply"]}
+
+    def observation(self):
+        message = {
+            "eventId": "root-event", "messageId": "root", "eventSequence": 2,
+            "eventHash": "01" * 32, "committedAtUnixMs": 1000,
+            "senderPtid": "alice", "senderDeviceId": "source-device",
+            "originalPlaintextSha256": "02" * 32, "editedTextSha256": None,
+            "editedAtUnixMs": None, "replyToMessageId": None, "threadRootMessageId": None,
+            "retracted": False, "hiddenForActor": False,
+        }
+        reply = {
+            **message, "eventId": "reply-event", "messageId": "reply", "eventSequence": 3,
+            "editedTextSha256": "03" * 32, "editedAtUnixMs": 2000,
+            "replyToMessageId": "root", "threadRootMessageId": "root",
+        }
+        return {
+            "profileId": "profile", "stationPeerId": "station", "actorPtid": "alice",
+            "deviceId": "source-device", "capturePhase": "source_persisted_before_backup",
+            "rows": {
+                "conversationId": "conversation",
+                "authorityHead": {"eventSequence": 4, "eventHash": "04" * 32},
+                "messages": [message, reply],
+            },
+        }
+
+    def restored(self):
+        return {
+            **self.observation(), "deviceId": "fresh-device",
+            "capturePhase": "after_restore_commit_before_activate",
+        }
+
+    def preserved(self, source=None, after=None, restored=None):
+        destination = self.restored()
+        require_archive_preserved(
+            source or self.observation(), after or self.observation(), restored or destination,
+            selection=self.selection,
+            destination_scope={key: destination[key]
+                               for key in ("profileId", "stationPeerId", "actorPtid", "deviceId")},
+        )
+
+    def test_exact_committed_source_and_pre_activation_rows_pass(self):
+        self.preserved()
+
+    def test_every_lost_persisted_field_is_rejected_not_defaulted(self):
+        baseline = self.observation()
+        for field in baseline["rows"]["messages"][1]:
+            with self.subTest(field=field):
+                changed = self.restored()
+                del changed["rows"]["messages"][1][field]
+                with self.assertRaises(GateError):
+                    self.preserved(restored=changed)
+
+    def test_sender_and_consumed_edit_changes_cannot_pass_with_matching_ids(self):
+        for field, value in {
+            "senderPtid": "other", "senderDeviceId": "other", "eventId": "other-event",
+            "originalPlaintextSha256": "05" * 32, "editedTextSha256": "05" * 32,
+            "editedAtUnixMs": 3000, "replyToMessageId": None, "threadRootMessageId": None,
+        }.items():
+            with self.subTest(field=field):
+                changed = self.restored()
+                changed["rows"]["messages"][1][field] = value
+                with self.assertRaises(GateError):
+                    self.preserved(restored=changed)
+
+    def test_backup_source_drift_in_message_or_head_invalidates_the_freeze(self):
+        for field in ("head", "message"):
+            changed = self.observation()
+            if field == "head":
+                changed["rows"]["authorityHead"]["eventHash"] = "06" * 32
+            else:
+                changed["rows"]["messages"][1]["editedTextSha256"] = "06" * 32
+            with self.assertRaisesRegex(GateError, "source changed"):
+                self.preserved(after=changed)
+
+    def test_missing_duplicate_wrong_order_or_extra_rows_fail(self):
+        for action in ("missing", "duplicate", "reverse", "extra"):
+            changed = self.restored()
+            rows = changed["rows"]["messages"]
+            if action == "missing":
+                rows.pop()
+            elif action == "duplicate":
+                rows[1] = copy.deepcopy(rows[0])
+            elif action == "reverse":
+                rows.reverse()
+            else:
+                rows.append(copy.deepcopy(rows[0]))
+            with self.assertRaises(GateError):
+                self.preserved(restored=changed)
+
+    def test_wrong_capture_phase_scope_or_reused_installation_fail(self):
+        for field, value in {
+            "capturePhase": "source_persisted_before_backup", "actorPtid": "bob",
+            "stationPeerId": "other", "deviceId": "source-device",
+        }.items():
+            changed = self.restored()
+            changed[field] = value
+            with self.assertRaises(GateError):
+                self.preserved(restored=changed)
+
+    def test_bad_types_empty_authority_and_half_edit_fail(self):
+        for field, value in {
+            "eventSequence": True, "committedAtUnixMs": 0, "retracted": 0,
+            "eventHash": "00" * 32, "editedTextSha256": None, "editedAtUnixMs": None,
+        }.items():
+            changed = self.observation()
+            changed["rows"]["messages"][1][field] = value
+            with self.assertRaises(GateError):
+                require_archive_readback(
+                    changed, selection=self.selection, phase="source_persisted_before_backup",
+                )
+
+    def test_ready_requires_the_visible_result_and_positive_same_epoch_inventory(self):
+        result = {
+            "operationId": "settings/1", "lifecycleGeneration": 3,
+            "result": {"state": "ready", "revisionId": "revision-7", "recoveryEpoch": 7},
+        }
+        inventory = {
+            "revisionId": "revision-7", "recoveryEpoch": 7,
+            "endpointPrekeysAvailable": 4, "recoveryPrekeysAvailable": 4,
+        }
+        require_settings_backup_ready(result, inventory)
+        for invalid in (
+            None, True, {"completed": True},
+            {**result, "result": {"state": "ready"}},
+            {**result, "result": {**result["result"], "state": "no_pending_revision"}},
+            {**result, "result": {**result["result"], "recoveryEpoch": True}},
+        ):
+            with self.assertRaises(GateError):
+                require_settings_backup_ready(invalid, inventory)
+        for field, value in {
+            "revisionId": "other", "recoveryEpoch": 8,
+            "endpointPrekeysAvailable": 0, "recoveryPrekeysAvailable": False,
+        }.items():
+            with self.assertRaises(GateError):
+                require_settings_backup_ready(result, {**inventory, field: value})
+
+
+def archive_tail_fixture():
+    """Synthetic authority rows for the original parent's negative contracts."""
+    ids = {kind: kind for kind in ("root", "quote", "thread", "edited", "control")}
+    texts = {"root": "roottext", "quote": "quotetext", "thread": "threadtext",
+             "edited": "originaltoken", "control": "controltoken"}
+    digest = lambda text: hashlib.sha256(text.encode()).hexdigest()
+    known = {identity: {"originalPlaintextSha256": digest(texts[identity]),
+                        "editedTextSha256": digest("editedtoken") if identity == "edited" else None}
+             for identity in ids}
+    messages = [{
+        "eventId": f"{identity}-event", "messageId": identity, "eventSequence": index + 1,
+        "eventHash": "01" * 32, "committedAtUnixMs": 1000 + index,
+        "senderPtid": "alice", "senderDeviceId": "source-device", **known[identity],
+        "editedAtUnixMs": 2000 if identity == "edited" else None,
+        "replyToMessageId": "root" if identity in {"quote", "thread"} else None,
+        "threadRootMessageId": "root" if identity == "thread" else None,
+        "retracted": False, "hiddenForActor": False,
+    } for index, identity in enumerate(ids)]
+    source = {
+        "profileId": "profile", "stationPeerId": "station", "actorPtid": "alice",
+        "deviceId": "source-device", "capturePhase": "source_persisted_before_backup",
+        "rows": {"conversationId": "conversation",
+                 "authorityHead": {"eventSequence": 10, "eventHash": "02" * 32},
+                 "messages": messages},
+    }
+    restored = copy.deepcopy(source)
+    restored.update(deviceId="fresh-device", capturePhase="after_restore_commit_before_activate")
+    redaction = copy.deepcopy(restored)
+    redaction["capturePhase"] = "source_persisted_before_backup"
+    redaction["rows"]["messages"][3].update(
+        retracted=True, originalPlaintextSha256=digest(""),
+        editedTextSha256=None, editedAtUnixMs=None,
+    )
+    searches = {
+        key: {"nativeMessageIds": expected,
+              "visible": {"query": token, "messageIds": expected, "coverage": ["1"]}}
+        for key, token, expected in (
+            ("edited", "editedtoken", ["edited"]), ("original", "originaltoken", []),
+            ("redactedEdited", "editedtoken", []), ("redactedOriginal", "originaltoken", []),
+            ("control", "controltoken", ["control"]),
+        )
+    }
+    return {
+        "selection": {"conversationId": "conversation", "messageIds": list(ids.values())},
+        "messageIds": ids, "knownMessages": known, "source": source,
+        "afterBackup": copy.deepcopy(source), "restored": restored,
+        "destinationScope": {key: restored[key] for key in (
+            "profileId", "stationPeerId", "actorPtid", "deviceId",
+        )},
+        "destinationPreparation": {
+            "provenance": "machine-created", "progress": "present", "content": None,
+            "providerId": "fresh-simulator", "preparation": {"beforeProviderIds": ["old-simulator"]},
+            "observation": {"providerId": "fresh-simulator", "sessions": []},
+            "source": {"head": "a" * 40, "workspaceDigest": "clean"},
+        },
+        "destinationAuthentication": {"stationPeerId": "station", "actorPtid": "alice"},
+        "destinationBuildIdentity": {"sourceCommit": "a" * 40},
+        "backupCompletion": {"operationId": "settings/1", "lifecycleGeneration": 1,
+                             "result": {"state": "ready", "revisionId": "revision", "recoveryEpoch": 7}},
+        "inventory": {"revisionId": "revision", "recoveryEpoch": 7,
+                      "endpointPrekeysAvailable": 4, "recoveryPrekeysAvailable": 4},
+        "visibleHistory": {
+            "editedMessageId": "edited", "editedTextSha256": digest("editedtoken"), "editedLabel": "Edited",
+            "quoteMessageId": "quote", "quoteTargetMessageId": "root", "quotePreview": "roottext",
+            "thread": {"rootMessageId": "root", "replyMessageId": "thread",
+                       "visibleMessageIds": ["root", "thread"]},
+        },
+        "search": searches, "redaction": redaction,
+        "redactionUi": {"messageId": "edited", "controlMessageId": "control",
+                        "bodyAbsent": True, "controlVisible": True},
+        "continuation": {direction: {"messageId": f"continued-{direction}",
+                                    "expectedPlaintextSha256": digest(direction),
+                                    "plaintextSha256": digest(direction), "eventSequence": 20,
+                                    "senderPtid": "alice" if direction == "forward" else "bob"}
+                         for direction in ("forward", "reverse")},
+        "receiverScopeBefore": {"appiumSessionId": "bob-appium", "providerId": "bob-simulator",
+                               "scope": {"phase": "ACTIVE", "deviceId": "bob-device", "generation": 1,
+                                         "activeActorPtid": "bob", "activeStationPeerId": "station"}},
+        "receiverScopeAfter": {"appiumSessionId": "bob-appium", "providerId": "bob-simulator",
+                              "scope": {"phase": "ACTIVE", "deviceId": "bob-device", "generation": 1,
+                                        "activeActorPtid": "bob", "activeStationPeerId": "station"}},
+    }
+
+
+class RecoveryMandatoryArchiveTailTests(unittest.TestCase):
+    def test_complete_observations_validate_and_project_without_private_authority(self):
+        archive = archive_tail_fixture()
+        require_archive_tail(archive)
+        boundary = RecoveryParentBoundaryTests()
+        report = boundary.report()
+        report.update(status="PASS", completionStatus="DONE", proofStatus="PROVEN")
+        report["journey"] = {"scenario": "recovery", "archiveRecovery": archive}
+        report["assertions"] = [
+            {"name": f"recovery:archive:{name}", "passed": True} for name in ARCHIVE_ASSERTION_NAMES
+        ]
+        result = boundary.project(report)
+        encoded = json.dumps(result)
+        self.assertNotIn("fresh-device", encoded)
+        self.assertNotIn("originaltoken", encoded)
+        self.assertEqual(result["status"], "PASS")
+
+    def test_every_missing_tail_observation_or_boolean_substitute_is_rejected(self):
+        for field in archive_tail_fixture():
+            for replacement in (None, True):
+                with self.subTest(field=field, replacement=replacement):
+                    archive = archive_tail_fixture()
+                    archive[field] = replacement
+                    with self.assertRaises((GateError, TypeError)):
+                        require_archive_tail(archive)
+
+    def test_pass_without_tail_or_mandatory_assertions_is_rejected(self):
+        boundary = RecoveryParentBoundaryTests()
+        for journey in (None, {"scenario": "recovery"}, {"archiveRecovery": True}):
+            report = boundary.report()
+            report.update(status="PASS", completionStatus="DONE", proofStatus="PROVEN", journey=journey)
+            with self.assertRaises(GateError):
+                boundary.project(report)
+        report["journey"] = {"archiveRecovery": archive_tail_fixture()}
+        report["assertions"] = [{"name": f"recovery:archive:{name}", "passed": True}
+                                for name in ARCHIVE_ASSERTION_NAMES[:-1]]
+        with self.assertRaises(GateError):
+            boundary.project(report)
+
+    def test_false_ready_partial_search_redaction_loss_and_bob_replacement_fail(self):
+        mutations = (
+            lambda a: a["backupCompletion"]["result"].update(state="no_pending_revision"),
+            lambda a: a["inventory"].update(recoveryEpoch=8),
+            lambda a: a["search"]["original"]["nativeMessageIds"].append("edited"),
+            lambda a: a["search"]["redactedEdited"]["visible"].update(coverage=["2"]),
+            lambda a: a["redaction"]["rows"]["messages"][3].update(editedTextSha256="03" * 32),
+            lambda a: a["redaction"]["rows"]["messages"][4].update(retracted=True),
+            lambda a: a["continuation"]["reverse"].update(plaintextSha256="04" * 32),
+            lambda a: a["receiverScopeAfter"].update(appiumSessionId="replacement-bob"),
+            lambda a: a["destinationPreparation"].update(content={"retained": True}),
+            lambda a: a["destinationPreparation"]["observation"].update(sessions=["retained"]),
+        )
+        for mutate in mutations:
+            archive = archive_tail_fixture()
+            mutate(archive)
+            with self.assertRaises(GateError):
+                require_archive_tail(archive)
 
 
 if __name__ == "__main__":

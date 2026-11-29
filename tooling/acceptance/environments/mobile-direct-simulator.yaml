@@ -95,6 +95,9 @@
       "messaging.command.read",
       "messaging.search",
       "messaging.projection.read",
+      "recovery.archive.observation",
+      "recovery.backup.completion",
+      "recovery.backup.inventory",
       "social.people.search",
       "social.request.send",
       "social.request.accept",
@@ -137,6 +140,7 @@
       "same-Station unknown-outcome command, normal process restart, SIGKILL, real Chat composer draft and history recovery",
       "Station route attestation renewal across the prior expiry with stable Station and route generation",
       "source-bound Station process outage, visible route Retry, preserved history and draft, and receiver-visible post-recovery send",
+      "original Recovery Journey's visible Settings backup, positive same-revision inventory, separately prepared fresh Alice installation, pre-activation archive comparison, restored history and search, retraction, and bidirectional encrypted continuation with unchanged Bob",
       "same-Station Moments publish, feed, reaction, comment, reply, rollback, and draft readback",
       "explicit multi-conversation selection, serial device-local clear, physical reclamation, and restart-stable absence"
     ],

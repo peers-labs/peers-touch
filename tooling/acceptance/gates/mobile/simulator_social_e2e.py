@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hashlib
 import json
 import os
@@ -50,6 +51,13 @@ from tooling.acceptance.gates.mobile.moments_cutover import (
     read_mobile_moments_feed,
 )
 from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
+from tooling.acceptance.gates.mobile.recovery_parent_report import (
+    ARCHIVE_ASSERTION_NAMES,
+    require_archive_tail,
+    require_archive_readback,
+    require_archive_preserved,
+    require_settings_backup_ready,
+)
 from tooling.acceptance.gates.mobile.simulator_e2e import (
     SimulatorAppiumSession,
     SimulatorCallbackRoutingGate,
@@ -186,6 +194,9 @@ RECOVERY_RELAUNCH_ACTIONS = (
     "messaging.projection.read",
     "reliability.draft.read",
     "station.route.snapshot",
+    "recovery.archive.observation",
+    "recovery.backup.completion",
+    "recovery.backup.inventory",
 )
 MOBILE_STATION_OUTAGE_CAPABILITY_ID = "mobile.station-outage"
 ROUTE_RENEWAL_TIMEOUT_SECONDS = 420.0
@@ -821,6 +832,9 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 journey=journey,
                 journey_id=artifacts.run_id[-12:],
                 expected_build_identity=expected_build_identity,
+                source_spec=next(spec for spec in specs if spec.client_id == "sim-ios"),
+                resources=resources,
+                server_url=server_url,
             )
         elif self.scenario == "recovery-ui":
             journey_result = self._run_recovery_ui_journey(
@@ -4515,6 +4529,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
         journey: MobileMessagingJourney,
         journey_id: str,
         expected_build_identity: Mapping[str, Any],
+        source_spec: Any,
+        resources: Mapping[str, Any],
+        server_url: str,
     ) -> dict[str, Any]:
         initial_device = self._wait_for_enrolled_device(
             sender_session,
@@ -4957,6 +4974,13 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
         )
         if discarded["drafts"]:
             raise GateError("recovery draft discard did not remove all rows")
+        archive = self._run_recovery_archive_tail(
+            artifacts=artifacts, sender_session=sender_session,
+            receiver_session=receiver_session, sender=sender, receiver=receiver,
+            journey=journey, journey_id=journey_id, conversation_id=conversation_id,
+            source_spec=source_spec, resources=resources, server_url=server_url,
+            expected_build_identity=expected_build_identity,
+        )
         return {
             "scenario": "recovery",
             "commandId": command_id,
@@ -5010,7 +5034,394 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             "recordedVoice": recorded_voice,
             "draftDiscarded": True,
             "recoveryProjection": recovery_ui,
+            "archiveRecovery": archive,
         }
+
+    def _run_recovery_archive_tail(
+        self, *, artifacts: ArtifactSession, sender_session: Any, receiver_session: Any,
+        sender: MessagingActor, receiver: MessagingActor, journey: MobileMessagingJourney,
+        journey_id: str, conversation_id: str, source_spec: Any,
+        resources: Mapping[str, Any], server_url: str,
+        expected_build_identity: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Mandatory continuation of the original command/draft Recovery Journey."""
+        parent = self._parent_runtime
+        if parent is None:
+            raise GateError("Archive Recovery requires its original complete parent Journey")
+        target_spec = parent.recovery_archive_spec(source_spec)
+        preparation = self._mapping(resources.get("archivePreparation"), "Archive creation binding")
+        def receiver_binding() -> dict[str, Any]:
+            return {
+                "appiumSessionId": self._text(receiver_session.session_id, "Bob original Appium session"),
+                "providerId": self._text(receiver_session.device.identifier, "Bob original provider device"),
+                "scope": self._mapping(receiver_session.call_action("lifecycle.scope.read"), "Unchanged Bob scope"),
+            }
+
+        receiver_scope = receiver_binding()
+        original = f"archiveoriginal{journey_id}"
+        edited = f"archiveedited{journey_id}"
+        control = f"archivecontrol{journey_id}"
+        texts = {
+            "root": f"archiveroot{journey_id}", "quote": f"archivequote{journey_id}",
+            "thread": f"archivethread{journey_id}", "edited": original, "control": control,
+        }
+        ids: dict[str, str] = {}
+        known: dict[str, dict[str, str | None]] = {}
+
+        def wait_consumed(
+            session: Any, message_id: str, text: str, *,
+            edited_body: bool = False, sender_ptid: str = sender.ptid,
+        ):
+            return journey.wait_for_message(
+                session, conversation_id, message_id,
+                lambda row: row.get("editedText" if edited_body else "plaintext") == text
+                and row.get("senderPtid") == sender_ptid
+                and type(row.get("eventSequence")) is int and row["eventSequence"] > 0,
+                "Archive message authority consumption",
+            )[0]
+
+        for kind, text in texts.items():
+            payload = {"conversationId": conversation_id, "plaintext": text}
+            if kind == "quote":
+                payload["replyToMessageId"] = ids["root"]
+            elif kind == "thread":
+                payload.update(replyToMessageId=ids["root"], threadRootMessageId=ids["root"])
+            pending = journey.call_write_action(
+                sender_session, sender.client_id, "messaging.send", payload,
+                "Archive history production send",
+            )
+            if pending.get("state") != "pending":
+                raise GateError("Archive history write was not adopted as a command")
+            message_id = self._text(pending.get("messageId"), "Archive message ID")
+            ids[kind] = message_id
+            for session in (sender_session, receiver_session):
+                wait_consumed(session, message_id, text)
+            known[message_id] = {
+                "originalPlaintextSha256": hashlib.sha256(text.encode()).hexdigest(),
+                "editedTextSha256": None,
+            }
+        edit_command = journey.call_write_action(
+            sender_session, sender.client_id, "messaging.interact",
+            {"kind": "edit", "conversationId": conversation_id,
+             "messageId": ids["edited"], "plaintext": edited},
+            "Archive history consumed edit",
+        )
+        if edit_command.get("state") != "pending":
+            raise GateError("Archive edit was not adopted as a command")
+        for session in (sender_session, receiver_session):
+            wait_consumed(session, ids["edited"], edited, edited_body=True)
+        known[ids["edited"]]["editedTextSha256"] = hashlib.sha256(edited.encode()).hexdigest()
+        selection = {"conversationId": conversation_id, "messageIds": list(ids.values())}
+        source = require_archive_readback(
+            sender_session.call_action("recovery.archive.observation", {
+                "action": "source", "selection": selection,
+            }), selection=selection, phase="source_persisted_before_backup",
+        )
+        for row in source["rows"]["messages"]:
+            if any(row[key] != value for key, value in known[row["messageId"]].items()):
+                raise GateError("Archive source did not retain independently known message bodies")
+        root, quote, thread = source["rows"]["messages"][:3]
+        if (
+            quote["replyToMessageId"] != root["messageId"]
+            or quote["threadRootMessageId"] is not None
+            or thread["replyToMessageId"] != root["messageId"]
+            or thread["threadRootMessageId"] != root["messageId"]
+        ):
+            raise GateError("Archive source lost its distinct quote and thread relationships")
+
+        destination = None
+        observer_armed = False
+        try:
+            sender_session.call_action(
+                "navigation.apply", {"kind": "primary", "routeId": "tab:settings"},
+            )
+            self._click_ui(
+                sender_session, '[data-action-id="me.setting.privacy-security"]',
+                "Open visible privacy and security Settings",
+            )
+            parent.recovery_native_operation(
+                "native_recovery_begin_backup", {"clientId": sender.client_id},
+            )
+            self._click_ui(
+                sender_session, '[data-action-id="settings-backup-create"]',
+                "Create backup through visible Settings",
+            )
+            parent.recovery_native_operation(
+                "native_recovery_confirm_backup", {"clientId": sender.client_id},
+            )
+            sender_session.switch_to_app_webview()
+            completion = self._wait_for_value(
+                lambda: sender_session.call_action("recovery.backup.completion"),
+                "Visible Settings backup completion",
+            )
+            while completion["result"]["state"] in {"pending_confirmation", "pending_keys"}:
+                previous_operation = completion["operationId"]
+                self._click_ui(
+                    sender_session, '[data-action-id="settings-backup-retry"]',
+                    "Retry the same visible pending backup",
+                )
+                completion = self._wait_for_value(
+                    lambda: (value if (value := sender_session.call_action(
+                        "recovery.backup.completion",
+                    )) and value.get("operationId") != previous_operation else None),
+                    "Visible Settings retry completion",
+                )
+            inventory = sender_session.call_action("recovery.backup.inventory")
+            require_settings_backup_ready(completion, inventory)
+            after_backup = require_archive_readback(
+                sender_session.call_action("recovery.archive.observation", {
+                    "action": "source", "selection": selection,
+                }), selection=selection, phase="source_persisted_before_backup",
+            )
+            if source != after_backup:
+                raise GateError("Archive source changed during the visible backup")
+
+            destination = self._start_social_session(artifacts, server_url, target_spec)
+            destination_build = self._verify_build_identity(
+                destination, expected_build_identity, "Fresh archive installation build",
+            )
+            # Login creates a pending engine. Never import Alice's retained seed
+            # or wait for ACTIVE before the actual native recovery decision.
+            station = self._mapping(destination.call_action(
+                "station.add", {"url": sender.station_url},
+            ), "Archive destination Station")
+            if station.get("verifiedStationPeerId") != sender.station_peer_id:
+                raise GateError("Archive destination verified another Station")
+            access = self._mapping(destination.call_action(
+                "access.submit", {"kind": "start"},
+            ), "Archive destination access")
+            decision = self._mapping(access.get("decision"), "Archive access decision")
+            if decision.get("state") == "ACCESS_DECISION_STATE_GRANTED":
+                raise GateError("Fresh archive destination unexpectedly retained authenticated access")
+            access = self._mapping(destination.call_action("access.submit", {
+                "kind": "login", "attemptId": self._text(decision.get("attemptId"), "Archive login attempt"),
+                "email": journey._station_account_email(sender), "password": ACTOR_PASSWORD,
+            }), "Archive destination login")
+            authenticated = self._mapping(access.get("session"), "Archive authenticated session")
+            if (
+                authenticated.get("stationPeerId") != sender.station_peer_id
+                or authenticated.get("actorPtid") != sender.ptid
+            ):
+                raise GateError("Archive login does not bind original Alice")
+            self._restart_ios_application(destination, force_kill=False)
+            pending_scope = self._wait_for_value(
+                lambda: (value if (value := destination.call_action("lifecycle.scope.read"))
+                         and value.get("activeStationPeerId") == sender.station_peer_id
+                         and value.get("activeActorPtid") == sender.ptid
+                         and value.get("deviceId") else None),
+                "Archive pending authenticated engine",
+            )
+            destination_scope = {
+                "profileId": source["profileId"], "stationPeerId": sender.station_peer_id,
+                "actorPtid": sender.ptid, "deviceId": pending_scope["deviceId"],
+            }
+            armed = destination.call_action("recovery.archive.observation", {
+                "action": "arm", "selection": selection,
+            })
+            if armed is not None:
+                raise GateError("Archive pending observer did not return its original arm result")
+            observer_armed = True
+            parent.recovery_native_operation("native_recovery_begin_restore", {
+                "clientId": sender.client_id, "destinationClientId": destination.client_id,
+            })
+            self._click_ui(
+                destination, '[data-acceptance-id="recovery-actor-identity-submit"]',
+                "Open the real native recovery input",
+            )
+            parent.recovery_native_operation(
+                "native_recovery_submit_restore", {"clientId": sender.client_id},
+            )
+            destination.switch_to_app_webview()
+            # Consume the saved PRE-activation capture before any live repair or
+            # explicit polling of history. A null/second read cannot be repaired.
+            restored = destination.call_action("recovery.archive.observation", {"action": "read"})
+            require_archive_preserved(
+                source, after_backup, restored, selection=selection,
+                destination_scope=destination_scope,
+            )
+            observer_armed = False
+            recovered_actor = dataclasses.replace(sender, client_id=destination.client_id)
+            journey.wait_for_authenticated_runtime(destination, recovered_actor)
+            self._open_chat_conversation(destination, conversation_id)
+            visible = self._archive_visible_history(destination, ids, texts, edited, original)
+            searches = {
+                "edited": self._archive_search(destination, conversation_id, edited, ids["edited"]),
+                "original": self._archive_search(destination, conversation_id, original, None),
+            }
+            redaction_command = journey.call_write_action(
+                destination, destination.client_id, "messaging.interact",
+                {"kind": "retract", "conversationId": conversation_id, "messageId": ids["edited"]},
+                "Retract restored history through its real command",
+            )
+            if redaction_command.get("state") != "pending":
+                raise GateError("Archive retraction was not adopted as a command")
+            for session in (destination, receiver_session):
+                journey.wait_for_message(
+                    session, conversation_id, ids["edited"],
+                    lambda row: row.get("retracted") is True,
+                    "Restored message retraction consumption",
+                )
+            redaction = require_archive_readback(
+                destination.call_action("recovery.archive.observation", {
+                    "action": "source", "selection": selection,
+                }), selection=selection, phase="source_persisted_before_backup",
+                scope=destination_scope,
+            )
+            redacted_row = next(row for row in redaction["rows"]["messages"]
+                                if row["messageId"] == ids["edited"])
+            if (
+                redacted_row["retracted"] is not True
+                or redacted_row["originalPlaintextSha256"] != hashlib.sha256(b"").hexdigest()
+                or redacted_row["editedTextSha256"] is not None
+                or redacted_row["editedAtUnixMs"] is not None
+            ):
+                raise GateError("Restored retraction retained original or edited plaintext")
+            searches.update(
+                redactedEdited=self._archive_search(destination, conversation_id, edited, None),
+                redactedOriginal=self._archive_search(destination, conversation_id, original, None),
+                control=self._archive_search(destination, conversation_id, control, ids["control"]),
+            )
+            self._open_chat_conversation(destination, conversation_id)
+            redaction_ui = self._wait_for_value(
+                lambda: destination.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const row = Array.from(document.querySelectorAll('[data-message-ulid]'))
+  .find(n => n.dataset.messageUlid === arguments[0] && visible(n));
+const control = Array.from(document.querySelectorAll('[data-message-ulid]'))
+  .find(n => n.dataset.messageUlid === arguments[1] && visible(n));
+return row?.dataset.messageRetracted === 'true' && !row.querySelector('.message-text,.message-reply-quote')
+  && control?.querySelector('.message-text')?.textContent === arguments[2]
+  ? {messageId: arguments[0], controlMessageId: arguments[1], bodyAbsent: true, controlVisible: true} : null;
+""", ids["edited"], ids["control"], control),
+                "Visible retracted placeholder and retained control",
+            )
+            continuation: dict[str, Any] = {}
+            for direction, outgoing, incoming, actor in (
+                ("forward", destination, receiver_session, recovered_actor),
+                ("reverse", receiver_session, destination, receiver),
+            ):
+                text = f"archivecontinuation{direction}{journey_id}"
+                command = journey.call_write_action(
+                    outgoing, actor.client_id, "messaging.send",
+                    {"conversationId": conversation_id, "plaintext": text},
+                    "Archive encrypted continuation",
+                )
+                if command.get("state") != "pending":
+                    raise GateError("Archive continuation was not adopted as a command")
+                message_id = self._text(command.get("messageId"), "Continuation message ID")
+                row = wait_consumed(incoming, message_id, text, sender_ptid=actor.ptid)
+                continuation[direction] = {
+                    "messageId": message_id, "expectedPlaintextSha256": hashlib.sha256(text.encode()).hexdigest(),
+                    "plaintextSha256": hashlib.sha256(self._text(row.get("plaintext"), "Received text").encode()).hexdigest(),
+                    "senderPtid": self._text(row.get("senderPtid"), "Continuation sender"),
+                    "eventSequence": row["eventSequence"],
+                }
+            receiver_after = receiver_binding()
+            if receiver_after != receiver_scope:
+                raise GateError("Archive continuation replaced or reseeded Bob")
+            return {
+                "selection": selection, "messageIds": ids, "knownMessages": known,
+                "source": source, "afterBackup": after_backup, "restored": restored,
+                "destinationScope": destination_scope, "destinationPreparation": preparation,
+                "destinationAuthentication": authenticated, "destinationBuildIdentity": destination_build,
+                "backupCompletion": completion, "inventory": inventory,
+                "visibleHistory": visible, "search": searches, "redaction": redaction,
+                "redactionUi": redaction_ui, "continuation": continuation,
+                "receiverScopeBefore": receiver_scope, "receiverScopeAfter": receiver_after,
+            }
+        finally:
+            parent.recovery_native_operation("native_recovery_clear", {"clientId": sender.client_id})
+            if observer_armed and destination is not None:
+                destination.switch_to_app_webview()
+                if destination.call_action("recovery.archive.observation", {"action": "cancel"}) is not None:
+                    raise GateError("Archive observer cancellation failed")
+
+    def _archive_visible_history(
+        self, session: Any, ids: Mapping[str, str], texts: Mapping[str, str],
+        edited: str, original: str,
+    ) -> dict[str, Any]:
+        history = self._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const rows = Array.from(document.querySelectorAll('[data-message-ulid]')).filter(visible);
+const row = id => rows.find(n => n.dataset.messageUlid === id);
+const edit = row(arguments[0]), quote = row(arguments[1]);
+const body = edit?.querySelector('.message-text')?.textContent;
+const label = Array.from(edit?.querySelectorAll('.message-meta-row > span') || [])
+  .map(n => n.textContent?.trim()).find(t => /^(edited|已编辑)$/i.test(t));
+const preview = quote?.querySelector('.message-reply-quote')?.textContent?.trim();
+return body === arguments[2] && !edit.textContent.includes(arguments[3]) && label
+  && preview?.includes(arguments[4]) ? {editedText: body, editedLabel: label, quotePreview: preview} : null;
+""", ids["edited"], ids["quote"], edited, original, texts["root"]),
+            "Visible restored edit metadata and quote preview",
+        )
+        self._click_ui(session, f'[data-action-id="chat.quote.{ids["quote"]}"]', "Reveal restored quote target")
+        self._wait_for_value(
+            lambda: session.execute_script("""
+return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
+  n.dataset.messageUlid === arguments[0] && n.querySelector('.message-text')?.textContent === arguments[1]
+  && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0) || null;
+""", ids["root"], texts["root"]), "Visible restored quote target",
+        )
+        self._click_ui(session, f'[data-message-thread-root="{ids["root"]}"]', "Open restored thread")
+        thread = self._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const tree = Array.from(document.querySelectorAll('[data-thread-root]'))
+  .find(n => n.dataset.threadRoot === arguments[0] && visible(n));
+const ids = Array.from(tree?.querySelectorAll('[data-message-ulid]') || []).filter(visible).map(n => n.dataset.messageUlid);
+return ids.includes(arguments[0]) && ids.includes(arguments[1])
+  ? {rootMessageId: arguments[0], replyMessageId: arguments[1], visibleMessageIds: ids} : null;
+""", ids["root"], ids["thread"]), "Visible restored root and thread reply",
+        )
+        return {
+            "editedMessageId": ids["edited"],
+            "editedTextSha256": hashlib.sha256(history["editedText"].encode()).hexdigest(),
+            "editedLabel": history["editedLabel"],
+            "quoteMessageId": ids["quote"], "quoteTargetMessageId": ids["root"],
+            "quotePreview": history["quotePreview"], "thread": thread,
+        }
+
+    def _archive_search(
+        self, session: Any, conversation_id: str, token: str, expected_id: str | None,
+    ) -> dict[str, Any]:
+        native = session.call_action("messaging.search", {
+            "conversationId": conversation_id, "query": token, "limit": 100,
+        })
+        if not isinstance(native, list) or any(not isinstance(row, Mapping) for row in native):
+            raise GateError("Archive search returned an invalid native result list")
+        native_ids = [self._text(row.get("messageId"), "Archive search message ID") for row in native]
+        if (expected_id is None and native_ids) or (expected_id is not None and native_ids != [expected_id]):
+            raise GateError("Archive search did not index only the current effective body")
+        self._open_chat_conversation(session, conversation_id)
+        self._click_ui(session, '[data-action-id="mobile-search-open"]', "Open visible message search")
+        self._click_ui(session, '[data-search-filter="messages"]', "Select visible message search")
+        changed = session.execute_script("""
+const field = document.querySelector('#mobile-search-input');
+const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+if (!field || !setter) return false;
+setter.call(field, arguments[0]); field.dispatchEvent(new Event('input', {bubbles:true})); return true;
+""", token)
+        if changed is not True:
+            raise GateError("Archive visible search input did not accept its query")
+        self._click_ui(session, '[data-action-id="mobile-search-submit"]', "Submit visible archive search")
+        observed = self._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const page = Array.from(document.querySelectorAll('[data-product-surface="search.mobile"]')).find(visible);
+if (!page || page.dataset.searchState !== 'ready' || page.querySelector('[role="alert"]')
+  || page.querySelector('#mobile-search-input')?.value !== arguments[0]) return null;
+const coverage = Array.from(page.querySelectorAll('[data-source-state]')).map(n => n.dataset.sourceState);
+if (!coverage.length || coverage.some(s => s !== '1')) return null;
+const rows = Array.from(page.querySelectorAll('[data-entity="search-result"]')).filter(visible);
+if (arguments[1] === null) {
+  if (rows.length || !Array.from(page.querySelectorAll('.mobile-search-state strong')).some(n => n.textContent.includes(arguments[0]))) return null;
+} else if (rows.length !== 1 || rows[0].dataset.resourceId !== arguments[1]
+  || !rows[0].textContent.includes(arguments[0])) return null;
+return {query: arguments[0], messageIds: rows.map(n => n.dataset.resourceId), coverage};
+""", token, expected_id), "Ready visible archive search with current coverage",
+        )
+        return {"nativeMessageIds": native_ids, "visible": observed}
 
     def _restore_visible_recovery_drafts(self, session: Any) -> dict[str, Any] | None:
         visible = session.execute_script(
@@ -7645,6 +8056,15 @@ return {
                     "passed": journey_result.get("directScope") == "local",
                 }
             )
+        if scenario == "recovery":
+            try:
+                require_archive_tail(journey_result.get("archiveRecovery"))
+                archive_passed = True
+            except (GateError, KeyError, TypeError):
+                archive_passed = False
+            assertions.extend({
+                "name": f"recovery:archive:{name}", "passed": archive_passed,
+            } for name in ARCHIVE_ASSERTION_NAMES)
         if scenario == "ios-social-parity":
             from .social_scroll_boundary import require_boundary
 

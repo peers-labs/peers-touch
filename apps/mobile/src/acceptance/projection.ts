@@ -44,6 +44,8 @@ export function sanitizeArchiveReadback(
         eventSequence: message.eventSequence,
         eventHash: message.eventHash,
         committedAtUnixMs: message.committedAtUnixMs,
+        senderPtid: message.senderPtid,
+        senderDeviceId: message.senderDeviceId,
         originalPlaintextSha256: message.originalPlaintextSha256,
         editedTextSha256: message.editedTextSha256,
         editedAtUnixMs: message.editedAtUnixMs,
