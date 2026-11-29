@@ -25,6 +25,7 @@ image embeds targeting that exact asset are counted as diagram references.
 | `search.authority-map` | `search` | `authority-map` | [source](./domains/search/authority-map.svg) | 1 |
 | `search.device-query` | `search` | `dynamic-flow` | [source](./domains/search/device-query.svg) | 1 |
 | `search.reuse-topology` | `search` | `reuse-topology` | [source](./domains/search/architecture.svg) | 2 |
+| `ui-system.composite-promotion.reuse-topology` | `ui-system` | `reuse-topology` | [source](./platform/client/ui-system/composite-promotion-reuse-topology.svg) | 3 |
 | `ui-system.design-architecture` | `ui-system` | `logical-layer` | [source](./platform/client/ui-system/architecture.svg) | 1 |
 
 ## `chat-group-calling.runtime`
@@ -178,6 +179,17 @@ image embeds targeting that exact asset are counted as diagram references.
 - Referenced by:
   - [docs/architecture/README.md](./README.md)
   - [docs/architecture/domains/search/architecture-diagram.md](./domains/search/architecture-diagram.md)
+
+## `ui-system.composite-promotion.reuse-topology`
+
+- Module: `ui-system`
+- Viewpoint: `reuse-topology`
+- Diagram spec: [docs/architecture/platform/client/ui-system/composite-promotion-reuse-topology.diagram.json](./platform/client/ui-system/composite-promotion-reuse-topology.diagram.json)
+- SVG asset: [docs/architecture/platform/client/ui-system/composite-promotion-reuse-topology.svg](./platform/client/ui-system/composite-promotion-reuse-topology.svg)
+- Referenced by:
+  - [docs/architecture/README.md](./README.md)
+  - [docs/architecture/platform/client/ui-system/composite-promotion/README.md](./platform/client/ui-system/composite-promotion/README.md)
+  - [docs/architecture/platform/client/ui-system/composite-promotion/design.md](./platform/client/ui-system/composite-promotion/design.md)
 
 ## `ui-system.design-architecture`
 

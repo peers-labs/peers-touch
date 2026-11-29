@@ -55,12 +55,12 @@
 | `architecture-module-governance` | engineering | Architecture Team | [design.md](./engineering/architecture-governance/design.md) | [20](./engineering/architecture-governance/architecture-modules.json) |
 | `development-workflow` | engineering | Platform Team | [design.md](./engineering/development-workflow/design.md) | [34](./engineering/architecture-governance/architecture-modules.json) |
 | `experience-design` | engineering | Developer Experience / Product Design | [design.md](./engineering/experience-design/design.md) | [7](./engineering/architecture-governance/architecture-modules.json) |
-| `local-dev-control-plane` | engineering | Platform Team | [design.md](./engineering/local-dev/design.md) | [26](./engineering/architecture-governance/architecture-modules.json) |
+| `local-dev-control-plane` | engineering | Platform Team | [design.md](./engineering/local-dev/design.md) | [40](./engineering/architecture-governance/architecture-modules.json) |
 | `release-distribution` | engineering | Architecture Team | [design.md](./engineering/release-distribution/design.md) | [23](./engineering/architecture-governance/architecture-modules.json) |
 | `x-config` | platform | Client Platform | [design.md](./platform/client/control-plane/design.md) | [12](./engineering/architecture-governance/architecture-modules.json) |
 | `cross-client-runtime` | platform | Client Platform Team | [cross-client-runtime.reuse-topology](./platform/client/cross-client-runtime/architecture.svg) | [20](./engineering/architecture-governance/architecture-modules.json) |
 | `mobile-social-parity` | platform | Mobile / Social / Client Architecture | [design.md](./platform/client/mobile/social-parity/design.md) | [9](./engineering/architecture-governance/architecture-modules.json) |
-| `ui-system` | platform | Client Platform / UI System | [design.md](./platform/client/ui-system/design.md) | [2](./engineering/architecture-governance/architecture-modules.json) |
+| `ui-system` | platform | Client Platform / UI System | [ui-system.composite-promotion.reuse-topology](./platform/client/ui-system/composite-promotion-reuse-topology.svg) | [2](./engineering/architecture-governance/architecture-modules.json) |
 | `node-connectivity` | platform | Architecture Team | [design.md](./platform/runtime/node-connectivity/design.md) | [12](./engineering/architecture-governance/architecture-modules.json) |
 | `runtime-secrets` | platform | Platform Team | [design.md](./platform/runtime/runtime-secrets/design.md) | [7](./engineering/architecture-governance/architecture-modules.json) |
 | `station-access-lifecycle` | platform | Identity and Access | [design.md](./platform/station/access/design.md) | [24](./engineering/architecture-governance/architecture-modules.json) |
