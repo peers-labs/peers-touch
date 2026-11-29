@@ -68,6 +68,14 @@ detected: 2026-10-24
 
 ## What must hold
 
+Native Search geometry and assertion capture are observations: they must not
+click explanation/copy controls, change the query, or move focus. Explanation
+and clipboard interactions belong to explicit Journey steps outside continuous
+keyboard and cache measurements. Opening an explanation during geometry
+capture previously returned focus to the input between a successful result-row
+focus assertion and Space delivery. Verify this boundary with
+`device_search_seed_test` and the original Native Search Journey.
+
 The original business owner MUST authorize query, hydration and resolution.
 Derived indexes and unchanged content validators MUST NOT grant read rights.
 Unreadable parents suppress comments. Private plaintext and derived tokens
