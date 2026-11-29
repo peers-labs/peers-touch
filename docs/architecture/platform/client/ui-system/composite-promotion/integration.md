@@ -96,8 +96,8 @@ Prototype host adapter                 Desktop host adapter
 | 现有测试 | 改造后 |
 |---|---|
 | `searchOverlayAlignment.test.ts` | 6 项现有结构检查读取唯一共享 CSS，继续检查输入焦点、固定轨道、覆盖与动效；共享行为测试及真实入口补充行为证据，结构检查不作端到端证明 |
-| `profileCardAlignment.test.ts` | 复合包 `IdentityProfileCard.test.tsx` 覆盖三态渲染、插槽、技术详情回调、双 hooks；像素级 CSS 断言转为对复合包 CSS 的单一测试 |
-| `chatRailAlignment.test.ts`、`chatContactsAlignment.test.ts` | rail 部分进复合包 `ConversationRail.test.tsx`；contacts 相关断言保留在 Desktop（该面未晋升），删掉其中指向行 DOM 的字符串断言 |
+| `profileCardAlignment.test.ts` | 恢复目标分支的原测试，继续验证原 `PublicProfileCard`；本轮没有资料卡晋升 |
+| `chatRailAlignment.test.ts`、`chatContactsAlignment.test.ts` | 原测试保留；本轮没有会话轨晋升 |
 | north-star.suite.json | 选择器不改；实现引用路径（implementationRefs）更新到复合包；evaluate-specimens  digest 重新绑定 |
 
 复合包测试基线（每个组件至少覆盖）：
@@ -123,8 +123,8 @@ Prototype host adapter                 Desktop host adapter
 Acceptance 的通过证据。
 
 - [ ] `registry.ts`：对应 GAP 转 implemented；双宿主切换完成后转 vetted 并登记 consumedBy。
-- [ ] `catalogue.ts`：新增复合能力 id（建议 `ui.comp.search-surface`、
-      `ui.comp.identity-profile-card`、`ui.comp.conversation-rail`）与槽位 anatomy。
+- [x] `catalogue.ts`：只登记本轮 `ui.comp.search-surface` 与实际模型、
+      区域、键盘和几何合同；资料卡和会话轨不登记为已实现。
 - [ ] `prototype-import-baseline.json`：私写件删除后重算，只减不增。
 - [x] `primitive-layer-guard.mjs` 覆盖 `.ptc-*`；完整界面守卫默认扫描所有
       app/prototype CSS，禁止覆盖共享类与旧宿主钩子，不把全量历史原语债务

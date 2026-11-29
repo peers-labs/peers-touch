@@ -30,10 +30,12 @@ composite 层、业务 Pattern 仍留宿主层」。
 | # | 复合组件 | 原型源 | 生产源 |
 |---|---|---|---|
 | 本轮 | `GlobalSearchSurface` 完整搜索浮层 | `packages/prototypes/shared/ui-system/search/GlobalSearchOverlay.tsx` | `apps/desktop/src/components/search/SearchOverlay.tsx` |
-| 后续候选 | `IdentityProfileCard` | `packages/prototypes/shared/ui-system/identity/IdentityCard.tsx` | `apps/desktop/src/components/profile/PublicProfileCard.tsx` |
+| 后续候选 | 资料卡（尚未晋升） | `packages/prototypes/shared/ui-system/chat/ChatIdentity.tsx`、`moments/AuthorCard.tsx` 使用既有 ui 身份卡 | `apps/desktop/src/components/profile/PublicProfileCard.tsx` 保留原实现 |
 | 后续候选 | `ConversationRail` | `packages/prototypes/shared/ui-system/chat/ChatRail.tsx` | `apps/desktop/src/components/chat/ChatSessionList.tsx` |
 
 每个组件独立交付、独立可回滚；一个组件跑通全链路后才开始下一个。
+本轮已撤回未获本次确认的资料卡切换、孤立原型适配器及会话轨候选代码，
+并恢复原资料卡与其原测试。候选合同只描述后续设计，不登记为已实现或已验收。
 
 ## 3. 文档导航
 
