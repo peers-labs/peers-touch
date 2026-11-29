@@ -6,6 +6,42 @@
 > **Owner**: Mobile Product Team
 > **Module**: `packages/prototypes/mobile/chat/`
 
+## 2026-11-29 表情弹层位置核对
+
+原生 Social 运行 `20261129T024922734228Z-350ee4e21ce199e556d5868d4b5ee6ac`
+在第二台 iOS 的长评论场景捕获了顶到状态栏的表情弹层，原 DOM 为 `top: 4px`。
+本次反馈为 `mobile-social-reaction-placement-20261129`，确认状态只由
+[原型总账](../../../../engineering/prototypes/README.md)维护。
+
+本次候选目标是：表情弹层始终留在来源控件的内容区域内，不压状态栏、
+工具栏或底部导航。空间不足时在该区域内调整位置；16 个表情、44×44px
+触摸控件、8px 圆角、单层 Popover 及选择/取消行为沿用已确认目标。
+位置由 `packages/ui/web/src/overlays.tsx` 的共享 `OverlayLayer` 负责，
+原型和生产共同消费；Mobile 的业务适配器不另写定位逻辑。
+
+共享浮层已经计算裁切区域，但最后的顶部下限与最大高度仍取整个窗口。
+候选只让最终顶部、底部和高度约束消费同一裁切区域。当前共享源码 SHA-256
+为 `95a4b7f320d23862c5fba4b941fbce9dd2110397725583855796b3b87789da95`，
+候选全文摘要为 `74ebfdfc852a145dfca1248a721665bc397f6e8cc51275d3e761f23ed036aee6`。
+候选展示后，Owner 要求「提交到PR，然后检查直到通过然后merge」，
+确认本次位置目标并授权落地与交付。共享生产源码采用上述三个表达式，
+全文摘要与已核对的候选一致。
+
+现有 Mobile 原型的顶部、底部和滚动后样本未复现此次越界，不能作为根因证明。
+因此继续复用现成共享 `MomentReactionBar` 验证页，通过原 Prototype Portal
+加载该组件，在受限内容区域复验：旧定位在 390×844 的亮暗主题中越过底部，
+在 320×480 中越过顶部；同一候选三个样本均留在内容区内。真实点击全部
+16 个表情及 Escape 关闭通过；生产源码已落地，原生与正式复验待执行。
+
+已实际查看三个候选截图及原生问题截图。
+[对照图](../../../../../../.local/dual-mobile-single-station/reaction-placement-comparison.png)
+左侧为当前原生问题，右侧为共享组件 Web 候选，二者不是同一个运行环境。
+[候选测量](../../../../../../.local/dual-mobile-single-station/shared-reaction-boundary-candidate.json)
+记录源码绑定、主题、视口、尺寸和边界；
+[旧定位测量](../../../../../../.local/dual-mobile-single-station/shared-reaction-boundary-current.json)
+保留同一组件上的越界证据。随后重跑双 Mobile 六项正式 Gate 与实际 UI
+复核，通过后才进入混合端四项；运行证据不提升整体未确认原型的状态。
+
 ## 2026-11-29 恢复提示与表情回复目标确认
 
 Owner 对本次两处目标回复「同意」。确认沿用 `fbdf1ba72` 的既有原型：

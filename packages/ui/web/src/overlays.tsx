@@ -146,8 +146,8 @@ function OverlayLayer({
       const maxLeft = Math.min(cb.w - r.width - gap, clip.right - r.width - gap);
       const maxTop = Math.min(cb.h - r.height - gap, clip.bottom - r.height - gap);
       // Flip above the trigger when opening below would leave the visible box.
-      const minTop = gap;
-      const maxViewTop = cb.h - r.height - gap;
+      const minTop = Math.max(gap, clip.top + gap);
+      const maxViewTop = Math.max(minTop, maxTop);
       if (top > maxViewTop) {
         const above = a.top - r.height - gap;
         if (!edgeBottom && above >= minTop) top = above;
@@ -159,7 +159,7 @@ function OverlayLayer({
         left: Math.max(minLeft, Math.min(left, maxLeft)),
         top: finalTop,
         maxWidth: Math.max(0, clip.right - gap - minLeft),
-        maxHeight: cb.h - gap * 2 - finalTop,
+        maxHeight: Math.max(0, clip.bottom - gap - finalTop),
       });
     };
     positionPopup();

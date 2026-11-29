@@ -83,6 +83,13 @@
 范围与生产 owner 见
 [本次确认](../../platform/client/mobile/prototype/README.md#2026-11-29-恢复提示与表情回复目标确认)。
 整体原型仍为 `pending-review`，未执行的 Native 证明不提升为通过。
+2026-11-29 原生截图复核新增反馈 `mobile-social-reaction-placement-20261129`：
+表情弹层越过内容边界，顶到状态栏。本次反馈经过原型核对和共享组件候选验证，
+候选展示后，Owner 要求「提交到PR，然后检查直到通过然后merge」，
+本次位置目标据该指令进入 `confirmed`；原生与正式复验仍须完成。
+之前的确认描述控件形态与表情目录，本次指令补充位置目标的落地授权。
+目标、共享源码摘要及已查看的 Web 证据见
+[弹层位置核对](../../platform/client/mobile/prototype/README.md#2026-11-29-表情弹层位置核对)。
 > 登记表的一级维度是原型站点；`frontend-eles` 承载共享元素/风格，applet、通话、聊天等仍挂在所属产品站点下。
 
 Desktop Shell 与 Station Dashboard 内新增的模型服务生命周期候选保持
