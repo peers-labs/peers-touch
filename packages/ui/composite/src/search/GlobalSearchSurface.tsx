@@ -242,7 +242,7 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
       return;
     }
     if (copySelected(event, flatRows.find(row => row.rowKey === rowKey)?.row)) return;
-    if (event.key !== ' ' && isPrintableCharacterKey(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (isPrintableCharacterKey(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       // Hand a printable character from the focused row back to the input.
       const input = inputRef.current;
