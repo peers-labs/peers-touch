@@ -4,6 +4,10 @@ Runtime evidence for peers-ui specimens. Every gate participates in the runner
 exit code and the evidence-envelope rollup; a gate failure is never a silent
 pass. Gates are ordered by what they can honestly decide.
 
+The existing review entry also runs `composite-layer-guard.mjs` and its negative
+regressions. This source check enforces the accepted composite dependency
+allowlist and `.ptc-*` style ownership; it is not rendered UI or product evidence.
+
 ## Gate ① Physics — token color & WCAG (machine)
 
 - `computedStyle` / `computedStyleNone` oracles assert the **resolved** paint

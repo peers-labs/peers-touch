@@ -22,59 +22,65 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifySurfaceStyles } from '../review/ui-surface-styles.mjs';
+import {
+  cssImports, filesUnder, parseSource, resolveImport, sourceImports,
+} from '../review/ui-surface-source.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
-const COMPOSITE_SRC = path.join(repoRoot, 'packages/ui/composite/src');
+const COMPOSITE_SRC = 'packages/ui/composite/src';
+const RUNTIME_PACKAGES = ['react', 'react-dom', '@peers-touch/ui'];
+const TEST_PACKAGES = ['vitest', 'jsdom'];
+const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']);
+const packageMatches = (specifier, name) => specifier === name || specifier.startsWith(`${name}/`);
+const isTestSource = file => /\.(?:test|spec)\.[^.]+$/.test(file) || file.includes('/__tests__/');
 
-/** Import specifiers the composite package is forbidden from depending on. */
-const FORBIDDEN_IMPORT_PATTERNS = [
-  /^antd/,
-  /^@ant-design\//,
-  /^@lobehub\//,
-  /^react-i18next/,
-  /^lucide-react/,
-  /^zustand/,
-  /^@peers-touch\/(?!ui$)/, // only @peers-touch/ui is allowed among workspace pkgs
-];
-
-const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx']);
-const IGNORE_DIRS = new Set(['node_modules', 'dist', 'build', '.local', 'coverage']);
-
-function walk(dir, out = []) {
-  let entries;
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
-  catch { return out; }
-  for (const entry of entries) {
-    if (IGNORE_DIRS.has(entry.name)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else out.push(full);
-  }
-  return out;
-}
-
-const rel = file => path.relative(repoRoot, file);
-
-/** Extract module specifiers from static import/export-from statements. */
-const IMPORT_RE = /(?:import\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?|export\s+(?:type\s+)?[^'"]*?\s+from\s+)['"]([^'"]+)['"]/g;
-
-function checkDependencyClosure() {
+/** All dependency forms use the same source parser as surface admission. */
+export function checkDependencyClosure(root = repoRoot) {
   const failures = [];
-  const files = walk(COMPOSITE_SRC).filter(f => CODE_EXT.has(path.extname(f)));
+  let files;
+  let sourceRoot;
+  try {
+    sourceRoot = fs.realpathSync(path.join(root, COMPOSITE_SRC));
+    if (sourceRoot !== path.join(fs.realpathSync(root), COMPOSITE_SRC)) {
+      return [`${COMPOSITE_SRC}: redirected composite source anchor`];
+    }
+    files = filesUnder(root, COMPOSITE_SRC).filter(file =>
+      CODE_EXT.has(path.extname(file)) || file.endsWith('.css'));
+  } catch (error) {
+    return [`${COMPOSITE_SRC}: ${error.message}`];
+  }
+  const visited = new Set();
   for (const file of files) {
-    const source = fs.readFileSync(file, 'utf8');
-    let match;
-    IMPORT_RE.lastIndex = 0;
-    while ((match = IMPORT_RE.exec(source)) !== null) {
-      const specifier = match[1];
-      if (specifier.startsWith('.') || specifier.startsWith('/')) continue;
-      for (const pattern of FORBIDDEN_IMPORT_PATTERNS) {
-        if (pattern.test(specifier)) {
-          failures.push(`${rel(file)}: forbidden import '${specifier}'`);
-          break;
+    if (visited.has(file)) continue;
+    visited.add(file);
+    try {
+      const css = file.endsWith('.css');
+      const imports = css
+        ? cssImports(fs.readFileSync(path.join(root, file), 'utf8'), file)
+        : sourceImports(parseSource(root, file));
+      const test = isTestSource(file);
+      const allowed = test ? [...RUNTIME_PACKAGES, ...TEST_PACKAGES] : RUNTIME_PACKAGES;
+      for (const imported of imports) {
+        const specifier = css && !/^(?:[a-z]+:|\/|@)/i.test(imported)
+          && !imported.startsWith('.') ? `./${imported}` : imported;
+        if (specifier.startsWith('.')) {
+          const dependency = resolveImport(root, file, specifier);
+          const resolved = fs.realpathSync(path.join(root, dependency));
+          if (!resolved.startsWith(`${sourceRoot}${path.sep}`)) {
+            failures.push(`${file}: dependency leaves composite source '${imported}'`);
+          } else if (!test && isTestSource(dependency)) {
+            failures.push(`${file}: runtime dependency reaches test source '${imported}'`);
+          } else if (CODE_EXT.has(path.extname(dependency)) || dependency.endsWith('.css')) {
+            // Discovery exclusions never exempt a source reachable through an import.
+            files.push(dependency);
+          }
+        } else if (!allowed.some(name => packageMatches(specifier, name))) {
+          failures.push(`${file}: forbidden import '${imported}'`);
         }
       }
+    } catch (error) {
+      failures.push(`${file}: ${error.message}`);
     }
   }
   return failures;
@@ -103,4 +109,4 @@ function main() {
   process.stdout.write('composite-layer-guard: PASS (dependency closure + .ptc-* style ownership)\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
