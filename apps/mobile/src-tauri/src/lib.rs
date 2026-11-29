@@ -33,6 +33,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("chat-file", |context, request, responder| {
             let app = context.app_handle().clone();
             let owner = context.webview_label().to_owned();
+            log::debug!(target: "attachment-preview", "native asset request dispatched");
             tauri::async_runtime::spawn_blocking(move || {
                 let runtime = app.state::<MobileMessagingRuntime>();
                 responder.respond(messaging::file_access::asset_response(
@@ -40,6 +41,7 @@ pub fn run() {
                     &owner,
                     &request,
                 ));
+                log::debug!(target: "attachment-preview", "native asset response handed off");
             });
         })
         .register_uri_scheme_protocol("profile-image", |context, request| {
@@ -61,10 +63,18 @@ pub fn run() {
                         log::LevelFilter::Off
                     },
                 )
+                .level_for(
+                    "attachment-preview",
+                    if cfg!(feature = "acceptance-harness") {
+                        log::LevelFilter::Debug
+                    } else {
+                        log::LevelFilter::Off
+                    },
+                )
                 .filter(|metadata| {
                     matches!(metadata.target(), "search" | "station-route")
                         || (cfg!(feature = "acceptance-harness")
-                            && metadata.target() == "messaging-lifecycle")
+                            && matches!(metadata.target(), "messaging-lifecycle" | "attachment-preview"))
                 })
                 .targets([tauri_plugin_log::Target::new(
                     tauri_plugin_log::TargetKind::Stdout,

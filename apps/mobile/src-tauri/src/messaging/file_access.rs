@@ -215,7 +215,13 @@ pub fn asset_response(
     owner: &str,
     request: &tauri::http::Request<Vec<u8>>,
 ) -> tauri::http::Response<Vec<u8>> {
+    let started = std::time::Instant::now();
     let head = request.method() == tauri::http::Method::HEAD;
+    log::debug!(
+        target: "attachment-preview",
+        "native asset read started: head={head} ranged={}",
+        request.headers().contains_key("range"),
+    );
     let result = (|| {
         if !head && request.method() != tauri::http::Method::GET {
             return Err("FILE_METHOD_INVALID".to_string());
@@ -249,6 +255,11 @@ pub fn asset_response(
         .header("access-control-allow-origin", "*");
     match result {
         Ok(asset) => {
+            log::debug!(
+                target: "attachment-preview",
+                "native asset read completed: head={head} partial={} bytes={} elapsed_ms={}",
+                asset.partial, asset.bytes.len(), started.elapsed().as_millis(),
+            );
             response = response
                 .status(if asset.partial { 206 } else { 200 })
                 .header("content-type", asset.mime_type)
@@ -272,7 +283,11 @@ pub fn asset_response(
         Err(error) => {
             // The error is a bounded native code; never log the grant, URL,
             // source path, private metadata or attachment bytes.
-            log::debug!(target: "attachment-preview", "native asset read rejected: {error}");
+            log::debug!(
+                target: "attachment-preview",
+                "native asset read rejected: {error} elapsed_ms={}",
+                started.elapsed().as_millis(),
+            );
             response
                 .status(if error == "FILE_RANGE_INVALID" {
                     416
