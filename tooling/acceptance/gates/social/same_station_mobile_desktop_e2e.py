@@ -181,7 +181,7 @@ class Gate(MixedSocialGate):
                 "iOS receives Desktop thumbs-up", timeout_seconds=STEP_TIMEOUT,
             )
             evidence["iosReceivedThumb"] = self._capture_mobile_interaction(
-                mobile_id, f'[data-post-id="{mobile_token}"] [data-reaction-chip="👍"]',
+                mobile_id, f'[data-post-id="{mobile_token}"] [data-acceptance-id="social-reaction-chip-1"]',
                 "received-desktop-reaction",
             )
             self.assert_condition("desktop_reaction_ios_receiver", reaction["count"] == "1")
