@@ -1827,6 +1827,133 @@ func TestGORMSecureContentResetStoreResolveCompletedAttestation(t *testing.T) {
 	}
 }
 
+func TestExtractLegacyAttachmentKeysRejectsRetiredPoll(t *testing.T) {
+	// D-08 retires Poll decoding, not the fail-closed pre-reset audit.
+	for _, postType := range []string{"POLL", " poll "} {
+		for _, raw := range []string{
+			`{"question":"retired","options":["a","b"],"allow_multiple":false,"duration_seconds":60,"min_choices":1,"max_choices":1}`,
+			`{"question":"retired","options":["a","b"],"allow_multiple":true,"min_choices":1,"max_choices":2,"expires_at_unix_ms":1795000000000}`,
+		} {
+			t.Run(postType+"/"+raw, func(t *testing.T) {
+				keys, err := extractLegacyAttachmentKeys(postType, raw)
+				if err == nil || keys != nil {
+					t.Fatalf("retired Poll audit returned keys=%#v error=%v", keys, err)
+				}
+			})
+		}
+	}
+}
+
+func TestGORMSecureContentResetStoreRetiredPollRefusesBeforeMutation(t *testing.T) {
+	for _, target := range []string{"public", "private"} {
+		t.Run(target, func(t *testing.T) {
+			database, store := openSecureContentResetStore(t)
+			addRetiredPrivatePostColumns(t, database)
+			now := time.Date(2026, 9, 19, 8, 0, 0, 0, time.UTC)
+			actor := dbmodel.Actor{ID: 1, PTID: "ptid:alice",
+				PreferredUsername: "alice", FederatedHandle: "@alice@example.test",
+				Email: "alice@example.test", PasswordHash: "hash"}
+			if err := database.Create(&actor).Error; err != nil {
+				t.Fatal(err)
+			}
+			public := dbmodel.SocialPublicPost{ID: 101, AuthorID: actor.ID,
+				Type: "TEXT", AudienceKind: "PUBLIC", CreatedAt: now, UpdatedAt: now}
+			raw := `{"question":"retired","options":["a","b"],"allow_multiple":false,"duration_seconds":60,"min_choices":1,"max_choices":1}`
+			if target == "public" {
+				public.Type, public.AttachmentsJSON = "POLL", raw
+			}
+			if err := database.Create(&public).Error; err != nil {
+				t.Fatal(err)
+			}
+			private := canonicalPrivatePostFixture("retained-private", actor.PTID, now)
+			if err := database.Create(&private).Error; err != nil {
+				t.Fatal(err)
+			}
+			if target == "private" {
+				if err := database.Table("social_private_posts").
+					Where("post_id = ?", private.PostID).
+					Updates(map[string]any{"id": 1, "author_id": actor.ID,
+						"type": "POLL", "attachments_json": raw}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			snapshot := func() map[string]string {
+				tables, err := database.Migrator().GetTables()
+				if err != nil {
+					t.Fatal(err)
+				}
+				result := make(map[string]string, len(tables))
+				for _, table := range tables {
+					digest, _, err := tableRowsDigest(database, table, "")
+					if err != nil {
+						t.Fatal(err)
+					}
+					schema, err := tableSchemaDigest(database, table)
+					if err != nil {
+						t.Fatal(err)
+					}
+					result[table] = schema + ":" + digest
+				}
+				return result
+			}
+			before := snapshot()
+			_, err := store.PrepareManifest(context.Background(), resetScopeFixture(),
+				resetObjectOwnerFixture{}, resetObjectOwnerFixture{})
+			if ResetCodeOf(err) != ResetCodeObjectReferenceAmbiguous {
+				t.Fatalf("retired Poll did not refuse its unreviewed shape: %v", err)
+			}
+			after := snapshot()
+			if len(after) != len(before) {
+				t.Fatal("refused reset changed database tables")
+			}
+			for table, digest := range before {
+				if after[table] != digest {
+					t.Fatalf("refused reset changed %s", table)
+				}
+			}
+		})
+	}
+}
+
+func TestExtractLegacyAttachmentKeysRetainsNonPollStrictAudit(t *testing.T) {
+	tests := []struct {
+		name     string
+		postType string
+		raw      string
+		wantKey  string
+	}{
+		{"legacy image", "IMAGE", `["oss://self/public/image.bin"]`, "public/image.bin"},
+		{"structured image", "IMAGE", `[{"id":"oss://self/public/image.bin","url":"oss://self/public/image.bin","size_bytes":42}]`, "public/image.bin"},
+		{"video", "VIDEO", `{"video_id":"oss://self/public/video.bin"}`, "public/video.bin"},
+		{"location", "LOCATION", `{"location":{"name":"retained"},"image_ids":["oss://self/public/location.bin"]}`, "public/location.bin"},
+		{"image unknown field", "IMAGE", `[{"id":"oss://self/public/image.bin","unexpected":true}]`, ""},
+		{"image wrong type", "IMAGE", `[{"id":42}]`, ""},
+		{"image trailing JSON", "IMAGE", `["oss://self/public/image.bin"] {}`, ""},
+		{"image ambiguous reference", "IMAGE", `[{"id":"oss://self/public/a.bin","url":"oss://self/public/b.bin"}]`, ""},
+		{"image empty reference", "IMAGE", `[{"id":""}]`, ""},
+		{"video unknown field", "VIDEO", `{"video_id":"oss://self/public/video.bin","unexpected":true}`, ""},
+		{"video wrong type", "VIDEO", `{"video_id":42}`, ""},
+		{"video trailing JSON", "VIDEO", `{"video_id":"oss://self/public/video.bin"} {}`, ""},
+		{"location unknown field", "LOCATION", `{"image_ids":["oss://self/public/location.bin"],"unexpected":true}`, ""},
+		{"location wrong type", "LOCATION", `{"image_ids":42}`, ""},
+		{"location trailing JSON", "LOCATION", `{"image_ids":["oss://self/public/location.bin"]} {}`, ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			keys, err := extractLegacyAttachmentKeys(test.postType, test.raw)
+			if test.wantKey == "" {
+				if err == nil || keys != nil {
+					t.Fatalf("invalid attachment audit returned keys=%#v error=%v", keys, err)
+				}
+				return
+			}
+			if err != nil || len(keys) != 1 || keys[0] != test.wantKey {
+				t.Fatalf("retained attachment audit returned keys=%#v error=%v", keys, err)
+			}
+		})
+	}
+}
+
 func TestGORMSecureContentResetStoreCommitDatabase(t *testing.T) {
 	database, store := openSecureContentResetStore(t)
 	rewritePrivatePostSchema(

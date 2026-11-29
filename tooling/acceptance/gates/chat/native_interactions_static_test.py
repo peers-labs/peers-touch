@@ -1090,7 +1090,11 @@ class ContactMessageResilienceTest(unittest.TestCase):
         save_start = src.index("const handleDraftChange =")
         save_end = src.index("if (!value.trim())", save_start)
         self.assertIn("draftsRef.current[conversationId] = value", src[save_start:save_end])
-        self.assertIn("if (!editingUlidRef.current)", src[save_start:save_end])
+        save = src[save_start:save_end]
+        self.assertIn("editing: boolean", save)
+        self.assertIn("if (!editing)", save)
+        self.assertLess(save.index("if (!editing)"), save.index("draftsRef.current[conversationId] = value"))
+        self.assertIn("onDraftChangeRef.current?.(next, activeConversationId, editing)", composer)
 
     def test_station_member_schema_uses_canonical_composite_identity(self) -> None:
         models = self.source(

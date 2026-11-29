@@ -162,6 +162,8 @@ export function privateMomentFeedPost(
         }),
       };
       break;
+    default:
+      return null;
   }
 
   return create(PostSchema, {

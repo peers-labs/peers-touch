@@ -304,9 +304,10 @@ class StorageGovernanceContractTest(unittest.TestCase):
         self.assertIn("data-chat-storage-retention-option", desktop_ui)
         self.assertIn("data-chat-storage-retention-option", mobile_ui)
         # #171 discriminated Local/Federation Direct scope and bumped the
-        # recovery archive format to v5; the scope_kind discriminator is the
-        # shared-scope fence this contract must keep native-visible.
-        self.assertIn("MESSAGING_RECOVERY_FORMAT_VERSION: u32 = 5", recovery_types)
+        # recovery archive format to v5. The current v6 archive retains v5 reads;
+        # both must preserve the native-visible scope_kind and retention fences.
+        self.assertIn("MESSAGING_RECOVERY_FORMAT_VERSION: u32 = 6", recovery_types)
+        self.assertIn("MESSAGING_RECOVERY_SUPPORTED_FORMAT_VERSIONS: &[u32] = &[5, 6]", recovery_types)
         self.assertIn("pub scope_kind: i32", recovery_types)
         self.assertIn("pub retention_floors: Vec<RecoveryRetentionFloor>", recovery_types)
         self.assertIn("MESSAGING_RECOVERY_FORMAT_VERSION", recovery)

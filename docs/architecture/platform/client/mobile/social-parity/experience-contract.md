@@ -66,7 +66,7 @@ intact and does not partially mutate the member set.
 3. Complex Audience selection opens a full-screen picker and returns the exact canonical target.
 4. Public content uses the normal typed publish path.
 5. Private content runs recipient/device/remote readiness through Mobile Rust before explicit submit.
-6. Text and image creation are required; video/link/poll/repost/location creation appears only when the
+6. Text and image creation are required; video/link/repost/location creation appears only when the
    canonical capability snapshot advertises that operation and its required owner is ready.
 7. The composer preserves draft, media handles and Audience across failure, background and restart.
 8. Source commit produces a local Moment identity; the current Moments tab returns to Home and expands
@@ -91,8 +91,8 @@ Failure:
    verification; closing it restores the exact Feed anchor.
 7. Direct links, notification targets and blocking recovery may open an exception Detail route using the
    same projection and thread surface; Back restores the originating scope and anchor.
-8. Text, image, video, link, poll, repost and location use one canonical content-kind mapping for
-   public and private resources; unsupported or unknown kinds fail closed rather than rendering as text.
+8. Text, image, video, link, repost and location use one canonical content-kind mapping for
+   public and private resources; retired, unsupported or unknown kinds fail closed rather than rendering as text.
 
 An expired token enters re-authentication. Unauthorized private content uses uniform not-found behavior.
 Integrity failure returns no partial plaintext.

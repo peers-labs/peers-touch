@@ -22,19 +22,16 @@
 
 公开协议真源是 `model/domain/social/feed_log.proto`，私密协议真源是
 `private_content.proto` 与共享 Federation private interaction 协议。
-[D-08](./decisions.md#d-08-评论点赞与投票延伸原交互权威) 的数据约束为：
+[D-08](./decisions.md#d-08-评论点赞与投票延伸原交互权威) 的在役数据约束为：
+Poll 定义、typed/opaque ballot 与投票接纳回执已退役；对应 proto 编号和名称
+保留为 `reserved`。以下评论与反应约束不变：
 
 - Reaction 的线程锚 `target_post_ref` 必需；可选 `target_comment_ref` 使用规范
   `oss://<home>/comment/<id>`，原投影验证其已签名创建事件属于父帖。
   业务键是 `(target_object_ref, actor_ptid, reaction_kind)`，较大链序号覆盖旧状态。
-- Ballot 绑定父帖、创建时投票定义 SHA-256 和严格递增的不同选项索引；
-  `(post_ref, actor_ptid)` 保存当前有效选票，人数和选项计数由选票重放派生。
-- 接纳回执绑定 event hash、definition hash、作者站、接受时间和接纳结果；
-  Native 使用独立可信 Station signing-key attestation 验签。
-  签名负载、journal 和原线程回执持久化；SQL 计数和前端计数为可重建投影。
+- 签名负载、journal 和原线程回执持久化；SQL 计数和前端计数为可重建投影。
 - 私密 target 同时绑定 parent post ID 与可选 comment ID，进入命令哈希、
-  设备签名、去重和原权限事务。Opaque option IDs 与定义哈希进入私密选票，
-  Station 不解密选项文案；授权投影返回当前 viewer 选择和计数。
+  设备签名、去重和原权限事务。
 - 私密反应摘要继续经 `FederatedPrivateResourceDelivery` 传播，typed
   `REACTION_PROJECTION` 只携带父帖引用、评论目标、命令身份、独立反应版本与
   viewer-bound summaries，不重复传送密文或信封。源事务从原冻结 recipient

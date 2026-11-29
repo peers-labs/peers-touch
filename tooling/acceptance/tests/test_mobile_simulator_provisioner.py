@@ -1521,6 +1521,17 @@ class MobileSimulatorContractTests(unittest.TestCase):
                 )
                 with (
                     patch(
+                        "tooling.acceptance.provisioners.mobile_simulator.resolve_service_profiles",
+                        return_value={"station": "four"},
+                    ),
+                    patch(
+                        "tooling.acceptance.fixtures.chat_reset_targets.require_reset_lease",
+                    ),
+                    patch(
+                        "tooling.acceptance.fixtures.chat_reset_targets._reviewed_profile",
+                        return_value={"profile": "four", "environment": "station-four"},
+                    ),
+                    patch(
                         "tooling.acceptance.provisioners.mobile_simulator."
                         "require_station_reset_authority",
                         return_value={"validation": "current"},
@@ -4428,6 +4439,9 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
         active = {"bootstatus": 0, "install": 0, "xcodebuild": 0}
         maximum = {"bootstatus": 0, "install": 0, "xcodebuild": 0}
         build_boot_overlap = False
+        boot_workers_started = threading.Event()
+        native_build_started = threading.Event()
+        install_workers = threading.Barrier(2)
 
         def delayed_run(
             command: tuple[str, ...] | list[str],
@@ -4456,10 +4470,21 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
             with lock:
                 active[stage] += 1
                 maximum[stage] = max(maximum[stage], active[stage])
+                if active["bootstatus"] == 2:
+                    boot_workers_started.set()
                 if active["bootstatus"] and active["xcodebuild"]:
                     build_boot_overlap = True
             try:
-                time.sleep(0.05)
+                # Rendezvous measures overlap rather than the scheduler's 50ms window.
+                if stage == "bootstatus":
+                    if not native_build_started.wait(5):
+                        raise AssertionError("native build did not overlap the boot workers")
+                elif stage == "xcodebuild":
+                    native_build_started.set()
+                    if not boot_workers_started.wait(5):
+                        raise AssertionError("both boot workers did not overlap the native build")
+                elif stage == "install":
+                    install_workers.wait(5)
                 return original_run(
                     normalized,
                     cwd=cwd,

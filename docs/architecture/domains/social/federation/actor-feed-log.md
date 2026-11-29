@@ -211,12 +211,14 @@ Reaction 业务唯一键是目标对象、Actor、reaction kind；评论目标�
 Comment 绑定稳定 comment ID，
 编辑和 tombstone 必须属于原作者。事件幂等键不能替代业务去重。
 
-评论点赞、typed ballot 与作者站截止接纳采用
+评论点赞与反应采用
 [D-08](./decisions.md#d-08-评论点赞与投票延伸原交互权威) 及
 [交互合同 §3](./interaction-completion.md#3-公开交互权威)。
-该扩展仍在原公开链、线程投影和 Delivery 总线中完成；私密投票与评论反应
-保持原 Secure Content/private interaction 权威。创建后的投票定义不可变，
-正文编辑不能重置定义或已提交的互动。
+该扩展仍在原公开链、线程投影和 Delivery 总线中完成；私密评论反应
+保持原 Secure Content/private interaction 权威。正文编辑不能重置已提交的互动。
+D-08 的 Poll 退役注记仅撤销投票定义、typed/opaque ballot 与投票接纳回执
+条款；相关 proto 编号与名称保留为 `reserved`，不作为在役能力。
+评论、反应、线程回执、权限、签名、去重和恢复条款继续有效。
 
 帖子 `created_at/updated_at/edited_at` 属于原作者签名正文。反应及评论计数是
 独立的派生状态，更新计数不能通过 ORM 自动更新时间改写这些字段；

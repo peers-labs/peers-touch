@@ -49,10 +49,8 @@ It covers:
 - Social Search, User Profile and Circles full-screen routes;
 - full Audience composer and full-screen target selection;
 - Circle create/rename/delete/member management and Profile Block;
-- text/image/video/link/poll/repost/location rendering with capability-gated creation;
+- text/image/video/link/repost/location rendering with capability-gated creation;
 - public/private inline Comment/reply and Reaction;
-- private single/multiple-choice ballots with explicit submit, whole-ballot replacement,
-  confirmed counts and local selection cancellation through the shared peers-ui `MomentPoll`;
 - remote pending/retrying/source-unavailable;
 - recovery-required, integrity failure and deleted/revoked;
 - stable Feed, overlay and true-route geometry.
@@ -63,6 +61,11 @@ It covers:
 
 The Owner confirmed this Social parity UI and interaction amendment on 2026-10-06. It may be used as
 the implementation reference; Native, Station, crypto, lifecycle and cross-platform proof remain separate.
+
+[Social D-08's Poll retirement](../../../../../domains/social/federation/decisions.md#d-08-评论点赞与投票延伸原交互权威)
+retires only Poll/ballot coverage from this reference. The dated seven-kind
+captures and Poll review below remain historical evidence, not current product
+requirements or Native proof. All non-Poll confirmation and evidence requirements remain.
 
 ## Evidence Requirements
 
@@ -172,11 +175,11 @@ same primary action hierarchy through `AccessGateHost.test.ts`.
 - Browser rendering does not prove safe area, keyboard, crypto, lifecycle or performance;
 - dark theme is not claimed until implemented and captured;
 - production iOS/Android evidence remains governed by `acceptance-matrix.md`.
-- Poll selection/counts in the prototype are controlled local state. Current-source
+- Historical Poll selection/counts in the prototype were controlled local state. The recorded
   `UX_REVIEW` at 390x844, 554x954 and 1440x1100 verifies explicit submit, unchanged
   counts before submit, whole-ballot replacement with one retained voter, cancellation,
   disabled invalid/same selections, zero horizontal overflow and zero page errors.
   Screenshots were visually inspected; report and source digests:
   `/tmp/peers-social-private-poll-visual/report.json`.
-  The IC-J02/03 production path uses the original Native signed journal and permission
-  owner; Native proof remains `UNPROVEN` until its current-source run is recorded.
+  IC-J02 and the ballot-specific portion of IC-J03 are retired under D-08;
+  this historical review neither proves them nor waives non-Poll private permission checks.

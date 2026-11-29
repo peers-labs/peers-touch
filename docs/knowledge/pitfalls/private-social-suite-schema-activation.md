@@ -81,6 +81,8 @@ manifest into its evidence report. The Suite lifecycle summary intentionally
 omits the full source/worktree identity; using it as the consumer's runtime
 manifest passes local labels but fails the canonical formal proof reader.
 
+### Historical Poll audit guidance (retired)
+
 Public Poll rows use `encoding/json` of the canonical
 `model.CreatePollPostRequest`. The reset owner's strict attachment audit must
 decode that same model. A duplicate five-field Poll struct rejected valid
@@ -88,6 +90,16 @@ decode that same model. A duplicate five-field Poll struct rejected valid
 Social and Search preparation before mutation. Unknown object fields, wrong
 field types and trailing JSON still fail the audit. Duration and deadline Poll
 rows participate in the original byte-equal public snapshot across the reset.
+
+The preceding Poll-specific model and row-preservation guidance is historical,
+retired by [Social D-08](../../architecture/domains/social/federation/decisions.md#d-08-评论点赞与投票延伸原交互权威).
+Do not recreate that removed model, a Poll decoder or a Poll schema to prepare a
+current Suite. The original `extractLegacyAttachmentKeys` owner strictly audits
+the retained IMAGE, VIDEO and LOCATION attachment shapes; a nonempty retired
+Poll definition is an unreviewed shape and must fail before reset mutation.
+Unknown object fields, invalid types, trailing JSON, ambiguous object references
+and public snapshot equality remain required. Retirement does not authorize
+dropping an unreviewed public row or relaxing the reset audit.
 
 Private delivery capability preparation reads the independent Actor manifest
 through `RuntimeManifest.actor_manifest_ref` and the bound Evidence Store.
@@ -135,9 +147,11 @@ two explicit targets, and the regression uses non-fedlab targets.
 - Confirm schema preparation occurs once at Suite scope, before the first
   scenario; public snapshot equality is checked by the reset owner.
 - Run `go test ./subserver/social/infrastructure -run
-  'TestExtractLegacyAttachmentKeysPollUsesCanonicalRequest|TestGORMSecureContentResetStoreCommitDatabase'`
-  from `apps/station/app`; canonical marshaled Polls must survive the reset
-  while unknown object fields, invalid types and trailing JSON remain rejected.
+  'TestExtractLegacyAttachmentKeysIsolatesFallbackDecodeState|TestGORMSecureContentResetStoreCommitDatabase'`
+  from `apps/station/app`; retain exact canonical Image key extraction, canonical
+  private-schema activation, public Post snapshot equality, and public comments
+  and reactions. Separately cover strict retained attachment shapes and rejected
+  nonempty retired Poll definitions before mutation; no removed Poll model is needed.
 - Run `python3 -m unittest
   tooling.development.secure_content.test_activation_transport`; profile and
   deploy children must omit parent lease metadata while the parent retains it.

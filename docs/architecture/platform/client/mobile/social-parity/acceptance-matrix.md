@@ -62,7 +62,7 @@ cell.
 | `MPS-PA16` | J10 | all six Desktop/iOS/Android directions produce equivalent outcomes | source and receiver readback chain | RC03..RC07 |
 | `MPS-PA17` | negative | Eve/Anonymous with real IDs obtain no private data or metadata | uniform denial and response inspection | RC09 |
 | `MPS-PA18` | quality | safe area, keyboard, long locale/text, screen reader, reduced motion and large lists remain usable | screenshot + AX + geometry + timing | RC01, RC02 |
-| `MPS-PA19` | J04, J05 | text, image, video, link, poll, repost and location render with equivalent public/private semantics; create actions appear only for advertised canonical capability | canonical Post type/payload and capability snapshot; no fallback content kind | RC01..RC07 |
+| `MPS-PA19` | J04, J05 | text, image, video, link, repost and location render with equivalent public/private semantics; create actions appear only for advertised canonical capability | canonical Post type/payload and capability snapshot; retired and unknown kinds fail closed, with no fallback content kind | RC01..RC07 |
 
 ## 4. Architecture Gates
 
@@ -95,6 +95,12 @@ cell.
 | `MSP-C10` Cross-Station | J01, J04, J07, J08, J10 | PA05, PA11..PA13, PA16 |
 | `MSP-C11` Lifecycle/isolation | J04, J06, J07, J09 | PA10..PA15 |
 | `MSP-C12` Native quality | J01, J09, J10 | PA16, PA18 |
+
+Under [Social D-08's Poll retirement](../../../../domains/social/federation/decisions.md#d-08-评论点赞与投票延伸原交互权威),
+only PA19's Poll rendering obligation is retired. The six remaining kinds,
+public/private semantic parity, capability-gated creation and RC01..RC07 remain
+required. PA01..PA18, RC01..RC10 and AG01..AG10 are unchanged. Reserved Poll
+wire slots do not advertise a capability or permit fallback rendering.
 
 ## 6. Non-Claims
 

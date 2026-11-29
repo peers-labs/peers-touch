@@ -158,7 +158,7 @@ class NativeProductCleanupTests(unittest.TestCase):
                     "chat-native-product-closure-e2e", source=source_identity(ROOT),
                 ) as run:
                     with patch.dict(os.environ, run.subprocess_environment(dict(os.environ))):
-                        gate = NativeProductClosureGate.__new__(NativeProductClosureGate)
+                        gate = object.__new__(NativeProductClosureGate)
                         gate.report = new_report("chat-native-product-closure-e2e")
                         gate.fixture_root = root / "fixture"
                         gate.fixture_root.mkdir()
@@ -894,7 +894,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
     def test_launch_policy_preserves_restored_binding_and_device(self) -> None:
         for scenario in ("initial", "restored", "changed-device", "launch-failed"):
             with self.subTest(scenario=scenario):
-                gate = NativeProductClosureGate.__new__(NativeProductClosureGate)
+                gate = object.__new__(NativeProductClosureGate)
                 gate.report = new_report("chat-native-product-closure-e2e")
                 gate.steps = []
                 gate.observe_step = Mock(spec=gate.observe_step)
@@ -969,7 +969,6 @@ class NativeProductClosureStaticTests(unittest.TestCase):
                     self.assertEqual(gate.ptids["bob"], "ptid:bob")
                     self.assertEqual(gate.device_ids["bob"], "persisted-device")
 
-    @unittest.skip("pending post-merge port to the AXReadSession macOS driver (PR #163 follow-up)")
     def test_claimed_actions_cannot_use_store_or_command_bypasses(self) -> None:
         for forbidden in (
             "__PT_ACCEPTANCE_STORE__",
@@ -1022,7 +1021,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         self.assertIn("CGEventSourceButtonState", self.macos_adapter)
         self.assertIn("window_stack_at_point", self.source)
         self.assertIn(
-            "int(application.processIdentifier()) if application else -1",
+            '"actualFrontmostPid": frontmost_pid()',
             self.macos_adapter,
         )
         self.assertIn(
@@ -1173,7 +1172,6 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         )
         self.assertIn(".send_keys(", self.source)
 
-    @unittest.skip("pending post-merge port to the AXReadSession macOS driver (PR #163 follow-up)")
     def test_transient_native_actions_resolve_after_idempotent_focus(self) -> None:
         self.assertIn("def actor_window_owns_point() -> bool:", self.source)
         self.assertIn(
@@ -1181,11 +1179,11 @@ class NativeProductClosureStaticTests(unittest.TestCase):
             self.source,
         )
         self.assertIn(
-            'set value of attribute "AXMain"',
+            'set_attribute(front_window, "AXMain", true_value)',
             self.macos_adapter,
         )
         self.assertNotIn(
-            'set value of attribute "AXFocused"',
+            'set_attribute(front_window, "AXFocused"',
             self.macos_adapter,
         )
         focus_start = self.source.index(
@@ -1292,7 +1290,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
             self.macos_adapter.index("application.activateWithOptions_(options)"),
             self.macos_adapter.index('tell application "System Events"'),
         )
-        self.assertIn('perform action "AXRaise"', self.macos_adapter)
+        self.assertIn('perform_action(front_window, "AXRaise")', self.macos_adapter)
         self.assertIn(
             '"before-activation"',
             focus_source,
@@ -1797,23 +1795,26 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         refresh = store.split("async refresh()", 1)[1].split("createRevision(", 1)[0]
         self.assertIn("readiness: 'unknown'", refresh.split("catch (error)", 1)[1])
 
-        # The gate renders solely on the typed recovery_required state and
-        # offers in-place phrase restore + sign out, never relaxing the
-        # continuity check itself.
-        gate = RECOVERY_GATE.read_text(encoding="utf-8")
-        self.assertIn("readiness === 'recovery_required'", gate)
-        self.assertIn("if (!recoveryRequired) return null;", gate)
-        self.assertIn('data-chat-recovery-gate="true"', gate)
-        self.assertIn('data-chat-recovery-restore="true"', gate)
-        self.assertIn('data-chat-recovery-signout="true"', gate)
-        self.assertIn("restoreLatest(trimmed)", gate)
-        self.assertIn("identityRuntime.logout()", gate)
-
-        # The chat page owns the gate overlay and keeps it mounted for both
-        # the conversation and contacts sub-pages.
+        # Accepted DLA-D06 retires the chat hard gate, not native continuity
+        # validation or the fallback recovery capability.
+        decisions = (
+            ROOT / "docs/architecture/domains/identity/device-login-approval/decisions.md"
+        ).read_text(encoding="utf-8")
+        decision = decisions.split("## DLA-D06：", 1)[1].split("## DLA-D07：", 1)[0]
+        self.assertIn("**Status**: accepted", decision)
+        self.assertIn("删除 chat 路由上的 `MessagingRecoveryGate`", decision)
+        self.assertFalse(RECOVERY_GATE.exists())
         page = SOCIAL_CHAT_PAGE.read_text(encoding="utf-8")
-        self.assertIn("import { MessagingRecoveryGate }", page)
-        self.assertIn("<MessagingRecoveryGate />", page)
+        self.assertNotIn("MessagingRecoveryGate", page)
+        self.assertNotIn("data-chat-recovery-gate", page)
+        settings = (
+            ROOT / "apps/desktop/src/components/settings/RecoverySettings.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('data-recovery-restore-open', settings)
+        self.assertIn('data-recovery-restore-input', settings)
+        self.assertIn('data-recovery-restore-submit', settings)
+        self.assertIn("restoreLatest(words.join(' '))", settings)
+        self.assertIn("notifyError(t('provider.account.recovery.restoreFailed'))", settings)
 
         # Native harness observes the typed readiness for Journey proof.
         harness = CHAT_HARNESS.read_text(encoding="utf-8")
@@ -2186,7 +2187,6 @@ class NativeProductClosureStaticTests(unittest.TestCase):
             transcript_source,
         )
 
-    @unittest.skip("pending post-merge port to the AXReadSession macOS driver (PR #163 follow-up)")
     def test_product_files_use_real_native_chooser(self) -> None:
         self.assertIn("def choose_native_file(", self.source)
         self.assertIn("select_native_file(", self.source)
@@ -2197,10 +2197,12 @@ class NativeProductClosureStaticTests(unittest.TestCase):
             self.native_file_picker,
         )
         self.assertIn("AXUIElementCreateApplication", self.macos_adapter)
-        self.assertIn(
-            "AXUIElementSetMessagingTimeout(application, 0.5)",
-            self.macos_adapter,
-        )
+        native_ax = (ROOT / "tooling/acceptance/drivers/native/macos_ax.py").read_text(encoding="utf-8")
+        self.assertIn("AXReadSession(", self.macos_adapter)
+        self.assertIn("_MESSAGE_TIMEOUT_SECONDS = 0.5", native_ax)
+        self.assertIn("ax.AXUIElementSetMessagingTimeout(system, _MESSAGE_TIMEOUT_SECONDS)", native_ax)
+        self.assertIn("element, min(_MESSAGE_TIMEOUT_SECONDS, remaining)", native_ax)
+        self.assertIn("self.read_deadline - time.monotonic()", native_ax)
         self.assertIn("CGEventCreateKeyboardEvent", self.macos_adapter)
         self.assertIn("CGEventKeyboardSetUnicodeString", self.macos_adapter)
         self.assertIn("_FILE_CHOOSER_SELECTION_PROBE", self.macos_adapter)
@@ -2213,7 +2215,9 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         )
         self.assertIn("shutil.copy2(resolved, target)", self.runtime_binding)
         self.assertIn('"AXFocusedUIElement"', self.macos_adapter)
-        self.assertIn('"AXTextField"', self.macos_adapter)
+        operator_probe = (ROOT / "tooling/acceptance/drivers/native/macos_operator_probe.py").read_text(encoding="utf-8")
+        self.assertIn('return NativeControlSnapshot(**control_fields(value))', self.macos_adapter)
+        self.assertIn('"AXTextField": "text-field"', operator_probe)
         self.assertIn('"windowCount"', self.macos_adapter)
         self.assertIn('"sheetCount"', self.macos_adapter)
         self.assertIn("timeout=2", self.macos_adapter)
@@ -3741,10 +3745,77 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         self.assertIn("data-chat-side-panel-open=", chat_page)
         self.assertIn("data-drawer-catalog", chat_page)
         self.assertIn("className=\"sc-chat-leaf\"", chat_page)
-        self.assertIn("inert={!!assembly.leaf || assembly.leafProgress > 0}", chat_page)
+        self.assertIn(
+            "inert={!pose.catalogInteractive || !!assembly.leaf || assembly.leafProgress > 0 || (assembly.open && assembly.navigation < 1)}",
+            chat_page,
+        )
         self.assertIn("width: var(--sc-leaf-width);", chat_css)
-        self.assertIn(".sc-chat-leaf > .sc-thread { width: 100%; min-width: 0; }", chat_css)
+        uncommented_css = re.sub(r"/\*.*?\*/", "", chat_css, flags=re.DOTALL)
+        thread_rules = re.findall(
+            r"\.sc-chat-leaf\s*>\s*\.sc-thread\s*\{([^}]*)\}", uncommented_css,
+        )
+        self.assertEqual(len(thread_rules), 1)
+        declarations: dict[str, str] = {}
+        allowed = {"width": "100%", "min-width": "0", "border-inline-start": "0"}
+        for raw in thread_rules[0].split(";"):
+            if not raw.strip():
+                continue
+            declaration = re.fullmatch(
+                r"\s*([a-z-]+)\s*:\s*([0-9]+%?)\s*", raw.lower(), flags=re.ASCII,
+            )
+            self.assertIsNotNone(declaration, f"Unsupported narrow-thread declaration: {raw!r}")
+            name, value = declaration.groups()
+            self.assertNotIn(name, declarations, f"Duplicate narrow-thread property: {name}")
+            self.assertIn(name, allowed)
+            self.assertEqual(value, allowed[name])
+            declarations[name] = value
+        self.assertEqual(declarations.get("width"), "100%")
+        self.assertEqual(declarations.get("min-width"), "0")
         self.assertNotIn("@media (max-width: 960px)", chat_page)
+
+    def test_narrow_thread_standard_rejects_effective_width_overrides(self) -> None:
+        original_read = Path.read_text
+        css = CHAT_CSS.read_text(encoding="utf-8")
+        for override in (
+            "width: 900px;", "min-width: 900px;",
+            "WIDTH: 900px;", "MIN-WIDTH: 900px;",
+            "/**/width: 900px;", "min-width/**/: 900px;",
+            "width:/**/900px;", "wi/**/dth: 900px;",
+            "width: 100%;", "all: initial;", "inline-size: 900px;",
+            r"\77 idth: 900px;", "width: 900px !important;",
+            "border-inline-start: 900px;",
+        ):
+            with self.subTest(override=override):
+                mutated = re.sub(
+                    r"(\.sc-chat-leaf\s*>\s*\.sc-thread\s*\{[^}]*)(\})",
+                    lambda match: match[1] + override + match[2],
+                    css, count=1,
+                )
+                self.assertNotEqual(mutated, css)
+                with patch.object(
+                    Path, "read_text",
+                    lambda path, *args, **kwargs: (
+                        mutated if path == CHAT_CSS else original_read(path, *args, **kwargs)
+                    ),
+                ), self.assertRaises(AssertionError):
+                    self.test_narrow_thread_panel_keeps_native_controls_in_viewport()
+
+    def test_narrow_thread_standard_accepts_safe_css_case_and_comments(self) -> None:
+        original_read = Path.read_text
+        css = CHAT_CSS.read_text(encoding="utf-8")
+        safe = re.sub(
+            r"(\.sc-chat-leaf\s*>\s*\.sc-thread\s*\{)[^}]*(\})",
+            r"\1/**/WIDTH:/**/100%; MIN-WIDTH/**/: 0; BORDER-INLINE-START: 0;\2",
+            css, count=1,
+        )
+        self.assertNotEqual(safe, css)
+        with patch.object(
+            Path, "read_text",
+            lambda path, *args, **kwargs: (
+                safe if path == CHAT_CSS else original_read(path, *args, **kwargs)
+            ),
+        ):
+            self.test_narrow_thread_panel_keeps_native_controls_in_viewport()
 
 
 if __name__ == "__main__":
