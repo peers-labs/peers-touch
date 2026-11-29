@@ -39,6 +39,7 @@
   "search.loading": "正在检索可读内容…",
   "search.opening": "正在打开…",
   "search.close": "关闭搜索 (Esc)",
+  "search.keyboard.escape": "Esc",
   "search.back": "返回搜索结果",
   "search.dismissBack": "隐藏返回搜索入口",
   "search.more": "更多结果",
