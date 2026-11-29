@@ -39,6 +39,7 @@
   "search.loading": "Searching readable content…",
   "search.opening": "Opening…",
   "search.close": "Close search (Esc)",
+  "search.keyboard.escape": "Esc",
   "search.back": "Back to search results",
   "search.dismissBack": "Dismiss search return",
   "search.more": "More results",

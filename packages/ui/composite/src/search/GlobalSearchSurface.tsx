@@ -459,7 +459,7 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
                 <span className={regionClass('ptc-search-status', hooks, 'loading')} role="status" aria-label={t('search.loading')} />
               )}
             </span>
-            <kbd className="ptc-search-kbd">Esc</kbd>
+            <kbd className="ptc-search-kbd">{t('search.keyboard.escape')}</kbd>
             <button
               type="button"
               className={regionClass('ptc-search-close', hooks, 'close')}
