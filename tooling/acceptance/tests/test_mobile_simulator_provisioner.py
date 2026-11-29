@@ -866,7 +866,9 @@ class MobileSimulatorContractTests(unittest.TestCase):
                     client.actor,
                     client.service_bindings["station"].service_id,
                 )
-                for client in contract.clients
+                for client in get_provisioner(contract)._clients_for_gate(
+                    "mobile-simulator-chat-e2e", payload,
+                )
             },
             {
                 "sim-ios": ("alice", "station"),
@@ -3086,6 +3088,163 @@ class MobileSimulatorContractTests(unittest.TestCase):
             mobile_simulator_module.ChatMixedNativeProvisioner._desktop_profile_id(
                 "env", "a" * 60, "desktop-alice"
             )
+
+
+class MobileRecoveryArchivePreparationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path = ENVIRONMENTS_DIR / "mobile-direct-simulator.yaml"
+        self.overlay = json.loads(self.path.read_text())
+        self.contract = EnvironmentContract.from_yaml(self.path)
+        self.provisioner = MobileDirectSimulatorProvisioner(
+            self.contract, station_profiles={"station": "fiveArm"},
+        )
+        self.provisioner.bind_evidence_run(FakeEvidenceRun())
+        self.provisioner._manifest = SimpleNamespace(gate_id=MOBILE_RECOVERY_GATE_ID)
+        self.source = "a" * 40
+        self.base_contract = EnvironmentContract.from_yaml(
+            ENVIRONMENTS_DIR / "mobile-simulator.yaml",
+        )
+        purpose = f"Mobile archive replacement {self.provisioner.evidence_run.run_id}"
+        self.binding = {
+            "providerId": "new-provider", "name": f"{purpose} 1",
+            "profile": "fiveArm", "provenance": "machine-created",
+            "progress": "present", "content": None, "holders": [],
+            "sharedProfiles": [{"profile": "fiveArm", "purpose": purpose}],
+            "preparation": {
+                "requestId": f"archive-{self.provisioner.evidence_run.run_id}",
+                "beforeProviderIds": ["retained-alice", "retained-bob"],
+            },
+            "observation": {"providerId": "new-provider", "sessions": []},
+            "source": {"head": self.source, "workspaceDigest": "clean"},
+        }
+        self.owner = Mock(selections={
+            "sim-ios": {"profile": "fiveArm", "selector": "retained Alice"},
+            "sim-ios-peer": {"profile": "fiveArm", "selector": "retained Bob"},
+        })
+        self.owner.call.side_effect = [{}, self.binding]
+        self.stack = contextlib.ExitStack()
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch.object(
+            self.provisioner, "_load_overlay", return_value=self.overlay,
+        ))
+        self.stack.enter_context(patch.object(
+            self.provisioner, "_git_commit", return_value=self.source,
+        ))
+        self.stack.enter_context(patch.object(
+            self.provisioner, "_git_workspace_digest", return_value="clean",
+        ))
+        self.stack.enter_context(patch.object(
+            mobile_simulator_module.MobileIOSResources,
+            "from_environment", return_value=self.owner,
+        ))
+
+    def _prepare(self):
+        return self.provisioner._new_base_provisioner(self.base_contract, self.source)
+
+    def _reject_before_creation(self) -> None:
+        with self.assertRaises((ProvisioningError, BlockedError)):
+            self._prepare()
+        self.owner.call.assert_not_called()
+
+    def test_original_pair_remains_selected_and_one_empty_archive_client_is_prepared(self):
+        with patch.object(
+            mobile_simulator_module, "SelectedMobileSimulatorProvisioner",
+            wraps=SelectedMobileSimulatorProvisioner,
+        ) as factory:
+            base = self._prepare()
+        factory.assert_called_once()
+        original = tuple(client for client in load_mobile_simulator_spec().clients
+                         if client.platform == "ios")
+        self.assertEqual(base.selected_clients[:2], original)
+        self.assertEqual(base.selected_clients[2].id, "sim-ios-recovery")
+        self.assertEqual(len({client.storage_root for client in base.selected_clients}), 3)
+        self.assertEqual(
+            [client.id for client in self.provisioner._clients_for_gate(
+                MOBILE_RECOVERY_GATE_ID, self.overlay,
+            )], ["sim-ios", "sim-ios-peer"],
+        )
+        self.assertEqual(self.owner.call.call_args_list[0], call(
+            "resource-assign", "fiveArm", "--count", "1",
+            "--purpose", self.binding["sharedProfiles"][0]["purpose"],
+            "--create", "true", "--preparation-id",
+            self.binding["preparation"]["requestId"],
+        ))
+        selections = json.loads(base.build_environment["PT_IOS_RESOURCE_SELECTIONS_JSON"])
+        self.assertEqual(selections["sim-ios-peer"], self.owner.selections["sim-ios-peer"])
+        self.assertEqual(selections["sim-ios-recovery"]["selector"], self.binding["name"])
+
+    def test_effective_foreign_actor_override_rejects_before_creation(self):
+        self.overlay["gate_client_actor_bindings"] = {
+            MOBILE_RECOVERY_GATE_ID: {"sim-ios": "bob"},
+        }
+        self._reject_before_creation()
+
+    def test_effective_foreign_station_override_rejects_before_creation(self):
+        self.provisioner.contract = dataclasses.replace(
+            self.contract, services={
+                **self.contract.services, "other": self.contract.services["station"],
+            },
+        )
+        self.overlay["gate_client_service_bindings"] = {
+            MOBILE_RECOVERY_GATE_ID: {"sim-ios": "other"},
+        }
+        self._reject_before_creation()
+
+    def test_malformed_archive_metadata_rejects_before_creation(self):
+        for invalid in (None, [], "invalid"):
+            with self.subTest(metadata=invalid):
+                self.overlay["gate_archive_client_ids"] = invalid
+                self._reject_before_creation()
+
+    def test_missing_extra_or_duplicate_archive_ids_reject_before_creation(self):
+        for invalid in (None, [], ["sim-ios"], ["sim-ios-recovery"] * 2,
+                        ["sim-ios-recovery", "sim-ios-peer"]):
+            with self.subTest(ids=invalid):
+                self.overlay["gate_archive_client_ids"] = {MOBILE_RECOVERY_GATE_ID: invalid}
+                self._reject_before_creation()
+
+    def test_missing_or_duplicate_selected_source_rejects_before_creation(self):
+        selected = self.provisioner._clients_for_gate(MOBILE_RECOVERY_GATE_ID, self.overlay)
+        for clients in ((selected[1],), (*selected, selected[0])):
+            with self.subTest(clients=[client.id for client in clients]):
+                with patch.object(self.provisioner, "_clients_for_gate", return_value=clients):
+                    self._reject_before_creation()
+
+    def test_foreign_archive_actor_rejects_before_creation(self):
+        clients = self.contract.clients
+        self.provisioner.contract = dataclasses.replace(
+            self.contract, clients=(*clients[:2], dataclasses.replace(clients[2], actor="bob")),
+        )
+        self._reject_before_creation()
+
+    def test_stale_or_dirty_source_rejects_before_creation(self):
+        for method, value in (("_git_commit", "b" * 40),
+                              ("_git_workspace_digest", "dirty:changed")):
+            with self.subTest(method=method):
+                with patch.object(self.provisioner, method, return_value=value):
+                    self._reject_before_creation()
+
+    def test_created_binding_cannot_claim_foreign_source_or_retained_provider(self):
+        for key, invalid in (
+            ("source", {"head": "b" * 40, "workspaceDigest": "clean"}),
+            ("source", {"head": self.source, "workspaceDigest": "dirty:changed"}),
+            ("providerId", "retained-alice"),
+            ("content", {"purpose": "Development"}),
+            ("observation", {"providerId": "new-provider", "sessions": ["live"]}),
+            ("sharedProfiles", [{"profile": "other", "purpose": "foreign"}]),
+        ):
+            with self.subTest(field=key, invalid=invalid):
+                self.owner.call.reset_mock()
+                self.owner.call.side_effect = [{}, {**self.binding, key: invalid}]
+                with self.assertRaises(ProvisioningError):
+                    self._prepare()
+                self.assertEqual(self.owner.call.call_count, 2)
+
+    def test_source_drift_after_creation_rejects_even_if_binding_is_stale(self):
+        with patch.object(self.provisioner, "_git_commit", side_effect=[self.source, "b" * 40]):
+            with self.assertRaisesRegex(ProvisioningError, "source changed"):
+                self._prepare()
+        self.assertEqual(self.owner.call.call_count, 2)
 
 
 class MobileStationLifecycleSimulatorProvisionerTests(unittest.TestCase):

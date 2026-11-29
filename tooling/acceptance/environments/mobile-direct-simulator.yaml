@@ -55,6 +55,18 @@
           "required_kind": "station"
         }
       }
+    },
+    {
+      "id": "sim-ios-recovery",
+      "actor": "alice",
+      "runtime": "tauri-ios-simulator",
+      "required_service_roles": ["station"],
+      "service_bindings": {
+        "station": {
+          "service_id": "station",
+          "required_kind": "station"
+        }
+      }
     }
   ],
   "harness": {
@@ -148,5 +160,9 @@
       "deployment-leases"
     ],
     "deterministic": true
+  },
+  "default_client_ids": ["sim-ios", "sim-ios-peer"],
+  "gate_archive_client_ids": {
+    "mobile-simulator-recovery-e2e": ["sim-ios-recovery"]
   }
 }

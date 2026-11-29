@@ -6940,7 +6940,10 @@ return {
         client_id = spec.client_id
         self._runtime_client(client_id)
         resources = _required_object(self._manifest, "mobileSimulator", "Recovery runtime")
-        devices = _required_object(resources, "clients", "Recovery simulator clients")
+        devices = _required_object(
+            resources, "archiveClients" if client_id == "sim-ios-recovery" else "clients",
+            "Recovery simulator clients",
+        )
         device = _required_object(devices, client_id, "Recovery simulator client")
         if (
             client_id in self._sessions or device.get("device") != spec.device.identifier
@@ -9235,6 +9238,11 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             base_clients = {
                 client.profile: client for client in base_manifest.clients
             }
+            archive_contract_clients = self._archive_clients_for_gate(gate_id)
+            archive_ids = {client.id for client in archive_contract_clients}
+            if not archive_ids.issubset(base_clients):
+                raise ProvisioningError("Recovery archive client was not prepared with the original runtime")
+            archive_base_clients = {client_id: base_clients.pop(client_id) for client_id in archive_ids}
             required_client_ids = tuple(contract_clients)
             if (
                 len(required_client_ids) != self.required_mobile_client_count
@@ -9263,9 +9271,27 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 )
                 for client_id in required_client_ids
             )
+            archive_runtime_clients = tuple(
+                dataclasses.replace(
+                    archive_base_clients[client.id], id=client.id, actor=client.actor,
+                    required_service_roles=client.required_service_roles,
+                    service_bindings=client.service_bindings,
+                )
+                for client in archive_contract_clients
+            )
+            clients = (*clients, *archive_runtime_clients)
             resources = dict(
                 getattr(base_manifest, "simulator_resources", {})
             )
+            if archive_ids:
+                resources["archiveClients"] = {
+                    client_id: resources["clients"][client_id] for client_id in archive_ids
+                }
+                resources["clients"] = {
+                    client_id: resource for client_id, resource in resources["clients"].items()
+                    if client_id not in archive_ids
+                }
+                resources["archivePreparation"] = self._archive_preparation
             resources["harness"] = {
                 "namespace": overlay["harness"]["namespace"],
                 "requiredActions": list(
@@ -9323,6 +9349,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                         ),
                         resource=f"{self.environment_id}:client-bindings",
                     )
+            environment_clients = (*environment_clients, *archive_contract_clients)
             resources["clientAssignments"] = {
                 client.id: {
                     "actor": client.actor,
@@ -9386,6 +9413,9 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 resource=blocked.resource,
                 diagnostic=blocked.diagnostic,
             )
+
+    def _archive_clients_for_gate(self, gate_id: str) -> tuple[EnvironmentClient, ...]:
+        return ()
 
     def _new_base_provisioner(
         self,
@@ -9846,7 +9876,9 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         *,
         clients: Sequence[EnvironmentClient] | None = None,
     ) -> dict[str, Any]:
-        environment_clients = tuple(clients or self.contract.clients)
+        environment_clients = tuple(
+            self._clients_for_gate(gate_id, overlay) if clients is None else clients
+        )
         if self.requires_fixture_mutation:
             reset_scope = self._reset_scope()
             require_station_reset_authority(reset_scope)
@@ -10547,6 +10579,115 @@ class MobileDirectSimulatorProvisioner(
         ) = None
         self._station_outage_cleanup_registered = False
         self._recovery_appium_handler: MobileSimulatorAppiumCapabilityHandler | None = None
+        self._archive_preparation: dict[str, Any] = {}
+
+    def _archive_clients_for_gate(self, gate_id: str) -> tuple[EnvironmentClient, ...]:
+        if gate_id != MOBILE_RECOVERY_GATE_ID:
+            return ()
+        overlay = self._load_overlay()
+        archive_ids = overlay.get("gate_archive_client_ids")
+        if not isinstance(archive_ids, Mapping):
+            raise ProvisioningError("Recovery archive client metadata must be an object")
+        ids = archive_ids.get(gate_id)
+        if not isinstance(ids, list) or ids != ["sim-ios-recovery"]:
+            raise ProvisioningError("Recovery requires its declared archive-only Alice client")
+        selected = self._clients_for_gate(gate_id, overlay)
+        sources = tuple(client for client in selected if client.id == "sim-ios")
+        peers = tuple(client for client in selected if client.id == "sim-ios-peer")
+        if len(selected) != 2 or len(sources) != 1 or len(peers) != 1:
+            raise ProvisioningError("Recovery archive requires its original selected pair")
+        source, peer = sources[0], peers[0]
+        if (
+            source.actor != "alice" or peer.actor != "bob"
+            or source.runtime != "tauri-ios-simulator" or peer.runtime != source.runtime
+            or source.required_service_roles != ("station",)
+            or peer.required_service_roles != source.required_service_roles
+            or source.service_bindings != peer.service_bindings
+            or set(source.service_bindings) != {"station"}
+            or source.service_bindings["station"].service_id != "station"
+        ):
+            raise ProvisioningError("Recovery archive requires the original Alice/Bob single Station binding")
+        clients = tuple(client for client in self.contract.clients if client.id in ids)
+        if len(clients) != 1 or clients[0] != dataclasses.replace(source, id=ids[0]):
+            raise ProvisioningError("Recovery archive client must bind the original Alice and Station")
+        return clients
+
+    def _new_base_provisioner(
+        self, contract: EnvironmentContract, source_commit: str,
+    ) -> MobileSimulatorProvisioner:
+        archive_clients = self._archive_clients_for_gate(self._manifest.gate_id)
+        if not archive_clients:
+            return super()._new_base_provisioner(contract, source_commit)
+        if self.base_factory is not MobileSimulatorProvisioner:
+            raise ProvisioningError("Recovery archive requires the original simulator factory")
+        profile = self._required_station_profiles()["station"]
+        if profile.lower().endswith("stable"):
+            raise ProvisioningError("Recovery archive has no fresh-device authority on stable")
+        environment = {**os.environ, **self._transport_environment}
+        owner = MobileIOSResources.from_environment(REPO_ROOT, environment)
+        if set(owner.selections) != {"sim-ios", "sim-ios-peer"} or any(
+            not isinstance(selected, Mapping)
+            or set(selected) != {"profile", "selector"}
+            or selected.get("profile") != profile
+            or not isinstance(selected.get("selector"), str) or not selected["selector"].strip()
+            for selected in owner.selections.values()
+        ):
+            raise ProvisioningError("Recovery original pair must use the same selected Profile")
+        original_clients = tuple(
+            client for client in load_mobile_simulator_spec().clients if client.platform == "ios"
+        )
+        if {client.id for client in original_clients} != {"sim-ios", "sim-ios-peer"}:
+            raise ProvisioningError("Recovery requires its declared original iOS pair")
+        source = next(client for client in original_clients if client.id == "sim-ios")
+        replacement = dataclasses.replace(
+            source, id="sim-ios-recovery", role="archive-simulator",
+            storage_root=source.storage_root.replace("/sim-ios", "/sim-ios-recovery"),
+        )
+        base = SelectedMobileSimulatorProvisioner(
+            contract, clients=(*original_clients, replacement),
+            runtime_source_commit=source_commit, repo_root=REPO_ROOT,
+            build_environment=self._transport_environment,
+        )
+        # Preparation belongs to this original run, before any Journey starts.
+        # The existing owner creates exactly one new empty simulator and retains it.
+        purpose = f"Mobile archive replacement {self.evidence_run.run_id}"
+        if self._git_commit() != source_commit or self._git_workspace_digest() != "clean":
+            raise ProvisioningError("Recovery source changed before archive preparation")
+        owner.call(
+            "resource-assign", profile, "--count", "1", "--purpose", purpose,
+            "--create", "true", "--preparation-id", f"archive-{self.evidence_run.run_id}",
+        )
+        selector = f"{purpose} 1"
+        binding = owner.call("resource-binding", profile, "--selector", selector)
+        if self._git_commit() != source_commit or self._git_workspace_digest() != "clean":
+            raise ProvisioningError("Recovery source changed during archive preparation")
+        preparation = binding.get("preparation")
+        observation = binding.get("observation")
+        source_identity = binding.get("source")
+        if (
+            binding.get("provenance") != "machine-created"
+            or binding.get("progress") != "present" or binding.get("content") is not None
+            or binding.get("profile") != profile or binding.get("name") != selector
+            or binding.get("holders") != []
+            or binding.get("sharedProfiles") != [{"profile": profile, "purpose": purpose}]
+            or not isinstance(preparation, Mapping)
+            or preparation.get("requestId") != f"archive-{self.evidence_run.run_id}"
+            or not isinstance(preparation.get("beforeProviderIds"), list)
+            or not isinstance(binding.get("providerId"), str) or not binding["providerId"]
+            or binding["providerId"] in preparation["beforeProviderIds"]
+            or not isinstance(observation, Mapping) or observation.get("sessions") != []
+            or observation.get("providerId") != binding["providerId"]
+            or not isinstance(source_identity, Mapping)
+            or source_identity.get("head") != source_commit
+            or source_identity.get("workspaceDigest") != "clean"
+        ):
+            raise ProvisioningError("Recovery replacement has no empty Machine Dev creation proof")
+        self._archive_preparation = binding
+        selections = {
+            **owner.selections, "sim-ios-recovery": {"profile": profile, "selector": selector},
+        }
+        base.build_environment["PT_IOS_RESOURCE_SELECTIONS_JSON"] = json.dumps(selections)
+        return base
 
     def _inject_station_profile_bindings(
         self,
