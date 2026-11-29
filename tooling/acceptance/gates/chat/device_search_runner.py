@@ -987,6 +987,12 @@ class DeviceSearchGate(NativeTwoClientGate):
             # press() intentionally focuses the field. Send Space directly to
             # the result, including key-up, and observe the delivered events.
             ActionChains(self.receiver.driver).send_keys(Keys.SPACE).perform()
+            self.wait_js(
+                "document.activeElement === document.querySelector('.pt-search-field input')"
+                " && document.querySelector('.pt-search-field input')?.value"
+                f" === {json.dumps(self.query + ' ')}",
+                "native Space query acknowledgement and input focus",
+            )
             self.settled()
             after = keyboard_state()
         finally:
