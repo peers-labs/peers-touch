@@ -78,7 +78,11 @@
 该修正为 `confirmed`；整体原型仍为 `pending-review`。
 源码摘要、截图及 Native owner 见
 [本次确认](../../platform/client/mobile/prototype/README.md#2026-11-28-social-长评论滚动边界确认)。
-确认仅覆盖安全区、工具栏与列表裁切，不覆盖恢复提示或其他待审界面。
+该次确认仅覆盖安全区、工具栏与列表裁切。
+2026-11-29 Owner 另以「同意」确认恢复提示及表情回复的本次目标；
+范围与生产 owner 见
+[本次确认](../../platform/client/mobile/prototype/README.md#2026-11-29-恢复提示与表情回复目标确认)。
+整体原型仍为 `pending-review`，未执行的 Native 证明不提升为通过。
 > 登记表的一级维度是原型站点；`frontend-eles` 承载共享元素/风格，applet、通话、聊天等仍挂在所属产品站点下。
 
 Desktop Shell 与 Station Dashboard 内新增的模型服务生命周期候选保持

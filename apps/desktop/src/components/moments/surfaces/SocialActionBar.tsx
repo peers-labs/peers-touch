@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Button, MomentReactionBar } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { ReactionKind, type ReactionSummary } from '../../../gen/proto/domain/social/post_pb';
-import { REACTION_PRESENTATIONS } from '../reactionCatalog';
+import { REACTION_PRESENTATIONS } from '@peers-touch/client-social-feed/reactions';
 import type { PrivateReactionStatusProjection, PrivateReactionRecoveryProjection } from '../../../store/privateMoments';
 
 export interface SocialActionBarProps {
@@ -39,7 +39,7 @@ export function SocialActionBar({ postId, reactions = [], commentCount = 0, comm
       return {
         kind: String(meta.kind), emoji: meta.emoji, label: t(meta.label),
         count: Number(summary?.count ?? 0n), selected,
-        execution: pending.has(meta.kind) || isPrivatePending(meta.kind) ? 'pending' as const : 'idle' as const,
+        execution: pending.has(meta.kind as ReactionKind) || isPrivatePending(meta.kind as ReactionKind) ? 'pending' as const : 'idle' as const,
         availability: (selected ? onUnreact : onReact) ? undefined
           : { kind: 'disabled' as const, reason: t('moments.reaction.retryUnavailable') },
       };

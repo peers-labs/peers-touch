@@ -1607,7 +1607,7 @@ return [...document.querySelectorAll(selector)].some(node => {
         self._click_ui_for_post(
             session,
             post_id,
-            "social-thread-open",
+            "social-open-comments",
             "Moment thread",
         )
         thread_selector = (
@@ -1659,18 +1659,54 @@ return [...document.querySelectorAll(selector)].some(node => {
         self._click_ui_for_post(
             session,
             post_id,
-            "social-reaction-open",
+            "social-reaction-trigger",
             "Reaction picker",
         )
-        for reaction_kind in range(1, 6):
+        self._wait_for_value(
+            lambda: session.execute_script(
+                "return document.querySelector('.sk-react-picker')?.closest('.pt-overlay')"
+                "?.getAnimations().every(a => a.playState === 'finished') === true;",
+            ),
+            "Reaction picker entrance finished",
+        )
+        picker_geometry = session.execute_script("""
+const picker = document.querySelector('.sk-react-picker');
+const panel = picker?.closest('.pt-overlay');
+const cells = picker ? Array.from(picker.querySelectorAll('[data-reaction-kind]')) : [];
+const boxes = cells.map(cell => { const r = cell.getBoundingClientRect(); return {
+  width:r.width, height:r.height, x:r.x, y:r.y, radius:getComputedStyle(cell).borderRadius,
+}; });
+return { count:cells.length, boxes,
+  columns:new Set(boxes.map(box => Math.round(box.x))).size,
+  borderedAncestors: (() => { let n=picker, count=0; while(n) {
+    if(parseFloat(getComputedStyle(n).borderTopWidth)>0) count++;
+    if(n===panel) break; n=n.parentElement;
+  } return count; })() };
+""")
+        if not (
+            isinstance(picker_geometry, Mapping)
+            and picker_geometry.get("count") == 16
+            and picker_geometry.get("columns") == 4
+            and picker_geometry.get("borderedAncestors") == 1
+            and all(box["width"] >= 44 and box["height"] >= 44
+                    and box["radius"] == "8px" for box in picker_geometry.get("boxes", []))
+        ):
+            raise GateError(f"Mobile reaction geometry differs from Desktop contract: {picker_geometry}")
+        picker_capture = capture_client(session, "shared-reaction-picker")
+        for reaction_kind in range(1, 17):
             self._click_ui(
                 session,
                 (
-                    '[data-reaction-picker] '
-                    '[data-reaction-picker-item]'
-                    f':nth-child({reaction_kind})'
+                    f'[data-acceptance-id="social-reaction-pick-{reaction_kind}"]'
                 ),
                 f"Reaction kind {reaction_kind}",
+            )
+            self._wait_for_value(
+                lambda: session.execute_script(
+                    "return document.querySelector(arguments[0])?.getAttribute('aria-pressed') === 'true';",
+                    f'[data-acceptance-id="social-reaction-pick-{reaction_kind}"]',
+                ),
+                f"Reaction kind {reaction_kind} selected",
             )
         from .social_scroll_boundary import observe_long_comments
 
@@ -1680,7 +1716,7 @@ return [...document.querySelectorAll(selector)].some(node => {
             self._wait_post_visible(client, post_id, "")
             thread_state = self._moment_thread_state(client, post_id)
             if not thread_state["threads"]:
-                self._click_ui_for_post(client, post_id, "social-thread-open", "Open long comments")
+                self._click_ui_for_post(client, post_id, "social-open-comments", "Open long comments")
             self._wait_ui(client, thread_selector, "Long comments thread")
             expanded = client.execute_script(
                 "const thread=Array.from(document.querySelectorAll(arguments[0]))"
@@ -1723,7 +1759,9 @@ return [...document.querySelectorAll(selector)].some(node => {
             "receiverAssertion": f"inline-comment-visible:{post_id}",
             "supportingObservation": "comments-default-visible:10",
             "postId": post_id,
-            "reactionKinds": [1, 2, 3, 4, 5],
+            "reactionKinds": list(range(1, 17)),
+            "reactionPickerGeometry": picker_geometry,
+            "reactionPickerCapture": picker_capture,
             "longCommentBoundaries": boundaries,
         }
 
@@ -2203,7 +2241,7 @@ return {
   cards: cards.length,
   actions: cards.reduce(
     (count, card) => count + card.querySelectorAll(
-      '[data-acceptance-id="social-thread-open"]'
+      '[data-acceptance-id="social-open-comments"]'
     ).length,
     0
   ),

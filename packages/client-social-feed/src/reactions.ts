@@ -1,7 +1,7 @@
-import { ReactionKind } from '../../gen/proto/domain/social/post_pb';
+import { ReactionKind } from './gen/proto/domain/social/post_pb';
 
 export interface ReactionPresentation {
-  readonly kind: ReactionKind;
+  readonly kind: number;
   readonly emoji: string;
   readonly label: string;
 }
@@ -24,16 +24,3 @@ export const REACTION_PRESENTATIONS: readonly ReactionPresentation[] = [
   { kind: ReactionKind.REACTION_STRONG, emoji: '\u{1F4AA}', label: 'moments.reaction.strong' },
   { kind: ReactionKind.REACTION_CHECK, emoji: '\u{2705}', label: 'moments.reaction.check' },
 ];
-
-const PRESENTATION_BY_KIND = new Map(
-  REACTION_PRESENTATIONS.map((presentation) => [
-    presentation.kind,
-    presentation,
-  ]),
-);
-
-export function reactionPresentation(
-  kind: ReactionKind,
-): ReactionPresentation {
-  return PRESENTATION_BY_KIND.get(kind) ?? REACTION_PRESENTATIONS[0];
-}

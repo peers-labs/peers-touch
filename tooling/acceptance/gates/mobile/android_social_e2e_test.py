@@ -85,10 +85,11 @@ class AndroidSocialGateTests(unittest.TestCase):
             SCENARIO_IDS.index("rc02-thread-reaction"),
             SCENARIO_IDS.index("rc02-circles-publish"),
         )
-        self.assertEqual(source.count('"social-reaction-open"'), 1)
+        self.assertEqual(source.count('"social-reaction-trigger"'), 1)
         self.assertIn('state.get("privatePostId")', source)
         self.assertIn('"moments.comment"', source)
-        self.assertIn("data-reaction-picker-item", source)
+        self.assertIn("social-reaction-pick-", source)
+        self.assertIn("range(1, 17)", source)
         self.assertNotIn("moments.private.comment.submit", source)
         self.assertNotIn("social-reaction-choice", source)
 

@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/publicFeedNative.ts",
-    "./projection": "./src/publicFeedProjection.ts"
+    "./projection": "./src/publicFeedProjection.ts",
+    "./reactions": "./src/reactions.ts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.10.2"

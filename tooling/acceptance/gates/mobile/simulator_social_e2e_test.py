@@ -240,7 +240,7 @@ process.stdout.write(JSON.stringify(result ?? null));
         SimulatorSocialGate._click_ui_for_post(
             session,
             "01M59ASBXMEH91RATX66HFYMEZ",
-            "social-thread-open",
+            "social-open-comments",
             "Moment thread",
         )
 
@@ -249,7 +249,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             (
                 '[data-acceptance-id="social-moment-card"]'
                 '[data-post-id="01M59ASBXMEH91RATX66HFYMEZ"] '
-                '[data-acceptance-id="social-thread-open"]'
+                '[data-acceptance-id="social-open-comments"]'
             ),
         )
         session.click_element.assert_called_once_with("post-action")
@@ -264,10 +264,11 @@ process.stdout.write(JSON.stringify(result ?? null));
             IOS_SOCIAL_PARITY_SCENARIOS.index("rc01-thread-reaction"),
             IOS_SOCIAL_PARITY_SCENARIOS.index("rc01-circles-publish"),
         )
-        self.assertEqual(source.count('"social-reaction-open"'), 1)
+        self.assertEqual(source.count('"social-reaction-trigger"'), 1)
         self.assertIn('state.get("privatePostId")', source)
         self.assertIn('"moments.comment"', source)
-        self.assertIn("data-reaction-picker-item", source)
+        self.assertIn("social-reaction-pick-", source)
+        self.assertIn("range(1, 17)", source)
         self.assertNotIn("moments.private.comment.submit", source)
         self.assertNotIn("social-reaction-choice", source)
 

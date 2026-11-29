@@ -159,7 +159,7 @@ class Gate(MixedSocialGate):
             self._wait_for_mobile_reaction(mobile_id, desktop_post)
             self._mobile_click(mobile_id,
                 f'[data-post-id="{self._selector_token(desktop_post, "Post")}"] '
-                '[data-acceptance-id="social-reaction-open"]',
+                '[data-acceptance-id="social-reaction-trigger"]',
                 "close Mobile reaction picker")
             self._wait_for_desktop_reaction(desktop_id, desktop_post)
             self._open_desktop_moments(desktop_id)
@@ -257,7 +257,7 @@ return [...document.querySelectorAll('[data-acceptance-id="social-moment-card"]'
             and row.get("reactedByViewer") is False), None)
         if thumb is None:
             return None
-        selector = f'[data-post-id="{token}"] [data-reaction-chip="👍"] .mobile-reaction-count'
+        selector = f'[data-post-id="{token}"] [data-acceptance-id="social-reaction-chip-1"] .sk-react-count'
         visible = self._mobile_observe(client_id, selector, expected_text="1")
         return {"count": "1", "visible": visible} if visible else None
 

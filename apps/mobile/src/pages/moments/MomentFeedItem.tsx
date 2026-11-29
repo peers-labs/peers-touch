@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { MomentOriginalLink, MomentShareDialog } from '@peers-touch/ui';
+import { MomentOriginalLink, MomentReactionBar, MomentShareDialog } from '@peers-touch/ui';
 import { publicPostReferenceParts } from '@peers-touch/client-social-feed';
+import { REACTION_PRESENTATIONS } from '@peers-touch/client-social-feed/reactions';
 import {
   Globe2,
-  MessageCircle,
   MoreHorizontal,
   Share2,
   ShieldAlert,
@@ -11,9 +11,6 @@ import {
 } from 'lucide-react';
 
 import { useMobileI18n } from '../../app/mobileI18n';
-import { ReactionChip } from '../../components/reactions/ReactionChip';
-import { ReactionPicker } from '../../components/reactions/ReactionPicker';
-import { MOBILE_REACTION_CHOICES } from '../../components/reactions/reactionChoices';
 import { MobileAvatar } from '../../components/MobileAvatar';
 import { useSocialActorIdentity } from '../../features/social/useSocialActorIdentity';
 import type {
@@ -193,18 +190,6 @@ export function MomentFeedItem({
     .filter(Boolean)
     .join(' · ');
 
-  const visibleReactions = MOBILE_REACTION_CHOICES.flatMap((choice) => {
-    const summary = post.reactions.find(({ kind }) => kind === choice.kind);
-    return summary && summary.count > 0n ? [{ ...choice, summary }] : [];
-  });
-  const selectedEmojis = new Set(
-    MOBILE_REACTION_CHOICES.filter((choice) =>
-      post.reactions.some(
-        (summary) =>
-          summary.kind === choice.kind && summary.reactedByViewer,
-      ),
-    ).map((choice) => choice.emoji),
-  );
   const reactionBusy =
     reactionMutation?.status === 'pending' ||
     reactionMutation?.status === 'retrying' ||
@@ -305,56 +290,22 @@ export function MomentFeedItem({
         <span>{trustLabel}</span>
       </div>
 
-      {visibleReactions.length > 0 ? (
-        <div className="moments-reaction-summary">
-          {visibleReactions.map(({ kind, emoji, summary }) => (
-            <ReactionChip
-              key={kind}
-              emoji={emoji}
-              count={Number(summary.count)}
-              selected={summary.reactedByViewer}
-              label={t('mobile.chat.reactWith', { reaction: emoji })}
-              data-reaction-kind={kind}
-              disabled={reactionBusy}
-              aria-busy={reactionBusy}
-              onClick={() => onReact(post.id, kind)}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      <div
-        className="moments-actions"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="moments-action-group">
-          <ReactionChip
-            data-acceptance-id="social-reaction-open"
-            onClick={() =>
-              onReactionPickerOpenChange(!reactionPickerOpen)
-            }
-            disabled={reactionBusy}
-            aria-busy={reactionBusy}
-            aria-expanded={reactionPickerOpen}
-            label={t('mobile.chat.addReaction')}
-          />
-          <button
-            type="button"
-            className="moments-action"
-            data-acceptance-id="social-thread-open"
-            data-post-id={post.id}
-            onClick={() => {
-              onReactionPickerOpenChange(false);
-              onOpenComments(post.id);
-            }}
-            aria-label={t('mobile.moments.comment.title')}
-          >
-            <MessageCircle size={18} />
-            {commentCount > 0 ? (
-              <span className="moments-action-count">{commentCount}</span>
-            ) : null}
-          </button>
-          {canShare && <button
+      <MomentReactionBar postId={post.id} commentCount={commentCount}
+        commentsOpen={Boolean(children)} pickerOpen={reactionPickerOpen}
+        onPickerOpenChange={onReactionPickerOpenChange} pickerLayout="touch"
+        reactions={REACTION_PRESENTATIONS.map(choice => {
+          const summary = post.reactions.find(item => item.kind === choice.kind);
+          return { kind: String(choice.kind), emoji: choice.emoji,
+            label: t(choice.label), count: Number(summary?.count ?? 0n),
+            selected: summary?.reactedByViewer ?? false,
+            execution: reactionBusy ? 'pending' as const : 'idle' as const };
+        })}
+        copy={{ picker: t('mobile.chat.addReaction'), add: t('mobile.chat.addReaction'),
+          comments: count => t('moments.identity.commentCount', { count }),
+          selected: t('moments.identity.unreactHint') }}
+        onToggleReaction={kind => onReact(post.id, Number(kind))}
+        onToggleComments={() => onOpenComments(post.id)}
+        trailingAction={canShare && <button
             type="button"
             className="moments-action moments-action--share"
             data-acceptance-id="social-share-open"
@@ -366,9 +317,7 @@ export function MomentFeedItem({
             }}
           >
             <Share2 size={18} />
-          </button>}
-        </div>
-      </div>
+          </button>} />
 
       {shareOpen && canShare && <MomentShareDialog postId={post.id} onClose={() => setShareOpen(false)}
         copy={{ title: t('moments.share.title'), description: t('moments.share.description'),
@@ -383,18 +332,6 @@ export function MomentFeedItem({
           if (!result.outcome.data.post) throw new Error('moments.publicFeed.retry');
         }} />}
 
-      {reactionPickerOpen ? (
-        <ReactionPicker
-          selectedEmojis={selectedEmojis}
-          disabled={reactionBusy}
-          onToggle={(emoji) => {
-            const choice = MOBILE_REACTION_CHOICES.find(
-              (item) => item.emoji === emoji,
-            );
-            if (choice) onReact(post.id, choice.kind);
-          }}
-        />
-      ) : null}
 
       {reactionMutation ? (
         <span

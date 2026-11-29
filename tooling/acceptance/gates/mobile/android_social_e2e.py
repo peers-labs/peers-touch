@@ -1074,7 +1074,7 @@ class AndroidSocialGate(AcceptanceGate):
         self._click_ui_for_post(
             session,
             post_id,
-            "social-thread-open",
+            "social-open-comments",
             "Android Moment thread",
         )
         thread_selector = (
@@ -1109,16 +1109,14 @@ class AndroidSocialGate(AcceptanceGate):
         self._click_ui_for_post(
             session,
             post_id,
-            "social-reaction-open",
+            "social-reaction-trigger",
             "Android Reaction picker",
         )
-        for reaction_kind in range(1, 6):
+        for reaction_kind in range(1, 17):
             self._click_ui(
                 session,
                 (
-                    '[data-reaction-picker] '
-                    '[data-reaction-picker-item]'
-                    f':nth-child({reaction_kind})'
+                    f'[data-acceptance-id="social-reaction-pick-{reaction_kind}"]'
                 ),
                 f"Android Reaction kind {reaction_kind}",
             )
@@ -1127,7 +1125,7 @@ class AndroidSocialGate(AcceptanceGate):
             "receiverAssertion": f"inline-comment-visible:{post_id}",
             "supportingObservation": "comments-default-visible:10",
             "postId": post_id,
-            "reactionKinds": [1, 2, 3, 4, 5],
+            "reactionKinds": list(range(1, 17)),
         }
 
     def _run_android_recovery_lifecycle(

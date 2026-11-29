@@ -6,6 +6,28 @@
 > **Owner**: Mobile Product Team
 > **Module**: `packages/prototypes/mobile/chat/`
 
+## 2026-11-29 恢复提示与表情回复目标确认
+
+Owner 对本次两处目标回复「同意」。确认沿用 `fbdf1ba72` 的既有原型：
+常规重同步不显示全局暂停卡片，保留草稿及原写入许可；需要用户处理的
+故障由所属页面显示具体原因与真实重试动作。此前常规同步提示条线框已撤回。
+正常聊天 Web 原型已实际输入草稿并查看截图，它不证明 Native 恢复通过。
+生产展示 owner 为 `apps/mobile/src/components/recovery/RecoveryOverlayHost.tsx`；
+`socialEventIngress` 与 `mutationAdmission` 继续拥有写入限制和恢复后的开启。
+
+表情回复确认 Desktop 同款圆角方形 Button、单层 Popover 和同一组 16 个表情。
+Desktop 8 列、Mobile 4 列保留平台排布及触摸区域。生产控件复用
+`packages/ui/web/src/moment-card.tsx` 的共享实现，业务写入仍由 Mobile
+`MomentFeedItem` 的原 Social intent 适配器执行。
+
+控件已收敛到共享 `MomentReactionBar`，两端同时消费
+`packages/client-social-feed/src/reactions.ts`。Mobile 独立选择器及其全圆角样式
+已删除。共享组件浏览器核对通过 16 个表情、4 列、44×44px、8px 圆角、单层
+Popover 边框、连续选择/取消、Escape 与等待状态拦截；原生证明仍待本轮运行。
+
+本次确认只覆盖这两处目标，整体原型仍为 `pending-review`。实现与 Native
+证明分开记录；修改已确认目标时须重新确认，不能用此处证明尚未执行的验收。
+
 ## 2026-11-28 Social 长评论滚动边界确认
 
 Owner 在查看当前 Native 与 Web 原型对照后回复「可以」，确认右侧原型的

@@ -911,7 +911,7 @@ class Gate(AcceptanceGate):
                 client_id,
                 (
                     f'[data-post-id="{post_token}"] '
-                    '[data-acceptance-id="social-thread-open"]'
+                    '[data-acceptance-id="social-open-comments"]'
                 ),
                 "Mobile private Moment thread",
             )
@@ -1025,7 +1025,7 @@ class Gate(AcceptanceGate):
         if not self._mobile_observe(client_id, thread):
             self._mobile_click(
                 client_id,
-                f'[data-post-id="{token}"] [data-acceptance-id="social-thread-open"]',
+                f'[data-post-id="{token}"] [data-acceptance-id="social-open-comments"]',
                 "Mobile private Moment thread",
             )
         self.runtime.wait_until(
@@ -1229,15 +1229,14 @@ class Gate(AcceptanceGate):
             client_id,
             (
                 f'[data-post-id="{post_token}"] '
-                '[data-acceptance-id="social-reaction-open"]'
+                '[data-acceptance-id="social-reaction-trigger"]'
             ),
             "Mobile private Moment reaction",
         )
         self._mobile_click(
             client_id,
             (
-                f'[data-post-id="{post_token}"] '
-                '[data-reaction-picker-item="👍"]'
+                '[data-acceptance-id="social-reaction-pick-1"]'
             ),
             "Mobile private Moment thumbs-up",
         )

@@ -230,36 +230,6 @@
   font-size: 11px;
 }
 
-.moments-reaction-summary {
-  display: flex;
-  min-width: 0;
-  min-height: 44px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.moments-actions {
-  position: relative;
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 0.5px solid var(--moments-gray-100);
-}
-
-.moments-action-group {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-left: auto;
-}
-
 .moments-action {
   position: relative;
   display: inline-flex;

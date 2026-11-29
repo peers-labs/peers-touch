@@ -105,10 +105,10 @@ State rules:
 - Sender typing publication is best-effort ephemeral presence. Its progress or
   transport failure MUST NOT add a status row, retry action, or height change to
   the composer, and MUST NOT block durable message submission.
-- A routine `runtime_suspended` write fence during lifecycle resume is not a
-  user-recoverable error. It MUST NOT render a floating recovery card over the
-  thread or composer; mutation admission remains closed until reconciliation
-  succeeds.
+- Automatic `runtime_suspended`, `resync-required`, and `cursor-repair` write
+  fences are background recovery. They MUST NOT render a floating recovery
+  card over the thread or composer; mutation admission remains closed until
+  the original ingress owner completes reconciliation and reopens it.
 - When the active Chat route owner cannot recover, the route boundary MUST own
   one centered unavailable state with Retry and preserved back navigation.
   Dependency failures and background reconciliation MUST NOT add duplicate

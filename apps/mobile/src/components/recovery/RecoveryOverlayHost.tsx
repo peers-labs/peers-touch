@@ -79,7 +79,11 @@ export function visibleRecoveryStates(
     || (
       state.kind === 'write-revocation'
       && !state.admission.open
-      && state.admission.reason === 'runtime_suspended'
+      && (
+        state.admission.reason === 'runtime_suspended'
+        || state.admission.reason === 'resync-required'
+        || state.admission.reason === 'cursor-repair'
+      )
     )
   ));
   const eligibleStates = launchState !== 'access-gate-chain'
