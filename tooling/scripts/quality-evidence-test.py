@@ -62,6 +62,106 @@ def temporary_git_directory() -> Iterator[Path]:
                 time.sleep(0.05)
 
 
+class QualitySummaryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from unittest.mock import Mock
+
+        self.source = {
+            "commit": "a" * 40, "workspaceDigest": "clean",
+            "canonicalWorktreeHash": "workspace-a",
+        }
+        self.evidence = {
+            "range": "base...head", "head_commit": self.source["commit"],
+            "ready_for_github_review": False,
+            "changed_paths": ["path"] * 10000,
+            "route": {"profiles": ["profile"] * 10000},
+            "knowledge": {"matches": [{"detail": "x" * 1000}] * 10000},
+            "code_structure": {"status": "MISSING"},
+            "acceptance": {
+                "impacted_features": ["feature"] * 10000,
+                "selected_gates": ["gate"] * 10000,
+                "proven_scope": [],
+                "blocking_unproven_scope": ["unproven"] * 10000,
+                "informational_unproven_scope": [],
+            },
+            "evidence_gaps": {
+                "blocking": [{"impact": "x" * 1000}] * 10000,
+                "review": [], "deferred": [],
+            },
+        }
+        reference = {
+            "artifactKind": "acceptance-artifact-ref",
+            "workspaceId": "a" * 16, "gateId": "quality-evidence",
+            "runId": "20261129T120000000000Z-" + "b" * 32,
+            "path": "reports/quality-evidence.json",
+            "sha256": "c" * 64, "mediaType": "application/json",
+        }
+        self.manifest = {
+            "source": self.source,
+            "artifacts": {
+                "quality-json": reference,
+                "quality-markdown": {
+                    **reference, "path": "reports/quality-evidence.md",
+                    "mediaType": "text/markdown",
+                },
+            },
+        }
+        self.store = Mock()
+        self.store.latest.return_value = self.manifest
+        self.store.read_json.return_value = self.evidence
+
+    def read_summary(self):
+        with patch(
+            "tooling.acceptance.core.evidence_store.source_identity",
+            return_value=self.source,
+        ):
+            return MODULE.read_quality_summary(
+                Path("/repo"), self.store, "base...head", "quality-evidence",
+            )
+
+    def test_projection_is_bounded_and_keeps_unproven_state(self) -> None:
+        summary, ready = self.read_summary()
+        self.assertFalse(ready)
+        self.assertLess(len(summary.encode("utf-8")), 16 * 1024)
+        self.assertIn("Blocking gaps: 10000", summary)
+        self.assertIn("Code structure status: `MISSING`", summary)
+        self.assertIn("Ready for review: false", summary)
+        self.assertIn("not execution proof", summary)
+        self.assertIn(self.manifest["artifacts"]["quality-json"]["runId"], summary)
+        self.assertNotIn("x" * 1000, summary)
+        self.store.latest.assert_called_once_with("quality-evidence")
+        self.store.verify_run_inventory.assert_called_once_with(self.manifest)
+
+    def test_stale_source_range_or_readiness_cannot_be_projected(self) -> None:
+        for field, value in (
+            ("range", "another-range"), ("head_commit", "d" * 40),
+            ("ready_for_github_review", "true"),
+        ):
+            with self.subTest(field=field):
+                prior = self.evidence[field]
+                self.evidence[field] = value
+                with self.assertRaises(MODULE.EvidenceManifestInvalid):
+                    self.read_summary()
+                self.evidence[field] = prior
+
+    def test_incomplete_original_inventory_stays_failed(self) -> None:
+        self.store.verify_run_inventory.side_effect = MODULE.EvidenceManifestInvalid("missing")
+        with self.assertRaises(MODULE.EvidenceManifestInvalid):
+            self.read_summary()
+        self.store.read_json.assert_not_called()
+
+    def test_summary_does_not_collect_or_create_an_artifact_session(self) -> None:
+        with (
+            patch.object(MODULE.sys, "argv", ["quality-evidence.py", "--range", "base...head", "--summary"]),
+            patch("tooling.acceptance.core.EvidenceStore.from_environment", return_value=self.store),
+            patch("tooling.acceptance.core.evidence_store.source_identity", return_value=self.source),
+            patch("tooling.acceptance.core.ArtifactSession", side_effect=AssertionError("must not write")),
+            patch.object(MODULE, "collect_changed_paths", side_effect=AssertionError("must not collect")),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(MODULE.main(), 1)
+
+
 class ChangedPathsTests(unittest.TestCase):
     def test_head_includes_untracked_files(self) -> None:
         responses = [

@@ -78,3 +78,72 @@ test('still rejects an allowlisted extension var used without a fallback', () =>
   assert.match(res.stderr, /--pt-z-overlay/);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('reads imported surface tokens and explicit geometry assignments from the emitter', () => {
+  const root = makeRoot();
+  const tokens = path.join(root, 'packages/ui/tokens/src');
+  fs.writeFileSync(path.join(tokens, 'surfaces.ts'), "export const surfaces = { frame: '#fff' };");
+  fs.writeFileSync(
+    path.join(tokens, 'index.ts'),
+    [
+      "import { surfaces } from './surfaces';",
+      "export function tokenVariables() {",
+      "  const out = Object.fromEntries(Object.entries(surfaces).map(([k, v]) => [`--pt-${k}`, v]));",
+      "  out['--pt-frame-inset'] = '4px';",
+      "  return out;",
+      "}",
+    ].join('\n'),
+  );
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/frame.css'),
+    '.frame { background: var(--pt-frame); padding: var(--pt-frame-inset); }');
+  const res = run(root);
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('does not treat a private un-emitted palette key as a public token', () => {
+  const root = makeRoot();
+  fs.appendFileSync(path.join(root, 'packages/ui/tokens/src/index.ts'),
+    "\nconst unusedPalette = {\n  unused: '#fff',\n};");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/frame.css'),
+    '.frame { background: var(--pt-unused); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /--pt-unused/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('recognizes a host inline style assignment without requiring a fallback', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/host.tsx'),
+    "export const style = { '--pt-settings-column-width': '480px' };");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/frame.css'),
+    '.frame { max-width: var(--pt-settings-column-width); }');
+  const res = run(root);
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a type-only host declaration cannot satisfy a consumer', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/host.tsx'),
+    "export type HostStyle = { '--pt-settings-column-width': string };");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/frame.css'),
+    '.frame { max-width: var(--pt-settings-column-width); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /--pt-settings-column-width/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('test fixture strings cannot satisfy production references', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/example.test.ts'),
+    "const fixture = '.frame { --pt-test-only: red; }';");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/frame.css'),
+    '.frame { background: var(--pt-test-only); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /--pt-test-only/);
+  fs.rmSync(root, { recursive: true, force: true });
+});

@@ -146,7 +146,10 @@ export function useChatAttachmentDrafts({
     });
   }, [discardManagedSource]);
 
-  const stageDraft = useCallback(async (item: ChatDraftAttachment) => {
+  const stageDraft = useCallback(async (
+    item: ChatDraftAttachment,
+  ): Promise<MessagingLocalAttachmentIntent | undefined> => {
+    if (item.status === 'ready' && item.attachment) return item.attachment;
     if (!item.file && !item.filePath) return;
     patchDraft(item.id, {
       attempt: item.attempt + 1,
@@ -162,17 +165,19 @@ export function useChatAttachmentDrafts({
         item.name,
         new Uint8Array(await item.file!.arrayBuffer()),
       );
+      const attachment: MessagingLocalAttachmentIntent = {
+        filePath,
+        filename: item.name,
+        mimeType: item.mimeType,
+        contentKind: item.contentKind,
+        durationMs: Math.max(0, Math.round((item.durationSeconds ?? 0) * 1000)),
+      };
       patchDraft(item.id, {
         status: 'ready',
-        attachment: {
-          filePath,
-          filename: item.name,
-          mimeType: item.mimeType,
-          contentKind: item.contentKind,
-          durationMs: Math.max(0, Math.round((item.durationSeconds ?? 0) * 1000)),
-        },
+        attachment,
         managedSource: !item.filePath,
       });
+      return attachment;
     } catch (error) {
       log.error('chat', 'composer attachment staging failed', error);
       patchDraft(item.id, { status: 'failed' });
@@ -209,16 +214,18 @@ export function useChatAttachmentDrafts({
   // Resolve every current draft to a sendable intent, staging raw File picks in
   // the background. Already-staged intents resolve immediately.
   const stageAll = useCallback(async (): Promise<MessagingLocalAttachmentIntent[]> => {
-    await Promise.all(draftsRef.current.map((item) => stageDraft(item)));
-    return draftsRef.current
-      .map((item) => item.attachment)
+    const results = await Promise.all(draftsRef.current.map((item) => stageDraft(item)));
+    return results
       .filter((item): item is MessagingLocalAttachmentIntent => Boolean(item));
   }, [stageDraft]);
 
   // Drop composer draft state without revoking previews or discarding staged
   // sources; ownership has moved to the optimistic outbound message.
-  const detachDrafts = useCallback(() => {
-    setDrafts([]);
+  const detachDrafts = useCallback((ids: readonly string[]) => {
+    const accepted = new Set(ids);
+    // Transfer before yielding; unmount cleanup must no longer own these previews.
+    draftsRef.current = draftsRef.current.filter((item) => !accepted.has(item.id));
+    setDrafts((current) => current.filter((item) => !accepted.has(item.id)));
   }, []);
 
   const appendReadyAttachment = useCallback((attachment: MessagingLocalAttachmentIntent) => {

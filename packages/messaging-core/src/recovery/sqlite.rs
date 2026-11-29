@@ -318,7 +318,8 @@ pub fn snapshot(
             "{RECOVERABLE_MESSAGES}
              SELECT conversation_id, event_id, event_sequence, event_hash,
                     message_id, sender_ptid, sender_device_id, plaintext,
-                    committed_at_unix_ms, retracted
+                    committed_at_unix_ms, retracted, reply_to_message_id,
+                    thread_root_message_id, edited_text, edited_at_unix_ms
              FROM recoverable_messages
              ORDER BY conversation_id, event_sequence, event_id"
         ))
@@ -336,6 +337,10 @@ pub fn snapshot(
                 plaintext: row.get(7)?,
                 committed_at_unix_ms: row.get(8)?,
                 retracted: row.get(9)?,
+                reply_to_message_id: row.get(10)?,
+                thread_root_message_id: row.get(11)?,
+                edited_text: row.get(12)?,
+                edited_at_unix_ms: row.get(13)?,
             })
         })
         .map_err(|error| error.to_string())?
@@ -555,9 +560,10 @@ pub fn stage_history(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext,
                     delivery_state, committed_at_unix_ms,
-                    reply_to_message_id, edited_text, edited_at_unix_ms, retracted
+                    reply_to_message_id, thread_root_message_id,
+                    edited_text, edited_at_unix_ms, retracted
                  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'restored', ?8,
-                           NULL, NULL, NULL, ?9)",
+                           ?9, ?10, ?11, ?12, ?13)",
                 params![
                     message.conversation_id,
                     message.event_id,
@@ -567,6 +573,10 @@ pub fn stage_history(
                     message.sender_device_id,
                     message.plaintext,
                     message.committed_at_unix_ms,
+                    message.reply_to_message_id,
+                    message.thread_root_message_id,
+                    message.edited_text,
+                    message.edited_at_unix_ms,
                     message.retracted,
                 ],
             )
@@ -703,7 +713,9 @@ pub fn stage_history(
                 params![
                     message.conversation_id,
                     message.message_id,
-                    search_core::build_index_text(&message.plaintext),
+                    search_core::build_index_text(
+                        message.edited_text.as_deref().unwrap_or(&message.plaintext),
+                    ),
                     search_core::build_index_text(&attachment_filenames)
                 ],
             )
@@ -929,6 +941,10 @@ mod tests {
                 sender_ptid: actor,
                 sender_device_id: "sender-device".into(),
                 plaintext: "Message plus a voice note".into(),
+                reply_to_message_id: None,
+                thread_root_message_id: None,
+                edited_text: None,
+                edited_at_unix_ms: None,
                 retracted: false,
                 committed_at_unix_ms: 1_000,
             }],
@@ -946,6 +962,203 @@ mod tests {
             retention_floors: vec![],
             redaction_tombstones: vec![],
             trust: vec![],
+        }
+    }
+
+    #[test]
+    fn snapshot_codec_stage_preserves_consumed_edit_reply_and_authority_identity() {
+        use crate::recovery::{
+            decode_recovery_revision, encode_recovery_revision, CanonicalRecoveryKdf,
+        };
+
+        let mut expected = archive();
+        let mut reply = expected.messages[0].clone();
+        reply.event_id = "reply-event".into();
+        reply.event_sequence = 3;
+        reply.authority_event_hash = vec![6; 32];
+        reply.message_id = "reply-message".into();
+        reply.plaintext = "originalneedle".into();
+        reply.committed_at_unix_ms = 2_000;
+        expected.messages.push(reply);
+        expected.authority_heads[0] = RecoveryAuthorityHead {
+            conversation_id: "conversation-1".into(),
+            event_sequence: 4,
+            event_hash: vec![7; 32],
+            updated_at_unix_ms: 3_000,
+        };
+        expected.retention_floors.push(RecoveryRetentionFloor {
+            station_peer_id: "station-1".into(),
+            conversation_id: "conversation-1".into(),
+            pruned_through_sequence: 1,
+            authority_event_hash: vec![4; 32],
+            policy_cutoff_unix_ms: Some(500),
+            reason: "policy".into(),
+            updated_at_unix_ms: 1_000,
+        });
+        let mut source = Connection::open_in_memory().unwrap();
+        source.execute_batch(MESSAGING_SCHEMA_SQL).unwrap();
+        let tx = source.transaction().unwrap();
+        stage_history(&tx, &expected).unwrap();
+        bind_restored_retention_floors(&tx, &expected.ptid, "source-device").unwrap();
+        // Structural fixture identity only; no enrollment or live crypto proof.
+        tx.execute(
+            "INSERT INTO messaging_device_identity VALUES (
+                1, 'ptid:alice', 'source-device', zeroblob(32), zeroblob(32),
+                zeroblob(32), zeroblob(32), zeroblob(64), 'fixture-key', 2
+             )",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO messaging_authority_events VALUES (
+                'conversation-1', 'edit-event', 4, ?1, 3000
+             )",
+            params![[7u8; 32].as_slice()],
+        )
+        .unwrap();
+        tx.execute(
+            "UPDATE messaging_message_projections
+             SET reply_to_message_id = 'message-1', thread_root_message_id = 'message-1',
+                 edited_text = 'editedneedle', edited_at_unix_ms = 3000
+             WHERE message_id = 'reply-message'",
+            [],
+        )
+        .unwrap();
+        expected.messages[1].reply_to_message_id = Some("message-1".into());
+        expected.messages[1].thread_root_message_id = Some("message-1".into());
+        expected.messages[1].edited_text = Some("editedneedle".into());
+        expected.messages[1].edited_at_unix_ms = Some(3_000);
+        let exported = snapshot(&tx, &expected.ptid, &expected.actor_identity_seed, 2).unwrap();
+        assert_eq!(exported, expected);
+        tx.commit().unwrap();
+
+        let phrase = crate::recovery::generate_recovery_phrase().unwrap();
+        let encoded = encode_recovery_revision(
+            &CanonicalRecoveryKdf, &phrase, "edited-reply-revision", "source-device",
+            4_000, 7, &exported,
+        )
+        .unwrap();
+        assert_eq!(encoded.format_version, 6);
+        let decoded = decode_recovery_revision(
+            &CanonicalRecoveryKdf, &phrase, &expected.ptid, "edited-reply-revision",
+            &encoded.bytes, &encoded.sha256,
+        )
+        .unwrap();
+        assert_eq!(decoded.recovery_epoch, 7);
+        assert_eq!(decoded.archive, expected);
+
+        let mut destination = Connection::open_in_memory().unwrap();
+        destination.execute_batch(MESSAGING_SCHEMA_SQL).unwrap();
+        let tx = destination.transaction().unwrap();
+        stage_history(&tx, &decoded.archive).unwrap();
+        bind_restored_retention_floors(&tx, &expected.ptid, "replacement-device").unwrap();
+        tx.execute(
+            "INSERT INTO messaging_device_identity VALUES (
+                1, 'ptid:alice', 'replacement-device', zeroblob(32), zeroblob(32),
+                zeroblob(32), zeroblob(32), zeroblob(64), 'fixture-key', 2
+             )",
+            [],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        let restored: (String, String, Option<String>, Option<String>, i64, i64) = destination
+            .query_row(
+                "SELECT plaintext, COALESCE(edited_text, plaintext), reply_to_message_id,
+                        thread_root_message_id, committed_at_unix_ms, edited_at_unix_ms
+                 FROM messaging_message_projections WHERE message_id = 'reply-message'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            restored,
+            ("originalneedle".into(), "editedneedle".into(),
+             Some("message-1".into()), Some("message-1".into()), 2_000, 3_000),
+        );
+        let authority: (String, i64, Vec<u8>) = destination
+            .query_row(
+                "SELECT event_id, event_sequence, event_hash FROM messaging_authority_events
+                 WHERE event_id = 'reply-event'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(authority, ("reply-event".into(), 3, vec![6; 32]));
+        let index: String = destination
+            .query_row(
+                "SELECT plaintext FROM messaging_message_search_fts WHERE message_id = 'reply-message'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(index, search_core::build_index_text("editedneedle"));
+        for (needle, count) in [("editedneedle", 1_i64), ("originalneedle", 0)] {
+            let matches: i64 = destination.query_row(
+                "SELECT COUNT(*) FROM messaging_message_search_fts
+                 WHERE messaging_message_search_fts MATCH ?1 AND message_id = 'reply-message'",
+                params![needle],
+                |row| row.get(0),
+            ).unwrap();
+            assert_eq!(matches, count);
+        }
+        let tx = destination.transaction().unwrap();
+        assert_eq!(snapshot(&tx, &expected.ptid, &expected.actor_identity_seed, 2).unwrap(), expected);
+        apply_reconciliation(&tx, &RecoveryReconciliation {
+            redactions: vec![RecoveryMessageRedactionTombstone {
+                conversation_id: "conversation-1".into(),
+                message_id: "reply-message".into(),
+                kind: "retracted".into(),
+                authority_sequence: 5,
+                authority_event_hash: vec![8; 32],
+                applied_at_unix_ms: 5_000,
+            }],
+        }).unwrap();
+        let redacted: (String, Option<String>, Option<i64>, bool) = tx.query_row(
+            "SELECT plaintext, edited_text, edited_at_unix_ms, retracted
+             FROM messaging_message_projections WHERE message_id = 'reply-message'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        ).unwrap();
+        assert_eq!(redacted, (String::new(), None, None, true));
+        let reexported = snapshot(&tx, &expected.ptid, &expected.actor_identity_seed, 2).unwrap();
+        assert_eq!(reexported.messages.len(), 1);
+        assert_eq!(reexported.messages[0], expected.messages[0]);
+        assert_eq!(reexported.authority_heads, expected.authority_heads);
+        assert_eq!(reexported.retention_floors, expected.retention_floors);
+        assert_eq!(reexported.attachments, expected.attachments);
+        assert!(reexported.redaction_tombstones.is_empty());
+    }
+
+    #[test]
+    fn supported_pending_formats_replay_original_bytes_without_reencoding() {
+        use crate::proto::recovery::StoreRecoveryRevisionRequest;
+        use sha2::{Digest, Sha256};
+
+        for version in [5, 6] {
+            let opaque = b"reserved recovery ciphertext".to_vec();
+            let request = StoreRecoveryRevisionRequest {
+                revision_id: "reserved-revision".into(),
+                format_version: version,
+                encrypted_archive_sha256: Sha256::digest(&opaque).to_vec(),
+                encrypted_archive: opaque,
+                expected_head: Some(RecoveryHead::default()),
+                recovery_epoch: 1,
+            };
+            let mut bytes = request.encode_to_vec();
+            bytes.extend_from_slice(&[0xa0, 0x06, 0x01]); // Unknown protobuf field 100.
+            let pending = PendingRevision::decode(
+                bytes.clone(), RecoveryMaster::from_bytes([9; 32]),
+            ).unwrap();
+            assert_eq!(pending.bytes(), bytes);
+            assert_eq!(pending.format_version(), version);
+            assert_eq!(pending.master().as_bytes(), &[9; 32]);
+            for unsupported in [4, 7] {
+                let mut invalid = request.clone();
+                invalid.format_version = unsupported;
+                assert!(PendingRevision::decode(
+                    invalid.encode_to_vec(), RecoveryMaster::from_bytes([9; 32]),
+                ).is_err());
+            }
         }
     }
 

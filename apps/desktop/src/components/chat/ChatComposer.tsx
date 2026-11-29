@@ -99,6 +99,8 @@ export interface ChatComposerDraft {
   localAttachments?: LocalAttachmentDraft[];
   /** Background resolver that finishes staging and returns sendable intents. */
   resolveAttachments?: () => Promise<MessagingLocalAttachmentIntent[]>;
+  /** The caller invokes this synchronously when local attachment ownership is accepted. */
+  onAttachmentsAccepted?: () => void;
 }
 
 interface ChatComposerProps {
@@ -120,7 +122,7 @@ interface ChatComposerProps {
    */
   initialDraft?: (conversationId: string) => string;
   /** Live, mount-stable text sink (draft persistence + typing pulses). */
-  onDraftChange?: (value: string) => void;
+  onDraftChange?: (value: string, conversationId: string, editing: boolean) => void;
   onBlurInput: () => void;
   onCancelEdit: () => void;
   onCancelReply: () => void;
@@ -219,10 +221,20 @@ export function ChatComposer({
   useEffect(() => {
     onDraftChangeRef.current = onDraftChange;
   }, [onDraftChange]);
-  const commitValue = useCallback((next: string) => {
-    setValue(next);
-    onDraftChangeRef.current?.(next);
+  const mountedRef = useRef(false);
+  const valueRevisionRef = useRef(0);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
+  const commitValue = useCallback((next: string) => {
+    if (!mountedRef.current) return;
+    valueRevisionRef.current += 1;
+    setValue(next);
+    onDraftChangeRef.current?.(next, activeConversationId, editing);
+  }, [activeConversationId, editing]);
   const [dragging, setDragging] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
@@ -469,7 +481,14 @@ export function ChatComposer({
 
   const submit = async () => {
     if (!canSend) return;
+    const valueRevision = valueRevisionRef.current;
     const localAttachments = describeDrafts();
+    let attachmentsAccepted = false;
+    const acceptAttachments = () => {
+      if (attachmentsAccepted || localAttachments.length === 0) return;
+      attachmentsAccepted = true;
+      detachDrafts(localAttachments.map((item) => item.localId));
+    };
     const messageType = chatMessageTypeForAttachments(readyAttachments);
     const previousOutcomeRevision = useSocialChatStore.getState()
       .sendOutcomes[activeConversationId]?.revision ?? 0;
@@ -482,21 +501,20 @@ export function ChatComposer({
       messageType,
       localAttachments,
       resolveAttachments: stageAll,
+      onAttachmentsAccepted: acceptAttachments,
     });
     if (sent === false) return;
+    acceptAttachments();
+    if (!mountedRef.current || valueRevisionRef.current !== valueRevision) return;
     commitValue('');
-    if (localAttachments.length > 0) {
-      // Ownership of previews/staged sources moves to the optimistic row, so
-      // the composer must not revoke them; just drop its draft state.
-      detachDrafts();
-    } else if (
+    if (localAttachments.length === 0 && (
       readyAttachments.length === 0
       || didQueueExpectedChatAttachments(
         previousOutcomeRevision,
         readyAttachments.length,
         useSocialChatStore.getState().sendOutcomes[activeConversationId],
       )
-    ) {
+    )) {
       clearDrafts(false);
     }
   };

@@ -160,19 +160,8 @@ jobs:
       - name: Write review summary
         if: always()
         run: |
-          {
-            echo "## Review Framework"
-            tooling/scripts/review/route-change.sh --range "$REVIEW_RANGE" --format github || true
-            echo
-            tooling/scripts/review/knowledge-match.sh --range "$REVIEW_RANGE" || true
-            echo
-            if python3 tooling/scripts/acceptance-artifact.py cat \
-              --gate quality-evidence --role quality-markdown; then
-              true
-            else
-              echo "Quality evidence report was not generated."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 tooling/scripts/quality-evidence.py \
+            --range "$REVIEW_RANGE" --summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload quality evidence
         if: always()

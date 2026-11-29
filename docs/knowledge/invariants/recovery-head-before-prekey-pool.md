@@ -54,6 +54,19 @@ archived. Attachment references use the same selection, so a hidden or
 pruned message cannot leave behind attachment keys. Both hosts use the shared
 snapshot and history staging rules, including native voice metadata.
 
+Message history retains original plaintext separately from consumed edits, edit
+timestamps, reply targets and thread roots. Restore must not replace the original
+body with the effective body or reset those relations. Rebuild search from the
+effective edited body. Redaction removes both original and edited plaintext.
+Reply targets may be outside the archive when retention has pruned the parent.
+
+New archives use format 6; Native reads formats 5 and 6 only. The v5 decoder
+retains every original v5 field and does not invent the edit/reply metadata that
+v5 never stored. The v6 decoder requires those fields, including explicit nulls;
+it must not interpret a truncated v6 message as v5. Section authentication uses
+the manifest's supported format version. Pending v5 requests keep their original
+bytes and master for exact replay; upgrading does not replace the reservation.
+
 Restore applies verified post-backup redactions before exposing history.
 This does not advance the live event cursor: unreplayed events may still
 carry other state transitions. Until the cursor reaches those redactions,
@@ -72,6 +85,15 @@ go -C apps/station/app test ./subserver/recovery/... ./subserver/key_exchange/..
 Require exact replay, conflicting revisions, revoked-device admission and
 legacy-archive preservation to remain covered. PostgreSQL cases require their
 declared database fixture; a skipped case is not concurrency proof.
+
+```sh
+cargo test --manifest-path packages/messaging-core/Cargo.toml \
+  --features native-sqlite recovery::
+```
+
+The snapshot/codec/staging regression must preserve a consumed edit and reply,
+original event identity/hash, committed authority head, retention and attachments.
+It must search the effective body and remove edited material during reconciliation.
 
 Run the shared `messaging-core` recovery and `secure-content-core`
 PreKey-maintenance tests, then the original

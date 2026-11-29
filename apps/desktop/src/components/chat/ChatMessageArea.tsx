@@ -199,16 +199,15 @@ export function ChatMessageArea({
   const [highlightedMessageUlid, setHighlightedMessageUlid] = useState<string | null>(null);
   // Tracks the conversation whose ephemeral UI state has been reset; drives
   // the render-phase adjustment below.
-  const [resetConversationId, setResetConversationId] = useState<string | null>(null);
+  const [resetConversationKey, setResetConversationKey] = useState<string | null>(null);
   // When set, the input field operates in "edit" mode: pressing
   // Send dispatches `editFriendMessage(activeUlid, editingUlid, …)`
   // instead of creating a new message. The banner above the input
   // shows the original content + a cancel handle.
   const [editingUlid, setEditingUlid] = useState<string | null>(null);
-  // Mirror for the mount-stable draft-change callback: edited text must
-  // never overwrite the new-message draft for a conversation. Synced in a
-  // commit effect (render-phase ref writes are banned by react-hooks/refs).
-  const editingUlidRef = useRef<string | null>(null);
+  const composerGenerationRef = useRef<symbol | null>(null);
+  const draftGenerationsRef = useRef<Record<string, symbol>>({});
+  const draftRevisionsRef = useRef<Record<string, number>>({});
   const [deleteTarget, setDeleteTarget] = useState<ChatMessage | null>(null);
   const [deletingMessage, setDeletingMessage] = useState(false);
   const [forwardTarget, setForwardTarget] = useState<ChatMessage | null>(null);
@@ -242,6 +241,17 @@ export function ChatMessageArea({
   ));
   const activeKind = activeTab === 'friend' ? 'friend' : 'group';
   const activeKindRef = useRef<'friend' | 'group'>(activeKind);
+  useLayoutEffect(() => {
+    // A -> B -> A is a new composer, even when its conversation ID matches.
+    const generation = Symbol('chat-composer');
+    composerGenerationRef.current = generation;
+    if (activeUlid && !editingUlid) {
+      draftGenerationsRef.current[activeUlid] = generation;
+    }
+    return () => {
+      composerGenerationRef.current = null;
+    };
+  }, [activeKind, activeUlid, editingUlid, replyToUlid]);
   const activeConversation = activeUlid
     ? getIMConversations().find((conversation) => conversation.kind === activeKind && conversation.id === activeUlid)
     : undefined;
@@ -495,9 +505,13 @@ export function ChatMessageArea({
   // changes. The guarded render-phase update is React's documented "adjusting
   // state when a prop changes" pattern: it commits before paint without the
   // cascading render a synchronous effect update would cause.
-  if (resetConversationId !== (activeUlid ?? null)) {
-    setResetConversationId(activeUlid ?? null);
+  const conversationKey = `${activeKind}:${activeUlid ?? ''}`;
+  if (resetConversationKey !== conversationKey) {
+    setResetConversationKey(conversationKey);
     setReplyToUlid(null);
+    setEditingUlid(null);
+    setSending(false);
+    setComposerError(null);
     setDeleteTarget(null);
     setDeletingMessage(false);
     setEditingGroupName(false);
@@ -555,7 +569,6 @@ export function ChatMessageArea({
   useEffect(() => {
     activeUlidRef.current = activeUlid;
     activeKindRef.current = activeKind;
-    editingUlidRef.current = editingUlid;
     currentUserPtidRef.current = currentUserPtid;
     reactionMutationsRef.current = reactionMutations;
     pinnedMessagesRef.current = pinnedMessages;
@@ -588,13 +601,14 @@ export function ChatMessageArea({
     return conversationId ? draftsRef.current[conversationId] ?? '' : '';
   }, []);
 
-  const handleDraftChange = useCallback((value: string) => {
-    const conversationId = activeUlidRef.current;
+  const handleDraftChange = useCallback((value: string, conversationId: string, editing: boolean) => {
     if (!conversationId) return;
     // Edited-message text is not a new-message draft.
-    if (!editingUlidRef.current) {
+    if (!editing) {
       draftsRef.current[conversationId] = value;
+      draftRevisionsRef.current[conversationId] = (draftRevisionsRef.current[conversationId] ?? 0) + 1;
     }
+    if (conversationId !== activeUlidRef.current) return;
     if (!value.trim()) {
       // Empty input — treat as "stopped". Cancel the idle timer
       // and emit `typing=false` only if we previously emitted true.
@@ -726,6 +740,27 @@ export function ChatMessageArea({
     const content = draft.text;
     const replyRef = replyToUlid || undefined;
     const editTarget = editingUlid;
+    const generation = composerGenerationRef.current;
+    if (!generation) return false;
+    const draftRevision = draftRevisionsRef.current[activeUlid] ?? 0;
+    const isCurrentComposer = () => composerGenerationRef.current === generation;
+    const finishSuccessfulSend = (): boolean => {
+      // Clear an unchanged origin draft while another conversation is visible,
+      // but never the draft belonging to a newer mount or editing session.
+      if (
+        composerGenerationRef.current !== null
+        && !editTarget
+        && draftGenerationsRef.current[activeUlid] === generation
+        && (draftRevisionsRef.current[activeUlid] ?? 0) === draftRevision
+      ) {
+        draftsRef.current[activeUlid] = '';
+      }
+      if (!isCurrentComposer()) return false;
+      setReplyToUlid(null);
+      if (editTarget) setEditingUlid(null);
+      setSending(false);
+      return true;
+    };
     // A new send attempt clears any prior inline failure banner.
     setComposerError(null);
     // The composer clears its own text after success; these resets only
@@ -750,15 +785,14 @@ export function ChatMessageArea({
           }
         } catch (err) {
           log.error('chat', 'edit message failed', err);
-          notifyError(t('chat.social.messageArea.editFailed'));
           // Keep the editor open with its text on failure.
-          setSending(false);
+          if (isCurrentComposer()) {
+            notifyError(t('chat.social.messageArea.editFailed'));
+            setSending(false);
+          }
           return false;
         }
-        setReplyToUlid(null);
-        setEditingUlid(null);
-        setSending(false);
-        return true;
+        return finishSuccessfulSend();
       }
       if (hasLocalAttachments) {
         // Optimistic path: commit a sender-only row from the on-device blobs
@@ -777,14 +811,15 @@ export function ChatMessageArea({
           messageType: draft.messageType,
           replyToUlid: replyRef,
         });
+        const pendingIntents = draft.resolveAttachments
+          ? draft.resolveAttachments()
+          : Promise.resolve(draft.attachments);
+        draft.onAttachmentsAccepted?.();
         addOptimisticOutbound(optimistic);
-        setReplyToUlid(null);
-        setSending(false);
+        const clearComposer = finishSuccessfulSend();
         void (async () => {
           try {
-            const intents = draft.resolveAttachments
-              ? await draft.resolveAttachments()
-              : draft.attachments;
+            const intents = await pendingIntents;
             // Durable on-device intents are the reusable retry payload: once
             // staging succeeds a later offline/failed send can be re-driven
             // without re-picking the original File.
@@ -821,7 +856,7 @@ export function ChatMessageArea({
             });
           }
         })();
-        return true;
+        return clearComposer;
       }
       if (activeTab === 'friend') {
         const receiverPtid = activeConversation?.peerPtid || '';
@@ -851,17 +886,17 @@ export function ChatMessageArea({
           sendIntentId,
         );
       }
-      setReplyToUlid(null);
-      setSending(false);
-      return true;
+      return finishSuccessfulSend();
     } catch (err) {
       log.error('chat', 'composer send failed', err);
       // Surface send failures inline above the input instead of a shell-wide
       // floating toast, so the error stays attached to the composer that owns
       // the retry. The mapper turns raw station codes into readable copy.
       const presented = mapChatError(err, { operation: 'send' });
-      setComposerError(presented?.message ?? errorMessage(err));
-      setSending(false);
+      if (isCurrentComposer()) {
+        setComposerError(presented?.message ?? errorMessage(err));
+        setSending(false);
+      }
       // Keep composer text + reply target; the composer does not clear
       // because onSend resolved false.
       return false;
@@ -1096,6 +1131,8 @@ export function ChatMessageArea({
   }, [pinMessage]);
 
   const handleReply = useCallback((messageUlid: string) => {
+    setSending(false);
+    setComposerError(null);
     setEditingUlid(null);
     setReplyToUlid(messageUlid);
   }, []);
@@ -1121,6 +1158,8 @@ export function ChatMessageArea({
   const handleStartEdit = useCallback((msg: ChatMessage) => {
     // The composer remounts (key includes editingUlid) and seeds from
     // editPreview — no controlled text state in the parent.
+    setSending(false);
+    setComposerError(null);
     setEditingUlid(msg.ulid);
     setReplyToUlid(null);
   }, []);
@@ -1145,9 +1184,13 @@ export function ChatMessageArea({
   const cancelEdit = useCallback(() => {
     // Remount seeds the composer from the saved draft, not edit text.
     setEditingUlid(null);
+    setSending(false);
+    setComposerError(null);
   }, []);
   const cancelReply = useCallback(() => {
     setReplyToUlid(null);
+    setSending(false);
+    setComposerError(null);
   }, []);
 
   const replyingMsg = replyToUlid ? currentMessages.find((m) => m.ulid === replyToUlid) : null;

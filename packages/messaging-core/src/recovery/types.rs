@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
-pub const MESSAGING_RECOVERY_FORMAT_VERSION: u32 = 5;
+pub const MESSAGING_RECOVERY_FORMAT_VERSION: u32 = 6;
+pub const MESSAGING_RECOVERY_SUPPORTED_FORMAT_VERSIONS: &[u32] = &[5, 6];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct RecoveryMessageProjection {
@@ -14,8 +15,25 @@ pub struct RecoveryMessageProjection {
     pub sender_ptid: String,
     pub sender_device_id: String,
     pub plaintext: String,
+    #[serde(deserialize_with = "present_option")]
+    pub reply_to_message_id: Option<String>,
+    #[serde(deserialize_with = "present_option")]
+    pub thread_root_message_id: Option<String>,
+    #[serde(deserialize_with = "present_option")]
+    pub edited_text: Option<String>,
+    #[serde(deserialize_with = "present_option")]
+    pub edited_at_unix_ms: Option<i64>,
     pub retracted: bool,
     pub committed_at_unix_ms: i64,
+}
+
+// v6 distinguishes an explicit null from a missing field in an older format.
+fn present_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
