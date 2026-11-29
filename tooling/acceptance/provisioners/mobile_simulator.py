@@ -937,20 +937,16 @@ class _SubprocessHandle:
         return self._process.poll()
 
     def force_stop(self, *, deadline_monotonic: float) -> bool:
-        """Stop this owned process group without a new graceful wait allowance."""
-        stopped = False
+        """Confirm owned native I/O stopped; original stop() finalizes output."""
         try:
             owned = self._owned_processes(deadline_monotonic)
             self._signal_owned(owned, signal.SIGKILL, deadline_monotonic)
-            stopped = self._wait_stopped(deadline_monotonic)
-            return stopped
+            return self._wait_stopped(deadline_monotonic)
         except (OSError, subprocess.TimeoutExpired):
             return False
-        finally:
-            if stopped:
-                self._output.close()
 
     def stop(self) -> None:
+        stopped = False
         try:
             started = time.monotonic()
             deadline, force_deadline = started + 10, started + 20
@@ -960,10 +956,12 @@ class _SubprocessHandle:
             except (OSError, subprocess.TimeoutExpired):
                 stopped = False
             if not stopped:
-                if not self.force_stop(deadline_monotonic=force_deadline):
+                stopped = self.force_stop(deadline_monotonic=force_deadline)
+                if not stopped:
                     raise ProvisioningError("Owned Mobile process group did not stop")
         finally:
-            self._output.close()
+            if stopped:
+                self._output.close()
 
     def _process_rows(
         self, deadline_monotonic: float,

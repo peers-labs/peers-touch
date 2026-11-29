@@ -5550,7 +5550,7 @@ class OwnedMobileProcessCleanupTests(unittest.TestCase):
         ) as group:
             self.assertTrue(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
         group.assert_called_once_with(4241, mobile_simulator_module.signal.SIGKILL)
-        output.close.assert_called_once()
+        output.close.assert_not_called()
 
     def test_surviving_child_or_unknown_inspection_never_reports_success(self):
         from unittest.mock import Mock, patch
@@ -5619,6 +5619,7 @@ class OwnedMobileProcessCleanupTests(unittest.TestCase):
                         child_pid, mobile_simulator_module.signal.SIGKILL,
                     )
                 handle.force_stop(deadline_monotonic=time.monotonic() + 1)
+                handle.stop()
 
     def test_descendant_of_reparented_group_member_in_another_group_is_stopped(self):
         from unittest.mock import Mock, patch
@@ -5739,6 +5740,43 @@ class OwnedMobileProcessCleanupTests(unittest.TestCase):
             return_value=mobile_simulator_module.CommandResult(returncode=0, stdout="", stderr=""),
         ):
             self.assertFalse(handle.force_stop(deadline_monotonic=1.0))
+        output.close.assert_not_called()
+
+    def test_force_stop_leaves_output_finalization_to_original_stop_owner(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        process.poll.return_value = -9
+        output = Mock()
+        clock = [0.99]
+
+        def slow_close():
+            clock[0] = 1.01
+
+        output.close.side_effect = slow_close
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout="", stderr=""),
+        ):
+            handle = mobile_simulator_module._SubprocessHandle(process, output)
+            with patch.object(
+                mobile_simulator_module.time, "monotonic", side_effect=lambda: clock[0],
+            ):
+                self.assertTrue(handle.force_stop(deadline_monotonic=1.0))
+                self.assertLess(clock[0], 1.0)
+            output.close.assert_not_called()
+            handle.stop()
+        output.close.assert_called_once()
+
+    def test_failed_original_stop_keeps_output_open(self):
+        from unittest.mock import Mock, patch
+        output = Mock()
+        handle = mobile_simulator_module._SubprocessHandle(Mock(pid=4241), output)
+        with patch.object(handle, "_owned_processes", return_value={}), patch.object(
+            handle, "_signal_owned",
+        ), patch.object(handle, "_wait_stopped", return_value=False), patch.object(
+            handle, "force_stop", return_value=False,
+        ), self.assertRaises(mobile_simulator_module.ProvisioningError):
+            handle.stop()
         output.close.assert_not_called()
 
 
