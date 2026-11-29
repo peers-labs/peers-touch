@@ -268,6 +268,7 @@ const VETTED_CONSUMERS: Record<string, string[]> = {
 const GAPS: Array<[CategoryId, CapabilityKind, string, string, string, string?]> = [
   ['data', 'primitive', 'ActivityHeatmap', '活跃热力图（统计分区）', SETTINGS],
   ['advanced', 'primitive', 'VoiceRecorder', '语音录制与波形（富输入）', CHAT],
+  ['navigation', 'composition', 'CommandSurface', '封闭域命令浮层（搜索/命令面板）', CHAT],
   ['data', 'composition', 'ConversationRow', '会话行（头像/摘要/未读/置顶/静音）', CHAT],
 ];
 

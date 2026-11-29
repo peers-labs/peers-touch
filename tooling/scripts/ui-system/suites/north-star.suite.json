@@ -4830,13 +4830,88 @@
         {
           "op": "click",
           "target": "[data-profile-search]"
+        },
+        {
+          "op": "waitFor",
+          "target": ".sk-leaf-guide",
+          "state": "hidden"
+        },
+        {
+          "op": "expect",
+          "id": "closed-detail-is-inert",
+          "oracle": { "type": "attr", "target": ".sk-leaf-guide", "attr": "inert", "equals": "" }
+        },
+        {
+          "op": "expect",
+          "id": "search-input-focused",
+          "oracle": { "type": "exists", "scope": "global", "target": "[data-message-search] input:focus" }
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-action-id='search-messages.close']"
+        },
+        {
+          "op": "waitFor",
+          "scope": "global",
+          "target": "[data-message-search]",
+          "state": "hidden"
+        },
+        {
+          "op": "expect",
+          "id": "search-closed-without-focus-in-parked-detail",
+          "oracle": { "type": "missing", "target": ".sk-leaf-guide :focus" }
+        },
+        {
+          "op": "click",
+          "target": "[data-action-id='chat.open-info']"
+        },
+        {
+          "op": "waitFor",
+          "target": ".sk-leaf-guide:not([inert])",
+          "state": "visible"
+        },
+        {
+          "op": "expect",
+          "id": "detail-reopens",
+          "oracle": { "type": "visible", "target": "[data-detail-panel]" }
+        },
+        {
+          "op": "click",
+          "target": "[data-profile-search]"
+        },
+        {
+          "op": "waitFor",
+          "target": ".sk-leaf-guide",
+          "state": "hidden"
         }
       ],
       "oracles": [
         {
           "id": "sheet-closed",
-          "type": "missing",
-          "target": "[data-detail-panel]"
+          "type": "attr",
+          "target": ".sk-leaf-guide",
+          "attr": "data-drawn",
+          "equals": "false"
+        },
+        {
+          "id": "closed-detail-accessibility-hidden",
+          "type": "attr",
+          "target": ".sk-leaf-guide",
+          "attr": "aria-hidden",
+          "equals": "true"
+        },
+        {
+          "id": "closed-detail-is-inert-after-return",
+          "type": "attr",
+          "target": ".sk-leaf-guide",
+          "attr": "inert",
+          "equals": ""
+        },
+        {
+          "id": "search-input-focused-after-return",
+          "type": "exists",
+          "scope": "global",
+          "target": "[data-message-search] input:focus"
         },
         {
           "id": "search-dialog-open",
