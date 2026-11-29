@@ -4,7 +4,7 @@
 > 本文件修订父模块 [../module-layout.md](../module-layout.md) 的分层口径；
 > 评审通过后父文件加反向链接，原「业务 Pattern 留宿主」表述保留并增加复合层例外。
 
-## 1. 目标目录树
+## 1. 本轮目录树
 
 ```text
 packages/ui/
@@ -22,24 +22,17 @@ packages/ui/
       index.ts                    # 唯一公共入口；禁止深路径 import
       i18n.ts                    # CompositeTranslate 类型
       hooks.ts                   # SurfaceHooks / RegionKey 通用类型
-      test-utils/               # 包内测试挂载工具（不导出到包外）
       search/
         GlobalSearchSurface.tsx
         search.types.ts          # 视图模型/回调/区域键
         search.css               # ptc-* 规则，只引用 --pt-*
         GlobalSearchSurface.test.tsx
-      identity/
-        IdentityProfileCard.tsx
-        identity.types.ts
-        identity.css
-        IdentityProfileCard.test.tsx
-      conversation-rail/
-        ConversationRail.tsx
-        ConversationRow.tsx      # 行单元可单独导出（试点第三组件内部使用）
-        conversation-rail.types.ts
-        conversation-rail.css
-        ConversationRail.test.tsx
+        search-data.types.ts     # 同样本回放合同
+        search.fixtures.ts
+        search.fixtures.test.tsx
 ```
+
+资料卡和会话轨候选不进入当前包；原宿主和测试保持原实现。
 
 ## 2. 包合同（package.json 要点）
 
@@ -49,7 +42,7 @@ packages/ui/
   "private": true,
   "type": "module",
   "sideEffects": ["**/*.css"],
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./search.css": "./src/search/search.css" },
   "scripts": { "check": "tsc --noEmit", "test": "vitest run" },
   "dependencies": { "@peers-touch/ui": "workspace:*" },
   "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" },
@@ -64,17 +57,15 @@ packages/ui/
 
 ## 3. 导出边界
 
-- 只有 `src/index.ts` 对外；禁止宿主深路径 import 内部文件（tsc 不强制时由
-  review + 后续 ESLint 规则补；登记为技术债）。
-- 导出内容：三个组件、各自 `.types.ts` 的类型、`CompositeTranslate`、
-  `SurfaceHooks` 类型。不导出 CSS 模块对象、不导出测试工具。
+- 组件和类型从 `src/index.ts` 对外；样式只有公开的 `./search.css` 入口。
+  禁止宿主深路径 import 内部文件。
+- 导出内容：`GlobalSearchSurface`、搜索模型与回放类型、共享搜索样本、
+  `CompositeTranslate`、`SurfaceHooks` 类型。不导出测试工具。
 - 组件命名（规范名）与宿主文件名解耦：
 
 | 规范导出 | 原型宿主文件（改造后） | 生产宿主文件（改造后） |
 |---|---|---|
 | `GlobalSearchSurface` | `prototypes/shared/ui-system/search/GlobalSearchOverlay.tsx`（瘦身为适配层） | `apps/desktop/src/components/search/SearchOverlay.tsx`（瘦身为适配层） |
-| `IdentityProfileCard` | `prototypes/shared/ui-system/identity/IdentityCard.tsx`（适配层 + Trigger 留原型） | `apps/desktop/src/components/profile/PublicProfileCard.tsx`（适配层） |
-| `ConversationRail`（含 `ConversationRow`） | `prototypes/shared/ui-system/chat/ChatRail.tsx`（适配层） | `apps/desktop/src/components/chat/ChatSessionList.tsx`（适配层） |
 
 ## 4. 与现有分层的关系
 
