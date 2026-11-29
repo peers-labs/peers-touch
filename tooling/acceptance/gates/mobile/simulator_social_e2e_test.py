@@ -66,6 +66,40 @@ class Artifacts:
 
 
 class SimulatorSocialGateTests(unittest.TestCase):
+    def test_failed_audio_metadata_remains_failed_with_bounded_diagnostics(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session = Mock()
+        session.execute_script.return_value = {
+            "ready": False, "readyCount": 2,
+            "filenames": ["private-name.txt", "private-name.wav"],
+            "draftStates": ["ready", "ready"], "audioPresent": True,
+            "audioReadyState": 0, "audioNetworkState": 3, "audioErrorCode": 4,
+        }
+        with patch(
+            "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+            side_effect=[0, 0, 31],
+        ), patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            with self.assertRaises(GateError) as caught:
+                gate._wait_for_composer_media(session, [])
+        self.assertIn("did not converge", str(caught.exception))
+        self.assertIn('"audioErrorCode": 4', str(caught.exception))
+        self.assertIn('"draftStates": ["ready", "ready"]', str(caught.exception))
+        self.assertNotIn("private-name", str(caught.exception))
+        self.assertEqual(session.execute_script.call_count, 1)
+
+    def test_loaded_audio_retains_the_original_media_result(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session = Mock()
+        session.execute_script.return_value = {
+            "ready": True, "readyCount": 2, "filenames": ["draft.txt", "draft.wav"],
+            "draftStates": ["ready", "ready"], "audioPresent": True,
+            "audioReadyState": 1, "audioNetworkState": 1, "audioErrorCode": None,
+        }
+        self.assertEqual(gate._wait_for_composer_media(session, []), {
+            "readyCount": 2, "filenames": ["draft.txt", "draft.wav"],
+            "audioMetadataLoaded": True,
+        })
+
     @staticmethod
     def _visible_dom_session(nodes: list[dict[str, object]]) -> Mock:
         session = Mock()

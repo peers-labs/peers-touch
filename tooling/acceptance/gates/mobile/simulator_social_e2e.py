@@ -5882,8 +5882,10 @@ return row?.getAttribute('data-unread') === 'false'
     def _wait_for_composer_media(
         self, session: Any, sources: list[dict[str, str]],
     ) -> dict[str, Any]:
-        return self._wait_for_value(
-            lambda: session.execute_script(
+        observed: dict[str, Any] = {}
+
+        def ready_media() -> dict[str, Any] | None:
+            value = session.execute_script(
                 """
 const rows = Array.from(document.querySelectorAll('[data-attachment-draft-id]'))
   .filter(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
@@ -5891,12 +5893,42 @@ const ready = arguments[0].every(source => rows.some(row =>
   row.getAttribute('data-attachment-filename') === source.filename
   && row.getAttribute('data-attachment-draft-state') === 'ready'));
 const audio = rows.find(row => row.querySelector('audio'))?.querySelector('audio');
-return ready && audio && audio.readyState >= 1 && !audio.error
-  ? {readyCount: rows.length, filenames: rows.map(row => row.getAttribute('data-attachment-filename')),
-    audioMetadataLoaded: true} : null;
+return {
+  ready: Boolean(ready && audio && audio.readyState >= 1 && !audio.error),
+  readyCount: rows.length,
+  filenames: rows.map(row => row.getAttribute('data-attachment-filename')),
+  draftStates: rows.map(row => row.getAttribute('data-attachment-draft-state')),
+  audioPresent: Boolean(audio),
+  audioReadyState: audio?.readyState ?? null,
+  audioNetworkState: audio?.networkState ?? null,
+  audioErrorCode: audio?.error?.code ?? null,
+};
 """, sources,
-            ), "Native-restored media drafts and playable audio preview",
-        )
+            )
+            if not isinstance(value, Mapping):
+                raise GateError("Composer media readiness observation has an invalid shape")
+            observed.update({
+                key: value.get(key) for key in (
+                    "readyCount", "draftStates", "audioPresent", "audioReadyState",
+                    "audioNetworkState", "audioErrorCode",
+                )
+            })
+            if value.get("ready") is not True:
+                return None
+            return {
+                "readyCount": value["readyCount"],
+                "filenames": value["filenames"],
+                "audioMetadataLoaded": True,
+            }
+
+        try:
+            return self._wait_for_value(
+                ready_media, "Native-restored media drafts and playable audio preview",
+            )
+        except GateError as error:
+            raise GateError(
+                f"{error}; native media readiness={json.dumps(observed, sort_keys=True)}"
+            ) from error
 
     @staticmethod
     def _verify_build_identity(
