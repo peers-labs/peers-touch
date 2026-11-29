@@ -75,6 +75,13 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     )
     if library_products != ["WebDriverAgentLib.framework"]:
         raise ProvisioningError("Recovery WDA library product declaration changed")
+    test_products = re.findall(
+        r"explicitFileType = wrapper\.cfbundle;[^{}\n]*"
+        r"path = (WebDriverAgentRunner\.xctest); sourceTree = BUILT_PRODUCTS_DIR;",
+        project,
+    )
+    if test_products != ["WebDriverAgentRunner.xctest"]:
+        raise ProvisioningError("Recovery WDA test product declaration changed")
     library = destination / "WebDriverAgentLib"
     typing = library / "Categories/XCUIElement+FBTyping.m"
     value = typing.read_text()
@@ -144,6 +151,7 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     return {
         "digest": digest, "root": str(destination), "files": files,
         "libraryProduct": library_products[0],
+        "testProduct": test_products[0],
     }
 
 
@@ -253,7 +261,9 @@ def _verify_recovery_wda_executable(session: Any, producer: Mapping[str, Any]) -
     if not built_app.is_relative_to(derived):
         raise ProvisioningError("Recovery WDA application is outside its original build")
 
-    def bundle_executable(bundle: Path, *, expected_name: str | None = None) -> Path:
+    def bundle_executable(
+        bundle: Path, *, expected_name: str | None = None, package_type: str = "FMWK",
+    ) -> Path:
         try:
             metadata = plistlib.loads((bundle / "Info.plist").read_bytes())
             name = metadata["CFBundleExecutable"]
@@ -264,7 +274,7 @@ def _verify_recovery_wda_executable(session: Any, producer: Mapping[str, Any]) -
             or name in {".", ".."}
             or (expected_name is not None and (
                 name != expected_name or metadata.get("CFBundleName") != expected_name
-                or metadata.get("CFBundlePackageType") != "FMWK"
+                or metadata.get("CFBundlePackageType") != package_type
             ))
         ):
             raise ProvisioningError("Recovery WDA executable metadata is invalid")
@@ -280,22 +290,39 @@ def _verify_recovery_wda_executable(session: Any, producer: Mapping[str, Any]) -
     ]
     if len(libraries) != 1:
         raise ProvisioningError("Recovery WDA has no unique original library product")
+    test_product = session.ios_native_policy["testProduct"]
+    tests = [
+        path for path in built_app.rglob(test_product)
+        if path.is_dir() and path.resolve().is_relative_to(built_app)
+    ]
+    if len(tests) != 1 or tests[0].parent != built_app / "PlugIns":
+        raise ProvisioningError("Recovery WDA has no unique original test product")
     expected = {
         "runner": bundle_executable(built_app),
         "library": bundle_executable(libraries[0], expected_name=Path(library_product).stem),
+        "test": bundle_executable(
+            tests[0], expected_name=Path(test_product).stem, package_type="BNDL",
+        ),
     }
-    for name, claimed in (("runner", runner), ("library", library)):
-        relative = expected[name].relative_to(built_app)
+    installed_executables = {}
+    for name, built in expected.items():
+        relative = built.relative_to(built_app)
         installed_executable = bundle_executable(
             (installed / relative).parent,
-            expected_name=Path(library_product).stem if name == "library" else None,
+            expected_name=(
+                Path(library_product).stem if name == "library"
+                else Path(test_product).stem if name == "test" else None
+            ),
+            package_type="BNDL" if name == "test" else "FMWK",
         )
+        claimed = {"runner": runner, "library": library}.get(name, installed_executable)
         if claimed.resolve() != installed_executable or installed_executable != (installed / relative).resolve():
             raise ProvisioningError("Recovery WDA responder selected a different executable")
+        installed_executables[name] = installed_executable
     mapped = run(["/usr/sbin/lsof", "-a", "-p", str(pid), "-d", "txt", "-Fn"])
     mapped_paths = {Path(row[1:]).resolve() for row in mapped.splitlines() if row.startswith("n")}
     result = {}
-    for name, executable in (("runner", runner), ("library", library)):
+    for name, executable in installed_executables.items():
         executable = executable.resolve()
         if not executable.is_relative_to(installed) or executable not in mapped_paths:
             raise ProvisioningError("Recovery WDA is not running the installed executable")

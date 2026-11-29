@@ -40,6 +40,13 @@ for (const resolveModule of [requireAppium, driverRequire, wdaRequire, baseRequi
     if (producers.has(filename)) continue;
     assert(!require.cache[filename], 'Original diagnostic producer was already loaded');
     const original = fs.readFileSync(filename, 'utf8');
+    if (relative.endsWith('/protocol.js')) {
+      assert.equal(
+        createHash('sha256').update(original).digest('hex'),
+        'facee4ef52ed69261be3b4b639dd2b45e77658385a9836ec64d1b34c1fb2fdb0',
+        'Original protocol diagnostic contract changed',
+      );
+    }
     const ast = parser.parse(original, {ecmaVersion: 'latest', sourceType: 'script'});
     const spans = [];
     function walk(node) {
@@ -85,10 +92,62 @@ for (const resolveModule of [requireAppium, driverRequire, wdaRequire, baseRequi
     if (relative.endsWith('/proxy.js')) {
       assert.equal(discardedTemporaries, 1, 'Original error diagnostic temporary changed');
     }
+    if (relative.endsWith('/protocol.js')) {
+      let discardedProtocolTemporary = 0;
+      function discardProtocolDiagnostic(node) {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'BlockStatement') {
+          node.body.forEach((declaration, index) => {
+            const binding = declaration.type === 'VariableDeclaration'
+              && declaration.declarations.length === 1 ? declaration.declarations[0] : null;
+            if (binding?.id.type !== 'Identifier' || binding.id.name !== 'errMsg') return;
+            const conditional = node.body[index + 1];
+            assert.equal(binding.init.type, 'LogicalExpression');
+            assert.equal(binding.init.operator, '||');
+            assert.equal(original.slice(binding.init.start, binding.init.end), 'err.stacktrace || err.stack');
+            assert.equal(conditional?.type, 'IfStatement');
+            assert.equal(
+              original.slice(conditional.test.start, conditional.test.end),
+              '!lodash_1.default.includes(errMsg, err.message)',
+            );
+            const assignment = conditional.consequent.body[0]?.expression;
+            assert.equal(conditional.consequent.body.length, 1);
+            assert.equal(assignment?.type, 'AssignmentExpression');
+            assert.equal(assignment.left.name, 'errMsg');
+            assert.equal(assignment.right.type, 'TemplateLiteral');
+            // Outside this declaration/conditional, every use must belong to
+            // an already discarded diagnostic call; never discard wire data.
+            function checkReferences(current) {
+              if (!current || typeof current !== 'object') return;
+              if (current.type === 'Identifier' && current.name === 'errMsg') {
+                assert(
+                  (declaration.start <= current.start && current.end <= conditional.end)
+                  || spans.some(([start, end]) => start <= current.start && current.end <= end),
+                  'Protocol diagnostic temporary acquired a non-diagnostic consumer',
+                );
+              }
+              for (const value of Object.values(current)) {
+                if (Array.isArray(value)) value.forEach(checkReferences);
+                else if (value && typeof value === 'object') checkReferences(value);
+              }
+            }
+            checkReferences(ast);
+            spans.push([declaration.start, conditional.end, '(void 0);']);
+            discardedProtocolTemporary += 1;
+          });
+        }
+        for (const value of Object.values(node)) {
+          if (Array.isArray(value)) value.forEach(discardProtocolDiagnostic);
+          else if (value && typeof value === 'object') discardProtocolDiagnostic(value);
+        }
+      }
+      discardProtocolDiagnostic(ast);
+      assert.equal(discardedProtocolTemporary, 1, 'Original protocol error diagnostic temporary changed');
+    }
     assert(spans.length > 0, 'Original diagnostic producer no longer matches');
     let compiled = original;
-    for (const [start, end] of spans.sort((a, b) => b[0] - a[0])) {
-      compiled = compiled.slice(0, start) + '(void 0)' + compiled.slice(end);
+    for (const [start, end, replacement = '(void 0)'] of spans.sort((a, b) => b[0] - a[0])) {
+      compiled = compiled.slice(0, start) + replacement + compiled.slice(end);
     }
     new Script(compiled, {filename});
     producers.set(filename, {
@@ -206,7 +265,51 @@ if (process.env.PT_RECOVERY_APPIUM_PROBE === '1') {
         throw failure;
       };
       await assert.rejects(proxy.proxy('/element/synthetic/value', 'POST', body));
-      require(path.join(root, 'build/lib/protocol/protocol.js'));
+      const {routeConfiguringFunction} = require(path.join(root, 'build/lib/protocol/protocol.js'));
+      const {errors} = require(path.join(root, 'build/lib/protocol/errors.js'));
+      const routes = new Map();
+      const driver = {
+        protocol: 'W3C', sessionExists: () => true, proxyActive: () => false, log: logger,
+        executeCommand: async command => {
+          assert.equal(command, 'getPageSource');
+          return '<synthetic-native-source/>';
+        },
+      };
+      const app = Object.fromEntries(['get', 'post', 'delete', 'put', 'patch'].map(method => [
+        method, (route, handler) => routes.set(`${method} ${route}`, handler),
+      ]));
+      routeConfiguringFunction(driver)(app, {basePath: ''});
+      const handler = routes.get('get /session/:sessionId/source');
+      assert.equal(typeof handler, 'function');
+      async function response() {
+        return new Promise((resolve, reject) => {
+          const res = {
+            status(code) { this.code = code; return this; },
+            json(body) { resolve({code: this.code, body}); },
+            send(body) { resolve({code: this.code, body}); },
+          };
+          try { handler({params: {sessionId: 'synthetic-session'}, body: {}}, res); }
+          catch (error) { reject(error); }
+        });
+      }
+      assert.deepEqual(await response(), {code: 200, body: {value: '<synthetic-native-source/>'}});
+      driver.executeCommand = async () => {
+        const failure = new errors.ProxyRequestError('synthetic-proxy-failure', JSON.stringify({
+          value: {error: 'unknown error', message: 'synthetic-wire-error', stacktrace: ''},
+        }), 500);
+        failure.stacktrace = {
+          [Symbol.toPrimitive]() { diagnosticFormatting += 1; return 'SYNTHETIC_DIAGNOSTIC_ONLY'; },
+        };
+        throw failure;
+      };
+      const failed = await response();
+      assert.equal(failed.code, 500);
+      assert.equal(failed.body.value.error, 'unknown error');
+      assert.equal(
+        failed.body.value.message,
+        'An unknown server-side error occurred while processing the command. Original error: synthetic-wire-error',
+      );
+      assert(!JSON.stringify(failed.body).includes('SYNTHETIC_DIAGNOSTIC_ONLY'));
     }
     assert.equal(diagnosticFormatting, 0);
     const {XCUITestDriver} = require(driverFile);

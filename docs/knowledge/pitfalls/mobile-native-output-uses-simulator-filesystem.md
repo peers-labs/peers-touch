@@ -57,6 +57,21 @@ launching the product and checks the staged bytes before and after the response.
 Restarts repeat this check. A missing or foreign compiled marker fails startup;
 this producer check alone still does not qualify actual secret input and output.
 
+The host executable and WDA framework are not the whole producer inventory.
+`UITestingUITests.m` installs the XCTest safeguards inside
+`WebDriverAgentRunner.xctest`. The existing verifier derives that product from
+the original project and build metadata, then compares its installed bytes and
+actual process mapping as well as the host and framework. A framework marker
+cannot qualify a missing, unmapped or different test bundle.
+
+Appium's protocol error handler also formats a stack in a diagnostic-only
+temporary before choosing the real wire error. Dropping its final log call
+leaves that formatting active. The pinned AST transform removes the temporary
+and its conditional while preserving `ProxyRequestError.getActualError()` and
+W3C error conversion. Qualification exercises success and error handlers in
+both installed protocol copies; loading a module or checking proxy calls alone
+does not exercise this error branch.
+
 ## How to detect a recurrence
 
 Run the original selected Mobile Journey through `acceptance-run.py`. Verify

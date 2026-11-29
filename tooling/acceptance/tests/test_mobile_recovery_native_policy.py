@@ -28,7 +28,9 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
         self.sources = {
             "WebDriverAgent.xcodeproj/project.pbxproj":
                 "WDA = {isa = PBXFileReference; explicitFileType = wrapper.framework; "
-                "includeInIndex = 0; path = WebDriverAgentLib.framework; sourceTree = BUILT_PRODUCTS_DIR; };\n",
+                "includeInIndex = 0; path = WebDriverAgentLib.framework; sourceTree = BUILT_PRODUCTS_DIR; };\n"
+                "TEST = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; "
+                "includeInIndex = 0; path = WebDriverAgentRunner.xctest; sourceTree = BUILT_PRODUCTS_DIR; };\n",
             "WebDriverAgentLib/Categories/XCUIElement+FBTyping.m":
                 "  NSString *name = text.length <= MAX_TEXT_ABBR_LEN\n"
                 "    ? [NSString stringWithFormat:@\"Type '%@'\", text] : text;\n"
@@ -268,7 +270,7 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
             "tooling.acceptance.provisioners.mobile_recovery_native_policy.subprocess.run",
             side_effect=responses(replies),
         ):
-            self.assertEqual(set(_verify_recovery_wda_executable(session, producer)), {"runner", "library"})
+            self.assertEqual(set(_verify_recovery_wda_executable(session, producer)), {"runner", "library", "test"})
         for values in (["9999"], ["4241", "/foreign/Runner"]):
             with patch(
                 "tooling.acceptance.provisioners.mobile_recovery_native_policy.subprocess.run",
@@ -286,10 +288,13 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
         installed = Path(self.temporary.name) / "installed.app"
         built = Path(session.ios_native_policy["derivedDataPath"]) / "Build/Products/Debug/runner.app"
         library = "Frameworks/WebDriverAgentLib.framework/WebDriverAgentLib"
+        test = "PlugIns/WebDriverAgentRunner.xctest/WebDriverAgentRunner"
         for path in (installed, built):
             (path / library).parent.mkdir(parents=True)
+            (path / test).parent.mkdir(parents=True)
             (path / "Runner").write_bytes(b"synthetic-nonsecret-runner")
             (path / library).write_bytes(b"synthetic-nonsecret-library")
+            (path / test).write_bytes(b"synthetic-nonsecret-xctest")
             (path / "Frameworks/Auxiliary").write_bytes(b"synthetic-nonsecret-auxiliary")
             (path / "Info.plist").write_bytes(plistlib.dumps({
                 "CFBundleIdentifier": "com.facebook.WebDriverAgentRunner.xctrunner",
@@ -300,14 +305,52 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
                 "CFBundleName": "WebDriverAgentLib", "CFBundleExecutable": "WebDriverAgentLib",
                 "CFBundlePackageType": "FMWK",
             }))
+            (path / test).parent.joinpath("Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": "com.facebook.WebDriverAgentRunner",
+                "CFBundleName": "WebDriverAgentRunner", "CFBundleExecutable": "WebDriverAgentRunner",
+                "CFBundlePackageType": "BNDL",
+            }))
         producer = {
             "pid": 4241, "runnerExecutable": str(installed / "Runner"),
             "libraryExecutable": str(installed / library),
         }
         replies = ["4241", str(installed / "Runner"), str(installed),
                    f"p4241\nn{installed / 'Runner'}\nn{installed / library}\n"
-                   f"n{installed / 'Frameworks/Auxiliary'}", "4241"]
+                   f"n{installed / 'Frameworks/Auxiliary'}\nn{installed / test}", "4241"]
         return installed, built, producer, replies
+
+    def test_xctest_missing_foreign_metadata_unmapped_or_mismatching_bytes_are_rejected(self):
+        session = self.runtime_session(self.prepare())
+        installed, built, producer, replies = self.executable_fixture(session)
+        test = installed / "PlugIns/WebDriverAgentRunner.xctest/WebDriverAgentRunner"
+        metadata = test.parent / "Info.plist"
+        original_bytes, original_metadata = test.read_bytes(), metadata.read_bytes()
+        for defect in ("missing", "foreign-metadata", "unmapped", "mismatching"):
+            with self.subTest(defect=defect):
+                values = list(replies)
+                if defect == "missing":
+                    test.unlink()
+                elif defect == "foreign-metadata":
+                    value = plistlib.loads(original_metadata)
+                    value["CFBundleName"] = "Foreign"
+                    metadata.write_bytes(plistlib.dumps(value))
+                elif defect == "unmapped":
+                    values[3] = values[3].replace(f"\nn{test}", "")
+                else:
+                    test.write_bytes(b"foreign-test-same-host-framework")
+                with patch(
+                    "tooling.acceptance.provisioners.mobile_recovery_native_policy.subprocess.run",
+                    side_effect=[SimpleNamespace(returncode=0, stdout=value) for value in values],
+                ), self.assertRaises(ProvisioningError):
+                    _verify_recovery_wda_executable(session, producer)
+                test.write_bytes(original_bytes)
+                metadata.write_bytes(original_metadata)
+
+    def test_unknown_test_product_is_rejected_before_build(self):
+        project = self.source / "WebDriverAgent.xcodeproj/project.pbxproj"
+        project.write_text(project.read_text().replace("WebDriverAgentRunner.xctest", "Foreign.xctest"))
+        with self.assertRaisesRegex(ProvisioningError, "test product declaration"):
+            self.prepare()
 
     def test_same_marker_responder_cannot_choose_runner_or_auxiliary_library(self):
         policy = self.prepare()
