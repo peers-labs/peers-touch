@@ -7,6 +7,7 @@ import {
   markSubmittedChatAttachmentDraftsFailed,
   patchChatAttachmentDraft,
   readyChatAttachmentStages,
+  rebindRecoveredChatAttachmentDrafts,
 } from './chatAttachmentDraftState';
 
 function attachmentDraft(id: string) {
@@ -82,5 +83,75 @@ describe('Chat attachment draft state', () => {
       status: 'failed',
       file: source.file,
     });
+  });
+});
+
+describe('Recovered native stage preview rebinding', () => {
+  const stage = {
+    stageId: 'native-stage', filename: 'voice.wav', mimeType: 'audio/wav',
+    plaintextSize: 16044, completed: true, maxChunkBytes: 1024,
+  };
+  const fresh = {
+    id: stage.stageId, filename: stage.filename, mimeType: stage.mimeType,
+    previewUrl: 'chat-file://localhost/fresh', previewHandle: 'fresh-grant',
+    status: 'ready', attempt: 0, attachment: stage,
+  };
+  const retained = {
+    ...fresh, id: 'local-picker-id', previewUrl: 'chat-file://localhost/old',
+    previewHandle: 'old-grant', attempt: 3, file: { name: 'retained-source' },
+  };
+
+  it('replaces an expired same-stage grant without duplicating the retained draft', () => {
+    const result = rebindRecoveredChatAttachmentDrafts([retained], [fresh], new Set());
+    expect(result.drafts).toEqual([{
+      ...fresh, id: retained.id, file: retained.file, attempt: retained.attempt,
+    }]);
+    expect(result.released).toEqual([retained]);
+    expect(readyChatAttachmentStages(result.drafts)).toEqual([stage]);
+  });
+
+  it('does not release a grant reused by the refreshed projection', () => {
+    const result = rebindRecoveredChatAttachmentDrafts([fresh], [fresh], new Set());
+    expect(result.released).toEqual([]);
+    expect(result.drafts).toEqual([{ ...fresh, file: undefined }]);
+  });
+
+  it('does not revoke a shared handle when only its URL changes', () => {
+    const prior = { ...retained, previewHandle: fresh.previewHandle };
+    const result = rebindRecoveredChatAttachmentDrafts([prior], [fresh], new Set());
+    expect(result.released).toEqual([{ ...prior, previewHandle: undefined }]);
+    expect(result.drafts[0].previewHandle).toBe(fresh.previewHandle);
+  });
+
+  it('keeps unrelated local uploads and appends an independently recovered stage', () => {
+    const upload = attachmentDraft('unrelated-upload');
+    const result = rebindRecoveredChatAttachmentDrafts([upload], [fresh], new Set());
+    expect(result.drafts).toEqual([upload, fresh]);
+    expect(result.released).toEqual([]);
+  });
+
+  it.each(['uploading', 'submitted'])('preserves %s intent during a late native read', status => {
+    const intent = { ...retained, status };
+    const result = rebindRecoveredChatAttachmentDrafts([intent], [fresh], new Set());
+    expect(result.drafts).toEqual([intent]);
+    expect(result.released).toEqual([fresh]);
+  });
+
+  it('does not revive a stage removed while its native grant was being recovered', () => {
+    const result = rebindRecoveredChatAttachmentDrafts([], [fresh], new Set([stage.stageId]));
+    expect(result.drafts).toEqual([]);
+    expect(result.released).toEqual([fresh]);
+  });
+
+  it('keeps a failed restoration removable without retaining the invalid old preview', () => {
+    const failure = {
+      ...fresh, previewUrl: '', previewHandle: undefined, status: 'failed',
+    };
+    const result = rebindRecoveredChatAttachmentDrafts([retained], [failure], new Set());
+    expect(result.drafts[0]).toMatchObject({
+      id: retained.id, status: 'failed', previewUrl: '', previewHandle: undefined,
+      file: retained.file, attempt: retained.attempt, attachment: stage,
+    });
+    expect(result.released).toEqual([retained]);
   });
 });

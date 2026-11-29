@@ -66,6 +66,66 @@ class Artifacts:
 
 
 class SimulatorSocialGateTests(unittest.TestCase):
+    def test_recovery_media_fixture_removes_only_previous_run_sources(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        current = [
+            {"id": "current-txt", "filename": "recovery-aaaaaaaaaaaa.txt", "state": "ready"},
+            {"id": "current-wav", "filename": "recovery-aaaaaaaaaaaa.wav", "state": "ready"},
+        ]
+        previous = {"id": "old-stage", "filename": "recovery-bbbbbbbbbbbb.wav", "state": "ready"}
+        session = Mock()
+        session.execute_script.side_effect = [
+            {"text": "retained", "stages": [previous, *current]},
+            {"text": "retained", "stages": current},
+        ]
+        other_draft = {"targetId": "other-conversation", "payloadSha256": "untouched"}
+        session.call_action.side_effect = [[other_draft], [other_draft]]
+        gate._click_ui = Mock()
+        result = gate._clear_previous_recovery_media(
+            session, "conversation", [{"filename": row["filename"]} for row in current],
+        )
+        gate._click_ui.assert_called_once_with(
+            session, '[data-action-id="chat.attachment.remove.old-stage"]',
+            "Remove exact abandoned Recovery fixture",
+        )
+        self.assertEqual(result["removedPreviousStageCount"], 1)
+        self.assertEqual(result["retainedStageCount"], 2)
+        self.assertTrue(result["unrelatedDraftsRetained"])
+
+    def test_recovery_media_fixture_rejects_foreign_or_in_flight_stages_before_removal(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        current = {"id": "current", "filename": "recovery-aaaaaaaaaaaa.wav", "state": "ready"}
+        for previous in (
+            {"id": "foreign", "filename": "my-file.wav", "state": "ready"},
+            {"id": "old", "filename": "recovery-bbbbbbbbbbbb.wav", "state": "uploading"},
+            {"id": 'bad"]', "filename": "recovery-bbbbbbbbbbbb.wav", "state": "ready"},
+        ):
+            with self.subTest(previous=previous):
+                session = Mock()
+                session.execute_script.return_value = {"text": "retained", "stages": [current, previous]}
+                gate._click_ui = Mock()
+                with self.assertRaisesRegex(GateError, "unrelated or active attachment"):
+                    gate._clear_previous_recovery_media(session, "conversation", [{"filename": current["filename"]}])
+                gate._click_ui.assert_not_called()
+                session.call_action.assert_not_called()
+
+    def test_recovery_media_fixture_rejects_cleanup_that_changes_another_draft(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        current = {"id": "current", "filename": "recovery-aaaaaaaaaaaa.wav", "state": "ready"}
+        previous = {"id": "old", "filename": "recovery-bbbbbbbbbbbb.wav", "state": "ready"}
+        session = Mock()
+        session.execute_script.side_effect = [
+            {"text": "retained", "stages": [previous, current]},
+            {"text": "retained", "stages": [current]},
+        ]
+        session.call_action.side_effect = [
+            [{"targetId": "other", "payloadSha256": "original"}],
+            [{"targetId": "other", "payloadSha256": "changed"}],
+        ]
+        gate._click_ui = Mock()
+        with self.assertRaisesRegex(GateError, "unrelated durable draft"):
+            gate._clear_previous_recovery_media(session, "conversation", [{"filename": current["filename"]}])
+
     def test_failed_audio_metadata_remains_failed_with_bounded_diagnostics(self) -> None:
         gate = object.__new__(SimulatorSocialGate)
         session = Mock()

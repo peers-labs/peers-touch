@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -4656,6 +4657,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
         )
         media_sources = self._select_recovery_media_files(sender_session, journey_id)
         initial_media = self._wait_for_composer_media(sender_session, media_sources)
+        media_fixture_preparation = self._clear_previous_recovery_media(
+            sender_session, conversation_id, media_sources,
+        )
         chat_drafts = self._wait_for_value(
             lambda: self._read_chat_drafts(
                 sender_session,
@@ -4899,6 +4903,7 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             "draftRestartReadback": True,
             "historyRestartReadback": True,
             "mediaDraftRecovery": {
+                "fixturePreparation": media_fixture_preparation,
                 "initialComposer": initial_media,
                 "forcedRestartComposer": forced_restart_media,
                 "stationRestartComposer": station_restart_media,
@@ -5730,6 +5735,72 @@ return audio && !audio.error && audio.currentTime >= 0.1
         if allow is None:
             raise GateError("Unexpected system alert during microphone permission request")
         session.execute_script("mobile: alert", {"action": "accept", "buttonLabel": allow})
+
+    def _clear_previous_recovery_media(
+        self, session: Any, conversation_id: str, sources: list[dict[str, str]],
+    ) -> dict[str, Any]:
+        """Remove only abandoned Recovery fixtures through their existing UI owner."""
+        script = """
+const input = [...document.querySelectorAll('textarea.message-composer-input')]
+  .find(n => !n.closest('[hidden], [inert]') && n.getClientRects().length > 0);
+const frame = input?.closest('[data-navigation-frame]');
+if (!frame || frame.getAttribute('data-navigation-frame') !==
+    `detail:chat-conversation:${arguments[0]}`) return null;
+return {text: input.value, stages: [...frame.querySelectorAll('[data-attachment-draft-id]')]
+  .map(n => ({id: n.getAttribute('data-attachment-draft-id'),
+    filename: n.getAttribute('data-attachment-filename'),
+    state: n.getAttribute('data-attachment-draft-state')}))};
+"""
+        before = self._wait_for_value(
+            lambda: session.execute_script(script, conversation_id),
+            "Recovery media fixture scope",
+        )
+        rows = before.get("stages")
+        if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
+            raise GateError("Recovery media fixture stage inventory is invalid")
+        wanted = {source["filename"] for source in sources}
+        retained = [row for row in rows if row.get("filename") in wanted]
+        if sorted(row.get("filename", "") for row in retained) != sorted(wanted):
+            raise GateError("Recovery media fixture lacks its exact current sources")
+        previous = [row for row in rows if row.get("filename") not in wanted]
+        for row in previous:
+            if (
+                not re.fullmatch(r"recovery-[0-9a-f]{12}\.(txt|wav)", str(row.get("filename", "")))
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(row.get("id", "")))
+                or row.get("state") not in {"ready", "failed"}
+            ):
+                raise GateError("Recovery media fixture contains an unrelated or active attachment")
+        if len({row.get("id") for row in rows}) != len(rows):
+            raise GateError("Recovery media fixture stage identities are ambiguous")
+        if not previous:
+            return {"removedPreviousStageCount": 0, "retainedStageCount": len(retained)}
+        drafts_before = session.call_action("reliability.draft.read")
+        if not isinstance(drafts_before, list):
+            raise GateError("Recovery media fixture durable draft inventory is invalid")
+        for row in previous:
+            self._click_ui(
+                session, f'[data-action-id="chat.attachment.remove.{row["id"]}"]',
+                "Remove exact abandoned Recovery fixture",
+            )
+        after = self._wait_for_value(
+            lambda: value if (
+                isinstance(value := session.execute_script(script, conversation_id), Mapping)
+                and value.get("stages") == retained
+            ) else None,
+            "Recovery media fixture retains exactly the current sources",
+        )
+        drafts_after = session.call_action("reliability.draft.read")
+        if not isinstance(drafts_after, list) or after.get("text") != before.get("text"):
+            raise GateError("Recovery media fixture cleanup changed its composer text")
+        unrelated = lambda drafts: [
+            row for row in drafts if row.get("targetId") != conversation_id
+        ]
+        if unrelated(drafts_after) != unrelated(drafts_before):
+            raise GateError("Recovery media fixture cleanup changed an unrelated durable draft")
+        return {
+            "removedPreviousStageCount": len(previous), "retainedStageCount": len(retained),
+            "composerTextRetained": True, "unrelatedDraftsRetained": True,
+        }
 
     def _select_recovery_media_files(
         self, session: Any, journey_id: str,

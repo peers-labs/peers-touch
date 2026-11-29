@@ -43,6 +43,7 @@ import {
   markChatAttachmentDraftsSubmitted,
   markSubmittedChatAttachmentDraftsFailed,
   patchChatAttachmentDraft,
+  rebindRecoveredChatAttachmentDrafts,
   readyChatAttachmentStages,
   type MobileChatAttachmentDraft,
 } from '../features/chat/chatAttachmentDraftState';
@@ -831,10 +832,11 @@ function ChatPageInner({
           return;
         }
         setAttachmentDrafts(current => {
-          const present = new Set(current.flatMap(item => [item.id, item.attachment?.stageId]));
-          const added = recovered.filter(item => !present.has(item.id));
-          recovered.filter(item => present.has(item.id)).forEach(item => releaseDraftPreview(authSession, item));
-          return [...current, ...added];
+          const rebound = rebindRecoveredChatAttachmentDrafts(
+            current, recovered, discardedAttachmentDraftIdsRef.current,
+          );
+          rebound.released.forEach(item => releaseDraftPreview(authSession, item));
+          return rebound.drafts;
         });
         restoredComposerScope.current = scope;
       })
@@ -1192,6 +1194,7 @@ function ChatPageInner({
         await discardStagedAttachments(authSession, [removed]);
       }
       discardedAttachmentDraftIdsRef.current.add(id);
+      if (removed.attachment) discardedAttachmentDraftIdsRef.current.add(removed.attachment.stageId);
       setAttachmentDrafts((drafts) => drafts.filter((item) => item.id !== id));
       releaseDraftPreview(authSession, removed);
       enqueueDraftPersistence(activeConversationId, {
