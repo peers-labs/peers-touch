@@ -227,9 +227,17 @@ export function captureWorkspace(workspaceRoot = repoRoot) {
       cause: String(error),
     });
   }
-  const gitRoot = realpathSync.native(
-    gitValue(canonicalRoot, ['rev-parse', '--show-toplevel'], 'Git worktree root'),
-  );
+  // Read one live identity per checkpoint without three process launches.
+  // HEAD precedes --abbrev-ref so its output remains the commit hash.
+  const [root, head, branch, ...extra] = gitValue(
+    canonicalRoot,
+    ['rev-parse', '--show-toplevel', 'HEAD', '--abbrev-ref', 'HEAD'],
+    'Git worktree identity',
+  ).split('\n');
+  if (!root || extra.length || !HEAD_PATTERN.test(head ?? '')) {
+    fail('WORKTREE_IDENTITY_UNAVAILABLE', 'workspace Git identity is invalid');
+  }
+  const gitRoot = realpathSync.native(root);
   if (gitRoot !== canonicalRoot) {
     fail(
       'WORKTREE_IDENTITY_MISMATCH',
@@ -237,17 +245,8 @@ export function captureWorkspace(workspaceRoot = repoRoot) {
       { requested: canonicalRoot, actual: gitRoot },
     );
   }
-  const branch = gitValue(
-    canonicalRoot,
-    ['branch', '--show-current'],
-    'workspace branch',
-  );
-  if (!branch) {
+  if (!branch || branch === 'HEAD') {
     fail('WORKTREE_IDENTITY_UNAVAILABLE', 'detached worktree is unsupported');
-  }
-  const head = gitValue(canonicalRoot, ['rev-parse', 'HEAD'], 'workspace HEAD');
-  if (!HEAD_PATTERN.test(head)) {
-    fail('WORKTREE_IDENTITY_UNAVAILABLE', 'workspace HEAD is invalid');
   }
   return {
     workspaceId: workspaceIdForRoot(canonicalRoot),
