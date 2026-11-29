@@ -20,6 +20,9 @@ a suspended WebView animation must not retain an invisible Search surface.
 
 - The input reflects every keystroke immediately. IME composition does not
   dispatch queries until composition ends.
+- A printable character typed on a focused result, including Space, returns
+  focus to the input and continues its draft. Space must not activate the
+  result's button; Enter remains the explicit keyboard open action.
 - Input admission is debounced by 120 ms. Enter submits the current draft
   immediately.
 - Until the newest response arrives, keep the previous readable results,

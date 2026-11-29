@@ -249,25 +249,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "pr193-search-reconfirm-20261129",
-        "revision": 4,
-        "request": "扩大源码摘要覆盖后，核对并确认当前 Search 原型，继续 PR193 原生验证",
-        "requestRef": "当前对话：那我要做什么？你能自驱往下完成吗？；PR193 当前源码复核",
+        "id": "pr193-search-space-20261129",
+        "revision": 6,
+        "request": "交叉审查发现结果行上按空格不能继续查询；恢复所有可打印字符回到输入框的既有行为",
+        "requestRef": ".local/pr193-search-review/integration-stage1.md F02；当前已授权 PR193 独立复审",
         "review": {
-          "sourceDigest": "381de03331708ca5fbb4abf5e4e7ccc7b486c851926b1ebd50f66df02c590dc7",
-          "evidence": ".local/pr193-search-review/review.html；.local/pr193-search-review/REPORT.md；current-initial.jpg；current-keyboard.jpg；本轮浏览器真实交互记录",
-          "target": "沿用当前搜索布局：打开直接输入、分组与关键词高亮、方向键选择、Esc返回输入框或关闭并恢复入口焦点；真实数据与跳转随后原生验证"
+          "sourceDigest": "10104cacfe4adcfa58c9a25414da735d951af799a2f07a19eeb566fa97bce2ba",
+          "evidence": ".local/pr193-search-review/space-review.html；space-fixed-prototype.png（已实际查看）；space-observation.json；真实浏览器 ArrowDown→Space；36 项共享 UI 回归及 TypeScript",
+          "target": "沿用已确认的布局、分组、方向键和 Esc 行为；结果行上按包括空格在内的可打印字符回到输入框继续查询，空格不打开结果，Enter 才打开结果"
         }
       },
-      "status": "confirmed",
-      "confirmation": {
-        "by": "user:shuxian",
-        "request": "可以",
-        "evidence": "本轮用户在查看 .local/pr193-search-review/review.html 后回复：可以",
-        "sourceDigest": "381de03331708ca5fbb4abf5e4e7ccc7b486c851926b1ebd50f66df02c590dc7",
-        "feedbackId": "pr193-search-reconfirm-20261129",
-        "prototypeId": "ui-system"
-      }
+      "status": "pending-review",
+      "confirmation": null
     }
   ]
 }

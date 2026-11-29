@@ -62,8 +62,11 @@ const makeProps = (partial: Partial<GlobalSearchSurfaceProps> = {}): GlobalSearc
 });
 
 let container: HTMLDivElement;
+let mountedRoot: ReturnType<typeof createRoot> | undefined;
 
 afterEach(() => {
+  act(() => { mountedRoot?.unmount(); });
+  mountedRoot = undefined;
   if (container.isConnected) {
     act(() => { container.parentElement?.removeChild(container); });
   }
@@ -74,6 +77,7 @@ function mount(node: ReactNode) {
   container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
+  mountedRoot = root;
   act(() => { root.render(<StrictMode>{node}</StrictMode>); });
   return container;
 }
@@ -128,7 +132,7 @@ describe('GlobalSearchSurface — region hooks', () => {
 });
 
 describe('GlobalSearchSurface — roving keyboard', () => {
-  it('ArrowDown roves from input to first row', () => {
+  it('ArrowDown roves from input to first row', async () => {
     const intents = makeIntents();
     const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
     const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
@@ -136,9 +140,10 @@ describe('GlobalSearchSurface — roving keyboard', () => {
       input.focus();
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     });
-    // First row should receive focus
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
     const firstRowTarget = document.getElementById('ptc-search-row-0');
     expect(firstRowTarget).not.toBeNull();
+    expect(document.activeElement).toBe(firstRowTarget);
   });
 
   it('Escape calls intents.onClose', () => {
@@ -152,7 +157,7 @@ describe('GlobalSearchSurface — roving keyboard', () => {
     expect(intents.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('Enter on active row calls intents.onOpenRow with correct key', () => {
+  it('Enter on active row calls intents.onOpenRow with correct key', async () => {
     const intents = makeIntents();
     const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
     // First row active by starting focus
@@ -161,12 +166,34 @@ describe('GlobalSearchSurface — roving keyboard', () => {
       input.focus();
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     });
-    // Now first row is focused — send Enter
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
     const firstRow = document.getElementById('ptc-search-row-0')!;
+    expect(document.activeElement).toBe(firstRow);
     act(() => {
       firstRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     });
     expect(intents.onOpenRow).toHaveBeenCalledWith('conv-1');
+  });
+
+  it('Space on the focused result returns to the input and continues the query', async () => {
+    const intents = { ...makeIntents(), onSelectionChange: vi.fn() };
+    const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
+    const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
+    act(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    });
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+    const row = document.getElementById('ptc-search-row-0')!;
+    expect(document.activeElement).toBe(row);
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    act(() => { row.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(intents.onSelectionChange).toHaveBeenLastCalledWith(null);
+    expect(intents.onQueryChange).toHaveBeenCalledWith('hello ', true);
+    expect(intents.onOpenRow).not.toHaveBeenCalled();
   });
 });
 
@@ -194,12 +221,10 @@ describe('GlobalSearchSurface — IME composing guard', () => {
   it('skips roving logic when keyCode is 229 (IME composition)', () => {
     const intents = makeIntents();
     const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
-    // Manually set input as activeElement (jsdom does not track real focus)
     const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
-    Object.defineProperty(document, 'activeElement', { value: input, configurable: true });
+    input.focus();
     const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
     Object.defineProperty(event, 'keyCode', { value: 229 });
-    Object.defineProperty(event, 'nativeEvent', { value: { isComposing: false, keyCode: 229 } });
     act(() => { input.dispatchEvent(event); });
     // The handler returns early on keyCode 229 — ArrowDown roving must NOT fire.
     // We verify this by checking no row received focus class.
