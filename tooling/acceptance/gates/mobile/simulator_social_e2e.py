@@ -4656,7 +4656,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             chat_draft_text,
         )
         media_sources = self._select_recovery_media_files(sender_session, journey_id)
-        initial_media = self._wait_for_composer_media(sender_session, media_sources)
+        initial_media = self._wait_for_composer_media(
+            sender_session, media_sources, play_preview=True,
+        )
         media_fixture_preparation = self._clear_previous_recovery_media(
             sender_session, conversation_id, media_sources,
         )
@@ -4703,7 +4705,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             draft_text=chat_draft_text,
             label="Chat UI after SIGKILL",
         )
-        forced_restart_media = self._wait_for_composer_media(sender_session, media_sources)
+        forced_restart_media = self._wait_for_composer_media(
+            sender_session, media_sources, play_preview=True,
+        )
         forced_restart_snapshot = self._wait_for_reliability_snapshot(
             sender_session,
             "reliability snapshot after SIGKILL",
@@ -4760,7 +4764,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             draft_text=chat_draft_text,
             label="Chat UI after Station restart",
         )
-        station_restart_media = self._wait_for_composer_media(sender_session, media_sources)
+        station_restart_media = self._wait_for_composer_media(
+            sender_session, media_sources, play_preview=True,
+        )
         station_restart_snapshot = self._wait_for_reliability_snapshot(
             sender_session,
             "reliability snapshot after Station restart",
@@ -5950,9 +5956,134 @@ return row?.getAttribute('data-unread') === 'false'
             "delete": deletion, "navigation": route, "fixtureStateInjected": False,
         }
 
-    def _wait_for_composer_media(
+    @staticmethod
+    def _recovery_audio_play_selector(markup: str, filename: str) -> str:
+        if re.fullmatch(r"recovery-[0-9a-f]{12}\.wav", filename) is None:
+            raise GateError("Native Recovery playback requires the exact fixture filename")
+        try:
+            tree = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error:
+            raise GateError("Native Recovery playback tree is invalid") from error
+        if not any(
+            node.get("type") == "XCUIElementTypeApplication"
+            for node in tree.iter()
+        ):
+            raise GateError("Native Recovery playback application tree is missing")
+        parents = {child: node for node in tree.iter() for child in node}
+        controls = []
+        for node in tree.iter():
+            if not (
+                node.get("type") == "XCUIElementTypeButton"
+                and node.get("name") == "Play"
+                and node.get("visible") == "true"
+                and node.get("enabled") == "true"
+            ):
+                continue
+            ancestor = parents.get(node)
+            while ancestor is not None:
+                if (
+                    ancestor.get("type") == "XCUIElementTypeOther"
+                    and ancestor.get("name", "").startswith(filename + ",")
+                ):
+                    controls.append(node)
+                    break
+                ancestor = parents.get(ancestor)
+        if len(controls) != 1:
+            raise GateError("Exact native Recovery fixture Play control is not unique")
+        return (
+            f'**/XCUIElementTypeOther[`name BEGINSWITH "{filename},"`]'
+            '/**/XCUIElementTypeButton[`name == "Play" AND visible == true AND enabled == true`]'
+        )
+
+    def _play_recovery_audio_preview(
         self, session: Any, sources: list[dict[str, str]],
     ) -> dict[str, Any]:
+        audio_sources = [row for row in sources if row["mimeType"].startswith("audio/")]
+        if len(audio_sources) != 1:
+            raise GateError("Recovery playback requires one exact native audio fixture")
+        filename = audio_sources[0]["filename"]
+        if re.fullmatch(r"recovery-[0-9a-f]{12}\.wav", filename) is None:
+            raise GateError("Native Recovery playback requires the exact fixture filename")
+        read_audio = """
+const rows = Array.from(document.querySelectorAll('[data-attachment-draft-id]'))
+  .filter(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
+const matches = arguments[0].map(source => rows.filter(row =>
+  row.getAttribute('data-attachment-filename') === source.filename));
+const index = arguments[0].findIndex(source => source.mimeType.startsWith('audio/'));
+const row = matches[index]?.length === 1 ? matches[index][0] : null;
+const audio = row?.querySelector('audio');
+return {
+  matchCounts: matches.map(found => found.length),
+  stagesReady: matches.every(found => found.length === 1 &&
+    found[0].getAttribute('data-attachment-draft-state') === 'ready'),
+  stageId: row?.getAttribute('data-attachment-draft-id') ?? null,
+  audioPresent: Boolean(audio), errorCode: audio?.error?.code ?? null,
+  readyState: audio?.readyState ?? null,
+  currentTimeSeconds: audio?.currentTime ?? null,
+  durationSeconds: audio && Number.isFinite(audio.duration) ? audio.duration : null,
+};
+"""
+
+        def read() -> Mapping[str, Any]:
+            value = self._mapping(
+                session.execute_script(read_audio, sources), "Recovery fixture audio",
+            )
+            if any(count > 1 for count in value.get("matchCounts", [])):
+                raise GateError("Requested Recovery media fixture is duplicated")
+            if value.get("errorCode") is not None:
+                raise GateError("Requested Recovery audio preview has a media error")
+            return value
+
+        def staged() -> Mapping[str, Any] | None:
+            value = read()
+            return value if (
+                value.get("stagesReady") is True and value.get("audioPresent") is True
+                and value.get("stageId")
+            ) else None
+
+        before = self._wait_for_value(
+            staged,
+            "Exact ready Recovery media stages before native playback",
+        )
+        # WKWebView may wait for native playback before decoding this preview.
+        # Operate the fixture's real control before waiting for its metadata.
+        try:
+            session.switch_to_native()
+            selector = self._recovery_audio_play_selector(session.get_page_source(), filename)
+            session.click_element(session.find_element("-ios class chain", selector))
+        finally:
+            session.switch_to_app_webview()
+
+        def played() -> dict[str, Any] | None:
+            value = read()
+            if value.get("stageId") != before["stageId"]:
+                raise GateError("Native Recovery playback changed the requested draft identity")
+            position = value.get("currentTimeSeconds")
+            duration = value.get("durationSeconds")
+            if not (
+                value.get("stagesReady") is True
+                and value.get("audioPresent") is True
+                and isinstance(value.get("readyState"), (int, float))
+                and value["readyState"] >= 1
+                and isinstance(duration, (int, float)) and duration > 0
+                and isinstance(position, (int, float)) and position >= 0.1
+                and position != before.get("currentTimeSeconds")
+            ):
+                return None
+            return {
+                "nativeControlUsed": True, "playbackAdvanced": True,
+                "currentTimeSeconds": position, "durationSeconds": duration,
+            }
+
+        return self._wait_for_value(
+            played, "Exact Recovery audio preview metadata and real native playback",
+        )
+
+    def _wait_for_composer_media(
+        self, session: Any, sources: list[dict[str, str]],
+        *, play_preview: bool = False,
+    ) -> dict[str, Any]:
+        playback = self._play_recovery_audio_preview(session, sources) if play_preview else None
         observed: dict[str, Any] = {}
 
         def ready_media() -> dict[str, Any] | None:
@@ -6002,9 +6133,12 @@ return {
             }
 
         try:
-            return self._wait_for_value(
+            result = self._wait_for_value(
                 ready_media, "Native-restored media drafts and playable audio preview",
             )
+            if playback is not None:
+                result["audioPlayback"] = playback
+            return result
         except GateError as error:
             raise GateError(
                 f"{error}; native media readiness={json.dumps(observed, sort_keys=True)}"

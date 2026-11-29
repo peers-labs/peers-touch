@@ -253,6 +253,160 @@ process.stdout.write(JSON.stringify(result ?? null));
                 ])
         self.assertIn('"audioPresent": false', str(caught.exception))
 
+    @staticmethod
+    def _recovery_audio_tree(*, fixture_controls: int = 1) -> str:
+        other = (
+            '<Other type="XCUIElementTypeOther" name="previous.wav, 1 second">'
+            '<Button type="XCUIElementTypeButton" name="Play" visible="true" enabled="true"/>'
+            '</Other>'
+        )
+        fixture = (
+            '<Other type="XCUIElementTypeOther" name="recovery-aaaaaaaaaaaa.wav, 0 seconds">'
+            '<Other type="XCUIElementTypeOther"><Other type="XCUIElementTypeOther" name="AudioControls">'
+            + ('<Button type="XCUIElementTypeButton" name="Play" visible="true" enabled="true"/>'
+               * fixture_controls)
+            + '</Other></Other></Other>'
+        )
+        return '<Application type="XCUIElementTypeApplication">' + other + fixture + '</Application>'
+
+    def test_recovery_native_play_selects_only_the_exact_fixture_descendant(self) -> None:
+        selector = SimulatorSocialGate._recovery_audio_play_selector(
+            self._recovery_audio_tree(), "recovery-aaaaaaaaaaaa.wav",
+        )
+        self.assertIn('name BEGINSWITH "recovery-aaaaaaaaaaaa.wav,"', selector)
+        self.assertIn('/**/XCUIElementTypeButton', selector)
+        self.assertNotIn("previous.wav", selector)
+
+    def test_recovery_native_play_rejects_missing_duplicate_and_unavailable_controls(self) -> None:
+        for markup in (
+            self._recovery_audio_tree(fixture_controls=0),
+            self._recovery_audio_tree(fixture_controls=2),
+            self._recovery_audio_tree().replace('visible="true"', 'visible="false"'),
+            self._recovery_audio_tree().replace('enabled="true"', 'enabled="false"'),
+            self._recovery_audio_tree().replace("aaaaaaaaaaaa", "bbbbbbbbbbbb"),
+            "<broken",
+            "<Other/>",
+        ):
+            with self.subTest(markup=markup):
+                with self.assertRaises(GateError):
+                    SimulatorSocialGate._recovery_audio_play_selector(
+                        markup, "recovery-aaaaaaaaaaaa.wav",
+                    )
+        with self.assertRaises(GateError):
+            SimulatorSocialGate._recovery_audio_play_selector(
+                self._recovery_audio_tree(), 'recovery-"injected".wav',
+            )
+
+    def test_recovery_native_play_precedes_metadata_and_requires_actual_progress(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        before = {
+            "matchCounts": [1, 1], "stagesReady": True, "stageId": "audio-stage",
+            "audioPresent": True, "errorCode": None, "readyState": 0,
+            "currentTimeSeconds": 0, "durationSeconds": None,
+        }
+        after = dict(before, readyState=4, currentTimeSeconds=0.3, durationSeconds=1)
+        session = Mock()
+        session.execute_script.side_effect = [before, after]
+        session.get_page_source.return_value = self._recovery_audio_tree()
+        events = []
+        session.click_element.side_effect = lambda _: events.append("native-play")
+        original_read = session.execute_script.side_effect
+        observations = iter(original_read)
+        session.execute_script.side_effect = lambda *_: (
+            events.append("observe"), next(observations)
+        )[1]
+        result = gate._play_recovery_audio_preview(session, [
+            {"filename": "recovery-aaaaaaaaaaaa.txt", "mimeType": "text/plain"},
+            {"filename": "recovery-aaaaaaaaaaaa.wav", "mimeType": "audio/wav"},
+        ])
+        self.assertEqual(events, ["observe", "native-play", "observe"])
+        self.assertTrue(result["nativeControlUsed"])
+        self.assertTrue(result["playbackAdvanced"])
+        session.switch_to_native.assert_called_once()
+        session.switch_to_app_webview.assert_called_once()
+
+    def test_recovery_native_play_failure_restores_webview_context(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session = Mock()
+        session.execute_script.return_value = {
+            "matchCounts": [1], "stagesReady": True, "stageId": "audio-stage",
+            "audioPresent": True, "errorCode": None, "currentTimeSeconds": 0,
+        }
+        session.get_page_source.return_value = self._recovery_audio_tree()
+        session.click_element.side_effect = DriverError("native playback click failed")
+        with self.assertRaises(DriverError):
+            gate._play_recovery_audio_preview(session, [
+                {"filename": "recovery-aaaaaaaaaaaa.wav", "mimeType": "audio/wav"},
+            ])
+        session.switch_to_app_webview.assert_called_once()
+
+    def test_recovery_native_play_cannot_pass_bad_metadata_stalled_or_changed_audio(self) -> None:
+        sources = [{"filename": "recovery-aaaaaaaaaaaa.wav", "mimeType": "audio/wav"}]
+        before = {
+            "matchCounts": [1], "stagesReady": True, "stageId": "audio-stage",
+            "audioPresent": True, "errorCode": None, "readyState": 0,
+            "currentTimeSeconds": 0, "durationSeconds": None,
+        }
+        for change in (
+            {"errorCode": 4}, {"stageId": "other-stage"},
+            {"readyState": 0}, {"currentTimeSeconds": 0},
+            {"durationSeconds": None}, {"audioPresent": False},
+            {"stagesReady": False}, {"matchCounts": [2]},
+        ):
+            with self.subTest(change=change):
+                gate = object.__new__(SimulatorSocialGate)
+                session = Mock()
+                session.get_page_source.return_value = self._recovery_audio_tree()
+                session.execute_script.side_effect = [
+                    before, {**before, "readyState": 4, "currentTimeSeconds": 0.3,
+                             "durationSeconds": 1, **change},
+                ]
+                with patch(
+                    "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+                    side_effect=[0, 0, 0, 0, 31],
+                ), patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+                    with self.assertRaises(GateError):
+                        gate._play_recovery_audio_preview(session, sources)
+
+    def test_recovery_native_play_never_clicks_for_missing_hidden_or_duplicate_fixture(self) -> None:
+        sources = [{"filename": "recovery-aaaaaaaaaaaa.wav", "mimeType": "audio/wav"}]
+        node = {
+            "attributes": {"data-attachment-filename": sources[0]["filename"],
+                           "data-attachment-draft-id": "fixture",
+                           "data-attachment-draft-state": "ready"},
+            "audio": {"readyState": 0, "currentTime": 0},
+        }
+        for nodes in (
+            [], [dict(node, hidden=True)], [dict(node, inert=True)],
+            [dict(node, noRects=True)], [node, node],
+            [{**node, "audio": None}],
+        ):
+            with self.subTest(nodes=nodes):
+                gate = object.__new__(SimulatorSocialGate)
+                session = self._visible_dom_session(nodes)
+                with patch(
+                    "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+                    side_effect=[0, 0, 31],
+                ), patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+                    with self.assertRaises(GateError):
+                        gate._play_recovery_audio_preview(session, sources)
+                session.switch_to_native.assert_not_called()
+                session.click_element.assert_not_called()
+
+    def test_every_recovery_restart_preview_uses_original_native_playback_owner(self) -> None:
+        tree = ast.parse(inspect.getsource(SimulatorSocialGate))
+        calls = [
+            node for node in ast.walk(tree) if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "_wait_for_composer_media"
+        ]
+        self.assertEqual(len(calls), 3)
+        for call in calls:
+            self.assertTrue(any(
+                kw.arg == "play_preview" and isinstance(kw.value, ast.Constant)
+                and kw.value.value is True for kw in call.keywords
+            ))
+
     def test_ui_readback_uses_visible_retained_frame(self) -> None:
         for excluded in ("hidden", "inert", "noRects", "invisible"):
             with self.subTest(excluded=excluded):
