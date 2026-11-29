@@ -126,6 +126,35 @@ class DeviceSearchSeedTests(unittest.TestCase):
         gate.receiver.find_element.return_value.click.assert_called_once()
         self.assertEqual(gate.report.runtime["search"]["paginationActions"][0]["afterCount"], 55)
 
+    def test_geometry_observation_cannot_change_keyboard_focus_or_query(self):
+        gate = object.__new__(runner.DeviceSearchGate)
+        gate.clients = {"alice": Mock()}
+        gate.report = SimpleNamespace(runtime={"search": {}})
+        gate.assert_condition = Mock()
+        gate.receiver.find_element.side_effect = AssertionError(
+            "a geometry observation must not click or focus a control"
+        )
+        gate.receiver.execute_script.side_effect = AssertionError(
+            "a geometry observation must use its already captured frame"
+        )
+        geometry = {
+            "viewport": {"width": 960, "height": 640},
+            **{region: {"x": 10, "y": 10, "width": 100, "height": 100}
+               for region in runner.GEOMETRY_REGIONS},
+        }
+        gate.record_geometry("keyboard_row_focus", {
+            "searchOpen": True, "geometry": geometry,
+        })
+        gate.assert_condition.assert_called_once_with(
+            "search_geometry_stability", True,
+            "painted Search geometry across 1 observations",
+        )
+        self.assertEqual(gate.report.runtime["search"]["geometry"], [{
+            "name": "keyboard_row_focus", **geometry,
+        }])
+        gate.receiver.find_element.assert_not_called()
+        gate.receiver.execute_script.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

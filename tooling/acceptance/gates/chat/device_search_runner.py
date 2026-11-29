@@ -256,13 +256,17 @@ class DeviceSearchGate(NativeTwoClientGate):
         )
 
     def record_geometry(self, name: str, rendering: dict[str, Any]) -> None:
+        """Observe the current frame without changing its focus or content."""
         if not rendering.get("searchOpen"):
             return
         samples = self.report.runtime["search"].setdefault("geometry", [])
         samples.append({"name": name, **rendering.get("geometry", {})})
         self.assert_condition("search_geometry_stability", stable_search_geometry(samples),
                               f"painted Search geometry across {len(samples)} observations")
-        # Observe the real info action, then restore the original Search frame.
+
+    def capture_presentation(self, name: str) -> None:
+        """Exercise explanation/copy at an explicit Journey action boundary."""
+        samples = self.report.runtime["search"].get("geometry", [])
         self.receiver.find_element(".pt-search-info", 10).click()
         self.wait_js("!!document.querySelector('.ptc-search-popover')", "Search authority explanation")
         deadline = time.monotonic() + 30
@@ -918,6 +922,8 @@ class DeviceSearchGate(NativeTwoClientGate):
     def prove_cache(self) -> None:
         self.submit(self.query)
         self.visible("chinese_search", lambda: self.query in self.rows())
+        self.step("search.presentation.results",
+                  lambda: self.capture_presentation("chinese_search"), "alice")
         self.prove_space_returns_input()
         self.cached("repeat_cache", lambda: self.press(Keys.ENTER))
         def reopen() -> None:
@@ -1134,9 +1140,13 @@ class DeviceSearchGate(NativeTwoClientGate):
                 self.submit(self.query)
                 before = self.wait_surface()
                 self.record_geometry(name + "_results", before)
+                self.step(f"search.presentation.{name}_results",
+                          lambda: self.capture_presentation(name + "_results"), "alice")
                 self.fill(f"geometry-empty-{self.token}")
                 after = self.wait_surface()
                 self.record_geometry(name + "_empty", after)
+                self.step(f"search.presentation.{name}_empty",
+                          lambda: self.capture_presentation(name + "_empty"), "alice")
                 observations.append({
                     "name": name, "results": before, "empty": after,
                     "screenshot": self.save_screenshot(self.receiver, name + "-geometry"),
@@ -1161,12 +1171,16 @@ class DeviceSearchGate(NativeTwoClientGate):
     def prove_states(self) -> None:
         self.fill(f"empty-{uuid.uuid4().hex}")
         self.visible("empty_state", lambda: bool(self.receiver.find_elements(".pt-search-empty")))
+        self.step("search.presentation.empty",
+                  lambda: self.capture_presentation("empty_state"), "alice")
         self.fill("...")
         self.press(Keys.ENTER)
         self.wait_js("!!document.querySelector('.pt-search-error')", "typed invalid-query UI")
         self.visible("invalid_query_error", lambda: bool(
             self.receiver.find_elements(".pt-search-error")
         ))
+        self.step("search.presentation.error",
+                  lambda: self.capture_presentation("invalid_query_error"), "alice")
         self.fill(f"线程 {self.token}")
         self.visible("invalid_query_recovery", lambda: (
             self.token in self.rows() and not self.receiver.find_elements(".pt-search-error")
@@ -1314,6 +1328,8 @@ class DeviceSearchGate(NativeTwoClientGate):
             self.assert_condition("actor_isolation", len(set(self.ptids.values())) == 2
                                   and len(set(self.device_ids.values())) == 2)
             self.step("search.surface_ready", self.open_search, "alice")
+            self.step("search.presentation.initial",
+                      lambda: self.capture_presentation("surface_ready"), "alice")
             self.press(Keys.ESCAPE)
             self.wait_js("!document.querySelector('.pt-search-field')", "Search closed")
             self.conversation = self.step("conversation.open", self.open_conversation)
