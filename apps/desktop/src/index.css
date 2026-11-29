@@ -708,7 +708,7 @@ input, textarea, [contenteditable="true"] {
   line-height: 16px;
   border-radius: 8px;
   color: var(--pt-accent, #2f6a50);
-  background: var(--pt-accent-soft, rgba(47, 106, 80, 0.1));
+  background: var(--pt-accentSubtle);
 }
 
 .pt-station-add {
