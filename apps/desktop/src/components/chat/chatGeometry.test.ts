@@ -9,7 +9,8 @@ import {
 
 describe('chat layout geometry', () => {
   it('reserves stable conversation rows and message metadata lanes', () => {
-    expect(CHAT_SESSION_ROW_HEIGHT).toBe(64);
+    // chat-layout-contract.md: catalogue rows consume shared 48px geometry.
+    expect(CHAT_SESSION_ROW_HEIGHT).toBe(48);
     expect(CHAT_MESSAGE_METADATA_RAIL_HEIGHT).toBeGreaterThanOrEqual(
       CHAT_MESSAGE_REACTION_CHIP_HEIGHT,
     );
