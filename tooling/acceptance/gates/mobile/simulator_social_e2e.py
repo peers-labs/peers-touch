@@ -4705,9 +4705,6 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             draft_text=chat_draft_text,
             label="Chat UI after SIGKILL",
         )
-        forced_restart_media = self._wait_for_composer_media(
-            sender_session, media_sources, play_preview=True,
-        )
         forced_restart_snapshot = self._wait_for_reliability_snapshot(
             sender_session,
             "reliability snapshot after SIGKILL",
@@ -4719,6 +4716,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
         forced_restart_draft_decision = self._restore_recovery_drafts(
             sender_session,
             (chat_draft, moment_draft),
+        )
+        forced_restart_media = self._wait_for_composer_media(
+            sender_session, media_sources, play_preview=True,
         )
 
         route_renewal = self._await_route_attestation_renewal(
@@ -5989,7 +5989,10 @@ return row?.getAttribute('data-unread') === 'false'
                     break
                 ancestor = parents.get(ancestor)
         if len(controls) != 1:
-            raise GateError("Exact native Recovery fixture Play control is not unique")
+            raise GateError(
+                "Exact native Recovery fixture Play control is not unique: "
+                f"matched {len(controls)} visible enabled controls"
+            )
         return (
             f'**/XCUIElementTypeOther[`name BEGINSWITH "{filename},"`]'
             '/**/XCUIElementTypeButton[`name == "Play" AND visible == true AND enabled == true`]'

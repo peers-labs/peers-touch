@@ -407,6 +407,44 @@ process.stdout.write(JSON.stringify(result ?? null));
                 and kw.value.value is True for kw in call.keywords
             ))
 
+    def test_recovery_restores_and_checks_durable_drafts_before_native_play(self) -> None:
+        tree = ast.parse(inspect.getsource(SimulatorSocialGate))
+        journey = next(
+            node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+            and node.name == "_run_recovery_journey"
+        )
+        first = next(i for i, node in enumerate(journey.body) if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "forced_restart_snapshot"
+                    for target in node.targets)
+        ))
+        last = next(i for i, node in enumerate(journey.body) if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "forced_restart_media"
+                    for target in node.targets)
+        ))
+        self.assertGreater(last, first)
+        block = ast.Module(body=journey.body[first:last + 1], type_ignores=[])
+        gate = object.__new__(SimulatorSocialGate)
+        session = Mock()
+        snapshot = {"drafts": ["chat", "moment"]}
+        events = []
+        gate._wait_for_reliability_snapshot = Mock(
+            side_effect=lambda *_: (events.append("read-durable-drafts"), snapshot)[1],
+        )
+        gate._require_drafts = Mock(side_effect=lambda *_: events.append("check-identities"))
+        gate._restore_recovery_drafts = Mock(side_effect=lambda *_: events.append("restore-and-close"))
+        gate._wait_for_composer_media = Mock(side_effect=lambda *_args, **_kw: events.append("native-play"))
+        exec(compile(block, "<original-recovery-restart>", "exec"), {
+            "self": gate, "sender_session": session, "chat_draft": "chat",
+            "moment_draft": "moment", "media_sources": [],
+        })
+        self.assertEqual(events, [
+            "read-durable-drafts", "check-identities", "restore-and-close", "native-play",
+        ])
+        gate._require_drafts.assert_called_once_with(snapshot, ("chat", "moment"))
+        gate._restore_recovery_drafts.assert_called_once_with(session, ("chat", "moment"))
+
     def test_ui_readback_uses_visible_retained_frame(self) -> None:
         for excluded in ("hidden", "inert", "noRects", "invisible"):
             with self.subTest(excluded=excluded):
