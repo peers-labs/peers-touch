@@ -171,6 +171,8 @@ describe('Mobile Acceptance social actions', () => {
         value: { text: 'hello' },
       },
       isDeleted: false,
+      publicFeedRef: 'oss://station-a/post/42',
+      audience: { kind: 1 },
       reactions: [],
     };
     const reaction = {
@@ -228,7 +230,10 @@ describe('Mobile Acceptance social actions', () => {
 
     await expect(mobileAcceptanceActions['moments.feed.read']())
       .resolves.toMatchObject({
-        posts: [{ postId: 'post-1', text: 'hello' }],
+        posts: [{
+          postId: 'post-1', text: 'hello', deleted: false,
+          audienceKind: 1, publicFeedRef: 'oss://station-a/post/42',
+        }],
       });
     await expect(mobileAcceptanceActions['moments.publish']({
       text: 'hello',

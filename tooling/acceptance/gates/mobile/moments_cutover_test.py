@@ -18,7 +18,12 @@ class MomentsCutoverTests(unittest.TestCase):
         self.gate._wait_for_value.side_effect = lambda reader, _label: reader()
         self.sender = Mock()
         self.receiver = Mock()
-        self.post = {"postId": "42", "authorPtid": "ptid:alice", "text": "run-public"}
+        self.post = {
+            "postId": "42", "authorPtid": "ptid:alice", "text": "run-public",
+            "deleted": False, "audienceKind": 1,
+            "publicFeedRef": "oss://station-a/post/42",
+        }
+        self.receiver.call_action.return_value = {"posts": [self.post]}
         self.capture = Mock(return_value={"path": "native-receiver.png"})
 
     def run_cutover(self, posts: list | None) -> dict:
@@ -43,6 +48,38 @@ class MomentsCutoverTests(unittest.TestCase):
                 self.run_cutover(posts)
         self.gate._wait_post_visible.assert_not_called()
 
+    def test_illegal_id_or_deleted_post_cannot_supply_publication_proof(self) -> None:
+        for post_id in ("0", "01", "-1", "1.0", "１", str(1 << 63), "9" * 200, None, 42):
+            with self.subTest(post_id=post_id), self.assertRaisesRegex(GateError, "canonical"):
+                self.run_cutover([{**self.post, "postId": post_id}])
+        for update in ({"deleted": True}, {"deleted": None}, {"audienceKind": 2}):
+            with self.subTest(update=update), self.assertRaisesRegex(GateError, "live public"):
+                self.run_cutover([{**self.post, **update}])
+        self.gate._wait_post_visible.assert_not_called()
+        self.capture.assert_not_called()
+
+    def test_invalid_signed_object_reference_cannot_supply_publication_proof(self) -> None:
+        for ref in ("", "oss://station-a/post/0", "oss://station-a/post/01",
+                    f"oss://station-a/post/{1 << 63}", "oss://station-a/post/42\n",
+                    "https://station-a/post/42", None):
+            with self.subTest(ref=ref), self.assertRaisesRegex(GateError, "canonical"):
+                self.run_cutover([{**self.post, "publicFeedRef": ref}])
+        self.capture.assert_not_called()
+
+    def test_receiver_requires_same_complete_reference_and_live_public_content(self) -> None:
+        for posts in (
+            [], [self.post, self.post],
+            [{**self.post, "publicFeedRef": "oss://station-b/post/42"}],
+            [{**self.post, "authorPtid": "ptid:bob"}],
+            [{**self.post, "deleted": True}],
+            [{**self.post, "audienceKind": 2}],
+        ):
+            with self.subTest(posts=posts), self.assertRaises(GateError):
+                self.receiver.call_action.return_value = {"posts": posts}
+                self.run_cutover([self.post])
+        self.gate._wait_post_visible.assert_not_called()
+        self.capture.assert_not_called()
+
     def test_receiver_failure_keeps_the_oracle_failed(self) -> None:
         self.gate._wait_post_visible.side_effect = GateError("not received")
         with self.assertRaisesRegex(GateError, "not received"):
@@ -51,6 +88,7 @@ class MomentsCutoverTests(unittest.TestCase):
 
     def test_native_receiver_uses_its_original_capture_owner(self) -> None:
         self.receiver = Mock(spec=SimulatorAppiumSession)
+        self.receiver.call_action.return_value = {"posts": [self.post]}
         result = self.run_cutover([self.post])
         self.capture.assert_called_once_with()
         self.assertEqual(result["publicReceiverScreenshot"], {"path": "native-receiver.png"})

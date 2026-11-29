@@ -2960,6 +2960,8 @@ function publicMoment(post: Post) {
     authorPtid: post.authorPtid,
     text,
     deleted: post.isDeleted,
+    audienceKind: post.audience?.kind,
+    publicFeedRef: post.publicFeedRef,
     reactions: post.reactions.map((reaction) => ({
       kind: reaction.kind,
       count: reaction.count.toString(),

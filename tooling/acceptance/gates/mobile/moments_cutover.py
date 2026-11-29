@@ -2,9 +2,33 @@
 
 from collections.abc import Callable, Mapping
 import json
+import re
 from typing import Any
 
 from tooling.acceptance.core import DriverError, GateError
+
+
+def canonical_public_post_id(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[1-9][0-9]{0,18}", value) is not None
+        and int(value) <= (1 << 63) - 1
+    )
+
+
+def require_public_post(row: Mapping[str, Any]) -> str:
+    if not canonical_public_post_id(row.get("postId")):
+        raise GateError("Verified feed did not return a canonical public post ID")
+    if row.get("deleted") is not False or row.get("audienceKind") != 1:
+        raise GateError("Verified feed did not return a live public post")
+    reference = row.get("publicFeedRef")
+    match = re.fullmatch(
+        r"oss://[A-Za-z0-9][A-Za-z0-9._-]{0,254}/post/([1-9][0-9]{0,18})",
+        reference,
+    ) if isinstance(reference, str) else None
+    if not match or not canonical_public_post_id(match.group(1)):
+        raise GateError("Verified feed did not return a canonical public post reference")
+    return reference
 
 
 def read_mobile_moments_feed(session: Any) -> dict[str, Any] | None:
@@ -74,10 +98,25 @@ def assert_public_composer_signed(
                 and row.get("text") == text and row.get("authorPtid") == actor_ptid] if isinstance(posts, list) else []
     if len(matching) != 1:
         raise GateError("Verified sender feed did not read back exactly one authored public post")
-    post_id = matching[0].get("postId")
-    if not isinstance(post_id, str) or not post_id.isascii() or not post_id.isdecimal():
-        raise GateError("Verified sender feed did not return a canonical public post ID")
+    post = matching[0]
+    reference = require_public_post(post)
+    post_id = post["postId"]
     open_mobile_moments_scope(gate, receiver, "explore")
+    receiver_feed = gate._wait_for_value(
+        lambda: read_mobile_moments_feed(receiver), "Verified public receiver feed",
+    )
+    receiver_posts = receiver_feed.get("posts") if isinstance(receiver_feed, dict) else None
+    received_posts = [
+        row for row in receiver_posts if isinstance(row, dict)
+        and row.get("publicFeedRef") == reference
+        and row.get("text") == text and row.get("authorPtid") == actor_ptid
+    ] if isinstance(receiver_posts, list) else []
+    if len(received_posts) != 1:
+        raise GateError("Verified receiver feed did not return exactly the authored public reference")
+    require_public_post(received_posts[0])
     received = gate._wait_post_visible(receiver, post_id, text)
-    return {"publicPostId": post_id, "publicReceiverReadback": received,
+    return {"publicPostId": post_id, "publicPostRef": reference,
+            "publicSenderVerifiedReadback": post,
+            "publicReceiverVerifiedReadback": received_posts[0],
+            "publicReceiverReadback": received,
             "publicReceiverScreenshot": dict(capture_receiver())}
