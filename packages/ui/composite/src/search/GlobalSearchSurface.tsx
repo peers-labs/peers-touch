@@ -502,7 +502,7 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
           {/* Empty state */}
           {showEmptyState && (
             <div className={regionClass('ptc-search-empty', hooks, 'empty')} data-search-empty {...regionData(hooks, 'empty')}>
-              <strong>{t(model.emptyTitleKey ?? 'search.empty.title', { query: model.query.trim() })}</strong>
+              <strong>{t(model.emptyTitleKey ?? 'search.empty.title', { query: (model.displayedQuery ?? model.query).trim() })}</strong>
               <span>{t('search.empty.detail')}</span>
               <span className={regionClass('ptc-search-boundary-inline', hooks, 'emptyBoundary')}>{t('search.boundary')}</span>
             </div>
