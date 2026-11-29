@@ -249,25 +249,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "pr193-search-space-20261129",
-        "revision": 8,
-        "request": "交叉审查发现结果行上按空格不能继续查询；恢复所有可打印字符回到输入框的既有行为",
-        "requestRef": ".local/pr193-search-review/integration-stage1.md F02；当前已授权 PR193 独立复审",
+        "id": "feedback-36201553c6f5fb0fe902410d",
+        "revision": 10,
+        "request": "刷新时保留已经加载的搜索结果及旧查询无结果提示：55条结果不得回退成20条，新查询等待期间不显示针对新查询的无结果结论；沿用已确认的布局与空格行为",
+        "requestRef": ".local/pr193-search-review/integration-final-source-review.md FSR01；native-passive-summary.json 与 pagination-passive-trace.json；本轮 PR193 复验",
         "review": {
-          "sourceDigest": "33faae1fd0dcc8fd1263162aed6c7eecf6ab7edb016e8461e6b4033b0192c77f",
-          "evidence": ".local/pr193-search-review/space-review.html；当前源码实跑 space-observation.json 与已查看 space-fixed-prototype.png；17 项 Search 组件测试和两包类型检查；资料卡恢复目标分支原始源码",
-          "target": "沿用已确认的完整搜索布局；结果行按包括空格在内的可打印字符回到输入框继续查询，空格不打开结果，Enter 打开结果；本轮撤回资料卡和会话轨候选，恢复原实现"
+          "sourceDigest": "e96346ca9773dd4a6c53a9d7fa39304a61dbd40441ecceac62c8aae3f9bdcb25",
+          "evidence": ".local/pr193-search-review/retention-review.html；实际 Portal 截图 retained-empty-after.jpg 和 retained-results-target.jpg 已查看；原型55条DOM与无横向溢出观察；18项共享组件测试、两包类型检查；真实原生失败与55到20记录明确为未通过",
+          "target": "沿用已确认的搜索布局与空格行为；刷新时保留已经加载的55条结果、顺序、选中项和滚动位置，只有真实内容或读取权限变化才更新；新查询等待期间及同查询刷新时保留旧查询对应的无结果提示"
         }
       },
-      "status": "confirmed",
-      "confirmation": {
-        "by": "user:shuxian",
-        "request": "可以；提交到PR，然后检查直到通过然后merge",
-        "evidence": "本会话用户已对 space-review.html 的空格回输入框及撤回未批准资料卡／会话轨迁移目标回复“可以”，随后明确要求提交PR、检查通过后merge；原型呈现未再变动，公开入口只删除已确认撤回的候选导出",
-        "sourceDigest": "33faae1fd0dcc8fd1263162aed6c7eecf6ab7edb016e8461e6b4033b0192c77f",
-        "feedbackId": "pr193-search-space-20261129",
-        "prototypeId": "ui-system"
-      }
+      "status": "pending-review",
+      "confirmation": null
     }
   ]
 }

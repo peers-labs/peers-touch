@@ -198,6 +198,29 @@ describe('GlobalSearchSurface — roving keyboard', () => {
 });
 
 describe('GlobalSearchSurface — empty state', () => {
+  it('keeps the committed empty query while another draft is pending', () => {
+    const container = mount(
+      <GlobalSearchSurface {...makeProps({
+        model: {
+          ...sampleModel,
+          query: 'new-query',
+          displayedQuery: 'old-no-hit',
+          status: 'loading',
+          loadingVisible: true,
+          isProgressive: false,
+          groups: [],
+          showEmpty: true,
+        },
+        t: (key, options) => key === 'search.empty.title'
+          ? `No hits: ${options?.query}` : key,
+      })} />,
+    );
+    expect(container.querySelector<HTMLInputElement>('input')?.value).toBe('new-query');
+    expect(container.querySelector('.ptc-search-empty strong')?.textContent).toBe('No hits: old-no-hit');
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    expect(container.querySelector('.ptc-search-body')?.getAttribute('aria-busy')).toBe('true');
+  });
+
   it('renders data-search-empty when showEmpty=true and no results', () => {
     const container = mount(
       <GlobalSearchSurface
