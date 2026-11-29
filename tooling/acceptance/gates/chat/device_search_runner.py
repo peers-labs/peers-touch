@@ -955,8 +955,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                 return {
                     query: input?.value || '', searchOpen: !!input,
                     hash: location.hash, inputFocused: active === input,
-                    rowKey: active?.matches('.pt-search-row')
-                        ? active.dataset.searchRowKey : null,
+                    resultFocused: !!active?.matches('.pt-search-row'),
                 };
             """)
 
@@ -965,18 +964,46 @@ class DeviceSearchGate(NativeTwoClientGate):
                      "real native Search result keyboard focus")
         before = keyboard_state()
         self.visible("keyboard_row_focus", lambda: (
-            keyboard_state() == before and bool(before["rowKey"])
+            keyboard_state() == before and before["resultFocused"]
             and before["query"] == self.query and not before["inputFocused"]
         ), before)
-        # press() intentionally focuses the field. Send Space directly to the
-        # current result, including key-up, so native button activation is tested.
-        ActionChains(self.receiver.driver).send_keys(Keys.SPACE).perform()
-        self.settled()
-        after = keyboard_state()
-        self.report.runtime["search"]["keyboard"] = {"before": before, "after": after}
+        self.receiver.execute_script("""
+            window.__PT_SPACE_OBSERVATION__ = [];
+            window.__PT_SPACE_LISTENER__ = event => {
+                const target = event.target;
+                window.__PT_SPACE_OBSERVATION__.push({
+                    eventType: event.type, character: event.key,
+                    code: event.code, legacyCode: event.keyCode,
+                    composing: event.isComposing, prevented: event.defaultPrevented,
+                    targetRole: target?.matches('.pt-search-row') ? 'result'
+                        : target?.matches('.pt-search-field input') ? 'input' : 'other',
+                    query: document.querySelector('.pt-search-field input')?.value,
+                });
+            };
+            for (const type of ['keydown', 'keyup', 'input', 'compositionend'])
+                document.addEventListener(type, window.__PT_SPACE_LISTENER__);
+        """)
+        try:
+            # press() intentionally focuses the field. Send Space directly to
+            # the result, including key-up, and observe the delivered events.
+            ActionChains(self.receiver.driver).send_keys(Keys.SPACE).perform()
+            self.settled()
+            after = keyboard_state()
+        finally:
+            events = self.receiver.execute_script("""
+                for (const type of ['keydown', 'keyup', 'input', 'compositionend'])
+                    document.removeEventListener(type, window.__PT_SPACE_LISTENER__);
+                const events = window.__PT_SPACE_OBSERVATION__;
+                delete window.__PT_SPACE_LISTENER__;
+                delete window.__PT_SPACE_OBSERVATION__;
+                return events;
+            """)
+            self.report.runtime["search"]["keyboard"] = {
+                "before": before, "after": keyboard_state(), "events": events,
+            }
         self.visible("space_returns_input", lambda: (
             keyboard_state() == after and after["searchOpen"]
-            and after["inputFocused"] and after["rowKey"] is None
+            and after["inputFocused"] and not after["resultFocused"]
             and after["query"] == self.query + " " and after["hash"] == before["hash"]
             and self.query in self.rows()
         ), {"before": before, "after": after})
