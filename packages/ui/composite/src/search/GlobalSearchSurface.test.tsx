@@ -132,6 +132,94 @@ describe('GlobalSearchSurface — region hooks', () => {
 });
 
 describe('GlobalSearchSurface — roving keyboard', () => {
+  async function press(target: HTMLElement, key: string) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    act(() => { target.dispatchEvent(event); });
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+    return event;
+  }
+
+  it('ArrowUp keeps focus in the input before entering rows', async () => {
+    const intents = makeIntents();
+    const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
+    const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
+    act(() => { input.focus(); });
+    await press(input, 'ArrowUp');
+    expect(document.activeElement).toBe(input);
+    expect(container.querySelector('.ptc-search-row.is-active')).toBeNull();
+    expect(intents.onOpenRow).not.toHaveBeenCalled();
+  });
+
+  it('moves between rows and returns to the input past either edge', async () => {
+    const intents = { ...makeIntents(), onSelectionChange: vi.fn() };
+    const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
+    const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
+    const firstRow = container.querySelector<HTMLElement>('[data-search-row-key="conv-1"]')!;
+    const lastRow = container.querySelector<HTMLElement>('[data-search-row-key="conv-2"]')!;
+    act(() => { input.focus(); });
+    await press(input, 'ArrowDown');
+    expect(document.activeElement).toBe(firstRow);
+    await press(firstRow, 'ArrowDown');
+    expect(document.activeElement).toBe(lastRow);
+    await press(lastRow, 'ArrowUp');
+    expect(document.activeElement).toBe(firstRow);
+    await press(firstRow, 'ArrowUp');
+    expect(document.activeElement).toBe(input);
+    expect(intents.onSelectionChange).toHaveBeenLastCalledWith(null);
+    await press(input, 'ArrowDown');
+    await press(firstRow, 'ArrowDown');
+    await press(lastRow, 'ArrowDown');
+    expect(document.activeElement).toBe(input);
+    expect(intents.onSelectionChange).toHaveBeenLastCalledWith(null);
+    expect(intents.onOpenRow).not.toHaveBeenCalled();
+  });
+
+  it('keeps focus in the input when there are no rows', async () => {
+    const intents = makeIntents();
+    const container = mount(<GlobalSearchSurface {...makeProps({
+      intents, model: { ...sampleModel, groups: [] },
+    })} />);
+    const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
+    act(() => { input.focus(); });
+    await press(input, 'ArrowDown');
+    expect(document.activeElement).toBe(input);
+    await press(input, 'ArrowUp');
+    expect(document.activeElement).toBe(input);
+    expect(intents.onOpenRow).not.toHaveBeenCalled();
+  });
+
+  it.each(['a', '中'])('typing %s on a row returns to the input without opening it', async key => {
+    const intents = { ...makeIntents(), onSelectionChange: vi.fn() };
+    const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
+    const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
+    act(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+    await press(input, 'ArrowDown');
+    const row = container.querySelector<HTMLElement>('[data-search-row-key="conv-1"]')!;
+    expect(document.activeElement).toBe(row);
+    const event = await press(row, key);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(intents.onSelectionChange).toHaveBeenLastCalledWith(null);
+    expect(intents.onQueryChange).toHaveBeenCalledWith(`hello${key}`, true);
+    expect(intents.onOpenRow).not.toHaveBeenCalled();
+  });
+
+  it('a Dead key on a row does not change the query or open the result', async () => {
+    const intents = makeIntents();
+    const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);
+    const input = container.querySelector<HTMLInputElement>('.ptc-search-input')!;
+    act(() => { input.focus(); });
+    await press(input, 'ArrowDown');
+    const row = container.querySelector<HTMLElement>('[data-search-row-key="conv-1"]')!;
+    await press(row, 'Dead');
+    expect(document.activeElement).toBe(row);
+    expect(intents.onQueryChange).not.toHaveBeenCalled();
+    expect(intents.onOpenRow).not.toHaveBeenCalled();
+  });
+
   it('ArrowDown roves from input to first row', async () => {
     const intents = makeIntents();
     const container = mount(<GlobalSearchSurface {...makeProps({ intents })} />);

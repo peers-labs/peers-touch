@@ -1,6 +1,5 @@
 // Focused tests for the pure Search frame contract:
 //   - progressive frames merge by source and never gain a cursor
-//   - roving keyboard model moves real focus and returns to the input
 //   - coverage status and authorized copy text never invent content
 import { describe, expect, it, vi } from 'vitest';
 import { create, toBinary } from '@bufbuild/protobuf';
@@ -11,8 +10,8 @@ import {
 import { decodeSearchFrame } from '../services/search';
 import {
   STABLE_ADMISSION_MS, MAX_QUERY_CHARS, authorizedRowCopyText, clampQuery,
-  coverageStatus, deliveredCoverage, isPrintableCharacterKey, mergeProgressiveFrame,
-  nextRovingIndex, pendingSources, retainTransientlyUnavailableSources, searchPresentation,
+  coverageStatus, deliveredCoverage, mergeProgressiveFrame,
+  pendingSources, retainTransientlyUnavailableSources, searchPresentation,
 } from '../runtimes/searchFrames';
 
 function source(sourceId: string) {
@@ -80,28 +79,6 @@ describe('progressive frame merge', () => {
       'station.social.public', one.deliveredSources,
     );
     expect(merged.response.expiresAtUnixMs).toBe(BigInt(5_000));
-  });
-});
-
-describe('roving keyboard model', () => {
-  it('moves from input to the first row only on ArrowDown', () => {
-    expect(nextRovingIndex(null, 1, 3)).toBe(0);
-    expect(nextRovingIndex(null, -1, 3)).toBeNull();
-  });
-  it('moves between rows and returns to input past either edge', () => {
-    expect(nextRovingIndex(1, 1, 3)).toBe(2);
-    expect(nextRovingIndex(2, 1, 3)).toBeNull();
-    expect(nextRovingIndex(0, -1, 3)).toBeNull();
-  });
-  it('never moves without rows', () => {
-    expect(nextRovingIndex(null, 1, 0)).toBeNull();
-  });
-  it('recognizes printable characters that return focus to the input', () => {
-    expect(isPrintableCharacterKey('a')).toBe(true);
-    expect(isPrintableCharacterKey('中')).toBe(true);
-    expect(isPrintableCharacterKey(' ')).toBe(true);
-    expect(isPrintableCharacterKey('ArrowDown')).toBe(false);
-    expect(isPrintableCharacterKey('Dead')).toBe(false);
   });
 });
 
