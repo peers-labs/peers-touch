@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-11-15
-covered_docs_hash: cbdd4174e8425dab4957ebf25944c82cf423d76a27eaaf7c1290a1dbe086b0f5
+last_verified_at: 2026-11-29
+covered_docs_hash: e18a0d21ac88ad5f2c06daf5376ebb62cf0d840d9a67067f723d8efea530686a
 
 covered_docs:
   - AGENTS.md
@@ -25,6 +25,27 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-11-29 Mobile Delivery Rule Review
+
+Rechecked the changed covered documents against the existing review rules.
+AGENTS retains the user-selected linked-worktree boundary and autonomous local
+checkpoints, without granting push or merge authority. Acceptance retains the
+original Runner, immutable evidence and current-source proof; its SSH selection
+binds both target and source-lease resource. Native restarts and mixed-client
+scope remain owned by the existing Binding and Provisioner. The local iOS
+documentation preserves one resource owner and distinct live/bundled assets.
+
+The diagnostic proposal describes additional Settings and fault requirements;
+it is explicitly non-normative and points to the Desktop implementation
+contract. Its component names and the generated coverage report cannot prove
+product readiness. The knowledge index points to existing lifecycle, inventory
+and diagnostic constraints. Original regressions, Native Journeys, full
+bilateral standards decisions and independent review remain required.
+
+These document changes require no weaker or parallel review rule. The covered
+document hash is re-pinned after this rule review; the hash is not integration
+approval or formal Native proof.
 
 ## Freshness Contract
 

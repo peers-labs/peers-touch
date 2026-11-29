@@ -27,7 +27,9 @@ exact pair and include this table in the transaction's remaining-row check.
 The governing reset boundary is
 [Mobile Acceptance setup](../../client/mobile/acceptance-setup.md).
 
-Run `tooling.acceptance.tests.test_mobile_retained_relationship_fixture`.
+## How to detect a recurrence
+
+Run `python3 -m unittest tooling.acceptance.tests.test_mobile_retained_relationship_fixture`.
 Its repeatable reset check seeds both accepted directions and an unrelated
 relationship, then requires only the unrelated row to remain. The same check
 preserves device queue lanes, messages, devices, sessions and actor keys.

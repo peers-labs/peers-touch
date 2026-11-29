@@ -2,6 +2,7 @@
 kind: invariant
 title: Recovery head admission precedes the PreKey pool lock
 status: active
+detected: 2026-11-24
 owns:
   - apps/station/app/subserver/recovery/
   - apps/station/app/subserver/key_exchange/infrastructure/content_prekey_store.go
@@ -59,3 +60,21 @@ carry other state transitions. Until the cursor reaches those redactions,
 a new archive excludes the affected message rows and their attachments and
 retains the real head. It does not export a tombstone past that head or
 invent a newer checkpoint. The next restore checks the authority again.
+
+## How to verify
+
+Run the original Recovery persistence and Key Exchange tests:
+
+```sh
+go -C apps/station/app test ./subserver/recovery/... ./subserver/key_exchange/... -count=1
+```
+
+Require exact replay, conflicting revisions, revoked-device admission and
+legacy-archive preservation to remain covered. PostgreSQL cases require their
+declared database fixture; a skipped case is not concurrency proof.
+
+Run the shared `messaging-core` recovery and `secure-content-core`
+PreKey-maintenance tests, then the original
+`mobile-simulator-recovery-e2e` Journey. Verify the committed revision and epoch,
+positive current inventory, retained historical messages and attachments, and
+restart recovery of pending requests. Unit tests do not replace Native proof.

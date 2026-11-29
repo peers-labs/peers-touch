@@ -32,6 +32,8 @@ DOM captures. Keeping the object in the result makes the in-memory proof reader
 fail before the JSON writer can serialize it. The regression runs the composer
 capture with real reference objects, then serializes and validates its result.
 
+## How to detect a recurrence
+
 Run `python3 -m unittest tooling.acceptance.gates.mobile.simulator_social_e2e_test`.
 The regression requires waiting past a visible keyboard and propagating invalid
 native reads, and rejects missing or positive keyboard observations in Chat

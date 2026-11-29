@@ -23,6 +23,8 @@ detected: 2026-11-28
 补充包必须保留旧 provider 私钥，不能把 Station 已消耗当作本地可以删除：
 相应 Welcome 可能稍后才到达。持久化失败须恢复原 provider pool。
 
+## How to detect a recurrence
+
 运行 `cargo test --manifest-path packages/messaging-core/Cargo.toml mls::key_packages::tests`。
 回归必须覆盖库存耗尽后生成不同包、只补缺额、初次和补充上传失败后的重试、
 无效计数、持久化回滚，以及补充并重启后仍能处理旧包的延迟 Welcome。

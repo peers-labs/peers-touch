@@ -51,7 +51,7 @@ records under the original limits; a stalled WebView must not be needed to
 flush or read them. No ambient SDK setting may enable cloud upload or add
 business payloads to this store.
 
-To verify a change:
+## How to verify
 
 - Run `pnpm --dir apps/desktop exec vitest run src/kernel/runtimeDiagnostics.test.ts`;
   the active-event test must distinguish user action from later background work.

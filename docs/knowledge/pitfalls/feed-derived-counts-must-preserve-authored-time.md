@@ -12,7 +12,7 @@ owns:
   - apps/station/app/subserver/social/infrastructure/feed_interaction_worker.go
   - apps/station/app/subserver/social/application/feed_thread.go
   - apps/station/app/subserver/social/application/feed_log_service_test.go
-  - apps/desktop/src/services/publicFeedProjection.ts
+  - packages/client-social-feed/src/publicFeedProjection.ts
 referenced-by: []
 related:
   - ../../architecture/domains/social/federation/actor-feed-log.md

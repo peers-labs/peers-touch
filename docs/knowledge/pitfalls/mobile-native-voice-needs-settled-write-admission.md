@@ -27,6 +27,8 @@ MediaRecorder, delivery assertions and wait deadlines remain intact.
 Do not hide the notice, replace the native tap with a JavaScript click, or
 inject audio to work around this condition.
 
+## How to detect a recurrence
+
 Run `python3 -m unittest tooling.acceptance.gates.mobile.simulator_social_e2e_test`.
 The recorder regression requires the existing admission helper before native
 input; the real-reference regression validates keyboard evidence through the
