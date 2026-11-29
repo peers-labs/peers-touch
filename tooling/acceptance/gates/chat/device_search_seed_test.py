@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import GateError
 from tooling.acceptance.gates.chat import device_search_runner as runner
@@ -89,6 +89,42 @@ class DeviceSearchSeedTests(unittest.TestCase):
         with self.assertRaisesRegex(GateError, "did not admit every required message"):
             self.run_seed(gate, harness, wait)
         self.assertEqual(batches, [(1, 10)])
+
+    def test_next_page_cannot_click_a_visible_but_disabled_action(self):
+        gate = object.__new__(runner.DeviceSearchGate)
+        gate.clients = {"alice": Mock()}
+        gate.report = SimpleNamespace(runtime={"search": {}})
+        gate.settled = Mock()
+        gate.wait_js = Mock(side_effect=GateError("next page remains disabled"))
+        with self.assertRaisesRegex(GateError, "remains disabled"):
+            gate.next_search_page(40, 55, 90)
+        gate.receiver.find_element.assert_not_called()
+        self.assertNotIn("paginationActions", gate.report.runtime["search"])
+
+    def test_next_page_keeps_original_counts_and_one_action_after_admission(self):
+        gate = object.__new__(runner.DeviceSearchGate)
+        gate.clients = {"alice": Mock()}
+        gate.report = SimpleNamespace(runtime={"search": {}})
+        gate.settled = Mock()
+        gate.surface = Mock(side_effect=[{"resultCount": 40}, {"resultCount": 55}])
+        events = []
+
+        def wait(expression, description, timeout=30):
+            if ".disabled" in expression:
+                self.assertIn("length === 40", expression)
+                events.append("enabled")
+            else:
+                self.assertIn("length === 55", expression)
+                self.assertIn("aria-busy", expression)
+                self.assertEqual(timeout, 90)
+                events.append("completed")
+
+        gate.wait_js = wait
+        gate.receiver.find_element.return_value.click.side_effect = lambda: events.append("click")
+        gate.next_search_page(40, 55, 90)
+        self.assertEqual(events, ["enabled", "click", "completed"])
+        gate.receiver.find_element.return_value.click.assert_called_once()
+        self.assertEqual(gate.report.runtime["search"]["paginationActions"][0]["afterCount"], 55)
 
 
 if __name__ == "__main__":

@@ -984,6 +984,26 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.press(Keys.BACKSPACE)
         self.settled()
 
+    def next_search_page(self, before_count: int, after_count: int, timeout: int) -> None:
+        self.settled()
+        self.wait_js(
+            "document.querySelector('.pt-search-more')"
+            " && !document.querySelector('.pt-search-more').disabled"
+            f" && document.querySelectorAll('.pt-search-row').length === {before_count}",
+            "enabled next-page action on the completed Search page",
+        )
+        before = self.surface()
+        self.receiver.find_element(".pt-search-more", 20).click()
+        self.wait_js(
+            f"document.querySelectorAll('.pt-search-row').length === {after_count}"
+            " && document.querySelector('.pt-search-body')?.getAttribute('aria-busy') === 'false'",
+            f"completed real Search page with {after_count} messages", timeout=timeout,
+        )
+        self.report.runtime["search"].setdefault("paginationActions", []).append({
+            "beforeCount": before_count, "afterCount": after_count,
+            "before": before, "after": self.surface(),
+        })
+
     def prove_input_continuity(self) -> None:
         self.receiver.execute_script("""
             window.__searchContinuity = {active: true, frames: []};
@@ -1269,12 +1289,8 @@ class DeviceSearchGate(NativeTwoClientGate):
                 self.submit(f"filler-{self.token}")
                 self.wait_js("document.querySelectorAll('.pt-search-row').length === 20",
                              "first real Search page", timeout=90)
-                self.receiver.find_element(".pt-search-more", 20).click()
-                self.wait_js("document.querySelectorAll('.pt-search-row').length === 40",
-                             "second real Search page")
-                self.receiver.find_element(".pt-search-more", 20).click()
-                self.wait_js("document.querySelectorAll('.pt-search-row').length === 55",
-                             "all real filler messages received", timeout=90)
+                self.next_search_page(20, 40, 30)
+                self.next_search_page(40, 55, 90)
             except GateError:
                 self.retain_pagination_failure()
                 raise
