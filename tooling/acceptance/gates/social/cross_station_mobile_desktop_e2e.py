@@ -146,7 +146,7 @@ class Gate(AcceptanceGate):
     def run(self) -> dict[str, Any]:
         desktop_id = "desktop-alice"
         mobile_id = "sim-ios"
-        eve_id = "desktop-eve"
+        eve_id = "sim-ios-peer"
         cleanup: dict[str, Any] = {}
         suite_report: dict[str, Any] | None = None
         source_identity: dict[str, Any] = {}
@@ -160,13 +160,11 @@ class Gate(AcceptanceGate):
             resource_id="social-cross-station-mobile-desktop",
         )
         try:
-            for index, client_id in enumerate(
-                (desktop_id, mobile_id, eve_id)
-            ):
+            for client_id in (desktop_id, mobile_id, eve_id):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=1 if client_id == eve_id else 0,
-                    window_count=2,
+                    window_slot=0,
+                    window_count=1,
                 )
                 self.ledger.record(
                     SuiteRuntimeAction.CLIENT_LAUNCH,
@@ -183,8 +181,9 @@ class Gate(AcceptanceGate):
                 raise GateError("Bob and Eve must share the receiver Station")
             self._prepare_desktop_private_keys(desktop_id)
             evidence["mobileBackupInventory"] = self._wait_for_mobile_private_prekeys(mobile_id)
-            self._prepare_desktop_private_keys(eve_id)
+            evidence["outsiderBackupInventory"] = self._wait_for_mobile_private_prekeys(eve_id)
             self._wait_for_mobile_social_projection(mobile_id)
+            self._wait_for_mobile_social_projection(eve_id)
             self._wait_for_desktop_remote_actor(
                 desktop_id,
                 mobile_id,
@@ -352,29 +351,15 @@ class Gate(AcceptanceGate):
             )
 
             self._scenario_start("unauthorized-denial")
-            eve_read = self._wait_for_desktop_private_read(
+            evidence["unauthorizedDenial"] = self._assert_mobile_outsider_denial(
                 eve_id,
                 desktop_post_id,
-                expected_state="NOT_FOUND_OR_NOT_AUTHORIZED",
-            )
-            self._open_desktop_moments(eve_id)
-            self._wait_desktop_post_absent(eve_id, desktop_post_id, desktop_text)
-            self.assert_condition(
-                "unauthorized_eve_denied",
-                (
-                    all(
-                        not eve_read.get(key)
-                        for key in ("contentKind", "textSha256", "textByteLength",
-                                    "media", "subtypeEvidence", "mentionedActorPtidsSha256")
-                    )
-                ),
-                compact_json({"state": eve_read.get("state")}),
             )
             self._scenario_end(
                 "unauthorized-denial",
-                ui_resource="desktop-eve:open-moments-feed",
-                receiver_resource="desktop-eve:private-post-absent",
-                supporting_resource="desktop-eve:uniform-denial",
+                ui_resource="mobile-eve:open-moments-feed",
+                receiver_resource="mobile-eve:private-post-absent",
+                supporting_resource="mobile-eve:uniform-denial",
             )
 
             self._scenario_start("revocation-and-restart")
@@ -752,6 +737,38 @@ class Gate(AcceptanceGate):
                 timeout_seconds=STEP_TIMEOUT,
             )
         )
+
+    def _assert_mobile_outsider_denial(
+        self,
+        client_id: str,
+        post_id: str,
+    ) -> dict[str, Any]:
+        read = self._wait_for_mobile_private_read(
+            client_id,
+            post_id,
+            expected_state="NOT_FOUND_OR_NOT_AUTHORIZED",
+        )
+        self.assert_condition(
+            "unauthorized_eve_denied",
+            (
+                read.get("state") == "NOT_FOUND_OR_NOT_AUTHORIZED"
+                and read.get("contentKind") is None
+                and read.get("textSha256") is None
+                and all(
+                    not read.get(key)
+                    for key in (
+                        "text", "textByteLength", "media", "mediaStates",
+                        "subtypeEvidence", "mentionedActorPtidsSha256",
+                    )
+                )
+            ),
+            compact_json({"state": read.get("state")}),
+        )
+        self._open_mobile_moments(client_id)
+        self._wait_mobile_post_absent(client_id, post_id)
+        capture = self._capture_mobile(client_id, "unauthorized-eve-denial")
+        self._wait_mobile_post_absent(client_id, post_id)
+        return {**capture, "state": read["state"]}
 
     def _wait_for_mobile_private_prekeys(
         self,

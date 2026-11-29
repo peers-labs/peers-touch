@@ -10266,8 +10266,8 @@ class SocialCrossStationMobileDesktopProvisioner(
         "runtime/social-cross-station-mobile-desktop-actors.json"
     )
     cross_station_friendship_roles = ("alice", "bob")
-    allowed_desktop_client_sets = (frozenset({"desktop-alice", "desktop-eve"}),)
-    required_mobile_client_count = 1
+    allowed_desktop_client_sets = (frozenset({"desktop-alice"}),)
+    required_mobile_client_count = 2
     reset_cross_station_follow_edges = True
     gate_ids = SOCIAL_CROSS_STATION_MIXED_GATE_IDS
     child_harness_actions = (
@@ -10282,7 +10282,8 @@ class SocialCrossStationMobileDesktopProvisioner(
         return SelectedMobileSimulatorProvisioner(
             contract,
             clients=tuple(client for client in load_mobile_simulator_spec().clients
-                          if client.id == "sim-ios" and client.platform == "ios"),
+                          if client.id in {"sim-ios", "sim-ios-peer"}
+                          and client.platform == "ios"),
             runtime_source_commit=source_commit,
             repo_root=REPO_ROOT,
             build_environment=self._transport_environment,

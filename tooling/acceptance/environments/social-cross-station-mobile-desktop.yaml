@@ -55,9 +55,9 @@
       }
     },
     {
-      "id": "desktop-eve",
+      "id": "sim-ios-peer",
       "actor": "eve",
-      "runtime": "native-tauri",
+      "runtime": "tauri-ios-simulator",
       "required_service_roles": ["station"],
       "service_bindings": {
         "station": {
@@ -81,8 +81,8 @@
   ],
   "default_client_ids": [
     "desktop-alice",
-    "desktop-eve",
-    "sim-ios"
+    "sim-ios",
+    "sim-ios-peer"
   ],
   "harness": {
     "namespace": "__PEERS_MOBILE_ACCEPTANCE__",
@@ -115,10 +115,10 @@
       "SOC-SEC-RC09 iOS subset and SOC-SEC-AS25",
       "bidirectional Desktop and iOS private Moment delivery across two Stations",
       "canonical Post identity, comments, reactions, restart convergence, and receiver-visible surfaces",
-      "unauthorized denial in Eve's Desktop session at Bob's Station"
+      "uniform unauthorized denial and no visible private content in Eve's isolated iOS session at Bob's Station"
     ],
     "does_not_prove": [
-      "Android interoperability or the separate iOS non-recipient journey",
+      "Android interoperability",
       "iOS to Android interoperability",
       "cross-Federation private delivery",
       "physical-device interruption behavior"
