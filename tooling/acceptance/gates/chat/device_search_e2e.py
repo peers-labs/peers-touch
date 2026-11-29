@@ -150,14 +150,14 @@ def validate_search_report(report: dict, source_ref: ArtifactRef, store: Evidenc
     keyboard = search.get("keyboard", {})
     before, after = keyboard.get("before", {}), keyboard.get("after", {})
     require(
-        before.get("searchOpen") is True and bool(before.get("rowKey"))
+        before.get("searchOpen") is True and before.get("resultFocused") is True
         and before.get("inputFocused") is False and bool(before.get("query"))
         and before["query"] == ui["keyboard_row_focus"]["rendering"].get("query"),
         "Space must start from a real focused native Search result",
     )
     require(
         after.get("searchOpen") is True and after.get("inputFocused") is True
-        and after.get("rowKey") is None and after.get("hash") == before.get("hash")
+        and after.get("resultFocused") is False and after.get("hash") == before.get("hash")
         and after.get("query") == before["query"] + " "
         and after["query"] == ui["space_returns_input"]["rendering"].get("query"),
         "Space key-up must return to the input, append one space and preserve navigation",
