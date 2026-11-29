@@ -1,4 +1,4 @@
-// Pure Search frame logic: progressive merging, roving keyboard navigation,
+// Pure Search frame logic: progressive merging,
 // coverage status and authorized copy text. No React, no IPC, no content cache
 // here — the runtime owns transport and the component owns rendering.
 import {
@@ -139,27 +139,6 @@ export function coverageStatus(coverage: SourceCoverage): CoverageStatusKind | n
     default:
       return null;
   }
-}
-
-// ── Roving keyboard model ─────────────────────────────────────────────────
-
-export type RowFocus = number | null;
-
-/**
- * Move real DOM focus over result rows. `null` means the input owns focus;
- * ArrowUp on the first row returns focus to the input instead of clamping.
- */
-export function nextRovingIndex(current: RowFocus, delta: 1 | -1, count: number): RowFocus {
-  if (count <= 0) return null;
-  if (current === null) return delta === 1 ? 0 : null;
-  const next = current + delta;
-  if (next < 0 || next >= count) return null;
-  return next;
-}
-
-/** A printable character typed while a row owns focus returns to the input. */
-export function isPrintableCharacterKey(key: string): boolean {
-  return key.length === 1;
 }
 
 /**
