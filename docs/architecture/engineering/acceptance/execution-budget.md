@@ -21,7 +21,10 @@ Catalog timeout 是完整命令的保护上界，不是产品承诺或性能目�
 ### Parent capability 的工作期限
 
 已有预算执行中的 `prepare_gate_launch_context` 接收当前 `GateExecution`，
-在 seal 前调用 `context.bind_work_deadline(execution.ends["work"])`。
+核对 Gate 身份后返回 context。Runner 先接管返回对象的清理责任，再在
+`launch-work-bind` 阶段调用
+`context.bind_work_deadline(execution.ends["work"])`，随后 seal。
+绑定拒绝或被原工作时限中断时，原 cleanup 尾部仍 quiesce/close 该对象。
 这个绝对时间来自原 Gate 的工作开始与 request 期限，不从 context 创建、
 child 请求或 helper 调用重新计算。绑定只允许在 CREATED 状态执行一次，
 不得替换；已到期的时间仍原样绑定，后续 dispatch 返回 typed timeout，

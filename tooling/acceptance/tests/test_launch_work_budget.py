@@ -203,6 +203,11 @@ class RunnerLaunchWorkDeadlineTests(unittest.TestCase):
             "provisioning_run_id": "provisioning-run-b",
             "required_capabilities": ("synthetic.echo",),
         }])
+        if execution is not None:
+            execute_stage(
+                execution, "launch-work-bind", prepared.bind_work_deadline,
+                execution.ends["work"],
+            )
         context.seal(**IDENTITY)
         return context
 
@@ -276,6 +281,95 @@ class RunnerLaunchWorkDeadlineTests(unittest.TestCase):
         keywords = {keyword.arg: keyword.value for keyword in calls[0].keywords}
         self.assertIn("gate_execution", keywords)
         self.assertEqual(ast.dump(keywords["gate_execution"]), ast.dump(calls[0].args[0]))
+
+    def test_rejected_binding_preserves_runner_context_cleanup_ownership(self):
+        context = EphemeralGateLaunchContext(required_capabilities=("synthetic.echo",))
+        handler = DeadlineRecordingHandler()
+        context.register_capability("synthetic.echo", handler)
+        context.bind_work_deadline(time.monotonic() + 20)
+        prepared = None
+        execution = GateExecution(
+            "synthetic-gate", GateTimeLimits(cleanup_seconds=5, publish_seconds=7),
+            time.monotonic() + 10,
+        )
+        try:
+            prepared, _ = execute_stage(
+                execution, "launch-context", self.runner.prepare_gate_launch_context,
+                gate={"id": "synthetic-gate", "ephemeralCapabilities": ["synthetic.echo"]},
+                gate_run=SimpleNamespace(run_id="evidence-run-a"),
+                provisioner=SimpleNamespace(create_gate_launch_context=lambda **_: context),
+                manifest={"runId": "provisioning-run-b"},
+                gate_execution=execution,
+            )
+            with self.assertRaises(EphemeralLaunchContextInvalid):
+                execute_stage(
+                    execution, "launch-work-bind", prepared.bind_work_deadline,
+                    execution.ends["work"],
+                )
+        finally:
+            self.assertIs(prepared, context)
+            self.assertTrue(close_context(prepared).succeeded)
+        self.assertIsNotNone(context.cleanup_result)
+
+    def test_work_alarm_during_binding_preserves_runner_context_cleanup_ownership(self):
+        from tooling.acceptance.core.execution_budget import ExecutionDeadline
+        context = EphemeralGateLaunchContext(required_capabilities=("synthetic.echo",))
+        context.register_capability("synthetic.echo", DeadlineRecordingHandler())
+        locked, release = threading.Event(), threading.Event()
+        def hold_lock():
+            with context._lock:
+                locked.set()
+                release.wait(2)
+        holder = threading.Thread(target=hold_lock)
+        holder.start()
+        self.assertTrue(locked.wait(1))
+        prepared = None
+        execution = GateExecution(
+            "synthetic-gate",
+            GateTimeLimits(work_seconds=0.15, cleanup_seconds=1, publish_seconds=1),
+            time.monotonic() + 3,
+        )
+        try:
+            prepared, _ = execute_stage(
+                execution, "launch-context", self.runner.prepare_gate_launch_context,
+                gate={"id": "synthetic-gate", "ephemeralCapabilities": ["synthetic.echo"]},
+                gate_run=SimpleNamespace(run_id="evidence-run-a"),
+                provisioner=SimpleNamespace(create_gate_launch_context=lambda **_: context),
+                manifest={"runId": "provisioning-run-b"},
+                gate_execution=execution,
+            )
+            with self.assertRaises(ExecutionDeadline) as failure:
+                execute_stage(
+                    execution, "launch-work-bind", prepared.bind_work_deadline,
+                    execution.ends["work"],
+                )
+            self.assertEqual(failure.exception.stage, "launch-work-bind")
+        finally:
+            release.set()
+            holder.join(2)
+            self.assertIs(prepared, context)
+            self.assertTrue(close_context(prepared).succeeded)
+
+    def test_original_runner_binds_after_ownership_assignment_before_seal(self):
+        tree = ast.parse((REPO_ROOT / "tooling/scripts/acceptance-run.py").read_text())
+        stages = {}
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "execute_stage" and len(node.args) > 2
+                and isinstance(node.args[1], ast.Constant)
+                and node.args[1].value in {"launch-context", "launch-work-bind", "launch-seal"}
+            ):
+                stages[node.args[1].value] = node
+        self.assertLess(stages["launch-context"].lineno, stages["launch-work-bind"].lineno)
+        self.assertLess(stages["launch-work-bind"].lineno, stages["launch-seal"].lineno)
+        self.assertEqual(
+            ast.unparse(stages["launch-work-bind"].args[2]),
+            "launch_context.bind_work_deadline",
+        )
+        self.assertEqual(
+            ast.unparse(stages["launch-work-bind"].args[3]), "execution.ends['work']",
+        )
 
 
 if __name__ == "__main__":

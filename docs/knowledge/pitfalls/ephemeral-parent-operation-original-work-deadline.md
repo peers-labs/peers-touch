@@ -30,8 +30,11 @@ receive the absolute work end already fixed by the original Runner.
 
 ## Mitigation
 
-`prepare_gate_launch_context` binds the existing `GateExecution.ends["work"]`
-once before sealing; the Core broker consumes that same end for every request.
+`prepare_gate_launch_context` returns the context before the fallible binding.
+The Runner takes cleanup ownership, then binds the existing
+`GateExecution.ends["work"]` once in `launch-work-bind` before sealing; the Core
+broker consumes that same end for every request. Binding rejection or the
+original work alarm must still reach the Runner's context cleanup.
 The exact calculation and unchanged transport/cleanup boundaries are owned by
 `execution-budget.md`, not by concrete Provisioners or this knowledge entry.
 
@@ -48,5 +51,6 @@ python3 -B -m unittest -v tooling.acceptance.tests.test_launch_work_budget
 The tests execute the real preparation helper and broker with synthetic
 handlers. They check request/Gate clamping, repeated requests, expired work,
 child-clock translation, cancellation, unchanged exit tails, foreign Gate
-rejection, and the original Runner call site. They do not qualify any
+rejection, binding rejection/work-alarm cleanup ownership, and the original
+Runner call site. They do not qualify any
 concrete handler's nested waits, native input, or product report publication.

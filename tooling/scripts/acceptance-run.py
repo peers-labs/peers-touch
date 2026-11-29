@@ -1395,8 +1395,6 @@ def prepare_gate_launch_context(
             ),
             resource=f"ephemeral-capabilities:{gate_id}",
         )
-    if gate_execution is not None:
-        context.bind_work_deadline(gate_execution.ends["work"])
     return context, provisioning_run_id
 
 
@@ -3386,6 +3384,12 @@ def main() -> int:
                             manifest=manifest,
                             gate_execution=execution,
                         )
+                        if execution is not None:
+                            execute_stage(
+                                execution, "launch-work-bind",
+                                launch_context.bind_work_deadline,
+                                execution.ends["work"],
+                            )
                         execute_stage(
                             execution, "launch-seal", launch_context.seal,
                             workspace_id=gate_run.store.workspace_id,
