@@ -771,16 +771,16 @@ function ChatPageInner({
           stageIds: saved?.stagedAttachmentIds ?? [],
         });
         const restored = recoveredComposerDraft(saved, native);
-        if (
-          draftLoadGenerationRef.current !== loadGeneration
-          || (!preserveDraft && (draftValueRef.current
-            || replyToMessageUlidRef.current
-            || encryptedAttachmentRefsRef.current.length > 0
-            || attachmentDraftsRef.current.length > 0))
-        ) {
-          return;
-        }
-        if (!preserveDraft) {
+        if (draftLoadGenerationRef.current !== loadGeneration) return;
+        // New input owns the text/reply fields, but unsent native sources still
+        // belong in the composer. Skipping their restoration hides attachments
+        // that would otherwise reappear on the next process restart.
+        const hasCurrentComposerIntent = Boolean(
+          draftValueRef.current || replyToMessageUlidRef.current
+          || encryptedAttachmentRefsRef.current.length > 0
+          || attachmentDraftsRef.current.length > 0,
+        );
+        if (!preserveDraft && !hasCurrentComposerIntent) {
           draftValueRef.current = restored.text;
           replyToMessageUlidRef.current = restored.replyToMessageId;
           encryptedAttachmentRefsRef.current = restored.encryptedAttachmentRefs;

@@ -2,11 +2,190 @@
 
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import { MobileDraftEnvelopeV2Schema } from '../../gen/proto/domain/mobile/reliability_pb';
 import { buildChatDraftEnvelope, readChatDraftEnvelope, isChatComposerDraftEmpty } from './chatDraftEnvelope';
 import { recoveredComposerDraft } from './composerRecoveryProjection';
+import { rebindRecoveredChatAttachmentDrafts } from './chatAttachmentDraftState';
+import ts from 'typescript';
+
+// Execute the production Effect callback, including its async boundaries.
+// No copy of the restoration algorithm is used by these race regressions.
+function composerRestorationHarness({ retained = false } = {}) {
+  const source = ts.createSourceFile('ChatPage.tsx', readFileSync(
+    new URL('../../pages/ChatPage.tsx', import.meta.url), 'utf8',
+  ), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const callbacks: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect'
+      && node.arguments[0]?.getText(source).includes('messagingRecoverAttachmentComposer')) {
+      callbacks.push(node.arguments[0]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  expect(callbacks).toHaveLength(1);
+  const scope = 'account:conversation';
+  const session = { stationPeerId: 'station-a', actorRef: { ptid: 'alice' } };
+  let resolveNative;
+  const native = new Promise(resolve => { resolveNative = resolve; });
+  const state = {
+    draftSessionRef: { current: session },
+    draftScopeKey: 'account', activeConversationId: 'conversation',
+    restoredComposerScope: { current: '' },
+    initializedComposerScope: { current: retained ? scope : '' },
+    draftLoadGenerationRef: { current: 0 },
+    composingRef: { current: false },
+    composerSubmittingRef: { current: false },
+    suspendedComposerRef: { current: null },
+    replyToMessageUlidRef: { current: '' },
+    encryptedAttachmentRefsRef: { current: [] },
+    conversationSettingsAttemptRef: { current: 0 },
+    conversationSettingsPendingRef: { current: false },
+    pendingAttachmentSubmissionRef: { current: null },
+    draftValueRef: { current: retained ? 'Retained input' : '' },
+    attachmentDraftsRef: { current: [] },
+    discardedAttachmentDraftIdsRef: { current: new Set() },
+    draftWriteQueueRef: { current: Promise.resolve() },
+    draftPort: { load: vi.fn(async () => buildChatDraftEnvelope({
+      stationPeerId: session.stationPeerId, actorPtid: session.actorRef.ptid,
+    }, 'conversation', {
+      text: 'Saved text', replyToMessageId: '', encryptedAttachmentRefs: [],
+    }, 1234)) },
+    MobileDraftSurfaceKind: { CHAT_COMPOSER: 1 },
+    readChatDraftEnvelope, recoveredComposerDraft, rebindRecoveredChatAttachmentDrafts,
+    messagingRecoverAttachmentComposer: vi.fn(() => native),
+    messagingRestoreAttachmentStage: vi.fn(async ({ stageId }) => ({
+      stage: { stageId, filename: `${stageId}.wav`, mimeType: 'audio/wav' },
+      assetUrl: `chat-file://localhost/${stageId}`, accessHandle: `grant-${stageId}`,
+    })),
+    releaseDraftPreview: vi.fn(),
+    translateRef: { current: key => key },
+    formatChatOperationError: String,
+    IDLE_CONVERSATION_SETTINGS_FEEDBACK: {},
+  };
+  for (const name of [
+    'setActionSheetOpen', 'setGroupManageOpen', 'setComposerEmojiOpen',
+    'setComposerSubmitting', 'setEditingMessage', 'setReplyToMessageUlid',
+    'setEncryptedAttachmentRefs', 'setMessageActionUlid', 'setSelectionActive',
+    'setSelectedMessageIds', 'setSelectionBusy', 'setForwardMessageSource',
+    'setForwardPendingDestinationId', 'setForwardError', 'setClearHistoryConfirmOpen',
+    'setClearHistoryBusy', 'setConversationSettingsState', 'setLocalActionError',
+    'setPendingAttachmentSubmission', 'setDraft', 'setThreadRootMessageUlid',
+  ]) state[name] = vi.fn();
+  state.setAttachmentDrafts = next => {
+    state.attachmentDraftsRef.current = typeof next === 'function'
+      ? next(state.attachmentDraftsRef.current) : next;
+  };
+  const code = ts.transpileModule(`return (${callbacks[0].getText(source)});`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const effect = new Function(...Object.keys(state), code)(...Object.values(state));
+  const cleanup = effect();
+  return { state, scope, cleanup, resolveNative };
+}
+
+describe('Chat composer asynchronous restoration', () => {
+  const nativeStages = ['old-file', 'old-audio'].map(stageId => ({
+    stageId, filename: `${stageId}.wav`, mimeType: 'audio/wav',
+  }));
+
+  it('retains new typing while making every unsent native source visible', async () => {
+    const { state, scope, resolveNative } = composerRestorationHarness();
+    await vi.waitFor(() => expect(state.messagingRecoverAttachmentComposer).toHaveBeenCalledOnce());
+    state.draftValueRef.current = 'New input before loading finishes';
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.restoredComposerScope.current).toBe(scope));
+    expect(state.draftValueRef.current).toBe('New input before loading finishes');
+    expect(state.setDraft).not.toHaveBeenCalledWith('Saved text');
+    expect(state.attachmentDraftsRef.current.map(item => item.attachment.stageId))
+      .toEqual(['old-file', 'old-audio']);
+  });
+
+  it('retains a new picker upload while restoring earlier completed sources', async () => {
+    const { state, scope, resolveNative } = composerRestorationHarness();
+    await vi.waitFor(() => expect(state.messagingRecoverAttachmentComposer).toHaveBeenCalledOnce());
+    const upload = { id: 'new-picker', filename: 'new.txt', status: 'uploading' };
+    state.attachmentDraftsRef.current = [upload];
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.restoredComposerScope.current).toBe(scope));
+    expect(state.attachmentDraftsRef.current[0]).toBe(upload);
+    expect(state.attachmentDraftsRef.current.slice(1).map(item => item.id))
+      .toEqual(['old-file', 'old-audio']);
+    expect(state.draftValueRef.current).toBe('');
+  });
+
+  it('restores saved input when no new composer intent exists', async () => {
+    const { state, scope, resolveNative } = composerRestorationHarness();
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.restoredComposerScope.current).toBe(scope));
+    expect(state.draftValueRef.current).toBe('Saved text');
+    expect(state.attachmentDraftsRef.current).toHaveLength(2);
+  });
+
+  it('refreshes a retained view without replacing its current input', async () => {
+    const { state, scope, resolveNative } = composerRestorationHarness({ retained: true });
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.restoredComposerScope.current).toBe(scope));
+    expect(state.draftValueRef.current).toBe('Retained input');
+    expect(state.setDraft).not.toHaveBeenCalled();
+    expect(state.attachmentDraftsRef.current).toHaveLength(2);
+  });
+
+  it('does not restore sources after the exact route generation is cancelled', async () => {
+    const { state, cleanup, resolveNative } = composerRestorationHarness();
+    await vi.waitFor(() => expect(state.messagingRecoverAttachmentComposer).toHaveBeenCalledOnce());
+    cleanup();
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.draftPort.load).toHaveBeenCalledOnce());
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(state.messagingRestoreAttachmentStage).not.toHaveBeenCalled();
+    expect(state.attachmentDraftsRef.current).toEqual([]);
+    expect(state.restoredComposerScope.current).toBe('');
+  });
+
+  it('releases recovered grants when the route changes during preview restoration', async () => {
+    const { state, cleanup, resolveNative } = composerRestorationHarness();
+    let resolvePreview;
+    state.messagingRestoreAttachmentStage.mockImplementationOnce(() => new Promise(resolve => {
+      resolvePreview = resolve;
+    }));
+    resolveNative({ stages: [nativeStages[0]], adoptedMessage: null });
+    await vi.waitFor(() => expect(state.messagingRestoreAttachmentStage).toHaveBeenCalledOnce());
+    cleanup();
+    resolvePreview({
+      stage: nativeStages[0], assetUrl: 'chat-file://localhost/late',
+      accessHandle: 'late-grant',
+    });
+    await vi.waitFor(() => expect(state.releaseDraftPreview).toHaveBeenCalledOnce());
+    expect(state.releaseDraftPreview).toHaveBeenCalledWith(
+      state.draftSessionRef.current, expect.objectContaining({ previewHandle: 'late-grant' }),
+    );
+    expect(state.attachmentDraftsRef.current).toEqual([]);
+    expect(state.restoredComposerScope.current).toBe('');
+  });
+
+  it('does not revive a source removed while its preview grant is loading', async () => {
+    const { state, scope, resolveNative } = composerRestorationHarness();
+    let resolvePreview;
+    state.messagingRestoreAttachmentStage.mockImplementationOnce(() => new Promise(resolve => {
+      resolvePreview = resolve;
+    }));
+    resolveNative({ stages: [nativeStages[0]], adoptedMessage: null });
+    await vi.waitFor(() => expect(state.messagingRestoreAttachmentStage).toHaveBeenCalledOnce());
+    state.discardedAttachmentDraftIdsRef.current.add(nativeStages[0].stageId);
+    resolvePreview({
+      stage: nativeStages[0], assetUrl: 'chat-file://localhost/removed',
+      accessHandle: 'removed-grant',
+    });
+    await vi.waitFor(() => expect(state.restoredComposerScope.current).toBe(scope));
+    expect(state.attachmentDraftsRef.current).toEqual([]);
+    expect(state.releaseDraftPreview).toHaveBeenCalledWith(
+      state.draftSessionRef.current, expect.objectContaining({ previewHandle: 'removed-grant' }),
+    );
+  });
+});
 
 describe('Mobile Chat draft persistence contract', () => {
   const pageSource = readFileSync(
