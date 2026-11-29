@@ -113,6 +113,7 @@ const nodes = input.nodes.map(value => ({
   closest: () => value.hidden || value.inert ? {} : null,
   getClientRects: () => value.noRects ? [] : [{}],
   getAttribute: name => value.attributes?.[name] ?? null,
+  querySelector: selector => selector === 'audio' ? value.audio ?? null : null,
 }));
 global.document = {
   querySelector: () => nodes[0] ?? null,
@@ -131,6 +132,66 @@ process.stdout.write(JSON.stringify(result ?? null));
 
         session.execute_script.side_effect = execute
         return session
+
+    def test_media_readiness_ignores_an_unrelated_retained_audio_draft(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        sources = [
+            {"filename": "current.txt", "mimeType": "text/plain"},
+            {"filename": "current.wav", "mimeType": "audio/wav"},
+        ]
+        session = self._visible_dom_session([
+            {"attributes": {"data-attachment-filename": "previous.wav",
+                            "data-attachment-draft-state": "ready"},
+             "audio": {"readyState": 0, "networkState": 2}},
+            {"attributes": {"data-attachment-filename": "current.txt",
+                            "data-attachment-draft-state": "ready"}},
+            {"attributes": {"data-attachment-filename": "current.wav",
+                            "data-attachment-draft-state": "ready"},
+             "audio": {"readyState": 1, "networkState": 1}},
+        ])
+        self.assertEqual(gate._wait_for_composer_media(session, sources), {
+            "readyCount": 2, "filenames": ["current.txt", "current.wav"],
+            "audioMetadataLoaded": True,
+        })
+
+    def test_unrelated_playable_audio_cannot_mask_a_failed_requested_preview(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session = self._visible_dom_session([
+            {"attributes": {"data-attachment-filename": "previous.wav",
+                            "data-attachment-draft-state": "ready"},
+             "audio": {"readyState": 1, "networkState": 1}},
+            {"attributes": {"data-attachment-filename": "current.wav",
+                            "data-attachment-draft-state": "ready"},
+             "audio": {"readyState": 0, "networkState": 3, "error": {"code": 4}}},
+        ])
+        with patch(
+            "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+            side_effect=[0, 0, 31],
+        ), patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            with self.assertRaises(GateError) as caught:
+                gate._wait_for_composer_media(session, [
+                    {"filename": "current.wav", "mimeType": "audio/wav"},
+                ])
+        self.assertIn('"audioErrorCode": 4', str(caught.exception))
+
+    def test_a_missing_requested_audio_element_remains_failed(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session = self._visible_dom_session([
+            {"attributes": {"data-attachment-filename": "previous.wav",
+                            "data-attachment-draft-state": "ready"},
+             "audio": {"readyState": 1, "networkState": 1}},
+            {"attributes": {"data-attachment-filename": "current.wav",
+                            "data-attachment-draft-state": "ready"}},
+        ])
+        with patch(
+            "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+            side_effect=[0, 0, 31],
+        ), patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            with self.assertRaises(GateError) as caught:
+                gate._wait_for_composer_media(session, [
+                    {"filename": "current.wav", "mimeType": "audio/wav"},
+                ])
+        self.assertIn('"audioPresent": false', str(caught.exception))
 
     def test_ui_readback_uses_visible_retained_frame(self) -> None:
         for excluded in ("hidden", "inert", "noRects", "invisible"):

@@ -5889,19 +5889,28 @@ return row?.getAttribute('data-unread') === 'false'
                 """
 const rows = Array.from(document.querySelectorAll('[data-attachment-draft-id]'))
   .filter(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
-const ready = arguments[0].every(source => rows.some(row =>
-  row.getAttribute('data-attachment-filename') === source.filename
-  && row.getAttribute('data-attachment-draft-state') === 'ready'));
-const audio = rows.find(row => row.querySelector('audio'))?.querySelector('audio');
+const matches = arguments[0].map(source => rows.filter(row =>
+  row.getAttribute('data-attachment-filename') === source.filename));
+const requestedRows = matches.map(found => found.length === 1 ? found[0] : null);
+const ready = requestedRows.every(row =>
+  row && row.getAttribute('data-attachment-draft-state') === 'ready');
+const requestedAudio = arguments[0].flatMap((source, index) =>
+  source.mimeType.startsWith('audio/') ? [requestedRows[index]?.querySelector('audio')] : []);
+const audio = requestedAudio[0];
 return {
-  ready: Boolean(ready && audio && audio.readyState >= 1 && !audio.error),
-  readyCount: rows.length,
-  filenames: rows.map(row => row.getAttribute('data-attachment-filename')),
-  draftStates: rows.map(row => row.getAttribute('data-attachment-draft-state')),
+  ready: Boolean(ready && requestedAudio.length > 0 &&
+    requestedAudio.every(item => item && item.readyState >= 1 && !item.error)),
+  readyCount: requestedRows.filter(Boolean).length,
+  filenames: requestedRows.filter(Boolean).map(row => row.getAttribute('data-attachment-filename')),
+  draftStates: requestedRows.map(row => row?.getAttribute('data-attachment-draft-state') ?? null),
   audioPresent: Boolean(audio),
   audioReadyState: audio?.readyState ?? null,
   audioNetworkState: audio?.networkState ?? null,
   audioErrorCode: audio?.error?.code ?? null,
+  audioStates: requestedAudio.map(item => ({
+    present: Boolean(item), readyState: item?.readyState ?? null,
+    networkState: item?.networkState ?? null, errorCode: item?.error?.code ?? null,
+  })),
 };
 """, sources,
             )
@@ -5910,7 +5919,7 @@ return {
             observed.update({
                 key: value.get(key) for key in (
                     "readyCount", "draftStates", "audioPresent", "audioReadyState",
-                    "audioNetworkState", "audioErrorCode",
+                    "audioNetworkState", "audioErrorCode", "audioStates",
                 )
             })
             if value.get("ready") is not True:
