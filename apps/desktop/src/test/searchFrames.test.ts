@@ -168,12 +168,12 @@ describe('progressive presentation decision', () => {
       }).showEmpty).toBe(false);
     }
 
-    // Same final frame shape but still loading (e.g. late publication): no empty.
+    // A new read keeps the completed empty frame attached to its old query.
     const loading = searchPresentation({
       ...base, status: 'loading', response: finalResponse,
       displayedQuery: 'camino', progressive: null, progressiveRequestId: null,
     });
-    expect(loading.showEmpty).toBe(false);
+    expect(loading.showEmpty).toBe(true);
 
     // Terminal error must never render empty, even with a zero-item frame.
     const errored = searchPresentation({
@@ -183,6 +183,32 @@ describe('progressive presentation decision', () => {
     });
     expect(errored.showEmpty).toBe(false);
   });
+
+  it.each(['camino', 'next query'])('retains a completed empty frame while %s is pending', draft => {
+    const completed = response({ items: [] });
+    const next = response({ items: [item('device.messaging', 'new')] });
+    const presentation = searchPresentation({
+      ...base, draft, displayedQuery: 'camino', response: completed,
+      progressive: next, progressiveRequestId: 'new-flight',
+    });
+    expect(presentation.observation).toBe(completed);
+    expect(presentation.showEmpty).toBe(true);
+    expect(presentation.isProgressive).toBe(false);
+    expect(presentation.pendingSources).toEqual([]);
+  });
+
+  it.each([SourceState.PARTIAL, SourceState.INDEXING, SourceState.UNAVAILABLE])(
+    'never calls concealed or incomplete coverage an empty result (%s)',
+    state => {
+      const presentation = searchPresentation({
+        ...base, displayedQuery: 'camino', response: response({
+          items: [], coverage: [{ sourceId: 'device.messaging', state } as SourceCoverage],
+        }),
+        progressiveRequestId: null,
+      });
+      expect(presentation.showEmpty).toBe(false);
+    },
+  );
 
   it('labels an empty Device-suggestion draft as recent with quick functions', () => {
     const presentation = searchPresentation({

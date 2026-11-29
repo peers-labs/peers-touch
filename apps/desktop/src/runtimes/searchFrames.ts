@@ -203,7 +203,7 @@ export interface SearchPresentation {
   isProgressive: boolean;
   /** Sources that have not delivered a progressive frame yet. */
   pendingSources: string[];
-  /** The qualified final frame for the current draft owns the empty state. */
+  /** The retained qualified final frame owns its query-specific empty state. */
   showEmpty: boolean;
   /** Quick functions belong to the empty Device-suggestion surface only. */
   showQuickFunctions: boolean;
@@ -224,18 +224,16 @@ export function searchPresentation(input: PresentationInput): SearchPresentation
     };
   }
   const draft = input.draft.trim();
-  const finalMatches = !!input.response
-    && input.displayedQuery === draft
-    && input.displayedFilter === input.contentFilter;
-  const isProgressive = input.mode === 'submit' && !finalMatches && !!input.progressiveRequestId;
-  const observation = finalMatches || !input.progressiveRequestId ? input.response : input.progressive;
+  const isProgressive = input.mode === 'submit' && !input.response && !!input.progressiveRequestId;
+  const observation = input.response ?? input.progressive;
   const pending = isProgressive && observation
     ? pendingSources(observation, input.progressiveSources)
     : [];
-  const showEmpty = finalMatches
-    && input.status === 'ready'
+  const showEmpty = !!input.response
+    && (input.status === 'ready' || input.status === 'loading')
     && !input.errorKey
-    && (observation?.items.length ?? 0) === 0;
+    && input.response.coverage.every(source => source.state === SourceState.READY)
+    && input.response.items.length === 0;
   const showQuickFunctions = input.mode === 'suggest' && !draft;
   const groupTitle: SearchGroupTitle = input.mode === 'submit'
     ? 'search.results'

@@ -250,7 +250,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-36201553c6f5fb0fe902410d",
-        "revision": 10,
+        "revision": 11,
         "request": "刷新时保留已经加载的搜索结果及旧查询无结果提示：55条结果不得回退成20条，新查询等待期间不显示针对新查询的无结果结论；沿用已确认的布局与空格行为",
         "requestRef": ".local/pr193-search-review/integration-final-source-review.md FSR01；native-passive-summary.json 与 pagination-passive-trace.json；本轮 PR193 复验",
         "review": {
@@ -259,8 +259,15 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "target": "沿用已确认的搜索布局与空格行为；刷新时保留已经加载的55条结果、顺序、选中项和滚动位置，只有真实内容或读取权限变化才更新；新查询等待期间及同查询刷新时保留旧查询对应的无结果提示"
         }
       },
-      "status": "pending-review",
-      "confirmation": null
+      "status": "confirmed",
+      "confirmation": {
+        "by": "user:shuxian",
+        "request": "可以",
+        "evidence": "本会话用户要求打开 retention-review.html 查看；助手已用 open 打开并明确告知可回复确认这两个修复目标，随后用户回复“可以”，确认刷新保留已加载55条结果以及新查询返回前保留旧查询无结果提示。",
+        "sourceDigest": "e96346ca9773dd4a6c53a9d7fa39304a61dbd40441ecceac62c8aae3f9bdcb25",
+        "feedbackId": "feedback-36201553c6f5fb0fe902410d",
+        "prototypeId": "ui-system"
+      }
     }
   ]
 }
