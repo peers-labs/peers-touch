@@ -11,6 +11,8 @@ import type {
 } from '../app/navigation';
 import type {
   MessagingVoiceNoteMetadata,
+  MessagingArchiveObservationInput,
+  MessagingArchiveReadback,
   MobileOAuthProvider,
   OAuthPublicPhase,
   PrivateCommentIntent,
@@ -135,6 +137,7 @@ export const MOBILE_ACCEPTANCE_ACTION_NAMES = [
   'social.projection.read',
   'recovery.backup.fixture.prepare',
   'recovery.backup.inventory',
+  'recovery.archive.observation',
   'moments.private.publish',
   'moments.private.publishText',
   'moments.private.read',
@@ -1494,6 +1497,10 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
   'messaging.projection.read': {
     input: MessagingProjectionReadActionInput;
     output: PublicMessagingProjection;
+  };
+  'recovery.archive.observation': {
+    input: Pick<MessagingArchiveObservationInput, 'action' | 'selection'>;
+    output: MessagingArchiveReadback | null;
   };
   'social.people.search': {
     input: SocialPeopleSearchActionInput;

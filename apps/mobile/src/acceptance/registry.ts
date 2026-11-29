@@ -199,6 +199,11 @@ export function createMobileAcceptanceHarness(): MobileAcceptanceNamespace {
     registry,
   );
   registerMobileAcceptanceAction(
+    'recovery.archive.observation',
+    mobileAcceptanceActions['recovery.archive.observation'],
+    registry,
+  );
+  registerMobileAcceptanceAction(
     'federation.context.read',
     mobileAcceptanceActions['federation.context.read'],
     registry,

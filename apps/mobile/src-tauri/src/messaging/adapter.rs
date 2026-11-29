@@ -84,6 +84,65 @@ use sha2::{Digest, Sha256};
 use ulid::Ulid;
 use zeroize::Zeroizing;
 
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AcceptanceArchiveSelection {
+    pub conversation_id: String,
+    pub message_ids: Vec<String>,
+}
+
+#[cfg(feature = "acceptance-harness")]
+impl AcceptanceArchiveSelection {
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        let valid_id = |id: &str| !id.is_empty() && id.len() <= 512 && id.trim() == id;
+        let mut ids = HashSet::new();
+        if !valid_id(&self.conversation_id)
+            || self.message_ids.is_empty()
+            || self.message_ids.len() > 16
+            || self.message_ids.iter().any(|id| !valid_id(id) || !ids.insert(id))
+        {
+            return Err("ARCHIVE_OBSERVATION_SELECTION_INVALID".into());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceArchiveHead {
+    pub event_sequence: i64,
+    pub event_hash: String,
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceArchiveMessage {
+    pub event_id: String,
+    pub message_id: String,
+    pub event_sequence: i64,
+    pub event_hash: String,
+    pub committed_at_unix_ms: i64,
+    pub original_plaintext_sha256: String,
+    pub edited_text_sha256: Option<String>,
+    pub edited_at_unix_ms: Option<i64>,
+    pub reply_to_message_id: Option<String>,
+    pub thread_root_message_id: Option<String>,
+    pub retracted: bool,
+    pub hidden_for_actor: bool,
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceArchiveRows {
+    pub conversation_id: String,
+    pub authority_head: AcceptanceArchiveHead,
+    pub messages: Vec<AcceptanceArchiveMessage>,
+}
+
 struct RusqliteMessagingSchema<'a>(&'a Connection);
 
 impl MessagingSchemaBackend for RusqliteMessagingSchema<'_> {
@@ -2830,6 +2889,89 @@ impl MobileMessagingStore {
                 sqlite::stage_restored_master(transaction, scope, master)?;
             }
             Ok(())
+        })
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    pub(crate) fn observe_selected_archive(
+        &self,
+        selection: &AcceptanceArchiveSelection,
+    ) -> Result<AcceptanceArchiveRows, String> {
+        selection.validate()?;
+        self.with_transaction(|transaction| {
+            let (sequence, hash): (i64, Vec<u8>) = transaction.query_row(
+                "SELECT event_sequence, event_hash FROM messaging_authority_heads
+                 WHERE conversation_id = ?1",
+                params![selection.conversation_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).map_err(|_| "ARCHIVE_OBSERVATION_HEAD_MISSING".to_string())?;
+            if sequence <= 0 || hash.len() != 32 || hash.iter().all(|byte| *byte == 0) {
+                return Err("ARCHIVE_OBSERVATION_HEAD_INVALID".into());
+            }
+            let mut statement = transaction.prepare(
+                "SELECT message.event_id, message.message_id, message.event_sequence,
+                        authority.event_hash, message.committed_at_unix_ms,
+                        message.plaintext, message.edited_text, message.edited_at_unix_ms,
+                        message.reply_to_message_id, message.thread_root_message_id,
+                        message.retracted, message.hidden_for_actor,
+                        authority.committed_at_unix_ms
+                 FROM messaging_message_projections message
+                 LEFT JOIN messaging_authority_events authority
+                   ON authority.conversation_id = message.conversation_id
+                  AND authority.event_id = message.event_id
+                  AND authority.event_sequence = message.event_sequence
+                 WHERE message.conversation_id = ?1 AND message.message_id = ?2",
+            ).map_err(|_| "ARCHIVE_OBSERVATION_READ_FAILED".to_string())?;
+            let mut messages = Vec::with_capacity(selection.message_ids.len());
+            for id in &selection.message_ids {
+                let (message, event_hash, authority_time) = statement.query_row(
+                    params![selection.conversation_id, id],
+                    |row| {
+                        let plaintext = Zeroizing::new(row.get::<_, String>(5)?);
+                        let edited = row.get::<_, Option<String>>(6)?.map(Zeroizing::new);
+                        Ok((
+                            AcceptanceArchiveMessage {
+                                event_id: row.get(0)?,
+                                message_id: row.get(1)?,
+                                event_sequence: row.get(2)?,
+                                event_hash: String::new(),
+                                committed_at_unix_ms: row.get(4)?,
+                                original_plaintext_sha256: hex::encode(Sha256::digest(plaintext.as_bytes())),
+                                edited_text_sha256: edited.as_ref().map(|text| hex::encode(Sha256::digest(text.as_bytes()))),
+                                edited_at_unix_ms: row.get(7)?,
+                                reply_to_message_id: row.get(8)?,
+                                thread_root_message_id: row.get(9)?,
+                                retracted: row.get(10)?,
+                                hidden_for_actor: row.get(11)?,
+                            },
+                            row.get::<_, Option<Vec<u8>>>(3)?,
+                            row.get::<_, Option<i64>>(12)?,
+                        ))
+                    },
+                ).map_err(|_| "ARCHIVE_OBSERVATION_MESSAGE_MISSING".to_string())?;
+                let mut message = message;
+                let event_hash = event_hash.ok_or("ARCHIVE_OBSERVATION_EVENT_MISSING")?;
+                if event_hash.len() != 32 || event_hash.iter().all(|byte| *byte == 0)
+                    || message.event_sequence <= 0 || message.event_sequence > sequence
+                    || message.committed_at_unix_ms <= 0
+                    || authority_time != Some(message.committed_at_unix_ms)
+                    || message.event_id.is_empty() || message.event_id.len() > 512
+                    || message.reply_to_message_id.as_ref().is_some_and(|id| id.len() > 512)
+                    || message.thread_root_message_id.as_ref().is_some_and(|id| id.len() > 512)
+                {
+                    return Err("ARCHIVE_OBSERVATION_EVENT_INVALID".into());
+                }
+                message.event_hash = hex::encode(event_hash);
+                messages.push(message);
+            }
+            Ok(AcceptanceArchiveRows {
+                conversation_id: selection.conversation_id.clone(),
+                authority_head: AcceptanceArchiveHead {
+                    event_sequence: sequence,
+                    event_hash: hex::encode(hash),
+                },
+                messages,
+            })
         })
     }
 
@@ -15165,6 +15307,167 @@ mod tests {
         messaging_core::identity::enrollment::generate_device_identity_for_device_from_parts(
             "ptid:alice", "session-device", &[7; 32], 4, Some(&pending.device_signing_seed),
         ).unwrap()
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    fn archive_observer_fixture(redacted: bool) -> (MobileMessagingStore, AcceptanceArchiveSelection) {
+        use messaging_core::recovery::{
+            RecoveryAuthorityHead, RecoveryConversationProjection, RecoveryMessageProjection,
+        };
+        let store = store();
+        let pending = generate_fresh_device_identity_for_device(
+            "ptid:alice", "session-device", [3; 32], 1,
+        ).unwrap();
+        DeviceEnrollmentRepository::install_fresh_device_identity(&store, &pending).unwrap();
+        let mut archive = recovered_archive();
+        archive.conversations.push(RecoveryConversationProjection {
+            conversation_id: "archive-conversation".into(),
+            authority_station_id: "station-1".into(),
+            federation_id: String::new(),
+            scope_kind: messaging_core::proto::chat::ConversationScopeKind::Local as i32,
+            kind: ConversationKind::Direct as i32,
+            name: "Archive".into(),
+            description: String::new(),
+            avatar_object_id: String::new(),
+            owner_ptid: "ptid:alice".into(),
+            member_ptids: vec!["ptid:alice".into(), "ptid:bob".into()],
+            member_roles: std::collections::BTreeMap::from([
+                ("ptid:alice".into(), MemberRole::Owner as i32),
+                ("ptid:bob".into(), MemberRole::Member as i32),
+            ]),
+            membership_epoch: 1,
+            mls_epoch: 1,
+            active: true,
+            updated_at_unix_ms: 1_000,
+        });
+        archive.messages.push(RecoveryMessageProjection {
+            conversation_id: "archive-conversation".into(),
+            event_id: "original-event".into(),
+            event_sequence: 2,
+            authority_event_hash: vec![5; 32],
+            message_id: "original-message".into(),
+            sender_ptid: "ptid:alice".into(),
+            sender_device_id: "original-device".into(),
+            plaintext: "original-only body".into(),
+            edited_text: None,
+            edited_at_unix_ms: None,
+            reply_to_message_id: None,
+            thread_root_message_id: None,
+            retracted: false,
+            committed_at_unix_ms: 1_000,
+        });
+        let mut reply = archive.messages[0].clone();
+        reply.event_id = "reply-event".into();
+        reply.event_sequence = 3;
+        reply.authority_event_hash = vec![6; 32];
+        reply.message_id = "reply-message".into();
+        reply.plaintext = "reply-original-only body".into();
+        reply.edited_text = Some("edited-only body".into());
+        reply.edited_at_unix_ms = Some(3_000);
+        reply.reply_to_message_id = Some("original-message".into());
+        reply.thread_root_message_id = Some("original-message".into());
+        reply.committed_at_unix_ms = 2_000;
+        archive.messages.push(reply);
+        archive.authority_heads.push(RecoveryAuthorityHead {
+            conversation_id: "archive-conversation".into(),
+            event_sequence: 4,
+            event_hash: vec![7; 32],
+            updated_at_unix_ms: 3_000,
+        });
+        let reconciliation = messaging_core::recovery::RecoveryReconciliation {
+            redactions: if redacted {
+                vec![messaging_core::recovery::RecoveryMessageRedactionTombstone {
+                    conversation_id: "archive-conversation".into(),
+                    message_id: "reply-message".into(),
+                    kind: "retracted".into(),
+                    authority_sequence: 5,
+                    authority_event_hash: vec![8; 32],
+                    applied_at_unix_ms: 5_000,
+                }]
+            } else {
+                vec![]
+            },
+        };
+        store.replace_fresh_install_identity(
+            &replacement_identity(&pending), &archive, &reconciliation, None,
+        ).unwrap();
+        (store, AcceptanceArchiveSelection {
+            conversation_id: "archive-conversation".into(),
+            message_ids: vec!["original-message".into(), "reply-message".into()],
+        })
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_preserves_original_edited_reply_and_authority_identity() {
+        let (store, selection) = archive_observer_fixture(false);
+        let rows = store.observe_selected_archive(&selection).unwrap();
+        let reply = &rows.messages[1];
+        assert_eq!(rows.authority_head.event_sequence, 4);
+        assert_eq!(rows.authority_head.event_hash, hex::encode([7; 32]));
+        assert_eq!(reply.event_id, "reply-event");
+        assert_eq!(reply.message_id, "reply-message");
+        assert_eq!(reply.event_sequence, 3);
+        assert_eq!(reply.event_hash, hex::encode([6; 32]));
+        assert_eq!(reply.committed_at_unix_ms, 2_000);
+        assert_eq!(reply.original_plaintext_sha256, hex::encode(Sha256::digest(b"reply-original-only body")));
+        assert_eq!(reply.edited_text_sha256, Some(hex::encode(Sha256::digest(b"edited-only body"))));
+        assert_eq!(reply.edited_at_unix_ms, Some(3_000));
+        assert_eq!(reply.reply_to_message_id.as_deref(), Some("original-message"));
+        assert_eq!(reply.thread_root_message_id.as_deref(), Some("original-message"));
+        assert_eq!(rows.messages[0].edited_text_sha256, None);
+        let json = serde_json::to_string(&rows).unwrap();
+        assert!(!json.contains("edited-only body"));
+        assert!(!json.contains("reply-original-only body"));
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_falsifies_persisted_field_loss() {
+        for mutation in [
+            "UPDATE messaging_message_projections SET edited_text = NULL, edited_at_unix_ms = NULL WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET reply_to_message_id = NULL WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET thread_root_message_id = NULL WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET plaintext = 'edited-only body' WHERE message_id = 'reply-message'",
+            "UPDATE messaging_authority_events SET event_hash = zeroblob(32) WHERE event_id = 'reply-event'",
+            "UPDATE messaging_authority_heads SET event_hash = zeroblob(32)",
+            "UPDATE messaging_message_projections SET committed_at_unix_ms = 2001 WHERE message_id = 'reply-message'",
+            "DELETE FROM messaging_authority_events WHERE event_id = 'reply-event'",
+            "DELETE FROM messaging_message_projections WHERE message_id = 'reply-message'",
+        ] {
+            let (store, selection) = archive_observer_fixture(false);
+            let before = store.observe_selected_archive(&selection).unwrap();
+            store.execute_storage_test_sql(mutation).unwrap();
+            assert_ne!(store.observe_selected_archive(&selection), Ok(before), "{mutation}");
+        }
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_is_bounded_and_never_substitutes_a_missing_selection() {
+        let (store, mut selection) = archive_observer_fixture(false);
+        selection.message_ids = vec!["missing-message".into()];
+        assert!(store.observe_selected_archive(&selection).is_err());
+        selection.message_ids = vec!["reply-message".into(); 17];
+        assert!(store.observe_selected_archive(&selection).is_err());
+        selection.message_ids = vec!["reply-message".into(); 2];
+        assert!(store.observe_selected_archive(&selection).is_err());
+        selection.message_ids = vec!["x".repeat(513)];
+        assert!(store.observe_selected_archive(&selection).is_err());
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_reads_after_mandatory_reconciliation_not_the_archive_input() {
+        let (store, selection) = archive_observer_fixture(true);
+        let rows = store.observe_selected_archive(&selection).unwrap();
+        let reply = &rows.messages[1];
+        assert!(reply.retracted);
+        assert_eq!(reply.original_plaintext_sha256, hex::encode(Sha256::digest(b"")));
+        assert_eq!(reply.edited_text_sha256, None);
+        assert_eq!(reply.edited_at_unix_ms, None);
+        assert_eq!(reply.event_hash, hex::encode([6; 32]));
+        assert_eq!(rows.authority_head.event_hash, hex::encode([7; 32]));
     }
 
     #[test]

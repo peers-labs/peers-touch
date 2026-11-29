@@ -617,6 +617,44 @@ export interface MessagingRecoveryPreflightResult {
   recoveryAvailable: boolean;
 }
 
+export interface MessagingArchiveObservationInput extends Omit<MessagingIdentityRecoveryInput, 'deviceId'> {
+  action: 'source' | 'arm' | 'read' | 'cancel';
+  selection?: { conversationId: string; messageIds: string[] };
+}
+
+export interface MessagingArchiveReadback {
+  profileId: string;
+  stationPeerId: string;
+  actorPtid: string;
+  deviceId: string;
+  capturePhase: 'source_persisted_before_backup' | 'after_restore_commit_before_activate';
+  rows: {
+    conversationId: string;
+    authorityHead: { eventSequence: number; eventHash: string };
+    messages: Array<{
+      eventId: string;
+      messageId: string;
+      eventSequence: number;
+      eventHash: string;
+      committedAtUnixMs: number;
+      originalPlaintextSha256: string;
+      editedTextSha256: string | null;
+      editedAtUnixMs: number | null;
+      replyToMessageId: string | null;
+      threadRootMessageId: string | null;
+      retracted: boolean;
+      hiddenForActor: boolean;
+    }>;
+  };
+}
+
+// Registered only by the native acceptance-harness build.
+export function messagingAcceptanceArchiveObservation(
+  input: MessagingArchiveObservationInput,
+): Promise<MessagingArchiveReadback | null> {
+  return invoke('messaging_acceptance_archive_observation', { input });
+}
+
 export interface MessagingBackupInput extends MessagingIdentityRecoveryInput {
   deviceId: string;
 }

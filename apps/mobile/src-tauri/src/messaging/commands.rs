@@ -63,6 +63,90 @@ pub struct MessagingIdentityRecoveryInput {
     lifecycle_generation: u64,
 }
 
+#[cfg(feature = "acceptance-harness")]
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AcceptanceArchiveAction {
+    Source,
+    Arm,
+    Read,
+    Cancel,
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcceptanceArchiveObservationInput {
+    station_peer_id: String,
+    actor_ptid: String,
+    session_id: String,
+    lifecycle_generation: u64,
+    action: AcceptanceArchiveAction,
+    selection: Option<super::adapter::AcceptanceArchiveSelection>,
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[tauri::command]
+pub fn messaging_acceptance_archive_observation<R: Runtime>(
+    app: AppHandle<R>,
+    input: AcceptanceArchiveObservationInput,
+) -> MobileResult<Option<super::lifecycle::AcceptanceArchiveReadback>> {
+    let runtime = app.state::<MobileMessagingRuntime>();
+    let admitted = app.state::<OAuthCoordinator>().with_read_admission(None, (), |_| {
+        with_visible_generation(None, (), |os_generation| {
+            let session = authenticated_native_session(
+                &app.state::<SecureStorage>(), &input.station_peer_id,
+                &input.actor_ptid, &input.session_id,
+            ).map_err(|_| ())?;
+            if input.lifecycle_generation == 0
+                || session.lifecycle_generation() != input.lifecycle_generation
+            {
+                return Err(());
+            }
+            let scope = super::lifecycle::AcceptanceArchiveScope {
+                profile_id: super::lifecycle::profile_id(
+                    session.station_peer_id(), session.actor_ptid(),
+                ),
+                station_peer_id: session.station_peer_id().to_string(),
+                station_origin: session.station_origin().to_string(),
+                actor_ptid: session.actor_ptid().to_string(),
+                device_id: session.device_id().to_string(),
+                session_id: session.session_id().to_string(),
+                lifecycle_generation: session.lifecycle_generation(),
+                os_generation,
+            };
+            Ok(match input.action {
+                AcceptanceArchiveAction::Source => {
+                    let selection = input.selection.clone().ok_or_else(|| {
+                        MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")
+                    });
+                    selection.and_then(|selection| runtime.acceptance_archive_source(scope, selection))
+                }
+                AcceptanceArchiveAction::Arm => {
+                    let selection = input.selection.clone().ok_or_else(|| {
+                        MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")
+                    });
+                    selection.and_then(|selection| runtime.acceptance_archive_observation(scope, Some(selection)))
+                }
+                AcceptanceArchiveAction::Read if input.selection.is_none() => {
+                    runtime.acceptance_archive_observation(scope, None)
+                }
+                AcceptanceArchiveAction::Cancel if input.selection.is_none() => {
+                    runtime.cancel_acceptance_archive_observation(&scope)
+                }
+                _ => Err(MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")),
+            })
+        })
+    });
+    match admitted {
+        Ok(result) => result,
+        Err(()) => {
+            runtime.clear_acceptance_archive_observation()?;
+            Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"))
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatStorageSnapshotInput {
@@ -850,6 +934,9 @@ pub async fn messaging_recover_identity_with_native_input<R: Runtime>(
     app: AppHandle<R>,
     input: MessagingIdentityRecoveryInput,
 ) -> MobileResult<MessagingRuntimeStatus> {
+    #[cfg(feature = "acceptance-harness")]
+    let observation_app = app.clone();
+    let result = async move {
     fn stale_scope() -> MobileError {
         MobileError::coded(
             "MOBILE_MESSAGING_IDENTITY_RECOVERY_STALE_SCOPE",
@@ -917,6 +1004,8 @@ pub async fn messaging_recover_identity_with_native_input<R: Runtime>(
                         &recovery_master,
                         profile_version,
                         current.access_token().to_string(),
+                        #[cfg(feature = "acceptance-harness")]
+                        (current.session_id(), current.lifecycle_generation(), os_generation),
                     ))
                 })
             })
@@ -924,6 +1013,12 @@ pub async fn messaging_recover_identity_with_native_input<R: Runtime>(
     })
     .await
     .map_err(|error| MobileError::messaging(format!("join actor identity recovery task: {error}")))?
+    }.await;
+    #[cfg(feature = "acceptance-harness")]
+    if result.is_err() {
+        observation_app.state::<MobileMessagingRuntime>().clear_acceptance_archive_observation()?;
+    }
+    result
 }
 
 #[tauri::command]

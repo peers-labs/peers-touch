@@ -3603,7 +3603,7 @@
         }]
       },
       "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "recovery"],
-      "ephemeralCapabilities": ["mobile.social.actor-identity", "mobile.station-outage"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity", "mobile.station-outage", "mobile.simulator.appium-session"],
       "timeout_seconds": 3600,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",

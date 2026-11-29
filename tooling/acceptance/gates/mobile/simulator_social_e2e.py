@@ -15,6 +15,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,8 @@ from tooling.acceptance.core import (
     ProvisioningError,
     REPO_ROOT,
     RuntimeReuseContract,
+    RUN_ID_ENV,
+    RUN_WORKSPACE_ENV,
     SuiteRuntimeAction,
     SuiteRuntimeError,
     SuiteRuntimeLedger,
@@ -209,6 +212,7 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         if scenario not in self.scenario_gates:
             raise ValueError(f"unsupported Mobile social scenario: {scenario}")
         self.gate_id = self.scenario_gates[scenario]
+        self._parent_runtime = kwargs.pop("parent_runtime", None)
         super().__init__(**kwargs)
         self.scenario = scenario
         self.environment_id = (
@@ -219,19 +223,54 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         self.suite_runtime_ledger: SuiteRuntimeLedger | None = None
         self.capability_client: EphemeralGateClient | None = None
         self._native_output_roots: list[tempfile.TemporaryDirectory] = []
+        self.result_ref: ArtifactRef | None = None
 
-    def execute(self) -> int:
-        with ArtifactSession(
-            repo_root=REPO_ROOT,
-            gate_id=self.gate_id,
-        ) as artifacts:
+    def execute(
+        self, *, artifacts: Any = None, manifest: Mapping[str, Any] | None = None,
+    ) -> int:
+        if self.scenario == "recovery" and artifacts is None:
+            # Construction/preflight still precedes the opaque parent call.
+            with EphemeralGateClient.from_environment() as client:
+                result = client.invoke(
+                    "mobile.simulator.appium-session", "run_recovery_journey", {},
+                    timeout_seconds=3600,
+                )
+                if set(result) != {"status", "resultRef"}:
+                    raise GateError("Recovery parent result envelope is invalid")
+                reference = ArtifactRef.from_dict(result["resultRef"])
+                if (
+                    reference.gate_id != self.gate_id
+                    or reference.run_id != os.environ.get(RUN_ID_ENV)
+                    or reference.workspace_id != os.environ.get(RUN_WORKSPACE_ENV)
+                    or reference.path != "mobile-simulator-social/recovery/result.json"
+                    or reference.media_type != "application/json"
+                    or result["status"] not in {"PASS", "FAIL", "BLOCKED"}
+                ):
+                    raise GateError("Recovery parent report binding is invalid")
+                status = result["status"]
+            stream = sys.stdout if status == "PASS" else sys.stderr
+            stream.write(f"{status}: {self.gate_id}\n")
+            return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[status]
+        if artifacts is not None and (
+            self.scenario != "recovery" or self._parent_runtime is None or manifest is None
+        ):
+            raise GateError("Explicit Recovery writer requires its original parent")
+        writer_context = (
+            nullcontext(artifacts) if artifacts is not None
+            else ArtifactSession(repo_root=REPO_ROOT, gate_id=self.gate_id)
+        )
+        with writer_context as artifacts:
             status = "FAIL"
             completion_status = "PARTIAL"
             proof_status = "UNPROVEN"
             exit_code = 1
             result: dict[str, Any]
             try:
-                manifest = self._load_social_manifest()
+                manifest = (
+                    self._parent_runtime.validate_recovery_manifest(manifest)
+                    if self._parent_runtime is not None
+                    else self._load_social_manifest()
+                )
                 result = self._run_social_journey(artifacts, manifest)
                 status = "PASS"
                 completion_status = "DONE"
@@ -243,8 +282,13 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                 result = self._result_base("BLOCKED")
                 result.update(
                     {
-                        "blockedReason": redact_text(error.reason),
-                        "blockedResource": error.resource,
+                        "blockedReason": (
+                            "Recovery parent prerequisite failed"
+                            if self._parent_runtime is not None else redact_text(error.reason)
+                        ),
+                        "blockedResource": (
+                            self.gate_id if self._parent_runtime is not None else error.resource
+                        ),
                     }
                 )
                 exit_code = 2
@@ -252,7 +296,10 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                 result = self._result_base("FAIL")
                 result.update(
                     {
-                        "reason": redact_text(str(error)),
+                        "reason": (
+                            "Recovery parent operation failed"
+                            if self._parent_runtime is not None else redact_text(str(error))
+                        ),
                         "errorType": type(error).__name__,
                     }
                 )
@@ -260,6 +307,8 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                     artifacts,
                 )
             finally:
+                if self._parent_runtime is not None:
+                    self._parent_runtime.begin_recovery_cleanup()
                 self._cleanup_sessions(artifacts)
                 for directory in self._native_output_roots:
                     directory.cleanup()
@@ -336,37 +385,45 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                     "cleanup": list(self.cleanup),
                 }
             )
+            lifecycle_report = {
+                "artifactKind": "mobile-simulator-social-lifecycle",
+                "gateId": self.gate_id,
+                "events": self.lifecycle,
+            }
+            if self._parent_runtime is not None:
+                result = self._parent_runtime.project_recovery_report(result)
+                lifecycle_report = self._parent_runtime.project_recovery_lifecycle(
+                    lifecycle_report
+                )
+                self._parent_runtime.assert_recovery_source()
             artifacts.write_json(
                 f"mobile-simulator-social/{self.scenario}/lifecycle.json",
-                {
-                    "artifactKind": "mobile-simulator-social-lifecycle",
-                    "gateId": self.gate_id,
-                    "events": self.lifecycle,
-                },
+                lifecycle_report,
                 role="mobile-simulator-social-lifecycle",
             )
-            artifacts.write_json(
+            self.result_ref = artifacts.write_json(
                 f"mobile-simulator-social/{self.scenario}/result.json",
                 result,
                 role="mobile-simulator-social-result",
             )
-            artifacts.complete(
-                status=status,
-                completion_status=completion_status,
-                proof_status=proof_status,
-                runtime={
-                    "environment": self.environment_id,
-                    "runtimeCell": self.gate_id,
-                    "clients": sorted(
-                        {
-                            event["clientId"]
-                            for event in self.lifecycle
-                            if event.get("clientId")
-                        }
-                    ),
-                    "physicalDeviceClaimed": False,
-                },
-            )
+            if self._parent_runtime is None:
+                artifacts.complete(
+                    status=status,
+                    completion_status=completion_status,
+                    proof_status=proof_status,
+                    runtime={
+                        "environment": self.environment_id,
+                        "runtimeCell": self.gate_id,
+                        "clients": sorted(
+                            {
+                                event["clientId"]
+                                for event in self.lifecycle
+                                if event.get("clientId")
+                            }
+                        ),
+                        "physicalDeviceClaimed": False,
+                    },
+                )
 
         stream = sys.stdout if exit_code == 0 else sys.stderr
         stream.write(f"{status}: {self.gate_id}\n")
@@ -379,6 +436,15 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         diagnostics: list[dict[str, Any]] = []
         for session in self.sessions:
             client_id = session.client_id
+            if self._parent_runtime is not None:
+                try:
+                    self._parent_runtime.require_recovery_export(client_id)
+                except Exception:
+                    diagnostics.append({
+                        "clientId": client_id,
+                        "captureErrorType": "RecoveryNativePromptExportDenied",
+                    })
+                    continue
             surface: dict[str, Any] = {}
             if self.scenario in {
                 "chat", "chat-contacts", "ios-social-parity", "recovery", "recovery-ui",
@@ -517,6 +583,8 @@ Promise.race([check, new Promise(resolve => setTimeout(
                             "errorType": type(error).__name__,
                             "reason": redact_text(str(error)),
                         }
+                if self._parent_runtime is not None:
+                    value = self._parent_runtime.project_recovery_diagnostic(value)
                 reference = artifacts.write_json(
                     f"mobile-simulator-social/{self.scenario}/"
                     f"{client_id}/failure-runtime.json",
@@ -649,7 +717,11 @@ Promise.race([check, new Promise(resolve => setTimeout(
             for client_id, actor in actors.items()
             if client_id in sessions
         }
-        journey = MobileMessagingJourney(timeout_seconds=30)
+        journey = MobileMessagingJourney(
+            timeout_seconds=30,
+            sleep=(self._parent_runtime.recovery_sleep
+                   if self._parent_runtime is not None else time.sleep),
+        )
         authentication = {
             client_id: journey.authenticate(
                 sessions[client_id],
@@ -835,8 +907,15 @@ Promise.race([check, new Promise(resolve => setTimeout(
         server_url: str,
         spec: Any,
     ) -> Any:
-        session = self._create_session(server_url, spec)
-        if spec.platform == "ios" and isinstance(session, SimulatorAppiumSession):
+        session = (
+            self._parent_runtime.allocate_recovery_session(spec)
+            if self._parent_runtime is not None
+            else self._create_session(server_url, spec)
+        )
+        if (
+            self._parent_runtime is None
+            and spec.platform == "ios" and isinstance(session, SimulatorAppiumSession)
+        ):
             directory = tempfile.TemporaryDirectory(prefix="peers-mobile-native-output-")
             self._native_output_roots.append(directory)
             session.ios_launch, session.capture_native_output = ios_native_output_callbacks(
@@ -1954,6 +2033,23 @@ return {
         }
 
     def _prepare_actor_identity(self, session: Any, role: str) -> dict[str, Any]:
+        if self._parent_runtime is not None:
+            result = self._parent_runtime.invoke_recovery_dependency(
+                "mobile.social.actor-identity", "prepare",
+                {"clientId": session.client_id, "sessionId": session.session_id, "role": role},
+                timeout_seconds=180,
+            )
+        else:
+            result = self._invoke_identity_from_child(session, role)
+        if result != {"prepared": True}:
+            raise GateError("Mobile retained Actor Identity was not prepared")
+        return {
+            "clientId": session.client_id,
+            "devicePolicy": "persistent-acceptance",
+            "prepared": True,
+        }
+
+    def _invoke_identity_from_child(self, session: Any, role: str) -> dict[str, Any]:
         if self.capability_client is None:
             self.capability_client = EphemeralGateClient.from_environment()
         client = self.capability_client
@@ -1972,13 +2068,7 @@ return {
             },
             timeout_seconds=180,
         )
-        if result != {"prepared": True}:
-            raise GateError("Mobile retained Actor Identity was not prepared")
-        return {
-            "clientId": session.client_id,
-            "devicePolicy": "persistent-acceptance",
-            "prepared": True,
-        }
+        return result
 
     @staticmethod
     def _prepare_private_keys(session: Any) -> dict[str, int | str]:
@@ -6646,6 +6736,13 @@ return {
         *,
         during_outage: Callable[[], None],
     ) -> dict[str, Any]:
+        if self._parent_runtime is not None:
+            invoke = self._parent_runtime.invoke_recovery_dependency
+        else:
+            invoke = self._child_outage_invoke()
+        return self._run_station_outage(invoke, during_outage)
+
+    def _child_outage_invoke(self) -> Callable[..., Any]:
         if self.capability_client is None:
             self.capability_client = EphemeralGateClient.from_environment()
         client = self.capability_client
@@ -6653,9 +6750,14 @@ return {
             raise GateError(
                 "Mobile Station outage capability is unavailable"
             )
+        return client.invoke
+
+    def _run_station_outage(
+        self, invoke: Callable[..., Any], during_outage: Callable[[], None],
+    ) -> dict[str, Any]:
         callback_error: BaseException | None = None
         try:
-            stopped = client.invoke(
+            stopped = invoke(
                 MOBILE_STATION_OUTAGE_CAPABILITY_ID,
                 "stop",
                 {},
@@ -6665,7 +6767,7 @@ return {
                 during_outage()
             except BaseException as error:
                 callback_error = error
-            restored = client.invoke(
+            restored = invoke(
                 MOBILE_STATION_OUTAGE_CAPABILITY_ID,
                 "start",
                 {},
@@ -7355,6 +7457,8 @@ return {
         session: Any,
         client_id: str,
     ) -> dict[str, Any]:
+        if self._parent_runtime is not None:
+            self._parent_runtime.require_recovery_export(session.client_id)
         session.switch_to_native()
         screenshot = artifacts.write_bytes(
             f"mobile-simulator-social/{self.scenario}/{client_id}/screenshot.png",

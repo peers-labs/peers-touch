@@ -864,6 +864,10 @@ class EphemeralCapabilityHandler:
   frame接收预算。剩余length prefix与body共享同一个deadline，残缺prefix同样
   有界。handshake、client invoke/close及handler请求deadline仍独立有界，
   parent不得延长child已签入request digest的absolute monotonic deadline。
+- 预算执行由原 Runner 在 seal 前一次性绑定 `GateExecution` 的原工作结束时间；
+  handler 请求与该绝对期限取最小值，不向具体 Provisioner 增加预算真源。
+  未绑定 context 保留单次请求上界。计算与 cleanup/publish 边界见
+  [execution-budget.md](execution-budget.md#parent-capability-的工作期限)。
 - raw-handle-bound操作必须完全在parent handler内执行。Gate只能获得opaque session
   reference、脱敏structured result或ArtifactRef，不能获得UDID、serial、provider
   subject、token或correlation key。

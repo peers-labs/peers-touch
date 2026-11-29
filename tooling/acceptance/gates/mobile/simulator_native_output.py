@@ -16,16 +16,32 @@ from tooling.acceptance.core.redaction import redact_text
 def ios_native_output_callbacks(
     *, directory: Path, client_id: str, device: str, application_id: str,
     writer: Any, sensitive_values: Sequence[str] = (),
+    execution_guard: Callable[[], float] | None = None,
+    capture_guard: Callable[[], None] | None = None,
+    cancel_native_io: Callable[[], None] | None = None,
 ) -> tuple[Callable[[], None], Callable[[], None]]:
     generation = 0
     captured_generation = 0
     launches: dict[int, tuple[Path, str, int]] = {}
 
+    def run(command: Sequence[str], *, timeout: float, **kwargs: Any):
+        if execution_guard is not None:
+            timeout = min(timeout, execution_guard())
+        try:
+            return subprocess.run(command, timeout=timeout, **kwargs)
+        except subprocess.TimeoutExpired:
+            if cancel_native_io is not None:
+                cancel_native_io()
+            raise
+        finally:
+            if execution_guard is not None:
+                execution_guard()
+
     def launch() -> None:
         nonlocal generation
         generation += 1
         directory.mkdir(parents=True, exist_ok=True)
-        resources = subprocess.run(
+        resources = run(
             ("xcrun", "simctl", "getenv", device, "SIMULATOR_SHARED_RESOURCES_DIRECTORY"),
             capture_output=True, text=True, timeout=15, check=False,
         )
@@ -35,7 +51,7 @@ def ios_native_output_callbacks(
         # simctl interprets output paths inside the simulator filesystem.
         native_directory = device_root / directory.absolute().relative_to("/")
         started = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
-        result = subprocess.run(
+        result = run(
             (
                 "xcrun", "simctl", "launch", "--terminate-running-process",
                 f"--stdout={directory / f'{generation}-stdout.log'}",
@@ -53,13 +69,15 @@ def ios_native_output_callbacks(
 
     def capture() -> None:
         nonlocal captured_generation
+        if capture_guard is not None:
+            capture_guard()
         for index in range(captured_generation + 1, generation + 1):
             if index not in launches:
                 continue
             native_directory, started, process_id = launches[index]
             unified_path = directory / f"{index}-unified.log"
             with unified_path.open("w") as destination:
-                result = subprocess.run(
+                result = run(
                     (
                         "xcrun", "simctl", "spawn", device, "log", "show",
                         "--style", "compact", "--debug", "--info",
@@ -77,6 +95,10 @@ def ios_native_output_callbacks(
                      for stream in ("stdout", "stderr")}
             paths["unified"] = unified_path
             for stream, path in paths.items():
+                if capture_guard is not None:
+                    capture_guard()
+                if execution_guard is not None:
+                    execution_guard()
                 if not path.is_file():
                     raise DriverError(f"Owned iOS native {stream} output is missing")
                 with path.open("rb") as source:
@@ -90,6 +112,10 @@ def ios_native_output_callbacks(
                     redact_text(value).encode("utf-8"), media_type="text/plain",
                     role=f"mobile-native-{stream}/{client_id}/{index}",
                 )
+            if capture_guard is not None:
+                capture_guard()
+            if execution_guard is not None:
+                execution_guard()
             writer.write_json(
                 f"runtime/mobile-simulator/native-output/{client_id}/{index}-identity.json",
                 {"device": device, "applicationId": application_id,

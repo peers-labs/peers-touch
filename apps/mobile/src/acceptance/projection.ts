@@ -19,7 +19,42 @@ import type {
   MessagingConversationProjection,
   MessagingMessageProjection,
   MessagingRuntimeStatus,
+  MessagingArchiveReadback,
 } from '../services/mobileCommands';
+
+export function sanitizeArchiveReadback(
+  readback: MessagingArchiveReadback | null,
+): MessagingArchiveReadback | null {
+  if (!readback) return null;
+  return {
+    profileId: readback.profileId,
+    stationPeerId: readback.stationPeerId,
+    actorPtid: readback.actorPtid,
+    deviceId: readback.deviceId,
+    capturePhase: readback.capturePhase,
+    rows: {
+      conversationId: readback.rows.conversationId,
+      authorityHead: {
+        eventSequence: readback.rows.authorityHead.eventSequence,
+        eventHash: readback.rows.authorityHead.eventHash,
+      },
+      messages: readback.rows.messages.map((message) => ({
+        eventId: message.eventId,
+        messageId: message.messageId,
+        eventSequence: message.eventSequence,
+        eventHash: message.eventHash,
+        committedAtUnixMs: message.committedAtUnixMs,
+        originalPlaintextSha256: message.originalPlaintextSha256,
+        editedTextSha256: message.editedTextSha256,
+        editedAtUnixMs: message.editedAtUnixMs,
+        replyToMessageId: message.replyToMessageId,
+        threadRootMessageId: message.threadRootMessageId,
+        retracted: message.retracted,
+        hiddenForActor: message.hiddenForActor,
+      })),
+    },
+  };
+}
 
 export function sanitizeStationRegistry(
   registry: StoredStationRegistry,

@@ -65,6 +65,13 @@ retained storage as fresh.
   activation. Submitting login again has no current login Gate and fails with
   `acceptance.mobile.accessGateNotReady`. A missing or foreign retained session
   remains a failure; login is used only when the decision still requires it.
+- Recovery's replacement Alice is a separate archive-phase installation
+  admitted through Machine Dev. It must not be Bob, a reinstalled retained
+  device, or another participant in the retained-identity preparation loop.
+  Freeze the source's persisted message/event/head fields before backup; consume
+  the destination's committed one-shot observation before activation/live
+  replay. A post-sync transcript or a freshness boolean cannot replace this
+  storage and provider evidence.
 
 ### What guards against regression
 

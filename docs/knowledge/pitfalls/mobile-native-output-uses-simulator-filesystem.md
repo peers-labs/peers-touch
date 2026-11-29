@@ -28,6 +28,35 @@ Accessibility noise; a bounded tail can then discard worker startup and failure
 records. Keep capture failures explicit, redact the bounded reads, and remove
 only the capture's device directory after its evidence has been written.
 
+Parent-owned Recovery output uses the original work or cleanup allowance for
+each subprocess and checks it again after return. Its export guard runs before
+capture and before evidence writes. An open native recovery prompt must refuse
+capture; ordinary log redaction does not authorize recording its words.
+These guards bound the capture dependency. They do not qualify Appium/WDA
+logging or establish archive restore.
+
+Disconnecting a guarded HTTP request leaves the native command uncertain.
+Recovery cancels the original work and its original resource owner force-stops
+the owned Appium process tree, WDA runner and product process on the bound
+devices before allowing disposal. Python worker settlement alone is not native
+termination. A failed physical stop keeps cleanup failed and the session
+registered. Aborted sessions cannot issue another DELETE or export native
+output through the dead transport.
+
+Appium and its installed XCUITest driver can hold different logger instances.
+Muting only Appium leaves the driver's history cache active. Recovery's preload
+qualifies each actual instance and suppresses its logger before formatting and
+retention; main cannot restore the sink. WDA's original text-event producer also
+names events using input text and sets `shouldRedact:NO`. Its isolated Recovery
+copy uses a fixed event name and `shouldRedact:YES`, drops native and XCTest debug
+logging, and disables automatic screenshots, recordings and MJPEG output.
+The original shared installation remains unchanged. Qualification must bind the
+running WDA status marker to these staged bytes before real recovery input.
+The original session startup checks that marker on its assigned WDA port before
+launching the product and checks the staged bytes before and after the response.
+Restarts repeat this check. A missing or foreign compiled marker fails startup;
+this producer check alone still does not qualify actual secret input and output.
+
 ## How to detect a recurrence
 
 Run the original selected Mobile Journey through `acceptance-run.py`. Verify
@@ -35,3 +64,10 @@ both clients' native output identity and immutable artifact references. Read
 their unified logs and require actual `messaging-lifecycle` startup and stop
 records from the bound process; empty files or a manifest role alone are
 insufficient. Diagnose missing records before repeating a failed Journey.
+The parent boundary regressions additionally check denial before a capture
+command and cancellation after a deadline-capped native command:
+
+```bash
+python3 -B -m unittest tooling.acceptance.gates.mobile.recovery_parent_report_test
+python3 -B -m unittest tooling.acceptance.tests.test_mobile_recovery_native_policy
+```

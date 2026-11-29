@@ -201,6 +201,7 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
     tauri::generate_handler![
         // Build identity (acceptance only)
         build_identity::mobile_build_identity,
+        crate::messaging::commands::messaging_acceptance_archive_observation,
         // Distribution identity (XCFG-D05)
         build_identity::mobile_distribution_identity,
         // Health

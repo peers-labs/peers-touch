@@ -3067,6 +3067,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                 expected = ["mobile.social.actor-identity"]
                 if scenario == "recovery":
                     expected.append("mobile.station-outage")
+                    expected.append("mobile.simulator.appium-session")
                 self.assertEqual(gate["ephemeralCapabilities"], expected)
                 self.assertEqual(
                     gate["argv"][:3],

@@ -1344,6 +1344,7 @@ def prepare_gate_launch_context(
     gate_run: Any,
     provisioner: Any,
     manifest: dict[str, Any] | None,
+    gate_execution: GateExecution | None = None,
 ) -> tuple[Any, str]:
     from tooling.acceptance.core import (
         BlockedError,
@@ -1358,6 +1359,11 @@ def prepare_gate_launch_context(
             operation="prepare",
         )
     gate_id = str(gate["id"])
+    if gate_execution is not None and gate_execution.gate_id != gate_id:
+        raise EphemeralLaunchContextInvalid(
+            "launch context work budget belongs to another Gate",
+            operation="prepare",
+        )
     if provisioner is None or manifest is None:
         raise BlockedError(
             reason=(
@@ -1389,6 +1395,8 @@ def prepare_gate_launch_context(
             ),
             resource=f"ephemeral-capabilities:{gate_id}",
         )
+    if gate_execution is not None:
+        context.bind_work_deadline(gate_execution.ends["work"])
     return context, provisioning_run_id
 
 
@@ -3376,6 +3384,7 @@ def main() -> int:
                             gate_run=gate_run,
                             provisioner=provisioner,
                             manifest=manifest,
+                            gate_execution=execution,
                         )
                         execute_stage(
                             execution, "launch-seal", launch_context.seal,

@@ -165,6 +165,7 @@ import {
 } from '../runtimes/socialProjectionRuntime';
 import {
   messagingCommandStatus,
+  messagingAcceptanceArchiveObservation,
   messagingCreateDirect,
   messagingCreateGroup,
   messagingListConversations,
@@ -240,6 +241,7 @@ import {
   sanitizeAccessSession,
   sanitizeMessagingMessages,
   sanitizeMessagingProjection,
+  sanitizeArchiveReadback,
   sanitizeMobileProjection,
   sanitizeOAuthProjection,
   sanitizeSessionRevocation,
@@ -1011,6 +1013,14 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
       }),
     ] as const)));
     return sanitizeMessagingProjection({ runtime, conversations, messages });
+  },
+
+  'recovery.archive.observation': async (input) => {
+    const { stationPeerId, actorPtid, sessionId, lifecycleGeneration } = requireBackupAccount();
+    return sanitizeArchiveReadback(await messagingAcceptanceArchiveObservation({
+      stationPeerId, actorPtid, sessionId, lifecycleGeneration,
+      action: input.action, selection: input.selection,
+    }));
   },
 
   'federation.context.read': async () => ({

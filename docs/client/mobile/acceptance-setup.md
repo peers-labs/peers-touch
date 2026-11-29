@@ -1,8 +1,8 @@
 # Mobile Acceptance Setup
 
 > **Status**: active
-> **Version**: v2.0
-> **Updated**: 2026-10-16
+> **Version**: v2.1
+> **Updated**: 2026-11-29
 > **Owner**: Mobile Team
 
 ---
@@ -135,6 +135,64 @@ Profile reset lease. The transaction checks that each selected relation is
 absent before it commits. Its cleanup
 repeats that scoped operation and retains messaging state. The Social Suite
 prepares committed Content PreKey inventory through its existing owner.
+
+Recovery runs the original `SimulatorSocialGate` orchestration inside the
+existing parent Appium capability. Its child is admitted by the original Gate
+constructor and invokes only `run_recovery_journey` with an empty payload.
+The parent uses the original runtime manifest and evidence `RunHandle`,
+registers sessions before starting them, and calls the already registered
+identity and Station outage owners directly. It permits one terminal Journey
+per run. The Runner retains work-budget, finalization and publication ownership.
+
+The existing session and HTTP transport consume that parent's remaining work.
+Cancellation closes the actual local HTTP socket even while it waits for
+response headers; session creation and native-output subprocesses check the
+same allowance. Identity preparation uses a separate, guarded transport adapter
+for the already active Appium session, so its cleanup cannot clear the live
+Journey object's session ID. Cleanup has one bounded allowance, never renews it,
+and records a failed operation while continuing disposal of the remaining pair.
+An interrupted HTTP request cancels the original work. The original resource
+owner force-stops its Appium process tree, WDA and product processes on the
+bound devices before disposal. Quarantine performs that physical abort before
+waiting for worker settlement; it does not send a competing native command.
+If termination fails or the worker remains active, cleanup remains failed.
+The cancellation path uses at most four seconds of its one cleanup allowance
+so the original broker can observe settlement. It cannot capture output or
+send DELETE through an aborted native transport.
+
+For Recovery, the original Appium startup owner qualifies the installed
+Appium, XCUITest and WDA logger instances and suppresses formatting, history
+retention, sinks and process output before main starts. The original session
+uses an isolated copy of the installed WDA source. Its typing event has a fixed
+name and asks XCTest to redact text; its native logger arguments and XCTest
+debug forwarding are discarded, automatic screenshots/recordings and the MJPEG
+broadcaster are disabled. The staged policy digest is compiled into the
+original WDA status response. Staged-source checks alone do not establish that
+this binary is running: native admission must check its actual status and the
+original output producers before any recovery words are handled.
+
+The Recovery predicates run on full parent observations. Before writing the
+canonical result, the parent projects native device, process and session
+observations into source/run-bound digests; message identities, original
+assertion results and capture references remain explicit. Failure and cleanup
+reports use fixed categories instead of native error text. Captures remain
+denied while an owned native recovery prompt is open. Capture references must
+match the original workspace, Gate, evidence run, canonical path and media type.
+Fixed metadata cannot carry arbitrary failure text; failure observations are
+digested before they are written, not only before their reference is returned.
+
+Archive proof additionally requires a source observation before backup and a
+one-shot native destination observation after the restore transaction commits,
+before engine activation and live replay. These observations retain original
+and edited body hashes separately, timestamps, reply/root links and local
+authority event/head identity. Host observer tests do not prove native restore.
+The archive phase must qualify unlogged native input and a genuinely fresh
+Alice installation through Machine Dev, keep Bob unchanged, and complete the
+original Recovery checks before it can claim PASS.
+The currently installed observer and parent-input seams are source-level
+dependencies. Until startup/output qualification, fresh-destination admission
+and the original archive tail run successfully, they are not Native archive
+evidence and must not be described as a completed archive recovery.
 
 The iOS layout Provisioner uses the same source-bound build cache as the other
 simulator Provisioners. Every run stages its own copy of the sealed application;
