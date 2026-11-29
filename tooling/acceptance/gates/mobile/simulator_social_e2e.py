@@ -1683,7 +1683,9 @@ const cells = picker ? Array.from(picker.querySelectorAll('[data-reaction-kind]'
 const boxes = cells.map(cell => { const r = cell.getBoundingClientRect(); return {
   width:r.width, height:r.height, x:r.x, y:r.y, radius:getComputedStyle(cell).borderRadius,
 }; });
+const p = panel?.getBoundingClientRect();
 return { count:cells.length, boxes,
+  panel:p ? {left:p.left, right:p.right, top:p.top, bottom:p.bottom} : null,
   columns:new Set(boxes.map(box => Math.round(box.x))).size,
   borderedAncestors: (() => { let n=picker, count=0; while(n) {
     if(parseFloat(getComputedStyle(n).borderTopWidth)>0) count++;
@@ -1699,6 +1701,10 @@ return { count:cells.length, boxes,
                     and box["radius"] == "8px" for box in picker_geometry.get("boxes", []))
         ):
             raise GateError(f"Mobile reaction geometry differs from Desktop contract: {picker_geometry}")
+        from .social_scroll_boundary import read_geometry, require_reaction_boundary
+
+        picker_geometry["readingViewport"] = read_geometry(session)
+        require_reaction_boundary(picker_geometry["panel"], picker_geometry["readingViewport"])
         picker_capture = capture_client(session, "shared-reaction-picker")
         for reaction_kind in range(1, 17):
             self._click_ui(

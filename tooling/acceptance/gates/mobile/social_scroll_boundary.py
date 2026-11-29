@@ -1,5 +1,6 @@
 """Observe the real Social reading viewport through the existing native session."""
 from collections.abc import Callable, Mapping
+from math import isfinite
 from typing import Any
 
 from tooling.acceptance.core.gate import GateError
@@ -78,6 +79,28 @@ def require_boundary(before: Mapping[str, Any], after: Mapping[str, Any]) -> Non
         for edge in ("top", "bottom"):
             if abs(before[region][edge] - after[region][edge]) > 1:
                 raise GateError(f"Social {region} moves during comment scrolling")
+
+
+def require_reaction_boundary(
+    panel: Any, reading: Mapping[str, Any],
+) -> None:
+    """Require the painted picker to avoid both fixed rails and the safe area."""
+    if not isinstance(panel, Mapping) or any(
+        not isinstance(panel.get(edge), (int, float))
+        or isinstance(panel[edge], bool) or not isfinite(panel[edge])
+        for edge in ("left", "right", "top", "bottom")
+    ):
+        raise GateError("Social reaction panel rectangle is invalid")
+    scroll = reading["scroll"]
+    top = max(reading["safeTop"], reading["header"]["bottom"], scroll["top"])
+    bottom = min(reading["tabbar"]["top"], scroll["bottom"])
+    if (
+        panel["right"] <= panel["left"] or panel["bottom"] <= panel["top"]
+        or panel["left"] < scroll["left"] - 1
+        or panel["right"] > scroll["left"] + scroll["width"] + 1
+        or panel["top"] < top - 1 or panel["bottom"] > bottom + 1
+    ):
+        raise GateError(f"Social reaction panel escapes its reading viewport: {dict(panel)}")
 
 
 def observe_long_comments(

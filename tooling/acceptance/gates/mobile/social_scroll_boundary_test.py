@@ -1,22 +1,23 @@
 import ast
 import inspect
-import textwrap
 import unittest
 from unittest.mock import Mock
 
 from tooling.acceptance.core.errors import GateError
 from tooling.acceptance.gates.mobile.social_scroll_boundary import (
-    MEASURE, observe_long_comments, require_boundary,
+    MEASURE, observe_long_comments, require_boundary, require_reaction_boundary,
 )
 from tooling.acceptance.gates.mobile.simulator_social_e2e import SimulatorSocialGate
 
 
 class SocialCommentSeedTest(unittest.TestCase):
     def seed_loop(self):
-        source = ast.parse(textwrap.dedent(inspect.getsource(
-            SimulatorSocialGate._run_ios_thread_reaction,
-        )))
-        loop = next(node for node in source.body[0].body if isinstance(node, ast.For))
+        source = ast.parse(inspect.getsource(inspect.getmodule(SimulatorSocialGate)))
+        owner = next(node for node in source.body if isinstance(node, ast.ClassDef)
+                     and node.name == "SimulatorSocialGate")
+        method = next(node for node in owner.body if isinstance(node, ast.FunctionDef)
+                      and node.name == "_run_ios_thread_reaction")
+        loop = next(node for node in method.body if isinstance(node, ast.For))
         return compile(ast.fix_missing_locations(ast.Module(
             body=[loop], type_ignores=[],
         )), "<original-social-comment-seed>", "exec")
@@ -79,6 +80,38 @@ class SocialScrollBoundaryTest(unittest.TestCase):
 
     def test_fixed_rails_with_native_long_scroll_are_accepted(self) -> None:
         require_boundary(self.geometry(), self.geometry(900))
+
+    def test_reaction_picker_inside_reading_region_is_accepted(self) -> None:
+        require_reaction_boundary(
+            {"left": 180, "right": 398, "top": 115, "bottom": 333}, self.geometry(),
+        )
+
+    def test_reaction_picker_cannot_cover_status_toolbar_or_bottom_navigation(self) -> None:
+        for top, bottom in ((4, 222), (80, 298), (600, 818)):
+            with self.subTest(top=top, bottom=bottom):
+                with self.assertRaisesRegex(GateError, "escapes its reading viewport"):
+                    require_reaction_boundary(
+                        {"left": 180, "right": 398, "top": top, "bottom": bottom},
+                        self.geometry(),
+                    )
+
+    def test_reaction_picker_rejects_horizontal_escape_and_empty_geometry(self) -> None:
+        for left, right, top, bottom in (
+            (-4, 214, 115, 333), (200, 418, 115, 333),
+            (180, 180, 115, 333), (180, 398, 115, 115),
+        ):
+            with self.subTest(left=left, right=right, top=top, bottom=bottom):
+                with self.assertRaises(GateError):
+                    require_reaction_boundary(
+                        {"left": left, "right": right, "top": top, "bottom": bottom},
+                        self.geometry(),
+                    )
+
+    def test_reaction_picker_missing_or_nonfinite_measurement_cannot_pass(self) -> None:
+        for panel in (None, {}, {"left": 0, "right": 200, "top": float("nan"), "bottom": 333}):
+            with self.subTest(panel=panel):
+                with self.assertRaisesRegex(GateError, "rectangle is invalid"):
+                    require_reaction_boundary(panel, self.geometry())
 
     def test_old_page_scroll_and_content_in_safe_area_are_rejected(self) -> None:
         after = self.geometry(900)

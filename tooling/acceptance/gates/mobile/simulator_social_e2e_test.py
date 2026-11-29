@@ -293,6 +293,14 @@ process.stdout.write(JSON.stringify(result ?? null));
                     "columns": 4,
                     "borderedAncestors": 1,
                     "boxes": [{"width": 44, "height": 44, "radius": "8px"}] * 16,
+                    "panel": {"left": 180, "right": 398, "top": 115, "bottom": 333},
+                }
+            if "escapedContent" in script:
+                return {
+                    "header": {"top": 59, "bottom": 111, "left": 0, "width": 402, "height": 52},
+                    "scroll": {"top": 111, "bottom": 791, "left": 0, "width": 402, "height": 680},
+                    "tabbar": {"top": 791, "bottom": 874, "left": 0, "width": 402, "height": 83},
+                    "safeTop": 59, "escapedContent": [],
                 }
             if "aria-pressed" in script:
                 if args == ('[data-acceptance-id="social-reaction-pick-1"]',):
