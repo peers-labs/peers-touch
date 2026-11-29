@@ -2,7 +2,7 @@
 
 > **Status**: confirmed
 > **Version**: v1.0
-> **Created**: 2026-10-06 | **Updated**: 2026-10-08
+> **Created**: 2026-10-06 | **Updated**: 2026-11-29
 > **Owner**: Mobile Product / Social Product
 > **Module**: `packages/prototypes/mobile/chat/`
 

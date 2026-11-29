@@ -1,8 +1,8 @@
 # Federated Human Social Activity — 数据模型
 
 > **Status**: draft
-> **Version**: v0.2
-> **Created**: 2026-06-17 | **Updated**: 2026-11-08
+> **Version**: v0.3
+> **Created**: 2026-06-17 | **Updated**: 2026-11-29
 > **Owner**: Architecture Team
 
 ---

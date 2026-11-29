@@ -1,8 +1,8 @@
 # Mobile Social Desktop Parity - Product Feasibility
 
 > **Status**: active
-> **Version**: v1.0
-> **Created**: 2026-10-06 | **Updated**: 2026-10-06
+> **Version**: v1.1
+> **Created**: 2026-10-06 | **Updated**: 2026-11-29
 > **Owner**: Mobile Product / Social Product
 
 ---

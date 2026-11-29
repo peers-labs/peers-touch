@@ -1,8 +1,8 @@
 # 朋友圈主权架构（Actor-Owned Moments）
 
 > **Status**: accepted（用户于 2026-11-07 授权实施 Rust 内核与 Go 后端；UI 由独立 Owner 实施）
-> **Version**: v0.5
-> **Created**: 2026-11-06
+> **Version**: v0.6
+> **Created**: 2026-11-06 | **Updated**: 2026-11-29
 > **v0.4 修订（2026-11-07）**：
 > 1. 跨站事实更正——域中立帧总线 `POST /federation/delivery`（持久化 outbox + dispatcher +
 >    HTTPTransport/Relay opaque + Registry receiver，在役承载 15 类报文）早已存在；公开 feed

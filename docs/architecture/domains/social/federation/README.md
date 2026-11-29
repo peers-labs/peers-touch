@@ -1,8 +1,8 @@
 # Federated Human Social Activity
 
 > **Status**: draft
-> **Version**: v0.2
-> **Created**: 2026-06-17 | **Updated**: 2026-09-06
+> **Version**: v0.3
+> **Created**: 2026-06-17 | **Updated**: 2026-11-29
 > **Owner**: Architecture Team
 >
 > **Friend Request federation amendment (accepted, 2026-09-06)**: D-07 defines
