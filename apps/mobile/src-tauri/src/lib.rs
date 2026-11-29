@@ -30,13 +30,17 @@ pub fn run() {
     let mobile_platform = MobilePlatform::from_compiled_target()
         .expect("failed to resolve the Mobile release target");
     let builder = tauri::Builder::default()
-        .register_uri_scheme_protocol("chat-file", |context, request| {
-            let runtime = context.app_handle().state::<MobileMessagingRuntime>();
-            messaging::file_access::asset_response(
-                runtime.inner(),
-                context.webview_label(),
-                &request,
-            )
+        .register_asynchronous_uri_scheme_protocol("chat-file", |context, request, responder| {
+            let app = context.app_handle().clone();
+            let owner = context.webview_label().to_owned();
+            tauri::async_runtime::spawn_blocking(move || {
+                let runtime = app.state::<MobileMessagingRuntime>();
+                responder.respond(messaging::file_access::asset_response(
+                    runtime.inner(),
+                    &owner,
+                    &request,
+                ));
+            });
         })
         .register_uri_scheme_protocol("profile-image", |context, request| {
             let app = context.app_handle();
