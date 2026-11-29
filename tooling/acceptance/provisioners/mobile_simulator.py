@@ -3823,6 +3823,11 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
             reservation.release()
             server_url = f"http://{spec.appium_host}:{port}"
             log_path = runtime_root / "logs" / "appium.log"
+            # Appium is not a Machine Dev consumer; the parent keeps its leases.
+            appium_env = {
+                key: value for key, value in env.items()
+                if not key.startswith("PT_MACHINE_LEASE_")
+            }
             process = self.executor.start(
                 (
                     spec.appium_executable,
@@ -3835,7 +3840,7 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
                     "--log-no-colors",
                 ),
                 cwd=self.repo_root,
-                env=env,
+                env=appium_env,
                 log_path=log_path,
             )
 

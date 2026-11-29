@@ -210,7 +210,7 @@ class NativeRecoveryRuntimeBindingTests(unittest.TestCase):
             else:
                 os.environ["PT_ACCEPTANCE_RUNTIME_CELL"] = previous
 
-    def test_product_contract_constants_remain_unchanged(self) -> None:
+    def test_original_contract_retains_required_archive_regressions(self) -> None:
         self.assertEqual(CLIENT_PORTS, {"alice": 4445, "bob": 4446})
         self.assertEqual(
             REQUIRED_ASSERTIONS,
@@ -224,6 +224,11 @@ class NativeRecoveryRuntimeBindingTests(unittest.TestCase):
                 "saved_message_same_device_restore",
                 "saved_message_reinstall_restore",
                 "reinstall_restore",
+                "consumed_edited_reply_before_backup",
+                "consumed_edited_reply_same_device_restore",
+                "consumed_edited_reply_reinstall_restore",
+                "same_device_archive_database_replaced",
+                "restarted_archive_database_replaced",
             },
         )
         self.assertEqual(

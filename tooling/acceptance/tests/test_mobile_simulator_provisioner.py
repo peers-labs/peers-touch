@@ -5292,35 +5292,214 @@ class MobileNativeOutputCaptureTests(unittest.TestCase):
     def test_owned_output_generations_are_redacted_and_written_once(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             written: list[tuple[str, bytes, dict[str, Any]]] = []
+            identities: list[dict[str, Any]] = []
+            device_root = Path(raw) / "simulator-data"
+            device_root.mkdir()
+            directory = Path(raw) / "native-output"
+            native_directory = device_root / directory.absolute().relative_to("/")
             owner = SimpleNamespace(
                 _raw_authority_values=lambda: ("test-session-secret",),
-                evidence_run=SimpleNamespace(write_bytes=lambda path, data, **kwargs:
-                                             written.append((path, data, kwargs))),
+                evidence_run=SimpleNamespace(
+                    write_bytes=lambda path, data, **kwargs: written.append((path, data, kwargs)),
+                    write_json=lambda path, data, **kwargs: identities.append(data),
+                ),
             )
             from tooling.acceptance.gates.mobile.simulator_native_output import ios_native_output_callbacks
             launch, capture = ios_native_output_callbacks(
-                directory=Path(raw) / "native-output", client_id="sim-ios", device="owned-simulator",
+                directory=directory, client_id="sim-ios", device="owned-simulator",
                 application_id="com.peers.touch.mobile", writer=owner.evidence_run,
                 sensitive_values=owner._raw_authority_values(),
             )
+
+            def native_command(command, **kwargs):
+                if command[2] == "getenv":
+                    return SimpleNamespace(returncode=0, stdout=str(device_root), stderr="")
+                if command[2] == "launch":
+                    return SimpleNamespace(
+                        returncode=0, stdout=f"com.peers.touch.mobile: {1000 + generation}", stderr="",
+                    )
+                self.assertEqual(command[2], "spawn")
+                kwargs["stdout"].write("station-route test-session-secret unified diagnostic")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
             with patch.object(mobile_simulator_module.subprocess, "run",
-                              return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as run:
+                              side_effect=native_command) as run:
                 for generation in (1, 2):
                     launch()
                     argv = run.call_args.args[0]
                     self.assertEqual(argv[-2:], ("owned-simulator", "com.peers.touch.mobile"))
                     self.assertIn("--terminate-running-process", argv)
-                    root = Path(raw) / "native-output"
-                    (root / f"{generation}-stdout.log").write_text("station-route test-session-secret failed")
-                    (root / f"{generation}-stderr.log").write_text("native diagnostic")
+                    native_directory.mkdir(parents=True, exist_ok=True)
+                    (native_directory / f"{generation}-stdout.log").write_text(
+                        "station-route test-session-secret failed",
+                    )
+                    (native_directory / f"{generation}-stderr.log").write_text("native diagnostic")
                     capture()
                     capture()
-                    self.assertEqual(len(written), generation * 2)
-                self.assertEqual(run.call_count, 2)
-            self.assertEqual(len({path for path, _, _ in written}), 4)
+                    self.assertEqual(len(written), generation * 3)
+                    self.assertFalse(native_directory.exists())
+                self.assertEqual(run.call_count, 6)
+            self.assertEqual(len({path for path, _, _ in written}), 6)
             self.assertTrue(all(b"test-session-secret" not in data for _, data, _ in written))
             self.assertIn(b"station-route", written[0][1])
             self.assertEqual(written[0][2]["role"], "mobile-native-stdout/sim-ios/1")
+            self.assertEqual([item["processId"] for item in identities], [1001, 1002])
+
+
+class AppiumMachineLeaseBoundaryTests(unittest.TestCase):
+    @staticmethod
+    def owner(executor, ios_environment=None):
+        owner = object.__new__(MobileSimulatorProvisioner)
+        owner.repo_root = Path(__file__).resolve().parents[3]
+        owner.executor = executor
+        owner._ios_resources = SimpleNamespace(
+            child_environment=lambda: dict(ios_environment or {}),
+        )
+        owner.monotonic = time.monotonic
+        owner.sleep = time.sleep
+        owner.status_reader = lambda *_: {"value": {"build": {"version": "2.19.0"}}}
+        callbacks = []
+        owner.register_cleanup = lambda name, callback: callbacks.append((name, callback))
+        spec = SimpleNamespace(
+            appium_ownership="provisioner", appium_executable="appium",
+            appium_host="127.0.0.1", appium_status_path="/status",
+            appium_expected_version="2.19.0", appium_startup_timeout_seconds=2,
+        )
+        return owner, spec, callbacks
+
+    def test_appium_only_drops_machine_projection_after_ios_environment_merge(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as raw:
+            executor = Mock()
+            executor.start.return_value.poll.return_value = None
+            environment = {
+                **os.environ,
+                "PT_MACHINE_LEASE_STACK_JSON": '[{"fd":901}]',
+                "PT_MACHINE_LEASE_FD": "901",
+                "PT_MACHINE_LEASE_ID": "parent-lease",
+                "PT_MACHINE_LEASE_RESET_SCOPE": "exact-parent-scope",
+                "PT_ACCEPTANCE_RUN_ID": "retained-run",
+                "APPIUM_HOME": str(Path(raw) / "appium-home"),
+            }
+            ios_environment = {
+                "PT_MACHINE_LEASE_STACK_JSON": '[{"fd":901},{"fd":902}]',
+                "PT_IOS_RESOURCE_BINDINGS_JSON": '{"bound":true}',
+            }
+            owner, spec, callbacks = self.owner(executor, ios_environment)
+            try:
+                owner._ready_appium(spec, environment, Path(raw))
+                started = executor.start.call_args.kwargs["env"]
+                self.assertFalse(any(key.startswith("PT_MACHINE_LEASE_") for key in started))
+                self.assertEqual(started["PT_ACCEPTANCE_RUN_ID"], "retained-run")
+                self.assertEqual(started["APPIUM_HOME"], environment["APPIUM_HOME"])
+                self.assertEqual(started["PT_IOS_RESOURCE_BINDINGS_JSON"], '{"bound":true}')
+                self.assertEqual(environment["PT_MACHINE_LEASE_STACK_JSON"], '[{"fd":901}]')
+                self.assertEqual(environment["PT_MACHINE_LEASE_RESET_SCOPE"], "exact-parent-scope")
+                self.assertEqual(ios_environment["PT_MACHINE_LEASE_STACK_JSON"], '[{"fd":901},{"fd":902}]')
+                self.assertEqual([name for name, _ in callbacks],
+                                 ["port:appium", "appium-log", "appium-process"])
+            finally:
+                executor.start.return_value.stop()
+
+    @unittest.skipUnless(hasattr(__import__("os"), "fork"), "POSIX descriptor inheritance")
+    def test_interrupted_appium_parent_does_not_leave_an_orphan_holding_lease(self):
+        import fcntl
+        import os
+        import signal
+        import sys
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            lock_path = root / "fixture.lease"
+            pid_path = root / "worker.pid"
+            child = os.fork()
+            if child == 0:
+                try:
+                    handle = lock_path.open("a+")
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                    environment = {
+                        **os.environ,
+                        "PT_MACHINE_LEASE_STACK_JSON": json.dumps([{"fd": handle.fileno()}]),
+                        "PT_MACHINE_LEASE_FD": str(handle.fileno()),
+                    }
+
+                    class ProbeExecutor(mobile_simulator_module.SubprocessExecutor):
+                        def start(self, command, *, cwd, env, log_path):
+                            process = super().start(
+                                [sys.executable, "-c", "import time; time.sleep(30)"],
+                                cwd=cwd, env=env, log_path=log_path,
+                            )
+                            pid_path.write_text(str(process._process.pid), encoding="ascii")
+                            return process
+
+                    owner, spec, _ = self.owner(ProbeExecutor())
+                    owner._ready_appium(spec, environment, root)
+                    os._exit(0)
+                except BaseException:
+                    import traceback
+                    traceback.print_exc()
+                    os._exit(2)
+            worker = None
+            try:
+                _, status = os.waitpid(child, 0)
+                self.assertEqual(os.waitstatus_to_exitcode(status), 0)
+                worker = int(pid_path.read_text(encoding="ascii"))
+                self.assertEqual(os.getpgid(worker), worker)
+                os.kill(worker, 0)
+                with lock_path.open("a+") as contender:
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_UN)
+            finally:
+                if worker is None and pid_path.exists():
+                    worker = int(pid_path.read_text(encoding="ascii"))
+                if worker is not None:
+                    mobile_simulator_module._SubprocessHandle._signal_process(worker, signal.SIGTERM)
+                    deadline = time.monotonic() + 2
+                    while time.monotonic() < deadline:
+                        try:
+                            os.kill(worker, 0)
+                        except ProcessLookupError:
+                            break
+                        time.sleep(.01)
+                    else:
+                        mobile_simulator_module._SubprocessHandle._signal_process(worker, signal.SIGKILL)
+
+    @unittest.skipUnless(hasattr(__import__("os"), "fork"), "POSIX descriptor inheritance")
+    def test_generic_consumer_retains_descriptor_until_original_process_cleanup(self):
+        import fcntl
+        import os
+        import sys
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            lock_path = root / "fixture.lease"
+            handle = lock_path.open("a+")
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            environment = {
+                **os.environ,
+                "PT_MACHINE_LEASE_STACK_JSON": json.dumps([{"fd": handle.fileno()}]),
+            }
+            process = None
+            try:
+                process = mobile_simulator_module.SubprocessExecutor().start(
+                    [sys.executable, "-c", "import time; time.sleep(30)"],
+                    cwd=Path(__file__).resolve().parents[3], env=environment,
+                    log_path=root / "consumer.log",
+                )
+                handle.close()
+                with lock_path.open("a+") as contender:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                process.stop()
+                with lock_path.open("a+") as contender:
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_UN)
+            finally:
+                if not handle.closed:
+                    handle.close()
+                if process is not None:
+                    process.stop()
 
 
 if __name__ == "__main__":

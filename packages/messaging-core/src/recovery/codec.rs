@@ -860,6 +860,56 @@ mod tests {
     }
 
     #[test]
+    fn supported_format_relabelling_fails_section_authentication() {
+        let encoded = encode_recovery_revision(
+            &TestKdf,
+            PHRASE,
+            "revision-1",
+            "alice-device",
+            10,
+            7,
+            &archive(),
+        )
+        .unwrap();
+        let legacy = rewrite_fixture_history(&encoded, 5, |history| {
+            for message in history["messages"].as_array_mut().unwrap() {
+                let message = message.as_object_mut().unwrap();
+                for key in [
+                    "reply_to_message_id",
+                    "thread_root_message_id",
+                    "edited_text",
+                    "edited_at_unix_ms",
+                ] {
+                    message.remove(key);
+                }
+            }
+        });
+        for (source, other_version) in [(&encoded, 5), (&legacy, 6)] {
+            let mut envelope: RecoveryRevisionEnvelope<TestKdfParams> =
+                serde_json::from_slice(&source.bytes).unwrap();
+            let mut manifest =
+                OpaqueRecoveryArchiveManifest::decode(envelope.manifest.as_slice()).unwrap();
+            manifest.format_version = other_version;
+            manifest.archive_sha256 = manifest_hash(&manifest);
+            envelope.manifest = manifest.encode_to_vec();
+            let bytes = serde_json::to_vec(&envelope).unwrap();
+            let hash = Sha256::digest(&bytes);
+            assert_eq!(
+                decode_recovery_revision(
+                    &TestKdf,
+                    PHRASE,
+                    "ptid:alice",
+                    "revision-1",
+                    &bytes,
+                    &hash,
+                )
+                .unwrap_err(),
+                "messaging recovery phrase or section integrity invalid"
+            );
+        }
+    }
+
+    #[test]
     fn v5_archives_remain_readable_without_inventing_edit_or_reply_metadata() {
         let expected = archive();
         let encoded = encode_recovery_revision(

@@ -3,15 +3,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
 import shutil
 import time
+from pathlib import Path
 from typing import Any, Callable
 
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 
 from tooling.acceptance.core import (
@@ -58,6 +61,11 @@ REQUIRED_ASSERTIONS = {
     "recovery_phrase_valid",
     "saved_message_same_device_restore",
     "saved_message_reinstall_restore",
+    "consumed_edited_reply_before_backup",
+    "consumed_edited_reply_same_device_restore",
+    "consumed_edited_reply_reinstall_restore",
+    "same_device_archive_database_replaced",
+    "restarted_archive_database_replaced",
     "same_device_no_engine_restore",
     "reinstall_restore",
 }
@@ -444,7 +452,10 @@ class NativeRecoveryGate(AcceptanceGate):
                     && /^[1-9][0-9]*$/.test(e.dataset.messageAuthoritySequence));
                 return row && { id: row.dataset.messageUlid,
                                 conversation: pane.dataset.chatConversationPane,
-                                sequence: row.dataset.messageAuthoritySequence } || null;
+                                sequence: row.dataset.messageAuthoritySequence,
+                                edited: row.dataset.messageEdited,
+                                replyTo: row.dataset.messageReplyTo,
+                                threadRoot: row.dataset.messageThreadRoot } || null;
                 """,
                 text,
             )
@@ -456,6 +467,140 @@ class NativeRecoveryGate(AcceptanceGate):
         self.open_saved_messages(bob)
         send_text(bob, text)
         return self.saved_message_readback(bob, text)
+
+    def saved_message_action(self, message_id: str, action: str) -> None:
+        if action not in {"reply", "edit"}:
+            raise GateError("unsupported recovery message action")
+        bob = self.clients["bob"]
+        row = bob.find_element(f'[data-message-ulid="{message_id}"]', 30)
+        row.send_keys(Keys.ENTER)
+        selector = (
+            f'[data-message-action-overlay="toolbar"]'
+            f'[data-message-action-message="{message_id}"]'
+            f' [data-message-action="{action}"]'
+        )
+        button = WebDriverWait(bob.driver, 30).until(
+            lambda driver: next(
+                (element for element in driver.find_elements(By.CSS_SELECTOR, selector)
+                 if element.is_displayed() and element.is_enabled()),
+                None,
+            )
+        )
+        button.click()
+
+    def saved_reply_native_identity(self, row: dict[str, Any]) -> dict[str, Any]:
+        snapshot = async_harness(
+            self.clients["bob"],
+            "engineInteractionSnapshot",
+            {
+                "actorPtid": self.ptids["bob"],
+                "conversationId": row["conversation"],
+                "messageId": row["id"],
+            },
+        )
+        if not isinstance(snapshot, dict):
+            raise GateError("recovery native message identity is missing")
+        page = async_harness(
+            self.clients["bob"], "engineMessages",
+            {"actorPtid": self.ptids["bob"], "conversationId": row["conversation"]},
+        )
+        messages = page.get("messages") if isinstance(page, dict) else None
+        message = next(
+            (item for item in messages or []
+             if isinstance(item, dict) and item.get("messageId") == row["id"]),
+            None,
+        )
+        if message is None:
+            raise GateError("recovery native message projection is missing")
+        projection = snapshot.get("projection") or {}
+        head = snapshot.get("authorityHead") or {}
+        fields = (
+            "eventId", "eventSequence", "replyToMessageId", "threadRootMessageId",
+            "editedTextSha256", "editedAtUnixMs", "retracted", "hiddenForActor",
+        )
+        return {
+            "projection": {field: projection.get(field) for field in fields},
+            "authorityHead": head,
+            "message": {
+                field: message.get(field) for field in (
+                    "messageId", "eventId", "eventSequence", "timestampUnixMs",
+                    "replyToMessageId", "threadRootMessageId", "editedAtUnixMs",
+                )
+            } | {
+                "plaintextSha256": hashlib.sha256(
+                    str(message.get("plaintext") or "").encode(),
+                ).hexdigest(),
+                "editedTextSha256": hashlib.sha256(
+                    str(message.get("editedText") or "").encode(),
+                ).hexdigest(),
+            },
+        }
+
+    def save_consumed_edited_reply(
+        self, parent: dict[str, Any], original: str, edited: str,
+    ) -> dict[str, Any]:
+        bob = self.clients["bob"]
+        self.saved_message_action(parent["id"], "reply")
+        send_text(bob, original)
+        before = self.saved_message_readback(bob, original)
+        if before.get("replyTo") != parent["id"]:
+            raise GateError("recovery reply did not retain its parent")
+        self.saved_message_action(before["id"], "edit")
+        send_text(bob, edited)
+        row = self.saved_message_readback(bob, edited)
+        identity = wait_until(
+            lambda: (
+                value if (
+                    (value := self.saved_reply_native_identity(row))
+                    and value["projection"].get("editedTextSha256")
+                        == hashlib.sha256(edited.encode()).hexdigest()
+                    and int(value["projection"].get("editedAtUnixMs") or 0) > 0
+                    and int(value["authorityHead"].get("eventSequence") or 0)
+                        > int(value["projection"].get("eventSequence") or 0)
+                ) else None
+            ),
+            "consumed edited reply before backup",
+            STEP_TIMEOUT,
+        )
+        self.assert_condition(
+            "consumed_edited_reply_before_backup",
+            row["id"] == before["id"] and row["sequence"] == before["sequence"]
+            and row.get("replyTo") == parent["id"] and row.get("edited") == "true"
+            and identity["projection"].get("replyToMessageId") == parent["id"]
+            and bool(identity["projection"].get("eventId"))
+            and identity["projection"].get("eventSequence") == int(row["sequence"])
+            and identity["message"]["plaintextSha256"]
+                == hashlib.sha256(original.encode()).hexdigest()
+            and identity["message"]["editedTextSha256"]
+                == hashlib.sha256(edited.encode()).hexdigest()
+            and int(identity["message"].get("timestampUnixMs") or 0) > 0
+            and identity["message"].get("replyToMessageId") == parent["id"]
+            and (identity["message"].get("threadRootMessageId") or "")
+                == (row.get("threadRoot") or "")
+            and identity["projection"].get("retracted") is False
+            and identity["projection"].get("hiddenForActor") is False
+            and len(str(identity["authorityHead"].get("eventHash") or "")) == 64,
+        )
+        return {"row": row, "identity": identity, "text": edited}
+
+    @staticmethod
+    def native_database_identity(client: TauriSession) -> dict[str, Any]:
+        root = Path(client.storage_root).resolve(strict=True)
+        paths = [
+            path for path in root.rglob("chat.main.db")
+            if path.is_file() and not path.is_symlink()
+            and path.resolve().is_relative_to(root)
+        ]
+        if len(paths) != 1:
+            raise GateError("recovery requires one native scoped Chat database")
+        path = paths[0]
+        stat = path.stat()
+        return {
+            "relativePath": str(path.relative_to(root)),
+            "device": stat.st_dev,
+            "inode": stat.st_ino,
+            "size": stat.st_size,
+        }
 
     def wait_for_restore_control(self, client: TauriSession) -> None:
         projection: dict[str, Any] = {}
@@ -523,10 +668,12 @@ class NativeRecoveryGate(AcceptanceGate):
 
     def reinstall_and_restore(
         self, phrase: str, text: str, conversation_id: str,
-        saved_text: str, saved_before: dict[str, Any], *, without_engine: bool = False,
+        saved_text: str, saved_before: dict[str, Any], edited_before: dict[str, Any],
+        *, without_engine: bool = False,
     ) -> None:
         bob = self.clients["bob"]
         before = async_harness(bob, "getRealtimeDevice", {})
+        database_before = self.native_database_identity(bob)
         if without_engine:
             detached = bob.execute_async_script("""
                 const done = arguments[arguments.length - 1];
@@ -580,6 +727,22 @@ class NativeRecoveryGate(AcceptanceGate):
             "recovered engine activation", 120,
         )
         enter_chat_page(new_bob)
+        database_after = self.native_database_identity(new_bob)
+        replaced = (
+            database_before["relativePath"] == database_after["relativePath"]
+            and database_before["device"] == database_after["device"]
+            and database_before["inode"] != database_after["inode"]
+            and database_after["size"] > 0
+        )
+        assertion = (
+            "same_device_archive_database_replaced" if without_engine
+            else "restarted_archive_database_replaced"
+        )
+        self.assert_condition(assertion, replaced)
+        self.report.runtime.setdefault("archiveDatabaseReplacement", {})[assertion] = {
+            "before": database_before, "after": database_after,
+            "newInstallationClaimed": False,
+        }
         self.open_saved_messages(new_bob)
         saved_after = self.saved_message_readback(new_bob, saved_text)
         self.assert_condition(
@@ -587,6 +750,23 @@ class NativeRecoveryGate(AcceptanceGate):
             bool(saved_before.get("id")) and saved_after == saved_before,
             f"message_id={saved_after.get('id', '')}; sequence={saved_after.get('sequence', '')}",
         )
+        edited_after = self.saved_message_readback(new_bob, edited_before["text"])
+        native_after = self.saved_reply_native_identity(edited_after)
+        assertion = (
+            "consumed_edited_reply_same_device_restore" if without_engine
+            else "consumed_edited_reply_reinstall_restore"
+        )
+        self.assert_condition(
+            assertion,
+            edited_after == edited_before["row"]
+            and native_after == edited_before["identity"],
+            f"message_id={edited_after.get('id', '')}; sequence={edited_after.get('sequence', '')}",
+        )
+        self.report.runtime.setdefault("consumedEditedReply", {})[assertion] = {
+            "before": edited_before["identity"],
+            "after": native_after,
+            "visibleRowIdentityPreserved": edited_after == edited_before["row"],
+        }
         for attempt in range(8):
             try:
                 async_harness(
@@ -776,6 +956,14 @@ class NativeRecoveryGate(AcceptanceGate):
                 lambda: self.save_message(saved_text),
                 "bob",
             )
+            edited_before = self.step(
+                "recovery.saved_reply_edited_and_consumed",
+                lambda: self.save_consumed_edited_reply(
+                    saved_before, f"recovery-original-{time.time_ns()}",
+                    f"recovery-edited-{time.time_ns()}",
+                ),
+                "bob",
+            )
             phrase = self.step(
                 "recovery.generate",
                 self.generate_recovery_phrase,
@@ -789,14 +977,15 @@ class NativeRecoveryGate(AcceptanceGate):
             self.step(
                 "recovery.same_device_no_engine_restore",
                 lambda: self.reinstall_and_restore(
-                    phrase, text, conversation_id, saved_text, saved_before, without_engine=True,
+                    phrase, text, conversation_id, saved_text, saved_before, edited_before,
+                    without_engine=True,
                 ),
                 "bob",
             )
             self.step(
                 "recovery.reinstall_restore",
                 lambda: self.reinstall_and_restore(
-                    phrase, text, conversation_id, saved_text, saved_before,
+                    phrase, text, conversation_id, saved_text, saved_before, edited_before,
                 ),
                 "bob",
             )
