@@ -14,8 +14,12 @@ export function visit(node, action) {
 
 export function parseSource(root, relative) {
   const full = containedFile(root, relative);
+  const extension = path.extname(relative);
+  const kind = extension === '.tsx' ? ts.ScriptKind.TSX
+    : extension === '.jsx' ? ts.ScriptKind.JSX
+      : ['.js', '.mjs', '.cjs'].includes(extension) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
   const ast = ts.createSourceFile(full, fs.readFileSync(full, 'utf8'),
-    ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    ts.ScriptTarget.Latest, true, kind);
   if (ast.parseDiagnostics.length) reject('UI_SURFACE_ADAPTER_INVALID', `${relative}: invalid syntax`);
   return ast;
 }
@@ -44,14 +48,32 @@ export function resolveImport(root, from, specifier) {
 export function sourceImports(ast, { runtimeOnly = false } = {}) {
   const imports = [];
   visit(ast, node => {
+    if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      if (!runtimeOnly || !node.isTypeOnly) {
+        const value = node.moduleReference.expression;
+        if (!value || !ts.isStringLiteral(value)) reject('UI_SURFACE_DYNAMIC_DEPENDENCY', ast.fileName);
+        imports.push(value.text);
+      }
+    }
+    if (!runtimeOnly && ts.isImportTypeNode(node)) {
+      const value = ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null;
+      if (!value || !ts.isStringLiteral(value)) reject('UI_SURFACE_DYNAMIC_DEPENDENCY', ast.fileName);
+      imports.push(value.text);
+    }
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       const typeOnly = node.isTypeOnly || node.importClause?.isTypeOnly
         || node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)
           && node.importClause.namedBindings.elements.every(item => item.isTypeOnly);
       if (!runtimeOnly || !typeOnly) imports.push(node.moduleSpecifier.text);
     }
-    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
-      || node.expression.getText() === 'require')) {
+    const callee = ts.isCallExpression(node) ? unparen(node.expression) : null;
+    const requires = callee && (
+      ts.isIdentifier(callee) && callee.text === 'require'
+      || ts.isPropertyAccessExpression(callee) && callee.name.text === 'require'
+      || ts.isElementAccessExpression(callee) && ts.isStringLiteral(callee.argumentExpression)
+        && callee.argumentExpression.text === 'require'
+    );
+    if (callee && (callee.kind === ts.SyntaxKind.ImportKeyword || requires)) {
       if (!node.arguments[0] || !ts.isStringLiteral(node.arguments[0])) {
         reject('UI_SURFACE_DYNAMIC_DEPENDENCY', ast.fileName);
       }
@@ -61,7 +83,7 @@ export function sourceImports(ast, { runtimeOnly = false } = {}) {
   return imports;
 }
 
-function cssImports(text, relative) {
+export function cssImports(text, relative) {
   const imports = [];
   postcss.parse(text, { from: relative }).walkAtRules(/^import$/i, rule => {
     const match = rule.params.match(/^\s*(?:url\(\s*(?:(["'])(.*?)\1|([^)\s]+))\s*\)|(["'])(.*?)\4)/i);

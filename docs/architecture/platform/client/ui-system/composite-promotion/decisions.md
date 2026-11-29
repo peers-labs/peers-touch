@@ -15,6 +15,16 @@ module-layout 现状写明「新 Pattern 留在原业务 Owner」「不为每个
 平级。依赖白名单：`@peers-touch/ui`、react/react-dom（peerDependencies）、
 vitest/jsdom（devDependencies）。禁止任何其他运行时依赖。
 
+执行检查由 `tooling/scripts/ui-system/composite-layer-guard.mjs` 负责，
+既有 `review/run.sh` 调用它和对应回归。检查复用界面准入的 TypeScript/CSS
+解析器，覆盖静态导入、re-export、require、动态导入和 CSS @import；
+不能解析的动态来源拒绝准入。相对依赖必须解析到复合包 `src` 内的真实文件，
+绝对路径和越界 symlink 均拒绝。vitest/jsdom 只允许出现在测试文件。
+源码锚点和父目录不得经 symlink 重定向到宿主。遍历必须继续检查每个可达的
+本地依赖，不能因目录名为 build/coverage 等而漏过其导入。
+生产源码不能通过测试辅助文件取得开发依赖权限。解析器按实际 TS/JS/JSX
+扩展名选择语法，并检查 TypeScript import-equals 与 CommonJS loader。
+
 **Rationale**：包边界是唯一能在 tsc/pnpm 层面阻断「复合件偷 import store/seed」
 的机制；放进 web 包会让原语入口混入业务组合体，削弱 UI-D01 的公共入口语义。
 
