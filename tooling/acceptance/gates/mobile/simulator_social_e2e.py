@@ -1664,8 +1664,15 @@ return [...document.querySelectorAll(selector)].some(node => {
         )
         self._wait_for_value(
             lambda: session.execute_script(
-                "return document.querySelector('.sk-react-picker')?.closest('.pt-overlay')"
-                "?.getAnimations().every(a => a.playState === 'finished') === true;",
+                "const panel = document.querySelector('.sk-react-picker')?.closest('.pt-overlay');"
+                "if (!panel) return false;"
+                "const style = getComputedStyle(panel);"
+                "if (style.opacity !== '1' || (style.transform !== 'none'"
+                " && !new DOMMatrixReadOnly(style.transform).isIdentity)) return false;"
+                "for (let node = panel; node; node = node.parentElement) {"
+                "getComputedStyle(node).transform;"
+                "if (node.getAnimations().some(a => a.playState !== 'finished')) return false;"
+                "} return true;",
             ),
             "Reaction picker entrance finished",
         )
