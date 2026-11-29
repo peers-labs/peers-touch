@@ -1673,7 +1673,7 @@ return [...document.querySelectorAll(selector)].some(node => {
                 "getComputedStyle(node).transform;"
                 "if (node.getAnimations().some(a => a.playState !== 'finished')) return false;"
                 "} return true;",
-            ),
+            ) or None,
             "Reaction picker entrance finished",
         )
         picker_geometry = session.execute_script("""
@@ -1712,7 +1712,7 @@ return { count:cells.length, boxes,
                 lambda: session.execute_script(
                     "return document.querySelector(arguments[0])?.getAttribute('aria-pressed') === 'true';",
                     f'[data-acceptance-id="social-reaction-pick-{reaction_kind}"]',
-                ),
+                ) or None,
                 f"Reaction kind {reaction_kind} selected",
             )
         from .social_scroll_boundary import observe_long_comments
