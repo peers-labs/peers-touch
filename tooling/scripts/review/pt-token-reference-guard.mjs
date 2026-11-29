@@ -20,6 +20,9 @@
  * Usage: node tooling/scripts/review/pt-token-reference-guard.mjs [root]
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { ts } from './ui-surface-source.mjs';
 
 const ROOT = process.argv[2] ?? process.cwd();
 const TOKENS_DIR = `${ROOT}/packages/ui/tokens/src`;
@@ -45,32 +48,49 @@ function walk(dir, acc = []) {
   return acc;
 }
 
-const emitted = new Set();
-const indexSource = readFileSync(`${TOKENS_DIR}/index.ts`, 'utf8');
-for (const group of ['radius', 'space', 'control', 'motion']) {
-  const match = indexSource.match(new RegExp(`${group}:\\s*\\{([\\s\\S]*?)\\}`));
-  if (!match) continue;
-  for (const k of match[1].matchAll(/([a-zA-Z0-9]+)\s*:/g)) {
-    emitted.add(`--pt-${group}-${k[1]}`);
-  }
+// Read the actual emission owner, including imported palette spreads and
+// explicit geometry outputs. Formatting heuristics cannot determine exports.
+// Token modules are repository-owned pure data; imports stay inside this package.
+const tokenModules = new Map();
+function loadTokenModule(file) {
+  file = path.resolve(file);
+  const relative = path.relative(path.resolve(TOKENS_DIR), file);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error(`token import escapes package: ${file}`);
+  if (tokenModules.has(file)) return tokenModules.get(file).exports;
+  const module = { exports: {} };
+  tokenModules.set(file, module);
+  const compiled = ts.transpileModule(readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    fileName: file,
+  }).outputText;
+  const requireToken = specifier => {
+    if (!specifier.startsWith('.')) throw new Error(`unsupported token import: ${specifier}`);
+    return loadTokenModule(path.resolve(path.dirname(file), `${specifier}.ts`));
+  };
+  vm.runInNewContext(compiled, { exports: module.exports, module, require: requireToken }, { filename: file, timeout: 1000 });
+  return module.exports;
 }
-for (const v of ['--pt-font', '--pt-mono', '--pt-shadow-rest', '--pt-shadow-soft', '--pt-shadow-float']) {
-  emitted.add(v);
-}
-// Color keys: indented identifier whose value starts with #, rgb/rgba, or var().
-const COLOR_KEY_RE = /^ {2}([a-zA-Z][a-zA-Z0-9]*):\s*(?:'#|"#|'rgba|"rgba|'rgb|"rgb|var\()/gm;
-for (const file of ['index.ts', 'north-star-theme.ts']) {
-  const tokenFile = `${TOKENS_DIR}/${file}`;
-  if (!existsSync(tokenFile)) continue;
-  const src = readFileSync(tokenFile, 'utf8');
-  for (const m of src.matchAll(COLOR_KEY_RE)) emitted.add(`--pt-${m[1]}`);
-}
+const tokens = loadTokenModule(`${TOKENS_DIR}/index.ts`);
+const emitted = new Set(['light', 'dark'].flatMap(mode => Object.keys(tokens.tokenVariables(mode))));
 
-// Custom properties defined locally inside desktop CSS (aliases + extension vars).
+// Custom properties defined in desktop CSS or inline style objects.
 const locallyDefined = new Set();
-for (const path of walk(SCAN_DIR).filter((p) => p.endsWith('.css'))) {
-  const src = readFileSync(path, 'utf8');
-  for (const m of src.matchAll(/(--pt-[a-zA-Z0-9-]+)\s*:/g)) locallyDefined.add(m[1]);
+for (const file of walk(SCAN_DIR).filter(p => !/\.(test|spec)\.[jt]sx?$/.test(p))) {
+  const src = readFileSync(file, 'utf8');
+  if (file.endsWith('.css')) {
+    for (const m of src.matchAll(/(--pt-[a-zA-Z0-9-]+)\s*:/g)) locallyDefined.add(m[1]);
+  } else {
+    const source = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
+    const visit = node => {
+      if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name) && /^--pt-/.test(node.name.text)) {
+        let parent = node.parent;
+        while (parent && !ts.isJsxAttribute(parent)) parent = parent.parent;
+        if (parent?.name.getText(source) === 'style') locallyDefined.add(node.name.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
 }
 
 let missing = 0;

@@ -34,6 +34,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if ! command -v rg >/dev/null 2>&1; then
+  echo "review run: ripgrep (rg) is required; no checks were run" >&2
+  exit 2
+fi
+
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
@@ -90,6 +95,7 @@ echo "== peers token reference guard =="
 # Every var(--pt-*) the desktop renderer consumes must be emitted by the
 # token package or defined as a local alias/extension point.
 node tooling/scripts/review/pt-token-reference-guard.mjs "$(pwd)"
+node --test tooling/scripts/review/pt-token-reference-guard.test.mjs
 
 echo
 echo "== Mobile surface boundary =="

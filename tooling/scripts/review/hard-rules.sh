@@ -35,6 +35,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if ! command -v rg >/dev/null 2>&1; then
+  echo "hard-rules: ripgrep (rg) is required; no checks were run" >&2
+  exit 2
+fi
+
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
