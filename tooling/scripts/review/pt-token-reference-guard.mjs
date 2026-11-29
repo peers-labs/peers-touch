@@ -19,7 +19,7 @@
  *
  * Usage: node tooling/scripts/review/pt-token-reference-guard.mjs [root]
  */
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { ts } from './ui-surface-source.mjs';
@@ -52,9 +52,10 @@ function walk(dir, acc = []) {
 // explicit geometry outputs. Formatting heuristics cannot determine exports.
 // Token modules are repository-owned pure data; imports stay inside this package.
 const tokenModules = new Map();
+const tokenRoot = realpathSync(TOKENS_DIR);
 function loadTokenModule(file) {
-  file = path.resolve(file);
-  const relative = path.relative(path.resolve(TOKENS_DIR), file);
+  file = realpathSync(file);
+  const relative = path.relative(tokenRoot, file);
   if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error(`token import escapes package: ${file}`);
   if (tokenModules.has(file)) return tokenModules.get(file).exports;
   const module = { exports: {} };
@@ -71,7 +72,8 @@ function loadTokenModule(file) {
   return module.exports;
 }
 const tokens = loadTokenModule(`${TOKENS_DIR}/index.ts`);
-const emitted = new Set(['light', 'dark'].flatMap(mode => Object.keys(tokens.tokenVariables(mode))));
+const modeEmissions = ['light', 'dark'].map(mode => new Set(Object.keys(tokens.tokenVariables(mode))));
+const emitted = new Set([...modeEmissions[0]].filter(name => modeEmissions.every(mode => mode.has(name))));
 
 // Custom properties defined in desktop CSS or inline style objects.
 const locallyDefined = new Set();
@@ -83,9 +85,15 @@ for (const file of walk(SCAN_DIR).filter(p => !/\.(test|spec)\.[jt]sx?$/.test(p)
     const source = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
     const visit = node => {
       if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name) && /^--pt-/.test(node.name.text)) {
-        let parent = node.parent;
-        while (parent && !ts.isJsxAttribute(parent)) parent = parent.parent;
-        if (parent?.name.getText(source) === 'style') locallyDefined.add(node.name.text);
+        let expression = node.parent;
+        while (expression.parent && (ts.isAsExpression(expression.parent)
+          || ts.isTypeAssertionExpression(expression.parent) || ts.isParenthesizedExpression(expression.parent)
+          || ts.isSatisfiesExpression(expression.parent))) expression = expression.parent;
+        const container = expression.parent;
+        if (ts.isJsxExpression(container) && container.expression === expression
+          && ts.isJsxAttribute(container.parent) && container.parent.name.getText(source) === 'style') {
+          locallyDefined.add(node.name.text);
+        }
       }
       ts.forEachChild(node, visit);
     };

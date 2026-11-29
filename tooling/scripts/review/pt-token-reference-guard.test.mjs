@@ -105,6 +105,40 @@ test('does not count an ordinary data object as a renderer style definition', ()
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test('does not count nested data inside a style value as a variable definition', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/host.tsx'),
+    "export const Host = () => <main style={{ color: getColor({ '--pt-phantom': '300px' }) }} />;");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/bad.css'), '.a { width: var(--pt-phantom); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /undefined --pt token reference: --pt-phantom/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('requires referenced tokens in both light and dark emissions', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'packages/ui/tokens/src/index.ts'),
+    "export function tokenVariables(mode) { return mode === 'light' ? { '--pt-light-only': '#fff' } : {}; }");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/bad.css'), '.a { color: var(--pt-light-only); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /undefined --pt token reference: --pt-light-only/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('rejects a symlink import outside the canonical token package', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'outside.ts'), "export const palette = { '--pt-escaped': '#fff' };");
+  fs.symlinkSync(path.join(root, 'outside.ts'), path.join(root, 'packages/ui/tokens/src/palette.ts'));
+  fs.writeFileSync(path.join(root, 'packages/ui/tokens/src/index.ts'),
+    "import { palette } from './palette'; export function tokenVariables(mode) { return palette; }");
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /token import escapes package/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test('treats an allowlisted extension var with an explicit fallback as valid', () => {
   const root = makeRoot();
   fs.writeFileSync(
