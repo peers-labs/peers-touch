@@ -180,6 +180,21 @@ real mention notifications to cross the 30-row page boundary, operates load
 more and all-read, then restarts and reads both persisted pages. These are
 required runtime observations, not claims of passed native proof.
 
+Recovery 的原生恢复词输入由原 Direct Provisioner、Appium Session 与
+Recovery Journey 共同承担。原启动路径在隔离 WDA 副本中移除诊断参数求值、
+文本事件名称和自动录屏/截图，在实际 Appium 中禁用独立设备日志收集器。
+输入前还须核对当前源文件、Appium 实际下游 Session/端口/设备、监听进程、
+已安装的运行程序与本轮 DerivedData 程序字节。状态响应中的 policy digest
+只是这组检查的一个输入；同一标记不能替代程序对应关系或真实输入产物检查。
+运行程序与 WDA 库的位置从原 Xcode 产品声明及本轮构建的 bundle 元数据
+确定，再检查响应声明和实际映射文件；不能由响应方挑选要核验的库。
+
+原进程清理 owner 保留创建时的进程组，并核对仍存活的子进程；主进程退出
+不能单独证明原生 I/O 已停止。工作时限或取消后的强制清理使用已有清理期限，
+不能另获工作时间；无法核对或无法停止时保留失败状态。
+解析进程快照、遍历子进程、发信号及确认退出都受同一期限约束；超过期限
+不能继续发信号或返回清理成功。
+
 Forbidden (new, in addition to `../module-layout.md §6`):
 
 - `runtimes/`, `services/`, `storage/`, `src-tauri/**` importing

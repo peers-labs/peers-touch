@@ -5527,5 +5527,220 @@ class AppiumMachineLeaseBoundaryTests(unittest.TestCase):
                     process.stop()
 
 
+class OwnedMobileProcessCleanupTests(unittest.TestCase):
+    def test_exited_leader_still_kills_and_verifies_reparented_group_child(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        output = Mock()
+        handle = mobile_simulator_module._SubprocessHandle(process, output)
+        handle._leader_birth = "Sun Nov 29 21:00:00 2026"
+        handle._owned_children[4242] = handle._leader_birth
+        rows = [
+            mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4242 1 4241 S Sun Nov 29 21:00:00 2026\n", stderr="",
+            ),
+            mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4242 1 4241 S Sun Nov 29 21:00:00 2026\n", stderr="",
+            ),
+            mobile_simulator_module.CommandResult(returncode=0, stdout="", stderr=""),
+        ]
+        with patch.object(mobile_simulator_module.subprocess, "run", side_effect=rows), patch.object(
+            mobile_simulator_module.os, "killpg",
+        ) as group:
+            self.assertTrue(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_called_once_with(4241, mobile_simulator_module.signal.SIGKILL)
+        output.close.assert_called_once()
+
+    def test_surviving_child_or_unknown_inspection_never_reports_success(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        for response in [
+            mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4242 1 4241 S Sun Nov 29 21:00:00 2026\n", stderr="",
+            ),
+            mobile_simulator_module.CommandResult(returncode=1, stdout="", stderr="failed"),
+        ]:
+            with self.subTest(returncode=response.returncode), patch.object(
+                mobile_simulator_module.subprocess, "run", return_value=response,
+            ), patch.object(mobile_simulator_module.os, "killpg"):
+                handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+                handle._owned_children[4242] = "Sun Nov 29 21:00:00 2026"
+                self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + .03))
+
+    def test_reused_leader_pid_is_not_signalled(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4241 1 4241 S Sun Nov 29 22:00:00 2026\n", stderr="",
+            ),
+        ), patch.object(mobile_simulator_module.os, "killpg") as group:
+            handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+            self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_not_called()
+
+    @unittest.skipUnless(hasattr(__import__("os"), "fork"), "POSIX process groups")
+    def test_real_reparented_process_group_is_stopped_after_leader_exit(self):
+        import os
+        import sys
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            child_path = root / "child.pid"
+            handle = mobile_simulator_module.SubprocessExecutor().start(
+                [sys.executable, "-c",
+                 "import os,signal,sys,time; from pathlib import Path; "
+                 "pid=os.fork(); "
+                 "(Path(sys.argv[1]).write_text(str(pid)),time.sleep(.3)) if pid else signal.pause()",
+                 str(child_path)],
+                cwd=Path(__file__).resolve().parents[3], env=os.environ,
+                log_path=root / "nonproduct-process.log",
+            )
+            child_pid = None
+            try:
+                deadline = time.monotonic() + 3
+                while handle.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertIsNotNone(handle.poll())
+                child_pid = int(child_path.read_text())
+                self.assertEqual(os.getpgid(child_pid), handle._process_group)
+                self.assertTrue(handle.force_stop(deadline_monotonic=time.monotonic() + 3))
+                completed = mobile_simulator_module.subprocess.run(
+                    ["ps", "-p", str(child_pid), "-o", "stat="],
+                    capture_output=True, text=True, check=False, timeout=1,
+                )
+                self.assertTrue(not completed.stdout.strip() or completed.stdout.strip().startswith("Z"))
+            finally:
+                if child_pid is not None:
+                    mobile_simulator_module._SubprocessHandle._signal_process(
+                        child_pid, mobile_simulator_module.signal.SIGKILL,
+                    )
+                handle.force_stop(deadline_monotonic=time.monotonic() + 1)
+
+    def test_descendant_of_reparented_group_member_in_another_group_is_stopped(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        birth = "Sun Nov 29 21:00:00 2026"
+        handle._owned_children[4242] = birth
+        snapshot = f"4242 1 4241 S {birth}\n4243 4242 4243 Ss {birth}\n"
+        with patch.object(
+            mobile_simulator_module.subprocess, "run", side_effect=[
+                mobile_simulator_module.CommandResult(returncode=0, stdout=value, stderr="")
+                for value in (snapshot, snapshot, "")
+            ],
+        ), patch.object(mobile_simulator_module.os, "killpg") as group, patch.object(
+            mobile_simulator_module.os, "kill",
+        ) as child:
+            self.assertTrue(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_called_once_with(4241, mobile_simulator_module.signal.SIGKILL)
+        child.assert_called_once_with(4243, mobile_simulator_module.signal.SIGKILL)
+
+    def test_inspection_timeout_still_enters_original_force_escalation(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        with patch.object(handle, "_owned_processes", return_value={}), patch.object(
+            handle, "_signal_owned",
+        ), patch.object(
+            handle, "_wait_stopped", side_effect=mobile_simulator_module.subprocess.TimeoutExpired("ps", 10),
+        ), patch.object(handle, "force_stop", return_value=True) as force:
+            handle.stop()
+        force.assert_called_once()
+
+    def test_recycled_zombie_leader_and_foreign_group_are_not_signalled(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        process.poll.return_value = -9
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        handle._leader_birth = "Sun Nov 29 21:00:00 2026"
+        rows = ("4241 1 4241 Z Sun Nov 29 22:00:00 2026\n"
+                "4242 4241 4241 S Sun Nov 29 22:00:00 2026\n")
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout=rows, stderr=""),
+        ), patch.object(mobile_simulator_module.os, "killpg") as group:
+            self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_not_called()
+
+    def test_malformed_successful_inspection_does_not_prove_stopped(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        process.poll.return_value = -9
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout="malformed", stderr=""),
+        ), patch.object(mobile_simulator_module.os, "killpg") as group:
+            self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_not_called()
+
+    def test_parsing_at_deadline_neither_signals_group_nor_confirms_stop(self):
+        from unittest.mock import Mock, patch
+
+        clock = [0.0]
+        birth = "Sun Nov 29 21:00:00 2026"
+        snapshot = f"4242 1 4241 S {birth}\n"
+
+        class LateSnapshot(str):
+            def splitlines(self):
+                clock[0] = 1.01
+                return super().splitlines()
+
+        for late_confirmation in (False, True):
+            with self.subTest(confirmation=late_confirmation):
+                clock[0] = 0.0
+                process = Mock(pid=4241, returncode=-9)
+                process.poll.return_value = -9
+                output = Mock()
+                with patch.object(
+                    mobile_simulator_module.subprocess, "run",
+                    return_value=mobile_simulator_module.CommandResult(
+                        returncode=0, stdout="", stderr="",
+                    ),
+                ):
+                    handle = mobile_simulator_module._SubprocessHandle(process, output)
+                handle._owned_children[4242] = birth
+                replies = [snapshot, snapshot, LateSnapshot("")] if late_confirmation else [
+                    snapshot, LateSnapshot(snapshot),
+                ]
+                with patch.object(
+                    mobile_simulator_module.time, "monotonic", side_effect=lambda: clock[0],
+                ), patch.object(
+                    mobile_simulator_module.subprocess, "run", side_effect=[
+                        mobile_simulator_module.CommandResult(returncode=0, stdout=value, stderr="")
+                        for value in replies
+                    ],
+                ), patch.object(mobile_simulator_module.os, "killpg") as group:
+                    self.assertFalse(handle.force_stop(deadline_monotonic=1.0))
+                self.assertEqual(group.call_count, int(late_confirmation))
+                output.close.assert_not_called()
+
+    def test_poll_crossing_deadline_cannot_confirm_stop(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        output = Mock()
+        handle = mobile_simulator_module._SubprocessHandle(process, output)
+        clock = [0.0]
+
+        def late_poll():
+            clock[0] = 1.01
+            return -9
+
+        process.poll.side_effect = late_poll
+        with patch.object(
+            mobile_simulator_module.time, "monotonic", side_effect=lambda: clock[0],
+        ), patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout="", stderr=""),
+        ):
+            self.assertFalse(handle.force_stop(deadline_monotonic=1.0))
+        output.close.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

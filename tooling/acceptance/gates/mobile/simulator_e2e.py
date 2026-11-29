@@ -528,6 +528,7 @@ class SimulatorAppiumSession:
                     "appium:derivedDataPath": self.ios_native_policy["derivedDataPath"],
                     "appium:useNewWDA": True,
                     "appium:showXcodeLog": False,
+                    "appium:skipLogCapture": True,
                     "appium:disableAutomaticScreenshots": True,
                     "appium:usePrebuiltWDA": False,
                 })
@@ -543,6 +544,7 @@ class SimulatorAppiumSession:
             ).strip()
             if wda_bundle_id:
                 capabilities["appium:updatedWDABundleId"] = wda_bundle_id
+            self.ios_wda_bundle_id = wda_bundle_id or "com.facebook.WebDriverAgentRunner"
             if webview_bundle_id:
                 capabilities["appium:additionalWebviewBundleIds"] = [
                     webview_bundle_id

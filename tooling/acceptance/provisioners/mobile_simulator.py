@@ -910,73 +910,164 @@ class _SubprocessHandle:
     ) -> None:
         self._process = process
         self._output = output
+        # SubprocessExecutor creates this session with start_new_session=True.
+        # Its group remains ours when its leader exits and children reparent.
+        self._process_group = process.pid
+        self._owned_children: dict[int, str] = {}
+        self._leader_birth: str | None = None
+        # Observe while Popen still owns the unreaped original child. Failure
+        # leaves ownership unknown, never permission to signal a numeric PID.
+        try:
+            rows, _ = self._process_rows(time.monotonic() + 1)
+            if process.returncode is None and process.pid in rows:
+                self._leader_birth = rows[process.pid][2]
+                self._owned_children.update({
+                    pid: row[2] for pid, row in rows.items()
+                    if row[0] == self._process_group
+                })
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
     def poll(self) -> int | None:
+        if self._process.returncode is None:
+            try:
+                self._owned_processes(time.monotonic() + 1)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         return self._process.poll()
 
     def force_stop(self, *, deadline_monotonic: float) -> bool:
         """Stop this owned process group without a new graceful wait allowance."""
+        stopped = False
         try:
-            descendants = self._descendant_pids(
-                timeout=max(0.001, deadline_monotonic - time.monotonic()),
-            )
-            for pid in reversed(descendants):
-                self._signal_process(pid, signal.SIGKILL)
-            if self._process.poll() is None:
-                os.killpg(self._process.pid, signal.SIGKILL)
-                self._process.wait(
-                    timeout=max(0.001, deadline_monotonic - time.monotonic()),
-                )
-            return self._process.poll() is not None
+            owned = self._owned_processes(deadline_monotonic)
+            self._signal_owned(owned, signal.SIGKILL, deadline_monotonic)
+            stopped = self._wait_stopped(deadline_monotonic)
+            return stopped
         except (OSError, subprocess.TimeoutExpired):
             return False
         finally:
-            if self._process.poll() is not None:
+            if stopped:
                 self._output.close()
 
     def stop(self) -> None:
-        descendants = self._descendant_pids()
         try:
-            if self._process.poll() is None:
-                os.killpg(self._process.pid, signal.SIGTERM)
-                for pid in reversed(descendants):
-                    self._signal_process(pid, signal.SIGTERM)
-                try:
-                    self._process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    os.killpg(self._process.pid, signal.SIGKILL)
-                    self._process.wait(timeout=10)
-            for pid in reversed(descendants):
-                self._signal_process(pid, signal.SIGKILL)
+            started = time.monotonic()
+            deadline, force_deadline = started + 10, started + 20
+            try:
+                self._signal_owned(self._owned_processes(deadline), signal.SIGTERM, deadline)
+                stopped = self._wait_stopped(deadline)
+            except (OSError, subprocess.TimeoutExpired):
+                stopped = False
+            if not stopped:
+                if not self.force_stop(deadline_monotonic=force_deadline):
+                    raise ProvisioningError("Owned Mobile process group did not stop")
         finally:
             self._output.close()
 
-    def _descendant_pids(self, *, timeout: float | None = None) -> list[int]:
+    def _process_rows(
+        self, deadline_monotonic: float,
+    ) -> tuple[dict[int, tuple[int, str, str]], dict[int, list[int]]]:
+        remaining = deadline_monotonic - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", 0)
         completed = subprocess.run(
-            ["ps", "-axo", "pid=,ppid="],
+            ["ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart="],
             capture_output=True,
             text=True,
             check=False,
-            timeout=timeout,
+            timeout=remaining,
         )
+        if completed.returncode != 0:
+            raise OSError("Owned Mobile process inspection failed")
+        if time.monotonic() >= deadline_monotonic:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", remaining)
         children: dict[int, list[int]] = {}
+        rows: dict[int, tuple[int, str, str]] = {}
         for line in completed.stdout.splitlines():
-            fields = line.split()
-            if len(fields) != 2:
+            fields = line.split(maxsplit=4)
+            if len(fields) != 5:
+                if line.strip():
+                    raise OSError("Owned Mobile process inspection is malformed")
                 continue
             try:
-                pid, parent_pid = (int(field) for field in fields)
+                pid, parent_pid, group = (int(field) for field in fields[:3])
             except ValueError:
-                continue
+                raise OSError("Owned Mobile process inspection is malformed") from None
+            rows[pid] = (group, fields[3], fields[4])
             children.setdefault(parent_pid, []).append(pid)
+        if time.monotonic() >= deadline_monotonic:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", 0)
+        return rows, children
 
-        descendants: list[int] = []
-        pending = list(children.get(self._process.pid, ()))
+    def _owned_processes(self, deadline_monotonic: float) -> dict[int, tuple[int, str]]:
+        rows, children = self._process_rows(deadline_monotonic)
+        leader = rows.get(self._process.pid)
+        if self._leader_birth is None and self._process.returncode is None and leader:
+            self._leader_birth = leader[2]
+        if leader and leader[2] != self._leader_birth:
+            raise OSError("Owned Mobile process leader identity was reused")
+        proven = {
+            pid for pid, identity in self._owned_children.items()
+            if pid in rows and rows[pid][2] == identity
+        }
+        if leader and leader[2] == self._leader_birth:
+            proven.add(self._process.pid)
+        group_members = {pid for pid, row in rows.items() if row[0] == self._process_group}
+        if group_members and not proven.intersection(group_members):
+            raise OSError("Owned Mobile process group lifetime is unknown")
+        # A surviving original group member proves this group lifetime and its
+        # current descendants, including descendants that made another session.
+        pending = list(proven | group_members)
+        owned: set[int] = set()
         while pending:
             pid = pending.pop()
-            descendants.append(pid)
+            if pid in owned:
+                continue
+            owned.add(pid)
             pending.extend(children.get(pid, ()))
-        return descendants
+        self._owned_children.update({pid: rows[pid][2] for pid in owned})
+        result = {
+            pid: (rows[pid][0], rows[pid][2]) for pid in owned
+            if not rows[pid][1].startswith("Z")
+        }
+        if time.monotonic() >= deadline_monotonic:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", 0)
+        return result
+
+    def _signal_owned(
+        self, owned: Mapping[int, tuple[int, str]], process_signal: signal.Signals,
+        deadline_monotonic: float,
+    ) -> None:
+        current = self._owned_processes(deadline_monotonic)
+        unchanged = {pid: identity for pid, identity in owned.items() if current.get(pid) == identity}
+        if any(group == self._process_group for group, _ in unchanged.values()):
+            if time.monotonic() >= deadline_monotonic:
+                raise subprocess.TimeoutExpired("owned Mobile process signalling", 0)
+            try:
+                os.killpg(self._process_group, process_signal)
+            except ProcessLookupError:
+                pass
+        for pid, (group, _) in unchanged.items():
+            if group != self._process_group:
+                if time.monotonic() >= deadline_monotonic:
+                    raise subprocess.TimeoutExpired("owned Mobile process signalling", 0)
+                self._signal_process(pid, process_signal)
+
+    def _wait_stopped(self, deadline_monotonic: float) -> bool:
+        while time.monotonic() < deadline_monotonic:
+            try:
+                owned = self._owned_processes(deadline_monotonic)
+            except subprocess.TimeoutExpired:
+                return False
+            if not owned:
+                exited = self._process.poll() is not None
+                if time.monotonic() >= deadline_monotonic:
+                    return False
+                if exited:
+                    return True
+            time.sleep(min(0.01, max(0, deadline_monotonic - time.monotonic())))
+        return False
 
     @staticmethod
     def _signal_process(pid: int, process_signal: signal.Signals) -> None:
@@ -3958,7 +4049,7 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
         environment.pop("NODE_OPTIONS", None)
         environment.pop("PT_RECOVERY_APPIUM_PROBE", None)
         probe = self.executor.run(
-            ("node", str(preload)), cwd=self.repo_root,
+            ("node", "--expose-internals", str(preload)), cwd=self.repo_root,
             env={**environment, "PT_RECOVERY_APPIUM_PROBE": "1"}, timeout=15,
         )
         try:
@@ -3968,6 +4059,9 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
         if (
             probe.returncode or logger.get("appiumVersion") != spec.appium_expected_version
             or logger.get("suppressionBeforeFormatting") is not True
+            or logger.get("producerExpressionsSuppressed") is not True
+            or logger.get("sessionProjectionChecked") is not True
+            or logger.get("diagnosticFormatting") != 0
             or logger.get("retainedRecords") != 0 or logger.get("logListeners") != 0
         ):
             raise ProvisioningError("Recovery original Appium logging is not isolated")
@@ -3993,7 +4087,7 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
             source=Path(wda["root"]), destination=runtime_root / "recovery-wda",
         )
         self._recovery_native_policy = {**policy, "appiumLogger": logger}
-        return ("node", "--require", str(preload), str(entry_path)), environment
+        return ("node", "--expose-internals", "--require", str(preload), str(entry_path)), environment
 
     def _run_json(
         self,
@@ -6846,8 +6940,16 @@ return {
     def allocate_recovery_session(self, spec: Any) -> Any:
         self.recovery_guard()
         client_id = spec.client_id
-        client = self._runtime_client(client_id)
-        if client_id in self._sessions or client.get("device") != spec.device.identifier:
+        self._runtime_client(client_id)
+        resources = _required_object(self._manifest, "mobileSimulator", "Recovery runtime")
+        devices = _required_object(resources, "clients", "Recovery simulator clients")
+        device = _required_object(devices, client_id, "Recovery simulator client")
+        if (
+            client_id in self._sessions or device.get("device") != spec.device.identifier
+            or device.get("platform") != spec.platform
+            or device.get("deviceRole") != spec.device.role
+            or device.get("ports") != spec.ports
+        ):
             raise ValueError("Recovery allocation does not match its original client")
         session = self._session_factory(client_id)
         if (

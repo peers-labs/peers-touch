@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import dataclasses
 import http.server
 import threading
 import time
@@ -11,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tooling.acceptance.core import ArtifactRef, EphemeralCapabilityBlocked, GateError
+from tooling.acceptance.core import ArtifactRef, ClientRuntime, EphemeralCapabilityBlocked, GateError
 from tooling.acceptance.gates.mobile.recovery_parent_report import (
     project_recovery_cleanup, project_recovery_report,
 )
@@ -47,6 +48,44 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
             recovery_dependencies={"mobile.social.actor-identity": Mock()},
             recovery_source_check=Mock(),
         )
+
+    def test_allocation_reads_device_from_real_simulator_resource_projection(self):
+        handler = self.handler()
+        runtime = ClientRuntime(
+            id="sim-ios", actor="alice", runtime="tauri-ios-simulator",
+            worktree=str(Path.cwd()), gateway_port=8101, renderer_port=8102,
+            webdriver_port=8103, profile="sim-ios", storage_root="/private/owned",
+        )
+        client = dataclasses.asdict(runtime)
+        self.assertNotIn("device", client)
+        device = SimpleNamespace(identifier="owned-device", role="primary-simulator")
+        spec = SimpleNamespace(
+            client_id="sim-ios", device=device, build=object(), platform="ios",
+            ports={"wda-local": 8101, "mjpeg": 8102, "webview": 8103},
+        )
+        handler._manifest = {
+            "clients": [client],
+            "mobileSimulator": {"clients": {"sim-ios": {
+                "device": device.identifier, "platform": "ios",
+                "deviceRole": device.role, "ports": dict(spec.ports),
+            }}},
+        }
+        handler._recovery_deadline = time.monotonic() + 10
+        session = SimpleNamespace(
+            client_id=spec.client_id, device=device, build=spec.build, session_id="",
+            transport=SimpleNamespace(), capture_native_output=None, start=Mock(),
+        )
+        handler._session_factory.return_value = session
+        self.assertIs(handler.allocate_recovery_session(spec), session)
+        self.assertIs(handler._sessions[spec.client_id], session)
+        session.start.assert_not_called()
+        with self.assertRaises(ValueError):
+            handler.allocate_recovery_session(spec)
+        handler._sessions.clear()
+        handler._manifest["mobileSimulator"]["clients"]["sim-ios"]["device"] = "foreign-device"
+        with self.assertRaises(ValueError):
+            handler.allocate_recovery_session(spec)
+        self.assertEqual(handler._session_factory.call_count, 1)
 
     def test_private_native_authority_is_digest_only(self):
         report = self.report()
@@ -93,6 +132,20 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
         report["assertions"][0]["deviceId"] = "private-value"
         with self.assertRaises(GateError):
             self.project(report)
+
+    def test_known_native_startup_failure_keeps_closed_diagnostic_without_raw_text(self):
+        report = self.report()
+        report.update(
+            status="FAIL", completionStatus="PARTIAL", proofStatus="UNPROVEN",
+            reason="Recovery WDA installed executable differs from its original build",
+            errorType="ProvisioningError",
+        )
+        projected = self.project(report)
+        self.assertEqual(projected["failure"], {
+            "stage": "native-runtime", "code": "native-build-bytes-mismatch",
+        })
+        self.assertNotIn("errorType", projected)
+        self.assertNotIn(report["reason"], json.dumps(projected))
 
     def test_failure_text_and_cleanup_never_echo_native_input(self):
         report = self.report()

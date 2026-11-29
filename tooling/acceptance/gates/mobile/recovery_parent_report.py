@@ -33,6 +33,29 @@ _JOURNEY_OBSERVATIONS = frozenset({
     "stationRestart", "stationRestartWriteAdmission", "stationRestartUi",
     "mediaDraftRecovery", "recordedVoice", "recoveryProjection", "archiveRecovery",
 })
+_NATIVE_STARTUP_FAILURES = {
+    "Recovery WDA policy source changed after preparation": "native-policy-source-changed",
+    "Running Recovery WDA does not match its staged input policy": "native-policy-marker-mismatch",
+    "Recovery WDA does not match the original Appium downstream session": "native-downstream-mismatch",
+    "Recovery WDA listener belongs to another process": "native-listener-mismatch",
+    "Recovery WDA listener changed during inspection": "native-listener-changed",
+    "Recovery WDA process executable is different": "native-process-executable-mismatch",
+    "Recovery WDA is not running the installed executable": "native-installed-executable-mismatch",
+    "Recovery WDA installed executable differs from its original build": "native-build-bytes-mismatch",
+    "Recovery WDA has no unique original built application": "native-build-ambiguous",
+    "Recovery WDA has no unique original library product": "native-library-ambiguous",
+    "Recovery WDA library product declaration changed": "native-library-declaration-changed",
+    "Recovery WDA responder selected a different executable": "native-product-executable-mismatch",
+    "Recovery WDA executable metadata is invalid": "native-product-metadata-invalid",
+    "Recovery WDA executable escaped its original bundle": "native-product-path-mismatch",
+    "Recovery WDA application is outside its original build": "native-build-path-mismatch",
+    "Recovery WDA original or installed executable is missing": "native-build-missing",
+    "Recovery WDA executable inspection expired": "native-inspection-expired",
+    "Recovery WDA executable inspection failed": "native-inspection-failed",
+    "Recovery original Appium logger probe failed": "native-appium-probe-failed",
+    "Recovery original Appium logging is not isolated": "native-appium-probe-rejected",
+    "Owned Mobile process group did not stop": "native-process-cleanup-failed",
+}
 
 
 def project_recovery_report(
@@ -150,6 +173,13 @@ def project_recovery_report(
     result["cleanup"] = project_recovery_cleanup(report.get("cleanup", []))
     if report["status"] != "PASS":
         result["reason"] = "Recovery Journey or cleanup failed"
+        # Only original typed failures with a closed, constant reason qualify.
+        # Arbitrary exception text/type never enters the parent evidence output.
+        reason = report.get("reason", report.get("blockedReason"))
+        if report.get("errorType") == "ProvisioningError" and isinstance(reason, str):
+            code = _NATIVE_STARTUP_FAILURES.get(reason)
+            if code:
+                result["failure"] = {"stage": "native-runtime", "code": code}
         if "blockedReason" in report:
             result["blockedReason"] = "Recovery parent prerequisite failed"
             result["blockedResource"] = "mobile-simulator-recovery-e2e"

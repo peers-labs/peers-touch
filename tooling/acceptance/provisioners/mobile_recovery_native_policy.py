@@ -3,11 +3,58 @@ from __future__ import annotations
 
 import hashlib
 import json
+import plistlib
+import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Mapping
 
 from tooling.acceptance.core import ProvisioningError
+
+
+def _suppress_wda_log_expressions(value: str) -> str:
+    """Remove the original void logger messages before their arguments evaluate."""
+    pattern = re.compile(r"\[FBLogger\s+(?:verboseLog|logFmt|log)\s*:")
+    spans = []
+    for match in pattern.finditer(value):
+        # A nested logging message is covered by its enclosing replacement.
+        if spans and match.start() < spans[-1][1]:
+            continue
+        index, depth, quote = match.start(), 0, None
+        while index < len(value):
+            char = value[index]
+            if quote:
+                if char == "\\":
+                    index += 2
+                    continue
+                if char == quote:
+                    quote = None
+            elif char in {'"', "'"}:
+                quote = char
+            elif value.startswith("/*", index):
+                end = value.find("*/", index + 2)
+                if end < 0:
+                    raise ProvisioningError("Recovery WDA log producer has an unterminated comment")
+                index = end + 2
+                continue
+            elif value.startswith("//", index):
+                end = value.find("\n", index + 2)
+                index = len(value) if end < 0 else end
+                continue
+            elif char == "[":
+                depth += 1
+            elif char == "]":
+                depth -= 1
+                if depth == 0:
+                    spans.append((match.start(), index + 1))
+                    break
+            index += 1
+        else:
+            raise ProvisioningError("Recovery WDA log producer has an unterminated message")
+    for start, end in reversed(spans):
+        value = value[:start] + "((void)0)" + value[end:]
+    return value
 
 
 def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
@@ -18,6 +65,16 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
         source, destination,
         ignore=shutil.ignore_patterns("node_modules", "build", ".git", "DerivedData"),
     )
+    # This pinned product comes from the original project, not a status
+    # responder's choice of a mapped auxiliary library.
+    project = (destination / "WebDriverAgent.xcodeproj/project.pbxproj").read_text()
+    library_products = re.findall(
+        r"explicitFileType = wrapper\.framework;[^{}\n]*"
+        r"path = (WebDriverAgentLib\.framework); sourceTree = BUILT_PRODUCTS_DIR;",
+        project,
+    )
+    if library_products != ["WebDriverAgentLib.framework"]:
+        raise ProvisioningError("Recovery WDA library product declaration changed")
     library = destination / "WebDriverAgentLib"
     typing = library / "Categories/XCUIElement+FBTyping.m"
     value = typing.read_text()
@@ -35,9 +92,12 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
         '#define NSLogv(...) ((void)0)\n'
     )
     for file in library.rglob("*.m"):
-        value = file.read_text()
+        original = file.read_text()
+        value = _suppress_wda_log_expressions(original)
         if "NSLog(" in value or "NSLogv(" in value:
-            file.write_text(prefix + value)
+            value = prefix + value
+        if value != original:
+            file.write_text(value)
 
     decorator = library / "Utilities/FBDebugLogDelegateDecorator.m"
     value = decorator.read_text()
@@ -71,10 +131,20 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
         raise ProvisioningError("Recovery WDA status producer changed")
     status.write_text(value.replace(
         '      @"ready" : @YES,',
-        '      @"ready" : @YES,\n' + f'      @"ptNativeInputPolicy" : @"{digest}",',
+        '      @"ready" : @YES,\n' + f'      @"ptNativeInputPolicy" : @"{digest}",\n'
+        '      @"ptNativeProducer" : @{\n'
+        '        @"pid" : @(NSProcessInfo.processInfo.processIdentifier),\n'
+        '        @"runnerExecutable" : NSBundle.mainBundle.executablePath ?: @"",\n'
+        '        @"libraryExecutable" : [NSBundle bundleForClass:self.class].executablePath ?: @"",\n'
+        '        @"simulatorDevice" : NSProcessInfo.processInfo.environment[@"SIMULATOR_UDID"] ?: @"",\n'
+        '        @"sessionId" : [FBSession activeSession].identifier ?: @"",\n'
+        '      },',
     ))
     files[str(status.relative_to(destination))] = hashlib.sha256(status.read_bytes()).hexdigest()
-    return {"digest": digest, "root": str(destination), "files": files}
+    return {
+        "digest": digest, "root": str(destination), "files": files,
+        "libraryProduct": library_products[0],
+    }
 
 
 def verify_recovery_wda_sources(policy: Mapping[str, Any]) -> None:
@@ -107,5 +177,139 @@ def verify_recovery_wda_runtime(session: Any) -> dict[str, Any]:
         or status.get("ptNativeInputPolicy") != policy["digest"]
     ):
         raise ProvisioningError("Running Recovery WDA does not match its staged input policy")
+    original = session._request("GET", session._path(""))
+    binding = original.get("ptRecoveryWda") if isinstance(original, Mapping) else None
+    producer = status.get("ptNativeProducer")
+    if (
+        not isinstance(binding, Mapping) or not isinstance(producer, Mapping)
+        or binding.get("appiumSessionId") != session.session_id
+        or binding.get("udid") != session.device.identifier
+        or binding.get("bootstrapPath") != policy["root"]
+        or binding.get("derivedDataPath") != policy["derivedDataPath"]
+        or binding.get("downstream") != {
+            "server": "127.0.0.1", "port": port, "scheme": "http", "base": "",
+        }
+        or binding.get("status") != status
+        or not binding.get("wdaSessionId")
+        or producer.get("sessionId") != binding["wdaSessionId"]
+        or producer.get("simulatorDevice") != session.device.identifier
+    ):
+        raise ProvisioningError("Recovery WDA does not match the original Appium downstream session")
+    executable = _verify_recovery_wda_executable(session, producer)
     verify_recovery_wda_sources(policy)
-    return {"compiledPolicyDigest": policy["digest"], "runningProducerChecked": True}
+    return {
+        "compiledPolicyDigest": policy["digest"], "runningProducerChecked": True,
+        "executableDigests": executable,
+    }
+
+
+def _verify_recovery_wda_executable(session: Any, producer: Mapping[str, Any]) -> dict[str, str]:
+    """Correlate the actual listening process, installed app and original build."""
+    def run(command: list[str]) -> str:
+        remaining = session.execution_guard()
+        if remaining <= 0:
+            raise ProvisioningError("Recovery WDA executable inspection expired")
+        try:
+            completed = subprocess.run(
+                command, capture_output=True, text=True, check=False,
+                timeout=min(10, remaining),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise ProvisioningError("Recovery WDA executable inspection failed") from None
+        session.execution_guard()
+        if completed.returncode:
+            raise ProvisioningError("Recovery WDA executable inspection failed")
+        return completed.stdout.strip()
+
+    pid = producer.get("pid")
+    if type(pid) is not int or pid <= 0:
+        raise ProvisioningError("Recovery WDA executable has no process identity")
+    listeners = run([
+        "/usr/sbin/lsof", "-nP", "-t",
+        f"-iTCP:{session.ports['wda-local']}", "-sTCP:LISTEN",
+    ]).splitlines()
+    if set(listeners) != {str(pid)}:
+        raise ProvisioningError("Recovery WDA listener belongs to another process")
+    runner = Path(str(producer.get("runnerExecutable", "")))
+    library = Path(str(producer.get("libraryExecutable", "")))
+    if not runner.is_absolute() or not library.is_absolute():
+        raise ProvisioningError("Recovery WDA executable paths are invalid")
+    # ps is independent of the responder's claimed process/executable.
+    if Path(run(["ps", "-p", str(pid), "-o", "comm="])).resolve() != runner.resolve():
+        raise ProvisioningError("Recovery WDA process executable is different")
+    bundle_id = session.ios_wda_bundle_id.removesuffix(".xctrunner") + ".xctrunner"
+    installed = Path(run([
+        "xcrun", "simctl", "get_app_container", session.device.identifier, bundle_id, "app",
+    ])).resolve()
+    derived = Path(session.ios_native_policy["derivedDataPath"]).resolve()
+    builds = [
+        path.parent for path in (derived / "Build/Products").rglob("Info.plist")
+        if path.parent.suffix == ".app"
+        and plistlib.loads(path.read_bytes()).get("CFBundleIdentifier") == bundle_id
+    ]
+    if len(builds) != 1:
+        raise ProvisioningError("Recovery WDA has no unique original built application")
+    built_app = builds[0].resolve()
+    if not built_app.is_relative_to(derived):
+        raise ProvisioningError("Recovery WDA application is outside its original build")
+
+    def bundle_executable(bundle: Path, *, expected_name: str | None = None) -> Path:
+        try:
+            metadata = plistlib.loads((bundle / "Info.plist").read_bytes())
+            name = metadata["CFBundleExecutable"]
+        except (OSError, ValueError, KeyError, TypeError):
+            raise ProvisioningError("Recovery WDA executable metadata is invalid") from None
+        if (
+            not isinstance(name, str) or not name or Path(name).name != name
+            or name in {".", ".."}
+            or (expected_name is not None and (
+                name != expected_name or metadata.get("CFBundleName") != expected_name
+                or metadata.get("CFBundlePackageType") != "FMWK"
+            ))
+        ):
+            raise ProvisioningError("Recovery WDA executable metadata is invalid")
+        executable = (bundle / name).resolve()
+        if not executable.is_relative_to(bundle.resolve()):
+            raise ProvisioningError("Recovery WDA executable escaped its original bundle")
+        return executable
+
+    library_product = session.ios_native_policy["libraryProduct"]
+    libraries = [
+        path for path in built_app.rglob(library_product)
+        if path.is_dir() and path.resolve().is_relative_to(built_app)
+    ]
+    if len(libraries) != 1:
+        raise ProvisioningError("Recovery WDA has no unique original library product")
+    expected = {
+        "runner": bundle_executable(built_app),
+        "library": bundle_executable(libraries[0], expected_name=Path(library_product).stem),
+    }
+    for name, claimed in (("runner", runner), ("library", library)):
+        relative = expected[name].relative_to(built_app)
+        installed_executable = bundle_executable(
+            (installed / relative).parent,
+            expected_name=Path(library_product).stem if name == "library" else None,
+        )
+        if claimed.resolve() != installed_executable or installed_executable != (installed / relative).resolve():
+            raise ProvisioningError("Recovery WDA responder selected a different executable")
+    mapped = run(["/usr/sbin/lsof", "-a", "-p", str(pid), "-d", "txt", "-Fn"])
+    mapped_paths = {Path(row[1:]).resolve() for row in mapped.splitlines() if row.startswith("n")}
+    result = {}
+    for name, executable in (("runner", runner), ("library", library)):
+        executable = executable.resolve()
+        if not executable.is_relative_to(installed) or executable not in mapped_paths:
+            raise ProvisioningError("Recovery WDA is not running the installed executable")
+        built = expected[name]
+        if not built.is_file() or not executable.is_file():
+            raise ProvisioningError("Recovery WDA original or installed executable is missing")
+        installed_digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+        if hashlib.sha256(built.read_bytes()).hexdigest() != installed_digest:
+            raise ProvisioningError("Recovery WDA installed executable differs from its original build")
+        result[name] = installed_digest
+    # A replaced process/port cannot reuse the earlier observation.
+    if set(run([
+        "/usr/sbin/lsof", "-nP", "-t",
+        f"-iTCP:{session.ports['wda-local']}", "-sTCP:LISTEN",
+    ]).splitlines()) != {str(pid)}:
+        raise ProvisioningError("Recovery WDA listener changed during inspection")
+    return result
