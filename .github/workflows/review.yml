@@ -104,7 +104,10 @@ jobs:
             > "$RUNNER_TEMP/execution-plans.txt"
 
       - name: Install review framework dependencies
-        run: python3 -m pip install -r tooling/acceptance/requirements.txt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+          python3 -m pip install -r tooling/acceptance/requirements.txt
 
       - name: Install review Node fixtures
         run: |
