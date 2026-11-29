@@ -38,7 +38,7 @@ coverage 保留 44px、动作行 36px，入场只变 opacity；窗口隐藏时�
 | 复合面 | 原型实现（行数） | 生产实现（行数） | 对齐测试 |
 |---|---|---|---|
 | 全局搜索浮层 | `prototypes/shared/ui-system/search/GlobalSearchOverlay.tsx`（388） | `apps/desktop/src/components/search/SearchOverlay.tsx`（427） | `searchOverlayAlignment.test.ts` |
-| 身份资料卡 | `prototypes/shared/ui-system/identity/IdentityCard.tsx`（150） | `apps/desktop/src/components/profile/PublicProfileCard.tsx`（377） | `profileCardAlignment.test.ts` |
+| 身份资料卡（历史候选，已撤回） | [`10fb8b40d` 的候选适配器](https://github.com/peers-labs/peers-touch/blob/10fb8b40d/packages/prototypes/shared/ui-system/identity/IdentityCard.tsx)；当前原型继续消费 peers-ui Identity | `apps/desktop/src/components/profile/PublicProfileCard.tsx`（沿用原实现） | `profileCardAlignment.test.ts` |
 | 会话轨/行 | `prototypes/shared/ui-system/chat/ChatRail.tsx`（602）+ `ChatFeature.tsx`（477，rail 装配段） | `apps/desktop/src/components/chat/ChatSessionList.tsx`（862） | `chatRailAlignment.test.ts`、`chatContactsAlignment.test.ts` |
 
 - 漂移已经实际发生：搜索框焦点态曾偏离

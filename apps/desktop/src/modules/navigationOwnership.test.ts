@@ -100,11 +100,20 @@ describe('Desktop navigation ownership', () => {
 
   it('groups all migrated utilities under their Settings owners', () => {
     const source = desktopSource('pages/SettingsPage.tsx');
+    const groups = new Map([...source.matchAll(
+      /key: '(ai|channels|advanced)',[\s\S]*?sectionKeys: \[([^\]]+)\]/g,
+    )].map((match) => [
+      match[1],
+      [...match[2].matchAll(/'([^']+)'/g)].map((section) => section[1]),
+    ]));
 
-    expect(source).toContain("sectionKeys: ['cron', 'command-menu', 'tools']");
-    expect(source).toContain("sectionKeys: ['channels', 'connections', 'bots']");
-    expect(source).toContain("sectionKeys: ['storage', 'oss', 'logs']");
-    expect(source).toContain("'models', 'discover', 'memory'");
+    expect(groups.get('ai')).toEqual([
+      'models', 'discover', 'memory', 'skills', 'mcp', 'voice', 'cron',
+    ]);
+    expect(groups.get('channels')).toEqual(['channels', 'connections', 'bots']);
+    expect(groups.get('advanced')).toEqual([
+      'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help',
+    ]);
   });
 
   it('routes owned resources into Settings and rejects removed module routes', () => {

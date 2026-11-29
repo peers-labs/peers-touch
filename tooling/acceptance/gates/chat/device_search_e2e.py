@@ -147,6 +147,21 @@ def validate_search_report(report: dict, source_ref: ArtifactRef, store: Evidenc
             path = store.resolve(ref)
             if suffix == "dom":
                 validate_result_frame(name, rendering, path.read_text())
+    keyboard = search.get("keyboard", {})
+    before, after = keyboard.get("before", {}), keyboard.get("after", {})
+    require(
+        before.get("searchOpen") is True and bool(before.get("rowKey"))
+        and before.get("inputFocused") is False and bool(before.get("query"))
+        and before["query"] == ui["keyboard_row_focus"]["rendering"].get("query"),
+        "Space must start from a real focused native Search result",
+    )
+    require(
+        after.get("searchOpen") is True and after.get("inputFocused") is True
+        and after.get("rowKey") is None and after.get("hash") == before.get("hash")
+        and after.get("query") == before["query"] + " "
+        and after["query"] == ui["space_returns_input"]["rendering"].get("query"),
+        "Space key-up must return to the input, append one space and preserve navigation",
+    )
     cache = search.get("cache", {})
     names = {"repeat_cache", "reopen_cache", "backspace_cache", "return_cache", "explicit_refresh"}
     require(set(cache) == names, "Search cache evidence is incomplete")

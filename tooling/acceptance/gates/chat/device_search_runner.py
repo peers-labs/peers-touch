@@ -31,7 +31,7 @@ UI_ASSERTIONS = {
     "chinese_search", "attachment_filename", "historical_open", "thread_open",
     "pagination",
     "repeat_cache", "reopen_cache", "backspace_cache", "return_cache",
-    "input_continuity", "responsive_geometry",
+    "input_continuity", "responsive_geometry", "keyboard_row_focus", "space_returns_input",
     "explicit_refresh", "edit_invalidation", "hide_invalidation",
     "functions_navigation", "empty_state", "invalid_query_error", "invalid_query_recovery",
     "logout_clears_search", "same_window_account_isolation",
@@ -918,6 +918,7 @@ class DeviceSearchGate(NativeTwoClientGate):
     def prove_cache(self) -> None:
         self.submit(self.query)
         self.visible("chinese_search", lambda: self.query in self.rows())
+        self.prove_space_returns_input()
         self.cached("repeat_cache", lambda: self.press(Keys.ENTER))
         def reopen() -> None:
             self.press(Keys.ESCAPE)
@@ -945,6 +946,43 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.cached("return_cache", lambda: (
             self.receiver.find_element("[data-search-return] button", 20).click(), self.field()
         ))
+
+    def prove_space_returns_input(self) -> None:
+        def keyboard_state() -> dict[str, Any]:
+            return self.receiver.execute_script("""
+                const input = document.querySelector('.pt-search-field input');
+                const active = document.activeElement;
+                return {
+                    query: input?.value || '', searchOpen: !!input,
+                    hash: location.hash, inputFocused: active === input,
+                    rowKey: active?.matches('.pt-search-row')
+                        ? active.dataset.searchRowKey : null,
+                };
+            """)
+
+        self.press(Keys.ARROW_DOWN)
+        self.wait_js("document.activeElement?.matches('.pt-search-row')",
+                     "real native Search result keyboard focus")
+        before = keyboard_state()
+        self.visible("keyboard_row_focus", lambda: (
+            keyboard_state() == before and bool(before["rowKey"])
+            and before["query"] == self.query and not before["inputFocused"]
+        ), before)
+        # press() intentionally focuses the field. Send Space directly to the
+        # current result, including key-up, so native button activation is tested.
+        ActionChains(self.receiver.driver).send_keys(Keys.SPACE).perform()
+        self.settled()
+        after = keyboard_state()
+        self.report.runtime["search"]["keyboard"] = {"before": before, "after": after}
+        self.visible("space_returns_input", lambda: (
+            keyboard_state() == after and after["searchOpen"]
+            and after["inputFocused"] and after["rowKey"] is None
+            and after["query"] == self.query + " " and after["hash"] == before["hash"]
+            and self.query in self.rows()
+        ), {"before": before, "after": after})
+        # Restore the original query before the unchanged cache assertions.
+        self.press(Keys.BACKSPACE)
+        self.settled()
 
     def prove_input_continuity(self) -> None:
         self.receiver.execute_script("""
