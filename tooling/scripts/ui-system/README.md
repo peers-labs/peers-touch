@@ -8,6 +8,14 @@ The existing review entry also runs `composite-layer-guard.mjs` and its negative
 regressions. This source check enforces the accepted composite dependency
 allowlist and `.ptc-*` style ownership; it is not rendered UI or product evidence.
 
+The raw-control debt baseline includes three unchanged files already present
+in accepted base `5792cc34465b48c7058f13422d5f697eb09c4f8f` that its baseline
+omitted: Workbench (2 buttons), AccessGateView (1 button), and app/screens
+(5 buttons, 2 inputs). Their implementations entered through `1e24b3c0`,
+`eb66638e5`, and `8b6099fea`, respectively. These counts come from those accepted
+Git objects, not a fresh scan of PR changes. This reconciles recorded historical
+debt; it does not admit additional controls or relax training-board rules.
+
 ## Gate ① Physics — token color & WCAG (machine)
 
 - `computedStyle` / `computedStyleNone` oracles assert the **resolved** paint

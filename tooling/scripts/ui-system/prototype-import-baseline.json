@@ -252,5 +252,15 @@
   },
   "packages/prototypes/mobile/chat/src/pages/SearchPage.tsx": {
     "button": 5
+  },
+  "packages/prototypes/desktop/shell/src/workbench/Workbench.tsx": {
+    "button": 2
+  },
+  "packages/prototypes/mobile/chat/src/app/AccessGateView.tsx": {
+    "button": 1
+  },
+  "packages/prototypes/mobile/chat/src/app/screens.tsx": {
+    "button": 5,
+    "input": 2
   }
 }
