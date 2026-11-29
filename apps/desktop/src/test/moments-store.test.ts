@@ -269,6 +269,84 @@ describe('Desktop Search no-store page continuity', () => {
     await vi.waitFor(() => expect(useSearchStore.getState().status).toBe('ready'));
   }
 
+  it.each(['lease expiry', 'explicit refresh'] as const)(
+    'retains all 55 loaded stored results through %s without publishing intermediate pages',
+    async reason => {
+      const { submit, changePages } = searchFixture(false, false);
+      const ids = Array.from({ length: 55 }, (_, index) => `message-${index}`);
+      changePages([ids.slice(0, 20), ids.slice(20, 40), ids.slice(40)]);
+      await runSearchQuery('en');
+      await settle();
+      for (let page = 0; page < 2; page++) {
+        await runSearchQuery('en', false, true);
+        await settle();
+      }
+      const previous = useSearchStore.getState().response!;
+      const selectedKey = selectResult(37);
+      const complete = submit.getMockImplementation()!;
+      let release!: () => void;
+      submit.mockImplementationOnce(async input => {
+        const reply = await complete(input);
+        await new Promise<void>(resolve => { release = resolve; });
+        return reply;
+      });
+      const publications: number[] = [];
+      const remove = useSearchStore.subscribe(state => {
+        if (state.response) publications.push(state.response.items.length);
+      });
+      vi.useFakeTimers();
+      try {
+        if (reason === 'lease expiry') {
+          vi.setSystemTime(Date.now() + 60_001);
+          await reconcileSearchQuery('en');
+        } else {
+          await runSearchQuery('en', true);
+        }
+        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+        expect(useSearchStore.getState()).toMatchObject({
+          status: 'loading',
+          response: reason === 'lease expiry' ? null : previous,
+          selectedKey, scrollTop: 93,
+        });
+        release();
+        await settle();
+        expect(resultIds()).toEqual(ids);
+        expect(useSearchStore.getState()).toMatchObject({
+          selectedKey, scrollTop: 93, traversal: { ordinal: 2, noStore: false },
+        });
+        expect(useSearchStore.getState().response!.items[37].resource!.contentRevision).toBe('2');
+        expect(submit.mock.calls.slice(3).map(([input]) => [input.cursor, input.refresh]))
+          .toEqual([['', true], ['2:1', false], ['2:2', false]]);
+        expect(publications.every(count => count === 55)).toBe(true);
+        await runSearchQuery('en');
+        await settle();
+        expect(resultIds()).toEqual(ids);
+        expect(submit).toHaveBeenCalledTimes(6);
+      } finally {
+        remove();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('accepts a qualified shorter stored traversal without carrying over removed rows', async () => {
+    const { changePages, changeReadRevision } = searchFixture(false, false);
+    await runSearchQuery('en');
+    await settle();
+    await runSearchQuery('en', false, true);
+    await settle();
+    selectResult(2);
+    changePages([['first']]);
+    changeReadRevision();
+    await reconcileSearchQuery('en');
+    await settle();
+    expect(resultIds()).toEqual(['first']);
+    expect(useSearchStore.getState()).toMatchObject({
+      selectedKey: null, scrollTop: 0,
+      traversal: { ordinal: 0 }, response: { hasMore: false, nextCursor: '' },
+    });
+  });
+
   it.each([false, true])('keeps an in-flight continuation on focus reconciliation (noStore=%s)', async noStore => {
     const { submit } = searchFixture(false, noStore);
     await runSearchQuery('en');

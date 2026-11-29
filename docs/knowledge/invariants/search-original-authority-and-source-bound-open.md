@@ -153,8 +153,11 @@ metadata. Immediate concealment cannot qualify a completed empty query.
 Desktop's shared read-state check follows the epoch boundary in
 `docs/client/desktop/search-experience-contract.md`: an invalidation must release
 the superseded check, or its late exit consumes the wake and strands Search idle.
-The empty presentation requires `ready`, and Native tombstone proof must
-observe the original completed response as well as absent painted rows.
+The empty presentation requires an original completed response with ready
+coverage. It remains attached to its displayed query during a subsequent
+loading state; idle concealment, partial coverage and terminal errors cannot
+qualify empty. Native tombstone proof must observe the original completed
+response as well as absent painted rows.
 The original Harness serializes that response with protobuf `toJson`; coverage
 uses canonical `SOURCE_STATE_READY`, not the TypeScript enum member name
 `READY`. Gate fixtures must retain the actual wire representation, require
@@ -181,6 +184,11 @@ Only explicit Next consumes a currently unused continuation. Selected resource
 identity and stable scroll must survive an unchanged page; failure cannot
 silently substitute the first page. Request-owned timers must not be cleared
 or allowed to mutate a newer request by a superseded finalizer.
+Stored lease reacquisition reconstructs all loaded pages through the addressed
+ordinal within that same budget, accumulating fresh pages before publication.
+It never replays an expired cursor or appends old rows to the fresh traversal.
+An original-owner result that ends earlier may shorten the list; an unchanged
+55-row list must retain all rows, order, selection and scroll.
 Desktop focus/visibility reconciliation must retain an active query, including
 a continuation. A read-state check begun earlier must yield if a new request
 is active after its await. Restarting a loading request as a first-page read

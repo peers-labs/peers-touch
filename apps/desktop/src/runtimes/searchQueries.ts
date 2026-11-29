@@ -349,7 +349,8 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
   const context = view.traversal;
   const sameTraversal = !!context && context.identity === identity && context.query === query
     && context.mode === mode && context.filter === view.contentFilter && context.locale === locale;
-  const freshTraversal = !more && sameTraversal && context.noStore && mode === 'submit';
+  const freshTraversal = !more && sameTraversal && mode === 'submit'
+    && (context.noStore || context.ordinal > 0);
   const ordinal = more ? (sameTraversal ? context.ordinal : 0) + 1
     : freshTraversal ? context.ordinal : 0;
   const cursor = more ? view.response?.nextCursor ?? '' : '';
@@ -429,7 +430,7 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
       conceal(concealChangedSearchSources(view.response, ownerState!));
     }
     const queryKey = [epoch, sourceStateIdentity(ownerState!), mode, view.contentFilter, query, locale,
-      freshTraversal ? `fresh:${ordinal}` : cursor];
+      freshTraversal && context.noStore ? `fresh:${ordinal}` : cursor];
     const baseKey = [...queryKey.slice(0, -1), ''];
     const cached = client.getQueryData<Frame>(queryKey);
     if (cached && !reusable(cached.response)) {
@@ -465,36 +466,50 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
           return response;
         };
         try {
+          const appendPage = (previous: SearchResponse, next: SearchResponse): SearchResponse => {
+            if (next.sources.some(source => source.noStore)) return next;
+            const seen = new Set(previous.items.map(item => resourceIdentity(item.resource)));
+            const combined = {
+              ...next,
+              items: [...previous.items, ...next.items.filter(item => !seen.has(resourceIdentity(item.resource)))]
+                .slice(0, MAX_VISIBLE_ITEMS),
+              expiresAtUnixMs: next.expiresAtUnixMs < previous.expiresAtUnixMs
+                ? next.expiresAtUnixMs : previous.expiresAtUnixMs,
+            };
+            if (combined.items.length >= MAX_VISIBLE_ITEMS) {
+              combined.hasMore = false;
+              combined.nextCursor = '';
+            }
+            return combined;
+          };
           let response = await read(cursor, refresh || freshTraversal, activeFlight?.id);
-          // Only freshly issued continuations are consumed; intermediate no-store
-          // pages never enter Query storage or the visible projection.
+          let completedOrdinal = freshTraversal ? 0 : ordinal;
+          // Reconstruct the addressed display using newly issued cursors. Stored
+          // results accumulate fresh pages; no-store results retain only the
+          // addressed page. No intermediate page replaces the qualified display.
           for (let page = 0; freshTraversal && page < ordinal; page++) {
-            if (!response.hasMore || !response.nextCursor) failure(SearchErrorCode.SOURCE_CHANGED);
-            response = await read(response.nextCursor, false);
+            if (!response.hasMore || !response.nextCursor) {
+              if (context.noStore) failure(SearchErrorCode.SOURCE_CHANGED);
+              break;
+            }
+            response = appendPage(response, await read(response.nextCursor, false));
+            completedOrdinal++;
           }
           if (more && view.response && !valid(view.response)) failure(SearchErrorCode.SOURCE_CHANGED);
           const frame = (value: SearchResponse): Frame => ({
             query, mode, filter: view.contentFilter, response: value,
             traversal: {
-              identity, query, mode, filter: view.contentFilter, locale, ordinal,
+              identity, query, mode, filter: view.contentFilter, locale, ordinal: completedOrdinal,
               noStore: value.sources.some(source => source.noStore),
               rowKeys: value.items.map(item => searchRowKey(item.resource)),
             },
           });
-          if (ordinal + 1 >= MAX_TRAVERSAL_PAGES) response = { ...response, hasMore: false, nextCursor: '' };
+          if (completedOrdinal + 1 >= MAX_TRAVERSAL_PAGES) response = { ...response, hasMore: false, nextCursor: '' };
           if (!more || !view.response || response.sources.some(source => source.noStore)) {
             settleFlight(response);
             return frame(response);
           }
-          const seen = new Set(view.response.items.map(item => resourceIdentity(item.resource)));
-          const combined = {
-            ...response,
-            items: [...view.response.items, ...response.items.filter(item => !seen.has(resourceIdentity(item.resource)))]
-              .slice(0, MAX_VISIBLE_ITEMS),
-            expiresAtUnixMs: response.expiresAtUnixMs < view.response.expiresAtUnixMs
-              ? response.expiresAtUnixMs : view.response.expiresAtUnixMs,
-          };
-          if (combined.items.length >= MAX_VISIBLE_ITEMS) combined.hasMore = false;
+          const combined = appendPage(view.response, response);
           settleFlight(combined);
           return frame(combined);
         } catch (error) {
@@ -528,7 +543,7 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
           errorKey: result.isError ? searchErrorKey(result.error) : null,
         });
         if (!current()) return;
-        if (result.isError && freshTraversal) hide();
+        if (result.isError && freshTraversal && context.noStore) hide();
         if (more && result.isSuccess && result.data && reusable(result.data.response)) client.setQueryData(baseKey, result.data);
         if (result.isSuccess && result.data?.traversal.noStore) {
           unsubscribe?.(); unsubscribe = null;
