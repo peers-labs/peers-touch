@@ -327,6 +327,9 @@ while IFS= read -r file; do
   fi
 
   case "$file" in
+    # Test doubles are legitimate inputs to unit tests. All source checks
+    # above still apply, and product modules retain the mock API prohibition.
+    *.test.ts|*.test.tsx|*.test.js|*.test.jsx|*.spec.ts|*.spec.tsx|*.spec.js|*.spec.jsx) ;;
     apps/desktop/src/**|apps/mobile/src/**|packages/**|*/apps/desktop/src/**|*/apps/mobile/src/**|*/packages/**)
       if rg -n '(mock[A-Z_]|Mock[A-Z_]|mockData|fake[A-Z_]|fixture[A-Z_]).*(api|Api|station|Station|backend|Backend)' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
         while IFS= read -r line; do

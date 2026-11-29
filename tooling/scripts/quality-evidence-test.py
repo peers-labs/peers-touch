@@ -749,6 +749,36 @@ class RouteRangeTests(unittest.TestCase):
             self.assertEqual(cleared.returncode, 0)
             self.assertIn("hard-rules: pass", cleared.stdout)
 
+    def test_mock_api_rule_distinguishes_unit_tests_from_product_modules(self) -> None:
+        with temporary_git_directory() as root:
+            services = root / "apps/mobile/src/services"
+            services.mkdir(parents=True)
+            source = "commandMock.mockResolvedValueOnce({ data: 'oss://station-b/post/42' });\n"
+            test = services / "gateway.test.ts"
+            test.write_text(source)
+
+            def scan():
+                return subprocess.run(
+                    script_command(HARD_RULES_SCRIPT, "--fixture-dir", str(root)),
+                    cwd=HARD_RULES_SCRIPT.parents[3], text=True,
+                    capture_output=True, timeout=10,
+                )
+
+            allowed = scan()
+            self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+            product = services / "gateway.ts"
+            product.write_text(source)
+            rejected = scan()
+            self.assertEqual(rejected.returncode, 1, rejected.stdout + rejected.stderr)
+            self.assertIn("mock-api", rejected.stdout)
+            self.assertIn("gateway.ts", rejected.stdout)
+            self.assertNotIn("gateway.test.ts", rejected.stdout)
+            product.unlink()
+            test.write_text(source + "console.log('test debug output');\n")
+            debug = scan()
+            self.assertEqual(debug.returncode, 1, debug.stdout + debug.stderr)
+            self.assertIn("debug-statement", debug.stdout)
+
     def test_review_run_only_merges_untracked_for_head(self) -> None:
         source = REVIEW_RUN_SCRIPT.read_text(encoding="utf-8")
         self.assertIn('if [[ "$diff_range" == "HEAD" ]]', source)

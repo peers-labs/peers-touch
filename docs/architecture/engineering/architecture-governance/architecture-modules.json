@@ -1352,11 +1352,14 @@
         "packages/client-media-security/src/index.ts",
         "packages/client-storage/package.json",
         "packages/client-storage/src/index.ts",
+        "packages/client-social-feed/package.json",
+        "packages/client-social-feed/src",
         "packages/messaging-core/Cargo.toml",
         "packages/messaging-native-filesystem/Cargo.toml",
         "packages/secure-content-core/Cargo.toml",
         "packages/station-trust/Cargo.toml",
-        "packages/search-core/Cargo.toml"
+        "packages/search-core/Cargo.toml",
+        "packages/social-feed-journal/Cargo.toml"
       ],
       "capabilities": [
         {
@@ -1608,6 +1611,55 @@
             "CCR-G02",
             "CCR-G09",
             "station-identity-contract"
+          ],
+          "reuseLayer": "portable-rust-core"
+        },
+        {
+          "id": "client.social-feed.headless",
+          "owner": "social.public-feed",
+          "contractRoots": [
+            "packages/client-social-feed/package.json",
+            "packages/client-social-feed/src"
+          ],
+          "consumers": [
+            "apps/desktop/package.json",
+            "apps/mobile/package.json"
+          ],
+          "allowedDependencies": [
+            "model.contracts",
+            "bufbuild.protobuf",
+            "web.crypto"
+          ],
+          "evidenceGates": [
+            "CCR-G09",
+            "social-public-feed-source",
+            "mobile-social-ios-native",
+            "social-public-feed-native-e2e"
+          ],
+          "reuseLayer": "shared-ts-core"
+        },
+        {
+          "id": "client.social-feed.portable-journal",
+          "owner": "social.public-feed",
+          "contractRoots": [
+            "packages/social-feed-journal/Cargo.toml"
+          ],
+          "consumers": [
+            "apps/desktop/src-tauri/Cargo.toml",
+            "apps/mobile/src-tauri/Cargo.toml"
+          ],
+          "allowedDependencies": [
+            "client.station-trust.portable-core",
+            "libp2p.identity",
+            "prost",
+            "rusqlite"
+          ],
+          "evidenceGates": [
+            "CCR-G02",
+            "CCR-G09",
+            "social-public-feed-source",
+            "mobile-social-ios-native",
+            "social-public-feed-native-e2e"
           ],
           "reuseLayer": "portable-rust-core"
         },

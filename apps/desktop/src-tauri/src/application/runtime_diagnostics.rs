@@ -2,6 +2,7 @@
 use crate::infrastructure::runtime_diagnostics::{self as records, Recorder};
 use serde_json::{json, Value};
 use std::{
+    io::Write,
     sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Arc, OnceLock},
     time::{Duration, Instant},
 };
@@ -191,12 +192,21 @@ pub fn export_cli() -> bool {
     let args: Vec<_> = std::env::args_os().collect();
     if args.get(1).is_none_or(|value| value != "--diagnostics-export") { return false; }
     if args.len() != 4 {
-        eprintln!("usage: peers-touch-desktop --diagnostics-export RUN_DIRECTORY NEW_DIRECTORY");
+        let _ = writeln!(std::io::stderr().lock(),
+            "usage: peers-touch-desktop --diagnostics-export RUN_DIRECTORY NEW_DIRECTORY");
         std::process::exit(2);
     }
     match records::export_run(std::path::Path::new(&args[2]), std::path::Path::new(&args[3])) {
-        Ok(result) => println!("{result}"),
-        Err(error) => { eprintln!("diagnostic export failed: {error}"); std::process::exit(1); }
+        Ok(result) => {
+            if let Err(error) = writeln!(std::io::stdout().lock(), "{result}") {
+                let _ = writeln!(std::io::stderr().lock(), "diagnostic export failed: {error}");
+                std::process::exit(1);
+            }
+        }
+        Err(error) => {
+            let _ = writeln!(std::io::stderr().lock(), "diagnostic export failed: {error}");
+            std::process::exit(1);
+        }
     }
     true
 }

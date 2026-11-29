@@ -82,6 +82,7 @@ packages/
 │       └── wireCodec.ts             # Renderer-neutral wire scalar codec
 ├── client-media-security/          # Shared client media-security policy
 ├── client-storage/                 # Shared client storage contracts/helpers
+├── client-social-feed/             # Shared signed public feed commands and verified projections
 ├── messaging-core/                  # Portable messaging protocol/security core
 ├── secure-content-core/             # Portable secure-content mechanism core
 ├── social-feed-journal/             # Native signed public feed journal and verified index
@@ -111,6 +112,8 @@ module ownership of the domain semantics inside those packages.
 | `packages/client-chat-core/` | Shared renderer-neutral Chat projection, selector, codec, admission and storage reconciliation |
 | `packages/client-media-security/` | Shared renderer-neutral media descriptor and cryptographic processing |
 | `packages/client-storage/` | Shared storage domain, scope, envelope and repository contracts |
+| `packages/client-social-feed/` | Social-owned signed public feed commands and verified projections; each client supplies its Native invoke and current viewer |
+| `packages/social-feed-journal/` | Social-owned signed bytes and verified heads; each host supplies its Actor-scoped SQLCipher connection |
 | `packages/*-core/` | Host-neutral reusable mechanisms with explicit semantic owners |
 | `packages/messaging-native-filesystem/` | Shared native Host adapter for Messaging physical file facts/actions; never a portable-core dependency |
 | `packages/ui/desktop/` | Desktop Presentation Policy primitives; not a cross-client UI owner |
