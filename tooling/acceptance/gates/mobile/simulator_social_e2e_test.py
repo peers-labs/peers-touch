@@ -264,7 +264,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             IOS_SOCIAL_PARITY_SCENARIOS.index("rc01-thread-reaction"),
             IOS_SOCIAL_PARITY_SCENARIOS.index("rc01-circles-publish"),
         )
-        self.assertEqual(source.count('"social-reaction-trigger"'), 1)
+        self.assertEqual(source.count('"social-reaction-trigger"'), 2)
         self.assertIn('state.get("privatePostId")', source)
         self.assertIn('"moments.comment"', source)
         self.assertIn("social-reaction-pick-", source)
@@ -272,15 +272,17 @@ process.stdout.write(JSON.stringify(result ?? null));
         self.assertNotIn("moments.private.comment.submit", source)
         self.assertNotIn("social-reaction-choice", source)
 
-    def test_ios_reaction_waits_for_motion_and_selected_state(self) -> None:
+    def test_ios_reaction_waits_for_motion_selection_and_dismissal(self) -> None:
         gate = SimulatorSocialGate("ios-social-parity")
         session = Mock()
         peer = Mock()
         motion_reads = 0
         selection_reads = 0
+        dismissal_requested = False
+        dismissal_reads = 0
 
         def observe(script: str, *args: object) -> object:
-            nonlocal motion_reads, selection_reads
+            nonlocal motion_reads, selection_reads, dismissal_reads
             if "DOMMatrixReadOnly" in script:
                 motion_reads += 1
                 return motion_reads >= 3
@@ -293,27 +295,44 @@ process.stdout.write(JSON.stringify(result ?? null));
                     "boxes": [{"width": 44, "height": 44, "radius": "8px"}] * 16,
                 }
             if "aria-pressed" in script:
-                self.assertEqual(args, ('[data-acceptance-id="social-reaction-pick-1"]',))
-                selection_reads += 1
-                return selection_reads >= 3
+                if args == ('[data-acceptance-id="social-reaction-pick-1"]',):
+                    selection_reads += 1
+                    return selection_reads >= 3
+                return True
+            if "=== null" in script:
+                self.assertTrue(dismissal_requested, "Picker closed without its real trigger")
+                self.assertEqual(args, (".sk-react-picker",))
+                dismissal_reads += 1
+                return dismissal_reads >= 3
             raise AssertionError(script)
 
         def click(_session: object, _selector: str, label: str) -> None:
             if label == "Reaction kind 2":
                 self.assertEqual(selection_reads, 3, "Next reaction clicked before selection")
-                raise RuntimeError("ready for the next reaction")
+
+        def click_post(_session: object, _post: str, action: str, label: str) -> None:
+            nonlocal dismissal_requested
+            if label == "Close reaction picker":
+                self.assertEqual(action, "social-reaction-trigger")
+                dismissal_requested = True
+
+        def begin_comments(_gate: object, _session: object) -> None:
+            self.assertEqual(dismissal_reads, 3, "Comments read while the picker remains open")
+            raise RuntimeError("picker closed before long comments")
 
         session.execute_script.side_effect = observe
         with (
             patch.object(gate, "_wait_post_visible"),
-            patch.object(gate, "_click_ui_for_post"),
+            patch.object(gate, "_click_ui_for_post", side_effect=click_post),
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_wait_ui_attribute"),
             patch.object(gate, "_set_ui_value"),
             patch.object(gate, "_click_ui", side_effect=click),
             patch.object(gate, "_wait_ui_text"),
             patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"),
-            self.assertRaisesRegex(RuntimeError, "ready for the next reaction"),
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.open_mobile_moments_feed",
+                  side_effect=begin_comments),
+            self.assertRaisesRegex(RuntimeError, "picker closed before long comments"),
         ):
             gate._run_ios_thread_reaction(
                 session, "journey", {"privatePostId": "post"},
@@ -321,6 +340,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             )
         self.assertEqual(motion_reads, 3)
         self.assertEqual(selection_reads, 3)
+        self.assertEqual(dismissal_reads, 3)
 
     def test_moment_thread_diagnostic_exposes_only_structural_counts(self) -> None:
         session = Mock()

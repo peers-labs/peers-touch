@@ -1715,6 +1715,10 @@ return { count:cells.length, boxes,
                 ) or None,
                 f"Reaction kind {reaction_kind} selected",
             )
+        self._click_ui_for_post(
+            session, post_id, "social-reaction-trigger", "Close reaction picker",
+        )
+        self._wait_ui_absent(session, ".sk-react-picker", "Reaction picker closed")
         from .social_scroll_boundary import observe_long_comments
 
         boundaries = {}
