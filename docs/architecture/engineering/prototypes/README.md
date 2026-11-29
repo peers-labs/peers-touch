@@ -250,7 +250,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "pr193-search-reconfirm-20261129",
-        "revision": 3,
+        "revision": 4,
         "request": "扩大源码摘要覆盖后，核对并确认当前 Search 原型，继续 PR193 原生验证",
         "requestRef": "当前对话：那我要做什么？你能自驱往下完成吗？；PR193 当前源码复核",
         "review": {
@@ -259,8 +259,15 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "target": "沿用当前搜索布局：打开直接输入、分组与关键词高亮、方向键选择、Esc返回输入框或关闭并恢复入口焦点；真实数据与跳转随后原生验证"
         }
       },
-      "status": "pending-review",
-      "confirmation": null
+      "status": "confirmed",
+      "confirmation": {
+        "by": "user:shuxian",
+        "request": "可以",
+        "evidence": "本轮用户在查看 .local/pr193-search-review/review.html 后回复：可以",
+        "sourceDigest": "381de03331708ca5fbb4abf5e4e7ccc7b486c851926b1ebd50f66df02c590dc7",
+        "feedbackId": "pr193-search-reconfirm-20261129",
+        "prototypeId": "ui-system"
+      }
     }
   ]
 }
