@@ -300,11 +300,7 @@ final class SecureInputPlugin: Plugin {
   }
 
   private func topViewController() -> UIViewController? {
-    let root = UIApplication.shared.connectedScenes
-      .compactMap { $0 as? UIWindowScene }
-      .flatMap(\.windows)
-      .first(where: \.isKeyWindow)?
-      .rootViewController
+    let root = manager.viewController
     var current = root
     while let presented = current?.presentedViewController {
       current = presented
