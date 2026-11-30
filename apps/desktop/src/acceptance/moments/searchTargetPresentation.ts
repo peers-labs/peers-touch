@@ -3,15 +3,24 @@ type Acquired<T> = { status: 'acquired'; value: T } | { status: 'unknown' };
 const acquired = <T>(value: T | undefined): Acquired<T> =>
   value === undefined ? { status: 'unknown' } : { status: 'acquired', value };
 function visible(element: HTMLElement) {
-  return !element.closest('[hidden], [aria-hidden="true"]') && element.getBoundingClientRect().height > 0;
+  if (element.closest('[hidden], [aria-hidden="true"]') || element.getBoundingClientRect().height <= 0) return false;
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse'
+      || Number.parseFloat(style.opacity) === 0 || style.contentVisibility === 'hidden') return false;
+  }
+  return true;
 }
 function display(owner: HTMLElement | undefined, authorSelector: string, avatarSelector: string, timeSelector: string) {
   // Descendant replies belong to their own row. A root without a time or
   // author must not borrow that label from its first reply.
-  const own = (selector: string) => owner && [...owner.querySelectorAll<HTMLElement>(selector)]
-    .find(element => owner.matches('[data-comment-id]')
+  const own = (selector: string) => {
+    const candidates = owner ? [...owner.querySelectorAll<HTMLElement>(selector)]
+      .filter(element => owner.matches('[data-comment-id]')
       ? element.closest('[data-comment-id]') === owner
-      : !element.closest('[data-comment-id]') && element.closest('[data-post-id]') === owner);
+      : !element.closest('[data-comment-id]') && element.closest('[data-post-id]') === owner) : [];
+    return candidates.length === 1 && visible(candidates[0]) ? candidates[0] : undefined;
+  };
   const author = own(authorSelector);
   const avatar = own(avatarSelector);
   // A remote bitmap is not a letter tile. Its appearance remains unknown.
