@@ -56,6 +56,10 @@ actor and device before consuming that generation. Keep composer initialization
 scoped to the account and conversation, so engine replacement renews grants
 without clearing current text, reply or attachments. A missing active generation
 waits for activation; a superseded restoration releases its acquired grants.
+Resolve the attachment owner after grant acquisition. During message editing,
+the unsent draft lives in `suspendedComposerRef`; renew its attachment grants
+without putting them into the active edit. Editing may begin or finish while
+renewal awaits, so the owner captured before that await is not authoritative.
 
 Do not delete the hidden sources, clear the Profile, or weaken the expected
 attachment count. A failed preview remains a removable item with its original
@@ -77,6 +81,10 @@ preview-grant release and removal during loading must also remain correct.
 The generation cases require fresh grants after engine replacement, no repeated
 renewal for the same generation, retained input during suspension, and release
 of a late grant from the previous generation.
+Editing before or during renewal must update the suspended draft; finishing
+editing during renewal must update the restored active draft. Each case keeps
+the current text and reply, preserves attachment identities and releases the
+replaced grants.
 
 Then run the original `mobile-simulator-recovery-e2e` through the selected
 reviewed Profile. Keep its exact draft identities and count, normal restart,

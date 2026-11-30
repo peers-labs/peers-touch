@@ -850,13 +850,23 @@ function ChatPageInner({
           recovered.forEach(item => releaseDraftPreview(authSession, item));
           return;
         }
-        setAttachmentDrafts(current => {
+        const rebindDrafts = (current: readonly MobileChatAttachmentDraft[]) => {
           const rebound = rebindRecoveredChatAttachmentDrafts(
             current, recovered, discardedAttachmentDraftIdsRef.current,
           );
           rebound.released.forEach(item => releaseDraftPreview(authSession, item));
           return rebound.drafts;
-        });
+        };
+        // Editing temporarily owns the unsent draft. Resolve that owner after
+        // grant acquisition, since editing may begin or finish while it awaits.
+        const suspended = suspendedComposerRef.current;
+        if (suspended) {
+          suspendedComposerRef.current = {
+            ...suspended, attachments: rebindDrafts(suspended.attachments),
+          };
+        } else {
+          setAttachmentDrafts(rebindDrafts);
+        }
         restoredComposerScope.current = restorationScope;
       })
       .catch((draftError) => {

@@ -177,6 +177,66 @@ describe('Chat composer asynchronous restoration', () => {
     expect(state.messagingRestoreAttachmentStage).not.toHaveBeenCalled();
   });
 
+  it.each(['already editing', 'edit begins during renewal', 'edit ends during renewal'])(
+    'renews the current draft owner when %s',
+    async transition => {
+      const { state, cleanup, resolveNative, runEffect } = composerRestorationHarness();
+      resolveNative({ stages: nativeStages, adoptedMessage: null });
+      await vi.waitFor(() => expect(state.attachmentDraftsRef.current).toHaveLength(2));
+      const oldDrafts = state.attachmentDraftsRef.current;
+      const draft = { text: 'Unsent draft', replyToMessageId: 'draft-reply', encryptedAttachmentRefs: [] };
+      const beginEdit = () => {
+        state.suspendedComposerRef.current = { draft, attachments: oldDrafts };
+        state.attachmentDraftsRef.current = [];
+        state.draftValueRef.current = 'Current edit text';
+        state.replyToMessageUlidRef.current = '';
+      };
+      if (transition !== 'edit begins during renewal') beginEdit();
+      const renewals = new Map();
+      state.messagingRestoreAttachmentStage.mockClear();
+      state.messagingRestoreAttachmentStage.mockImplementation(({ stageId }) => new Promise(resolve => {
+        renewals.set(stageId, () => resolve({
+          stage: nativeStages.find(stage => stage.stageId === stageId),
+          assetUrl: `chat-file://localhost/generation-2/${stageId}`,
+          accessHandle: `generation-2-${stageId}`,
+        }));
+      }));
+      cleanup();
+      state.messagingActivationGeneration = 2;
+      runEffect();
+      await vi.waitFor(() => expect(renewals.size).toBe(2));
+      if (transition === 'edit begins during renewal') beginEdit();
+      if (transition === 'edit ends during renewal') {
+        state.attachmentDraftsRef.current = state.suspendedComposerRef.current.attachments;
+        state.suspendedComposerRef.current = null;
+        state.draftValueRef.current = draft.text;
+        state.replyToMessageUlidRef.current = draft.replyToMessageId;
+      }
+      state.setDraft.mockClear();
+      state.setReplyToMessageUlid.mockClear();
+      renewals.forEach(resolve => resolve());
+      await vi.waitFor(() => expect(state.restoredComposerScope.current).toBe('account:conversation:2'));
+      const current = state.suspendedComposerRef.current?.attachments ?? state.attachmentDraftsRef.current;
+      expect(current.map(item => item.previewHandle)).toEqual(
+        nativeStages.map(stage => `generation-2-${stage.stageId}`),
+      );
+      expect(current.map(item => item.id)).toEqual(oldDrafts.map(item => item.id));
+      if (state.suspendedComposerRef.current) {
+        expect(state.suspendedComposerRef.current.draft).toBe(draft);
+        expect(state.attachmentDraftsRef.current).toEqual([]);
+        expect(state.draftValueRef.current).toBe('Current edit text');
+      } else {
+        expect(state.draftValueRef.current).toBe(draft.text);
+        expect(state.replyToMessageUlidRef.current).toBe(draft.replyToMessageId);
+      }
+      expect(state.setDraft).not.toHaveBeenCalled();
+      expect(state.setReplyToMessageUlid).not.toHaveBeenCalled();
+      for (const old of oldDrafts) {
+        expect(state.releaseDraftPreview).toHaveBeenCalledWith(state.draftSessionRef.current, old);
+      }
+    },
+  );
+
   it('waits for current native activation without resetting the retained composer', async () => {
     const { state, cleanup, resolveNative, runEffect } = composerRestorationHarness();
     resolveNative({ stages: nativeStages, adoptedMessage: null });
