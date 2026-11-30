@@ -57,7 +57,7 @@ Prototype host adapter                 Desktop host adapter
     行身份，原点击后按该 UUID 观察原 resolve 和目标动作，不增加查询或打开。
     这些观察与原 `visible` 的截图、DOM 使用同一稳定采集事务和 30 秒期限；
     数据已经更新而 DOM 仍旧、错行、错身份或引用旧操作时不能保存成功记录。
-    Social 原目标的每份正文按 ID 摘要关联写入前样本及实际回执，再核对已加载
+    原目标的每份正文按 ID 摘要关联写入前样本及实际回执，再核对已加载
     正文和作者；保留完整窗口及原顺序，未绑定的回复或正文明确拒绝。原返回动作完成后
     记录其截图引用。记录只进入现有 EvidenceStore，单文件与总量分别限于
     8 MiB、32 MiB；no-store 正文不进入读取传输，原型仍只能使用共同输入。
@@ -69,6 +69,14 @@ Prototype host adapter                 Desktop host adapter
     私密 activation、正文、计数、窗口或身份变化都会拒绝结果；没有业务读取、
     profile 加载、导航或焦点动作。当前共同输入只包含 TEXT，其他内容类型及
     超过 8 MiB 的已加载快照明确拒绝，不裁掉媒体或历史窗口后报告完整。
+     Chat Harness 的同名端口由 `acceptance/chat/searchTargetObservation.ts` 实现，
+     只观察原 Messaging Open 已加载的会话、消息和当前线程。端口核对原读取、
+     Messaging activation 及实际选择；正文和会话预览只返回摘要，原顺序和分页
+     缺项保持不变。Gate 将全部已加载正文分别关联共同样本、原回执和线程父对象，
+     重复 ID、两处投影内容不一致或缺少写入关系都会拒绝。
+     Chat 和 Social 的返回检查共用 `tooling/acceptance/search_capture.py`：
+     打开前的选中行、列表顺序与滚位绑定同一次截图，真实 Return 后再次采集并
+     比较。原 Gate 和回放记录都消费这份判断；空基线或缺少有限位置不能通过。
 2. `DesignDirections` 的 loader 只接收同 worktree 声明的合成 fixture 清单，
    核对允许根、SHA-256、版本与预算，经 `admitReplay` 后按 owner 分发。
    清单和响应流在解析前限量读取，失败保留具体诊断。原静态 `searchCapture`
