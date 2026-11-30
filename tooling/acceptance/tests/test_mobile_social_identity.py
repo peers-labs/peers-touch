@@ -130,6 +130,7 @@ class MobileSocialIdentityTests(unittest.TestCase):
                 required_capabilities=("mobile.social.actor-identity",),
             )
         self.assertIs(result, context.return_value)
+        self.assertEqual(context.call_args.kwargs["request_timeout_seconds"], 180.0)
         capability, handler = result.register_capability.call_args.args
         self.assertEqual(capability, "mobile.social.actor-identity")
         self.assertIsInstance(handler, MobileSocialIdentityHandler)
@@ -288,7 +289,7 @@ class MobileSocialIdentityTests(unittest.TestCase):
                 provisioner._assert_recovery_current_source = Mock()
                 provisioner.register_cleanup = Mock()
                 with (
-                    patch(module + "EphemeralGateLaunchContext"),
+                    patch(module + "EphemeralGateLaunchContext") as context_factory,
                     patch(module + "MobileStationOutageCapabilityHandler"),
                     patch(
                         "tooling.acceptance.provisioners.mobile_recovery_native_policy."
@@ -308,6 +309,16 @@ class MobileSocialIdentityTests(unittest.TestCase):
                         ),
                     )
                     handler = provisioner._recovery_appium_handler
+                    from tooling.acceptance.core.e2e_preflight import load_catalog
+                    from tooling.acceptance.core._paths import REPO_ROOT
+                    declared_timeout = load_catalog(
+                        REPO_ROOT / "tooling/acceptance/gates.yaml"
+                    )["mobile-simulator-recovery-e2e"]["timeout_seconds"]
+                    self.assertEqual(
+                        context_factory.call_args.kwargs["request_timeout_seconds"],
+                        declared_timeout,
+                    )
+                    self.assertEqual(handler.allowed_operations, ("run_recovery_journey",))
                     context.register_capability.assert_any_call(
                         "mobile.simulator.appium-session", handler,
                     )

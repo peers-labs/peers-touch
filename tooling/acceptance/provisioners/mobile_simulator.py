@@ -53,6 +53,7 @@ from tooling.acceptance.core import (
 )
 from tooling.acceptance.core._paths import ENVIRONMENTS_DIR, REPO_ROOT
 from tooling.acceptance.core.evidence_store import write_current_artifact
+from tooling.acceptance.core.e2e_preflight import load_catalog
 from tooling.acceptance.core.attestation import (
     commits_match,
     produce_service_attestation,
@@ -161,7 +162,6 @@ MOBILE_STATION_OUTAGE_CAPABILITY_ID = "mobile.station-outage"
 MOBILE_RECOVERY_GATE_ID = "mobile-simulator-recovery-e2e"
 SIMULATOR_CAPABILITY_TIMEOUT_SECONDS = 180.0
 STATION_LIFECYCLE_CAPABILITY_IDLE_TIMEOUT_SECONDS = 600.0
-MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS = 720.0
 SIMULATOR_BINDING_PROOF_MECHANISM = (
     "mobile-simulator-active-station-peer-id"
 )
@@ -10998,8 +10998,14 @@ class MobileDirectSimulatorProvisioner(
         context = EphemeralGateLaunchContext(
             required_capabilities=required_capabilities,
             request_timeout_seconds=(
-                MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS
-                if gate_id in self.station_outage_gate_ids
+                # Recovery exposes one complete parent Journey, including the
+                # archive tail. Use its existing Catalog command protection,
+                # not the shorter Station outage allowance. Budgeted callers
+                # still bind the original absolute work end in the Runner.
+                float(load_catalog(
+                    REPO_ROOT / "tooling/acceptance/gates.yaml"
+                )[gate_id]["timeout_seconds"])
+                if gate_id == MOBILE_RECOVERY_GATE_ID
                 else SIMULATOR_CAPABILITY_TIMEOUT_SECONDS
             ),
         )

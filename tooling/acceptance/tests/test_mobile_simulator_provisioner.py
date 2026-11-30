@@ -68,7 +68,6 @@ from tooling.acceptance.provisioners.mobile_simulator import (
     IOS_LAYOUT_CLIENTS,
     IOS_RUNTIME,
     MOBILE_RECOVERY_GATE_ID,
-    MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS,
     MOBILE_STATION_OUTAGE_CAPABILITY_ID,
     MOBILE_WEB_DIST_RELATIVE_PATH,
     SIMULATOR_CAPABILITY_TIMEOUT_SECONDS,
@@ -1074,7 +1073,7 @@ class MobileSimulatorContractTests(unittest.TestCase):
             ["--scenario", "recovery"],
         )
         self.assertGreater(
-            MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS,
+            recovery["timeout_seconds"],
             420 + SIMULATOR_CAPABILITY_TIMEOUT_SECONDS,
         )
 
