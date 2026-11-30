@@ -4,6 +4,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 import json
+import copy
 import plistlib
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -147,6 +148,10 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
     def runtime_status(self, policy):
         return {
             "ready": True, "ptNativeInputPolicy": policy["digest"],
+            "ptNativeXCTestPolicy": {
+                "suppressionBeforeFormatting": True, "diagnosticFormatting": 0,
+                "suppressedDiagnosticCalls": 3, "reportActivities": False, "emitOSLogs": False,
+            },
             "ptNativeProducer": {
                 "pid": 4241, "simulatorDevice": "original-device", "sessionId": "wda-session",
                 "runnerExecutable": "/original/runner", "libraryExecutable": "/original/library",
@@ -180,6 +185,51 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
             self.assertIs(transport.return_value.execution_guard, session.execution_guard)
             self.assertIs(transport.return_value.cancel_native_io, session.transport.cancel_native_io)
             transport.return_value.request.assert_called_once_with("GET", "/status")
+
+    def test_same_native_producer_accepts_advancing_suppression_counter(self):
+        policy = self.prepare()
+        with patch("tooling.acceptance.gates.mobile.simulator_e2e.UrllibAppiumTransport") as transport, patch(
+            "tooling.acceptance.provisioners.mobile_recovery_native_policy._verify_recovery_wda_executable",
+            return_value={"runner": "a" * 64, "library": "b" * 64, "test": "c" * 64},
+        ) as executable:
+            status = self.runtime_status(policy)
+            status["ptNativeXCTestPolicy"]["suppressedDiagnosticCalls"] = 10
+            later = copy.deepcopy(status)
+            later["ptNativeXCTestPolicy"]["suppressedDiagnosticCalls"] = 12
+            transport.return_value.request.return_value = status
+            session = self.runtime_session(policy)
+            self.bind_runtime_session(session, later)
+            self.assertTrue(verify_recovery_wda_runtime(session)["runningProducerChecked"])
+            executable.assert_called_once()
+
+    def test_counter_progress_cannot_hide_changed_producer_or_unqualified_output(self):
+        policy = self.prepare()
+        for section, key, replacement in (
+            ("ptNativeXCTestPolicy", "suppressedDiagnosticCalls", 9),
+            ("ptNativeXCTestPolicy", "suppressedDiagnosticCalls", True),
+            ("ptNativeXCTestPolicy", "suppressionBeforeFormatting", False),
+            ("ptNativeXCTestPolicy", "diagnosticFormatting", 1),
+            ("ptNativeXCTestPolicy", "reportActivities", True),
+            ("ptNativeXCTestPolicy", "emitOSLogs", True),
+            ("ptNativeProducer", "pid", 4242),
+            ("ptNativeProducer", "runnerExecutable", "/foreign/runner"),
+        ):
+            with self.subTest(section=section, key=key), patch(
+                "tooling.acceptance.gates.mobile.simulator_e2e.UrllibAppiumTransport",
+            ) as transport, patch(
+                "tooling.acceptance.provisioners.mobile_recovery_native_policy._verify_recovery_wda_executable",
+            ) as executable:
+                status = self.runtime_status(policy)
+                status["ptNativeXCTestPolicy"]["suppressedDiagnosticCalls"] = 10
+                later = copy.deepcopy(status)
+                later["ptNativeXCTestPolicy"]["suppressedDiagnosticCalls"] = 12
+                later[section][key] = replacement
+                transport.return_value.request.return_value = status
+                session = self.runtime_session(policy)
+                self.bind_runtime_session(session, later)
+                with self.assertRaises(ProvisioningError):
+                    verify_recovery_wda_runtime(session)
+                executable.assert_not_called()
 
     def test_original_unmodified_or_foreign_running_wda_is_rejected(self):
         policy = self.prepare()

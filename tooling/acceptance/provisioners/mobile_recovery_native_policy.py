@@ -262,6 +262,37 @@ def verify_recovery_wda_sources(policy: Mapping[str, Any]) -> None:
         raise ProvisioningError("Recovery WDA policy source changed after preparation")
 
 
+def _matching_recovery_statuses(first: Mapping[str, Any], second: object) -> bool:
+    """Correlate one producer while allowing its suppression counter to advance."""
+    if not isinstance(second, Mapping):
+        return False
+    snapshots = []
+    counts = []
+    for status in (first, second):
+        xctest = status.get("ptNativeXCTestPolicy")
+        if not isinstance(xctest, Mapping):
+            return False
+        count = xctest.get("suppressedDiagnosticCalls")
+        if (
+            type(count) is not int or count < 3
+            or xctest.get("suppressionBeforeFormatting") is not True
+            or type(xctest.get("diagnosticFormatting")) is not int
+            or xctest["diagnosticFormatting"] != 0
+            or xctest.get("reportActivities") is not False
+            or xctest.get("emitOSLogs") is not False
+        ):
+            return False
+        counts.append(count)
+        snapshots.append({
+            **status,
+            "ptNativeXCTestPolicy": {
+                key: value for key, value in xctest.items()
+                if key != "suppressedDiagnosticCalls"
+            },
+        })
+    return snapshots[0] == snapshots[1] and counts[1] >= counts[0]
+
+
 def verify_recovery_wda_runtime(session: Any) -> dict[str, Any]:
     """Check the compiled producer on the original session's bound WDA port."""
     from tooling.acceptance.gates.mobile.simulator_e2e import UrllibAppiumTransport
@@ -294,7 +325,7 @@ def verify_recovery_wda_runtime(session: Any) -> dict[str, Any]:
         or binding.get("downstream") != {
             "server": "127.0.0.1", "port": port, "scheme": "http", "base": "",
         }
-        or binding.get("status") != status
+        or not _matching_recovery_statuses(status, binding.get("status"))
         or not binding.get("wdaSessionId")
         or producer.get("sessionId") != binding["wdaSessionId"]
         or producer.get("simulatorDevice") != session.device.identifier
