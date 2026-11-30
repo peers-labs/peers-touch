@@ -2,6 +2,7 @@
 import type { ArtifactRef } from './search-replay.types';
 import { admitReplay } from './search-replay';
 import { prepareCommonFixture } from './search-replay-common';
+import { decodeSearchTransport } from './search-replay-transport';
 
 export async function readBoundedBytes(response: Response, maximum: number): Promise<Uint8Array<ArrayBuffer>> {
   if (!response.ok || !response.body) throw new Error('CAPTURE_UNAVAILABLE');
@@ -62,7 +63,7 @@ export async function loadNativeReplay(
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
     .map(value => value.toString(16).padStart(2, '0')).join('');
   if (hash !== manifest.sha256) throw new Error('CAPTURE_DIGEST_MISMATCH');
-  const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  const value = decodeSearchTransport(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
   const readArtifact = async (ref: ArtifactRef) => {
     if (!manifest.artifactRoot) throw new Error('COMMON_ARTIFACT_ROOT_REQUIRED');
     const base = fixtureUrl(manifest.artifactRoot, root, origin);

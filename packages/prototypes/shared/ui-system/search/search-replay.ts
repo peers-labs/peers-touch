@@ -48,26 +48,26 @@ export function admitReplay(value: unknown): ReplayInput {
   const objects = new Map<string, ReplayInput['objects'][number]>();
   const conversationIds = new Set<string>();
   for (const projection of input.objects) {
-    ensure(!objects.has(projection.key), 'DUPLICATE_OBJECT', projection.key);
+    ensure(!objects.has(projection.objectKey), 'DUPLICATE_OBJECT', projection.objectKey);
     if (projection.kind === 'messaging') {
       ensure(projection.actorId === identity.actorId && projection.activationId === identity.activationId,
-        'WRONG_ACTOR', projection.key);
+        'WRONG_ACTOR', projection.objectKey);
       ensure(!conversationIds.has(projection.conversation.id), 'DUPLICATE_CONVERSATION', projection.conversation.id);
       conversationIds.add(projection.conversation.id);
       const messages = new Set(projection.messages.map(message => message.id));
-      ensure(messages.size === projection.messages.length, 'DUPLICATE_MESSAGE', projection.key);
+      ensure(messages.size === projection.messages.length, 'DUPLICATE_MESSAGE', projection.objectKey);
       for (const [rootId, replies] of Object.entries(projection.threads)) {
         ensure(messages.has(rootId), 'MISSING_ANCHOR', rootId);
         ensure(new Set(replies.map(reply => reply.id)).size === replies.length, 'DUPLICATE_REPLY', rootId);
       }
     } else if (projection.kind === 'social') {
       ensure(!demo && projection.actorId === identity.actorId && projection.activationId === identity.activationId,
-        'WRONG_ACTOR', projection.key);
+        'WRONG_ACTOR', projection.objectKey);
       admitPreparedSocialObject(input as PrototypeSearchReplay, projection);
       admitSocialObject(projection);
     } else ensure(supportsSettingsDestination(projection.destination.group, projection.destination.section),
-      'UNSUPPORTED_DESTINATION', projection.key);
-    objects.set(projection.key, projection);
+      'UNSUPPORTED_DESTINATION', projection.objectKey);
+    objects.set(projection.objectKey, projection);
   }
   const frames = new Map<string, ReplayInput['frames'][number]>();
   const issuedReads = new Map<string, CapturedReadOperation>();
@@ -248,8 +248,8 @@ export function admitReplay(value: unknown): ReplayInput {
           open.originalRequestId === context.originalRequestId && open.outcome === 'accepted'
           && open.frameId === context.frameId && open.rowKey === context.rowKey
           && replay.frames.find(frame => frame.id === context.frameId)?.targets.some(target =>
-            target.originalRequestId === context.originalRequestId && target.objectKey === projection.key)),
-        'UNBOUND_OPENED_CONTEXT', projection.key);
+            target.originalRequestId === context.originalRequestId && target.objectKey === projection.objectKey)),
+        'UNBOUND_OPENED_CONTEXT', projection.objectKey);
         ids.add(context.originalRequestId);
       }
     }

@@ -10,7 +10,7 @@ from tooling.acceptance import search_capture
 from tooling.acceptance.core import GateError
 from tooling.acceptance.core.harness import call_async_harness
 from tooling.acceptance.gates.chat.device_search_fixture import (
-    persist_fixture_artifact, text_digest,
+    persist_fixture_artifact, search_transport, text_digest,
 )
 from tooling.acceptance.gates.chat.native_support import async_harness
 
@@ -223,7 +223,7 @@ class DeviceSearchReplayRecorder:
         # Count the original writer's JSON encoding before persistence. The
         # recorder shares the Portal limits; it cannot create an oversized
         # collection which only fails once the user opens the replay.
-        size = len((json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n").encode("utf-8"))
+        size = len((json.dumps(search_transport(payload), indent=2, sort_keys=True, default=str) + "\n").encode("utf-8"))
         if size > MAX_ARTIFACT_BYTES or self.artifact_bytes + size > MAX_REPLAY_BYTES:
             raise GateError("Search replay original artifact budget exceeded")
         reference = persist_fixture_artifact(self.gate, name, payload)

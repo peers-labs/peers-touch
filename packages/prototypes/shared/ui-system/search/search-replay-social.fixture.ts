@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import type { ArtifactRef, CapturedReadOperation, CapturedResourceRef, CommonContentObject, PrototypeSearchReplay } from './search-replay.types';
 import type { Acquired, SocialProjection } from './search-replay-social.types';
 import { commonSocialText } from './search-replay-common';
+import { decodeSearchTransport, encodeSearchTransport } from './search-replay-transport';
 
 export async function socialReplayFixture(privateOwner = true, commentTarget = true, suffix = '') {
   vi.stubGlobal('crypto', webcrypto);
@@ -17,7 +18,7 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
   const artifacts = new Map<string, Uint8Array<ArrayBuffer>>();
   const refs: ArtifactRef[] = [];
   const add = async (path: string, value: unknown) => {
-    const bytes = encode(value);
+    const bytes = encode(encodeSearchTransport(value));
     const ref: ArtifactRef = { artifactKind: 'acceptance-artifact-ref', workspaceId: 'a'.repeat(16),
       gateId: 'unit', runId: 'unit', path, sha256: await hash(bytes), mediaType: 'application/json' };
     artifacts.set(path, bytes); refs.push(ref); return ref;
@@ -90,7 +91,7 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
   const binding = privateOwner ? 'social.device.open' as const : 'social.station.public.open' as const;
   const display = () => ({ name: unknown<string>(), tone: unknown<string>(),
     glyph: unknown<string>(), time: unknown<string>(), dateTime: unknown<string>(), timeTitle: unknown<string>() });
-  const projection: SocialProjection = { kind: 'social', key: 'opened-window', actorId: actor.actorId, activationId: '1',
+  const projection: SocialProjection = { kind: 'social', objectKey: 'opened-window', actorId: actor.actorId, activationId: '1',
     revision: 'r', authorityNamespace: 'social', sourceId: 'source', noStore: privateOwner,
     retention: 'fixture-presentation-only', completeness: 'opened-context-complete',
     post: { id: 'post', authorId: author.actorId, text: 'Native diagnostic body', contentKind: 'TEXT',
@@ -136,7 +137,7 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
     integrity: { assembledBy: 'device-search-journey', verifiedArtifacts: refs.map(ref => ({ ref, sha256: ref.sha256 })) },
     initialFrameId: 'frame', frames: [{ id: 'frame', revision: 1, mode: 'submit', filter: 'social',
       readObservation: observation, nativeObservationRef: ownerObservationRef, targets: [{
-        frameId: 'frame', rowKey: 'opaque', objectKey: projection.key, originalRequestId: 'original-open',
+        frameId: 'frame', rowKey: 'opaque', objectKey: projection.objectKey, originalRequestId: 'original-open',
         binding, sourceId: 'source', readRequestId: read.requestId, requested: resource, resolved: resource, destination,
       }], presentation: { theme: {}, labels: {}, model: {
         query: read.query, displayedQuery: read.query, status: 'ready', isProgressive: false,
@@ -153,14 +154,14 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
       rows: privateOwner ? [{ frameId: 'frame', rowKey: 'opaque', sampleKey: rowBody.sampleKey,
         receiptRef: rowBody.receiptRef, readbackRef: rowBody.readbackRef,
         ...(rowBody.parentReceiptRef ? { parentReceiptRef: rowBody.parentReceiptRef } : {}), ownerObservationRef }] : [],
-      objects: [{ objectKey: projection.key, originalRequestId: 'original-open', targetObservationRef, bodies }],
+      objects: [{ objectKey: projection.objectKey, originalRequestId: 'original-open', targetObservationRef, bodies }],
     },
   };
   return { replay, projection, targetObservationRef, addArtifact: add,
     readArtifact: async (ref: ArtifactRef) => artifacts.get(ref.path)!,
     rewrite: async (ref: ArtifactRef, mutate: (value: Record<string, any>) => void) => {
-      const value = JSON.parse(new TextDecoder().decode(artifacts.get(ref.path)!));
-      mutate(value); const bytes = encode(value); artifacts.set(ref.path, bytes); ref.sha256 = await hash(bytes);
+      const value = decodeSearchTransport(JSON.parse(new TextDecoder().decode(artifacts.get(ref.path)!)));
+      mutate(value); const bytes = encode(encodeSearchTransport(value)); artifacts.set(ref.path, bytes); ref.sha256 = await hash(bytes);
       replay.integrity.verifiedArtifacts.find(item => item.ref === ref)!.sha256 = ref.sha256;
     } };
 }

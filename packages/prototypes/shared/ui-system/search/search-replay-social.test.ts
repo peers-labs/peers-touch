@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { admitReplay } from './search-replay';
 import { prepareCommonFixture } from './search-replay-common';
 import { socialReplayFixture } from './search-replay-social.fixture';
+import { decodeSearchTransport } from './search-replay-transport';
 import type { SocialProjection } from './search-replay-social.types';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -127,7 +128,7 @@ describe('original Social common-window admission (source checks only)', () => {
     const replay = input.replay;
     const initial = replay.frames[0];
     const common = replay.commonFixture!.objects![0];
-    const original = JSON.parse(new TextDecoder().decode(await input.readArtifact(input.targetObservationRef)));
+    const original = decodeSearchTransport(JSON.parse(new TextDecoder().decode(await input.readArtifact(input.targetObservationRef))));
     for (let index = 1; index < 18; index++) {
       const frame = structuredClone(initial);
       const object = structuredClone(input.projection);
@@ -138,7 +139,7 @@ describe('original Social common-window admission (source checks only)', () => {
       replay.integrity.verifiedArtifacts.push({ ref: observationRef, sha256: observationRef.sha256 });
       frame.id = id; frame.targets[0].frameId = id; frame.targets[0].objectKey = id;
       frame.targets[0].originalRequestId = id;
-      object.key = id; object.openedBy[0].frameId = id; object.openedBy[0].originalRequestId = id;
+      object.objectKey = id; object.openedBy[0].frameId = id; object.openedBy[0].originalRequestId = id;
       object.provenance = object.provenance.map(ref => ref.path === input.targetObservationRef.path ? observationRef : ref);
       object.openedBy[0].provenance = object.provenance;
       open.frameId = id; open.originalRequestId = id; open.destinationRefs = [observationRef];

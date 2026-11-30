@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { vi } from 'vitest';
 import type { ArtifactRef, CapturedReadOperation, CapturedResourceRef, CommonContentObject,
   MessagingProjection, PrototypeSearchReplay } from './search-replay.types';
+import { decodeSearchTransport, encodeSearchTransport } from './search-replay-transport';
 
 export async function messagingReplayFixture(threaded = false) {
   vi.stubGlobal('crypto', webcrypto);
@@ -17,7 +18,7 @@ export async function messagingReplayFixture(threaded = false) {
     return { sha256: await hash(bytes), byteLength: bytes.byteLength };
   };
   const add = async (path: string, value: unknown) => {
-    const bytes = encode(value);
+    const bytes = encode(encodeSearchTransport(value));
     const ref: ArtifactRef = { artifactKind: 'acceptance-artifact-ref', workspaceId: 'a'.repeat(16),
       gateId: 'unit', runId: 'unit', path, sha256: await hash(bytes), mediaType: 'application/json' };
     artifacts.set(path, bytes); refs.push(ref); return ref;
@@ -102,7 +103,7 @@ export async function messagingReplayFixture(threaded = false) {
       ...(sample.parentKey ? { parentReceiptRef: bodies[0].receiptRef } : {}) });
   }
   const provenance = [originalOpenRef, targetObservationRef];
-  const projection: MessagingProjection = { kind: 'messaging', key: 'opened-conversation',
+  const projection: MessagingProjection = { kind: 'messaging', objectKey: 'opened-conversation',
     actorId: actor.actorId, activationId: '1', revision: 'r', authorityNamespace: resource.authorityNamespace,
     sourceId: read.sources[0].sourceId, retention: 'fixture-presentation-only', completeness: 'opened-context-complete',
     provenance, openedBy: [{ originalRequestId: 'original-open', frameId: 'frame',
@@ -125,7 +126,7 @@ export async function messagingReplayFixture(threaded = false) {
   }, integrity: { assembledBy: 'device-search-journey', verifiedArtifacts: refs.map(ref => ({ ref, sha256: ref.sha256 })) },
     initialFrameId: 'frame', frames: [{ id: 'frame', revision: 1, mode: 'submit', filter: 'messages',
       readObservation: { responseRead: read, reads: [read], rows: [rowRead] }, nativeObservationRef: ownerObservationRef,
-      targets: [{ frameId: 'frame', rowKey: rowRead.rowKey, objectKey: projection.key,
+      targets: [{ frameId: 'frame', rowKey: rowRead.rowKey, objectKey: projection.objectKey,
         originalRequestId: 'original-open', binding: 'messaging.device.open', sourceId: read.sources[0].sourceId,
         readRequestId: read.requestId, requested: resource, resolved: resource, destination }],
       presentation: { labels: {}, theme: {}, model: { query: read.query, displayedQuery: read.query,
@@ -138,21 +139,21 @@ export async function messagingReplayFixture(threaded = false) {
       actorId: actor.actorId, activationId: '1', frameId: 'frame', rowKey: rowRead.rowKey,
       originalRequestId: 'original-open', readRequestId: read.requestId, outcome: 'accepted',
       originalResolveRef: originalOpenRef, originalOpenRef, destinationRefs: [targetObservationRef] }],
-    commonFixture: { inputRef, rows: [], objects: [{ objectKey: projection.key,
+    commonFixture: { inputRef, rows: [], objects: [{ objectKey: projection.objectKey,
       originalRequestId: 'original-open', targetObservationRef, bodies }] },
   };
   return { replay, projection, targetObservationRef, originalOpenRef, addArtifact: add,
     readArtifact: async (ref: ArtifactRef) => artifacts.get(ref.path)!,
     rewrite: async (ref: ArtifactRef, mutate: (value: Record<string, any>) => void) => {
-      const value = JSON.parse(new TextDecoder().decode(artifacts.get(ref.path)!));
-      mutate(value); const bytes = encode(value); artifacts.set(ref.path, bytes); ref.sha256 = await hash(bytes);
+      const value = decodeSearchTransport(JSON.parse(new TextDecoder().decode(artifacts.get(ref.path)!))) as Record<string, any>;
+      mutate(value); const bytes = encode(encodeSearchTransport(value)); artifacts.set(ref.path, bytes); ref.sha256 = await hash(bytes);
       replay.integrity.verifiedArtifacts.find(item => item.ref === ref)!.sha256 = ref.sha256;
       // Counterexamples about loaded fields retain a current reference chain;
       // otherwise the earlier stale-target-reference fence catches them first.
       if (ref.path === targetObservationRef.path) for (const body of bodies) {
-        const original = JSON.parse(new TextDecoder().decode(artifacts.get(body.readbackRef.path)!));
+        const original = decodeSearchTransport(JSON.parse(new TextDecoder().decode(artifacts.get(body.readbackRef.path)!)));
         original.targetObservationRef = ref;
-        const updated = encode(original);
+        const updated = encode(encodeSearchTransport(original));
         artifacts.set(body.readbackRef.path, updated);
         body.readbackRef.sha256 = await hash(updated);
         replay.integrity.verifiedArtifacts.find(item => item.ref === body.readbackRef)!.sha256 = body.readbackRef.sha256;

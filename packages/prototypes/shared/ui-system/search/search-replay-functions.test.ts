@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { admitReplay } from './search-replay';
 import { prepareCommonFixture } from './search-replay-common';
+import { encodeSearchTransport } from './search-replay-transport';
 import type { ArtifactRef, PrototypeSearchReplay } from './search-replay.types';
 
 // Original-shape synthetic source checks; never Native evidence.
@@ -53,7 +54,7 @@ function fixture() {
       targets: [{ frameId: 'frame', rowKey: 'function:security', objectKey: 'settings',
         binding: 'prototype.settings', navigationSequence: 5, navigationRef,
         destination: { kind: 'settings', group: 'general', section: 'privacy' } }],
-    }], objects: [{ kind: 'settings', key: 'settings', revision: 'original',
+    }], objects: [{ kind: 'settings', objectKey: 'settings', revision: 'original',
       destination: { group: 'general', section: 'privacy' }, provenance: [navigationRef] }],
     transitions: [], opens: [],
   };
@@ -61,7 +62,7 @@ function fixture() {
     // Dependencies are owner -> frame -> navigation. Recompute their actual
     // byte digests rather than granting a changed payload its previous receipt.
     for (const artifact of artifacts.values()) {
-      artifact.bytes = new TextEncoder().encode(JSON.stringify(artifact.value));
+      artifact.bytes = new TextEncoder().encode(JSON.stringify(encodeSearchTransport(artifact.value)));
       artifact.ref.sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', artifact.bytes))]
         .map(value => value.toString(16).padStart(2, '0')).join('');
     }

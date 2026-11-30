@@ -8,13 +8,13 @@ export function admitSocialObject(projection: SocialProjection) {
   const ids = new Set(projection.comments.map(comment => comment.id));
   const authors = new Set(projection.authors.map(author => author.actorId));
   ensure(ids.size === projection.comments.length && !ids.has(projection.post.id),
-    'DUPLICATE_SOCIAL_OBJECT', projection.key);
+    'DUPLICATE_SOCIAL_OBJECT', projection.objectKey);
   ensure(authors.size === projection.authors.length
     && projection.viewer.actorId === projection.actorId && projection.viewer.isSelf
     && projection.authors.every(author => author.isSelf === (author.actorId === projection.actorId))
     && authors.has(projection.post.authorId)
     && projection.comments.every(comment => comment.postId === projection.post.id && authors.has(comment.authorId)),
-  'WRONG_SOCIAL_AUTHOR', projection.key);
+  'WRONG_SOCIAL_AUTHOR', projection.objectKey);
   for (const comment of projection.comments) {
     const visited = new Set([comment.id]);
     let parent = comment.replyToCommentId;
@@ -26,7 +26,7 @@ export function admitSocialObject(projection: SocialProjection) {
   }
   for (const reactions of [projection.post.reactions, ...projection.comments.map(comment => comment.reactions)]) {
     if (reactions.status === 'acquired') ensure(new Set(reactions.value.map(item => item.kind)).size
-      === reactions.value.length, 'DUPLICATE_SOCIAL_REACTION', projection.key);
+      === reactions.value.length, 'DUPLICATE_SOCIAL_REACTION', projection.objectKey);
   }
 }
 

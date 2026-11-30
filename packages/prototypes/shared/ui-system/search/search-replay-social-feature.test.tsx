@@ -18,7 +18,7 @@ async function fixture() {
   const projection: SocialProjectionInput = { ...replay.identity, objects: [object] };
   const context = object.openedBy[0];
   const navigation: SocialNavigationRequest = { nonce: 1, kind: 'social', ...projection,
-    objectKey: object.key, postId: object.post.id, commentId: 'comment-1',
+    objectKey: object.objectKey, postId: object.post.id, commentId: 'comment-1',
     originalRequestId: context.originalRequestId, frameId: context.frameId,
     readRequestId: context.readRequestId, rowKey: context.rowKey };
   return { projection, navigation, object };
@@ -80,11 +80,11 @@ describe('Social original-window Feature reception (source only)', () => {
   it('selects the object/Open pair when different windows share the same post ID', async () => {
     const { projection, navigation, object } = await fixture();
     const second = structuredClone(object);
-    second.key = 'second-window'; second.comments.reverse();
+    second.objectKey = 'second-window'; second.comments.reverse();
     second.openedBy[0].originalRequestId = 'second-open';
     projection.objects.push(second);
     expect(selectSocialWindow(projection, navigation)).toBe(object);
-    const next = { ...navigation, nonce: 2, objectKey: second.key, originalRequestId: 'second-open' };
+    const next = { ...navigation, nonce: 2, objectKey: second.objectKey, originalRequestId: 'second-open' };
     await act(async () => root.render(<MomentsFeature projection={projection} navigation={next} />));
     expect([...host.querySelectorAll<HTMLElement>('[data-comment-id]')].map(row => row.dataset.commentId))
       .toEqual(second.comments.map(comment => comment.id));

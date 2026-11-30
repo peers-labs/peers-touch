@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { admitReplay } from './search-replay';
 import { prepareCommonFixture } from './search-replay-common';
 import { messagingReplayFixture } from './search-replay-chat.fixture';
+import { encodeSearchTransport } from './search-replay-transport';
 import type {
   ArtifactRef, CapturedAction, CapturedFrame, CapturedReadOperation, CapturedResourceRef, PrototypeSearchReplay,
 } from './search-replay.types';
@@ -179,7 +180,7 @@ async function prepareFixture(input: PrototypeSearchReplay, mutate?: (action: Re
   const artifacts = new Map<string, Uint8Array<ArrayBuffer>>();
   const refs = input.integrity.verifiedArtifacts;
   const put = async (path: string, data: unknown) => {
-    const bytes = new TextEncoder().encode(JSON.stringify(data));
+    const bytes = new TextEncoder().encode(JSON.stringify(encodeSearchTransport(data)));
     const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
       .map(value => value.toString(16).padStart(2, '0')).join('');
     const ref = { ...input.identity.reportRef, path, sha256 };
@@ -244,7 +245,7 @@ function openedFixture() {
     destination: { kind: 'conversation', conversationId: 'conversation', messageId: 'm1' },
   }];
   input.objects = [{
-    kind: 'messaging', key: 'context', actorId: 'actor', activationId: 'activation', revision: '1',
+    kind: 'messaging', objectKey: 'context', actorId: 'actor', activationId: 'activation', revision: '1',
     sourceId: 'device', authorityNamespace: 'device', retention: 'fixture-presentation-only',
     completeness: 'opened-context-complete', provenance: [ref],
     conversation: { id: 'conversation', name: 'unit', last: 'unit m1', lastAt: '12:00',

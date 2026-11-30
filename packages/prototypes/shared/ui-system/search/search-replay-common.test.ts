@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { admitReplay } from './search-replay';
 import { commonSocialText, prepareCommonFixture } from './search-replay-common';
 import { loadNativeReplay } from './search-replay-loader';
+import { decodeSearchTransport, encodeSearchTransport } from './search-replay-transport';
 import type { ArtifactRef, CapturedReadOperation, CapturedResourceRef, PrototypeSearchReplay } from './search-replay.types';
 
 // Synthetic unit counterexamples only. No data in this file is Native proof.
@@ -18,7 +19,7 @@ async function fixture(comment = false) {
   const artifacts = new Map<string, Uint8Array<ArrayBuffer>>();
   const refs: ArtifactRef[] = [];
   const add = async (path: string, value: unknown) => {
-    const bytes = encode(value);
+    const bytes = encode(encodeSearchTransport(value));
     const ref: ArtifactRef = { artifactKind: 'acceptance-artifact-ref', workspaceId: 'a'.repeat(16),
       gateId: 'unit', runId: 'unit', path, sha256: await hash(bytes), mediaType: 'application/json' };
     refs.push(ref); artifacts.set(path, bytes); return ref;
@@ -117,8 +118,8 @@ async function fixture(comment = false) {
     encode, hash, artifacts,
     readArtifact: async (ref: ArtifactRef) => artifacts.get(ref.path)!,
     rewrite: async (ref: ArtifactRef, modify: (value: any) => void) => {
-      const value = JSON.parse(new TextDecoder().decode(artifacts.get(ref.path)));
-      modify(value); const bytes = encode(value); artifacts.set(ref.path, bytes);
+      const value = decodeSearchTransport(JSON.parse(new TextDecoder().decode(artifacts.get(ref.path))));
+      modify(value); const bytes = encode(encodeSearchTransport(value)); artifacts.set(ref.path, bytes);
       ref.sha256 = await hash(bytes);
       replay.integrity.verifiedArtifacts.find(item => item.ref === ref)!.sha256 = ref.sha256;
     },
@@ -197,7 +198,7 @@ describe('common pre-write presentation admission', () => {
     const input = await fixture();
     const root = '/linked-worktree';
     const base = `http://localhost/@fs/${root}/.local/unit/`;
-    const payload = input.encode(input.replay);
+    const payload = input.encode(encodeSearchTransport(input.replay));
     const responses = new Map<string, Uint8Array<ArrayBuffer>>([
       [base + 'manifest.json', input.encode({
         fixtureKind: 'synthetic-acceptance', path: base + 'payload.json',

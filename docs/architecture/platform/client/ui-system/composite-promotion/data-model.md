@@ -104,7 +104,9 @@ Popover 与内容布局。刷新通过 `onRefresh` 调用宿主强制查询；�
 | `RecordedOpen/OpenRequest/OpenOutcome` | 原 Open UUID 与逐行真实读取绑定；host 的单调请求 ID 只管理播放接收，另核对 capture/generation/frame/revision/object/anchor。 |
 | `PrototypeSearchDemo` | 有明确标签的普通设计示例；没有原生 source、report 或 ArtifactRef，无法升级为原生对照。 |
 
-同一会话对象去重；多个目标引用 objectKey，不复制消息历史。所有可操作行必须
+所有回放对象以 `objectKey` 标识，目标和共同样本映射使用同一字段；
+对象槽不再使用含义不明的 `key`。同一会话对象去重；多个目标引用 objectKey，
+不复制消息历史。所有可操作行必须
 有对应目标或原拒绝结果。target 的 source 必须等于发出该行的 source；message
 与 thread 必须存在于对应对象。输入、目标和响应的字段及预算在准入时校验。
 未支持媒体/owner 返回具体诊断，不补固定在线、已读、作者名或 snippet 正文。
@@ -164,8 +166,14 @@ Chat 必需呈现字段缺失时返回 `MISSING_MESSAGING_DISPLAY`，不补种�
 这些准入检查不独自完成 Native 对照。完整回放组装、其他功能导航目标及两个
 实际入口的同脚本对照仍需完成。源码反例通过不代表当前源码已完成原生 Journey。
 `search-replay-loader.ts` 在解析前限量读取清单（4 KiB）及数据（8 MiB）。
-静态 DOM 观察中的 `groupId` 对应共享 model 的 `key`，可空显示字段按观察语义
-省略；原文件不变。加载失败显示具体诊断，不转入 seed 数据。
+原 JSON 传输使用 `search-replay-transport.json` 声明的唯一公开字段表：
+对象、行和样本标识分别传为 `objectId`、`rowId`、`sampleId`，
+共享 model 的分组 `key` 只在 `model.groups` 槽传为 `groupId`。
+`search-replay-transport` 的闭合外层包含原 payload；原 Gate 在写入前编码，
+Portal 在核验实际字节 SHA-256 后解码，再执行原字段和关系准入。
+脱敏、凭证值扫描与写入后完整比较继续生效；未声明的敏感字段、被改写的值、
+冲突字段或混用内存/传输字段均不能签发回放。旧的无外层 JSON 不再由加载器接收。
+可空显示字段按观察语义省略；原文件不变。加载失败显示具体诊断，不转入 seed 数据。
 
 ## 3. IdentityProfileCard（后续候选）
 

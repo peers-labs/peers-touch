@@ -179,10 +179,10 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
   const projections = replay.objects.filter((item): item is MessagingProjection => item.kind === 'messaging');
   const verified = new Map<string, string>();
   for (const projection of projections) {
-    const mappings = (replay.commonFixture?.objects ?? []).filter(mapping => mapping.objectKey === projection.key);
+    const mappings = (replay.commonFixture?.objects ?? []).filter(mapping => mapping.objectKey === projection.objectKey);
     ensure(mappings.length === projection.openedBy.length
       && new Set(mappings.map(mapping => mapping.originalRequestId)).size === mappings.length,
-    'INCOMPLETE_MESSAGING_PROJECTION', projection.key);
+    'INCOMPLETE_MESSAGING_PROJECTION', projection.objectKey);
     for (const opened of projection.openedBy) {
       const mapping = mappings.find(mapping => mapping.originalRequestId === opened.originalRequestId);
       const frame = replay.frames.find(frame => frame.id === opened.frameId);
@@ -190,10 +190,10 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
         && target.rowKey === opened.rowKey);
       const open = replay.opens.find(open => open.originalRequestId === opened.originalRequestId);
       ensure(mapping && frame && target?.binding === 'messaging.device.open' && open?.outcome === 'accepted'
-        && target.objectKey === projection.key && projection.conversation.id === context.conversationId
+        && target.objectKey === projection.objectKey && projection.conversation.id === context.conversationId
         && opened.provenance.some(ref => context.sameRef(ref, mapping.targetObservationRef))
         && projection.provenance.some(ref => context.sameRef(ref, mapping.targetObservationRef)),
-      'WRONG_MESSAGING_OBSERVATION_BINDING', projection.key);
+      'WRONG_MESSAGING_OBSERVATION_BINDING', projection.objectKey);
       const observed = await context.load(mapping.targetObservationRef);
       capturedResourceSchema(observed.requested, 'Messaging original requested');
       capturedResourceSchema(observed.resolved, 'Messaging original resolved');
@@ -215,7 +215,7 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
         && projection.revision === target.resolved.contentRevision
         && object(observed.window, 'original loaded window').loaded === true
         && object(observed.conversation, 'original conversation').conversationId === context.conversationId,
-      'WRONG_MESSAGING_ORIGINAL_OPERATION', projection.key);
+      'WRONG_MESSAGING_ORIGINAL_OPERATION', projection.objectKey);
       const originalOpen = await context.load(open.originalOpenRef);
       const operation = object(originalOpen.observation, 'original Messaging Open');
       const originalRow = capturedRowRead(frame, target.rowKey);
@@ -229,7 +229,7 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
         && same(object(operation.resolved, 'original resolve').resource, observed.resolved)
         && object(operation.resolved, 'original resolve').resolverBinding === target.binding
         && open.originalResolveRef && context.sameRef(open.originalResolveRef, open.originalOpenRef),
-      'WRONG_MESSAGING_ORIGINAL_OPEN', projection.key);
+      'WRONG_MESSAGING_ORIGINAL_OPEN', projection.objectKey);
       const loaded = await verifyBodies(context, mapping, observed);
       const presentation = object(observed.presentation, 'original Messaging display');
       const display = object(presentation.conversation, 'original conversation display');
@@ -243,7 +243,7 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
       'INVALID_MESSAGING_OBSERVATION', 'original conversation projection');
       const preview = object(observed.preview, 'original preview');
       const previews = loaded.messages.filter(body => body.authorId === preview.senderPtid && same(body.body, preview.body));
-      ensure(preview.type === 1 && previews.length === 1, 'UNBOUND_MESSAGING_PREVIEW', projection.key);
+      ensure(preview.type === 1 && previews.length === 1, 'UNBOUND_MESSAGING_PREVIEW', projection.objectKey);
       const last = loaded.texts.get(previews[0].id as string)!;
       const previewSender = senders.find(sender => sender.id === preview.senderPtid);
       ensure(previewSender && typeof previewSender.name === 'string',
@@ -286,10 +286,10 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
       }
       projection.conversation.last = expected.conversation.last;
       nativeMessagingSchema(expected, 'original Messaging projection');
-      ensure(same(projection, expected), 'WRONG_MESSAGING_LOADED_FIELDS', projection.key);
+      ensure(same(projection, expected), 'WRONG_MESSAGING_LOADED_FIELDS', projection.objectKey);
       checkInputBudget(replay);
     }
-    verified.set(projection.key, messagingCommonFingerprint(replay, projection));
+    verified.set(projection.objectKey, messagingCommonFingerprint(replay, projection));
   }
   return verified;
 }
