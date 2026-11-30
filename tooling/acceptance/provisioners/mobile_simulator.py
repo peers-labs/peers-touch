@@ -11078,7 +11078,7 @@ class MobileDirectSimulatorProvisioner(
                 try:
                     result = subprocess.run(
                         ("xcrun", "simctl", "terminate", device, bundle),
-                        cwd=self.repo_root, capture_output=True, text=True,
+                        cwd=REPO_ROOT, capture_output=True, text=True,
                         timeout=remaining, check=False,
                     )
                 except (OSError, subprocess.TimeoutExpired):

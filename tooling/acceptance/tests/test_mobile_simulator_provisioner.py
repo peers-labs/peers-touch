@@ -5687,6 +5687,35 @@ class AppiumMachineLeaseBoundaryTests(unittest.TestCase):
 
 
 class OwnedMobileProcessCleanupTests(unittest.TestCase):
+    def test_direct_recovery_abort_uses_original_root_without_invented_instance_attribute(self):
+        owner = object.__new__(MobileDirectSimulatorProvisioner)
+        process = Mock()
+        process.force_stop.return_value = True
+        owner._base_runtime_owner = SimpleNamespace(_owned_appium_process=process)
+        owner._base_manifest = SimpleNamespace(simulator_resources={
+            "appium": {"owned": True},
+            "applications": {"ios": {"id": "com.test.mobile"}},
+            "clients": {
+                "sim-ios": {"platform": "ios", "device": "original-source"},
+                "sim-ios-peer": {"platform": "ios", "device": "original-peer"},
+            },
+        })
+        self.assertFalse(hasattr(owner, "repo_root"))
+        with patch.dict(mobile_simulator_module.os.environ, {
+            "PT_MOBILE_IOS_WDA_BUNDLE_ID": "com.test.wda",
+        }), patch.object(mobile_simulator_module.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(returncode=0)
+            self.assertTrue(owner._abort_recovery_native_io(time.monotonic() + 5))
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ("xcrun", "simctl", "terminate", device, bundle)
+            for device in ("original-source", "original-peer")
+            for bundle in ("com.test.wda.xctrunner", "com.test.mobile")
+        ])
+        self.assertTrue(all(
+            c.kwargs["cwd"] == mobile_simulator_module.REPO_ROOT
+            for c in run.call_args_list
+        ))
+
     def test_exited_leader_still_kills_and_verifies_reparented_group_child(self):
         from unittest.mock import Mock, patch
         process = Mock(pid=4241)
