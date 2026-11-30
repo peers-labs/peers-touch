@@ -24,6 +24,9 @@ from tooling.acceptance.gates.chat.native_support import (
 from tooling.acceptance.gates.chat.native_two_client_runner import (
     NativeTwoClientGate, read_station_version, wait_until,
 )
+from tooling.acceptance.gates.chat.device_search_fixture import (
+    DeviceSearchCommonFixture, chat_samples,
+)
 
 GATE_ID = "chat-device-search-native-e2e"
 JOURNEY_ID = "device-search"
@@ -194,6 +197,7 @@ class DeviceSearchGate(NativeTwoClientGate):
     spec = ("chat-device-search",)
     history_count = 55
     history_batch_size = 10
+    common_social_samples: tuple = ()
 
     def __init__(self) -> None:
         selected = selected_native_runtime(self.gate_id)
@@ -869,16 +873,24 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.assert_condition(name, result.get("accepted") is False and result.get("errorCode") == code)
 
     def seed(self) -> None:
+        self.common_fixture = DeviceSearchCommonFixture(self, (
+            *chat_samples(self.query, self.token, self.history_count),
+            *self.common_social_samples,
+        ))
+        common = self.common_fixture
+        common.prepare()
         payload = {"conversationId": self.conversation, "kind": "friend"}
         sent = async_harness(self.clients["bob"], "sendInteractionMessage", {
-            **payload, "content": f"{self.query} 原始正文",
+            **payload, "content": common.sample("message").text,
         }, timeout=90)
         self.message = str(sent.get("messageId") or "")
+        common.bind("message", sent, resource_id=self.message)
         reply = async_harness(self.clients["bob"], "sendInteractionMessage", {
-            **payload, "content": f"线程 {self.token}",
+            **payload, "content": common.sample("reply").text,
             "threadRootMessageId": self.message, "replyToMessageId": self.message,
         }, timeout=90)
         self.reply = str(reply.get("messageId") or "")
+        common.bind("reply", reply, resource_id=self.reply, parent_id=self.message)
         if not self.message or not self.reply:
             raise GateError("Search seed requires real committed message identities")
         # Submit admits durable drafts; it does not prove transport completion.
@@ -907,12 +919,15 @@ class DeviceSearchGate(NativeTwoClientGate):
         for start in range(1, self.history_count + 1, self.history_batch_size):
             count = min(self.history_batch_size, self.history_count - start + 1)
             filler = async_harness(self.clients["bob"], "sendInteractionMessageBatch", {
-                **payload, "prefix": f"filler-{self.token}", "count": count,
-                "startIndex": start,
+                **payload, **common.filler_batch(start, count),
             }, timeout=180)
             batch_ids = filler.get("messageIds", [])
             if len(batch_ids) != count:
                 raise GateError("Search history fixture did not admit every required message")
+            for index, message_id in enumerate(batch_ids, start):
+                common.bind(f"filler-{index}", {
+                    "messageId": message_id, "batchReceipt": filler, "batchIndex": index,
+                }, resource_id=message_id)
             filler_ids.extend(batch_ids)
             # Bound outstanding draft work before admitting the next batch.
             for message_id in batch_ids:
@@ -923,6 +938,7 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.report.runtime["search"]["resources"]["receiverFillerIds"] = sorted(
             received.intersection(filler_ids),
         )
+        common.verify_scope()
 
     def upload(self) -> None:
         sender = self.clients["bob"]

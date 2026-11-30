@@ -16,6 +16,7 @@ from tooling.acceptance.core import (
     SuiteRuntimeLedger, call_async_harness,
 )
 from tooling.acceptance.gates.chat.device_search_runner import DeviceSearchGate
+from tooling.acceptance.gates.chat.device_search_fixture import social_samples
 from tooling.acceptance.gates.chat.native_support import (
     async_harness, is_native_tauri_url, runtime_station_service,
 )
@@ -196,6 +197,10 @@ class SocialContentSearchDesktopGate(DeviceSearchGate):
     # The session fence replays a real cursor from the inherited Search owner.
     # Its 20-row page needs 21 committed rows; no Chat pagination Gate is run.
     history_count = 21
+
+    @property
+    def common_social_samples(self) -> tuple:
+        return social_samples(self.query, self.token)
 
     def surface(self) -> dict[str, Any]:
         rendering = super().surface()
@@ -403,6 +408,8 @@ return {
         return item
 
     def seed_social(self) -> None:
+        common = self.common_fixture
+        common.verify_scope()
         # Social content keys belong to the original Secure Content owner.
         # Messaging device enrollment does not establish this fixture readiness.
         readiness = {}
@@ -419,44 +426,61 @@ return {
                 "recoveryEpoch", "recoveryPreKeyAvailable",
             )}
         self.report.runtime["search"]["socialKeyReadiness"] = readiness
-        self.public_text = f"{self.query} 公开帖子"
-        self.private_text = f"{self.query} 私密帖子"
-        self.public_comment_text = f"{self.query} 历史公开评论"
-        self.private_comment_text = f"{self.query} 历史私密评论"
+        self.public_text = common.sample("public-post").text
+        self.private_text = common.sample("private-post").text
+        self.public_comment_text = common.sample("public-comment").text
+        self.private_comment_text = common.sample("private-comment").text
         public = self.moments("bob", "publishPublicMoment", {"text": self.public_text})
+        self.public_post = str(public.get("transientPostId") or "")
+        common.bind("public-post", public, resource_id=self.public_post)
         private = self.publish_private("bob", {
             "draftId": uuid.uuid4().hex, "revision": 1, "momentKind": "TEXT",
             "text": self.private_text, "audienceKind": "FRIENDS",
         })
-        self.public_post = str(public.get("transientPostId") or "")
         self.private_post = str(private.get("transientPostId") or "")
+        common.bind("private-post", private, resource_id=self.private_post, private=True)
         if not self.public_post or not self.private_post:
             raise GateError(f"original Social publication failed: {public}, {private}")
         public_comment = self.moments("bob", "submitPublicComment", {
             "postId": self.public_post, "text": self.public_comment_text,
         })
+        common.bind("public-comment", public_comment,
+                    resource_id=str(public_comment.get("commentId") or ""), parent_id=self.public_post)
         private_comment = self.moments("bob", "submitPrivateCommentWithRetry", {
             "postId": self.private_post, "text": self.private_comment_text,
         })
+        common.bind("private-comment", private_comment, private=True, parent_id=self.private_post)
         acquired = self.moments("alice", "readPrivateMoment", {"postId": self.private_post})
         if acquired.get("state") != "CONTENT_READY":
             raise GateError(f"original recipient private acquisition is not ready: {acquired}")
+        common.verify_readback("private-post", acquired)
         acquired_comments = self.moments("alice", "readPrivateComments", {
             "postId": self.private_post,
         })
         if not acquired_comments.get("comments"):
             raise GateError("original recipient must acquire the old private comment")
+        old_comment = next((comment for comment in acquired_comments["comments"]
+                            if comment.get("commentIdSha256") == private_comment["commentIdSha256"]), None)
+        if old_comment is None:
+            raise GateError("original recipient did not acquire the committed private comment ID")
+        common.verify_readback("private-comment", old_comment)
         self.public_comment = str(public_comment.get("commentId") or "")
         # Private evidence intentionally hashes IDs; the owning query supplies
         # the original reference after local acquisition.
         self.private_comment = ""
         for index in range(22):
-            self.moments("bob", "submitPublicComment", {
-                "postId": self.public_post, "text": f"new-public-{self.token}-{index}",
+            key = f"new-public-{index}"
+            receipt = self.moments("bob", "submitPublicComment", {
+                "postId": self.public_post, "text": common.sample(key).text,
             })
-            self.moments("bob", "submitPrivateCommentWithRetry", {
-                "postId": self.private_post, "text": f"new-private-{self.token}-{index}",
+            common.bind(key, receipt, resource_id=str(receipt.get("commentId") or ""),
+                        parent_id=self.public_post)
+            key = f"new-private-{index}"
+            receipt = self.moments("bob", "submitPrivateCommentWithRetry", {
+                "postId": self.private_post, "text": common.sample(key).text,
             })
+            common.bind(key, receipt, private=True, parent_id=self.private_post)
+        common.verify_scope()
         self.report.runtime["search"]["socialFixture"] = {
             "publicPost": self.public_post, "privatePost": self.private_post,
             "publicComment": self.public_comment, "newerCommentsPerPost": 22,
@@ -476,6 +500,7 @@ return {
         page = self.page()
         private = next(item for item in page["items"]
                        if item.get("snippet") == self.private_comment_text)
+        self.common_fixture.bind_private_reference("private-comment", private)
         self.private_comment = private["resource"]["id"]
         self.report.runtime["search"]["socialFixture"]["privateComment"] = self.private_comment
         for resource_id in (
