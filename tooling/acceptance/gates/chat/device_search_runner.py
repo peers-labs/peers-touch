@@ -426,7 +426,13 @@ class DeviceSearchGate(NativeTwoClientGate):
                     kind: row.dataset.searchResult || 'function',
                     title: row.querySelector('.ptc-search-row-title')?.innerText || '',
                     snippet: row.querySelector('.ptc-search-row-snippet')?.innerText,
-                    metaText: row.querySelector('.ptc-search-row-meta')?.innerText,
+                    metaText: (() => {
+                        const meta = row.querySelector('.ptc-search-row-meta');
+                        if (!meta) return undefined;
+                        const lines = [...meta.querySelectorAll(':scope > span[title]')];
+                        return lines.length ? lines.map(line => line.textContent).join('\\n')
+                            : meta.innerText;
+                    })(),
                      iconId: [...(row.querySelector('.ptc-search-row-icon svg')?.classList || [])]
                          .find(name => name.startsWith('lucide-'))?.slice(7),
                     zoneKey: row.querySelector('.ptc-search-row-zone')?.innerText,
