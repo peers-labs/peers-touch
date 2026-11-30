@@ -210,6 +210,10 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     if (destination.kind === 'settings') {
       setSettingsNav({ nonce: request.id, group: destination.group, section: destination.section });
       setRailTab('settings');
+    } else if (destination.kind === 'social') {
+      // Social byte admission is available before its owner navigation is
+      // installed. Refuse explicitly instead of sending a Social ID to Chat.
+      settleOpen('unsupported');
     } else {
       setChatNav({ nonce: request.id, ...destination }); setRailTab('chat');
     }

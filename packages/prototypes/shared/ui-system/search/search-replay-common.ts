@@ -6,11 +6,13 @@ import { capturedReadKey, capturedResourceKey, capturedRowRead, capturedRows } f
 import {
   artifactRefSchema, checkInputBudget, ensure, nativeEnvelopeSchema, readObservationSchema,
 } from './search-replay-schema';
+import { prepareSocialCommonObjects, socialCommonFingerprint } from './search-replay-social-common';
+import type { SocialProjection } from './search-replay-social.types';
 
 type JsonObject = Record<string, unknown>;
 type Digest = { sha256: string; byteLength: number };
 const approved = new WeakMap<PrototypeSearchReplay, {
-  scope: string; rows: Map<string, string>;
+  scope: string; rows: Map<string, string>; objects: Map<string, string>;
 }>();
 const refKey = (ref: ArtifactRef) => JSON.stringify([
   ref.workspaceId, ref.gateId, ref.runId, ref.path, ref.sha256, ref.mediaType,
@@ -72,6 +74,12 @@ export function approvedCommonRows(replay: PrototypeSearchReplay, frame: Capture
   }
   return result;
 }
+export function admitPreparedSocialObject(replay: PrototypeSearchReplay, projection: SocialProjection) {
+  const prepared = approved.get(replay);
+  ensure(prepared?.scope === scopeFingerprint(replay)
+    && prepared.objects.get(projection.key) === socialCommonFingerprint(replay, projection),
+  'COMMON_SOCIAL_FIXTURE_REQUIRED', projection.key);
+}
 
 /** The caller resolves original ArtifactRefs to bytes; this boundary verifies
  * their actual SHA-256, scope and relationships before installing any text.
@@ -94,7 +102,7 @@ export async function prepareCommonFixture(
       && ref.mediaType === 'application/json'
       && replay.integrity.verifiedArtifacts.some(item => sameRef(item.ref, ref) && item.sha256 === ref.sha256),
     'WRONG_COMMON_ARTIFACT_SCOPE', ref.path);
-    const bytes = await readArtifact(ref);
+    const bytes = (await readArtifact(ref)).slice();
     totalBytes += bytes.byteLength;
     ensure(bytes.byteLength <= 8 * 1024 * 1024 && totalBytes <= 32 * 1024 * 1024,
       'OVER_BUDGET', 'common artifacts');
@@ -232,6 +240,9 @@ export async function prepareCommonFixture(
     row.copyable = !!formatted.copyText;
     verifiedRows.set(rowKey(frame.id, row.rowKey), fingerprint(frame, row.rowKey));
   }
-  approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows });
+  const verifiedObjects = await prepareSocialCommonObjects(replay, {
+    inputRef: fixture.inputRef, samples, authorId: author.actorId as string, load, digest, sameRef,
+  });
+  approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows, objects: verifiedObjects });
   return replay;
 }

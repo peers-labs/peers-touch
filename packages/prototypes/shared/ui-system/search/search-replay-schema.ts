@@ -66,6 +66,7 @@ const resource: Schema = (value, path) => object({
   authorityNamespace: id, contentRevision: opt(text),
   anchor: opt(object({ kind: id, id })), parent: opt(resource),
 })(value, path);
+export const capturedResourceSchema = resource;
 const readOperation = object({
   requestId: id, identity: id, partition: id,
   sources: array(object({
@@ -153,8 +154,45 @@ const nativeMessaging = object({
     destination: messagingDestination, resolved: resource, provenance: refs,
   }), 512, 1),
 });
+const acquired = (schema: Schema) => discriminated('status', {
+  acquired: object({ status: choices('acquired'), value: schema }),
+  unknown: object({ status: choices('unknown') }),
+});
+const counter = pattern(/^(0|[1-9]\d*)$/);
+const socialDestination = object({ kind: choices('social'), postId: id, commentId: opt(id) });
+const socialReactions = acquired(array(object({
+  kind: number(0, true), count: counter, reactedByViewer: boolean,
+}), 64));
+const socialContentFields = {
+  id, authorId: id, text, generation: acquired(id), createdAtMillis: acquired(number()),
+  reactions: socialReactions,
+};
+export const nativeSocialSchema = object({
+  kind: choices('social'), key: id, actorId: id, activationId: id,
+  revision: id, authorityNamespace: choices('social'), sourceId: id, noStore: boolean,
+  retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
+  post: object({ ...socialContentFields, contentKind: choices('TEXT'), state: id,
+    audienceKind: acquired((value, path) => typeof value === 'string' ? id(value, path) : number(0, true)(value, path)),
+    commentsCount: acquired(counter) }),
+  comments: array(object({ ...socialContentFields, postId: id, replyToCommentId: text,
+    likesCount: acquired(counter), isLiked: acquired(boolean), repliesCount: acquired(counter) }), 1024),
+  authors: array(object({
+    actorId: id, isSelf: boolean, profileAcquired: boolean, name: acquired(text),
+    avatar: acquired(text), stationId: acquired(text), stationName: acquired(text),
+  }), 1025, 1),
+  window: object({
+    loaded: acquired(boolean), loading: acquired(boolean), hasMore: acquired(boolean),
+    nextCursor: acquired(text), state: acquired(id), errorCode: acquired(id),
+  }),
+  provenance: refs,
+  openedBy: array(object({
+    originalRequestId: id, originalGeneration: number(0, true), frameId: id, readRequestId: id,
+    rowKey: id, destination: socialDestination, resolved: resource, provenance: refs,
+  }), 1, 1),
+});
 const nativeObjects = array(discriminated('kind', {
   messaging: nativeMessaging,
+  social: nativeSocialSchema,
   settings: object({ kind: choices('settings'), key: id, revision: id,
     destination: settingsProjectionDestination, provenance: refs }),
 }), 128);
@@ -165,6 +203,12 @@ const nativeTargets = array(discriminated('binding', {
     destination: messagingDestination, originalRequestId: id }),
   'prototype.settings': object({ ...targetFields, binding: choices('prototype.settings'),
     destination: settingsDestination, originalRequestId: id }),
+  'social.device.open': object({ ...targetFields, binding: choices('social.device.open'),
+    sourceId: id, readRequestId: id, requested: resource, resolved: resource,
+    destination: socialDestination, originalRequestId: id }),
+  'social.station.public.open': object({ ...targetFields, binding: choices('social.station.public.open'),
+    sourceId: id, readRequestId: id, requested: resource, resolved: resource,
+    destination: socialDestination, originalRequestId: id }),
 }), 512);
 const demoTargets = array(object({
   ...targetFields, binding: choices('prototype.messaging'), destination: messagingDestination,
@@ -224,6 +268,11 @@ export const nativeEnvelopeSchema = object({
       readbackRef: artifactRefSchema, parentReceiptRef: opt(artifactRefSchema),
       ownerObservationRef: artifactRefSchema,
     }), 4096),
+    objects: opt(array(object({
+      objectKey: id, originalRequestId: id, targetObservationRef: artifactRefSchema,
+      bodies: array(object({ id, sampleKey: id, receiptRef: artifactRefSchema,
+        readbackRef: artifactRefSchema, parentReceiptRef: opt(artifactRefSchema) }), 1025, 1),
+    }), 128)),
   })),
 });
 export const demoEnvelopeSchema = object({

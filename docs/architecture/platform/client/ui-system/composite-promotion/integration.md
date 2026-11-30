@@ -71,6 +71,15 @@ Prototype host adapter                 Desktop host adapter
     生成可安装的标题、摘要和复制文本。原生诊断字符串不成为这些字段的来源。
     每份引用读取上限 8 MiB、共同输入相关引用合计上限 32 MiB；缺项、格式摘要
     不一致、父评论不匹配或准备后修改帧都会拒绝安装。no-store 标志保持原值。
+    Social 完整目标由 `commonFixture.objects` 绑定每次原 Open 的目标观察和
+    已加载窗口中的全部正文；每份正文分别绑定共同输入、真实写入与读回。
+    `search-replay-social-common.ts` 使用原加载器的同一字节预算与引用缓存，
+    核对原 UUID、generation、actor/activation、source、完整读取向量与资源。
+    它保留原评论窗口的全部 ID、顺序、父对象、回复关系和游标；任何缺失、
+    替换或正文摘要不符都拒绝。作者、时间、计数及选择按原观察逐字段核对，
+    acquired/unknown 不互相替代；正文只安装共同输入中的值。准备结果绑定
+    当前对象、行、读取、目标和 Open，公开内容同样不能在准备后更换读取向量。
+    每个窗口安装后重查原 Portal 总预算，重复窗口不能无限放大共同输入。
 3. `GlobalSearchOverlay` 保留稳定 captureId/generation 的 adapter 生命周期，
    按记录响应一起更换 model、labels 和 targets。缺响应保留原帧并报告
    `UNRECORDED_ACTION`；每次草稿变化先使播放 generation 失效，输入法草稿不派发
@@ -90,7 +99,10 @@ Prototype host adapter                 Desktop host adapter
 缺原生 owner 投影或矩阵 cell 时仍是未完成范围。目前步骤 2–5 的原型端口
 进入 drafting 验证。原读取／Open 的只读观察和 Portal 读取合同已接线；
 写入前共同输入及回执绑定已接入原 Gate，尚未取得该接线的当前源码原生证明。
-no-store 呈现映射已接入原加载入口；Social 目标投影与实际同样本组装尚未完成。完整准入、迟到回执、
+no-store 呈现映射和 Social 完整窗口字段校验已接入原加载入口；
+Social 目标的 MomentsFeature 导航、呈现与评论定位，以及实际同样本组装尚未完成。
+原 host 在导航接线完成前明确返回 unsupported，不会把 Social 目标送到 Chat。
+完整准入、迟到回执、
 异常恢复和当前源码对照须复验，不以示例点击成功替代。
 
 生产侧：
