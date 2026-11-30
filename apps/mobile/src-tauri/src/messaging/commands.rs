@@ -156,7 +156,10 @@ pub async fn messaging_acceptance_archive_observation<R: Runtime>(
             AcceptanceArchiveReply::Read(read) => read.wait(std::time::Duration::from_secs(30)).await,
         },
         Err(()) => {
-            log::warn!("archive observation admission rejected: reason={}", rejection.get());
+            log::warn!(
+                target: "messaging-lifecycle",
+                "archive observation admission rejected: reason={}", rejection.get(),
+            );
             runtime.clear_acceptance_archive_observation()?;
             Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"))
         }

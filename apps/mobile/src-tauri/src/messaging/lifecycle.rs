@@ -467,6 +467,7 @@ impl MobileMessagingRuntime {
         let Some(current) = active.as_ref().filter(|current| scope.matches_engine(&current.engine)) else {
             let engine = active.as_ref().map(|current| &current.engine);
             log::warn!(
+                target: "messaging-lifecycle",
                 "archive observation arm rejected: engine_present={} profile_match={} station_match={} origin_match={} actor_match={} device_match={}",
                 engine.is_some(),
                 engine.is_some_and(|engine| scope.profile_id == engine.profile_id()),
@@ -479,7 +480,10 @@ impl MobileMessagingRuntime {
             return Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"));
         };
         if slot.as_ref().is_some_and(|observation| observation.scope != scope) {
-            log::warn!("archive observation arm rejected: reason=observer_scope");
+            log::warn!(
+                target: "messaging-lifecycle",
+                "archive observation arm rejected: reason=observer_scope",
+            );
             *slot = None;
             return Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"));
         }
