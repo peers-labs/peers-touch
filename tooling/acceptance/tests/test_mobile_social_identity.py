@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from tooling.acceptance.core import EphemeralCapabilityBlocked
+from tooling.acceptance.core import EphemeralCapabilityBlocked, ProvisioningError
 from tooling.acceptance.provisioners.mobile_social_identity import (
     MobileSocialIdentityHandler,
 )
@@ -251,3 +251,88 @@ class MobileSocialIdentityTests(unittest.TestCase):
         result.register_capability.assert_called_once_with(
             "mobile.station-outage", outage.return_value,
         )
+
+    def test_original_recovery_parent_qualifies_native_backup_before_arming(self) -> None:
+        module = "tooling.acceptance.provisioners.mobile_simulator."
+        for qualified in (False, True):
+            with self.subTest(qualified=qualified):
+                provisioner = object.__new__(MobileDirectSimulatorProvisioner)
+                manifest = Mock(spec=MobileSimulatorRuntimeManifest)
+                manifest.is_ready.return_value = True
+                manifest.run_id = "provisioning-run"
+                manifest.services = {
+                    "station": SimpleNamespace(
+                        service_kind="station", workspace_digest="clean",
+                        deployment_environment="reviewed-target", live_commit="a" * 40,
+                    ),
+                }
+                manifest.to_dict.return_value = {
+                    "source": {"commit": "a" * 40, "workspaceDigest": "clean"},
+                    "services": {
+                        "station": {
+                            "endpoint": "https://station.example",
+                            "runtimeIdentity": "station-peer",
+                        },
+                    },
+                }
+                provisioner._manifest = manifest
+                provisioner._base_manifest = None
+                provisioner._evidence_run = Mock(
+                    run_id="evidence-run",
+                    source={"commit": "a" * 40, "workspaceDigest": "clean"},
+                )
+                provisioner._station_outage_cleanup_registered = True
+                provisioner._load_overlay = Mock(
+                    return_value={"harness": {"required_actions": []}},
+                )
+                provisioner._assert_recovery_current_source = Mock()
+                provisioner.register_cleanup = Mock()
+                with (
+                    patch(module + "EphemeralGateLaunchContext"),
+                    patch(module + "MobileStationOutageCapabilityHandler"),
+                    patch(
+                        "tooling.acceptance.provisioners.mobile_recovery_native_policy."
+                        "verify_recovery_wda_runtime",
+                        side_effect=None if qualified else ProvisioningError(
+                            "Original WDA producer is unqualified",
+                        ),
+                    ) as qualify,
+                ):
+                    context = provisioner.create_gate_launch_context(
+                        gate_id="mobile-simulator-recovery-e2e",
+                        evidence_run_id="evidence-run",
+                        provisioning_run_id="provisioning-run",
+                        required_capabilities=(
+                            "mobile.social.actor-identity", "mobile.station-outage",
+                            "mobile.simulator.appium-session",
+                        ),
+                    )
+                    handler = provisioner._recovery_appium_handler
+                    context.register_capability.assert_any_call(
+                        "mobile.simulator.appium-session", handler,
+                    )
+                    session = Mock(platform="ios")
+                    handler._sessions["sim-ios"] = session
+                    handler._native_recovery_scope = Mock(return_value=("original-scope",))
+                    handler._recovery_deadline = time.monotonic() + 30
+                    handler._recovery_terminal = True
+                    handler._recovery_settled.clear()
+                    operation = "native_recovery_begin_backup"
+                    payload = {"clientId": "sim-ios"}
+                    if qualified:
+                        self.assertEqual(
+                            handler.recovery_native_operation(operation, payload),
+                            {"clientId": "sim-ios", "completed": True},
+                        )
+                        self.assertEqual(handler._native_recovery_phase, "backup")
+                        self.assertEqual(handler._native_recovery_prompt_clients, {"sim-ios"})
+                        handler._native_recovery_scope.assert_called_once_with("sim-ios")
+                    else:
+                        with self.assertRaises(EphemeralCapabilityBlocked):
+                            handler.recovery_native_operation(operation, payload)
+                        handler._native_recovery_scope.assert_not_called()
+                        self.assertEqual(handler._native_recovery_phase, "")
+                        self.assertEqual(handler._native_recovery_prompt_clients, set())
+                    qualify.assert_called_once_with(session)
+                    session.assert_not_called()
+                    self.assertEqual(session.mock_calls, [])

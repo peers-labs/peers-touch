@@ -11011,6 +11011,10 @@ class MobileDirectSimulatorProvisioner(
             )
             self._station_outage_cleanup_registered = True
         if gate_id == MOBILE_RECOVERY_GATE_ID:
+            from tooling.acceptance.provisioners.mobile_recovery_native_policy import (
+                verify_recovery_wda_runtime,
+            )
+
             overlay = self._load_overlay()
             appium_handler = MobileSimulatorAppiumCapabilityHandler(
                 manifest=self._manifest.to_dict(),
@@ -11021,6 +11025,7 @@ class MobileDirectSimulatorProvisioner(
                 harness_actions=overlay["harness"]["required_actions"],
                 child_harness_actions=(),
                 sensitive_values=MobileStationLifecycleSimulatorProvisioner._raw_authority_values(self),
+                native_secret_transport_check=verify_recovery_wda_runtime,
                 recovery_dependencies={
                     CAPABILITY_ID: identity_handler,
                     MOBILE_STATION_OUTAGE_CAPABILITY_ID: handler,
