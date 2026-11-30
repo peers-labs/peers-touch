@@ -51,6 +51,16 @@ Prototype host adapter                 Desktop host adapter
     原 `deviceSearchPresentation` 的 `includeTextDigests` 选项只对已显示的原查询
     行计算 title/snippet/copyText 摘要。它先复制全部原值，计算后再核对
     actor、完整资源、读取向量和显示帧；失效不返回成功，也不另发 FIND 或 resolve。
+    同一端口的 `openRequestId` 只暴露当前身份下原 Open 的真实 UUID。Search
+    关闭并清空响应后仍可观察该次打开；身份变化或 reset 后不暴露旧 UUID。
+    原 Gate 的 `DeviceSearchReplayRecorder` 在原点击前记录已显示的读取与 DOM
+    行身份，原点击后按该 UUID 观察原 resolve 和目标动作，不增加查询或打开。
+    这些观察与原 `visible` 的截图、DOM 使用同一稳定采集事务和 30 秒期限；
+    数据已经更新而 DOM 仍旧、错行、错身份或引用旧操作时不能保存成功记录。
+    Social 原目标的每份正文按 ID 摘要关联写入前样本及实际回执，再核对已加载
+    正文和作者；保留完整窗口及原顺序，未绑定的回复或正文明确拒绝。原返回动作完成后
+    记录其截图引用。记录只进入现有 EvidenceStore，单文件与总量分别限于
+    8 MiB、32 MiB；no-store 正文不进入读取传输，原型仍只能使用共同输入。
     Social 目标由原 Moments Harness 的 `observeSearchTarget({originalRequestId})`
     观察。端口要求该 Open 已完成原 Social 目标动作，核对其真实读取、完整资源、
     resolver binding 和当前 detail 的 post/comment ID，再复制原 Store 已加载的

@@ -340,7 +340,7 @@ return {
                 and self.return_context_matches(
                     before, self.receiver.execute_script(RETURN_CONTEXT_JS),
                 )
-            ))
+            ), observation=self.replay.observe_search)
         finally:
             try:
                 context["after"] = self.receiver.execute_script(RETURN_CONTEXT_JS)
@@ -582,6 +582,10 @@ return {
             self.report.runtime["search"].setdefault("returnContext", {})[name] = {
                 "before": before_return,
             }
+            row_key = self.receiver.find_element(
+                f'.pt-search-row[data-resource-id="{resource_id}"]', 20,
+            ).get_attribute("data-search-row-key")
+            pending = self.replay.begin_open(name, row_key)
             # Semantic clicks activate the selected node's actual Open control.
             row = self.receiver.find_element(
                 f'.pt-search-row[data-resource-id="{resource_id}"] .pt-search-row-target', 20,
@@ -624,7 +628,9 @@ return {
                 self.visible(
                     name + "_open", lambda: self.original_matches(self.surface()),
                     before_capture=acquisition_complete if comment else None,
+                    observation=lambda deadline: self.replay.observe_open(pending, deadline, social=True),
                 )
+                entry = self.replay.finish_open(pending, name + "_open")
             finally:
                 if hasattr(self, "original_social_target"):
                     del self.original_social_target
@@ -648,6 +654,7 @@ return {
                         if record.get("focused") and record.get("searchOpen") is False
                     ))
             self.return_search(name, before_return, text)
+            self.replay.record_return(entry, name + "_return")
 
     def block_policy(self) -> None:
         # Block permanently revokes existing private grants. Use fresh targets
