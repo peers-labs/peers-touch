@@ -13,6 +13,7 @@ import { useSessionStore } from '../../store/session';
 import { useSocialChatStore } from '../../store/socialChat';
 import { resolveFederationStationName, useFederationStore } from '../../store/federation';
 import { actorDisplayName, canonicalProfileAvatar } from '../../store/socialProfileProjection';
+import { observeSocialPresentation } from './searchTargetPresentation';
 
 type Acquired<T> = { status: 'acquired'; value: T } | { status: 'unknown' };
 const acquired = <T>(value: T | undefined): Acquired<T> =>
@@ -141,6 +142,10 @@ function captureLoadedTarget(originalRequestId: string) {
       hasMore: moments.commentsHasMore[postId], nextCursor: moments.commentsCursor[postId],
     },
     authors: [...new Set([authorId, ...comments.map(comment => comment.authorPtid)])].map(loadedAuthor),
+    viewer: loadedAuthor(session.currentUser!.actorPtid),
+    presentation: observeSocialPresentation(postId,
+      comments.map(comment => 'commentId' in comment ? comment.commentId : comment.id),
+      session.currentUser!.actorPtid, authorId),
     isPrivate,
   });
   if (new TextEncoder().encode(signature(snapshot)).byteLength > MAX_OBSERVATION_BYTES) {
@@ -182,6 +187,8 @@ export async function observeSearchSocialTarget({ originalRequestId }: { origina
     isLiked: acquired(comment.isLiked), repliesCount: acquired(String(comment.repliesCount)),
     createdAtMillis: acquired('createdAtMillis' in comment ? comment.createdAtMillis
       : 'createdAt' in comment ? timestampMillis(comment.createdAt) : undefined),
+    display: value.presentation.comments.find(item =>
+      item.id === ('commentId' in comment ? comment.commentId : comment.id))!.display,
   })));
   const current = captureLoadedTarget(originalRequestId);
   if (!current.accepted || current.open !== captured.open || current.view !== captured.view
@@ -201,7 +208,7 @@ export async function observeSearchSocialTarget({ originalRequestId }: { origina
     retention: 'fixture-presentation-only' as const,
     noStore: value.isPrivate || value.originalOpen.read!.sources.some(source =>
       source.sourceId === value.originalOpen.sourceId && source.noStore),
-    privateScope: value.privateScope, commentScope: value.commentScope, authors: value.authors,
+    privateScope: value.privateScope, commentScope: value.commentScope, authors: value.authors, viewer: value.viewer,
     post: {
       id: value.destination.postId, authorId: value.privatePost?.authorPtid ?? value.post.authorPtid,
       body: postBody, contentKind: 'TEXT', state: value.privatePost?.state ?? 'PUBLIC_LOADED',
@@ -215,6 +222,7 @@ export async function observeSearchSocialTarget({ originalRequestId }: { origina
         : value.reactions?.map(reaction => ({
           kind: reaction.kind, count: String(reaction.count), reactedByViewer: reaction.reactedByViewer,
         }))),
+      display: value.presentation.post.display, trust: value.presentation.post.trust,
     },
     comments, window: value.window,
   };

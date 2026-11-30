@@ -27,7 +27,7 @@ describe('original Social common-window admission (source checks only)', () => {
       expect(input.projection.post.text).toBe('Native diagnostic body');
       expect(prepared.identity.reportStatus).toBe('FAIL');
     });
-  it.each(['body', 'count', 'time', 'author', 'window', 'reply'])(
+  it.each(['body', 'count', 'time', 'author', 'window', 'reply', 'display', 'trust', 'viewer'])(
     'rejects unobserved %s fields instead of filling defaults', async field => {
       const input = await socialReplayFixture();
       if (field === 'count') input.projection.post.commentsCount = { status: 'acquired', value: '0' };
@@ -35,6 +35,9 @@ describe('original Social common-window admission (source checks only)', () => {
       if (field === 'author') input.projection.authors[0].name = { status: 'acquired', value: 'seed-author' };
       if (field === 'window') input.projection.window.hasMore = { status: 'acquired', value: false };
       if (field === 'reply') input.projection.comments[0].replyToCommentId = 'comment-1';
+      if (field === 'display') input.projection.post.display.time = { status: 'acquired', value: 'invented time' };
+      if (field === 'trust') input.projection.post.trust = { status: 'acquired', value: ['invented Station'] };
+      if (field === 'viewer') input.projection.viewer.name = { status: 'acquired', value: 'seed viewer' };
       if (field === 'body') await input.rewrite(input.targetObservationRef, value => { value.post.body.sha256 = '0'.repeat(64); });
       await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow(
         field === 'body' ? 'WRONG_SOCIAL_LOADED_BODY' : field === 'reply'

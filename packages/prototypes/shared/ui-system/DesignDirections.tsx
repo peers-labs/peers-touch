@@ -36,6 +36,8 @@ import { fixtureUrl, loadNativeReplay, readBoundedBytes } from './search/search-
 import { searchReplayDemo } from './search/search-replay-demo';
 import { replayIdentity } from './search/search-replay.types';
 import type { ChatProjectionInput, OpenOutcome, OpenRequest, ReplayInput } from './search/search-replay.types';
+import type { SocialProjectionInput } from './search/search-replay-social.types';
+import { selectSocialWindow } from './moments/useMomentsReplay';
 import { NotificationBell } from './notifications/NotificationBell';
 import { SelfCardPopover } from './SelfCardPopover';
 import { makeTranslate, usePrefs } from './prefs';
@@ -158,6 +160,11 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     ...replayIdentity(searchReplay),
     objects: searchReplay.objects.filter(object => object.kind === 'messaging'),
   } : undefined, [searchReplay]);
+  const socialProjection = useMemo<SocialProjectionInput | undefined>(() =>
+    searchReplay && 'identity' in searchReplay ? {
+      ...replayIdentity(searchReplay),
+      objects: searchReplay.objects.filter(object => object.kind === 'social'),
+    } : undefined, [searchReplay]);
   const openId = useRef(0);
   const pendingReplayOpen = useRef<{
     request: OpenRequest; resolve: (outcome: OpenOutcome) => void; deadline: number; anchor?: HTMLElement;
@@ -211,9 +218,15 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       setSettingsNav({ nonce: request.id, group: destination.group, section: destination.section });
       setRailTab('settings');
     } else if (destination.kind === 'social') {
-      // Social byte admission is available before its owner navigation is
-      // installed. Refuse explicitly instead of sending a Social ID to Chat.
-      settleOpen('unsupported');
+      const target = request.target;
+      if (!('readRequestId' in target) || !('originalRequestId' in target)) { settleOpen('unavailable'); return; }
+      const navigation: MomentsNavigationRequest = { nonce: request.id, ...destination,
+        captureId: request.captureId, generation: request.generation,
+        actorId: request.actorId, activationId: request.activationId, objectKey: target.objectKey,
+        originalRequestId: target.originalRequestId, frameId: request.frameId,
+        readRequestId: target.readRequestId, rowKey: target.rowKey };
+      if (!selectSocialWindow(socialProjection, navigation)) { settleOpen('unavailable'); return; }
+      setMomentsNav(navigation); setRailTab('moments');
     } else {
       setChatNav({ nonce: request.id, ...destination }); setRailTab('chat');
     }
@@ -438,14 +451,17 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
             <ChatFeature navigation={chatNav} cancelledOpenId={cancelledOpenId}
               newChatSignal={newChatSignal} onUnreadTotal={setChatUnread}
               projection={chatProjection} onAnchorReady={acceptAnchor}
-              onSearchReturn={searchReturnRequest?.target.destination.kind !== 'settings' && searchReturnRequest ? returnToSearch : undefined}
+              onSearchReturn={searchReturnRequest && ['conversation', 'thread'].includes(
+                searchReturnRequest.target.destination.kind) ? returnToSearch : undefined}
               onOpenMomentsProfile={openMomentsProfile} onOpenMoment={openMoment} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
             <AgentFeature />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'moments' ? 'true' : 'false'}>
-            <MomentsFeature navigation={momentsNav} />
+            <MomentsFeature navigation={momentsNav} projection={socialProjection}
+              active={railTab === 'moments'} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
+              onSearchReturn={searchReturnRequest?.target.destination.kind === 'social' ? returnToSearch : undefined} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
             <SettingsFeature navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}

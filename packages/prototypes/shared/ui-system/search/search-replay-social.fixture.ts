@@ -88,18 +88,23 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
   const originalOpenRef = await add('original-open.json', {});
   const destination = { kind: 'social' as const, postId: 'post', ...(commentTarget ? { commentId: 'comment-1' } : {}) };
   const binding = privateOwner ? 'social.device.open' as const : 'social.station.public.open' as const;
+  const display = () => ({ name: unknown<string>(), tone: unknown<string>(),
+    glyph: unknown<string>(), time: unknown<string>(), dateTime: unknown<string>(), timeTitle: unknown<string>() });
   const projection: SocialProjection = { kind: 'social', key: 'opened-window', actorId: actor.actorId, activationId: '1',
     revision: 'r', authorityNamespace: 'social', sourceId: 'source', noStore: privateOwner,
     retention: 'fixture-presentation-only', completeness: 'opened-context-complete',
     post: { id: 'post', authorId: author.actorId, text: 'Native diagnostic body', contentKind: 'TEXT',
       state: privateOwner ? 'CONTENT_READY' : 'PUBLIC_LOADED', generation: privateOwner ? known('pg') : unknown(),
-      createdAtMillis: unknown(), audienceKind: known(privateOwner ? 'FRIENDS' : 1), commentsCount: unknown(), reactions: unknown() },
+       createdAtMillis: unknown(), audienceKind: known(privateOwner ? 'FRIENDS' : 1), commentsCount: unknown(), reactions: unknown(),
+       display: display(), trust: unknown() },
     comments: samples.slice(1).map(sample => ({ id: sample.sampleKey, postId: 'post', authorId: author.actorId,
       replyToCommentId: '', text: 'Native diagnostic comment', generation: privateOwner ? known('cg') : unknown(),
       createdAtMillis: known(1000), reactions: unknown(), likesCount: unknown(),
-      isLiked: known(false), repliesCount: known('0') })),
+       isLiked: known(false), repliesCount: known('0'), display: display() })),
     authors: [{ actorId: author.actorId, isSelf: false, profileAcquired: false,
       name: unknown(), avatar: unknown(), stationId: unknown(), stationName: unknown() }],
+     viewer: { actorId: actor.actorId, isSelf: true, profileAcquired: true,
+       name: known('Actual viewer'), avatar: unknown(), stationId: unknown(), stationName: unknown() },
     window: { loaded: known(true), loading: known(false), hasMore: known(true),
       nextCursor: known('original-history-cursor'), state: unknown(), errorCode: unknown() },
     provenance: [],
@@ -115,7 +120,7 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
     stationPeerId: 'station', destination: { postId: 'post', ...(commentTarget ? { commentId: 'comment-1' } : {}) },
     sourceId: 'source', readRequestId: read.requestId, rowKey: rowRead.rowKey,
     read, requested: resource, resolved: resource, resolverBinding: binding,
-    retention: projection.retention, noStore: privateOwner, authors: projection.authors,
+     retention: projection.retention, noStore: privateOwner, authors: projection.authors, viewer: projection.viewer,
     post: observedBody(projection.post), comments: projection.comments.map(observedBody),
     window: { loaded: true, loading: false, hasMore: true, nextCursor: 'original-history-cursor' },
   });
