@@ -27,6 +27,7 @@ from tooling.acceptance.gates.chat.native_two_client_runner import (
 from tooling.acceptance.gates.chat.device_search_fixture import (
     DeviceSearchCommonFixture, chat_samples,
 )
+from tooling.acceptance.gates.chat.device_search_replay import DeviceSearchReplayRecorder
 
 GATE_ID = "chat-device-search-native-e2e"
 JOURNEY_ID = "device-search"
@@ -706,7 +707,8 @@ class DeviceSearchGate(NativeTwoClientGate):
 
     def visible(self, name: str, predicate: Any, detail: Any = None,
                 target_selector: str | None = None,
-                before_capture: Callable[[float], None] | None = None) -> None:
+                before_capture: Callable[[float], None] | None = None,
+                observation: Callable[[float], dict[str, Any]] | None = None) -> None:
         def observe() -> None:
             def frame() -> dict[str, Any]:
                 if target_selector is None:
@@ -745,11 +747,19 @@ class DeviceSearchGate(NativeTwoClientGate):
                     rendering = frame()
                     if not rendering["painted"] or rendering["loading"] or rendering["busy"] or not predicate():
                         return None
+                    if observation is not None:
+                        rendering["originalObservation"] = observation(deadline)
+                        if not rendering["originalObservation"].get("accepted"):
+                            return None
                     self.receiver.save_screenshot(screenshot_path)
                     dom_path.write_text(self.receiver.get_page_source())
                     if time.monotonic() >= deadline:
                         raise GateError(f"{name} stable native capture timed out")
                     after = frame()
+                    if observation is not None:
+                        after["originalObservation"] = observation(deadline)
+                        if time.monotonic() >= deadline:
+                            raise GateError(f"{name} original observation capture timed out")
                     matched = bool(predicate())
                     if after != rendering or not matched:
                         return None
@@ -879,6 +889,7 @@ class DeviceSearchGate(NativeTwoClientGate):
         ))
         common = self.common_fixture
         common.prepare()
+        self.replay = DeviceSearchReplayRecorder(self)
         payload = {"conversationId": self.conversation, "kind": "friend"}
         sent = async_harness(self.clients["bob"], "sendInteractionMessage", {
             **payload, "content": common.sample("message").text,
@@ -1002,7 +1013,11 @@ class DeviceSearchGate(NativeTwoClientGate):
 
     def open_target(self, name: str, query: str, target: str, attribute: str) -> None:
         self.submit(query)
-        self.receiver.find_element(".pt-search-row", 20).click()
+        row_key = self.receiver.find_element(".pt-search-row", 20).get_attribute("data-search-row-key")
+        pending = self.replay.begin_open(name, row_key)
+        self.receiver.find_element(
+            f'.pt-search-row[data-search-row-key={json.dumps(row_key)}]', 20,
+        ).click()
         try:
             self.wait_js(
                 f"document.activeElement?.getAttribute({json.dumps(attribute)}) === {json.dumps(target)}",
@@ -1049,10 +1064,16 @@ class DeviceSearchGate(NativeTwoClientGate):
         content_selector = f'[data-message-content="{target}"]' \
             if attribute == "data-message-ulid" else f'[{attribute}="{target}"]'
         self.visible(name, lambda: not self.receiver.find_elements(".pt-search-field"),
-                     target_selector=content_selector)
+                      target_selector=content_selector,
+                      observation=lambda deadline: self.replay.observe_open(pending, deadline))
+        entry = self.replay.finish_open(pending, name)
         self.receiver.find_element("[data-search-return] button", 20).click()
         self.field()
         self.settled()
+        self.visible(name + "_return", lambda: self.receiver.execute_script(
+            "return document.querySelector('.pt-search-field input')?.value === arguments[0];", query,
+        ), observation=self.replay.observe_search)
+        self.replay.record_return(entry, name + "_return")
 
     def prove_cache(self) -> None:
         self.submit(self.query)

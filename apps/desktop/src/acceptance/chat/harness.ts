@@ -664,7 +664,8 @@ export function installAcceptanceHarness(): void {
           && read.mode === view.displayedMode && read.filter === view.displayedFilter
           ? [] : [{ sourceId: item.sourceId, resource: item.resource ? toJson(ResourceRefSchema, item.resource) : null }];
       });
-      const textDigests = includeTextDigests ? await observeSearchTextDigests(view, identity) : undefined;
+      const textDigests = includeTextDigests && view.response
+        ? await observeSearchTextDigests(view, identity) : undefined;
       if (textDigests && !textDigests.accepted) return textDigests;
       return {
         open: view.open,
@@ -673,6 +674,8 @@ export function installAcceptanceHarness(): void {
         mode: view.displayedMode,
         filter: view.displayedFilter,
         identity,
+        openRequestId: view.openObservation?.identity === identity
+          ? view.openObservation.requestId : null,
         currentIntent: view.query.trim() === view.displayedQuery && view.mode === view.displayedMode
           && view.contentFilter === view.displayedFilter,
         readObservation: view.response && observation ? {

@@ -1,0 +1,271 @@
+"""Original-operation counterexamples. Synthetic checks are not Native proof."""
+import copy
+import json
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from tooling.acceptance.core import GateError
+from tooling.acceptance.gates.chat import device_search_replay as replay
+
+
+def search_owner():
+    identity = json.dumps([2, "alice"], separators=(",", ":"))
+    reads, rows, items, hashes = [], [], [], []
+    for index, private in enumerate((False, True)):
+        resource = {"kind": "social-post", "id": f"post-{index}", "authorityNamespace": "social",
+                    "contentRevision": "revision", "anchor": {"kind": "post", "id": f"post-{index}"}}
+        source = {"sourceId": f"source-{index}", "bindingId": "original-binding",
+                  "sourceRevision": "original-revision", "policyRevision": "original-policy",
+                  "readScope": "original-scope", "noStore": private}
+        read = {"requestId": f"original-read-{index}", "identity": identity, "partition": "original",
+                "sources": [source, {"sourceId": "unused", "policyRevision": "also-retained"}],
+                "query": "query", "filter": "social", "mode": "submit", "cursor": f"cursor-{index}",
+                "locale": "en", "refresh": False}
+        row = {"rowKey": f"row-{index}", "requestId": read["requestId"], "sourceId": source["sourceId"],
+               "resource": resource, "stage": "final"}
+        reads.append(read)
+        rows.append(row)
+        items.append({"resource": resource, "sourceId": source["sourceId"],
+                      "title": f"title-{index}", "snippet": f"snippet-{index}"})
+        hashes.append({"rowRead": row, "title": replay.text_digest(f"title-{index}"),
+                       "snippet": replay.text_digest(f"snippet-{index}")})
+    return {"open": True, "currentIntent": True, "status": "ready", "identity": identity,
+            "query": "query", "filter": "social", "mode": "submit", "openRequestId": "previous-open",
+            "page": {"items": items, "nextCursor": "original-next"},
+            "readObservation": {"responseRead": reads[-1], "reads": reads, "rows": rows, "missingRows": []},
+            "textDigests": {"accepted": True, "identity": identity, "rows": hashes}}
+
+
+def original_open(owner, index=1):
+    row = owner["readObservation"]["rows"][index]
+    return {"accepted": True, "observation": {
+        "requestId": "actual-open", "identity": owner["identity"], "generation": 8,
+        "rowRead": row, "read": owner["readObservation"]["reads"][index],
+        "resource": row["resource"], "sourceId": row["sourceId"],
+        "phase": "original-target", "outcome": "opened",
+        "resolved": {"resource": row["resource"], "resolverBinding": "social.device.open"},
+    }}
+
+
+class OriginalReplayTests(unittest.TestCase):
+    def test_complete_multi_read_vector_is_kept_and_private_text_is_not_transport(self):
+        owner = search_owner()
+        before = copy.deepcopy(owner)
+        result = replay.qualified_search_owner(owner)
+        self.assertEqual(owner, before)
+        self.assertEqual(result["readObservation"], owner["readObservation"])
+        self.assertEqual(result["textDigests"], owner["textDigests"])
+        self.assertEqual(result["page"]["items"][0], owner["page"]["items"][0])
+        self.assertNotIn("title", result["page"]["items"][1])
+        self.assertNotIn("snippet", result["page"]["items"][1])
+        self.assertEqual(result["page"]["nextCursor"], "original-next")
+
+    def test_pending_wrong_intent_or_missing_original_observation_never_qualifies(self):
+        for field, value in (("open", False), ("currentIntent", False), ("status", "loading"),
+                             ("readObservation", None), ("textDigests", {"accepted": False})):
+            with self.subTest(field=field):
+                self.assertIsNone(replay.qualified_search_owner({**search_owner(), field: value}))
+
+    def test_empty_response_keeps_its_actual_completed_read(self):
+        owner = search_owner()
+        owner["readObservation"]["rows"] = []
+        owner["page"]["items"] = []
+        owner["textDigests"]["rows"] = []
+        self.assertIsNotNone(replay.qualified_search_owner(owner))
+        owner["readObservation"]["responseRead"] = None
+        with self.assertRaises(GateError):
+            replay.qualified_search_owner(owner)
+
+    def test_wrong_row_vector_digest_or_progressive_frame_is_rejected(self):
+        def mutation(owner, field):
+            if field == "duplicate":
+                owner["readObservation"]["reads"].append(owner["readObservation"]["reads"][0])
+            elif field == "missing-page":
+                owner["page"]["items"].pop()
+            elif field == "digest-row":
+                owner["textDigests"]["rows"][1]["rowRead"] = owner["readObservation"]["rows"][0]
+            elif field == "source":
+                owner["readObservation"]["rows"][1]["sourceId"] = "another-source"
+            elif field == "progressive":
+                owner["readObservation"]["rows"][1]["stage"] = "progressive"
+            else:
+                owner["readObservation"]["reads"][1][field] = "different"
+        for field in ("duplicate", "missing-page", "digest-row", "source", "progressive",
+                      "identity", "query", "mode", "filter"):
+            with self.subTest(field=field), self.assertRaises(GateError):
+                owner = search_owner()
+                mutation(owner, field)
+                replay.qualified_search_owner(owner)
+
+    def test_open_requires_actual_new_uuid_and_exact_row_and_full_read(self):
+        owner = search_owner()
+        opened = original_open(owner)
+        self.assertEqual(replay.qualify_original_open(owner, "row-1", opened, "previous-open"),
+                         opened["observation"])
+        for field, value in (("requestId", "previous-open"), ("identity", "old-activation"),
+                             ("rowRead", owner["readObservation"]["rows"][0]),
+                             ("resource", owner["page"]["items"][0]["resource"]),
+                             ("sourceId", "other"), ("phase", "resolve"), ("outcome", "cancelled"),
+                             ("resolved", {"resolverBinding": "invented", "resource": {}})):
+            with self.subTest(field=field), self.assertRaises(GateError):
+                replay.qualify_original_open(owner, "row-1", {
+                    **opened, "observation": {**opened["observation"], field: value},
+                }, "previous-open")
+        changed = copy.deepcopy(opened)
+        changed["observation"]["read"]["sources"].pop()
+        with self.assertRaises(GateError):
+            replay.qualify_original_open(search_owner(), "row-1", changed, "previous-open")
+
+    def test_observer_reads_original_ports_once_without_query_resolve_or_open(self):
+        owner = search_owner()
+        opened = original_open(owner)
+        gate = SimpleNamespace(receiver=object(), common_fixture=SimpleNamespace(
+            input_ref={"path": "input"}, actor_scope={"alice": {"readIdentity": owner["identity"]}},
+        ), report=SimpleNamespace(runtime={"search": {}}))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        pending = {"owner": owner, "rowKey": "row-1", "previousOpenId": "previous-open"}
+        with patch.object(replay, "async_harness", side_effect=[
+            {"open": False, "identity": owner["identity"], "openRequestId": "actual-open"}, opened,
+        ]) as harness, patch.object(replay, "call_async_harness") as target:
+            result = recorder.observe_open(pending, time.monotonic() + 30)
+        self.assertTrue(result["accepted"])
+        self.assertEqual([call.args[1] for call in harness.call_args_list],
+                         ["deviceSearchPresentation", "deviceSearchOpenObservation"])
+        target.assert_not_called()
+        self.assertGreater(harness.call_args_list[0].kwargs["timeout"],
+                           harness.call_args_list[1].kwargs["timeout"])
+
+    def test_same_owner_with_an_old_dom_cannot_qualify_a_frame(self):
+        owner = search_owner()
+        dom = {"displayedQuery": "query", "query": "query", "rows": [
+            {"rowKey": row["rowKey"], "sourceId": row["sourceId"],
+             "id": row["resource"]["id"], "kind": row["resource"]["kind"]}
+            for row in owner["readObservation"]["rows"]
+        ]}
+        receiver = SimpleNamespace(execute_script=lambda script: copy.deepcopy(dom))
+        gate = SimpleNamespace(receiver=receiver, common_fixture=SimpleNamespace(
+            input_ref={}, actor_scope={"alice": {"readIdentity": owner["identity"]}},
+        ), report=SimpleNamespace(runtime={"search": {}}))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        with patch.object(replay, "async_harness", return_value=owner):
+            self.assertTrue(recorder.observe_search(time.monotonic() + 30)["accepted"])
+            dom["displayedQuery"] = "old"
+            self.assertFalse(recorder.observe_search(time.monotonic() + 30)["accepted"])
+            dom["displayedQuery"] = "query"
+            dom["rows"].reverse()
+            self.assertTrue(recorder.observe_search(time.monotonic() + 30)["accepted"])
+            dom["rows"][0]["id"] = "old-object"
+            self.assertFalse(recorder.observe_search(time.monotonic() + 30)["accepted"])
+
+    def test_exhausted_original_deadline_never_calls_a_port(self):
+        gate = SimpleNamespace(receiver=object(), report=SimpleNamespace(runtime={"search": {}}),
+                               common_fixture=SimpleNamespace(input_ref={}))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        with patch.object(replay, "async_harness") as harness, self.assertRaises(GateError):
+            recorder.observe_search(time.monotonic() - 1)
+        harness.assert_not_called()
+
+    def test_file_and_aggregate_budgets_fail_before_the_original_writer(self):
+        gate = SimpleNamespace(report=SimpleNamespace(runtime={"search": {}}),
+                               common_fixture=SimpleNamespace(input_ref={}))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        with patch.object(replay, "persist_fixture_artifact", return_value={"path": "small"}) as persist:
+            recorder.persist("small", {"value": "small"})
+            size = recorder.artifact_bytes
+            with patch.object(replay, "MAX_ARTIFACT_BYTES", 1), self.assertRaises(GateError):
+                recorder.persist("oversized", {"value": "too large"})
+            with patch.object(replay, "MAX_REPLAY_BYTES", size), self.assertRaises(GateError):
+                recorder.persist("aggregate", {"value": "another"})
+        self.assertEqual(persist.call_count, 1)
+        self.assertEqual(recorder.artifact_bytes, size)
+
+    def test_original_capture_retries_changed_observation_and_repaints_its_new_image(self):
+        from pathlib import Path
+        from tooling.acceptance.gates.chat import device_search_runner as desktop
+        from tooling.acceptance.core.evidence import new_report
+        from tooling.acceptance import search_capture
+
+        gate = object.__new__(desktop.DeviceSearchGate)
+        gate.report = new_report(gate.gate_id)
+        gate.report.runtime["search"] = {"ui": {}}
+        gate.report.add_evidence_file = Mock(return_value={"path": "controlled"})
+        gate.evidence_dir = None
+        gate.step = lambda name, action, *args: action()
+        gate.record_geometry = Mock()
+        gate.save_screenshot = Mock()
+        gate.save_dom = Mock()
+        session = Mock()
+        session.execute_async_script.return_value = True
+        session.get_page_source.return_value = "controlled DOM"
+        gate.clients = {"alice": session}
+        gate.surface = Mock(side_effect=lambda: {
+            "painted": True, "loading": False, "busy": False, "query": "query",
+            "searchOpen": True, "domRevision": 0,
+        })
+        observer = Mock(side_effect=[
+            {"accepted": True, "originalRequestId": "old"},
+            {"accepted": True, "originalRequestId": "new"},
+            {"accepted": True, "originalRequestId": "new"},
+            {"accepted": True, "originalRequestId": "new"},
+        ])
+
+        def wait(action, label, timeout):
+            for _ in range(2):
+                result = action()
+                if result:
+                    return result
+            self.fail("changed original operation was accepted or not repainted")
+
+        with patch.object(desktop, "wait_until", side_effect=wait), patch.object(Path, "write_text"):
+            gate.visible("original-operation", lambda: True, observation=observer)
+        self.assertEqual(session.save_screenshot.call_count, 2)
+        self.assertEqual(session.execute_async_script.call_count, 2)
+        self.assertEqual(observer.call_count, 4)
+        self.assertTrue(all(call.args[0] == observer.call_args.args[0] for call in observer.call_args_list))
+        self.assertEqual(gate.report.runtime["search"]["ui"]["original-operation"]["rendering"]
+                         ["originalObservation"]["originalRequestId"], "new")
+        self.assertEqual(session.execute_script.call_args.args, (search_capture.CAPTURE_END_JS,))
+
+    def test_each_loaded_body_is_bound_to_one_prewrite_receipt_in_original_order(self):
+        post_text, comment_text = "原帖", "原评论"
+        samples = {
+            "post": SimpleNamespace(kind="social-post", audience="FRIENDS", parent_key=None),
+            "comment": SimpleNamespace(kind="social-comment", audience="FRIENDS", parent_key="post"),
+        }
+        bindings = {
+            key: {"sampleKey": key, "resourceIdSha256": replay.text_digest(key)["sha256"],
+                  "textDigest": replay.text_digest(text), "parentId": "post" if key == "comment" else None}
+            for key, text in (("post", post_text), ("comment", comment_text))
+        }
+        gate = SimpleNamespace(common_fixture=SimpleNamespace(
+            input_ref={"path": "input"}, bindings=bindings, sample=lambda key: samples[key],
+            actor_scope={"bob": {"actorId": "bob"}},
+        ), report=SimpleNamespace(runtime={"search": {}}, evidence={
+            "common-receipt-post": {"path": "post-write"},
+            "common-receipt-comment": {"path": "comment-write"},
+        }))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        target = {"originalRequestId": "actual-open", "resolverBinding": "social.device.open",
+                  "post": {"id": "post", "authorId": "bob", "body": replay.text_digest(post_text)},
+                  "comments": [{"id": "comment", "postId": "post", "authorId": "bob",
+                                "replyToCommentId": "", "body": replay.text_digest(comment_text)}]}
+        with patch.object(replay, "persist_fixture_artifact", return_value={"path": "readback"}) as persist:
+            bodies = recorder.bind_bodies(target, {"path": "actual-target"})
+            self.assertEqual([body["id"] for body in bodies], ["post", "comment"])
+            self.assertEqual(bodies[1]["parentReceiptRef"], {"path": "post-write"})
+            self.assertEqual(persist.call_args.args[2]["readback"]["postIdSha256"],
+                             replay.text_digest("post")["sha256"])
+            for field, value in (("body", replay.text_digest("replacement")),
+                                 ("authorId", "another"), ("postId", "another"),
+                                 ("id", "unwritten"), ("replyToCommentId", "unbound-reply")):
+                with self.subTest(field=field), self.assertRaises(GateError):
+                    changed = copy.deepcopy(target)
+                    changed["comments"][0][field] = value
+                    recorder.bind_bodies(changed, {"path": "actual-target"})
+        self.assertEqual(bindings["comment"]["textDigest"], replay.text_digest(comment_text))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -175,12 +175,21 @@ describe('Search original-operation observation harness', () => {
       .resolves.toEqual({ accepted: false, reason: 'superseded' });
     await expect(chatHarness().deviceSearchOpenObservation({ requestId: 'current-open-uuid' }))
       .resolves.toMatchObject({ accepted: true, observation: { requestId: 'current-open-uuid', outcome: 'opened' } });
+    // Closing Search may clear its response; the actual completed Open remains
+    // observable, without hashing a nonexistent page or issuing another read.
+    useSearchStore.setState({ open: false, response: null, readObservation: null });
+    await expect(chatHarness().deviceSearchPresentation({ includeTextDigests: true }))
+      .resolves.toMatchObject({ open: false, openRequestId: 'current-open-uuid', page: null });
     state.sessionEpoch = 2;
+    await expect(chatHarness().deviceSearchPresentation())
+      .resolves.toMatchObject({ openRequestId: null });
     await expect(chatHarness().deviceSearchOpenObservation({ requestId: 'current-open-uuid' }))
       .resolves.toEqual({ accepted: false, reason: 'scope-changed' });
     useSearchStore.setState(emptySearchState());
     await expect(chatHarness().deviceSearchOpenObservation({ requestId: 'current-open-uuid' }))
       .resolves.toEqual({ accepted: false, reason: 'missing' });
+    await expect(chatHarness().deviceSearchPresentation({ includeTextDigests: true }))
+      .resolves.toMatchObject({ openRequestId: null, page: null });
     expect(resolve).not.toHaveBeenCalled();
   });
 });

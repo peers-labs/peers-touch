@@ -1,0 +1,300 @@
+"""Original Journey observations; never query, resolve, open or seed content."""
+from __future__ import annotations
+
+import copy
+import json
+import time
+from typing import Any
+
+from tooling.acceptance.core import GateError
+from tooling.acceptance.core.harness import call_async_harness
+from tooling.acceptance.gates.chat.device_search_fixture import (
+    persist_fixture_artifact, text_digest,
+)
+from tooling.acceptance.gates.chat.native_support import async_harness
+
+MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
+MAX_REPLAY_BYTES = 32 * 1024 * 1024
+
+
+def qualified_search_owner(owner: dict[str, Any]) -> dict[str, Any] | None:
+    """Keep the complete original read vector; omit no-store text in transport."""
+    observation = owner.get("readObservation")
+    if (not owner.get("open") or not owner.get("currentIntent")
+            or owner.get("status") != "ready" or not observation):
+        return None
+    hashes = owner.get("textDigests") or {}
+    if observation.get("missingRows") or not hashes.get("accepted"):
+        return None
+    reads = observation.get("reads") or []
+    rows = observation.get("rows") or []
+    items = (owner.get("page") or {}).get("items") or []
+    response_read = observation.get("responseRead")
+    if (len({read.get("requestId") for read in reads}) != len(reads)
+            or len({row.get("rowKey") for row in rows}) != len(rows)
+            or len(rows) != len(items) or not response_read
+            or response_read not in reads or response_read.get("identity") != owner.get("identity")
+            or any(response_read.get(field) != owner.get(field) for field in ("query", "mode", "filter"))
+            or hashes.get("identity") != owner.get("identity")
+            or [entry.get("rowRead") for entry in hashes.get("rows", [])] != rows):
+        raise GateError("Search replay has duplicate or incomplete original reads")
+    for row in rows:
+        read = next((read for read in reads if read.get("requestId") == row.get("requestId")), None)
+        if (not read or read.get("identity") != owner.get("identity")
+                or row.get("stage") != "final"
+                or any(read.get(field) != owner.get(field) for field in ("query", "mode", "filter"))
+                or not any(source.get("sourceId") == row.get("sourceId")
+                           for source in read.get("sources", []))
+                or sum(item.get("sourceId") == row.get("sourceId")
+                       and item.get("resource") == row.get("resource") for item in items) != 1):
+            raise GateError("Search replay row has no matching complete original read")
+    result = copy.deepcopy(owner)
+    for item in result["page"].get("items", []):
+        row = next(row for row in rows if row["sourceId"] == item["sourceId"]
+                   and row["resource"] == item["resource"])
+        read = next(read for read in reads if read["requestId"] == row["requestId"])
+        source = next(source for source in read["sources"] if source["sourceId"] == row["sourceId"])
+        if source.get("noStore"):
+            # Original DOM/screenshot diagnostics remain with the native Gate.
+            # Only the pre-write common input can later supply replay plaintext.
+            item.pop("title", None)
+            item.pop("snippet", None)
+    return result
+
+
+def qualify_original_open(before: dict[str, Any], row_key: str,
+                          result: dict[str, Any], previous_id: str | None) -> dict[str, Any]:
+    if not result.get("accepted"):
+        raise GateError("Search replay cannot observe its original Open")
+    opened = result.get("observation") or {}
+    association = next((row for row in before["readObservation"]["rows"]
+                        if row.get("rowKey") == row_key), None)
+    read = next((read for read in before["readObservation"]["reads"]
+                 if read.get("requestId") == (association or {}).get("requestId")), None)
+    if (not opened.get("requestId") or opened["requestId"] == previous_id
+            or opened.get("identity") != before.get("identity")
+            or association is None or read is None
+            or opened.get("rowRead") != association or opened.get("read") != read
+            or opened.get("resource") != association.get("resource")
+            or opened.get("sourceId") != association.get("sourceId")):
+        raise GateError("Search replay Open does not consume this displayed original row")
+    if opened.get("phase") != "original-target" or opened.get("outcome") != "opened":
+        raise GateError("Search replay original target has not completed")
+    resolved = opened.get("resolved") or {}
+    if (not resolved.get("resource") or resolved.get("resolverBinding") not in (
+            "messaging.device.open", "social.device.open", "social.station.public.open")):
+        raise GateError("Search replay has no original resolved target binding")
+    return copy.deepcopy(opened)
+
+
+class DeviceSearchReplayRecorder:
+    """One bounded journal owned by the existing Gate and common fixture."""
+
+    def __init__(self, gate: Any) -> None:
+        self.gate = gate
+        self.entries: list[dict[str, Any]] = []
+        self.open_ids: set[str] = set()
+        self.artifact_bytes = 0
+        gate.report.runtime["search"]["originalReplay"] = {
+            "kind": "original-operation-observations",
+            "inputRef": gate.common_fixture.input_ref, "entries": self.entries,
+        }
+
+    def persist(self, name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        # Count the original writer's JSON encoding before persistence. The
+        # recorder shares the Portal limits; it cannot create an oversized
+        # collection which only fails once the user opens the replay.
+        size = len((json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n").encode("utf-8"))
+        if size > MAX_ARTIFACT_BYTES or self.artifact_bytes + size > MAX_REPLAY_BYTES:
+            raise GateError("Search replay original artifact budget exceeded")
+        reference = persist_fixture_artifact(self.gate, name, payload)
+        self.artifact_bytes += size
+        return reference
+
+    @staticmethod
+    def remaining(deadline: float) -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise GateError("Search replay original capture deadline exhausted")
+        return remaining
+
+    def observe_search(self, deadline: float) -> dict[str, Any]:
+        owner = async_harness(self.gate.receiver, "deviceSearchPresentation",
+                              {"includeTextDigests": True}, timeout=self.remaining(deadline))
+        expected = self.gate.common_fixture.actor_scope["alice"]["readIdentity"]
+        if owner.get("identity") != expected:
+            raise GateError("Search replay actor activation changed")
+        qualified = qualified_search_owner(owner)
+        if qualified is None:
+            return {"accepted": False, "owner": None}
+        dom = self.gate.receiver.execute_script("""
+            const body = document.querySelector('.pt-search-body');
+            return {
+                displayedQuery: body?.dataset.displayedQuery,
+                query: document.querySelector('.pt-search-field input')?.value.trim(),
+                rows: [...document.querySelectorAll('.pt-search-row[data-resource-id]')].map(row => ({
+                    rowKey: row.dataset.searchRowKey, sourceId: row.dataset.sourceId,
+                    id: row.dataset.resourceId, kind: row.dataset.resourceKind,
+                })),
+            };
+        """)
+        expected_rows = [{
+            "rowKey": row["rowKey"], "sourceId": row["sourceId"],
+            "id": row["resource"]["id"], "kind": row["resource"]["kind"],
+        } for row in qualified["readObservation"]["rows"]]
+        # The original UI groups results by kind. Its DOM order is retained in
+        # this observation; do not impose the fused response's interleaved order.
+        same_rows = sorted(dom.get("rows", []), key=lambda row: row.get("rowKey", "")) \
+            == sorted(expected_rows, key=lambda row: row["rowKey"])
+        return {"accepted": dom.get("query") == qualified["query"]
+                and dom.get("displayedQuery") == qualified["query"] and same_rows,
+                "owner": qualified, "dom": dom}
+
+    def begin_open(self, name: str, row_key: str) -> dict[str, Any]:
+        if len(self.entries) >= 64:
+            raise GateError("Search replay original operation budget exceeded")
+        self.gate.common_fixture.verify_scope()
+        self.gate.visible(name + "_before_open",
+                          lambda: bool(self.gate.receiver.find_elements(".pt-search-field")),
+                          observation=self.observe_search)
+        frame = self.gate.report.runtime["search"]["ui"][name + "_before_open"]
+        owner = frame["rendering"]["originalObservation"]["owner"]
+        if sum(row.get("rowKey") == row_key
+               for row in owner["readObservation"]["rows"]) != 1:
+            raise GateError("Search replay clicked row is absent from the original frame")
+        frame_ref = self.persist("replay-frame-" + name, {
+            "artifactKind": "search-original-frame",
+            "inputRef": self.gate.common_fixture.input_ref,
+            "owner": owner, "rowKey": row_key,
+            "displayedRows": frame["rendering"]["originalObservation"]["dom"]["rows"],
+            "screenshot": frame["screenshot"], "dom": frame["dom"],
+        })
+        return {"name": name, "rowKey": row_key, "frameRef": frame_ref, "owner": owner,
+                "previousOpenId": owner.get("openRequestId")}
+
+    def observe_open(self, pending: dict[str, Any], deadline: float,
+                     *, social: bool = False) -> dict[str, Any]:
+        view = async_harness(self.gate.receiver, "deviceSearchPresentation", {},
+                             timeout=self.remaining(deadline))
+        request_id = view.get("openRequestId")
+        if not request_id or request_id == pending["previousOpenId"]:
+            return {"accepted": False, "reason": "original-open-not-observed"}
+        result = async_harness(self.gate.receiver, "deviceSearchOpenObservation",
+                               {"requestId": request_id}, timeout=self.remaining(deadline))
+        if result.get("observation", {}).get("outcome") == "pending":
+            return {"accepted": False, "reason": "original-open-pending"}
+        opened = qualify_original_open(pending["owner"], pending["rowKey"],
+                                       result, pending["previousOpenId"])
+        if view.get("identity") != opened["identity"] or view.get("open"):
+            raise GateError("Search replay original destination or activation changed")
+        target = call_async_harness(
+            self.gate.receiver, "observeSearchTarget", {"originalRequestId": request_id},
+            namespace="moments", script_timeout=self.remaining(deadline),
+        ) if social else None
+        if target is not None:
+            if not target.get("accepted"):
+                return {"accepted": False, "reason": target.get("reason")}
+            resolved = opened["resolved"]
+            if (target.get("originalRequestId") != request_id
+                    or target.get("identity") != opened["identity"]
+                    or target.get("actorId") != self.gate.common_fixture.actor_scope["alice"]["actorId"]
+                    or target.get("sessionEpoch") != self.gate.common_fixture.actor_scope["alice"]["sessionEpoch"]
+                    or target.get("generation") != opened["generation"]
+                    or target.get("rowKey") != pending["rowKey"]
+                    or target.get("sourceId") != opened["sourceId"]
+                    or target.get("readRequestId") != opened["read"]["requestId"]
+                    or target.get("read") != opened["read"]
+                    or target.get("requested") != opened["resource"]
+                    or target.get("resolved") != resolved["resource"]
+                    or target.get("resolverBinding") != resolved["resolverBinding"]):
+                raise GateError("Search replay target belongs to a different original operation")
+        return {"accepted": True, "opened": opened, "target": target}
+
+    def finish_open(self, pending: dict[str, Any], capture_name: str) -> dict[str, Any]:
+        capture = self.gate.report.runtime["search"]["ui"][capture_name]
+        observed = capture["rendering"]["originalObservation"]
+        if not observed.get("accepted") or not capture["rendering"].get("assertionPassed"):
+            raise GateError("Search replay has no captured original target")
+        opened = observed["opened"]
+        request_id = opened["requestId"]
+        if request_id in self.open_ids:
+            raise GateError("Search replay cannot reuse an original Open UUID")
+        open_ref = self.persist("replay-open-" + pending["name"], {
+            "artifactKind": "search-original-open", "frameRef": pending["frameRef"],
+            "action": "original-semantic-row-click", "rowKey": pending["rowKey"],
+            "observation": opened, "screenshot": capture["screenshot"], "dom": capture["dom"],
+        })
+        target = observed["target"]
+        target_ref = self.persist("replay-target-" + pending["name"], target) if target is not None else None
+        bodies = self.bind_bodies(target, target_ref) if target is not None else []
+        entry = {
+            "name": pending["name"], "rowKey": pending["rowKey"],
+            "query": pending["owner"]["query"], "filter": pending["owner"]["filter"],
+            "frameRef": pending["frameRef"], "originalRequestId": request_id,
+            "originalOpenRef": open_ref, "targetObservationRef": target_ref, "bodies": bodies,
+        }
+        self.open_ids.add(request_id)
+        self.entries.append(entry)
+        return entry
+
+    def bind_bodies(self, target: dict[str, Any], target_ref: dict[str, Any]) -> list[dict[str, Any]]:
+        common = self.gate.common_fixture
+        bodies = [target["post"], *target["comments"]]
+        if len(bodies) > 1025 or len({body["id"] for body in bodies}) != len(bodies):
+            raise GateError("Search replay has an invalid original Social window")
+        result = []
+        for body in bodies:
+            matches = [binding for binding in common.bindings.values()
+                       if binding["resourceIdSha256"] == text_digest(body["id"])["sha256"]]
+            if len(matches) != 1:
+                raise GateError("Search replay body has no unique pre-write sample receipt")
+            binding = matches[0]
+            sample_key = binding["sampleKey"]
+            sample = common.sample(sample_key)
+            comment = body is not target["post"]
+            if (sample.kind != ("social-comment" if comment else "social-post")
+                    or body["body"] != binding["textDigest"]
+                    or body["authorId"] != common.actor_scope["bob"]["actorId"]
+                    or sample.audience != ("FRIENDS" if target["resolverBinding"] == "social.device.open" else "PUBLIC")
+                    or comment and body.get("replyToCommentId")
+                    or (body.get("postId") != target["post"]["id"] if comment
+                        else sample.parent_key is not None)
+                    or comment and binding["parentId"] != body["postId"]):
+                raise GateError("Search replay loaded body differs from its original write")
+            readback = {
+                ("commentIdSha256" if comment else "postIdSha256"): binding["resourceIdSha256"],
+                "textSha256": body["body"]["sha256"], "textByteLength": body["body"]["byteLength"],
+                "authorPtidSha256": text_digest(body["authorId"])["sha256"],
+                **({"postIdSha256": text_digest(body["postId"])["sha256"]} if comment else {}),
+            }
+            readback_ref = self.persist(
+                f"replay-readback-{target['originalRequestId']}-{sample_key}", {
+                    "inputRef": common.input_ref, "sampleKey": sample_key, "readback": readback,
+                    "originalRequestId": target["originalRequestId"], "targetObservationRef": target_ref,
+                },
+            )
+            receipt_ref = self.gate.report.evidence["common-receipt-" + sample_key]
+            result.append({
+                "id": body["id"], "sampleKey": sample_key, "receiptRef": receipt_ref,
+                "readbackRef": readback_ref,
+                **({"parentReceiptRef": self.gate.report.evidence["common-receipt-" + sample.parent_key]}
+                   if comment else {}),
+            })
+        return result
+
+    def record_return(self, entry: dict[str, Any], capture_name: str) -> None:
+        capture = self.gate.report.runtime["search"]["ui"][capture_name]
+        observation = capture["rendering"].get("originalObservation") or {}
+        owner = observation.get("owner") or {}
+        if (not capture["rendering"].get("assertionPassed") or not capture["rendering"].get("searchOpen")
+                or not observation.get("accepted") or owner.get("query") != entry["query"]
+                or owner.get("filter") != entry["filter"]):
+            raise GateError("Search replay has no actual Search return capture")
+        entry["returnRef"] = self.persist("replay-return-" + entry["name"], {
+            "artifactKind": "search-original-return", "originalRequestId": entry["originalRequestId"],
+            "originalOpenRef": entry["originalOpenRef"],
+            "frameRef": entry["frameRef"], "owner": owner,
+            "displayedRows": observation["dom"]["rows"],
+            "context": self.gate.report.runtime["search"].get("returnContext", {}).get(entry["name"]),
+            "screenshot": capture["screenshot"], "dom": capture["dom"],
+        })
