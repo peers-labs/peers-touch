@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from '@bufbuild/protobuf';
+import { create, toJson } from '@bufbuild/protobuf';
+import { listen } from '@tauri-apps/api/event';
+import { MessagingProjectionInvalidationSchema, MessagingProjectionKind } from '../gen/proto/domain/chat/event_pb';
+import { messagingDomainRuntime } from '../messaging/runtime';
 import { PostSchema, SyncMomentsProjectionResponseSchema, TextPostSchema } from '../gen/proto/domain/social/post_pb';
 import { CommentSchema } from '../gen/proto/domain/social/comment_pb';
 import { useMomentsStore } from '../store/moments';
@@ -11,7 +14,7 @@ import { subscribeSearchInvalidations } from './searchInvalidations';
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock('../messaging/runtime', () => ({
-  messagingDomainRuntime: { matchesInvalidation: () => false },
+  messagingDomainRuntime: { matchesInvalidation: vi.fn(() => false) },
 }));
 vi.mock('./momentsRuntime', () => ({ matchesCurrentMomentEvent: () => true }));
 vi.mock('../services/privateMomentsNative', async importOriginal => ({
@@ -25,6 +28,7 @@ vi.mock('../utils/logger', () => ({
 let release: (() => void) | undefined;
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget());
+  vi.mocked(messagingDomainRuntime.matchesInvalidation).mockReturnValue(false);
 });
 afterEach(() => {
   release?.();
@@ -34,6 +38,37 @@ afterEach(() => {
   useMomentsStore.getState().reset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('original Messaging Search invalidation observations', () => {
+  it.each([
+    MessagingProjectionKind.RECEIPT,
+    MessagingProjectionKind.MESSAGE,
+    MessagingProjectionKind.CONVERSATION,
+    MessagingProjectionKind.MEMBERSHIP,
+    MessagingProjectionKind.ATTACHMENT,
+    MessagingProjectionKind.RESYNC,
+  ])('keeps receipt-only updates separate from content and authority changes (%s)', async kind => {
+    const changed = vi.fn();
+    release = await subscribeSearchInvalidations(changed);
+    const subscription = [...vi.mocked(listen).mock.calls].reverse()
+      .find(([event]) => event === 'messaging:projection-changed');
+    expect(subscription).toBeDefined();
+    const event = {
+      event: 'messaging:projection-changed', id: 1,
+      payload: toJson(MessagingProjectionInvalidationSchema, create(MessagingProjectionInvalidationSchema, {
+        schemaVersion: 1, actorPtid: 'alice', homeStationPeerId: 'station',
+        deviceId: 'alice-device', conversationId: 'conversation',
+        eventId: 'event', laneSequence: 7n, kind,
+      })),
+    };
+    subscription![1](event);
+    expect(changed).not.toHaveBeenCalled();
+    vi.mocked(messagingDomainRuntime.matchesInvalidation).mockReturnValue(true);
+    subscription![1](event);
+    expect(changed.mock.calls).toEqual(kind === MessagingProjectionKind.RECEIPT
+      ? [] : [[['device.messaging']]]);
+  });
 });
 
 describe('original Social Search invalidation observations', () => {
