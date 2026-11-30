@@ -51,6 +51,9 @@ owns:
   - tooling/acceptance/search_capture.py
   - tooling/acceptance/gates/chat/device_search_capture_checks.py
   - tooling/acceptance/gates/chat/device_search_runner.py
+  - tooling/acceptance/gates/chat/device_search_fixture.py
+  - tooling/acceptance/gates/chat/device_search_replay.py
+  - packages/prototypes/shared/ui-system/search/
   - tooling/acceptance/gates/chat/mobile_device_search.py
   - tooling/acceptance/gates/social/content_search_contract.py
   - tooling/acceptance/gates/social/content_search_desktop.py
@@ -67,6 +70,18 @@ detected: 2026-10-24
 # Search preserves original read authority and open bindings
 
 ## What must hold
+
+Search common inputs and original replay artifacts use the one public-field
+transport contract in `search-replay-transport.json`. The original Gate encodes
+before the standard EvidenceStore writer; Portal verifies exact byte digests
+before decoding and original relationship admission. Object identifiers use
+`objectKey` in memory and `objectId` on the wire. Row/sample/label identifiers
+have explicit wire names; only `model.groups` may transport its group `key`.
+Never exempt the payload from redaction, rename arbitrary secret fields, accept
+changed persistence as the original sample, or admit an unwrapped old payload.
+Resolved credential values still fail even inside a declared public field.
+Synthetic writer mocks cannot prove that the actual writer preserves these
+identities; use the real writer/redactor and cross-language round trip.
 
 Local function navigation has no content Query, resolve or Open UUID. Its original
 handler may retain only its actual navigation sequence, identity, selected row,
@@ -415,6 +430,12 @@ Search publication order and can deadlock the native UI during reconciliation.
 
 ## How to verify
 
+- `device_search_fixture_test.CommonTransportPersistenceTests` runs the original
+  writer and redactor. Public identifiers must survive; unknown sensitive
+  fields, resolved canaries and conflicting identifiers must fail without a
+  qualifying artifact reference. `search-replay-transport.test.ts` decodes the
+  Python writer's actual bytes and rejects old or redacted wire identities.
+  These are source checks, never a Native or Acceptance claim.
 - Desktop `secure_content::search` tests cover current policy, revoked parent,
   late publication, cancellation, SQLCipher rollback and historical anchors.
   `private_social_search_duplicate_projection_preserves_read_revision` covers

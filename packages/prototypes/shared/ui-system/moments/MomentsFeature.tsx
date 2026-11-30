@@ -631,12 +631,12 @@ export function MomentsFeature({ navigation, projection, active = true, cancelle
 
   if (projection) return <div className="sk-moments" data-social-replay
     data-capture-id={projection.captureId} data-generation={projection.generation}
-    data-viewer-id={projection.actorId} data-object-key={replay?.key}>
+    data-viewer-id={projection.actorId} data-object-key={replay?.objectKey}>
     {onSearchReturn && <Button actionId="moments.search-return" emphasis="quiet"
       leading={<ChevronLeft size={15} />} label="返回搜索" data-search-return onActivate={onSearchReturn} />}
     <div className="sk-moments-scroll" ref={feedScrollRef}>
       {replay ? <ReadingAnchor key={JSON.stringify([projection.captureId, projection.generation,
-        projection.actorId, projection.activationId, replay.key])} data-social-post-anchor={replay.post.id}>
+        projection.actorId, projection.activationId, replay.objectKey])} data-social-post-anchor={replay.post.id}>
         <MomentCard replay={replay}
           targetCommentId={navigation?.kind === 'social' ? navigation.commentId : undefined} {...sharedCardProps} />
       </ReadingAnchor> : <Empty description="尚未打开本轮记录中的动态" />}

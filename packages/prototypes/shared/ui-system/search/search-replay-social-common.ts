@@ -45,7 +45,7 @@ async function verifyBody(
 ) {
   const all = [projection.post, ...projection.comments];
   ensure(entry.bodies.length === all.length && new Set(entry.bodies.map(body => body.id)).size === all.length,
-    'INCOMPLETE_SOCIAL_WINDOW', projection.key);
+    'INCOMPLETE_SOCIAL_WINDOW', projection.objectKey);
   for (const body of all) {
     const binding = entry.bodies.find(item => item.id === body.id);
     const sample = context.samples.find(item => item.sampleKey === binding?.sampleKey);
@@ -94,22 +94,22 @@ async function verifyBody(
 export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, context: CommonFixtureContext) {
   const projections = replay.objects.filter((item): item is SocialProjection => item.kind === 'social');
   const mappings = (replay.commonFixture?.objects ?? []).filter(mapping =>
-    projections.some(projection => projection.key === mapping.objectKey));
+    projections.some(projection => projection.objectKey === mapping.objectKey));
   ensure(mappings.length === projections.length && new Set(mappings.map(item => item.objectKey)).size === mappings.length,
     'INCOMPLETE_SOCIAL_PROJECTION', 'common objects');
   const verified = new Map<string, string>();
   for (const projection of projections) {
-    const mapping = mappings.find(item => item.objectKey === projection.key);
+    const mapping = mappings.find(item => item.objectKey === projection.objectKey);
     const opened = projection.openedBy[0];
     const frame = replay.frames.find(item => item.id === opened.frameId);
     const target = frame?.targets.find(item => item.rowKey === opened.rowKey
       && item.originalRequestId === opened.originalRequestId);
-    ensure(mapping && target && target.objectKey === projection.key && frame
+    ensure(mapping && target && target.objectKey === projection.objectKey && frame
       && (target.binding === 'social.device.open' || target.binding === 'social.station.public.open')
       && mapping.originalRequestId === opened.originalRequestId
       && opened.provenance.some(ref => context.sameRef(ref, mapping.targetObservationRef))
       && projection.provenance.some(ref => context.sameRef(ref, mapping.targetObservationRef)),
-    'WRONG_SOCIAL_OBSERVATION_BINDING', projection.key);
+    'WRONG_SOCIAL_OBSERVATION_BINDING', projection.objectKey);
     const observed = await context.load(mapping.targetObservationRef);
     capturedResourceSchema(observed.requested, 'Social original requested resource');
     capturedResourceSchema(observed.resolved, 'Social original resolved resource');
@@ -132,16 +132,16 @@ export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, 
       && capturedResourceKey(observed.requested as CapturedResourceRef) === capturedResourceKey(target.requested)
       && capturedResourceKey(observed.resolved as CapturedResourceRef) === capturedResourceKey(target.resolved)
       && projection.revision === target.resolved.contentRevision,
-    'WRONG_SOCIAL_ORIGINAL_OPERATION', projection.key);
+    'WRONG_SOCIAL_ORIGINAL_OPERATION', projection.objectKey);
     await verifyBody(context, mapping, projection, target.binding === 'social.device.open');
     const body = async (original: JsonObject, text: string) =>
       ensure(same(original.body, await context.digest(text)), 'WRONG_SOCIAL_LOADED_BODY', String(original.id));
     await body(originalPost, projection.post.text);
-    ensure(originalComments.length === projection.comments.length, 'INCOMPLETE_SOCIAL_WINDOW', projection.key);
+    ensure(originalComments.length === projection.comments.length, 'INCOMPLETE_SOCIAL_WINDOW', projection.objectKey);
     for (let index = 0; index < originalComments.length; index++) {
       const original = originalComments[index];
       const comment = projection.comments[index];
-      ensure(original.id === comment.id, 'WRONG_SOCIAL_WINDOW_ORDER', projection.key);
+      ensure(original.id === comment.id, 'WRONG_SOCIAL_WINDOW_ORDER', projection.objectKey);
       await body(original, comment.text);
     }
     const fields = ['id', 'authorId', 'generation', 'createdAtMillis', 'reactions', 'display'];
@@ -159,11 +159,11 @@ export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, 
         .map(key => [key, acquired(originalWindow[key])])),
     };
     nativeSocialSchema(expected, 'original Social projection');
-    ensure(same(projection, expected), 'WRONG_SOCIAL_LOADED_FIELDS', projection.key);
+    ensure(same(projection, expected), 'WRONG_SOCIAL_LOADED_FIELDS', projection.objectKey);
     // Repeated opened windows must not multiply the shared sample beyond the
     // existing Portal budget before admission gets a chance to run.
     checkInputBudget(replay);
-    verified.set(projection.key, socialCommonFingerprint(replay, projection));
+    verified.set(projection.objectKey, socialCommonFingerprint(replay, projection));
   }
   return verified;
 }

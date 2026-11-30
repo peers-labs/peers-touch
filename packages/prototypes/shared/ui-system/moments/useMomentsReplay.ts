@@ -7,7 +7,7 @@ export function selectSocialWindow(input: SocialProjectionInput | undefined,
   if (!input || !request || request.nonce === cancelledOpenId
     || input.captureId !== request.captureId || input.generation !== request.generation
     || input.actorId !== request.actorId || input.activationId !== request.activationId) return undefined;
-  const object = input.objects.find(object => object.key === request.objectKey
+  const object = input.objects.find(object => object.objectKey === request.objectKey
     && object.actorId === input.actorId && object.activationId === input.activationId);
   const context = object?.openedBy[0];
   if (!object || !context || object.viewer.actorId !== input.actorId || !object.viewer.isSelf
@@ -27,7 +27,7 @@ export function useMomentsReplay({ input, request, active, cancelledOpenId, view
   const accepted = useRef<string | null>(null);
   const key = object && request && input
     ? JSON.stringify([input.captureId, input.generation, input.actorId, input.activationId,
-      object.key, request.originalRequestId, request.nonce]) : null;
+      object.objectKey, request.originalRequestId, request.nonce]) : null;
   useLayoutEffect(() => {
     if (!key) { accepted.current = null; return; }
     if (!active || accepted.current === key || !request) return;

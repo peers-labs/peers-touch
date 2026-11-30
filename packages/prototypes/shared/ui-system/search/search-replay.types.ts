@@ -38,7 +38,7 @@ export type CapturedReadObservation = {
   reads: CapturedReadOperation[]; rows: CapturedRowRead[];
 };
 export type MessagingProjection = {
-  kind: 'messaging'; key: string; actorId: string; activationId: string;
+  kind: 'messaging'; objectKey: string; actorId: string; activationId: string;
   revision: string; authorityNamespace: string; sourceId: string;
   retention: 'fixture-presentation-only'; completeness: 'opened-context-complete';
   conversation: Conversation; messages: ChatMessage[];
@@ -49,7 +49,7 @@ export type MessagingProjection = {
   }[];
 };
 export type SettingsProjection = {
-  kind: 'settings'; key: string; revision: string;
+  kind: 'settings'; objectKey: string; revision: string;
   destination: { group: SettingsGroup; section: SettingsSectionKey };
   provenance: ArtifactRef[];
 };
@@ -186,6 +186,6 @@ export function replayIdentity(input: ReplayInput) {
 }
 export type ChatProjectionInput = {
   captureId: string; generation: number; actorId: string; activationId: string;
-  objects: Pick<MessagingProjection, 'key' | 'conversation' | 'messages' | 'threads'>[];
+  objects: Pick<MessagingProjection, 'objectKey' | 'conversation' | 'messages' | 'threads'>[];
 };
 export type AnchorRequest = { requestId: number; messageId?: string; rootId?: string; replyId?: string };

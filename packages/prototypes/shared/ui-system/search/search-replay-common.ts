@@ -12,6 +12,7 @@ import type { SocialProjection } from './search-replay-social.types';
 import { messagingCommonFingerprint, prepareMessagingCommonObjects } from './search-replay-chat-common';
 import { prepareRecordedActions } from './search-replay-actions';
 import { prepareRecordedFunctions, type CapturedFunctionTarget } from './search-replay-functions';
+import { decodeSearchTransport } from './search-replay-transport';
 
 type JsonObject = Record<string, unknown>;
 type Digest = { sha256: string; byteLength: number };
@@ -88,14 +89,14 @@ export function approvedCommonRows(replay: PrototypeSearchReplay, frame: Capture
 export function admitPreparedSocialObject(replay: PrototypeSearchReplay, projection: SocialProjection) {
   const prepared = approved.get(replay);
   ensure(prepared?.scope === scopeFingerprint(replay)
-    && prepared.objects.get(projection.key) === socialCommonFingerprint(replay, projection),
-  'COMMON_SOCIAL_FIXTURE_REQUIRED', projection.key);
+    && prepared.objects.get(projection.objectKey) === socialCommonFingerprint(replay, projection),
+  'COMMON_SOCIAL_FIXTURE_REQUIRED', projection.objectKey);
 }
 export function admitPreparedMessagingObject(replay: PrototypeSearchReplay, projection: MessagingProjection) {
   const prepared = approved.get(replay);
   ensure(prepared?.scope === scopeFingerprint(replay)
-    && prepared.objects.get(projection.key) === messagingCommonFingerprint(replay, projection),
-  'COMMON_MESSAGING_FIXTURE_REQUIRED', projection.key);
+    && prepared.objects.get(projection.objectKey) === messagingCommonFingerprint(replay, projection),
+  'COMMON_MESSAGING_FIXTURE_REQUIRED', projection.objectKey);
 }
 export function approvedRecordedActions(replay: PrototypeSearchReplay) {
   if (!replay.transitions.length) return new Map<string, CapturedActionInterval>();
@@ -137,7 +138,7 @@ export async function prepareCommonFixture(
     ensure(await bytesDigest(bytes) === ref.sha256, 'COMMON_ARTIFACT_DIGEST_MISMATCH', ref.path);
     const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     checkInputBudget(parsed);
-    const data = object(parsed, ref.path);
+    const data = decodeSearchTransport(parsed);
     cache.set(key, data);
     return data;
   };

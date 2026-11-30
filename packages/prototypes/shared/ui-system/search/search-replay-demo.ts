@@ -54,7 +54,7 @@ export function searchReplayDemo(): PrototypeSearchDemo {
   return {
     version: 1, kind: 'prototype-search-demo', id: 'search-open-return-design', generation: 1,
     initialFrameId: initial.id, frames: [initial, expanded, refreshed, ...empties],
-    objects: [{ kind: 'messaging', key: objectKey, actorId: 'prototype-demo',
+    objects: [{ kind: 'messaging', objectKey, actorId: 'prototype-demo',
       activationId: 'prototype-demo', conversation,
       messages: messages.filter(message => !message.kind || message.kind === 'text' || message.kind === 'service')
         .map(({ id, from, senderName, senderTone, text, at, ts, kind }) =>

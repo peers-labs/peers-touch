@@ -1,13 +1,68 @@
 """Source counterexamples for the common input; never Native proof."""
 import copy
 import json
+import tempfile
 import unittest
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from tooling.acceptance.core import GateError
+from tooling.acceptance.core.evidence_store import EvidenceStore
 from tooling.acceptance.gates.chat import device_search_fixture as fixture
+
+
+class CommonTransportPersistenceTests(unittest.TestCase):
+    """Use the real writer/redactor; no Harness or product proof is claimed."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.store = EvidenceStore(Path(temporary.name), worktree=fixture.REPO_ROOT)
+        self.run = self.store.begin_run("test-search-transport", source={})
+        self.addCleanup(self.run.close)
+        self.run.configure_redaction(("synthetic-credential-canary",))
+        environment = patch.dict(fixture.os.environ, self.run.subprocess_environment())
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.gate = SimpleNamespace(gate_id=self.run.gate_id, report=SimpleNamespace(evidence={}))
+
+    def test_real_writer_preserves_all_declared_public_identifiers(self):
+        payload = {
+            "metadata": {field: f"public-{index}" for index, field in enumerate(fixture._TRANSPORT["fields"])},
+            "samples": [sample.to_dict() for sample in fixture.chat_samples("中文😀", "sample", 1)],
+            "objectKey": "opened-window", "rowKey": "opaque-row",
+            "model": {"selectedKey": "opaque-row", "groupTitleKey": "results",
+                      "groups": [{"key": "messages", "labelKey": "message-label",
+                                  "rows": [{"rowKey": "opaque-row", "zoneKey": "messages"}]}]},
+            "context": {"selectedRowKey": "opaque-row"},
+        }
+        reference = fixture.persist_fixture_artifact(self.gate, "input", payload)
+        stored = json.loads((self.run.run_dir / reference["path"]).read_text())
+        self.assertEqual(stored, fixture.search_transport(payload))
+        self.assertEqual(stored["payload"]["objectId"], "opened-window")
+        self.assertEqual(stored["payload"]["samples"][0]["sampleId"], "message")
+        self.assertEqual(stored["payload"]["model"]["groups"][0]["groupId"], "messages")
+        self.assertNotIn("[REDACTED]", json.dumps(stored))
+        self.assertEqual(payload["model"]["groups"][0]["key"], "messages")
+
+    def test_unknown_secret_fields_and_public_field_secret_values_still_fail(self):
+        for index, payload in enumerate((
+            {"key": "unclassified-key"},
+            {"objectKey": "synthetic-credential-canary"},
+            {"rows": [{"rowKey": "synthetic-credential-canary"}]},
+            {"apiKey": "synthetic-api-value"},
+        )):
+            with self.subTest(payload=payload), self.assertRaisesRegex(GateError, "changed during"):
+                fixture.persist_fixture_artifact(self.gate, f"rejected-{index}", payload)
+            self.assertNotIn(f"common-rejected-{index}", self.gate.report.evidence)
+
+    def test_mixed_transport_names_and_non_text_identifiers_are_rejected(self):
+        for payload in ({"rowKey": "one", "rowId": "two"}, {"rowKey": {"secret": "value"}},
+                        {"model": {"groups": [{"key": "one", "groupId": "two"}]}}):
+            with self.subTest(payload=payload), self.assertRaises(GateError):
+                fixture.persist_fixture_artifact(self.gate, "invalid", payload)
 
 
 class CommonFixtureTests(unittest.TestCase):

@@ -147,7 +147,7 @@ const message = object({
 });
 const reply = object({ id, from: choices('me', 'peer'), senderName: opt(text), text, at: text });
 const messagingFields = {
-  kind: choices('messaging'), key: id, actorId: id, activationId: id, conversation,
+  kind: choices('messaging'), objectKey: id, actorId: id, activationId: id, conversation,
   messages: array(message, 1024), threads: record(array(reply, 256), 1024),
 };
 export const nativeMessagingSchema = object({
@@ -179,7 +179,7 @@ const socialAuthor = object({
   avatar: acquired(text), stationId: acquired(text), stationName: acquired(text),
 });
 export const nativeSocialSchema = object({
-  kind: choices('social'), key: id, actorId: id, activationId: id,
+  kind: choices('social'), objectKey: id, actorId: id, activationId: id,
   revision: id, authorityNamespace: choices('social'), sourceId: id, noStore: boolean,
   retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
   post: object({ ...socialContentFields, contentKind: choices('TEXT'), state: id,
@@ -201,7 +201,7 @@ export const nativeSocialSchema = object({
 const nativeObjects = array(discriminated('kind', {
   messaging: nativeMessagingSchema,
   social: nativeSocialSchema,
-  settings: object({ kind: choices('settings'), key: id, revision: id,
+  settings: object({ kind: choices('settings'), objectKey: id, revision: id,
     destination: settingsProjectionDestination, provenance: refs }),
 }), 128);
 const targetFields = { frameId: id, rowKey: id, objectKey: id };

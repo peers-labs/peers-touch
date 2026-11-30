@@ -16,6 +16,36 @@ from tooling.acceptance.core.evidence_store import (
 )
 from tooling.acceptance.gates.chat.native_support import async_harness
 
+_TRANSPORT = json.loads((
+    REPO_ROOT / "packages/prototypes/shared/ui-system/search/search-replay-transport.json"
+).read_text(encoding="utf-8"))
+
+
+def search_transport(payload: dict[str, Any]) -> dict[str, Any]:
+    """Encode declared public identifiers, never rename arbitrary secret fields."""
+    fields = _TRANSPORT["fields"]
+    reserved = set(fields.values())
+    group_model, group_wire = _TRANSPORT["groupIdentity"]
+
+    def visit(value: Any, location: str = "", group: bool = False) -> Any:
+        if isinstance(value, list):
+            return [visit(item, location, group) for item in value]
+        if not isinstance(value, dict):
+            return value
+        result = {}
+        for field, child in value.items():
+            if field in reserved:
+                raise GateError(f"Search transport contains reserved field {field}")
+            name = group_wire if group and field == group_model else fields.get(field, field)
+            if name in result:
+                raise GateError(f"Search transport has conflicting field {name}")
+            if (field in fields or name != field) and child is not None and not isinstance(child, str):
+                raise GateError(f"Search transport identifier {field} is not text")
+            result[name] = visit(child, field, location == "model" and field == "groups")
+        return result
+
+    return {"artifactKind": _TRANSPORT["artifactKind"], "payload": visit(payload)}
+
 
 def text_digest(text: str) -> dict[str, Any]:
     encoded = text.encode("utf-8")
@@ -64,10 +94,11 @@ def social_samples(query: str, token: str) -> tuple[SearchSample, ...]:
 
 def persist_fixture_artifact(gate: Any, name: str, payload: dict[str, Any]) -> dict[str, Any]:
     path = f"evidence/{gate.gate_id}-common-{name}.json"
-    written = write_current_json(path, payload, repo_root=REPO_ROOT)
+    transport = search_transport(payload)
+    written = write_current_json(path, transport, repo_root=REPO_ROOT)
     # Redaction is mandatory; if it changed a synthetic input, it cannot be
     # advertised as the same sample that the original write will receive.
-    if json.loads(written.read_text(encoding="utf-8")) != payload:
+    if json.loads(written.read_text(encoding="utf-8")) != transport:
         raise GateError("Search common sample changed during evidence persistence")
     reference = current_artifact_ref(path, repo_root=REPO_ROOT).to_dict()
     gate.report.evidence[f"common-{name}"] = reference

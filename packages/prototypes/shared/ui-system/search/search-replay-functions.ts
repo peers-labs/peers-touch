@@ -22,7 +22,7 @@ export async function prepareRecordedFunctions(
     const owner = await load(operation.beforeOwnerRef as ArtifactRef);
     const draft = owner.draft as JsonObject | undefined;
     const readObservation = owner.readObservation as JsonObject | null;
-    const projection = replay.objects.find(object => object.key === target.objectKey);
+    const projection = replay.objects.find(object => object.objectKey === target.objectKey);
     ensure(!sequences.has(target.navigationSequence)
       && navigation.sequence === target.navigationSequence
       && target.navigationSequence === ((owner.functionNavigationSequence as number | null) ?? 0) + 1

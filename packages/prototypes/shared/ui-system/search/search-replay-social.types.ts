@@ -31,7 +31,7 @@ export type SocialWindow = {
   nextCursor: Acquired<string>; state: Acquired<string>; errorCode: Acquired<string>;
 };
 export type SocialProjection = {
-  kind: 'social'; key: string; actorId: string; activationId: string;
+  kind: 'social'; objectKey: string; actorId: string; activationId: string;
   revision: string; authorityNamespace: string; sourceId: string; noStore: boolean;
   retention: 'fixture-presentation-only'; completeness: 'opened-context-complete';
   post: SocialPost; comments: SocialComment[]; authors: SocialAuthor[]; viewer: SocialAuthor; window: SocialWindow;
