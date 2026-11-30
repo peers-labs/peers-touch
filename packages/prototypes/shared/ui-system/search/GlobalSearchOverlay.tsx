@@ -237,8 +237,8 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
   const pendingOpen = useRef<number | null>(null);
   const transitionGeneration = useRef(0);
   const focusTransferred = useRef(false);
-  const liveReplay = useRef({ replay, frameId: replayFrame?.id, querySessionId: replayFrame?.querySessionId });
-  liveReplay.current = { replay, frameId: replayFrame?.id, querySessionId: replayFrame?.querySessionId };
+  const liveReplay = useRef({ replay, frameId: replayFrame?.id, frameRevision: replayFrame?.revision });
+  liveReplay.current = { replay, frameId: replayFrame?.id, frameRevision: replayFrame?.revision };
   const cancelPendingOpen = () => {
     const requestId = pendingOpen.current;
     pendingOpen.current = null;
@@ -258,7 +258,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
     cancelPendingOpen();
     if (!replay || !replayFrame || (intent.kind === 'query' && !intent.admitted)) return;
     const response = replay.transitions.find(item => item.fromFrameId === replayFrame.id
-      && item.querySessionId === replayFrame.querySessionId && sameIntent(item.intent, intent));
+      && item.fromFrameRevision === replayFrame.revision && sameIntent(item.intent, intent));
     if (!response) { setDiagnostic(`UNRECORDED_ACTION: ${intent.kind}`); return; }
     if (response.outcome === 'denied' || response.outcome === 'cancelled') {
       setDiagnostic(`RECORDED_${response.outcome}`); return;
@@ -442,8 +442,8 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         const identity = replayIdentity(replay);
         if ('opens' in replay) {
           const receipt = replay.opens.find(item => item.frameId === replayFrame.id && item.rowKey === rowKey
-            && item.querySessionId === replayFrame.querySessionId
-            && 'originalRequestId' in target && item.originalRequestId === target.originalRequestId);
+            && 'originalRequestId' in target && item.originalRequestId === target.originalRequestId
+            && item.readRequestId === ('readRequestId' in target ? target.readRequestId : undefined));
           if (!receipt || receipt.outcome !== 'accepted') {
             setDiagnostic(receipt ? `ORIGINAL_OPEN_${receipt.outcome}` : 'UNRECORDED_ACTION: open'); return;
           }
@@ -454,13 +454,13 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         setOpening(true);
         setSampleSelection(rowKey);
         setDiagnostic(null);
-        void onRequestOpen({ id, ...identity, frameId: replayFrame.id, querySessionId: replayFrame.querySessionId,
+        void onRequestOpen({ id, ...identity, frameId: replayFrame.id, frameRevision: replayFrame.revision,
           target, saved: { query, filterId: filter, functionsMode: !!model.functionsMode,
             selectedKey: rowKey, scrollTop: sampleScroll, frameId: replayFrame.id } }).then(outcome => {
           if (pendingOpen.current !== id || outcome.requestId !== id
             || outcome.captureId !== identity.captureId || outcome.generation !== identity.generation
             || outcome.frameId !== liveReplay.current.frameId || liveReplay.current.replay !== replay
-            || liveReplay.current.querySessionId !== replayFrame.querySessionId
+            || liveReplay.current.frameRevision !== replayFrame.revision
             || revision !== transitionGeneration.current) return;
           pendingOpen.current = null;
           setOpening(false);

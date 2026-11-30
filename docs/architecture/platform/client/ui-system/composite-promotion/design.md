@@ -47,8 +47,11 @@ Portal 核对文件摘要和关系；原 Suite 组装及最终对照器核验原
 flight 直接交出最终对象和读取。`searchRuntime` 保存最近一次原 resolve/目标
 结果，原 Chat Harness 按 Open UUID 只读观察。它不重查、不重开目标，
 也不导出正文给原型。空响应保留自己的实际读取，来源遮蔽撤掉完成记录。
-这是 Native 操作关联的源码接线；共同输入、Social 接收和 Portal 合同迁移
-仍须完成，不能把现有 query-session 假定或静态 capture 当作已匹配证据。
+Portal 合同同时保留实际 responseRead、逐行读取集合和原 Open UUID；
+动作绑定显示 frame/revision，缓存不编新调用，分页不把旧行改签为最新请求。
+旧的单会话／单请求假定已从类型、准入、adapter 和 demo 中删除。
+这是操作关联的源码接线；共同输入、Social 接收和实际同样本组装仍须完成，
+不能把静态 capture 或单测输入当作已匹配证据。
 
 Search adapter 按已记录操作原子推进完整帧。ChatFeature 继续拥有 sessions 和
 messages，原 ConversationWorkingSet 拥有 reading、thread 和草稿。目标布局、

@@ -1,7 +1,7 @@
 /** Portal admission: closed schemas first, then owner/request relationships. */
 import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
 import type {
-  ArtifactRef, CapturedResourceRef, MessagingDestination, ReplayInput, RecordedIntent,
+  ArtifactRef, CapturedFrame, CapturedReadOperation, MessagingDestination, ReplayInput, RecordedIntent,
   PrototypeSearchReplay,
 } from './search-replay.types';
 import { replayIdentity } from './search-replay.types';
@@ -9,6 +9,8 @@ import { supportsSettingsDestination } from '../settings/SettingsFeature';
 import {
   ensure, checkInputBudget, presentationSchema, nativeEnvelopeSchema, demoEnvelopeSchema,
 } from './search-replay-schema';
+import { admitFrameReads, admitTransitionReads, capturedResourceKey as resourceKey,
+  capturedRowRead, capturedRows } from './search-replay-reads';
 export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
 
 export function admitPresentation(value: unknown): asserts value is SearchSurfaceCapture {
@@ -29,12 +31,6 @@ const includesRef = (refs: ArtifactRef[], ref: ArtifactRef) => refs.some(item =>
 const destinationKey = (destination: MessagingDestination) => JSON.stringify(destination.kind === 'thread'
   ? ['thread', destination.conversationId, destination.rootId, destination.replyId]
   : ['conversation', destination.conversationId, destination.messageId ?? null]);
-const resourceKey = (resource: CapturedResourceRef): string => JSON.stringify([
-  resource.kind, resource.id, resource.conversationId ?? null, resource.messageId ?? null,
-  resource.targetPage ?? null, resource.authorityNamespace, resource.contentRevision,
-  resource.anchor ? [resource.anchor.kind, resource.anchor.id] : null,
-  resource.parent ? resourceKey(resource.parent) : null,
-]);
 
 export function admitReplay(value: unknown): ReplayInput {
   checkInputBudget(value);
@@ -64,17 +60,18 @@ export function admitReplay(value: unknown): ReplayInput {
     objects.set(projection.key, projection);
   }
   const frames = new Map<string, ReplayInput['frames'][number]>();
+  const issuedReads = new Map<string, CapturedReadOperation>();
   for (const frame of input.frames) {
     ensure(!frames.has(frame.id), 'DUPLICATE_FRAME', frame.id);
     admitPresentation(frame.presentation);
-    const rows = [...frame.presentation.model.groups.flatMap(group => group.rows),
-      ...(frame.presentation.model.recentItems ?? []), ...(frame.presentation.model.quickFunctions ?? [])];
+    const rows = capturedRows(frame);
+    if (!demo) admitFrameReads(input as PrototypeSearchReplay, frame as CapturedFrame, issuedReads);
     const keys = new Set<string>();
     for (const target of frame.targets) {
       const row = rows.find(row => row.rowKey === target.rowKey);
       const projection = objects.get(target.objectKey);
-      ensure(row && projection && !keys.has(target.rowKey) && target.frameId === frame.id
-        && target.querySessionId === frame.querySessionId, 'INVALID_TARGET', target.rowKey);
+      ensure(row && projection && !keys.has(target.rowKey) && target.frameId === frame.id,
+        'INVALID_TARGET', target.rowKey);
       keys.add(target.rowKey);
       if (target.binding === 'prototype.settings') {
         ensure(projection.kind === 'settings' && row.kind === 'function'
@@ -93,6 +90,11 @@ export function admitReplay(value: unknown): ReplayInput {
       if (destination.kind === 'thread') ensure(projection.threads[destination.rootId]
         ?.some(reply => reply.id === destination.replyId), 'MISSING_REPLY', target.rowKey);
       if (target.binding === 'messaging.device.open') {
+        const rowRead = capturedRowRead(frame as CapturedFrame, target.rowKey);
+        ensure(rowRead?.requestId === target.readRequestId
+          && rowRead.sourceId === target.sourceId
+          && resourceKey(rowRead.resource) === resourceKey(target.requested),
+        'WRONG_TARGET_READ', target.rowKey);
         const resolved = target.resolved;
         ensure('openedBy' in projection && row.resource?.sourceId === target.sourceId
           && projection.sourceId === target.sourceId && row.resource.id === resolved.id
@@ -113,7 +115,7 @@ export function admitReplay(value: unknown): ReplayInput {
         if (selectedOpen?.outcome === 'accepted') {
           const contexts = projection.openedBy.filter(item => item.originalRequestId === target.originalRequestId);
           ensure(contexts.length === 1 && contexts[0].frameId === frame.id
-            && contexts[0].querySessionId === frame.querySessionId && contexts[0].rowKey === target.rowKey
+            && contexts[0].readRequestId === target.readRequestId && contexts[0].rowKey === target.rowKey
             && destinationKey(contexts[0].destination) === destinationKey(destination)
             && resourceKey(contexts[0].resolved) === resourceKey(resolved),
           'WRONG_OPENED_CONTEXT', target.rowKey);
@@ -124,35 +126,32 @@ export function admitReplay(value: unknown): ReplayInput {
       ensure(rows.some(row => row.rowKey === refusal.rowKey) && !keys.has(refusal.rowKey),
         'INVALID_REFUSAL', refusal.rowKey);
       keys.add(refusal.rowKey);
+      if (!demo) ensure(refusal.readRequestId === capturedRowRead(frame as CapturedFrame, refusal.rowKey)?.requestId,
+        'WRONG_REFUSAL_READ', refusal.rowKey);
     }
     ensure(rows.every(row => keys.has(row.rowKey)), 'MISSING_TARGET', frame.id);
     frames.set(frame.id, frame);
   }
   ensure(frames.has(input.initialFrameId), 'MISSING_FRAME', input.initialFrameId);
   const transitionIds = new Set<string>();
-  const requestIds = new Set<string>();
   for (const transition of input.transitions) {
     const source = frames.get(transition.fromFrameId);
-    ensure(source && !transitionIds.has(transition.id) && !requestIds.has(transition.requestId)
-      && transition.generation === identity.generation && source.querySessionId === transition.querySessionId,
+    ensure(source && !transitionIds.has(transition.id)
+      && transition.generation === identity.generation && source.revision === transition.fromFrameRevision,
     'INVALID_TRANSITION', transition.id);
     ensure(input.transitions.filter(item => item.fromFrameId === transition.fromFrameId
       && sameIntent(item.intent, transition.intent)).length === 1, 'AMBIGUOUS_TRANSITION', transition.id);
-    transitionIds.add(transition.id); requestIds.add(transition.requestId);
+    transitionIds.add(transition.id);
     const intent = transition.intent;
     if (intent.kind === 'more') ensure(source.presentation.model.hasMore
       && source.continuation === intent.continuation, 'WRONG_CONTINUATION', transition.id);
     if (intent.kind === 'filter') ensure(source.presentation.model.filters.some(item => item.id === intent.filterId),
       'UNKNOWN_FILTER', transition.id);
-    const newQuery = intent.kind === 'query' && intent.value !== source.presentation.model.query;
-    ensure(newQuery ? transition.responseQuerySessionId !== source.querySessionId
-      : transition.responseQuerySessionId === source.querySessionId, 'WRONG_RESPONSE_SESSION', transition.id);
     let revision = -1;
     const destinations = new Set<string>();
     for (const id of transition.frameIds) {
       const frame = frames.get(id);
-      ensure(frame && !destinations.has(id) && frame.requestId === transition.requestId
-        && frame.querySessionId === transition.responseQuerySessionId && frame.revision > revision,
+      ensure(frame && !destinations.has(id) && frame.revision > revision,
       'WRONG_RESPONSE_FRAME', transition.id);
       if (intent.kind === 'query') ensure(frame.presentation.model.query === intent.value,
         'WRONG_RESPONSE_QUERY', transition.id);
@@ -176,6 +175,7 @@ export function admitReplay(value: unknown): ReplayInput {
   }
   if (!demo) {
     const replay = input as PrototypeSearchReplay;
+    admitTransitionReads(replay);
     const openIds = new Set<string>();
     for (const open of replay.opens) {
       const frame = frames.get(open.frameId);
@@ -184,7 +184,8 @@ export function admitReplay(value: unknown): ReplayInput {
         && item.originalRequestId === open.originalRequestId);
       ensure(!openIds.has(open.originalRequestId) && open.captureId === identity.captureId
         && open.generation === identity.generation && open.actorId === identity.actorId
-        && open.activationId === identity.activationId && open.querySessionId === frame?.querySessionId
+        && open.activationId === identity.activationId
+        && open.readRequestId === (frame && capturedRowRead(frame as CapturedFrame, open.rowKey)?.requestId)
         && (target && 'originalRequestId' in target || refusal), 'STALE_OPEN_RECEIPT', open.rowKey);
       openIds.add(open.originalRequestId);
       if (!target) {

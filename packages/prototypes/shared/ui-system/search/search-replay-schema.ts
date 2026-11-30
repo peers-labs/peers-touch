@@ -66,6 +66,20 @@ const resource: Schema = (value, path) => object({
   authorityNamespace: id, contentRevision: id,
   anchor: opt(object({ kind: id, id })), parent: opt(resource),
 })(value, path);
+const readOperation = object({
+  requestId: id, identity: id, partition: id,
+  sources: array(object({
+    sourceId: id, bindingId: opt(text), sourceRevision: opt(text), readScope: opt(text),
+    policyRevision: opt(text), state: opt(id), extent: opt(id), noStore: opt(boolean),
+  }), 512),
+  query: text, mode: choices('suggest', 'submit'), filter: id, locale: id, cursor: text, refresh: boolean,
+});
+const readObservation = nullable(object({
+  responseRead: nullable(readOperation), reads: array(readOperation, 513),
+  rows: array(object({
+    requestId: id, rowKey: id, sourceId: id, resource, stage: choices('progressive', 'final'),
+  }), 512),
+}));
 const messagingDestination = discriminated('kind', {
   conversation: object({ kind: choices('conversation'), conversationId: id, messageId: opt(id) }),
   thread: object({ kind: choices('thread'), conversationId: id, rootId: id, replyId: id }),
@@ -135,7 +149,7 @@ const nativeMessaging = object({
   retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
   provenance: refs,
   openedBy: array(object({
-    originalRequestId: id, frameId: id, querySessionId: id, rowKey: id,
+    originalRequestId: id, frameId: id, readRequestId: id, rowKey: id,
     destination: messagingDestination, resolved: resource, provenance: refs,
   }), 512, 1),
 });
@@ -144,10 +158,11 @@ const nativeObjects = array(discriminated('kind', {
   settings: object({ kind: choices('settings'), key: id, revision: id,
     destination: settingsProjectionDestination, provenance: refs }),
 }), 128);
-const targetFields = { frameId: id, querySessionId: id, rowKey: id, objectKey: id };
+const targetFields = { frameId: id, rowKey: id, objectKey: id };
 const nativeTargets = array(discriminated('binding', {
   'messaging.device.open': object({ ...targetFields, binding: choices('messaging.device.open'),
-    sourceId: id, resolved: resource, destination: messagingDestination, originalRequestId: id }),
+    sourceId: id, readRequestId: id, requested: resource, resolved: resource,
+    destination: messagingDestination, originalRequestId: id }),
   'prototype.settings': object({ ...targetFields, binding: choices('prototype.settings'),
     destination: settingsDestination, originalRequestId: id }),
 }), 512);
@@ -155,9 +170,10 @@ const demoTargets = array(object({
   ...targetFields, binding: choices('prototype.messaging'), destination: messagingDestination,
 }), 512);
 const frameFields = {
-  id, revision: number(0, true), querySessionId: id, requestId: id, presentation: presentationSchema,
+  id, revision: number(0, true), mode: choices('suggest', 'submit', 'functions'), filter: id,
+  presentation: presentationSchema,
   refusals: opt(array(object({
-    rowKey: id, originalRequestId: opt(id),
+    rowKey: id, originalRequestId: opt(id), readRequestId: opt(id),
     outcome: choices('denied', 'unavailable', 'unsupported', 'retryable', 'cancelled', 'stale', 'timed-out'),
   }), 512)),
   continuation: opt(id),
@@ -169,13 +185,12 @@ const intent = discriminated('kind', {
   retry: object({ kind: choices('retry') }), more: object({ kind: choices('more'), continuation: id }),
 });
 const transitionFields = {
-  id, generation: number(1, true), fromFrameId: id, querySessionId: id, requestId: id,
-  responseQuerySessionId: id, intent,
+  id, generation: number(1, true), fromFrameId: id, fromFrameRevision: number(0, true), intent,
   frameIds: array(id, 64, 1), outcome: choices('settled', 'retryable', 'denied', 'cancelled'),
 };
 const open = object({
-  captureId: id, generation: number(1, true), actorId: id, activationId: id, querySessionId: id,
-  frameId: id, rowKey: id, originalRequestId: id,
+  captureId: id, generation: number(1, true), actorId: id, activationId: id,
+  frameId: id, rowKey: id, originalRequestId: id, readRequestId: opt(id),
   outcome: choices('accepted', 'unavailable', 'denied', 'unsupported', 'retryable', 'cancelled', 'stale', 'timed-out'),
   originalResolveRef: opt(artifactRefSchema), originalOpenRef: artifactRefSchema,
   destinationRefs: array(artifactRefSchema, 512),
@@ -186,7 +201,7 @@ export const nativeEnvelopeSchema = object({
     captureId: id, nativeCommit: pattern(/^[a-f0-9]{40}$/),
     nativeBuildDigest: pattern(/^[a-f0-9]{64}$/), sourceDigest: pattern(/^[a-f0-9]{64}$/),
     reportRef: artifactRefSchema, reportStatus: choices('PASS', 'FAIL', 'BLOCKED'),
-    actorId: id, activationId: id, fixtureEpoch: id, fixtureKind: choices('synthetic-acceptance'),
+    actorId: id, activationId: id, readIdentity: id, fixtureEpoch: id, fixtureKind: choices('synthetic-acceptance'),
     scenarioId: id, scriptId: id, generation: number(1, true),
     viewport: object({ width: number(1, true), height: number(1, true) }),
     locale: choices('zh-CN', 'en', 'en-US'), theme: choices('light', 'dark'),
@@ -196,9 +211,11 @@ export const nativeEnvelopeSchema = object({
     ref: artifactRefSchema, sha256: pattern(/^[a-f0-9]{64}$/),
   }), 4096, 1) }),
   initialFrameId: id,
-  frames: array(object({ ...frameFields, nativeObservationRef: artifactRefSchema, targets: nativeTargets }), 64, 1),
+  frames: array(object({ ...frameFields, readObservation,
+    nativeObservationRef: artifactRefSchema, targets: nativeTargets }), 64, 1),
   objects: nativeObjects,
-  transitions: array(object({ ...transitionFields, nativeActionRef: artifactRefSchema, nativeObservationRefs: refs }), 512),
+  transitions: array(object({ ...transitionFields, requestIds: array(id, 512),
+    nativeActionRef: artifactRefSchema, nativeObservationRefs: refs }), 512),
   opens: array(open, 4096),
 });
 export const demoEnvelopeSchema = object({
