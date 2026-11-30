@@ -10,10 +10,12 @@ export type ArtifactRef = {
   artifactKind: 'acceptance-artifact-ref'; workspaceId: string; gateId: string;
   runId: string; path: string; sha256: string; mediaType: string;
 };
-/** JSON projection of search.proto ResourceRef; not a parsed row key. */
+/** Original JSON ResourceRef. Social parent refs omit revision; displayed root
+ * refs must have their actual revision (enforced by row admission).
+ */
 export type CapturedResourceRef = {
   kind: string; id: string; conversationId?: string; messageId?: string;
-  targetPage?: string; authorityNamespace: string; contentRevision: string;
+  targetPage?: string; authorityNamespace: string; contentRevision?: string;
   anchor?: { kind: string; id: string }; parent?: CapturedResourceRef;
 };
 /** Original Native Query observations. These IDs are not Portal sessions. */
@@ -117,6 +119,14 @@ export type PrototypeSearchReplay = {
   /** Frames retain the original observation order, including cached displays. */
   initialFrameId: string; frames: CapturedFrame[];
   objects: OwnerProjection[]; transitions: RecordedTransition[]; opens: RecordedOpen[];
+  commonFixture?: {
+    inputRef: ArtifactRef;
+    rows: {
+      frameId: string; rowKey: string; sampleKey: string;
+      receiptRef: ArtifactRef; readbackRef: ArtifactRef;
+      parentReceiptRef?: ArtifactRef; ownerObservationRef: ArtifactRef;
+    }[];
+  };
 };
 export type OpenRequest = {
   id: number; captureId: string; generation: number; actorId: string; activationId: string;

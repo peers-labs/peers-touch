@@ -12,7 +12,7 @@ export const capturedResourceKey = (resource: CapturedResourceRef): string => JS
   resource.anchor ? [resource.anchor.kind, resource.anchor.id] : null,
   resource.parent ? capturedResourceKey(resource.parent) : null,
 ]);
-const readKey = (read: CapturedReadOperation) => JSON.stringify([
+export const capturedReadKey = (read: CapturedReadOperation) => JSON.stringify([
   read.requestId, read.identity, read.partition, read.query, read.mode, read.filter,
   read.locale, read.cursor, read.refresh, read.sources.map(source => [
     source.sourceId, source.bindingId ?? '', source.sourceRevision ?? '', source.readScope ?? '',
@@ -29,6 +29,7 @@ export function capturedRowRead(frame: CapturedFrame, rowKey: string): CapturedR
 
 export function admitFrameReads(
   replay: PrototypeSearchReplay, frame: CapturedFrame, issued: Map<string, CapturedReadOperation>,
+  commonRows: ReadonlySet<string> = new Set(),
 ) {
   const rows = capturedRows(frame);
   const observation = frame.readObservation;
@@ -44,7 +45,7 @@ export function admitFrameReads(
     ensure(new Set(read.sources.map(source => source.sourceId)).size === read.sources.length,
       'DUPLICATE_READ_SOURCE', read.requestId);
     const prior = issued.get(read.requestId);
-    ensure(!prior || readKey(prior) === readKey(read), 'REISSUED_READ_ID', read.requestId);
+    ensure(!prior || capturedReadKey(prior) === capturedReadKey(read), 'REISSUED_READ_ID', read.requestId);
     issued.set(read.requestId, read);
   };
   for (const read of observation.reads) {
@@ -54,7 +55,7 @@ export function admitFrameReads(
   if (observation.responseRead) {
     admitRead(observation.responseRead);
     const read = reads.get(observation.responseRead.requestId);
-    ensure(read && readKey(read) === readKey(observation.responseRead),
+    ensure(read && capturedReadKey(read) === capturedReadKey(observation.responseRead),
       'MISSING_RESPONSE_READ', frame.id);
   }
   const associations = new Map<string, CapturedRowRead>();
@@ -64,10 +65,12 @@ export function admitFrameReads(
     ensure(row && read && !associations.has(association.rowKey)
       && read.sources.some(source => source.sourceId === association.sourceId),
     'WRONG_ROW_READ', association.rowKey);
-    ensure(matchesDisplayResource(row, association), 'WRONG_ROW_RESOURCE', association.rowKey);
+    ensure(matchesDisplayResource(row, association) && !!association.resource.contentRevision,
+      'WRONG_ROW_RESOURCE', association.rowKey);
     // The common pre-write fixture mapper must supply private presentation.
     // Direct Native no-store strings are not an installable replay input.
-    ensure(!read.sources.find(source => source.sourceId === association.sourceId)?.noStore,
+    ensure(!read.sources.find(source => source.sourceId === association.sourceId)?.noStore
+      || commonRows.has(association.rowKey),
       'COMMON_FIXTURE_REQUIRED', association.rowKey);
     associations.set(association.rowKey, association);
   }

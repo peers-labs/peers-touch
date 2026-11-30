@@ -43,6 +43,7 @@ import { registerAcceptanceHarness } from '../registry';
 import { requireCanonicalAcceptancePtid } from './identity';
 import { nativeAcceptanceBridge } from './nativeBridge';
 import { runChatPasswordLogin } from './passwordLogin';
+import { observeSearchTextDigests } from './searchPresentation';
 
 interface LoginInput {
   account: string;
@@ -652,7 +653,7 @@ export function installAcceptanceHarness(): void {
       return toJson(SearchReadStateSchema, await searchService.readState());
     },
 
-    async deviceSearchPresentation() {
+    async deviceSearchPresentation({ includeTextDigests = false }: { includeTextDigests?: boolean } = {}) {
       const view = useSearchStore.getState();
       const identity = captureSearchIdentity();
       const observation = view.readObservation;
@@ -663,6 +664,8 @@ export function installAcceptanceHarness(): void {
           && read.mode === view.displayedMode && read.filter === view.displayedFilter
           ? [] : [{ sourceId: item.sourceId, resource: item.resource ? toJson(ResourceRefSchema, item.resource) : null }];
       });
+      const textDigests = includeTextDigests ? await observeSearchTextDigests(view, identity) : undefined;
+      if (textDigests && !textDigests.accepted) return textDigests;
       return {
         open: view.open,
         status: view.status,
@@ -679,6 +682,7 @@ export function installAcceptanceHarness(): void {
           missingRows,
         } : null,
         page: view.response ? toJson(SearchResponseSchema, view.response) : null,
+        ...(textDigests ? { textDigests } : {}),
       };
     },
 

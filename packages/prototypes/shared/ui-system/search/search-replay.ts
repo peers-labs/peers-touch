@@ -11,6 +11,7 @@ import {
 } from './search-replay-schema';
 import { admitFrameReads, admitTransitionReads, capturedResourceKey as resourceKey,
   capturedRowRead, capturedRows } from './search-replay-reads';
+import { approvedCommonRows } from './search-replay-common';
 export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
 
 export function admitPresentation(value: unknown): asserts value is SearchSurfaceCapture {
@@ -65,7 +66,8 @@ export function admitReplay(value: unknown): ReplayInput {
     ensure(!frames.has(frame.id), 'DUPLICATE_FRAME', frame.id);
     admitPresentation(frame.presentation);
     const rows = capturedRows(frame);
-    if (!demo) admitFrameReads(input as PrototypeSearchReplay, frame as CapturedFrame, issuedReads);
+    if (!demo) admitFrameReads(input as PrototypeSearchReplay, frame as CapturedFrame, issuedReads,
+      approvedCommonRows(input as PrototypeSearchReplay, frame as CapturedFrame));
     const keys = new Set<string>();
     for (const target of frame.targets) {
       const row = rows.find(row => row.rowKey === target.rowKey);
@@ -249,6 +251,7 @@ export function admitReplay(value: unknown): ReplayInput {
     };
     verify(replay.identity); verify(replay.frames); verify(replay.objects);
     verify(replay.transitions); verify(replay.opens);
+    verify(replay.commonFixture);
   }
   return input;
 }

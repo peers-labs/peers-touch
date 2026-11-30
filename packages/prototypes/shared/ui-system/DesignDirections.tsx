@@ -32,7 +32,7 @@ import { GlobalSearchOverlay } from './search/GlobalSearchOverlay';
 import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
 import type { GlobalSearchTarget } from './search/GlobalSearchOverlay';
 import { admitPresentation, admitReplay, diagnosticPresentation } from './search/search-replay';
-import { fixtureUrl, readBoundedBytes } from './search/search-replay-loader';
+import { fixtureUrl, loadNativeReplay, readBoundedBytes } from './search/search-replay-loader';
 import { searchReplayDemo } from './search/search-replay-demo';
 import { replayIdentity } from './search/search-replay.types';
 import type { ChatProjectionInput, OpenOutcome, OpenRequest, ReplayInput } from './search/search-replay.types';
@@ -148,20 +148,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
     const root = env.VITE_PROTOTYPE_WORKTREE_PATH;
     const load = async () => {
-      const response = await fetch(fixtureUrl(manifestPath, root, window.location.origin), { signal: abort.signal });
-      const manifest = JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, 4096)));
-      if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
-        || Object.keys(manifest).sort().join(',') !== 'fixtureKind,path,sha256'
-        || manifest.fixtureKind !== 'synthetic-acceptance' || typeof manifest.path !== 'string'
-        || typeof manifest.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(manifest.sha256))
-        throw new Error('INVALID_CAPTURE_MANIFEST');
-      const payload = await fetch(fixtureUrl(manifest.path, root, window.location.origin), { signal: abort.signal });
-      const bytes = await readBoundedBytes(payload, 8 * 1024 * 1024);
-      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-        .map(value => value.toString(16).padStart(2, '0')).join('');
-      if (hash !== manifest.sha256) throw new Error('CAPTURE_DIGEST_MISMATCH');
-      const input = admitReplay(JSON.parse(new TextDecoder().decode(bytes)));
-      if (!('identity' in input)) throw new Error('NATIVE_CAPTURE_REQUIRED');
+      const input = await loadNativeReplay(manifestPath, root, window.location.origin, abort.signal);
       if (!abort.signal.aborted) { setSearchReplay(input); setSearchCapture(null); setLoadDiagnostic(null); }
     };
     void load().catch(error => { if (!abort.signal.aborted) setLoadDiagnostic(String(error)); });
