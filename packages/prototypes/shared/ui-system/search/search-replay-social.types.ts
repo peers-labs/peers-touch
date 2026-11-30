@@ -30,11 +30,14 @@ export type SocialWindow = {
   loaded: Acquired<boolean>; loading: Acquired<boolean>; hasMore: Acquired<boolean>;
   nextCursor: Acquired<string>; state: Acquired<string>; errorCode: Acquired<string>;
 };
+/** Actual DOM preorder, distinct from the complete owner's data order. */
+export type SocialCommentTopology = { id: string; parentId?: string; depth: 0 | 1 }[];
 export type SocialProjection = {
   kind: 'social'; objectKey: string; actorId: string; activationId: string;
   revision: string; authorityNamespace: string; sourceId: string; noStore: boolean;
   retention: 'fixture-presentation-only'; completeness: 'opened-context-complete';
-  post: SocialPost; comments: SocialComment[]; authors: SocialAuthor[]; viewer: SocialAuthor; window: SocialWindow;
+  post: SocialPost; comments: SocialComment[]; commentTopology: Acquired<SocialCommentTopology>;
+  authors: SocialAuthor[]; viewer: SocialAuthor; window: SocialWindow;
   provenance: ArtifactRef[];
   openedBy: {
     originalRequestId: string; originalGeneration: number; frameId: string;

@@ -8,12 +8,12 @@ function render() {
       <strong class="sk-post-name">Actual Author</strong><span class="sk-post-time">Original time</span></button>
     <div data-acceptance-id="social-trust-meta"><span class="sk-trust-seg">Actual Station
       <span class="sk-trust-dot">·</span></span><span class="sk-trust-seg">Actual reason</span></div>
-    <p>private body never exported</p><li data-comment-id="comment">
+    <p>private body never exported</p><ul><li data-comment-id="comment" data-depth="0">
       <button class="pt-mom-comment-avatar"><span class="pt-button-content">
         <span style="background:rgb(1,2,3)">A</span></span></button>
       <button class="pt-mom-comment-author">Actual Author</button>
       <span>private comment never exported</span><time datetime="2026-12-01T00:00:00Z"
-        title="Original absolute time">Original comment time</time></li></article>`;
+        title="Original absolute time">Original comment time</time></li></ul></article>`;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 30 } as DOMRect);
 }
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -28,6 +28,7 @@ describe('original resolved Social presentation source observation', () => {
     expect(result.comments[0].display.dateTime).toEqual({ status: 'acquired', value: '2026-12-01T00:00:00Z' });
     expect(result.comments[0].display.timeTitle).toEqual({ status: 'acquired', value: 'Original absolute time' });
     expect(result.comments[1].display.name).toEqual({ status: 'unknown' });
+    expect(result.commentTopology).toEqual({ status: 'unknown' });
     expect(JSON.stringify(result)).not.toContain('never exported');
   });
   it.each(['hidden', 'duplicate', 'wrong-post', 'wrong-viewer', 'wrong-author'])('keeps %s owner presentation unknown', change => {
@@ -44,5 +45,46 @@ describe('original resolved Social presentation source observation', () => {
     render();
     document.querySelector('.sk-post-author > span')!.append(document.createElement('img'));
     expect(observeSocialPresentation('post', [], 'viewer', 'author').post.display.tone).toEqual({ status: 'unknown' });
+  });
+  it('records DOM preorder and nearest root independently of original data order', () => {
+    render();
+    const root = document.querySelector('[data-comment-id]')!;
+    root.insertAdjacentHTML('beforeend', `<div><ul class="sk-reply-list">
+      <li data-comment-id="reply-2" data-depth="1"><time>Reply two time</time></li>
+      <li data-comment-id="reply-1" data-depth="1"><time>Reply one time</time></li>
+    </ul></div>`);
+    const result = observeSocialPresentation('post', ['reply-1', 'comment', 'reply-2'], 'viewer', 'author');
+    expect(result.commentTopology).toEqual({ status: 'acquired', value: [
+      { id: 'comment', depth: 0 }, { id: 'reply-2', parentId: 'comment', depth: 1 },
+      { id: 'reply-1', parentId: 'comment', depth: 1 },
+    ] });
+    expect(result.comments.map(row => row.id)).toEqual(['reply-1', 'comment', 'reply-2']);
+    expect(result.comments[1].display.time).toEqual({ status: 'acquired', value: 'Original comment time' });
+    root.querySelector(':scope > time')!.remove();
+    expect(observeSocialPresentation('post', ['comment', 'reply-2', 'reply-1'], 'viewer', 'author')
+      .comments[0].display.time).toEqual({ status: 'unknown' });
+  });
+  it.each(['missing', 'duplicate', 'extra', 'hidden', 'wrong-depth', 'wrong-list', 'deep'])(
+    'keeps a %s topology unknown instead of trimming its rows', change => {
+      render();
+      const row = document.querySelector<HTMLElement>('[data-comment-id]')!;
+      if (change === 'missing') row.remove();
+      if (change === 'duplicate') row.after(row.cloneNode(true));
+      if (change === 'extra') row.insertAdjacentHTML('afterend', '<li data-comment-id="extra" data-depth="0"></li>');
+      if (change === 'hidden') row.hidden = true;
+      if (change === 'wrong-depth') row.dataset.depth = '1';
+      if (change === 'wrong-list') document.querySelector('article')!.append(row);
+      if (change === 'deep') row.insertAdjacentHTML('beforeend',
+        '<ul><li data-comment-id="reply" data-depth="1"><ul><li data-comment-id="deep" data-depth="1"></li></ul></li></ul>');
+      const ids = change === 'deep' ? ['comment', 'reply', 'deep'] : ['comment'];
+      expect(observeSocialPresentation('post', ids, 'viewer', 'author').commentTopology).toEqual({ status: 'unknown' });
+    });
+  it('observes an acquired empty card without borrowing a neighboring card', () => {
+    render();
+    document.querySelector('[data-comment-id]')!.remove();
+    document.querySelector('article')!.insertAdjacentHTML('beforeend',
+      '<article data-post-id="foreign"><ul><li data-comment-id="foreign-row" data-depth="0"></li></ul></article>');
+    expect(observeSocialPresentation('post', [], 'viewer', 'author').commentTopology)
+      .toEqual({ status: 'acquired', value: [] });
   });
 });

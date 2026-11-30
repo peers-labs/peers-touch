@@ -187,6 +187,7 @@ export const nativeSocialSchema = object({
     commentsCount: acquired(counter), trust: acquired(array(text, 16)) }),
   comments: array(object({ ...socialContentFields, postId: id, replyToCommentId: text,
     likesCount: acquired(counter), isLiked: acquired(boolean), repliesCount: acquired(counter) }), 1024),
+  commentTopology: acquired(array(object({ id, parentId: opt(id), depth: choices(0, 1) }), 1024)),
   authors: array(socialAuthor, 1025, 1), viewer: socialAuthor,
   window: object({
     loaded: acquired(boolean), loading: acquired(boolean), hasMore: acquired(boolean),

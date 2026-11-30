@@ -224,6 +224,6 @@ export async function observeSearchSocialTarget({ originalRequestId }: { origina
         }))),
       display: value.presentation.post.display, trust: value.presentation.post.trust,
     },
-    comments, window: value.window,
+    comments, commentTopology: value.presentation.commentTopology, window: value.window,
   };
 }

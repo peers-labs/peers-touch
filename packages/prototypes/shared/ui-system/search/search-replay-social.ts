@@ -24,6 +24,24 @@ export function admitSocialObject(projection: SocialProjection) {
       parent = projection.comments.find(candidate => candidate.id === parent)!.replyToCommentId;
     }
   }
+  ensure(projection.commentTopology.status === 'acquired',
+    'INCOMPLETE_SOCIAL_PRESENTATION', projection.objectKey);
+  const topology = projection.commentTopology.value;
+  ensure(topology.length === ids.size && new Set(topology.map(row => row.id)).size === ids.size
+    && topology.every(row => ids.has(row.id)), 'INCOMPLETE_SOCIAL_PRESENTATION', projection.objectKey);
+  let rootId: string | undefined;
+  for (const row of topology) {
+    const comment = projection.comments.find(comment => comment.id === row.id)!;
+    let root = comment;
+    while (root.replyToCommentId) root = projection.comments.find(item => item.id === root.replyToCommentId)!;
+    if (root.id === row.id) {
+      ensure(row.depth === 0 && row.parentId === undefined, 'WRONG_SOCIAL_PRESENTATION_PARENT', row.id);
+      rootId = row.id;
+    } else {
+      ensure(row.depth === 1 && row.parentId === root.id && row.parentId === rootId,
+        'WRONG_SOCIAL_PRESENTATION_PARENT', row.id);
+    }
+  }
   for (const reactions of [projection.post.reactions, ...projection.comments.map(comment => comment.reactions)]) {
     if (reactions.status === 'acquired') ensure(new Set(reactions.value.map(item => item.kind)).size
       === reactions.value.length, 'DUPLICATE_SOCIAL_REACTION', projection.objectKey);

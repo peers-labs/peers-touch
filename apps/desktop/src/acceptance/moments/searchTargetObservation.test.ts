@@ -157,7 +157,8 @@ describe('original loaded Social target observation', () => {
       const display = { name: { status: 'unknown' as const }, tone: { status: 'unknown' as const },
         glyph: { status: 'unknown' as const }, time: { status: 'acquired' as const, value: label },
         dateTime: { status: 'unknown' as const }, timeTitle: { status: 'unknown' as const } };
-      return { post: { display, trust: { status: 'unknown' } }, comments: ids.map(id => ({ id, display })) };
+      return { post: { display, trust: { status: 'unknown' } }, comments: ids.map(id => ({ id, display })),
+        commentTopology: { status: 'unknown' } };
     });
     const pending = observe();
     label = 'changed rendered time';
@@ -165,6 +166,21 @@ describe('original loaded Social target observation', () => {
     const viewerPending = observe();
     owner.social.currentUserProfile.displayName = 'changed viewer';
     await expect(viewerPending).resolves.toEqual({ accepted: false, reason: 'scope-or-content-changed' });
+    expect(owner.acquire).not.toHaveBeenCalled();
+  });
+  it('fences topology changes across the original body digest transaction', async () => {
+    fixture();
+    let topology: { id: string; depth: 0 }[] = [{ id: 'comment', depth: 0 }];
+    vi.spyOn(presentation, 'observeSocialPresentation').mockImplementation((_post, ids) => {
+      const unknown = { status: 'unknown' as const };
+      const display = { name: unknown, tone: unknown, glyph: unknown, time: unknown,
+        dateTime: unknown, timeTitle: unknown };
+      return { post: { display, trust: unknown }, comments: ids.map(id => ({ id, display })),
+        commentTopology: { status: 'acquired', value: topology } };
+    });
+    const pending = observe();
+    topology = [];
+    await expect(pending).resolves.toEqual({ accepted: false, reason: 'scope-or-content-changed' });
     expect(owner.acquire).not.toHaveBeenCalled();
   });
   it.each(['session', 'station', 'open', 'destination', 'activation', 'comment-activation', 'text', 'comment',
