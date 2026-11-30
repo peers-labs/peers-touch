@@ -3,6 +3,22 @@
 > **Status**: 搜索所需方案已确认；P2/P3 候选仍待评审
 > 父模块已接受决策 UI-D01…D04 继续生效；本文件不重复定义，只引用。
 
+## CMP-D09: 互动对照沿用原 Journey、Portal 和 Feature owner
+
+静态搜索捕获在原型只能显示，不能打开其不透明对象 ID，也不包含操作响应。
+因此把互动输入合同放在原型 host，原 Journey 在原 owner 授权打开后导出有限
+呈现上下文，Portal 只准入并分发。共享 Search 继续只接收 model 和 intents；
+业务身份、读取和权限仍在原 owner。
+
+目标 Feature 接住对象、定位和焦点后才结束搜索，返回复用原 adapter 状态。
+缺数据与未录动作失败，不替换为 seed，不缩小验收矩阵。静态诊断、普通原型
+示例和当前源码原生互动证据是不同输入，不能相互提升。
+
+代价是多一个有资源预算的 host 数据合同、逐字段转换和关系校验维护面。
+不接受另建 replay 服务、状态数据库或独立启动流程。合同若不能表达某个原
+Journey 要求的 owner，应扩展该 owner 的显式投影并复审；不得在组件内偷读
+业务或绕过准入。原型端口目前已实现，原生导出及正式对照仍未完成。
+
 ## CMP-D01: 复合层独立成包 `packages/ui/composite`
 
 **Context**：registry 已登记 CommandSurface/ConversationRow 复合缺口；父模块
@@ -113,9 +129,14 @@ PT_BRIDGE 换肤；生产宿主用默认主题。搬迁以「不改已接受像�
 
 **Resolution（2026-11-27）**：用户确认完整原型直接接入生产，并同意执行搜索
 试点。采用原型 660px/r18/200ms，同一份 `search.css` 同时供两端消费。
-旧 720px/r12/160ms 的延后方案停止生效。固定面板、coverage/action 轨道和
-opacity-only 入场沿 Desktop 连续性合同保留；范围与依据见 design.md。
+旧 720px/r12/160ms 的延后方案停止生效。固定面板和 opacity-only 入场沿
+Desktop 连续性合同保留；范围与依据见 design.md。
 角色色使用 pt token，确认原型中的遮罩与动效值留在共享 CSS，宿主不覆盖。
+
+**当前原型调整（2026-11-30，待确认）**：用户指出搜索短暂打开，底部整排
+按钮属于过度设计。删除常驻刷新、方向键和回车提示以及固定 coverage/action
+轨道。来源范围随结果滚动，完整说明在输入区按需展开，打开反馈复用输入区
+状态槽；不改变原 owner 的刷新、重试、打开与返回语义。
 
 ## CMP-D05: i18n 注入 `CompositeTranslate`，包内无词典
 

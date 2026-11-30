@@ -32,7 +32,7 @@ UI_ASSERTIONS = {
     "pagination",
     "repeat_cache", "reopen_cache", "backspace_cache", "return_cache",
     "input_continuity", "responsive_geometry", "keyboard_row_focus", "space_returns_input",
-    "explicit_refresh", "edit_invalidation", "hide_invalidation",
+    "compact_message_metadata", "edit_invalidation", "hide_invalidation",
     "functions_navigation", "empty_state", "invalid_query_error", "invalid_query_recovery",
     "logout_clears_search", "same_window_account_isolation",
 }
@@ -53,8 +53,66 @@ REQUIRED_STEPS = {
     "search.account_scope_seed", "search.account_scope_result",
 } | {f"search.{name}" for name in UI_ASSERTIONS}
 
-GEOMETRY_REGIONS = ("panel", "field", "intents", "body", "footer", "coverage", "actions")
-STABLE_GEOMETRY_REGIONS = ("panel", "field", "intents", "body", "footer")
+GEOMETRY_REGIONS = ("panel", "field", "intents", "body")
+STABLE_GEOMETRY_REGIONS = GEOMETRY_REGIONS
+RESPONSIVE_VIEWPORTS = (("wide", 1200, 800), ("short", 860, 640), ("narrow", 520, 720))
+
+# Observation only: use this same projection in the immutable frame and replay
+# transport. It must not click, scroll, focus or query a product owner.
+ROW_PRESENTATION_JS = """
+    const rowPresentation = row => {
+        const title = row.querySelector('.ptc-search-row-title');
+        const metadata = row.querySelector('.ptc-search-metadata');
+        const meta = row.querySelector('.ptc-search-row-meta');
+        const style = getComputedStyle(row);
+        return {
+            rowKey: row.dataset.searchRowKey,
+            kind: row.dataset.searchResult || 'function',
+            height: row.getBoundingClientRect().height,
+            contentWidth: row.getBoundingClientRect().width
+                - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+                - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth),
+            metadataWidth: metadata?.getBoundingClientRect().width || 0,
+            metadataHeight: metadata?.getBoundingClientRect().height || 0,
+            metadataLines: [...(meta?.querySelectorAll(':scope > span[title]') || [])]
+                .map(line => ({text: line.textContent, title: line.title})),
+            title: title?.textContent || '',
+            accessibleText: row.textContent,
+            titleWhiteSpace: title ? getComputedStyle(title).whiteSpace : '',
+            titleMask: title ? getComputedStyle(title).webkitMaskImage : '',
+            messageIcon: !!row.querySelector('.ptc-search-row-icon'),
+            zone: !!row.querySelector('.ptc-search-row-zone'),
+        };
+    };
+"""
+
+
+def compact_search_rows(rows: list[dict[str, Any]]) -> bool:
+    """Check measured content tracks and complete text, not source spellings."""
+    if not isinstance(rows, list) or not rows:
+        return False
+    for row in rows:
+        values = [row.get(key) for key in
+                  ("height", "contentWidth", "metadataWidth", "metadataHeight")]
+        if not all(isinstance(value, (int, float)) and not isinstance(value, bool)
+                   and math.isfinite(value) for value in values):
+            return False
+        height, width, metadata_width, metadata_height = values
+        if abs(height - 44) > 1 or width <= 0 or not 0 < metadata_height <= 32.5:
+            return False
+        if abs(metadata_width - min(190, max(100, width * .3))) > 1:
+            return False
+        if not row.get("title") or row["title"] not in row.get("accessibleText", "") \
+                or row.get("titleWhiteSpace") != "nowrap" \
+                or "gradient" not in row.get("titleMask", ""):
+            return False
+        if row.get("kind") == "message":
+            lines = row.get("metadataLines", [])
+            if row.get("messageIcon") or row.get("zone") or len(lines) != 2 \
+                    or any(not line.get("text") or line["text"] != line.get("title")
+                           for line in lines):
+                return False
+    return True
 
 
 def stable_search_geometry(samples: list[dict[str, Any]]) -> bool:
@@ -63,6 +121,8 @@ def stable_search_geometry(samples: list[dict[str, Any]]) -> bool:
     if not samples:
         return False
     for sample in samples:
+        if sample.get("footer") is not None or sample.get("actions") is not None:
+            return False
         viewport = sample.get("viewport", {})
         if not isinstance(viewport, dict):
             return False
@@ -165,7 +225,7 @@ class DeviceSearchGate(NativeTwoClientGate):
         ActionChains(self.receiver.driver).send_keys(key).perform()
 
     def surface(self) -> dict[str, Any]:
-        return self.receiver.execute_script("""
+        return self.receiver.execute_script(ROW_PRESENTATION_JS + """
             const watch = window.__PT_SEARCH_CAPTURE_WATCH__;
             if (watch && watch.observer.takeRecords().length) watch.revision += 1;
             const field = document.querySelector('.pt-search-field');
@@ -204,10 +264,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                 panelRadius: getComputedStyle(panel).borderRadius,
                 font: getComputedStyle(modal).fontFamily,
                 lineHeight: getComputedStyle(modal).lineHeight,
-                rows: [...modal.querySelectorAll('.pt-search-row')].map(row => ({
-                    rowKey: row.dataset.searchRowKey,
-                    height: row.getBoundingClientRect().height,
-                })),
+                rows: [...modal.querySelectorAll('.pt-search-row')].map(rowPresentation),
             };
             result.motionActive = false;
             let visible = rect.width > 0 && rect.height > 0
@@ -313,7 +370,7 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.wait_js("!document.querySelector('.ptc-search-popover')", "Search explanation closed")
         self.field().click()
         def presentation_frame() -> dict[str, Any] | None:
-            return self.receiver.execute_script("""
+            return self.receiver.execute_script(ROW_PRESENTATION_JS + """
             const modal = document.querySelector('.pt-search-overlay');
             if (!modal) return null;
             const panel = modal.querySelector('.pt-search-panel');
@@ -358,10 +415,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                     panelRadius: getComputedStyle(panel).borderRadius,
                     font: style.fontFamily,
                     lineHeight: style.lineHeight,
-                    rows: [...modal.querySelectorAll('.pt-search-row')].map(row => ({
-                        rowKey: row.dataset.searchRowKey,
-                        height: row.getBoundingClientRect().height,
-                    })),
+                    rows: [...modal.querySelectorAll('.pt-search-row')].map(rowPresentation),
                 },
                 model: {
                     query: modal.querySelector('input').value,
@@ -936,17 +990,10 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.prove_input_continuity()
         self.press(Keys.ENTER)
         self.settled()
-        before = self.counts()
-        self.receiver.find_element(".pt-search-footer button", 20).click()
-        self.settled()
-        after = self.counts()
-        self.report.runtime["search"]["cache"]["explicit_refresh"] = {
-            "before": before, "after": after,
-        }
-        self.visible("explicit_refresh", lambda: (
-            self.query in self.rows() and after["sourceReads"] > before["sourceReads"]
+        self.visible("compact_message_metadata", lambda: (
+            self.query in self.rows()
+            and compact_search_rows(self.surface()["presentation"]["rows"])
         ))
-        self.report.runtime["search"]["cache"]["explicit_refresh"]["after"] = self.counts()
         self.receiver.find_element(".pt-search-row", 20).click()
         self.wait_js("!document.querySelector('.pt-search-field')", "Chat open")
         self.cached("return_cache", lambda: (
@@ -1132,7 +1179,7 @@ class DeviceSearchGate(NativeTwoClientGate):
         observations = []
         self.report.runtime["search"]["responsiveGeometry"] = observations
         try:
-            for name, width, height in (("wide", 1200, 800), ("short", 860, 640)):
+            for name, width, height in RESPONSIVE_VIEWPORTS:
                 driver.set_window_size(round(width * scale) + chrome["width"],
                                        round(height * scale) + chrome["height"])
                 self.wait_js(f"innerWidth === {width} && innerHeight === {height}",
@@ -1154,6 +1201,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                 })
                 self.assert_condition("search_geometry_stability", (
                     self.query in before["resultText"]
+                    and compact_search_rows(before["presentation"]["rows"])
                     and after["resultCount"] == 0
                     and "geometry-empty-" in after["bodyText"]
                 ))
@@ -1165,7 +1213,7 @@ class DeviceSearchGate(NativeTwoClientGate):
             )
         self.submit(self.query)
         self.visible("responsive_geometry", lambda: (
-            len(observations) == 2 and self.query in self.rows()
+            len(observations) == len(RESPONSIVE_VIEWPORTS) and self.query in self.rows()
         ))
 
     def prove_states(self) -> None:

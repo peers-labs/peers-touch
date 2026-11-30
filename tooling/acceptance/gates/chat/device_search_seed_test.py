@@ -156,5 +156,67 @@ class DeviceSearchSeedTests(unittest.TestCase):
         gate.receiver.execute_script.assert_not_called()
 
 
+class SearchPresentationOracleTests(unittest.TestCase):
+    def geometry(self):
+        return {
+            "viewport": {"width": 960, "height": 640},
+            **{region: {"x": 10, "y": 10, "width": 100, "height": 100}
+               for region in runner.GEOMETRY_REGIONS},
+            "footer": None, "actions": None,
+        }
+
+    def row(self, width=500):
+        return {
+            "kind": "message", "height": 44, "contentWidth": width,
+            "metadataWidth": min(190, max(100, width * .3)), "metadataHeight": 32,
+            "metadataLines": [
+                {"text": "发送者", "title": "发送者"},
+                {"text": "11月30日 16:00", "title": "11月30日 16:00"},
+            ],
+            "title": "周会完整消息", "accessibleText": "周会完整消息发送者11月30日 16:00",
+            "titleWhiteSpace": "nowrap",
+            "titleMask": "linear-gradient(to right, black 88%, transparent)",
+            "messageIcon": False, "zone": False,
+        }
+
+    def test_scrolling_coverage_does_not_resize_the_persistent_shell(self):
+        initial, scrolled = self.geometry(), self.geometry()
+        scrolled["coverage"] = {"x": 10, "y": -100, "width": 100, "height": 50}
+        self.assertTrue(runner.stable_search_geometry([initial, scrolled]))
+        scrolled["body"] = {**scrolled["body"], "height": 90}
+        self.assertFalse(runner.stable_search_geometry([initial, scrolled]))
+
+    def test_reintroduced_bottom_toolbar_is_rejected(self):
+        sample = self.geometry()
+        for key in ("footer", "actions"):
+            with self.subTest(key=key):
+                self.assertFalse(runner.stable_search_geometry([
+                    {**sample, key: {"x": 10, "y": 10, "width": 100, "height": 20}},
+                ]))
+
+    def test_tracks_follow_actual_container_and_both_bounds(self):
+        for width in (250, 500, 700):
+            with self.subTest(width=width):
+                row = self.row(width)
+                self.assertTrue(runner.compact_search_rows([row]))
+                row["metadataWidth"] += 5
+                self.assertFalse(runner.compact_search_rows([row]))
+
+    def test_duplicate_owner_line_icons_and_missing_time_are_rejected(self):
+        for change in (
+            {"metadataLines": self.row()["metadataLines"] + [{"text": "联系人", "title": "联系人"}]},
+            {"metadataLines": self.row()["metadataLines"][:1]},
+            {"messageIcon": True}, {"zone": True}, {"height": 60},
+            {"metadataHeight": 48}, {"titleMask": "none"}, {"accessibleText": "周会…"},
+        ):
+            with self.subTest(change=change):
+                self.assertFalse(runner.compact_search_rows([{**self.row(), **change}]))
+
+    def test_missing_or_nonfinite_observations_do_not_pass(self):
+        for rows in (None, [], [{}], [{**self.row(), "metadataWidth": float("nan")}]):
+            with self.subTest(rows=rows):
+                self.assertFalse(runner.compact_search_rows(rows))
+
+
 if __name__ == "__main__":
     unittest.main()

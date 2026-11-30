@@ -86,6 +86,38 @@ open/copy 只给稳定 `rowKey`。`onSelectionChange/onScrollChange` 回写已�
 行 meta 接收宿主渲染节点；来源说明接收纯文本段落和列表，共享组件负责按钮、
 Popover 与内容布局。刷新通过 `onRefresh` 调用宿主强制查询；组件不内置搜索域知识。
 
+### 2.5 原型 host 的互动输入
+
+唯一类型声明为
+`packages/prototypes/shared/ui-system/search/search-replay.types.ts`；
+这些类型不进入 composite 的纯显示合同。`search-replay.ts` 负责准入和记录动作
+匹配，`GlobalSearchOverlay` 负责把当前帧装成同一个共享 UI model。
+
+| 数据 | 用途 |
+| --- | --- |
+| `PrototypeSearchReplay.version/identity/integrity` | 版本 1、源码/actor/activation/fixture 身份、原报告状态与已核验的 EvidenceStore 引用收据。 |
+| `CapturedFrame` | 一次完整 `SearchSurfaceCapture`、frame/querySession/request 身份、opaque rowKey 的显式目标及原拒绝结果。 |
+| `MessagingProjection` | 原 owner 实际打开的有限会话/消息/线程上下文；保留 ID、顺序、正文、viewer-relative from 和可用状态。`openedBy` 将该上下文绑定到原 request、frame、querySession、row、resolved ResourceRef、destination 与证据引用，缺必需字段拒绝。 |
+| `SettingsProjection` | 原功能导航目标；不伪造 ResourceRef 或 resolve 回执。 |
+| `RecordedTransition` | 当前帧与 querySession 下的 query/filter/submit/more/refresh/retry；`responseQuerySessionId` 声明响应所属查询，所有目标帧须匹配同一 request 且 revision 递增；More 绑定当前 continuation。 |
+| `RecordedOpen/OpenRequest/OpenOutcome` | 原打开结果、host 单调请求 ID，以及 capture/generation/frame/object/anchor 的接收关联。 |
+| `PrototypeSearchDemo` | 有明确标签的普通设计示例；没有原生 source、report 或 ArtifactRef，无法升级为原生对照。 |
+
+同一会话对象去重；多个目标引用 objectKey，不复制消息历史。所有可操作行必须
+有对应目标或原拒绝结果。target 的 source 必须等于发出该行的 source；message
+与 thread 必须存在于对应对象。输入、目标和响应的字段及预算在准入时校验。
+未支持媒体/owner 返回具体诊断，不补固定在线、已读、作者名或 snippet 正文。
+
+Native target 通过 `originalRequestId` 选择一个明确的原 Open；同一行可以保留
+多次原尝试，但不能凭数组顺序选择回执。原 resolve、Open 和目标观察引用必须
+与 `openedBy` 的同次操作相连；文件已核验不等于它属于这次打开。Settings
+group/section 的允许配对由现有 SettingsFeature 导出，准入不维护另一份列表。
+
+`search-replay-schema.ts` 逐槽校验闭合字段与引用；`search-replay.ts` 再校验关系。
+`search-replay-loader.ts` 在解析前限量读取清单（4 KiB）及数据（8 MiB）。
+静态 DOM 观察中的 `groupId` 对应共享 model 的 `key`，可空显示字段按观察语义
+省略；原文件不变。加载失败显示具体诊断，不转入 seed 数据。
+
 ## 3. IdentityProfileCard（后续候选）
 
 ### 3.1 视图模型（三态判别联合）

@@ -1,0 +1,267 @@
+/** Closed inert-data schemas for the existing Portal input boundary. */
+import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
+
+export class ReplayAdmissionError extends Error {
+  constructor(readonly code: string, detail: string) { super(`${code}: ${detail}`); }
+}
+export function ensure(condition: unknown, code: string, detail: string): asserts condition {
+  if (!condition) throw new ReplayAdmissionError(code, detail);
+}
+type Schema = (value: unknown, path: string) => void;
+const optional = new WeakSet<Schema>();
+const opt = (schema: Schema): Schema => {
+  const wrapper: Schema = (value, path) => { if (value !== undefined) schema(value, path); };
+  optional.add(wrapper);
+  return wrapper;
+};
+const nullable = (schema: Schema): Schema => (value, path) => { if (value !== null) schema(value, path); };
+const text: Schema = (value, path) => ensure(typeof value === 'string', 'INVALID_SHAPE', path);
+const id: Schema = (value, path) => ensure(typeof value === 'string' && value.length > 0 && value.trim() === value,
+  'INVALID_IDENTITY', path);
+const boolean: Schema = (value, path) => ensure(typeof value === 'boolean', 'INVALID_SHAPE', path);
+const number = (minimum = 0, integer = false): Schema => (value, path) => ensure(typeof value === 'number'
+  && Number.isFinite(value) && value >= minimum && (!integer || Number.isSafeInteger(value)), 'INVALID_SHAPE', path);
+const choices = (...values: unknown[]): Schema => (value, path) => ensure(values.includes(value), 'UNSUPPORTED_FIELD', path);
+const pattern = (regex: RegExp): Schema => (value, path) => {
+  id(value, path); ensure(regex.test(value as string), 'INVALID_IDENTITY', path);
+};
+const array = (schema: Schema, maximum: number, minimum = 0): Schema => (value, path) => {
+  ensure(Array.isArray(value) && value.length <= maximum && value.length >= minimum, 'OVER_BUDGET', path);
+  value.forEach((item, index) => schema(item, `${path}[${index}]`));
+};
+const object = (shape: Record<string, Schema>): Schema => (value, path) => {
+  ensure(value && typeof value === 'object' && !Array.isArray(value), 'INVALID_SHAPE', path);
+  const data = value as Record<string, unknown>;
+  ensure(Object.keys(data).every(key => Object.hasOwn(shape, key)), 'UNSUPPORTED_FIELD', `${path}: unknown key`);
+  for (const [key, schema] of Object.entries(shape)) {
+    ensure(Object.hasOwn(data, key) || optional.has(schema), 'INVALID_SHAPE', `${path}.${key}: required`);
+    schema(data[key], `${path}.${key}`);
+  }
+};
+const record = (schema: Schema, maximum: number): Schema => (value, path) => {
+  ensure(value && typeof value === 'object' && !Array.isArray(value), 'INVALID_SHAPE', path);
+  const entries = Object.entries(value);
+  ensure(entries.length <= maximum, 'OVER_BUDGET', path);
+  for (const [key, item] of entries) { id(key, path); schema(item, `${path}.${key}`); }
+};
+const discriminated = (key: string, branches: Record<string, Schema>): Schema => (value, path) => {
+  ensure(value && typeof value === 'object' && !Array.isArray(value), 'INVALID_SHAPE', path);
+  const kind = (value as Record<string, unknown>)[key];
+  ensure(typeof kind === 'string' && Object.hasOwn(branches, kind), 'UNSUPPORTED_REQUIRED_OWNER', `${path}.${key}`);
+  branches[kind](value, path);
+};
+export const artifactRefSchema = object({
+  artifactKind: choices('acceptance-artifact-ref'), workspaceId: pattern(/^[a-f0-9]{16}$/),
+  gateId: pattern(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/), runId: pattern(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/),
+  path: (value, path) => {
+    id(value, path);
+    ensure(!(value as string).startsWith('/') && !(value as string).split('/').some(part => !part || part === '.' || part === '..'),
+      'INVALID_ARTIFACT_REF', path);
+  },
+  sha256: pattern(/^[a-f0-9]{64}$/), mediaType: id,
+});
+const refs = array(artifactRefSchema, 512, 1);
+const resource: Schema = (value, path) => object({
+  kind: id, id, conversationId: opt(id), messageId: opt(id), targetPage: opt(id),
+  authorityNamespace: id, contentRevision: id,
+  anchor: opt(object({ kind: id, id })), parent: opt(resource),
+})(value, path);
+const messagingDestination = discriminated('kind', {
+  conversation: object({ kind: choices('conversation'), conversationId: id, messageId: opt(id) }),
+  thread: object({ kind: choices('thread'), conversationId: id, rootId: id, replyId: id }),
+});
+const settingsDestination = object({
+  kind: choices('settings'), group: id, section: id,
+});
+const settingsProjectionDestination = object({ group: id, section: id });
+const passiveCss: Schema = (value, path) => {
+  text(value, path);
+  const css = value as string;
+  ensure(!/[\\{};:@]|\/\*|url\s*\(/i.test(css), 'UNSUPPORTED_FIELD', `${path}: active CSS`);
+  const functions = [...css.matchAll(/([\w-]+)\s*\(/g)].map(match => match[1].toLowerCase());
+  ensure(functions.every(name => ['rgb', 'rgba', 'hsl', 'hsla', 'color', 'color-mix', 'calc',
+    'cubic-bezier', 'linear-gradient', 'radial-gradient', 'var', 'min', 'max', 'clamp'].includes(name)),
+  'UNSUPPORTED_FIELD', `${path}: CSS function`);
+};
+const row = object({
+  rowKey: id, kind: choices('person', 'conversation', 'message', 'moment', 'function', 'content'),
+  title: text, snippet: opt(text), zoneKey: opt(text), metaText: opt(text), iconId: opt(id),
+  copyText: opt(text), copyable: opt(boolean),
+  resource: opt(object({ id: opt(id), sourceId: opt(id), kind: opt(id) })),
+});
+const rows = array(row, 512);
+const model = object({
+  query: text, status: choices('idle', 'loading', 'ready', 'error'), isProgressive: boolean,
+  groups: array(object({ key: id, labelKey: id, rows }), 512),
+  quickFunctions: opt(rows), recentItems: opt(rows), showEmpty: boolean,
+  emptyTitleKey: opt(text), errorKey: opt(nullable(text)),
+  filters: array(object({ id, labelKey: id, active: boolean }), 64),
+  pendingSources: array(id, 512),
+  coverage: array(object({ zoneKey: id, detailKey: opt(id), status: opt(id) }), 512),
+  hasMore: boolean, opening: boolean, groupTitleKey: id, displayedQuery: opt(text),
+  draftMatches: opt(boolean), loadingVisible: opt(boolean), functionsMode: opt(boolean),
+  activateFirstOnSubmit: opt(boolean), selectedKey: opt(nullable(id)), scrollTop: opt(number()),
+  info: opt(object({ title: text, sections: array(object({
+    title: text, paragraphs: array(text, 512), items: opt(array(text, 512)),
+  }), 64) })),
+});
+export const presentationSchema = object({
+  model, labels: record(text, 1024),
+  theme: (value, path) => {
+    record(passiveCss, 512)(value, path);
+    ensure(Object.keys(value as object).every(key => /^--pt-[\w-]+$/.test(key)), 'UNSUPPORTED_FIELD', path);
+  },
+});
+const conversation = object({
+  id, name: text, last: text, lastAt: text, lastTs: opt(number()), unread: number(0, true),
+  tone: passiveCss, kind: choices('person', 'group'), selfDirect: opt(boolean), online: opt(boolean),
+  pinned: opt(boolean), muted: opt(boolean), myNickname: opt(text),
+  members: opt(array(object({ name: text, tone: passiveCss, role: opt(choices('owner', 'admin', 'member')) }), 512)),
+});
+const message = object({
+  id, from: choices('me', 'peer'), senderName: opt(text), senderTone: opt(passiveCss), text, at: text,
+  ts: opt(number()), kind: opt(choices('text', 'service')),
+  status: opt(choices('sending', 'sent', 'delivered', 'read', 'failed')),
+  edited: opt(boolean), recalled: opt(boolean), pinned: opt(boolean), markedForLater: opt(boolean),
+  replyTo: opt(object({ who: text, text })), threadCount: opt(number(0, true)),
+});
+const reply = object({ id, from: choices('me', 'peer'), senderName: opt(text), text, at: text });
+const messagingFields = {
+  kind: choices('messaging'), key: id, actorId: id, activationId: id, conversation,
+  messages: array(message, 1024), threads: record(array(reply, 256), 1024),
+};
+const nativeMessaging = object({
+  ...messagingFields, revision: id, authorityNamespace: id, sourceId: id,
+  retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
+  provenance: refs,
+  openedBy: array(object({
+    originalRequestId: id, frameId: id, querySessionId: id, rowKey: id,
+    destination: messagingDestination, resolved: resource, provenance: refs,
+  }), 512, 1),
+});
+const nativeObjects = array(discriminated('kind', {
+  messaging: nativeMessaging,
+  settings: object({ kind: choices('settings'), key: id, revision: id,
+    destination: settingsProjectionDestination, provenance: refs }),
+}), 128);
+const targetFields = { frameId: id, querySessionId: id, rowKey: id, objectKey: id };
+const nativeTargets = array(discriminated('binding', {
+  'messaging.device.open': object({ ...targetFields, binding: choices('messaging.device.open'),
+    sourceId: id, resolved: resource, destination: messagingDestination, originalRequestId: id }),
+  'prototype.settings': object({ ...targetFields, binding: choices('prototype.settings'),
+    destination: settingsDestination, originalRequestId: id }),
+}), 512);
+const demoTargets = array(object({
+  ...targetFields, binding: choices('prototype.messaging'), destination: messagingDestination,
+}), 512);
+const frameFields = {
+  id, revision: number(0, true), querySessionId: id, requestId: id, presentation: presentationSchema,
+  refusals: opt(array(object({
+    rowKey: id, originalRequestId: opt(id),
+    outcome: choices('denied', 'unavailable', 'unsupported', 'retryable', 'cancelled', 'stale', 'timed-out'),
+  }), 512)),
+  continuation: opt(id),
+};
+const intent = discriminated('kind', {
+  query: object({ kind: choices('query'), value: text, admitted: choices(true) }),
+  filter: object({ kind: choices('filter'), filterId: id }),
+  submit: object({ kind: choices('submit') }), refresh: object({ kind: choices('refresh') }),
+  retry: object({ kind: choices('retry') }), more: object({ kind: choices('more'), continuation: id }),
+});
+const transitionFields = {
+  id, generation: number(1, true), fromFrameId: id, querySessionId: id, requestId: id,
+  responseQuerySessionId: id, intent,
+  frameIds: array(id, 64, 1), outcome: choices('settled', 'retryable', 'denied', 'cancelled'),
+};
+const open = object({
+  captureId: id, generation: number(1, true), actorId: id, activationId: id, querySessionId: id,
+  frameId: id, rowKey: id, originalRequestId: id,
+  outcome: choices('accepted', 'unavailable', 'denied', 'unsupported', 'retryable', 'cancelled', 'stale', 'timed-out'),
+  originalResolveRef: opt(artifactRefSchema), originalOpenRef: artifactRefSchema,
+  destinationRefs: array(artifactRefSchema, 512),
+});
+export const nativeEnvelopeSchema = object({
+  version: choices(1),
+  identity: object({
+    captureId: id, nativeCommit: pattern(/^[a-f0-9]{40}$/),
+    nativeBuildDigest: pattern(/^[a-f0-9]{64}$/), sourceDigest: pattern(/^[a-f0-9]{64}$/),
+    reportRef: artifactRefSchema, reportStatus: choices('PASS', 'FAIL', 'BLOCKED'),
+    actorId: id, activationId: id, fixtureEpoch: id, fixtureKind: choices('synthetic-acceptance'),
+    scenarioId: id, scriptId: id, generation: number(1, true),
+    viewport: object({ width: number(1, true), height: number(1, true) }),
+    locale: choices('zh-CN', 'en', 'en-US'), theme: choices('light', 'dark'),
+    exportPolicy: choices('fixture-presentation-only'),
+  }),
+  integrity: object({ assembledBy: choices('device-search-journey'), verifiedArtifacts: array(object({
+    ref: artifactRefSchema, sha256: pattern(/^[a-f0-9]{64}$/),
+  }), 4096, 1) }),
+  initialFrameId: id,
+  frames: array(object({ ...frameFields, nativeObservationRef: artifactRefSchema, targets: nativeTargets }), 64, 1),
+  objects: nativeObjects,
+  transitions: array(object({ ...transitionFields, nativeActionRef: artifactRefSchema, nativeObservationRefs: refs }), 512),
+  opens: array(open, 4096),
+});
+export const demoEnvelopeSchema = object({
+  version: choices(1), kind: choices('prototype-search-demo'), id, generation: number(1, true),
+  initialFrameId: id, frames: array(object({ ...frameFields, targets: demoTargets }), 64, 1),
+  objects: array(object(messagingFields), 128),
+  transitions: array(object(transitionFields), 512),
+});
+
+export function checkInputBudget(value: unknown, depth = 0, budget = { text: 0 }) {
+  ensure(depth <= 32, 'OVER_BUDGET', 'nesting');
+  if (typeof value === 'string') {
+    const bytes = new TextEncoder().encode(value).byteLength;
+    budget.text += bytes;
+    ensure(bytes <= 64 * 1024 && budget.text <= 4 * 1024 * 1024, 'OVER_BUDGET', 'text');
+    ensure(!/-----BEGIN .*PRIVATE KEY-----/i.test(value), 'EXPORT_DENIED', 'private key');
+    ensure(!/<\/?(?:script|style|iframe|object)\b/i.test(value), 'UNSUPPORTED_FIELD', 'active content');
+  } else if (Array.isArray(value)) value.forEach(item => checkInputBudget(item, depth + 1, budget));
+  else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      ensure(!['__proto__', 'constructor', 'prototype'].includes(key), 'UNSUPPORTED_FIELD', key);
+      checkInputBudget(item, depth + 1, budget);
+    }
+  } else ensure(value === null || value === undefined || typeof value === 'number'
+    || typeof value === 'boolean', 'INVALID_SHAPE', 'inert JSON');
+  if (depth === 0) ensure(new TextEncoder().encode(JSON.stringify(value)).byteLength <= 8 * 1024 * 1024,
+    'OVER_BUDGET', 'input');
+}
+
+/** Native observation metadata stays in its original artifact, not in the model.
+ * Native optional null means the same absent slot the shared UI already renders.
+ * Only optional display slots are omitted; status, identity and rows are never filled.
+ */
+export function diagnosticPresentation(value: unknown): SearchSurfaceCapture {
+  ensure(value && typeof value === 'object' && !Array.isArray(value), 'INVALID_PRESENTATION', 'observation');
+  const observation = value as Record<string, unknown>;
+  const data = structuredClone({ model: observation.model, labels: observation.labels, theme: observation.theme });
+  ensure(data.model && typeof data.model === 'object' && !Array.isArray(data.model), 'INVALID_PRESENTATION', 'model');
+  const presentationModel = data.model as Record<string, unknown>;
+  for (const key of ['recentItems', 'quickFunctions', 'info', 'displayedQuery', 'emptyTitleKey'])
+    if (presentationModel[key] === null) delete presentationModel[key];
+  const groups = presentationModel.groups;
+  if (Array.isArray(groups)) {
+    // The DOM observer names the recorded data-group-key field groupId.
+    // Preserve that identity under the public model's key spelling.
+    for (const group of groups) {
+      if (group && typeof group === 'object' && Object.hasOwn(group, 'groupId')) {
+        ensure(!Object.hasOwn(group, 'key') || group.key === group.groupId,
+          'INVALID_PRESENTATION', 'conflicting group identity');
+        group.key = group.groupId;
+        delete group.groupId;
+      }
+    }
+    const displayRows = groups.flatMap(group => Array.isArray(group?.rows) ? group.rows : []);
+    for (const key of ['recentItems', 'quickFunctions'])
+      if (Array.isArray(presentationModel[key])) displayRows.push(...presentationModel[key]);
+    for (const displayRow of displayRows) {
+      if (!displayRow || typeof displayRow !== 'object') continue;
+      for (const key of ['snippet', 'zoneKey', 'metaText', 'iconId', 'copyText', 'resource'])
+        if (displayRow[key] === null) delete displayRow[key];
+    }
+  }
+  checkInputBudget(data);
+  presentationSchema(data, 'presentation');
+  return data as SearchSurfaceCapture;
+}

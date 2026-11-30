@@ -13,7 +13,10 @@
 
 面板沿确认原型宽 660px、圆角 18px、距顶 12vh、入场 200ms。
 为保持已接受的 Desktop 连续性，面板高度为 viewport 内固定的 600px 上限，
-coverage 保留 44px、动作行 36px，入场只变 opacity；窗口隐藏时结束相位，
+本轮原型按用户反馈删除常驻底部工具条，coverage 随结果滚动，范围说明放在
+输入区按需展开；打开反馈复用输入区状态槽。打开结果后关闭搜索，返回仍保留
+原查询、列表、选中项与滚位。此调整待当前原型确认后进入生产。
+入场只变 opacity；窗口隐藏时结束相位，
 减少动态效果时不播放动画。宽窄屏和主题是对照条件，父组件只提供角色 token。
 
 选中项使用稳定 `rowKey`。Desktop 从原 store 提供 `selectedKey/scrollTop`，
@@ -24,6 +27,43 @@ coverage 保留 44px、动作行 36px，入场只变 opacity；窗口隐藏时�
 原型场景使用共享的可序列化样本；原生 Gate 记录实际展示的同一数据形状，
 原型实际入口可回放这些数据及主题。回放只负责呈现对照，真实业务与资源权限
 仍由原生 Journey 证明。没有源码或测试导入替代 `UI-AC01/02/03`。
+
+### 同样本操作的数据接线
+
+静态 `SearchSurfaceCapture` 只证明呈现。完整操作对照使用原型 host 的
+`search-replay.types.ts` 合同：一次合成 fixture Journey 的身份、完整显示帧、
+对象投影、操作响应、resolve/Open 回执与 EvidenceStore 引用共同进入 Portal。
+Portal 核对文件摘要和关系；原 Suite 组装及最终对照器核验原引用。失败原报告
+保留 FAIL 身份，不能通过补默认目标或 seed 数据变成完整互动证据。
+
+原生 Messaging owner 在已授权的 Open 加载上下文后提供只读呈现投影；
+既有 device search Journey 组装它与当次行、source、resolve 和 anchor。
+只导出 Suite 声明且允许导出的合成对象；no-store、未授权或字段无法表示时明确
+拒绝，不从 snippet 或不透明 rowKey 拼造正文。当前原型端口支持 Messaging
+与 Settings；矩阵要求的其他 owner 仍是未完成范围，不能删行或记为 N/A。
+
+Search adapter 按已记录操作原子推进完整帧。ChatFeature 继续拥有 sessions 和
+messages，原 ConversationWorkingSet 拥有 reading、thread 和草稿。目标布局、
+anchor 接收后才关闭搜索；退出后交接焦点。返回复用同一 adapter 的查询、选择
+与滚位。普通刷新或打开不会重建 Feature；更换 capture/actor 才清理旧投影。
+
+每次新输入，包括尚未提交的输入法草稿，都使旧播放回调失效。新输入、筛选或
+关闭会关联取消 host 和目标 Feature 的待打开请求；旧 frame 或 revision 的
+回执不能关闭新的搜索，也不能随后交接焦点。从线程打开同一会话的消息时，
+先由现有 drawer owner 关闭内层线程，再定位并回报消息 anchor。
+目标 Feature 在收到 anchor 后消费该次请求，普通会话再次展开不重放旧导航。
+每次重开 Search 都重新建立退出焦点策略，不能沿用上次成功 Open 的转交标记。
+被动消息/回复通过既有 UI Focus 能力的 `ReadingAnchor` 表达定位焦点，
+不改为 Button、不添加另一层内容容器。
+
+输入与播放都有边界：8 MiB 文件、64 帧、每帧 512 行、128 对象、每会话
+1024 消息、每线程 256 回复、单段 64 KiB、总文字 4 MiB，Open deadline
+5 秒。缺响应、缺目标、错身份、过期回执或超预算整份拒绝，保留诊断。
+原型只播放已记录动作，不提供第二套业务接口、数据库或启停流程。
+
+`search-replay-demo.ts` 是明确标注的设计示例，没有原生身份与证据引用；
+它可验证原型端口，不能核销 `UI-AC01/02/03`。当前原型仍在 drafting，
+原生取证接线和当前源码正式对照尚未完成。
 
 ## 1. 问题陈述（原试点调研记录）
 

@@ -23,6 +23,23 @@ a suspended WebView animation must not retain an invisible Search surface.
 - A printable character typed on a focused result, including Space, returns
   focus to the input and continues its draft. Space must not activate the
   result's button; Enter remains the explicit keyboard open action.
+- Message result rows omit the leading icon and its reserved space. The group
+  already identifies them as messages; their text starts at the row's inset.
+- Message rows show one sender identity and its timestamp on the right.
+  Do not add the private conversation's contact name as a second owner label.
+  `renderSearchMetadata` in the shared Search UI owns newline presentation.
+  Adapters supply plain metadata; a host component that subscribes to identity
+  projections also uses this renderer rather than creating another line layout.
+- Draft density target (feedback-pr193-search-result-density): result rows use
+  a 44px rhythm, one clipped content line on the left and owner/time/context
+  or function metadata in at most two lines on the right. The metadata track
+  takes 30% of the actual row container, bounded to 100–190px. Preview text
+  fades over its final 12% (at most 2.5em); complete text remains in the data
+  and accessible name. Do not cut previews by a fixed character count.
+  Messages, functions, posts and comments share this grammar. Verify both
+  themes and actual wide/narrow containers, including long metadata, before
+  confirming this target. Native data projection and destination verification
+  remain separate from the prototype's local sample index.
 - Input admission is debounced by 120 ms. Enter submits the current draft
   immediately.
 - Until the newest response arrives, keep the previous readable results,
@@ -42,10 +59,14 @@ a suspended WebView animation must not retain an invisible Search surface.
   insert space above the result list or resize the overlay.
 - The panel has a state-independent height bounded by the current viewport.
   The input and filter rails cannot shrink; results scroll within the remaining
-  space. Coverage has a reserved, keyboard-scrollable slot above a fixed action
-  row. Initial content, pending queries, results, empty/error states, coverage
-  changes, refresh and opening feedback must not move or resize these regions.
-  Full coverage copy remains readable even when it exceeds the reserved slot.
+  space. Search is a temporary overlay: opening a result closes it. It has no
+  permanent footer toolbar, refresh button or bottom keyboard badges. Coverage
+  follows results inside their scroll region, and full source explanations
+  open from the input field. Opening feedback uses the existing field status
+  slot; errors keep their retry action beside the error. Initial content,
+  pending queries, results, empty/error states, coverage changes, refresh and
+  opening feedback must not move or resize the panel, input, filters or result
+  viewport. Coverage text remains readable by scrolling the result region.
 - Errors preserve draft text. A background-query error may retain a result
   only while the native read validity still permits it.
 
@@ -103,7 +124,8 @@ Given a native Desktop account with synchronized Chinese message history:
    stable scroll. No delayed request may overwrite a later query.
 4. Measure a fast request and a delayed real response: the latter shows
    status after 200 ms without moving the panel, field, filter rail, result
-   viewport, coverage or action row (tolerance 1 CSS px at a fixed viewport).
+   viewport (tolerance 1 CSS px at a fixed viewport). Coverage remains readable
+   within that viewport; there is no footer or action row.
    Compare initial, result, empty/error and source coverage/recovery frames;
    resize checks compare stability separately at each actual native viewport.
 5. Exercise IME, no-hit, changed-draft Enter, pagination and original-message

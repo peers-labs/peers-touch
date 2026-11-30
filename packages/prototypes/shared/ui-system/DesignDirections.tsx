@@ -14,7 +14,7 @@
  * Skins are CSS-variable token sets (data-skin); wallpapers are a second
  * independent dimension. Draft values; nothing is promoted until accepted.
  */
-import { useEffect, useState, type CSSProperties, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent } from 'react';
 import {
   Search, MessageCircle, Sparkles, Settings, Bot,
   Upload, ImageIcon,
@@ -31,6 +31,11 @@ import { MOMENT_SEEDS } from './moments/moments-data';
 import { GlobalSearchOverlay } from './search/GlobalSearchOverlay';
 import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
 import type { GlobalSearchTarget } from './search/GlobalSearchOverlay';
+import { admitPresentation, admitReplay, diagnosticPresentation } from './search/search-replay';
+import { fixtureUrl, readBoundedBytes } from './search/search-replay-loader';
+import { searchReplayDemo } from './search/search-replay-demo';
+import { replayIdentity } from './search/search-replay.types';
+import type { ChatProjectionInput, OpenOutcome, OpenRequest, ReplayInput } from './search/search-replay.types';
 import { NotificationBell } from './notifications/NotificationBell';
 import { SelfCardPopover } from './SelfCardPopover';
 import { makeTranslate, usePrefs } from './prefs';
@@ -114,24 +119,116 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     assemblyStudy || new URLSearchParams(window.location.search).get('drawer') === 'assembly' ? 'chat' : 'moments');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchCapture, setSearchCapture] = useState<SearchSurfaceCapture | null>(null);
+  const captureRequested = new URLSearchParams(window.location.search).has('searchCapture')
+    || new URLSearchParams(window.location.search).has('searchReplay');
+  const [loadDiagnostic, setLoadDiagnostic] = useState<string | null>(captureRequested ? 'CAPTURE_LOADING' : null);
+  const [searchReplay, setSearchReplay] = useState<ReplayInput | undefined>(() =>
+    new URLSearchParams(window.location.search).get('searchDemo') === 'open-return'
+      ? admitReplay(JSON.parse(JSON.stringify(searchReplayDemo()))) : undefined);
+  const [replayDiagnostic, setReplayDiagnostic] = useState<string | null>(null);
   useEffect(() => {
     const capturePath = new URLSearchParams(window.location.search).get('searchCapture');
     if (!capturePath) return;
-    const url = new URL(capturePath, window.location.origin);
-    if (url.origin !== window.location.origin || !url.pathname.startsWith('/@fs/')) return;
     const abort = new AbortController();
-    void fetch(url, { signal: abort.signal }).then(response => {
-      if (!response.ok) throw new Error('Search capture unavailable');
-      return response.json();
-    }).then((capture: SearchSurfaceCapture) => {
-      if (!capture.model || !Array.isArray(capture.model.groups)
-        || typeof capture.model.query !== 'string' || !capture.labels || !capture.theme) {
-        throw new Error('Invalid Search presentation capture');
-      }
-      setSearchCapture(capture);
-    }).catch(error => { if (!abort.signal.aborted) console.error(error); });
+    const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
+    const load = async () => {
+      const response = await fetch(fixtureUrl(capturePath, env.VITE_PROTOTYPE_WORKTREE_PATH, window.location.origin),
+        { signal: abort.signal });
+      const capture = diagnosticPresentation(JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, 8 * 1024 * 1024))));
+      admitPresentation(capture);
+      if (!abort.signal.aborted) { setSearchCapture(capture); setLoadDiagnostic(null); }
+    };
+    void load().catch(error => { if (!abort.signal.aborted) setLoadDiagnostic(String(error)); });
     return () => abort.abort();
   }, []);
+  useEffect(() => {
+    const manifestPath = new URLSearchParams(window.location.search).get('searchReplay');
+    if (!manifestPath) return;
+    const abort = new AbortController();
+    const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
+    const root = env.VITE_PROTOTYPE_WORKTREE_PATH;
+    const load = async () => {
+      const response = await fetch(fixtureUrl(manifestPath, root, window.location.origin), { signal: abort.signal });
+      const manifest = JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, 4096)));
+      if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
+        || Object.keys(manifest).sort().join(',') !== 'fixtureKind,path,sha256'
+        || manifest.fixtureKind !== 'synthetic-acceptance' || typeof manifest.path !== 'string'
+        || typeof manifest.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(manifest.sha256))
+        throw new Error('INVALID_CAPTURE_MANIFEST');
+      const payload = await fetch(fixtureUrl(manifest.path, root, window.location.origin), { signal: abort.signal });
+      const bytes = await readBoundedBytes(payload, 8 * 1024 * 1024);
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+        .map(value => value.toString(16).padStart(2, '0')).join('');
+      if (hash !== manifest.sha256) throw new Error('CAPTURE_DIGEST_MISMATCH');
+      const input = admitReplay(JSON.parse(new TextDecoder().decode(bytes)));
+      if (!('identity' in input)) throw new Error('NATIVE_CAPTURE_REQUIRED');
+      if (!abort.signal.aborted) { setSearchReplay(input); setSearchCapture(null); setLoadDiagnostic(null); }
+    };
+    void load().catch(error => { if (!abort.signal.aborted) setLoadDiagnostic(String(error)); });
+    return () => abort.abort();
+  }, []);
+  const chatProjection = useMemo<ChatProjectionInput | undefined>(() => searchReplay ? {
+    ...replayIdentity(searchReplay),
+    objects: searchReplay.objects.filter(object => object.kind === 'messaging'),
+  } : undefined, [searchReplay]);
+  const openId = useRef(0);
+  const pendingReplayOpen = useRef<{
+    request: OpenRequest; resolve: (outcome: OpenOutcome) => void; deadline: number; anchor?: HTMLElement;
+  } | null>(null);
+  const [searchReturnRequest, setSearchReturnRequest] = useState<OpenRequest | null>(null);
+  const [cancelledOpenId, setCancelledOpenId] = useState<number | null>(null);
+  const settleOpen = useCallback((outcome: OpenOutcome['outcome']) => {
+    const pending = pendingReplayOpen.current;
+    if (!pending) return;
+    window.clearTimeout(pending.deadline);
+    pending.resolve({ requestId: pending.request.id, captureId: pending.request.captureId,
+      generation: pending.request.generation, frameId: pending.request.frameId,
+      destinationKey: pending.request.target.objectKey, outcome });
+    if (outcome !== 'accepted') {
+      pendingReplayOpen.current = null;
+      setCancelledOpenId(pending.request.id);
+    }
+  }, []);
+  const cancelReplayOpen = useCallback((requestId: number) => {
+    if (pendingReplayOpen.current?.request.id !== requestId) return;
+    settleOpen('cancelled');
+    setSearchReturnRequest(current => current?.id === requestId ? null : current);
+  }, [settleOpen]);
+  const acceptAnchor = useCallback((requestId: number, anchor: HTMLElement) => {
+    const pending = pendingReplayOpen.current;
+    if (!pending || pending.request.id !== requestId || !anchor.isConnected) return;
+    pending.anchor = anchor;
+    settleOpen('accepted');
+    setSearchReturnRequest(pending.request);
+    const started = performance.now();
+    const transfer = () => {
+      if (pendingReplayOpen.current !== pending) return;
+      if (!document.querySelector('.ptc-search-overlay')) {
+        anchor.focus({ preventScroll: true });
+        if (document.activeElement !== anchor) {
+          setReplayDiagnostic('ANCHOR_FOCUS_FAILED'); setSearchOpen(true);
+        }
+        pendingReplayOpen.current = null;
+      } else if (performance.now() - started >= 5000) {
+        setReplayDiagnostic('ANCHOR_FOCUS_FAILED'); setSearchOpen(true); pendingReplayOpen.current = null;
+      } else window.requestAnimationFrame(transfer);
+    };
+    window.requestAnimationFrame(transfer);
+  }, [settleOpen]);
+  const requestReplayOpen = (request: OpenRequest) => new Promise<OpenOutcome>(resolve => {
+    if (pendingReplayOpen.current) cancelReplayOpen(pendingReplayOpen.current.request.id);
+    pendingReplayOpen.current = { request, resolve,
+      deadline: window.setTimeout(() => settleOpen('timed-out'), 5000) };
+    const destination = request.target.destination;
+    if (destination.kind === 'settings') {
+      setSettingsNav({ nonce: request.id, group: destination.group, section: destination.section });
+      setRailTab('settings');
+    } else {
+      setChatNav({ nonce: request.id, ...destination }); setRailTab('chat');
+    }
+  });
+  useEffect(() => () => { settleOpen('cancelled'); }, [searchReplay, settleOpen]);
+  const returnToSearch = () => { setReplayDiagnostic(null); setSearchOpen(true); };
   const [chatNav, setChatNav] = useState<ChatNavigationRequest | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
@@ -277,7 +374,8 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       </div>
 
       <UIProvider theme={assemblyStudy ? assemblyMode : 'light'} className={`sk-theme sk-skin-${skinId}`}
-        style={searchCapture ? searchCapture.theme : assemblyStudy ? assemblyTheme(assemblyMode) : PT_BRIDGE}>
+        style={searchCapture ? searchCapture.theme : searchReplay && 'identity' in searchReplay
+          ? searchReplay.frames[0].presentation.theme : assemblyStudy ? assemblyTheme(assemblyMode) : PT_BRIDGE}>
       <div className="sk-shell"
         data-wallpaper={noWallpaper ? 'none' : 'image'} style={shellStyle}>
         <div className="sk-shell-bg" aria-hidden="true">
@@ -346,7 +444,10 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
           {/* All three surfaces stay mounted so cross-surface state (e.g. the
               outer-rail unread badge) stays live; only the active pane shows. */}
           <div className="sk-feed-pane" data-pane-active={isChat ? 'true' : 'false'}>
-            <ChatFeature navigation={chatNav} newChatSignal={newChatSignal} onUnreadTotal={setChatUnread}
+            <ChatFeature navigation={chatNav} cancelledOpenId={cancelledOpenId}
+              newChatSignal={newChatSignal} onUnreadTotal={setChatUnread}
+              projection={chatProjection} onAnchorReady={acceptAnchor}
+              onSearchReturn={searchReturnRequest?.target.destination.kind !== 'settings' && searchReturnRequest ? returnToSearch : undefined}
               onOpenMomentsProfile={openMomentsProfile} onOpenMoment={openMoment} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
@@ -356,19 +457,28 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
             <MomentsFeature navigation={momentsNav} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
-            <SettingsFeature navigation={settingsNav} />
+            <SettingsFeature navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
+              onSearchReturn={searchReturnRequest?.target.destination.kind === 'settings' ? returnToSearch : undefined} />
           </div>
         </main>
       </div>
 
-      <GlobalSearchOverlay
-        key={searchCapture ? JSON.stringify(searchCapture.model) : 'seed'}
+      {(!captureRequested || searchCapture || searchReplay) && <GlobalSearchOverlay
+        key={searchReplay ? `${replayIdentity(searchReplay).captureId}:${replayIdentity(searchReplay).generation}`
+          : searchCapture ? 'static-capture' : 'seed'}
         open={searchOpen}
         grammar={cmdGrammar}
         onClose={() => setSearchOpen(false)}
         sample={searchCapture?.model}
         sampleLabels={searchCapture?.labels}
-        onNavigate={handleSearchNavigate} />
+        replay={searchReplay}
+        nextOpenId={() => ++openId.current}
+        onRequestOpen={requestReplayOpen}
+        onCancelOpen={cancelReplayOpen}
+        onDiagnostic={setReplayDiagnostic}
+        onNavigate={handleSearchNavigate} />}
+      {searchReplay && !('identity' in searchReplay) && <output data-search-demo-label>原型示例数据</output>}
+      {(loadDiagnostic || replayDiagnostic) && <output role="status" data-search-replay-host-diagnostic>{loadDiagnostic || replayDiagnostic}</output>}
       </UIProvider>
     </div>
   );

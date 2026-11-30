@@ -4,6 +4,10 @@
 .pt-ui button,.pt-ui input,.pt-ui textarea,.pt-ui select{font:inherit}
 .pt-ui :where(button,a,input,textarea,select,[tabindex]):focus{outline:none}
 .pt-ui :where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid var(--pt-focus);outline-offset:2px}
+/* Addressed passive content owns one inset rounded focus line. No action fill
+   or focus transition: reading position and command semantics remain separate. */
+.pt-reading-anchor{border-radius:var(--pt-radius-sm)}
+.pt-ui .pt-reading-anchor:focus-visible{outline:2px solid var(--pt-focus);outline-offset:-2px}
 .pt-ui :where(button,input,textarea,select):disabled,.pt-ui :where(button,[role=button])[aria-disabled='true']{cursor:not-allowed}
 /* B19: unavailable commands remain in the tab order; aria-disabled carries state. */
 /* Visually-hidden accessibility utility. It is applied directly ON controls

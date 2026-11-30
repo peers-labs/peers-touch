@@ -1,0 +1,258 @@
+/** Portal admission: closed schemas first, then owner/request relationships. */
+import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
+import type {
+  ArtifactRef, CapturedResourceRef, MessagingDestination, ReplayInput, RecordedIntent,
+  PrototypeSearchReplay,
+} from './search-replay.types';
+import { replayIdentity } from './search-replay.types';
+import { supportsSettingsDestination } from '../settings/SettingsFeature';
+import {
+  ensure, checkInputBudget, presentationSchema, nativeEnvelopeSchema, demoEnvelopeSchema,
+} from './search-replay-schema';
+export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
+
+export function admitPresentation(value: unknown): asserts value is SearchSurfaceCapture {
+  checkInputBudget(value);
+  presentationSchema(value, 'presentation');
+  const capture = value as SearchSurfaceCapture;
+  const rows = [...capture.model.groups.flatMap(group => group.rows),
+    ...(capture.model.recentItems ?? []), ...(capture.model.quickFunctions ?? [])];
+  ensure(rows.length <= 512, 'OVER_BUDGET', 'frame rows');
+  ensure(new Set(rows.map(row => row.rowKey)).size === rows.length, 'DUPLICATE_ROW', 'frame');
+  ensure(new Set(capture.model.filters.map(filter => filter.id)).size === capture.model.filters.length,
+    'DUPLICATE_FILTER', 'frame');
+}
+const refKey = (ref: ArtifactRef) => JSON.stringify([
+  ref.workspaceId, ref.gateId, ref.runId, ref.path, ref.sha256, ref.mediaType,
+]);
+const includesRef = (refs: ArtifactRef[], ref: ArtifactRef) => refs.some(item => refKey(item) === refKey(ref));
+const destinationKey = (destination: MessagingDestination) => JSON.stringify(destination.kind === 'thread'
+  ? ['thread', destination.conversationId, destination.rootId, destination.replyId]
+  : ['conversation', destination.conversationId, destination.messageId ?? null]);
+const resourceKey = (resource: CapturedResourceRef): string => JSON.stringify([
+  resource.kind, resource.id, resource.conversationId ?? null, resource.messageId ?? null,
+  resource.targetPage ?? null, resource.authorityNamespace, resource.contentRevision,
+  resource.anchor ? [resource.anchor.kind, resource.anchor.id] : null,
+  resource.parent ? resourceKey(resource.parent) : null,
+]);
+
+export function admitReplay(value: unknown): ReplayInput {
+  checkInputBudget(value);
+  const demo = !!value && typeof value === 'object'
+    && (value as { kind?: unknown }).kind === 'prototype-search-demo';
+  (demo ? demoEnvelopeSchema : nativeEnvelopeSchema)(value, 'replay');
+  // Cast only after every required slot and nested value passed its schema.
+  const input = value as ReplayInput;
+  const identity = replayIdentity(input);
+  const objects = new Map<string, ReplayInput['objects'][number]>();
+  const conversationIds = new Set<string>();
+  for (const projection of input.objects) {
+    ensure(!objects.has(projection.key), 'DUPLICATE_OBJECT', projection.key);
+    if (projection.kind === 'messaging') {
+      ensure(projection.actorId === identity.actorId && projection.activationId === identity.activationId,
+        'WRONG_ACTOR', projection.key);
+      ensure(!conversationIds.has(projection.conversation.id), 'DUPLICATE_CONVERSATION', projection.conversation.id);
+      conversationIds.add(projection.conversation.id);
+      const messages = new Set(projection.messages.map(message => message.id));
+      ensure(messages.size === projection.messages.length, 'DUPLICATE_MESSAGE', projection.key);
+      for (const [rootId, replies] of Object.entries(projection.threads)) {
+        ensure(messages.has(rootId), 'MISSING_ANCHOR', rootId);
+        ensure(new Set(replies.map(reply => reply.id)).size === replies.length, 'DUPLICATE_REPLY', rootId);
+      }
+    } else ensure(supportsSettingsDestination(projection.destination.group, projection.destination.section),
+      'UNSUPPORTED_DESTINATION', projection.key);
+    objects.set(projection.key, projection);
+  }
+  const frames = new Map<string, ReplayInput['frames'][number]>();
+  for (const frame of input.frames) {
+    ensure(!frames.has(frame.id), 'DUPLICATE_FRAME', frame.id);
+    admitPresentation(frame.presentation);
+    const rows = [...frame.presentation.model.groups.flatMap(group => group.rows),
+      ...(frame.presentation.model.recentItems ?? []), ...(frame.presentation.model.quickFunctions ?? [])];
+    const keys = new Set<string>();
+    for (const target of frame.targets) {
+      const row = rows.find(row => row.rowKey === target.rowKey);
+      const projection = objects.get(target.objectKey);
+      ensure(row && projection && !keys.has(target.rowKey) && target.frameId === frame.id
+        && target.querySessionId === frame.querySessionId, 'INVALID_TARGET', target.rowKey);
+      keys.add(target.rowKey);
+      if (target.binding === 'prototype.settings') {
+        ensure(projection.kind === 'settings' && row.kind === 'function'
+          && projection.destination.group === target.destination.group
+          && projection.destination.section === target.destination.section
+          && supportsSettingsDestination(target.destination.group, target.destination.section),
+        'WRONG_OBJECT', target.rowKey);
+        continue;
+      }
+      const destination = target.destination;
+      ensure(projection.kind === 'messaging'
+        && projection.conversation.id === destination.conversationId, 'WRONG_OBJECT', target.rowKey);
+      const anchor = destination.kind === 'thread' ? destination.rootId : destination.messageId;
+      ensure(anchor === undefined || projection.messages.some(message => message.id === anchor),
+        'MISSING_ANCHOR', target.rowKey);
+      if (destination.kind === 'thread') ensure(projection.threads[destination.rootId]
+        ?.some(reply => reply.id === destination.replyId), 'MISSING_REPLY', target.rowKey);
+      if (target.binding === 'messaging.device.open') {
+        const resolved = target.resolved;
+        ensure('openedBy' in projection && row.resource?.sourceId === target.sourceId
+          && projection.sourceId === target.sourceId && row.resource.id === resolved.id
+          && row.resource.kind === resolved.kind && resolved.conversationId === destination.conversationId
+          && resolved.authorityNamespace === projection.authorityNamespace,
+        'WRONG_SOURCE', target.rowKey);
+        const messageId = destination.kind === 'thread' ? destination.replyId : destination.messageId;
+        ensure(messageId === undefined
+          ? resolved.kind === 'conversation' && resolved.id === destination.conversationId
+            && resolved.messageId === undefined && resolved.anchor === undefined
+          : resolved.kind === 'message' && resolved.id === messageId
+            && (resolved.messageId === undefined || resolved.messageId === messageId)
+            && (!resolved.anchor || resolved.anchor.kind === 'message' && resolved.anchor.id === messageId),
+        'WRONG_RESOLVED_ANCHOR', target.rowKey);
+        const selectedOpen = !demo ? (input as PrototypeSearchReplay).opens.find(item =>
+          item.originalRequestId === target.originalRequestId && item.frameId === frame.id
+          && item.rowKey === target.rowKey) : undefined;
+        if (selectedOpen?.outcome === 'accepted') {
+          const contexts = projection.openedBy.filter(item => item.originalRequestId === target.originalRequestId);
+          ensure(contexts.length === 1 && contexts[0].frameId === frame.id
+            && contexts[0].querySessionId === frame.querySessionId && contexts[0].rowKey === target.rowKey
+            && destinationKey(contexts[0].destination) === destinationKey(destination)
+            && resourceKey(contexts[0].resolved) === resourceKey(resolved),
+          'WRONG_OPENED_CONTEXT', target.rowKey);
+        }
+      }
+    }
+    for (const refusal of frame.refusals ?? []) {
+      ensure(rows.some(row => row.rowKey === refusal.rowKey) && !keys.has(refusal.rowKey),
+        'INVALID_REFUSAL', refusal.rowKey);
+      keys.add(refusal.rowKey);
+    }
+    ensure(rows.every(row => keys.has(row.rowKey)), 'MISSING_TARGET', frame.id);
+    frames.set(frame.id, frame);
+  }
+  ensure(frames.has(input.initialFrameId), 'MISSING_FRAME', input.initialFrameId);
+  const transitionIds = new Set<string>();
+  const requestIds = new Set<string>();
+  for (const transition of input.transitions) {
+    const source = frames.get(transition.fromFrameId);
+    ensure(source && !transitionIds.has(transition.id) && !requestIds.has(transition.requestId)
+      && transition.generation === identity.generation && source.querySessionId === transition.querySessionId,
+    'INVALID_TRANSITION', transition.id);
+    ensure(input.transitions.filter(item => item.fromFrameId === transition.fromFrameId
+      && sameIntent(item.intent, transition.intent)).length === 1, 'AMBIGUOUS_TRANSITION', transition.id);
+    transitionIds.add(transition.id); requestIds.add(transition.requestId);
+    const intent = transition.intent;
+    if (intent.kind === 'more') ensure(source.presentation.model.hasMore
+      && source.continuation === intent.continuation, 'WRONG_CONTINUATION', transition.id);
+    if (intent.kind === 'filter') ensure(source.presentation.model.filters.some(item => item.id === intent.filterId),
+      'UNKNOWN_FILTER', transition.id);
+    const newQuery = intent.kind === 'query' && intent.value !== source.presentation.model.query;
+    ensure(newQuery ? transition.responseQuerySessionId !== source.querySessionId
+      : transition.responseQuerySessionId === source.querySessionId, 'WRONG_RESPONSE_SESSION', transition.id);
+    let revision = -1;
+    const destinations = new Set<string>();
+    for (const id of transition.frameIds) {
+      const frame = frames.get(id);
+      ensure(frame && !destinations.has(id) && frame.requestId === transition.requestId
+        && frame.querySessionId === transition.responseQuerySessionId && frame.revision > revision,
+      'WRONG_RESPONSE_FRAME', transition.id);
+      if (intent.kind === 'query') ensure(frame.presentation.model.query === intent.value,
+        'WRONG_RESPONSE_QUERY', transition.id);
+      else ensure(frame.presentation.model.query === source.presentation.model.query,
+        'WRONG_RESPONSE_QUERY', transition.id);
+      if (intent.kind === 'filter') {
+        const selected = frame.presentation.model.filters.filter(item => item.active);
+        ensure(selected.length === 1 && selected[0].id === intent.filterId,
+          'WRONG_RESPONSE_FILTER', transition.id);
+      }
+      destinations.add(id); revision = frame.revision;
+    }
+    if ('nativeObservationRefs' in transition) {
+      ensure(transition.nativeObservationRefs.length === transition.frameIds.length
+        && transition.frameIds.every((id, index) => {
+          const frame = frames.get(id)!;
+          return 'nativeObservationRef' in frame
+            && refKey(frame.nativeObservationRef) === refKey(transition.nativeObservationRefs[index]);
+        }), 'WRONG_RESPONSE_OBSERVATION', transition.id);
+    }
+  }
+  if (!demo) {
+    const replay = input as PrototypeSearchReplay;
+    const openIds = new Set<string>();
+    for (const open of replay.opens) {
+      const frame = frames.get(open.frameId);
+      const target = frame?.targets.find(target => target.rowKey === open.rowKey);
+      const refusal = frame?.refusals?.find(item => item.rowKey === open.rowKey
+        && item.originalRequestId === open.originalRequestId);
+      ensure(!openIds.has(open.originalRequestId) && open.captureId === identity.captureId
+        && open.generation === identity.generation && open.actorId === identity.actorId
+        && open.activationId === identity.activationId && open.querySessionId === frame?.querySessionId
+        && (target && 'originalRequestId' in target || refusal), 'STALE_OPEN_RECEIPT', open.rowKey);
+      openIds.add(open.originalRequestId);
+      if (!target) {
+        ensure(refusal?.outcome === open.outcome && open.destinationRefs.length === 0,
+          'WRONG_REFUSAL_RECEIPT', open.rowKey);
+        continue;
+      }
+      ensure('originalRequestId' in target, 'STALE_OPEN_RECEIPT', open.rowKey);
+      if (target.originalRequestId !== open.originalRequestId) continue; // Other explicitly recorded attempt.
+      if (target.binding === 'messaging.device.open') ensure(open.originalResolveRef, 'MISSING_RESOLVE', open.rowKey);
+      if (open.outcome === 'accepted') {
+        const projection = objects.get(target.objectKey)!;
+        ensure(open.destinationRefs.length > 0 && 'provenance' in projection
+          && open.destinationRefs.every(ref => includesRef(projection.provenance, ref)),
+        'WRONG_DESTINATION_PROVENANCE', open.rowKey);
+        if (projection.kind === 'messaging' && 'openedBy' in projection) {
+          const context = projection.openedBy.find(item => item.originalRequestId === open.originalRequestId)!;
+          ensure(context && open.originalResolveRef && includesRef(context.provenance, open.originalResolveRef)
+            && includesRef(context.provenance, open.originalOpenRef)
+            && open.destinationRefs.every(ref => includesRef(context.provenance, ref)),
+          'WRONG_OPERATION_PROVENANCE', open.rowKey);
+        } else ensure(includesRef(projection.provenance, open.originalOpenRef),
+          'WRONG_OPERATION_PROVENANCE', open.rowKey);
+      }
+    }
+    for (const frame of replay.frames) for (const target of frame.targets) {
+      ensure(replay.opens.some(open => open.originalRequestId === target.originalRequestId
+        && open.frameId === frame.id && open.rowKey === target.rowKey), 'MISSING_OPEN_RECEIPT', target.rowKey);
+    }
+    for (const frame of replay.frames) for (const refusal of frame.refusals ?? []) {
+      if (refusal.originalRequestId) ensure(replay.opens.some(open =>
+        open.originalRequestId === refusal.originalRequestId && open.frameId === frame.id
+        && open.rowKey === refusal.rowKey && open.outcome === refusal.outcome),
+      'MISSING_REFUSAL_RECEIPT', refusal.rowKey);
+    }
+    for (const projection of replay.objects) if (projection.kind === 'messaging') {
+      const ids = new Set<string>();
+      for (const context of projection.openedBy) {
+        ensure(!ids.has(context.originalRequestId) && replay.opens.some(open =>
+          open.originalRequestId === context.originalRequestId && open.outcome === 'accepted'
+          && open.frameId === context.frameId && open.rowKey === context.rowKey
+          && replay.frames.find(frame => frame.id === context.frameId)?.targets.some(target =>
+            target.originalRequestId === context.originalRequestId && target.objectKey === projection.key)),
+        'UNBOUND_OPENED_CONTEXT', projection.key);
+        ids.add(context.originalRequestId);
+      }
+    }
+    const receipts = new Set<string>();
+    for (const receipt of replay.integrity.verifiedArtifacts) {
+      ensure(receipt.sha256 === receipt.ref.sha256 && !receipts.has(refKey(receipt.ref)),
+        'INVALID_INTEGRITY', receipt.ref.path);
+      receipts.add(refKey(receipt.ref));
+    }
+    const verify = (item: unknown) => {
+      if (!item || typeof item !== 'object') return;
+      if ('artifactKind' in item) {
+        const ref = item as ArtifactRef; // All reference slots were schema-validated.
+        ensure(ref.workspaceId === replay.identity.reportRef.workspaceId && receipts.has(refKey(ref)),
+          'UNVERIFIED_ARTIFACT', ref.path);
+      } else Object.values(item).forEach(verify);
+    };
+    verify(replay.identity); verify(replay.frames); verify(replay.objects);
+    verify(replay.transitions); verify(replay.opens);
+  }
+  return input;
+}
+export function sameIntent(a: RecordedIntent, b: RecordedIntent) {
+  return a.kind === b.kind && (a.kind === 'query' ? b.kind === 'query'
+    && a.value === b.value && a.admitted === b.admitted : a.kind === 'filter' ? b.kind === 'filter'
+      && a.filterId === b.filterId : a.kind === 'more' ? b.kind === 'more' && a.continuation === b.continuation : true);
+}

@@ -35,6 +35,32 @@ Prototype host adapter                 Desktop host adapter
 - `DesignDirections.tsx` 仍持有 open 状态与 `onNavigate` 路由。
 - `global-search.css` 中被复合件接管的规则删除；仅保留宿主专属壳规则（如有）。
 
+互动对照接线仍在上述现有原型入口：
+
+1. 原 device search Journey 使用原 Open 已加载的 owner 投影，组装帧、响应、
+   目标和原始引用；EvidenceStore 先核验引用，再写核验收据及输入文件清单。
+2. `DesignDirections` 的 loader 只接收同 worktree 声明的合成 fixture 清单，
+   核对允许根、SHA-256、版本与预算，经 `admitReplay` 后按 owner 分发。
+   清单和响应流在解析前限量读取，失败保留具体诊断。原静态 `searchCapture`
+   在同一允许根内提取呈现字段，保持原数据不变；`searchDemo=open-return` 是带标签的
+   普通设计示例。两者都不能冒充完整原生互动输入。
+3. `GlobalSearchOverlay` 保留稳定 captureId/generation 的 adapter 生命周期，
+   按记录响应一起更换 model、labels 和 targets。缺响应保留原帧并报告
+   `UNRECORDED_ACTION`；每次草稿变化先使播放 generation 失效，输入法草稿不派发
+   记录动作。关闭或新意图通过请求 ID 取消 host 和目标 Feature。
+4. `ChatFeature` 原子安装会话和消息，原 workingSet 安装线程与 reading anchor；
+   `ConversationView/ThreadSheet` 只滚自己的 viewport 并回报目标接收。
+   Settings 在真实 section 布局后回报接收，不带虚构 resolve。
+5. 原 host 关联请求 ID，在接收后关闭搜索，并等待共享退出相位释放焦点边界。
+   焦点失败重开搜索；header 的 `data-search-return` 动作重开同一 adapter，
+   保留查询、选择和滚位。当前 frame/revision 不匹配的旧回执不能交接焦点；
+   capture/actor 替换取消旧请求并清理旧对象。
+
+验证需同时保留原 Native Gate、原型实际入口和最终同样本对照三份结果；
+缺原生 owner 投影或矩阵 cell 时仍是未完成范围。目前步骤 2–5 的原型端口
+进入 drafting 验证，步骤 1 的原生导出待原型确认后接线。完整准入、迟到回执、
+异常恢复和当前源码对照须复验，不以示例点击成功替代。
+
 生产侧：
 
 - `SearchOverlay.tsx` 瘦身为适配层：`useSearchStore`/`searchPresentation`/

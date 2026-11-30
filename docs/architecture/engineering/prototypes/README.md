@@ -249,23 +249,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-36201553c6f5fb0fe902410d",
-        "revision": 11,
-        "request": "刷新时保留已经加载的搜索结果及旧查询无结果提示：55条结果不得回退成20条，新查询等待期间不显示针对新查询的无结果结论；沿用已确认的布局与空格行为",
-        "requestRef": ".local/pr193-search-review/integration-final-source-review.md FSR01；native-passive-summary.json 与 pagination-passive-trace.json；本轮 PR193 复验",
+        "id": "feedback-pr193-message-single-owner",
+        "revision": 25,
+        "request": "消息结果只显示一次发送者身份和时间，移除右侧重复的私聊联系人/会话姓名；保留本轮已完成的紧凑行、按容器渐隐和全部搜索类型。先更新原型并展示本次目标。",
+        "requestRef": "用户本轮原话：一个消息只会是一个人的，不需要显示两个吧",
         "review": {
-          "sourceDigest": "e96346ca9773dd4a6c53a9d7fa39304a61dbd40441ecceac62c8aae3f9bdcb25",
-          "evidence": ".local/pr193-search-review/retention-review.html；实际 Portal 截图 retained-empty-after.jpg 和 retained-results-target.jpg 已查看；原型55条DOM与无横向溢出观察；18项共享组件测试、两包类型检查；真实原生失败与55到20记录明确为未通过",
-          "target": "沿用已确认的搜索布局与空格行为；刷新时保留已经加载的55条结果、顺序、选中项和滚动位置，只有真实内容或读取权限变化才更新；新查询等待期间及同查询刷新时保留旧查询对应的无结果提示"
+          "sourceDigest": "c397c16db19d58e6e71732368c60db7bf84b9e891e2734c90145e5ad25c81a27",
+          "evidence": ".local/pr193-renderer-current/README.md、review-target.png、experience/independent-review.md；67个fresh原型场景通过；当前118blobs、独立receipt与review-admission通过。原生仍未证明。",
+          "target": "沿用已确认的44px紧凑行、按容器渐隐、右侧元数据、消息单一发送者与时间及全部类型；本轮只将元数据排版归入共享renderer，四组画面和DOM完全一致。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "user:shuxian",
-        "request": "可以",
-        "evidence": "本会话用户要求打开 retention-review.html 查看；助手已用 open 打开并明确告知可回复确认这两个修复目标，随后用户回复“可以”，确认刷新保留已加载55条结果以及新查询返回前保留旧查询无结果提示。",
-        "sourceDigest": "e96346ca9773dd4a6c53a9d7fa39304a61dbd40441ecceac62c8aae3f9bdcb25",
-        "feedbackId": "feedback-36201553c6f5fb0fe902410d",
+        "request": "确认",
+        "evidence": "用户本轮回复「确认」，确认沿用.local/pr193-renderer-current/review-target.png及这次共享renderer整理后的当前源码摘要，继续原生落地。",
+        "sourceDigest": "c397c16db19d58e6e71732368c60db7bf84b9e891e2734c90145e5ad25c81a27",
+        "feedbackId": "feedback-pr193-message-single-owner",
         "prototypeId": "ui-system"
       }
     }

@@ -11,7 +11,7 @@ export type { RegionKey, SurfaceHooks } from './hooks';
 
 // ── P1: GlobalSearchSurface ─────────────────────────────────────────────
 
-export { GlobalSearchSurface } from './search/GlobalSearchSurface';
+export { GlobalSearchSurface, renderSearchMetadata } from './search/GlobalSearchSurface';
 export type {
   SearchResultRow,
   SearchGroup,

@@ -3,6 +3,13 @@ import { Popover as PeersPopover } from '@peers-touch/ui';
 import type { GlobalSearchSurfaceProps, SearchRegionKey, SearchResultRow, SearchGroup } from './search.types';
 import './search.css';
 
+/** Shared line presentation; hosts supply metadata and retain business ownership. */
+export function renderSearchMetadata(meta: SearchResultRow['meta']) {
+  return typeof meta === 'string' && meta.includes('\n')
+    ? meta.split('\n').map((line, index) => <span key={index} title={line}>{line}</span>)
+    : meta;
+}
+
 /**
  * Rove keyboard navigation logic (pure — zero runtime/store dependency).
  * Moved from desktop `searchFrames.nextRovingIndex` (pure function already),
@@ -90,13 +97,12 @@ function highlight(text: string, query: string, hooks: GlobalSearchSurfaceProps[
 
 const CLICK_DRAG_PX = 4;
 
-function Glyph({ kind }: { kind: 'search' | 'close' | 'open' | 'copy' | 'refresh' | 'info' }) {
+function Glyph({ kind }: { kind: 'search' | 'close' | 'open' | 'copy' | 'info' }) {
   const paths = {
     search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></>,
     close: <path d="m6 6 12 12M6 18 18 6" />,
     open: <path d="M7 17 17 7M7 7h10v10" />,
     copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></>,
-    refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1" /></>,
     info: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01" /></>,
   };
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -110,6 +116,8 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
   const [entering, setEntering] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const reportedScroll = useRef<{ body: HTMLDivElement; top: number } | null>(null);
+  const previousScrollContext = useRef({ open: false, groups: model.groups });
   const openerRef = useRef<Element | null>(null);
   const composing = useRef(false);
   const press = useRef<{ x: number; y: number } | null>(null);
@@ -169,7 +177,19 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
 
   useEffect(() => () => restoreFocus(), []);
   useLayoutEffect(() => {
-    if (open && bodyRef.current && model.scrollTop !== undefined) bodyRef.current.scrollTop = model.scrollTop;
+    const previous = previousScrollContext.current;
+    const body = bodyRef.current;
+    if (open && body && model.scrollTop !== undefined) {
+      const reported = reportedScroll.current;
+      // A host echo of this viewport's scroll must not rewind a newer key
+      // movement. Reopening or replacing content still restores host context.
+      if (!previous.open || previous.groups !== model.groups
+        || reported?.body !== body || reported.top !== model.scrollTop) {
+        reportedScroll.current = null;
+        body.scrollTop = model.scrollTop;
+      }
+    }
+    previousScrollContext.current = { open, groups: model.groups };
   }, [open, model.groups, model.scrollTop]);
   useLayoutEffect(() => {
     if (open) inputRef.current?.focus();
@@ -323,21 +343,27 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
           onClick={event => onRowClick(row.rowKey, event)}
         >
           <span className={regionClass('ptc-search-row-target', hooks, 'rowTarget')}>
-          <span className={regionClass('ptc-search-row-icon', hooks, 'rowIcon')} {...regionData(hooks, 'rowIcon')}>
-            {row.icon}
-          </span>
-          <span className="ptc-search-main">
+          {row.kind !== 'message' && (
+            <span className={regionClass('ptc-search-row-icon', hooks, 'rowIcon')} {...regionData(hooks, 'rowIcon')}>
+              {row.icon}
+            </span>
+          )}
+          <span className="ptc-search-main" data-has-snippet={!!row.snippet}>
             <span id={titleId} className={regionClass('ptc-search-row-title', hooks, 'rowTitle')} {...regionData(hooks, 'rowTitle')}>
               {highlight(row.title, model.displayedQuery ?? model.query, hooks)}
             </span>
             {row.snippet && (
               <span className="ptc-search-row-snippet">{highlight(row.snippet, model.displayedQuery ?? model.query, hooks)}</span>
             )}
-            {row.meta && <span className={regionClass('ptc-search-row-meta', hooks, 'rowSnippet')}>{row.meta}</span>}
           </span>
-          {row.zoneKey && (
-            <span className={regionClass('ptc-search-row-zone', hooks, 'rowZone')} {...regionData(hooks, 'rowZone')}>
-              {t(row.zoneKey)}
+          {(row.meta || row.zoneKey) && (
+            <span className="ptc-search-metadata">
+              {row.meta && <span className={regionClass('ptc-search-row-meta', hooks, 'rowSnippet')}>{renderSearchMetadata(row.meta)}</span>}
+              {row.zoneKey && (
+                <span className={regionClass('ptc-search-row-zone', hooks, 'rowZone')} {...regionData(hooks, 'rowZone')}>
+                  {t(row.zoneKey)}
+                </span>
+              )}
             </span>
           )}
           <span className={regionClass('ptc-search-row-open', hooks, 'rowOpen')} {...regionData(hooks, 'rowOpen')}><Glyph kind="open" /></span>
@@ -407,6 +433,15 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
         const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([disabled]), [tabindex="0"]')]
           .filter(element => element.tabIndex >= 0);
         const first = controls[0], last = controls[controls.length - 1];
+        // Keyboard events from our portaled explanation still bubble through
+        // React. Continue beside its trigger instead of leaving the dialog.
+        if (!event.currentTarget.contains(document.activeElement)) {
+          const anchorIndex = controls.findIndex(element => element.classList.contains('ptc-search-info'));
+          const nextIndex = anchorIndex + (event.shiftKey ? -1 : 1);
+          event.preventDefault();
+          (controls[nextIndex] ?? (event.shiftKey ? last : first))?.focus();
+          return;
+        }
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }}
@@ -455,10 +490,29 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
               }}
             />
             <span className="ptc-search-loading-slot">
-              {(model.loadingVisible ?? model.status === 'loading') && (
-                <span className={regionClass('ptc-search-status', hooks, 'loading')} role="status" aria-label={t('search.loading')} />
+              {(model.opening || (model.loadingVisible ?? model.status === 'loading')) && (
+                <span className={regionClass('ptc-search-status', hooks, 'loading')} role="status"
+                  aria-label={t(model.opening ? 'search.opening' : 'search.loading')} />
               )}
             </span>
+            {model.info && (
+              <span className={regionClass('ptc-search-popover-slot', hooks, 'popoverSlot')} {...regionData(hooks, 'popoverSlot')}>
+                <PeersPopover placement="bottom" label={t('search.moreInfo')} className="ptc-search-explanation"
+                  onOpenChange={next => { if (!next) inputRef.current?.focus(); }} content={
+                  <div className="ptc-search-popover" role="region" aria-label={model.info.title} tabIndex={0}>
+                    <h5 className="ptc-search-popover-title">{model.info.title}</h5>
+                    {model.info.sections.map((section, index) => <section key={index}>
+                      <h6>{section.title}</h6>
+                      {section.paragraphs.map((text, i) => <p key={i}>{text}</p>)}
+                      {section.items?.length ? <ul>{section.items.map((text, i) => <li key={i}>{text}</li>)}</ul> : null}
+                    </section>)}
+                  </div>
+                }>
+                  <button type="button" className={regionClass('ptc-search-info', hooks, 'infoButton')}
+                    aria-label={t('search.moreInfo')} title={t('search.moreInfo')}><Glyph kind="info" /></button>
+                </PeersPopover>
+              </span>
+            )}
             <kbd className="ptc-search-kbd">{t('search.keyboard.escape')}</kbd>
             <button
               type="button"
@@ -480,6 +534,7 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
               aria-selected={filter.active}
               data-search-filter={filter.id}
               className={filter.active ? 'active' : ''}
+              onFocus={event => event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })}
               onClick={() => { intents.onFilterChange(filter.id); inputRef.current?.focus(); }}
             >
               {t(filter.labelKey)}
@@ -495,7 +550,11 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
           data-displayed-query={model.displayedQuery ?? model.query}
           aria-busy={model.isProgressive || model.status === 'loading'}
           {...regionData(hooks, 'body')}
-          onScroll={event => intents.onScrollChange?.(event.currentTarget.scrollTop)}
+          onScroll={event => {
+            const body = event.currentTarget;
+            reportedScroll.current = { body, top: body.scrollTop };
+            intents.onScrollChange?.(body.scrollTop);
+          }}
         >
           {renderedGroups.map(({ group, startIndex }) => renderGroup(group, startIndex))}
 
@@ -527,54 +586,25 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
               {t('search.more')}
             </button>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className={regionClass('ptc-search-footer', hooks, 'footer')} {...regionData(hooks, 'footer')}>
-          <div className={regionClass('ptc-search-statusline', hooks, 'statusline')} tabIndex={0} aria-live="polite">
-            <span className={regionClass('ptc-search-boundary', hooks, 'boundary')}>{t('search.boundary')}</span>
-            {model.coverage.map((zone, i) => (
-              <span
-                key={i}
-                className={regionClass(`ptc-search-status-chip ptc-search-status-${zone.status ?? 'ready'}`, hooks, 'statusChip')}
-                {...regionData(hooks, 'statusChip')}
-              >
-                {t(zone.detailKey ?? 'search.zone.device')}
-              </span>
-            ))}
-            {model.pendingSources.length > 0 && (
-              <span className={regionClass('ptc-search-status-pending', hooks, 'statusPending')}>
-                {t('search.coverage.pending')}
-              </span>
-            )}
-          </div>
-          <div className={regionClass('ptc-search-footer-actions', hooks, 'footerActions')}>
-            {intents.onRefresh && <button type="button" className="ptc-search-refresh"
-              aria-label={t('search.refresh')} disabled={model.opening || model.status === 'loading'}
-              onClick={() => { intents.onRefresh?.(); inputRef.current?.focus(); }}>
-              <Glyph kind="refresh" />
-            </button>}
-            <span className="ptc-search-keys"><kbd>↑</kbd><kbd>↓</kbd> · <kbd>↵</kbd></span>
-            {model.opening && <span className="ptc-search-opening">{t('search.opening')}</span>}
-            {model.info && (
-              <span className={regionClass('ptc-search-popover-slot', hooks, 'popoverSlot')} {...regionData(hooks, 'popoverSlot')}>
-                <PeersPopover placement="bottom" label={t('search.moreInfo')} className="ptc-search-explanation"
-                  onOpenChange={next => { if (!next) inputRef.current?.focus(); }} content={
-                  <div className="ptc-search-popover">
-                    <h5 className="ptc-search-popover-title">{model.info.title}</h5>
-                    {model.info.sections.map((section, index) => <section key={index}>
-                      <h6>{section.title}</h6>
-                      {section.paragraphs.map((text, i) => <p key={i}>{text}</p>)}
-                      {section.items?.length ? <ul>{section.items.map((text, i) => <li key={i}>{text}</li>)}</ul> : null}
-                    </section>)}
-                  </div>
-                }>
-                  <button type="button" className={regionClass('ptc-search-info', hooks, 'infoButton')}
-                    aria-label={t('search.moreInfo')}><Glyph kind="info" /></button>
-                </PeersPopover>
-              </span>
-            )}
-          </div>
+          {/* Source-qualified scope stays with results, without a fixed toolbar. */}
+          {(model.coverage.length > 0 || model.pendingSources.length > 0) && (
+            <div className={regionClass('ptc-search-statusline', hooks, 'statusline')} aria-live="polite">
+              {model.coverage.map((zone, i) => (
+                <span
+                  key={i}
+                  className={regionClass(`ptc-search-status-chip ptc-search-status-${zone.status ?? 'ready'}`, hooks, 'statusChip')}
+                  {...regionData(hooks, 'statusChip')}
+                >
+                  {t(zone.detailKey ?? 'search.zone.device')}
+                </span>
+              ))}
+              {model.pendingSources.length > 0 && (
+                <span className={regionClass('ptc-search-status-pending', hooks, 'statusPending')}>
+                  {t('search.coverage.pending')}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

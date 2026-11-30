@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 from tooling.acceptance.core import ArtifactRef, ArtifactSession, EvidenceStore, REPO_ROOT
 from tooling.acceptance.gates.chat.device_search_runner import (
     GATE_ID, JOURNEY_ID, REQUIRED_ASSERTIONS, REQUIRED_STEPS, RESULT_ASSERTIONS,
-    UI_ASSERTIONS, read_counts, stable_search_geometry,
+    UI_ASSERTIONS, RESPONSIVE_VIEWPORTS, compact_search_rows, read_counts, stable_search_geometry,
 )
 from tooling.acceptance.gates.chat.native_two_client_e2e import load_report, require, validate_report
 
@@ -77,7 +77,7 @@ def validate_continuity(search: dict) -> None:
         for frame in pending
     ), "pending draft must retain the prior rows and highlight query")
     require(stable_search_geometry(frames),
-            "continuity must not move or resize the panel, field, list or footer")
+            "continuity must retain the panel, field, filters and list without a footer")
 
 
 def validate_geometry(search: dict) -> None:
@@ -91,11 +91,9 @@ def validate_geometry(search: dict) -> None:
             require({"name": name, **rendering.get("geometry", {})} in samples,
                     f"{name} geometry must match its captured native frame")
     responsive = search.get("responsiveGeometry")
-    require(isinstance(responsive, list) and len(responsive) == 2,
-            "Search requires wide and short native-window observations")
-    for observation, name, width, height in zip(
-        responsive, ("wide", "short"), (1200, 860), (800, 640),
-    ):
+    require(isinstance(responsive, list) and len(responsive) == len(RESPONSIVE_VIEWPORTS),
+            "Search requires wide, short and narrow native-window observations")
+    for observation, (name, width, height) in zip(responsive, RESPONSIVE_VIEWPORTS):
         require(observation.get("name") == name, "unexpected native resize observation")
         for state in ("results", "empty"):
             frame = observation.get(state, {})
@@ -110,6 +108,8 @@ def validate_geometry(search: dict) -> None:
         require(observation["results"]["resultCount"] > 0
                 and observation["empty"]["resultCount"] == 0,
                 f"{name} must compare real results with a completed empty query")
+        require(compact_search_rows(observation["results"].get("presentation", {}).get("rows")),
+                f"{name} must preserve 44px rows, proportional metadata and complete text")
 
 
 def validate_search_report(report: dict, source_ref: ArtifactRef, store: EvidenceStore) -> None:
@@ -163,7 +163,10 @@ def validate_search_report(report: dict, source_ref: ArtifactRef, store: Evidenc
         "Space key-up must return to the input, append one space and preserve navigation",
     )
     cache = search.get("cache", {})
-    names = {"repeat_cache", "reopen_cache", "backspace_cache", "return_cache", "explicit_refresh"}
+    require(compact_search_rows(
+        ui["compact_message_metadata"]["rendering"].get("presentation", {}).get("rows")),
+        "native message metadata requires one sender and time in the compact shared row")
+    names = {"repeat_cache", "reopen_cache", "backspace_cache", "return_cache"}
     require(set(cache) == names, "Search cache evidence is incomplete")
     log_ref = ArtifactRef.from_dict(report["evidence"]["alice-app-log"])
     lines = store.resolve(log_ref).read_text(errors="replace").splitlines()
@@ -178,11 +181,8 @@ def validate_search_report(report: dict, source_ref: ArtifactRef, store: Evidenc
         before, after = observed["before"], observed["after"]
         require(after["lineCount"] >= before["lineCount"], f"{name} log boundary is reversed")
         require(before["sourceReads"] > 0, "source-read tracing must actually observe source I/O")
-        if name == "explicit_refresh":
-            require(after["sourceReads"] > before["sourceReads"], "explicit refresh must query the source")
-        else:
-            require(after["sourceReads"] == before["sourceReads"], f"{name} queried the source")
-            require(after["hydrationReads"] == before["hydrationReads"], f"{name} rehydrated cached content")
+        require(after["sourceReads"] == before["sourceReads"], f"{name} queried the source")
+        require(after["hydrationReads"] == before["hydrationReads"], f"{name} rehydrated cached content")
     denials = search.get("denials", {})
     for name, code in (
         ("forged_authority_denied", 7), ("stale_content_denied", 8),

@@ -31,7 +31,7 @@ import { searchRowKey } from '../../services/search';
 import type { Navigation } from '../../types/navigation';
 import { SEARCH_FUNCTIONS, openSearchFunction, type SearchFunction } from './functions';
 import { SearchResultMeta } from './SearchResultMeta';
-import { SearchKind, SearchZone, type ResultItem } from '../../gen/proto/domain/search/search_pb';
+import { SearchKind, type ResultItem } from '../../gen/proto/domain/search/search_pb';
 import {
   authorizedRowCopyText, coverageStatus, deliveredCoverage,
   searchPresentation,
@@ -65,14 +65,6 @@ function kindFromProto(kind: SearchKind): CompositeRow['kind'] {
   }
 }
 
-// ── Helper: proto SearchZone → zone label key ────────────────────────────
-
-function zoneKeyFromProto(item: ResultItem): string {
-  if (item.zone === SearchZone.STATION) return 'search.zone.station';
-  if (item.zone === SearchZone.FEDERATION) return 'search.zone.federation';
-  return 'search.zone.device';
-}
-
 // ── Host row shapes ──────────────────────────────────────────────────────
 
 type HostRow =
@@ -95,8 +87,7 @@ function toCompositeRow(
       rowKey: rowKeyOf(row),
       kind: 'function',
       title: t(row.item.titleKey),
-      snippet: t(row.item.detailKey),
-      meta: undefined,
+      meta: t(row.item.detailKey),
       icon: <Icon size={15} />,
     };
   }
@@ -104,16 +95,19 @@ function toCompositeRow(
   const item = row.item;
   const kind = kindFromProto(item.kind);
   const Icon = KIND_ICON[kind] ?? MessageCircle;
-  const title = item.title || t('search.kind.message');
+  const bodyContent = item.kind === SearchKind.MESSAGE
+    || item.kind === SearchKind.SOCIAL_POST || item.kind === SearchKind.SOCIAL_COMMENT;
+  const labelKey = item.kind === SearchKind.SOCIAL_POST ? 'search.kind.socialPost'
+    : item.kind === SearchKind.SOCIAL_COMMENT ? 'search.kind.socialComment' : 'search.kind.message';
+  const title = (bodyContent ? item.snippet || item.title : item.title) || t(labelKey);
   return {
     rowKey: rowKeyOf(row),
     kind,
     title,
-    snippet: item.snippet,
+    snippet: bodyContent ? undefined : item.snippet,
     copyable: !!authorizedRowCopyText(item),
     // SearchResultMeta is a rich host-owned component (needs social store subscriptions)
     meta: <SearchResultMeta item={item} />,
-    zoneKey: zoneKeyFromProto(item),
     icon: <Icon size={15} />,
     resource: item.resource ? {
       id: item.resource.id,

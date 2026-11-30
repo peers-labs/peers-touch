@@ -123,11 +123,13 @@
 }
 
 .ptc-search-row {
+  container-type: inline-size;
   display: flex; align-items: center; gap: 11px;
   width: 100%;
+  min-height: 44px;
   border: 0; border-radius: 11px;
   background: transparent;
-  padding: 8px 10px;
+  padding: 6px 10px;
   text-align: left; cursor: pointer;
   color: var(--pt-text);
   font-family: inherit;
@@ -159,23 +161,38 @@
 
 .ptc-search-main {
   flex: 1; min-width: 0;
-  display: flex; flex-direction: column; gap: 1px;
+  display: flex; align-items: baseline; gap: 8px;
+  overflow: hidden;
 }
 .ptc-search-row-title {
   font-size: 13.5px; font-weight: 550; color: var(--pt-text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 20px; min-width: 0; flex: 1;
+  white-space: nowrap; overflow: hidden;
+  mask-image: linear-gradient(to right, #000 calc(100% - min(12%, 2.5em)), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - min(12%, 2.5em)), transparent);
+}
+.ptc-search-main[data-has-snippet='true'] .ptc-search-row-title {
+  flex: 0 1 auto; max-width: 45%;
+}
+.ptc-search-metadata {
+  flex: 0 0 clamp(100px, 30cqi, 190px); min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-end;
+  line-height: 16px; text-align: right;
 }
 .ptc-search-row-meta {
-  font-size: 11.5px; color: var(--pt-muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  width: 100%; font-size: 11.5px; color: var(--pt-secondary);
+  white-space: pre-line; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
+.ptc-search-row-meta > span[title] {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ptc-search-metadata:has(.ptc-search-row-zone) .ptc-search-row-meta { -webkit-line-clamp: 1; }
 
 .ptc-search-row-zone {
   flex-shrink: 0;
   font-size: 10.5px; color: var(--pt-muted);
-  padding: 2px 8px; border-radius: 999px;
-  background: var(--pt-subtle);
-  max-width: 150px;
+  max-width: 100%;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
@@ -208,36 +225,12 @@
   font-size: 11px; color: var(--pt-muted);
 }
 
-.ptc-search-footer {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 9px 16px;
-  border-top: 1px solid var(--pt-border);
-  font-size: 11px; color: var(--pt-muted);
-}
-.ptc-search-boundary {
-  display: inline-flex; align-items: center; gap: 5px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.ptc-search-keys { white-space: nowrap; }
-.ptc-search-keys kbd,
-.ptc-search-footer kbd {
-  font: inherit; font-size: 10.5px;
-  padding: 1px 5px; margin: 0 1px;
-  border-radius: 5px;
-  background: var(--pt-subtle);
-  border: 1px solid var(--pt-border);
-  color: var(--pt-secondary);
-}
-
 @media (max-width: 560px) {
   .ptc-search-overlay { padding: 10px 10px 16px; }
   .ptc-search-panel {
     max-height: calc(100vh - 26px);
     border-radius: 16px;
   }
-  .ptc-search-row-zone { display: none; }
-  .ptc-search-footer { font-size: 10.5px; }
-  .ptc-search-boundary { max-width: 46%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -248,7 +241,7 @@
    Linear command grammar — prototype experiment (?cmdgrammar=...).
    The line budget, not color, is the grammar: icons are naked strokes
    (never boxed), the input row has no rule, groups divide by whitespace,
-   and the panel keeps exactly ONE hairline (the footer) at ~6-7%. The
+   and the panel keeps one quiet outer hairline at ~6-7%. The
    shipped glass grammar above is untouched when data-grammar is absent.
    ===================================================================== */
 .ptc-search-overlay[data-grammar='linear-light'],
@@ -326,9 +319,7 @@
 
 /* kbd: flat stroke chip, never a filled key */
 .ptc-search-overlay[data-grammar='linear-light'] .ptc-search-kbd,
-.ptc-search-overlay[data-grammar='linear-dark'] .ptc-search-kbd,
-.ptc-search-overlay[data-grammar='linear-light'] .ptc-search-footer kbd,
-.ptc-search-overlay[data-grammar='linear-dark'] .ptc-search-footer kbd {
+.ptc-search-overlay[data-grammar='linear-dark'] .ptc-search-kbd {
   background: transparent;
   border: 1px solid var(--cmd-chip-border);
   color: var(--cmd-ink-3);
@@ -413,13 +404,6 @@
 .ptc-search-overlay[data-grammar='linear-light'] .ptc-search-boundary-inline,
 .ptc-search-overlay[data-grammar='linear-dark'] .ptc-search-boundary-inline { color: var(--cmd-ink-3); }
 
-/* the single hairline in the panel */
-.ptc-search-overlay[data-grammar='linear-light'] .ptc-search-footer,
-.ptc-search-overlay[data-grammar='linear-dark'] .ptc-search-footer {
-  border-top: 1px solid var(--cmd-hairline);
-  color: var(--cmd-ink-3);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ptc-search-overlay[data-grammar='linear-light'] .ptc-search-panel,
   .ptc-search-overlay[data-grammar='linear-dark'] .ptc-search-panel { animation: none; }
@@ -457,10 +441,15 @@
 .ptc-search-body { min-height: 0; scrollbar-width: thin; }
 .ptc-search-list { list-style: none; margin: 0; padding: 0; }
 .ptc-search-item { position: relative; display: flex; align-items: center; }
-.ptc-search-item:has(.ptc-search-copy) .ptc-search-row { padding-right: 44px; }
+.ptc-search-body:has(.ptc-search-copy) .ptc-search-row { padding-right: 44px; }
 .ptc-search-row-target { display: flex; flex: 1; align-items: center; gap: 11px; min-width: 0; }
 .ptc-search-row[aria-disabled='true'] { cursor: progress; opacity: .7; }
-.ptc-search-row-snippet { font-size: 11.5px; color: var(--pt-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+.ptc-search-row-snippet {
+  flex: 1; min-width: 0; font-size: 11.5px; color: var(--pt-secondary);
+  overflow: hidden; white-space: nowrap; user-select: text; -webkit-user-select: text;
+  mask-image: linear-gradient(to right, #000 calc(100% - min(12%, 2.5em)), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - min(12%, 2.5em)), transparent);
+}
 .ptc-search-row-title, .ptc-search-row-meta { user-select: text; -webkit-user-select: text; }
 .ptc-search-copy { position: absolute; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--pt-muted); display: grid; place-items: center; cursor: pointer; opacity: 0; }
 .ptc-search-item:hover .ptc-search-copy, .ptc-search-item.is-active .ptc-search-copy, .ptc-search-copy:focus-visible { opacity: 1; }
@@ -470,18 +459,13 @@
 .ptc-search-error button, .ptc-search-more { border: 1px solid var(--pt-border); border-radius: 8px; background: var(--pt-overlay); color: var(--pt-primary); padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; }
 .ptc-search-more { display: block; margin: 8px auto; }
 .ptc-search-more:disabled { opacity: .6; cursor: progress; }
-.ptc-search-panel button:focus-visible, .ptc-search-statusline:focus-visible { outline: 2px solid var(--pt-focus); outline-offset: -2px; }
-.ptc-search-footer { flex: none; flex-direction: column; align-items: stretch; gap: 0; padding: 0 16px; }
-.ptc-search-statusline { height: 44px; flex: none; overflow-y: auto; padding: 6px 0; display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 12px; row-gap: 4px; scrollbar-width: thin; }
+.ptc-search-panel button:focus-visible { outline: 2px solid var(--pt-focus); outline-offset: -2px; }
+.ptc-search-statusline { padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--pt-muted); }
 .ptc-search-status-chip { display: inline-flex; align-items: center; gap: 4px; line-height: 16px; }
 .ptc-search-status-pending { color: var(--pt-primary); }
-.ptc-search-footer-actions { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--pt-border); }
-.ptc-search-popover-slot { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
+.ptc-search-popover-slot { display: flex; align-items: center; flex: none; }
 .ptc-search-info { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--pt-muted); cursor: pointer; }
 .ptc-search-info:hover { background: var(--pt-subtle); }
-.ptc-search-refresh { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--pt-muted); cursor: pointer; }
-.ptc-search-refresh:hover { background: var(--pt-subtle); }
-.ptc-search-refresh:disabled { opacity: .6; cursor: progress; }
 /* Keep the confirmed explanation radius when the primitive portals into a
    host with a different local control-radius token. */
 .ptc-search-explanation { --pt-radius-md: 10px; }
@@ -494,9 +478,11 @@
 /* Existing command directory consumes the same palette grammar. Its app
    continues to own command resolution; these rails preserve its composition. */
 .ptc-search-overlay[data-command-menu] { padding: 0 16px 24px; }
-.ptc-search-overlay[data-command-menu] .ptc-search-footer { flex-direction: row; padding: 9px 16px; gap: 12px; }
-.ptc-search-opening { color: var(--pt-primary); }
-@media (max-width: 560px) { .ptc-search-panel { height: calc(100dvh - 26px); } }
+@media (max-width: 560px) {
+  .ptc-search-panel { height: calc(100dvh - 26px); }
+  /* Reserve the native horizontal scrollbar without moving the result body. */
+  .ptc-search-intents { height: 54px; align-items: flex-start; }
+}
 @media (prefers-reduced-motion: reduce) {
   .ptc-search-overlay *, .ptc-search-panel[data-search-entering='true'] { animation: none !important; transition: none !important; }
 }

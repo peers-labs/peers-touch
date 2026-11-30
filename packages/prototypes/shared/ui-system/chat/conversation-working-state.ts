@@ -71,6 +71,9 @@ export class ConversationWorkingState {
       ...this.snapshot.threads, [id]: [...(this.snapshot.threads[id] ?? []), reply],
     } });
   }
+  installThreads(threads: Record<string, ThreadReply[]>) {
+    this.publish({ ...this.snapshot, threads, threadDrafts: {} });
+  }
   dispose() {
     this.disposed = true;
     for (const timer of this.timers.values()) {
