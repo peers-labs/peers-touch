@@ -1201,6 +1201,7 @@ class SimulatorAppiumCapabilityTests(unittest.TestCase):
                             "com.peers.touch.mobile",
                         )
                         self.assertTrue(capabilities["appium:isHeadless"])
+                        self.assertTrue(capabilities["appium:ignoreAboutBlankUrl"])
                         self.assertFalse(
                             capabilities["appium:shouldTerminateApp"]
                         )

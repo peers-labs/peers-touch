@@ -539,6 +539,10 @@ class SimulatorAppiumSession:
                         IOS_WEBVIEW_CONNECT_ATTEMPT_TIMEOUT_MS
                     ),
                     "appium:includeSafariInWebviews": True,
+                    # A relaunched WKWebView first advertises about:blank.
+                    # Attaching there races page/frame initialization in the
+                    # remote debugger. Let XCUITest wait for the loaded page.
+                    "appium:ignoreAboutBlankUrl": True,
                 }
             )
             if getattr(self, "ios_native_policy", None):

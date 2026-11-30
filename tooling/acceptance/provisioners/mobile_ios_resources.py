@@ -119,6 +119,8 @@ class MobileIOSResources:
             operation = self.call("resource-propose", profile, *arguments, lease=lease)
             if operation["status"] == "pending" and action == "install":
                 operation = self.decide_install(client_id, operation, lease=lease)
+            if operation["status"] == "pending" and action == "shutdown":
+                operation = self.decide_shutdown(client_id, operation, lease=lease)
             if operation["status"] != "ready":
                 raise BlockedError(reason=f"Specific overwrite decision required: {json.dumps(operation, ensure_ascii=False)}",
                                    resource="mobile-simulator:resource-overwrite")
@@ -164,6 +166,56 @@ class MobileIOSResources:
             and isinstance(shared, list)
             and bool(shared)
             and all(isinstance(item, dict) and item.get("profile") == profile for item in shared)
+            and bool(operation.get("impactDigest"))
+        )
+        if not authorized:
+            return operation
+        return self.call(
+            "resource-decide", profile, "--operation-id", operation["id"],
+            "--decision", "force", "--impact-digest", operation["impactDigest"],
+            lease=lease,
+        )
+
+    def decide_shutdown(self, client_id: str, operation: Mapping[str, Any], *, lease):
+        """Return this caller's booted device through the same physical owner."""
+        binding = self.bindings[client_id]
+        profile = self.selections[client_id]["profile"]
+        impact = operation.get("impact")
+        if client_id not in self._booted_clients or not isinstance(impact, dict):
+            return operation
+        content = impact.get("currentContent")
+        installed = impact.get("observedInstallation")
+        shared = impact.get("sharedProfiles")
+        sessions = impact.get("sessions")
+        authorized = (
+            not profile.lower().endswith("stable")
+            and operation.get("action") == "use"
+            and operation.get("activity") == "shutdown"
+            and operation.get("profile") == profile
+            and operation.get("source") == binding.get("source")
+            and impact.get("resourceId") == binding["id"]
+            and impact.get("providerId") == binding.get("providerId")
+            and operation.get("target") is None
+            and impact.get("targetContent") is None
+            and isinstance(content, dict)
+            and content.get("verified") is True
+            and content.get("purpose") == "Acceptance"
+            and content.get("source") == binding.get("source")
+            and isinstance(installed, dict)
+            and installed.get("bundleId") == content.get("bundleId")
+            and bool(content.get("artifactDigest"))
+            and installed.get("artifactDigest") == content["artifactDigest"]
+            and impact.get("holders") == []
+            and isinstance(shared, list) and bool(shared)
+            and all(isinstance(item, dict) and item.get("profile") == profile for item in shared)
+            and isinstance(sessions, list)
+            and all(
+                isinstance(item, dict)
+                and item.get("bundleId") == content.get("bundleId")
+                and isinstance(item.get("pid"), int) and not isinstance(item["pid"], bool)
+                and item["pid"] > 0
+                for item in sessions
+            )
             and bool(operation.get("impactDigest"))
         )
         if not authorized:

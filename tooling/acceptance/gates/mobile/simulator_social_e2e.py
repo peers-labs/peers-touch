@@ -5705,6 +5705,7 @@ return state === 'delivered' || state === 'read' ? state : null;
                         ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
                         "if(v)v.scrollTop=v.scrollHeight;"
                     )
+                    image_decode = self._wait_for_visible_chat_images(session)
                     observation = session.execute_async_script("""
 const done=arguments[arguments.length-1];
 requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -5754,6 +5755,7 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>{
 }));
 """)
                     observation = self._mapping(observation, "Native Chat UX observation")
+                    observation["imageDecode"] = image_decode
                     states[state] = {
                         "observation": observation,
                         **self._capture_client(artifacts, session, f"ux-{kind}-{client_id}-{state}"),
@@ -5833,6 +5835,41 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>{
                 self._write_chat_composer_draft(session, original if isinstance(original, str) else "")
                 result[f"{kind}:{client_id}"] = states
         return result
+
+    def _wait_for_visible_chat_images(self, session: Any) -> dict[str, Any]:
+        """Wait for actual visible image elements after reopening a thread."""
+        last: dict[str, Any] = {}
+
+        def read():
+            nonlocal last
+            last = self._mapping(session.execute_script("""
+const view = Array.from(document.querySelectorAll('[data-message-viewport]'))
+  .find(n => !n.closest('[hidden],[inert]') && n.getClientRects().length > 0);
+if (!view) return {ready: false, images: []};
+const bounds = view.getBoundingClientRect();
+const images = Array.from(view.querySelectorAll('.mobile-attachment-image img'))
+  .filter(n => {
+    if (n.closest('[hidden],[inert]') || !n.getClientRects().length) return false;
+    const r = n.getBoundingClientRect();
+    return Math.min(r.bottom, bounds.bottom, innerHeight) > Math.max(r.top, bounds.top, 0)
+      && Math.min(r.right, bounds.right, innerWidth) > Math.max(r.left, bounds.left, 0);
+  }).map(n => ({
+    attachmentId: n.closest('[data-attachment-id]')?.getAttribute('data-attachment-id'),
+    complete: n.complete, naturalWidth: n.naturalWidth, naturalHeight: n.naturalHeight,
+    opacity: Number(getComputedStyle(n).opacity),
+    sourceScheme: n.currentSrc.split(':', 1)[0]
+  }));
+return {ready: images.every(n => n.complete && n.naturalWidth > 0
+  && n.naturalHeight > 0 && n.opacity > 0), images};
+"""), "Visible Chat image decode")
+            if last.get("ready") is True:
+                return last
+            return None
+
+        try:
+            return self._wait_for_value(read, "Visible Chat images after conversation reopen")
+        except GateError as error:
+            raise GateError(f"{error}; last image observation={json.dumps(last)}") from error
 
     def _run_native_chat_image(
         self, *, artifacts: ArtifactSession, sender_session: Any,

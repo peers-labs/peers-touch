@@ -2623,6 +2623,9 @@ process.stdout.write(JSON.stringify(result ?? null));
             }),
             patch("tooling.acceptance.gates.mobile.simulator_social_e2e.audit_keyboard_tree",
                   return_value={"keyboardTop": 600, "textFieldBottom": 500}),
+            patch.object(gate, "_wait_for_visible_chat_images", return_value={
+                "ready": True, "images": [],
+            }),
         ):
             ux = gate.run_chat_composer_ux(
                 artifacts=artifacts, sessions=sessions,
@@ -2643,6 +2646,30 @@ process.stdout.write(JSON.stringify(result ?? null));
             }),
         )
         self.assertTrue(assertions_pass(assertions))
+
+    def test_chat_image_capture_waits_for_reopened_images_to_decode(self) -> None:
+        session = Mock()
+        pending = {"ready": False, "images": [{"attachmentId": "image", "naturalWidth": 0}]}
+        decoded = {"ready": True, "images": [{"attachmentId": "image", "naturalWidth": 220}]}
+        session.execute_script.side_effect = (pending, decoded)
+        with patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            result = SimulatorSocialGate("chat")._wait_for_visible_chat_images(session)
+        self.assertEqual(result, decoded)
+        self.assertEqual(session.execute_script.call_count, 2)
+
+    def test_chat_image_capture_preserves_failed_decode_observation(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        session = Mock()
+        broken = {"ready": False, "images": [{"attachmentId": "image", "naturalWidth": 0}]}
+        session.execute_script.return_value = broken
+
+        def exhausted(read, label):
+            self.assertIsNone(read())
+            raise GateError(f"{label} did not converge")
+
+        with patch.object(gate, "_wait_for_value", side_effect=exhausted):
+            with self.assertRaisesRegex(GateError, 'last image observation=.*"naturalWidth": 0'):
+                gate._wait_for_visible_chat_images(session)
 
     def test_chat_keyboard_dismissal_does_not_hide_native_read_failures(self) -> None:
         for markup, reason in (

@@ -17,7 +17,8 @@ class MobileIOSMutationTests(unittest.TestCase):
             for name in ("first", "second")
         }, {})
         bridge.bindings = {
-            name: {"id": name} for name in ("first", "second")
+            name: {"id": name, "observation": {"state": "Shutdown"}}
+            for name in ("first", "second")
         }
         bridge.leases = {name: object() for name in bridge.bindings}
         return bridge
@@ -153,6 +154,71 @@ class MobileIOSMutationTests(unittest.TestCase):
                 bridge.call = Mock(return_value=operation)
                 with self.assertRaises(BlockedError):
                     bridge.mutate("first", "install")
+                self.assertEqual(bridge.call.call_count, 1)
+
+    def shutdown_context(self):
+        bridge, install = self.install_context()
+        target = copy.deepcopy(install["impact"]["targetContent"])
+        bridge.bindings["first"]["providerId"] = "owned-device"
+        bridge._booted_clients.add("first")
+        operation = {
+            "id": "shutdown-operation", "status": "pending", "action": "use",
+            "activity": "shutdown", "profile": "test", "target": None,
+            "source": target["source"], "impactDigest": "shutdown-impact",
+            "impact": {
+                "resourceId": "first", "providerId": "owned-device",
+                "targetContent": None, "currentContent": {**target, "verified": True},
+                "observedInstallation": {
+                    key: target[key] for key in ("bundleId", "artifactDigest")
+                },
+                "holders": [], "sessions": [{"bundleId": target["bundleId"], "pid": 123}],
+                "sharedProfiles": [{"profile": "test"}],
+            },
+        }
+        return bridge, operation
+
+    def test_owned_booted_device_shutdown_decides_exact_impact_under_lease(self):
+        bridge, operation = self.shutdown_context()
+        bridge.call = Mock(side_effect=[
+            operation, {**operation, "status": "ready"}, {"state": "Shutdown"},
+        ])
+        self.assertEqual(bridge.mutate("first", "shutdown"), {"state": "Shutdown"})
+        self.assertEqual([call.args[0] for call in bridge.call.call_args_list], [
+            "resource-propose", "resource-decide", "resource-mutate",
+        ])
+        self.assertIn("shutdown-impact", bridge.call.call_args_list[1].args)
+        self.assertTrue(all(call.kwargs["lease"] is bridge.leases["first"]
+                            for call in bridge.call.call_args_list))
+
+    def test_shutdown_refuses_unowned_or_changed_impact(self):
+        for mutation in ("running-before", "source", "provider", "package", "holder",
+                         "foreign-session", "shared-profile", "stable", "unverified"):
+            with self.subTest(mutation=mutation):
+                bridge, operation = self.shutdown_context()
+                impact = operation["impact"]
+                if mutation == "running-before":
+                    bridge._booted_clients.clear()
+                elif mutation == "source":
+                    operation["source"] = {"head": "foreign"}
+                elif mutation == "provider":
+                    impact["providerId"] = "foreign-device"
+                elif mutation == "package":
+                    impact["observedInstallation"]["artifactDigest"] = "foreign-package"
+                elif mutation == "holder":
+                    impact["holders"] = [{"owner": "foreign"}]
+                elif mutation == "foreign-session":
+                    impact["sessions"][0]["bundleId"] = "foreign.app"
+                elif mutation == "shared-profile":
+                    impact["sharedProfiles"].append({"profile": "another"})
+                elif mutation == "stable":
+                    bridge.selections["first"]["profile"] = "teststable"
+                    operation["profile"] = "teststable"
+                    impact["sharedProfiles"] = [{"profile": "teststable"}]
+                else:
+                    impact["currentContent"]["verified"] = False
+                bridge.call = Mock(return_value=operation)
+                with self.assertRaises(BlockedError):
+                    bridge.mutate("first", "shutdown")
                 self.assertEqual(bridge.call.call_count, 1)
 
 
