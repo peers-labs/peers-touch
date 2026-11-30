@@ -249,25 +249,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-6381710dfab3ac2dc64c7bb7",
-        "revision": 30,
-        "request": "搜索头部的放大镜图标和提示词不在同一视觉中心线上；统一对齐整条header，包括搜索图标、输入文字、状态/说明、ESC和关闭控件。沿用本轮已验证的筛选栏高度修复与44px紧凑结果行。",
-        "requestRef": "用户2026-11-30截图image.png及原话：Search 提示词和icon 不平行啊，不好看。整体header要在一条重心上",
+        "id": "feedback-d26c17f256311f30a06f37d4",
+        "revision": 32,
+        "request": "原生搜索打开历史私密评论时，动态页面内容把滚动容器撑高并被外层窗口裁掉。沿用当前动态原型的有界页面和容器内滚动，在ReadyView原页面容器恢复纵向flex布局。保留已认可的搜索头部、筛选栏和44px结果行；不改变评论控件，不重复聚焦或延长取证时间。",
+        "requestRef": ".local/pr193-moments-viewport-review/README.md及review-target.png；原生第六轮FAIL与aaa9797aa第九轮只读布局观察；当前1024和520窗口原型内部滚动检查PASS",
         "review": {
           "sourceDigest": "768e29f7e9f3b02e828b782f7bc1debe8f79a050158a95806f2d82cf6ade3fa9",
-          "evidence": ".local/pr193-header-current/current-target.png、README.md、evidence/current.json；14组108个有效原型样本，所有头部中心偏差0，窗口/主题/输入/筛选/Space/重开通过。旧四张误标暗色的loading原图保留，已补真实暗色四图并记录实际主题与RGB；/tmp/pr193-header-review-corrected独立accepted、11cells/127blobs及review-admission通过。原生Journey7仍FAIL，本轮原生尚未运行。",
-          "target": "搜索头部整条视觉中心线对齐：放大镜容器消除文字基线空白，说明和关闭按钮清除默认内边距；图标、提示词、状态、ESC和关闭控件共用中心线。保留56px头部、46/54px筛选栏及44px全部类型结果行。当前为Web原型，原生待复验。"
+          "evidence": ".local/pr193-moments-viewport-review/review-target.png、README.md、prototype-observations.json、review-sheet-provenance.json；1024x800和520x800实际Portal滚轮检查全部PASS；对照左图为历史Native失败，右图为当前未改Web原型，非同对象或修复后Native证明。aaa9797aa的Chat原生94项PASS及10份同数据静态呈现PASS；完整互动及正式验收未证明。",
+          "target": "沿用当前Web原型：页面限于窗口剩余高度，动态及评论只在现有列表容器内滚动；生产修复位于ReadyView的原页面容器，保留页面实例与原Open/返回动作。搜索头部、46/54px筛选栏和44px结果行保持已认可形态。原型源码未改，生产修复待本轮确认。"
         }
       },
-      "status": "confirmed",
-      "confirmation": {
-        "by": "user:shuxian",
-        "request": "可以，好很多了",
-        "evidence": "用户在本轮Web原型头部前后对照图和当前摘要冻结、独立复审及review-admission通过后回复「可以，好很多了」，认可这版头部对齐，继续原生复验。",
-        "sourceDigest": "768e29f7e9f3b02e828b782f7bc1debe8f79a050158a95806f2d82cf6ade3fa9",
-        "feedbackId": "feedback-6381710dfab3ac2dc64c7bb7",
-        "prototypeId": "ui-system"
-      }
+      "status": "pending-review",
+      "confirmation": null
     }
   ]
 }
