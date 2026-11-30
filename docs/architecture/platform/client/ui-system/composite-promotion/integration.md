@@ -37,8 +37,9 @@ Prototype host adapter                 Desktop host adapter
 
 互动对照接线仍在上述现有原型入口：
 
-1. 原 device search Journey 使用原 Open 已加载的 owner 投影，组装帧、响应、
-   目标和原始引用；EvidenceStore 先核验引用，再写核验收据及输入文件清单。
+1. 原 device search Journey 使用原 Query 的逐行读取及原 Open 已加载的 owner
+   投影，组装帧、响应、目标和原始引用。共同合成输入在写入前固定，真实资源
+   由原写入回执绑定；EvidenceStore 核验引用后写核验收据及输入文件清单。
 2. `DesignDirections` 的 loader 只接收同 worktree 声明的合成 fixture 清单，
    核对允许根、SHA-256、版本与预算，经 `admitReplay` 后按 owner 分发。
    清单和响应流在解析前限量读取，失败保留具体诊断。原静态 `searchCapture`
@@ -48,6 +49,9 @@ Prototype host adapter                 Desktop host adapter
    按记录响应一起更换 model、labels 和 targets。缺响应保留原帧并报告
    `UNRECORDED_ACTION`；每次草稿变化先使播放 generation 失效，输入法草稿不派发
    记录动作。关闭或新意图通过请求 ID 取消 host 和目标 Feature。
+   动作绑定当前 frame/revision，响应帧保存实际完成读取和逐行读取集合；
+   多页旧行沿用原调用，缓存命中不产生新 ID。内容打开同时核对 readRequestId、
+   原 Open UUID、source 及完整 ResourceRef，功能目标不伪造内容读取。
 4. `ChatFeature` 原子安装会话和消息，原 workingSet 安装线程与 reading anchor；
    `ConversationView/ThreadSheet` 只滚自己的 viewport 并回报目标接收。
    Settings 在真实 section 布局后回报接收，不带虚构 resolve。
@@ -58,7 +62,8 @@ Prototype host adapter                 Desktop host adapter
 
 验证需同时保留原 Native Gate、原型实际入口和最终同样本对照三份结果；
 缺原生 owner 投影或矩阵 cell 时仍是未完成范围。目前步骤 2–5 的原型端口
-进入 drafting 验证，步骤 1 的原生导出待原型确认后接线。完整准入、迟到回执、
+进入 drafting 验证。原读取／Open 的只读观察和 Portal 读取合同已接线；
+写入前共同输入、Social 投影与实际同样本组装尚未完成。完整准入、迟到回执、
 异常恢复和当前源码对照须复验，不以示例点击成功替代。
 
 生产侧：

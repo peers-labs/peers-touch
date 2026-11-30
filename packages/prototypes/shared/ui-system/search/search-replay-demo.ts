@@ -13,13 +13,12 @@ export function searchReplayDemo(): PrototypeSearchDemo {
       text: '原型示例：打开这条回复后，可返回刚才的搜索位置。', at: '14:30' },
   ];
   const objectKey = 'demo-context';
-  const frame = (id: string, count: number, requestId: string, query = '方案', empty = false) => {
-    const querySessionId = empty ? `demo-query-${requestId}` : 'demo-query';
+  const frame = (id: string, count: number, query = '方案', empty = false) => {
     const targets: DemoTarget[] = [];
     const rows = Array.from({ length: count }, (_, index) => {
       const message = messages.filter(message => !message.kind || message.kind === 'text')[index % messages.filter(message => !message.kind || message.kind === 'text').length];
       const rowKey = `demo-opaque-row-${index}`;
-      targets.push({ frameId: id, querySessionId, rowKey, objectKey,
+      targets.push({ frameId: id, rowKey, objectKey,
         binding: 'prototype.messaging',
         destination: index === count - 1
           ? { kind: 'thread', conversationId: conversation.id, rootId: root.id, replyId: replies[0].id }
@@ -41,17 +40,17 @@ export function searchReplayDemo(): PrototypeSearchDemo {
         groupTitleKey: 'search.results', selectedKey: null, scrollTop: 0 },
       labels: {}, theme: {},
     };
-    return { id, revision: 1, querySessionId, requestId,
+    return { id, revision: 1, mode: 'submit' as const, filter: 'all',
       presentation, targets, ...(count === 20 ? { continuation: 'demo-page-2' } : {}) };
   };
-  const initial = frame('demo-first', 20, 'demo-initial');
-  const expanded = frame('demo-expanded', 55, 'demo-more');
-  const refreshed = frame('demo-refreshed', 55, 'demo-refresh');
+  const initial = frame('demo-first', 20);
+  const expanded = frame('demo-expanded', 55);
+  const refreshed = frame('demo-refreshed', 55);
   // Re-submitting the same query retains selection and scroll.
   delete refreshed.presentation.model.scrollTop;
   delete refreshed.presentation.model.selectedKey;
   const empties = [initial, expanded, refreshed].map(source =>
-    frame(`demo-empty-${source.id}`, 0, `demo-empty-${source.id}`, '没有匹配', true));
+    frame(`demo-empty-${source.id}`, 0, '没有匹配', true));
   return {
     version: 1, kind: 'prototype-search-demo', id: 'search-open-return-design', generation: 1,
     initialFrameId: initial.id, frames: [initial, expanded, refreshed, ...empties],
@@ -62,16 +61,13 @@ export function searchReplayDemo(): PrototypeSearchDemo {
           ({ id, from, senderName, senderTone, text, at, ts, kind })),
       threads: { [root.id]: replies } }],
     transitions: [
-      { id: 'demo-more', generation: 1, fromFrameId: initial.id, querySessionId: 'demo-query',
-        requestId: 'demo-more', responseQuerySessionId: 'demo-query',
+      { id: 'demo-more', generation: 1, fromFrameId: initial.id, fromFrameRevision: initial.revision,
         intent: { kind: 'more', continuation: 'demo-page-2' },
         frameIds: [expanded.id], outcome: 'settled' },
-      { id: 'demo-refresh', generation: 1, fromFrameId: expanded.id, querySessionId: 'demo-query',
-        requestId: 'demo-refresh', responseQuerySessionId: 'demo-query',
+      { id: 'demo-refresh', generation: 1, fromFrameId: expanded.id, fromFrameRevision: expanded.revision,
         intent: { kind: 'submit' }, frameIds: [refreshed.id], outcome: 'settled' },
       ...[initial, expanded, refreshed].map((source, index) => ({
-        id: `demo-empty-${source.id}`, generation: 1, fromFrameId: source.id, querySessionId: 'demo-query',
-        requestId: `demo-empty-${source.id}`, responseQuerySessionId: empties[index].querySessionId,
+        id: `demo-empty-${source.id}`, generation: 1, fromFrameId: source.id, fromFrameRevision: source.revision,
         intent: { kind: 'query' as const, value: '没有匹配', admitted: true },
         frameIds: [empties[index].id], outcome: 'settled' as const,
       })),

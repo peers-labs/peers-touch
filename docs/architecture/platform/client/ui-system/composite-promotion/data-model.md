@@ -96,11 +96,12 @@ Popover 与内容布局。刷新通过 `onRefresh` 调用宿主强制查询；�
 | 数据 | 用途 |
 | --- | --- |
 | `PrototypeSearchReplay.version/identity/integrity` | 版本 1、源码/actor/activation/fixture 身份、原报告状态与已核验的 EvidenceStore 引用收据。 |
-| `CapturedFrame` | 一次完整 `SearchSurfaceCapture`、frame/querySession/request 身份、opaque rowKey 的显式目标及原拒绝结果。 |
-| `MessagingProjection` | 原 owner 实际打开的有限会话/消息/线程上下文；保留 ID、顺序、正文、viewer-relative from 和可用状态。`openedBy` 将该上下文绑定到原 request、frame、querySession、row、resolved ResourceRef、destination 与证据引用，缺必需字段拒绝。 |
+| `CapturedFrame` | 一次完整 `SearchSurfaceCapture`、显示 ID/revision、mode/filter、实际 `readObservation`、opaque rowKey 的显式目标及原拒绝结果。 |
+| `CapturedReadOperation/CapturedRowRead` | 原 Query 实际 request ID、身份 partition、完整 source vector 与调用参数；逐行保留 source、完整 ResourceRef 及 progressive/final 阶段。`responseRead` 保留实际完成的空响应，缓存沿用原 ID。 |
+| `MessagingProjection` | 原 owner 实际打开的有限会话/消息/线程上下文；保留 ID、顺序、正文、viewer-relative from 和可用状态。`openedBy` 将上下文绑定到 frame、row、readRequestId、原 Open UUID、resolved ResourceRef、destination 与证据引用，缺必需字段拒绝。 |
 | `SettingsProjection` | 原功能导航目标；不伪造 ResourceRef 或 resolve 回执。 |
-| `RecordedTransition` | 当前帧与 querySession 下的 query/filter/submit/more/refresh/retry；`responseQuerySessionId` 声明响应所属查询，所有目标帧须匹配同一 request 且 revision 递增；More 绑定当前 continuation。 |
-| `RecordedOpen/OpenRequest/OpenOutcome` | 原打开结果、host 单调请求 ID，以及 capture/generation/frame/object/anchor 的接收关联。 |
+| `RecordedTransition` | fromFrameId/revision 下的 query/filter/submit/more/refresh/retry；`requestIds` 只记录该动作实际开始的读取，缓存或本地响应为空。响应帧保留自身读取集合，分页旧行不改签；More 绑定当前 continuation。 |
+| `RecordedOpen/OpenRequest/OpenOutcome` | 原 Open UUID 与逐行真实读取绑定；host 的单调请求 ID 只管理播放接收，另核对 capture/generation/frame/revision/object/anchor。 |
 | `PrototypeSearchDemo` | 有明确标签的普通设计示例；没有原生 source、report 或 ArtifactRef，无法升级为原生对照。 |
 
 同一会话对象去重；多个目标引用 objectKey，不复制消息历史。所有可操作行必须
@@ -112,8 +113,17 @@ Native target 通过 `originalRequestId` 选择一个明确的原 Open；同一�
 多次原尝试，但不能凭数组顺序选择回执。原 resolve、Open 和目标观察引用必须
 与 `openedBy` 的同次操作相连；文件已核验不等于它属于这次打开。Settings
 group/section 的允许配对由现有 SettingsFeature 导出，准入不维护另一份列表。
+内容目标的 `requested` 必须与该行的完整读取资源一致，比较包含 revision、
+parent 和 anchor。`resolved` 保留原 resolve 实际返回的资源。原型不生成读取
+或原 Open ID，也不将这些观察命名为核心 Query Session。
 
 `search-replay-schema.ts` 逐槽校验闭合字段与引用；`search-replay.ts` 再校验关系。
+`search-replay-reads.ts` 核对原读取范围、逐行关联及动作响应；相同原 ID 的
+范围与 source vector 不能被重新签发。普通 demo 没有这些 Native 读取槽，
+旧查询会话字段在闭合 schema 中拒绝。
+帧按实际观察顺序保存，只有此前已经记录的读取才能作为缓存输入；
+已经记录的读取不能再声明为新调用。写入前共同输入及呈现映射尚未接线，
+当前准入对 no-store 行返回 `COMMON_FIXTURE_REQUIRED`，不安装 Native 私密字符串。
 `search-replay-loader.ts` 在解析前限量读取清单（4 KiB）及数据（8 MiB）。
 静态 DOM 观察中的 `groupId` 对应共享 model 的 `key`，可空显示字段按观察语义
 省略；原文件不变。加载失败显示具体诊断，不转入 seed 数据。

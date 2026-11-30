@@ -16,6 +16,24 @@ export type CapturedResourceRef = {
   targetPage?: string; authorityNamespace: string; contentRevision: string;
   anchor?: { kind: string; id: string }; parent?: CapturedResourceRef;
 };
+/** Original Native Query observations. These IDs are not Portal sessions. */
+export type CapturedReadOperation = {
+  requestId: string; identity: string; partition: string;
+  sources: {
+    sourceId: string; bindingId?: string; sourceRevision?: string; readScope?: string;
+    policyRevision?: string; state?: string; extent?: string; noStore?: boolean;
+  }[];
+  query: string; mode: 'suggest' | 'submit'; filter: string; locale: string;
+  cursor: string; refresh: boolean;
+};
+export type CapturedRowRead = {
+  requestId: string; rowKey: string; sourceId: string;
+  resource: CapturedResourceRef; stage: 'progressive' | 'final';
+};
+export type CapturedReadObservation = {
+  responseRead: CapturedReadOperation | null;
+  reads: CapturedReadOperation[]; rows: CapturedRowRead[];
+};
 export type MessagingProjection = {
   kind: 'messaging'; key: string; actorId: string; activationId: string;
   revision: string; authorityNamespace: string; sourceId: string;
@@ -23,7 +41,7 @@ export type MessagingProjection = {
   conversation: Conversation; messages: ChatMessage[];
   threads: Record<string, ThreadReply[]>; provenance: ArtifactRef[];
   openedBy: {
-    originalRequestId: string; frameId: string; querySessionId: string; rowKey: string;
+    originalRequestId: string; frameId: string; readRequestId: string; rowKey: string;
     destination: MessagingDestination; resolved: CapturedResourceRef; provenance: ArtifactRef[];
   }[];
 };
@@ -37,20 +55,22 @@ export type MessagingDestination =
   | { kind: 'conversation'; conversationId: string; messageId?: string }
   | { kind: 'thread'; conversationId: string; rootId: string; replyId: string };
 export type CapturedTarget = {
-  frameId: string; querySessionId: string; rowKey: string; objectKey: string; originalRequestId: string;
+  frameId: string; rowKey: string; objectKey: string; originalRequestId: string;
 } & (
-  | { binding: 'messaging.device.open'; sourceId: string;
+  | { binding: 'messaging.device.open'; sourceId: string; readRequestId: string;
+      requested: CapturedResourceRef;
       resolved: CapturedResourceRef; destination: MessagingDestination }
   | { binding: 'prototype.settings';
       destination: { kind: 'settings'; group: SettingsGroup; section: SettingsSectionKey } }
 );
 export type CapturedFrame = {
-  id: string; revision: number; querySessionId: string; requestId: string;
+  id: string; revision: number; mode: 'suggest' | 'submit' | 'functions'; filter: string;
+  readObservation: CapturedReadObservation | null;
   presentation: SearchSurfaceCapture; nativeObservationRef: ArtifactRef;
   targets: CapturedTarget[];
   /** Explicit original refusals; never silently replace a row with seed data. */
   refusals?: {
-    rowKey: string; originalRequestId?: string;
+    rowKey: string; originalRequestId?: string; readRequestId?: string;
     outcome: Exclude<OpenOutcome['outcome'], 'accepted'>;
   }[];
   continuation?: string;
@@ -61,8 +81,10 @@ export type RecordedIntent =
   | { kind: 'submit' | 'refresh' | 'retry' }
   | { kind: 'more'; continuation: string };
 export type RecordedTransition = {
-  id: string; generation: number; fromFrameId: string; querySessionId: string;
-  requestId: string; responseQuerySessionId: string; intent: RecordedIntent; frameIds: string[];
+  id: string; generation: number; fromFrameId: string; fromFrameRevision: number;
+  /** Actual calls started by this action; empty for cached/local responses. */
+  requestIds: string[];
+  intent: RecordedIntent; frameIds: string[];
   outcome: 'settled' | 'retryable' | 'denied' | 'cancelled';
   nativeActionRef: ArtifactRef; nativeObservationRefs: ArtifactRef[];
 };
@@ -70,6 +92,7 @@ export type CaptureIdentity = {
   captureId: string; nativeCommit: string; nativeBuildDigest: string; sourceDigest: string;
   reportRef: ArtifactRef; reportStatus: 'PASS' | 'FAIL' | 'BLOCKED';
   actorId: string; activationId: string; fixtureEpoch: string;
+  readIdentity: string;
   fixtureKind: 'synthetic-acceptance'; scenarioId: string; scriptId: string;
   generation: number; viewport: { width: number; height: number };
   locale: string; theme: 'light' | 'dark'; exportPolicy: 'fixture-presentation-only';
@@ -83,7 +106,7 @@ export type OpenOutcome = {
 };
 export type RecordedOpen = {
   captureId: string; generation: number; actorId: string; activationId: string;
-  querySessionId: string; frameId: string; rowKey: string; originalRequestId: string;
+  frameId: string; rowKey: string; originalRequestId: string; readRequestId?: string;
   outcome: OpenOutcome['outcome']; originalResolveRef?: ArtifactRef;
   originalOpenRef: ArtifactRef; destinationRefs: ArtifactRef[];
 };
@@ -91,12 +114,13 @@ export type PrototypeSearchReplay = {
   version: 1; identity: CaptureIdentity;
   integrity: { assembledBy: 'device-search-journey';
     verifiedArtifacts: { ref: ArtifactRef; sha256: string }[] };
+  /** Frames retain the original observation order, including cached displays. */
   initialFrameId: string; frames: CapturedFrame[];
   objects: OwnerProjection[]; transitions: RecordedTransition[]; opens: RecordedOpen[];
 };
 export type OpenRequest = {
   id: number; captureId: string; generation: number; actorId: string; activationId: string;
-  frameId: string; querySessionId: string; target: ReplayTarget;
+  frameId: string; frameRevision: number; target: ReplayTarget;
   saved: { query: string; filterId: string; functionsMode: boolean;
     selectedKey: string | null; scrollTop: number; frameId: string };
 };
@@ -104,13 +128,13 @@ export type OpenRequest = {
 export type PrototypeSearchDemo = {
   version: 1; kind: 'prototype-search-demo'; id: string; generation: number;
   initialFrameId: string;
-  frames: (Omit<CapturedFrame, 'nativeObservationRef' | 'targets'> & { targets: DemoTarget[] })[];
+  frames: (Omit<CapturedFrame, 'nativeObservationRef' | 'targets' | 'readObservation'> & { targets: DemoTarget[] })[];
   objects: Omit<MessagingProjection, 'provenance' | 'retention' | 'completeness'
     | 'authorityNamespace' | 'sourceId' | 'revision' | 'openedBy'>[];
-  transitions: Omit<RecordedTransition, 'nativeActionRef' | 'nativeObservationRefs'>[];
+  transitions: Omit<RecordedTransition, 'nativeActionRef' | 'nativeObservationRefs' | 'requestIds'>[];
 };
 export type DemoTarget = {
-  frameId: string; querySessionId: string; rowKey: string; objectKey: string;
+  frameId: string; rowKey: string; objectKey: string;
   binding: 'prototype.messaging'; destination: MessagingDestination;
 };
 export type ReplayTarget = CapturedTarget | DemoTarget;
