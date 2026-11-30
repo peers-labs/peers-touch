@@ -3,7 +3,7 @@ import { admitReplay } from './search-replay';
 import { prepareCommonFixture } from './search-replay-common';
 import { messagingReplayFixture } from './search-replay-chat.fixture';
 import type {
-  ArtifactRef, CapturedFrame, CapturedReadOperation, CapturedResourceRef, PrototypeSearchReplay,
+  ArtifactRef, CapturedAction, CapturedFrame, CapturedReadOperation, CapturedResourceRef, PrototypeSearchReplay,
 } from './search-replay.types';
 
 // Closed-shape unit inputs, never Native runtime evidence.
@@ -66,23 +66,25 @@ function fixture(): PrototypeSearchReplay {
   return JSON.parse(JSON.stringify(input));
 }
 describe('original read relationships at Portal admission (unit counterexamples)', () => {
-  it('keeps two original calls in a merged page rather than relabelling old rows', () => {
-    const replay = admitReplay(fixture()) as PrototypeSearchReplay;
+  it('keeps two original calls in a merged page rather than relabelling old rows', async () => {
+    const replay = admitReplay(await prepareFixture(fixture())) as PrototypeSearchReplay;
     expect(replay.frames[1].readObservation?.rows.map(row => row.requestId)).toEqual(['read-page-1', 'read-page-2']);
     expect(replay.identity.reportStatus).toBe('FAIL');
   });
-  it('accepts a cached frame without inventing a new original call', () => {
+  it('accepts a cached frame without inventing a new original call', async () => {
     const input = fixture();
     input.frames[1] = { ...structuredClone(input.frames[0]), id: 'second' };
     input.transitions[0].requestIds = [];
-    expect(() => admitReplay(input)).not.toThrow();
+    const prepared = await prepareFixture(input);
+    expect(() => admitReplay(prepared)).not.toThrow();
   });
-  it('keeps an actual completed empty response with no row association', () => {
+  it('keeps an actual completed empty response with no row association', async () => {
     const input = fixture();
     const observation = input.frames[1].readObservation!;
     observation.reads = [observation.responseRead!]; observation.rows = [];
     input.frames[1].presentation.model.groups = []; input.frames[1].refusals = [];
-    expect(() => admitReplay(input)).not.toThrow();
+    const prepared = await prepareFixture(input);
+    expect(() => admitReplay(prepared)).not.toThrow();
   });
   const cases: [string, (input: PrototypeSearchReplay) => void, string][] = [
     ['invented action request', input => { input.transitions[0].requestIds = ['invented']; }, 'WRONG_RESPONSE_READ'],
@@ -105,12 +107,13 @@ describe('original read relationships at Portal admission (unit counterexamples)
       observation.reads[0].sources[0].noStore = true; observation.responseRead!.sources[0].noStore = true;
     }, 'COMMON_FIXTURE_REQUIRED'],
   ];
-  it.each(cases)('rejects %s', (_, mutate, code) => {
+  it.each(cases)('rejects %s', async (_, mutate, code) => {
     const input = fixture(); mutate(input);
-    expect(() => admitReplay(input)).toThrow(code);
+    const prepared = await prepareFixture(input);
+    expect(() => admitReplay(prepared)).toThrow(code);
   });
   it.each(['contentRevision', 'anchor', 'parent', 'readRequestId', 'open'])(
-    'does not bind a target to a different %s', field => {
+    'does not bind a target to a different %s', async field => {
       const input = openedFixture();
       const target = input.frames[0].targets[0];
       if (target.binding !== 'messaging.device.open') throw new Error('unit setup');
@@ -119,16 +122,114 @@ describe('original read relationships at Portal admission (unit counterexamples)
       if (field === 'parent') target.requested.parent = { ...target.requested, id: 'parent' };
       if (field === 'readRequestId') target.readRequestId = 'read-page-2';
       if (field === 'open') input.opens[0].originalRequestId = 'other';
-      expect(() => admitReplay(input)).toThrow(field === 'open' ? 'MISSING_OPEN_RECEIPT' : 'WRONG_TARGET_READ');
+      const prepared = await prepareFixture(input);
+      expect(() => admitReplay(prepared)).toThrow(field === 'open' ? 'MISSING_OPEN_RECEIPT' : 'WRONG_TARGET_READ');
     });
   it('binds the successful original Open and loaded context to the same read', async () => {
     const fixture = await messagingReplayFixture();
     const awaited = await prepareCommonFixture(fixture.replay, fixture.readArtifact);
     expect(() => admitReplay(awaited)).not.toThrow();
     const input = openedFixture(); input.opens[0].readRequestId = 'read-page-2';
-    expect(() => admitReplay(input)).toThrow('STALE_OPEN_RECEIPT');
+    const prepared = await prepareFixture(input);
+    expect(() => admitReplay(prepared)).toThrow('STALE_OPEN_RECEIPT');
   });
+  it('requires actual action bytes and rejects a changed prepared replay', async () => {
+    expect(() => admitReplay(fixture())).toThrow('ORIGINAL_ACTION_REQUIRED');
+    const prepared = await prepareFixture(fixture());
+    prepared.transitions[0].nativeActionRef.sha256 = '0'.repeat(64);
+    expect(() => admitReplay(prepared)).toThrow('ORIGINAL_ACTION_REQUIRED');
+  });
+  it('accepts an undisplayed completed intermediate page and cancelled input prelude', async () => {
+    const input = fixture();
+    input.transitions[0].requestIds.unshift('cancelled-input', 'intermediate');
+    const prepared = await prepareFixture(input, action => {
+      const final = (action.actions as CapturedAction[])[0];
+      const intermediate = structuredClone(final.calls.at(-1)!);
+      intermediate.requestId = 'intermediate';
+      intermediate.responseRead!.requestId = 'intermediate';
+      intermediate.responseRead!.cursor = '';
+      intermediate.cursor = '';
+      const cancelled = { ...structuredClone(intermediate), requestId: 'cancelled-input',
+        outcome: 'pending' as const, responseRead: null };
+      final.calls = [intermediate, final.calls.at(-1)!];
+      final.sequence = 3;
+      action.toSequence = 3;
+      action.actions = [{ ...structuredClone(final), sequence: 2, outcome: 'cancelled', calls: [cancelled] }, final];
+    });
+    expect(() => admitReplay(prepared)).not.toThrow();
+  });
+  it.each(['pending', 'response', 'sources', 'scope', 'dropped_call', 'truncated'])(
+    'rejects an original action with %s evidence', async defect => {
+      const prepared = await prepareFixture(fixture(), action => {
+        const last = (action.actions as CapturedAction[]).at(-1)!;
+        if (defect === 'pending') last.calls[0].outcome = 'pending';
+        if (defect === 'response') last.calls[0].responseRead = null;
+        if (defect === 'sources') last.calls[0].responseRead!.sources.push(
+          structuredClone(last.calls[0].responseRead!.sources[0]));
+        if (defect === 'scope') last.calls[0].identity = 'another';
+        if (defect === 'dropped_call') last.calls = [];
+        if (defect === 'truncated') last.truncated = true;
+      });
+      expect(() => admitReplay(prepared)).toThrow(/WRONG_ORIGINAL|MISSING_OPERATION/);
+    });
 });
+
+/** Real SHA-256 relationships over synthetic unit bytes, never Native proof. */
+async function prepareFixture(input: PrototypeSearchReplay, mutate?: (action: Record<string, unknown>) => void) {
+  const artifacts = new Map<string, Uint8Array<ArrayBuffer>>();
+  const refs = input.integrity.verifiedArtifacts;
+  const put = async (path: string, data: unknown) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(data));
+    const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+      .map(value => value.toString(16).padStart(2, '0')).join('');
+    const ref = { ...input.identity.reportRef, path, sha256 };
+    artifacts.set(path, bytes); refs.push({ ref, sha256 }); return ref;
+  };
+  const transition = input.transitions[0];
+  const before = input.frames[0], after = input.frames[1];
+  const action: Record<string, unknown> = {
+    artifactKind: 'search-original-action', inputRef: input.identity.reportRef,
+    fromSequence: 1, toSequence: 2, intent: transition.intent,
+    outcome: transition.outcome, requestIds: transition.requestIds,
+    actions: [{
+      sequence: 2, identity: input.identity.readIdentity, intent: transition.intent,
+      query: after.presentation.model.query, mode: after.mode, filter: after.filter,
+      outcome: transition.outcome, errorKey: null, truncated: false,
+      calls: transition.requestIds.map(requestId => {
+        const read = after.readObservation?.reads.find(item => item.requestId === requestId);
+        return { requestId, identity: input.identity.readIdentity, query: after.presentation.model.query,
+          mode: after.mode, filter: after.filter, locale: input.identity.locale,
+          cursor: read?.cursor ?? '', refresh: read?.refresh ?? false,
+          outcome: read ? 'succeeded' : 'failed', responseRead: read ? structuredClone(read) : null };
+      }),
+    }],
+  };
+  mutate?.(action);
+  const beforeOwner = await put('before-owner.json', {
+    identity: input.identity.readIdentity, actionObservation: { sequence: 1 }, readObservation: before.readObservation,
+  });
+  const originals = action.actions as CapturedAction[];
+  const afterOwner = await put('after-owner.json', {
+    identity: input.identity.readIdentity, actionHistoryFloor: 0,
+    actionHistory: originals.slice(0, -1), actionObservation: originals.at(-1),
+    readObservation: after.readObservation,
+  });
+  before.nativeObservationRef = await put('before-frame.json', {
+    artifactKind: 'search-original-frame', inputRef: action.inputRef, ownerObservationRef: beforeOwner,
+  });
+  after.nativeObservationRef = await put('after-frame.json', {
+    artifactKind: 'search-original-frame', inputRef: action.inputRef, ownerObservationRef: afterOwner,
+  });
+  Object.assign(action, { beforeOwnerRef: beforeOwner, afterOwnerRef: afterOwner,
+    beforeFrameRef: before.nativeObservationRef, afterFrameRef: after.nativeObservationRef });
+  transition.nativeActionRef = await put('action.json', action);
+  transition.nativeObservationRefs = [after.nativeObservationRef];
+  return prepareCommonFixture(input, async ref => {
+    const bytes = artifacts.get(ref.path);
+    if (!bytes) throw new Error('missing unit bytes');
+    return bytes;
+  });
+}
 
 function openedFixture() {
   const input = fixture();

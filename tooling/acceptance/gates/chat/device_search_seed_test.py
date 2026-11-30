@@ -137,6 +137,12 @@ class DeviceSearchSeedTests(unittest.TestCase):
         gate.settled = Mock()
         gate.surface = Mock(side_effect=[{"resultCount": 40}, {"resultCount": 55}])
         events = []
+        gate.replay = SimpleNamespace(
+            begin_action=Mock(side_effect=lambda name, intent: (
+                events.append("before-observation"), {"name": name, "intent": intent},
+            )[1]),
+            finish_action=Mock(side_effect=lambda pending: events.append("after-observation")),
+        )
 
         def wait(expression, description, timeout=30):
             if ".disabled" in expression:
@@ -151,7 +157,9 @@ class DeviceSearchSeedTests(unittest.TestCase):
         gate.wait_js = wait
         gate.receiver.find_element.return_value.click.side_effect = lambda: events.append("click")
         gate.next_search_page(40, 55, 90)
-        self.assertEqual(events, ["enabled", "click", "completed"])
+        self.assertEqual(events, ["enabled", "before-observation", "click", "completed", "after-observation"])
+        gate.replay.begin_action.assert_called_once_with("pagination_40_55", {"kind": "more"})
+        gate.replay.finish_action.assert_called_once()
         gate.receiver.find_element.return_value.click.assert_called_once()
         self.assertEqual(gate.report.runtime["search"]["paginationActions"][0]["afterCount"], 55)
 
