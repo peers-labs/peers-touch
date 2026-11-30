@@ -18,6 +18,7 @@ from tooling.acceptance.core import ProvisioningError
 # Interpose the imported diagnostic producers and replace XCTestLog's
 # diagnostic-only formatters, retaining the actual input/event path.
 _XCTEST_INPUT_POLICY = r'''
+#import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "XCTestConfiguration.h"
@@ -158,6 +159,15 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     )
     if test_products != ["WebDriverAgentRunner.xctest"]:
         raise ProvisioningError("Recovery WDA test product declaration changed")
+    # XCTest loads XCTAutomationSupport transitively. Its diagnostic symbol
+    # must bind at runner load time: the SDK forbids linking WDA directly to
+    # that private framework. Permit only this one late-bound symbol.
+    linker = 'OTHER_LDFLAGS = "";'
+    if project.count(linker) != 4:
+        raise ProvisioningError("Recovery WDA library linker contract changed")
+    (destination / "WebDriverAgent.xcodeproj/project.pbxproj").write_text(
+        project.replace(linker, 'OTHER_LDFLAGS = ("$(inherited)", "-Wl,-U,__XCTASLog");'),
+    )
     library = destination / "WebDriverAgentLib"
     typing = library / "Categories/XCUIElement+FBTyping.m"
     value = typing.read_text()

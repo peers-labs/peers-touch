@@ -30,7 +30,8 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
                 "WDA = {isa = PBXFileReference; explicitFileType = wrapper.framework; "
                 "includeInIndex = 0; path = WebDriverAgentLib.framework; sourceTree = BUILT_PRODUCTS_DIR; };\n"
                 "TEST = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; "
-                "includeInIndex = 0; path = WebDriverAgentRunner.xctest; sourceTree = BUILT_PRODUCTS_DIR; };\n",
+                "includeInIndex = 0; path = WebDriverAgentRunner.xctest; sourceTree = BUILT_PRODUCTS_DIR; };\n"
+                + 'OTHER_LDFLAGS = "";\n' * 4,
             "WebDriverAgentLib/Categories/XCUIElement+FBTyping.m":
                 "  NSString *name = text.length <= MAX_TEXT_ABBR_LEN\n"
                 "    ? [NSString stringWithFormat:@\"Type '%@'\", text] : text;\n"
@@ -70,6 +71,8 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
         self.assertIn("shouldRedact:YES", typing)
         status = (self.destination / "WebDriverAgentLib/Commands/FBSessionCommands.m").read_text()
         self.assertIn(policy["digest"], status)
+        project = (self.destination / "WebDriverAgent.xcodeproj/project.pbxproj").read_text()
+        self.assertEqual(project.count('"-Wl,-U,__XCTASLog"'), 4)
 
     def test_no_automatic_recording_or_debug_logger_forwarding_remains(self):
         self.prepare()
