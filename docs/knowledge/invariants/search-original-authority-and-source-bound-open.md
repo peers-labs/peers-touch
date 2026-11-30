@@ -103,6 +103,15 @@ Chat/Social assembly and verification use the same field mapping. Missing times
 and unbound preview bodies remain errors; no fabricated fields or shortened
 windows may qualify an original replay.
 
+Original content clicks retain their own `search-original-operation-frame`.
+Reusing a result frame requires the complete same model except selected key,
+same actual read/source vector, content digests, actor scope and environment.
+Keep each click's owner and pre-Open selection/viewport with its screenshot;
+bind the `beforeObservationRef` through Open and Return. A changed read is
+another result observation, not permission to splice operations. Existing
+action frames and missing-row gaps remain; do not make completion depend on
+an endless sequence of newly created full frames for each selected row.
+
 Local function navigation has no content Query, resolve or Open UUID. Its original
 handler may retain only its actual navigation sequence, identity, selected row,
 destination and execution outcome in the existing Search store; scope reset clears

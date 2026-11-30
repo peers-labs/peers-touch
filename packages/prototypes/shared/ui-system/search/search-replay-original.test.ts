@@ -44,8 +44,16 @@ async function originalFixture(social?: 'private' | 'public', originalOpenId = '
     viewport: { width: 1024, height: 800 }, environment: { theme: 'light', locale: 'en' },
     context, screenshot: 'original.png', dom: 'original.html',
   });
+  const beforeRef = await addOriginal('original-before-open.json', {
+    artifactKind: 'search-original-operation-frame', inputRef: input.replay.commonFixture!.inputRef,
+    frameRef, ownerObservationRef: ownerRef, presentation: frame.presentation,
+    displayedRows: [{ rowKey: association.rowKey, sourceId: association.sourceId,
+      id: association.resource.id, kind: association.resource.kind }],
+    viewport: { width: 1024, height: 800 }, environment: { theme: 'light', locale: 'en' },
+    context, screenshot: 'original-before.png', dom: 'original-before.html',
+  });
   await input.rewrite(originalOpenRef, value => Object.assign(value, {
-    artifactKind: 'search-original-open', frameRef, rowKey: association.rowKey,
+    artifactKind: 'search-original-open', frameRef, beforeObservationRef: beforeRef, rowKey: association.rowKey,
     observation: { requestId: originalOpenId, generation: 7, identity: input.replay.identity.readIdentity,
       phase: 'original-target', outcome: 'opened', sourceId: association.sourceId, rowRead: association,
       read: readOperation, resource: association.resource, resolved: {
@@ -54,11 +62,12 @@ async function originalFixture(social?: 'private' | 'public', originalOpenId = '
   }));
   const returnRef = await addOriginal('original-return.json', {
     artifactKind: 'search-original-return', originalRequestId: 'original-open',
-    originalOpenRef, frameRef, owner,
+    originalOpenRef, frameRef, beforeObservationRef: beforeRef, owner,
     context: { before: context, after: context }, screenshot: 'return.png', dom: 'return.html',
   });
   const mapping = input.replay.commonFixture!.objects![0];
   const entry = { name: 'open-root', rowKey: 'opaque', frameRef, ownerObservationRef: ownerRef,
+    beforeObservationRef: beforeRef,
     originalRequestId: 'original-open', originalOpenRef,
     targetObservationRef: input.targetObservationRef, returnRef, returnContext: context, bodies: mapping.bodies };
   const journal = { artifactKind: 'search-original-journal',
@@ -89,13 +98,189 @@ async function originalFixture(social?: 'private' | 'public', originalOpenId = '
   await refreshReport();
   const read = vi.fn(async (ref: ArtifactRef) => ref.path === reportRef.path
     ? reportBytes : input.readArtifact(ref));
-  return { input, report, reportRef, refreshReport, read, frameRef, returnRef, journalRef,
+  return { input, report, reportRef, refreshReport, read, frameRef, beforeRef, returnRef, journalRef,
     mutateJournal: async (mutate: (value: Record<string, any>) => void) => {
       await input.rewrite(journalRef, mutate); record.journalRef = journalRef; await refreshReport();
     } };
 }
+
+async function originalFunctionFixture(withQuery = false) {
+  const fixture = await originalFixture();
+  const inputRef = fixture.input.replay.commonFixture!.inputRef;
+  const identity = fixture.input.replay.identity.readIdentity;
+  const add = async (path: string, value: unknown) => {
+    const ref = await fixture.input.addArtifact(path, value);
+    fixture.input.replay.integrity.verifiedArtifacts.push({ ref, sha256: ref.sha256 });
+    return ref;
+  };
+  const createFrame = async (name: string, query: string, navigationSequence: number,
+    actionObservation: Record<string, unknown> | null) => {
+    const ownerRef = await add(`${name}-owner.json`, {
+      open: true, identity, functionNavigationSequence: navigationSequence,
+      draft: { query, mode: 'functions', filter: 'messages' },
+      query, mode: 'functions', filter: 'messages', status: 'idle', readObservation: null, page: null,
+      actionObservation, actionHistory: [], actionHistoryFloor: 0,
+    });
+    const frameRef = await add(`${name}-frame.json`, {
+      artifactKind: 'search-original-frame', inputRef, ownerObservationRef: ownerRef,
+      presentation: { labels: {}, theme: {}, model: {
+        query, displayedQuery: query, status: 'idle', functionsMode: true,
+        isProgressive: false, opening: false, showEmpty: false, hasMore: false,
+        groupTitleKey: 'functions', pendingSources: [], coverage: [],
+        filters: [{ id: 'functions', labelKey: 'Functions', active: true }],
+        groups: [{ key: 'functions', labelKey: 'Functions', rows: [
+          { rowKey: 'function:security', kind: 'function', title: 'Privacy' },
+        ] }],
+      } },
+      displayedRows: [], viewport: { width: 1024, height: 800 },
+      environment: { theme: 'light', locale: 'en' },
+      context: {}, screenshot: `${name}.png`, dom: `${name}.html`,
+    });
+    const navigationRef = await add(`${name}-navigation.json`, {
+      artifactKind: 'search-original-function-navigation', inputRef,
+      beforeFrameRef: frameRef, beforeOwnerRef: ownerRef,
+      action: 'original-semantic-row-click', rowKey: 'function:security',
+      navigation: { sequence: navigationSequence + 1, identity, rowKey: 'function:security',
+        outcome: 'executed', destination: { page: 'settings', tab: 'security' } },
+      target: { page: 'settings', tab: 'security', group: 'general' },
+      screenshot: `${name}-target.png`, dom: `${name}-target.html`,
+    });
+    return { frame: { name, frameRef, ownerObservationRef: ownerRef,
+      viewport: { width: 1024, height: 800 } },
+    entry: { name: `${name}-open`, kind: 'function-navigation', rowKey: 'function:security',
+      frameRef, ownerObservationRef: ownerRef, navigationRef, navigationSequence: navigationSequence + 1 },
+    ownerRef, navigationRef };
+  };
+  const before = await createFrame('functions-before', '隐私', 4, null);
+  const frames = [before.frame], entries = [before.entry], transitions: Record<string, unknown>[] = [];
+  let after: Awaited<ReturnType<typeof createFrame>> | undefined;
+  let actionRef: ArtifactRef | undefined;
+  if (withQuery) {
+    const intent = { kind: 'query', value: 'Privacy', admitted: true };
+    const action = { sequence: 1, identity, intent, query: 'Privacy', mode: 'functions',
+      filter: 'messages', calls: [], outcome: 'settled', errorKey: null, truncated: false };
+    after = await createFrame('functions-after', 'Privacy', 5, action);
+    actionRef = await add('functions-query.json', {
+      artifactKind: 'search-original-action', inputRef,
+      beforeFrameRef: before.frame.frameRef, afterFrameRef: after.frame.frameRef,
+      beforeOwnerRef: before.ownerRef, afterOwnerRef: after.ownerRef,
+      fromSequence: 0, toSequence: 1, intent, actions: [action], requestIds: [], outcome: 'settled',
+    });
+    frames.push(after.frame); entries.push(after.entry);
+    transitions.push({ name: 'functions-query', fromFrameRef: before.frame.frameRef,
+      frameRefs: [after.frame.frameRef], nativeActionRef: actionRef,
+      nativeObservationRefs: [after.frame.frameRef], intent, requestIds: [], outcome: 'settled' });
+  }
+  const record = fixture.report.runtime.search.originalReplay;
+  record.frameCount = frames.length; record.entryCount = entries.length; record.transitionCount = transitions.length;
+  await fixture.mutateJournal(value => {
+    value.frames = frames; value.entries = entries; value.transitions = transitions;
+    value.fixture.receiptRefs = []; value.fixture.readbackRefs = [];
+  });
+  return { ...fixture, before, after, actionRef };
+}
+
 afterEach(() => vi.unstubAllGlobals());
 describe('original final report and frozen journal assembly', () => {
+  it('keeps the actual click selection separate from the immutable result frame', async () => {
+    const fixture = await originalFixture();
+    await fixture.input.rewrite(fixture.frameRef, value => {
+      value.context.selectedRowKey = null; value.presentation.model.selectedKey = null;
+    });
+    await fixture.input.rewrite(fixture.beforeRef, value => {
+      value.frameRef = fixture.frameRef; value.presentation.model.selectedKey = 'opaque';
+    });
+    await fixture.input.rewrite(fixture.input.originalOpenRef, value => {
+      value.frameRef = fixture.frameRef; value.beforeObservationRef = fixture.beforeRef;
+    });
+    await fixture.input.rewrite(fixture.returnRef, value => {
+      value.frameRef = fixture.frameRef; value.originalOpenRef = fixture.input.originalOpenRef;
+      value.beforeObservationRef = fixture.beforeRef;
+    });
+    await fixture.mutateJournal(value => {
+      value.frames[0].frameRef = fixture.frameRef; value.entries[0].frameRef = fixture.frameRef;
+      value.entries[0].beforeObservationRef = fixture.beforeRef;
+      value.entries[0].originalOpenRef = fixture.input.originalOpenRef;
+      value.entries[0].returnRef = fixture.returnRef;
+    });
+    const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
+    expect(replay.frames).toHaveLength(1);
+    expect(() => admitReplay(replay)).not.toThrow();
+  });
+  it.each(['row', 'read', 'text', 'viewport', 'environment', 'context-order', 'selected-resource', 'anchor'])(
+    'rejects changed %s in the actual click frame', async defect => {
+      const fixture = await originalFixture();
+      await fixture.input.rewrite(fixture.beforeRef, value => {
+        if (defect === 'row') value.context.selectedRowKey = 'another-row';
+        if (defect === 'read') value.displayedRows[0].sourceId = 'another-source';
+        if (defect === 'text') value.presentation.model.groups[0].rows[0].title = 'changed';
+        if (defect === 'viewport') value.viewport.width = 520;
+        if (defect === 'environment') value.environment.theme = 'dark';
+        if (defect === 'context-order') value.context.items[0].sourceId = 'another-source';
+        if (defect === 'selected-resource') value.context.selected = 'another-resource';
+        if (defect === 'anchor') value.context.anchor = 'another-resource';
+      });
+      await fixture.input.rewrite(fixture.input.originalOpenRef,
+        value => { value.beforeObservationRef = fixture.beforeRef; });
+      await fixture.mutateJournal(value => {
+        value.entries[0].beforeObservationRef = fixture.beforeRef;
+        value.entries[0].originalOpenRef = fixture.input.originalOpenRef;
+      });
+      await expect(prepareOriginalReplay(fixture.reportRef, fixture.read))
+        .rejects.toThrow('WRONG_ORIGINAL_OPERATION_FRAME');
+    },
+  );
+  it('assembles original function navigation with its actual sequence and no content Open', async () => {
+    const fixture = await originalFunctionFixture();
+    const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
+    expect(replay.frames[0].targets[0]).toMatchObject({
+      binding: 'prototype.settings', navigationSequence: 5,
+      destination: { kind: 'settings', group: 'general', section: 'privacy' },
+    });
+    expect(replay.opens).toEqual([]);
+    expect(() => admitReplay(replay)).not.toThrow();
+  });
+  it.each(['failed', 'scope', 'sequence', 'destination'])(
+    'rejects original function %s through the report loader', async defect => {
+      const fixture = await originalFunctionFixture();
+      await fixture.input.rewrite(fixture.before.navigationRef, value => {
+        if (defect === 'failed') value.navigation.outcome = 'failed';
+        if (defect === 'scope') value.navigation.identity = 'another-activation';
+        if (defect === 'sequence') value.navigation.sequence = 6;
+        if (defect === 'destination') value.target.tab = 'account';
+      });
+      await fixture.mutateJournal(value => { value.entries[0].navigationRef = fixture.before.navigationRef; });
+      const code = defect === 'failed' ? 'UNSUPPORTED_FIELD'
+        : defect === 'destination' ? 'UNSUPPORTED_ORIGINAL_FUNCTION_DESTINATION' : 'WRONG_ORIGINAL_FUNCTION';
+      await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow(code);
+    },
+  );
+  it('assembles an actual local query interval without fabricating a content request UUID', async () => {
+    const fixture = await originalFunctionFixture(true);
+    const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
+    expect(replay.transitions).toMatchObject([{ id: 'functions-query', requestIds: [],
+      intent: { kind: 'query', value: 'Privacy' }, outcome: 'settled' }]);
+    expect(replay.frames.map(frame => frame.presentation.model.query)).toEqual(['隐私', 'Privacy']);
+    expect(replay.opens).toEqual([]);
+    expect(() => admitReplay(replay)).not.toThrow();
+    const paths = fixture.read.mock.calls.map(([ref]) => ref.path);
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+  it.each(['interval', 'scope', 'frame', 'unstarted-request'])(
+    'rejects original query %s through the report loader', async defect => {
+      const fixture = await originalFunctionFixture(true);
+      await fixture.input.rewrite(fixture.actionRef!, value => {
+        if (defect === 'interval') value.toSequence = 2;
+        if (defect === 'scope') value.actions[0].identity = 'another-activation';
+        if (defect === 'frame') value.afterFrameRef = fixture.before.frame.frameRef;
+        if (defect === 'unstarted-request') value.requestIds = ['not-started'];
+      });
+      await fixture.mutateJournal(value => { value.transitions[0].nativeActionRef = fixture.actionRef; });
+      const code = defect === 'interval' || defect === 'scope'
+        ? 'INCOMPLETE_ORIGINAL_ACTION' : 'WRONG_ORIGINAL_ACTION';
+      await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow(code);
+    },
+  );
   it.each(['private', 'public'] as const)('assembles the complete %s Social window without reordering', async kind => {
     const fixture = await originalFixture(kind);
     const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);

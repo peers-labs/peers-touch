@@ -37,6 +37,13 @@ function returnMatches(before: ReplayJson, after: ReplayJson) {
       && Math.abs((before[field] as number) - (after[field] as number)) <= 1);
 }
 
+function resultPresentation(value: unknown) {
+  const presentation = diagnosticPresentation(value);
+  const model = { ...presentation.model };
+  delete model.selectedKey;
+  return { ...presentation, model };
+}
+
 export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: ReplayArtifacts) {
   const report = await artifacts.load(reportRef, 'report');
   ensure(report.artifactKind === 'acceptance-gate-evidence-report'
@@ -195,6 +202,29 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
     const observed = await artifacts.load(targetRef), opened = await artifacts.load(openRef);
     const operation = object(opened.observation, 'original Open observation');
     const originalOwner = await artifacts.load(reference(entry.ownerObservationRef));
+    const beforeRef = reference(entry.beforeObservationRef);
+    const before = await artifacts.load(beforeRef);
+    const beforeOwner = await artifacts.load(reference(before.ownerObservationRef));
+    const originalFrame = originals.get(frame.id)!;
+    const beforeContext = object(before.context, 'original click context');
+    const selectedRow = capturedRows(frame).find(row => row.rowKey === entry.rowKey);
+    const anchorRow = capturedRows(frame).find(row => row.rowKey === beforeContext.anchorRowKey);
+    ensure(before.artifactKind === 'search-original-operation-frame'
+      && sameJson(before.frameRef, entry.frameRef) && sameJson(before.inputRef, inputRef)
+      && sameJson(beforeRef, opened.beforeObservationRef)
+      && beforeOwner.open === true
+      && ['open', 'currentIntent', 'identity', 'draft', 'query', 'mode', 'filter', 'status', 'readObservation', 'textDigests', 'page']
+        .every(field => sameJson(originalOwner[field], beforeOwner[field]))
+      && sameJson(resultPresentation(before.presentation), resultPresentation(originalFrame.presentation))
+      && sameJson(before.displayedRows, originalFrame.displayedRows)
+      && sameJson(before.viewport, originalFrame.viewport) && sameJson(before.environment, originalFrame.environment)
+      && beforeContext.query === frame.presentation.model.query && beforeContext.filter === frame.filter
+      && beforeContext.selectedRowKey === entry.rowKey && selectedRow?.resource?.id === beforeContext.selected
+      && anchorRow?.resource?.id === beforeContext.anchor
+      && sameJson(beforeContext.items, capturedRows(frame).map(row => ({
+        rowKey: row.rowKey, ...(row.resource ? { id: row.resource.id, sourceId: row.resource.sourceId } : {}),
+      }))),
+    'WRONG_ORIGINAL_OPERATION_FRAME', String(entry.name));
     const association = frame.readObservation?.rows.find(row => row.rowKey === entry.rowKey);
     const read = frame.readObservation?.reads.find(read => read.requestId === association?.requestId);
     const resolved = object(operation.resolved, 'original resolve');
@@ -202,8 +232,9 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
     const context = object(returned.context, 'original return context');
     ensure(returned.artifactKind === 'search-original-return'
       && sameJson(returned.frameRef, entry.frameRef) && sameJson(returned.originalOpenRef, openRef)
+      && sameJson(returned.beforeObservationRef, beforeRef)
       && returned.originalRequestId === entry.originalRequestId
-      && sameJson(context.before, originals.get(frame.id)!.context) && sameJson(context.before, entry.returnContext)
+      && sameJson(context.before, before.context) && sameJson(context.before, entry.returnContext)
       && returnMatches(object(context.before, 'before Return'), object(context.after, 'after Return'))
       && object(returned.owner, 'returned owner').identity === actor.readIdentity
       && object(returned.owner, 'returned owner').query === originalOwner.query
