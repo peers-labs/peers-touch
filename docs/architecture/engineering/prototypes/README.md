@@ -250,7 +250,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-d26c17f256311f30a06f37d4",
-        "revision": 32,
+        "revision": 33,
         "request": "原生搜索打开历史私密评论时，动态页面内容把滚动容器撑高并被外层窗口裁掉。沿用当前动态原型的有界页面和容器内滚动，在ReadyView原页面容器恢复纵向flex布局。保留已认可的搜索头部、筛选栏和44px结果行；不改变评论控件，不重复聚焦或延长取证时间。",
         "requestRef": ".local/pr193-moments-viewport-review/README.md及review-target.png；原生第六轮FAIL与aaa9797aa第九轮只读布局观察；当前1024和520窗口原型内部滚动检查PASS",
         "review": {
@@ -259,8 +259,15 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "target": "沿用当前Web原型：页面限于窗口剩余高度，动态及评论只在现有列表容器内滚动；生产修复位于ReadyView的原页面容器，保留页面实例与原Open/返回动作。搜索头部、46/54px筛选栏和44px结果行保持已认可形态。原型源码未改，生产修复待本轮确认。"
         }
       },
-      "status": "pending-review",
-      "confirmation": null
+      "status": "confirmed",
+      "confirmation": {
+        "by": "user:shuxian",
+        "request": "确认沿用对照图右侧原型的容器内滚动方案，继续生产修复和原生复验",
+        "evidence": "用户本轮明确确认.local/pr193-moments-viewport-review/review-target.png右侧当前Web原型的容器内滚动方案；确认原话为：确认沿用对照图右侧原型的容器内滚动方案，继续生产修复和原生复验。",
+        "sourceDigest": "768e29f7e9f3b02e828b782f7bc1debe8f79a050158a95806f2d82cf6ade3fa9",
+        "feedbackId": "feedback-d26c17f256311f30a06f37d4",
+        "prototypeId": "ui-system"
+      }
     }
   ]
 }
