@@ -209,6 +209,11 @@ export function createMobileAcceptanceHarness(): MobileAcceptanceNamespace {
     registry,
   );
   registerMobileAcceptanceAction(
+    'recovery.nativeInput.cancelProbe',
+    mobileAcceptanceActions['recovery.nativeInput.cancelProbe'],
+    registry,
+  );
+  registerMobileAcceptanceAction(
     'federation.context.read',
     mobileAcceptanceActions['federation.context.read'],
     registry,

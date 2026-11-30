@@ -36,6 +36,7 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
                 "    ? [NSString stringWithFormat:@\"Type '%@'\", text] : text;\n"
                 "  XCSynthesizedEventRecord *eventRecord;\nshouldRedact:NO\n",
             "WebDriverAgentLib/Utilities/FBDebugLogDelegateDecorator.m":
+                "+ (void)decorateXCTestLogger\n{\n}\n"
                 "- (void)logDebugMessage:(NSString *)logEntry\n{\n"
                 "  [self.debugLogger logDebugMessage:logEntry];\n}\n@end\n",
             "WebDriverAgentLib/Routing/FBWebServer.m":

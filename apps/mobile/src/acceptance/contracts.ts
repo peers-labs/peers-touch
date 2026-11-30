@@ -139,6 +139,7 @@ export const MOBILE_ACCEPTANCE_ACTION_NAMES = [
   'recovery.backup.inventory',
   'recovery.archive.observation',
   'recovery.backup.completion',
+  'recovery.nativeInput.cancelProbe',
   'moments.private.publish',
   'moments.private.publishText',
   'moments.private.read',
@@ -1506,6 +1507,10 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
   'recovery.backup.completion': {
     input: undefined;
     output: import('../pages/settings/RecoveryBackupSection').SettingsBackupCompletion | null;
+  };
+  'recovery.nativeInput.cancelProbe': {
+    input: undefined;
+    output: { cancelled: true; errorCode: 'MOBILE_SECURE_INPUT_CANCELLED' };
   };
   'social.people.search': {
     input: SocialPeopleSearchActionInput;

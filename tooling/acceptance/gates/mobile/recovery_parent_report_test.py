@@ -14,7 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tooling.acceptance.core import ArtifactRef, ClientRuntime, EphemeralCapabilityBlocked, GateError
+from tooling.acceptance.core import ArtifactRef, ClientRuntime, EphemeralCapabilityBlocked, GateError, DriverError
 from tooling.acceptance.gates.mobile.recovery_parent_report import (
     project_recovery_cleanup, project_recovery_report,
     require_archive_readback, require_archive_preserved, require_settings_backup_ready,
@@ -55,6 +55,66 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
             recovery_dependencies={"mobile.social.actor-identity": Mock()},
             recovery_source_check=Mock(),
         )
+
+    def test_native_input_probe_refuses_unqualified_xctest_before_prompt_or_text(self):
+        handler = self.handler()
+        handler._recovery_deadline = time.monotonic() + 10
+        handler.assert_recovery_source = Mock()
+        session = SimpleNamespace(client_id="sim-ios", session_id="original")
+        handler._sessions["sim-ios"] = session
+        with patch(
+            "tooling.acceptance.provisioners.mobile_recovery_native_policy.verify_recovery_wda_runtime",
+            return_value={"xctest": {"suppressionBeforeFormatting": False}},
+        ):
+            with self.assertRaisesRegex(Exception, "XCTest.*not qualified"):
+                handler.probe_native_recovery_input(session)
+        self.assertEqual(handler._native_recovery_prompt_clients, set())
+
+    def test_raw_native_probe_checks_every_stream_without_export_or_tail_truncation(self):
+        for contaminated in (None, "stdout", "stderr", "unified"):
+            with self.subTest(stream=contaminated), tempfile.TemporaryDirectory() as raw:
+                device_root = Path(raw) / "device"
+                device_root.mkdir()
+                directory = Path(raw) / "native-output"
+                native_directory = device_root / directory.absolute().relative_to("/")
+                writer = Mock()
+                launch, capture = ios_native_output_callbacks(
+                    directory=directory, client_id="sim-ios", device="owned",
+                    application_id="app", writer=writer,
+                )
+                marker = "pt-native-test-00"
+
+                def native(command, **kwargs):
+                    if command[2] == "getenv":
+                        return SimpleNamespace(returncode=0, stdout=str(device_root))
+                    if command[2] == "launch":
+                        return SimpleNamespace(returncode=0, stdout="app: 123")
+                    self.assertIn("processID == 123", command)
+                    return SimpleNamespace(
+                        returncode=0, stdout=(marker if contaminated == "unified" else "clean").encode(),
+                    )
+
+                with patch(
+                    "tooling.acceptance.gates.mobile.simulator_native_output.subprocess.run",
+                    side_effect=native,
+                ):
+                    launch()
+                    native_directory.mkdir(parents=True)
+                    for stream in ("stdout", "stderr"):
+                        (native_directory / f"1-{stream}.log").write_bytes(
+                            (marker.encode("utf-16-le") if contaminated == stream else b"clean")
+                            + b"x" * (8 * 1024 * 1024 + 1),
+                        )
+                    if contaminated:
+                        with self.assertRaises(DriverError):
+                            capture.inspect_native_input_output((marker,))
+                    else:
+                        result = capture.inspect_native_input_output((marker,))
+                        self.assertTrue(result["rawStreamsInspected"])
+                        self.assertEqual(set(result["launches"]["1"]["streams"]), {"stdout", "stderr", "unified"})
+                self.assertTrue(native_directory.exists())
+                writer.write_json.assert_not_called()
+                writer.write_bytes.assert_not_called()
 
     def test_allocation_reads_device_from_real_simulator_resource_projection(self):
         handler = self.handler()

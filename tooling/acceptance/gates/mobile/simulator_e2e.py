@@ -491,6 +491,9 @@ class SimulatorAppiumSession:
         self.chromedriver_executable = chromedriver_executable
         self.ios_launch = ios_launch
         self.capture_native_output = capture_native_output
+        self.inspect_native_input_output = getattr(
+            capture_native_output, "inspect_native_input_output", None,
+        )
         self.ios_native_policy = dict(ios_native_policy or {})
         self.session_id = ""
         self.current_context = "NATIVE_APP"

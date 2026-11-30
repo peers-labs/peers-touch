@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
@@ -125,4 +126,52 @@ def ios_native_output_callbacks(
             shutil.rmtree(native_directory)
         captured_generation = generation
 
+    def inspect_native_input_output(values: Sequence[str]) -> dict[str, Any]:
+        """Inspect original raw streams before redaction, without exporting them."""
+        if capture_guard is not None:
+            capture_guard()
+        if not launches or not values or any(not value for value in values):
+            raise DriverError("Native input qualification has no original output scope")
+        needles = [
+            value.encode(encoding) for value in values
+            for encoding in ("utf-8", "utf-16-le", "utf-16-be")
+        ]
+        observations = {}
+        for index, (native_directory, started, process_id) in launches.items():
+            streams = {}
+            for stream in ("stdout", "stderr"):
+                path = native_directory / f"{index}-{stream}.log"
+                if execution_guard is not None:
+                    execution_guard()
+                if not path.is_file() or path.stat().st_size > 32 * 1024 * 1024:
+                    raise DriverError("Original native qualification stream is missing or unbounded")
+                streams[stream] = path.read_bytes()
+            result = run(
+                (
+                    "xcrun", "simctl", "spawn", device, "log", "show",
+                    "--style", "compact", "--debug", "--info", "--start", started,
+                    "--end", datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S"),
+                    "--predicate", f"processID == {process_id}",
+                ),
+                capture_output=True, timeout=30, check=False,
+            )
+            if result.returncode or len(result.stdout) > 32 * 1024 * 1024:
+                raise DriverError("Original native qualification unified output is unavailable")
+            streams["unified"] = result.stdout
+            if any(needle in content for content in streams.values() for needle in needles):
+                raise DriverError("Synthetic native input reached an original output producer")
+            observations[str(index)] = {
+                "processId": process_id,
+                "streams": {name: hashlib.sha256(content).hexdigest()
+                            for name, content in streams.items()},
+            }
+        if capture_guard is not None:
+            capture_guard()
+        if execution_guard is not None:
+            execution_guard()
+        return {"rawStreamsInspected": True, "launches": observations}
+
+    # Preserve the existing two-callback contract. The original session takes
+    # this inspector before adding its export wrapper; no new output owner.
+    capture.inspect_native_input_output = inspect_native_input_output
     return launch, capture

@@ -171,6 +171,26 @@ original WDA status response. Staged-source checks alone do not establish that
 this binary is running: native admission must check its actual status and the
 original output producers before any recovery words are handled.
 
+The original parent handler's `probe_native_recovery_input` exercises the
+registered `messaging_recover_identity_with_native_input` command through
+`recovery.nativeInput.cancelProbe`. The app supplies its authenticated scope
+internally. The parent types twenty-four deliberately non-BIP39 tokens into
+the native secure field, requires masked input, presses Cancel and waits for
+`MOBILE_SECURE_INPUT_CANCELLED` with unchanged session and messaging runtime.
+The existing export guard fences the prompt until closure. The original native
+output callback inspects complete bounded raw stdout, stderr and unified output
+before redaction; it returns digests without exporting the tested text.
+
+The isolated WDA additionally instruments imported XCTest diagnostic functions
+before formatting and the original XCTestLog formatters, and disables activity
+reporting and OS-log emission. A compiled sentinel checks that the instrumented
+calls do not format its arguments. These checks are prerequisites, not complete
+transport qualification: native admission still needs the actual compiler and
+build inputs, Appium's live producers, XCTest internal/result output, temporary
+files and owned stop closure. Import interposition alone does not cover direct
+calls within a framework. Do not enable real-word handling solely from the
+Cancel probe or its source tests.
+
 The Recovery predicates run on full parent observations. Before writing the
 canonical result, the parent projects native device, process and session
 observations into source/run-bound digests; message identities, original

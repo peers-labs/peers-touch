@@ -13,6 +13,82 @@ from typing import Any, Mapping
 from tooling.acceptance.core import ProvisioningError
 
 
+# Compiled into the existing WDA library, never a replacement XCTest binary.
+# XCTest formats _XCINFLog arguments before invoking its debug delegate.
+# Interpose the imported diagnostic producers and replace XCTestLog's
+# diagnostic-only formatters, retaining the actual input/event path.
+_XCTEST_INPUT_POLICY = r'''
+#import <objc/runtime.h>
+#import <objc/message.h>
+#import "XCTestConfiguration.h"
+extern void _XCINFLog(id format, ...);
+extern void _XCINFLogSwift(void);
+extern void _XCTASLog(id format, ...);
+static NSUInteger PTDiagnosticCalls;
+static NSUInteger PTDiagnosticFormatting;
+static BOOL PTDiagnosticProbePassed;
+static void PTDiscardNativeLog(id format, ...) { PTDiagnosticCalls++; }
+static void PTDiscardSwiftLog(void) { PTDiagnosticCalls++; }
+static void PTDiscardTestLog(id object, SEL selector, id format, ...) { PTDiagnosticCalls++; }
+__attribute__((used)) static struct {
+  const void *replacement;
+  const void *original;
+} PTNativeLogInterpositions[] __attribute__((section("__DATA,__interpose"))) = {
+  {(const void *)PTDiscardNativeLog, (const void *)_XCINFLog},
+  {(const void *)PTDiscardSwiftLog, (const void *)_XCINFLogSwift},
+  {(const void *)PTDiscardNativeLog, (const void *)_XCTASLog},
+};
+@interface PTNativeDiagnosticSentinel : NSObject
+@end
+@implementation PTNativeDiagnosticSentinel
+- (NSString *)description { PTDiagnosticFormatting++; return @"Synthetic diagnostic"; }
+@end
+static void PTPrepareNativeDiagnostics(void)
+{
+  Class logger = NSClassFromString(@"XCTestLog");
+  SEL selectors[] = {sel_registerName("testLogWithFormat:"),
+                     sel_registerName("testLogWithFormat:arguments:")};
+  for (NSUInteger index = 0; index < 2; index++) {
+    Method method = class_getInstanceMethod(logger, selectors[index]);
+    NSCAssert(method != NULL, @"Original XCTest diagnostic formatter is unavailable");
+    class_replaceMethod(logger, selectors[index], (IMP)PTDiscardTestLog,
+                        method_getTypeEncoding(method));
+  }
+  id configuration = XCTestConfiguration.activeTestConfiguration;
+  NSCAssert([configuration respondsToSelector:@selector(setReportActivities:)]
+            && [configuration respondsToSelector:@selector(setEmitOSLogs:)],
+            @"Original XCTest output configuration is unavailable");
+  [configuration setReportActivities:NO];
+  [configuration setEmitOSLogs:NO];
+  [[NSUserDefaults standardUserDefaults] setBool:NO forKey:@"XCTEmitOSLogs"];
+  id sentinel = [PTNativeDiagnosticSentinel new];
+  NSUInteger before = PTDiagnosticCalls;
+  _XCINFLog(@"%@", sentinel);
+  _XCTASLog(@"%@", sentinel);
+  id log = [logger new];
+  ((void (*)(id, SEL, id, ...))objc_msgSend)(log, selectors[0], @"%@", sentinel);
+  PTDiagnosticProbePassed = PTDiagnosticCalls >= before + 3
+                            && PTDiagnosticFormatting == 0;
+  NSCAssert(PTDiagnosticProbePassed, @"Native diagnostic suppression did not precede formatting");
+}
+NSDictionary *PTNativeXCTestPolicy(void)
+{
+  Class logger = NSClassFromString(@"XCTestLog");
+  BOOL formatters = YES;
+  for (NSString *name in @[@"testLogWithFormat:", @"testLogWithFormat:arguments:"]) {
+    Method method = class_getInstanceMethod(logger, NSSelectorFromString(name));
+    formatters = formatters && method && method_getImplementation(method) == (IMP)PTDiscardTestLog;
+  }
+  id configuration = XCTestConfiguration.activeTestConfiguration;
+  return @{@"suppressionBeforeFormatting": @(PTDiagnosticProbePassed && formatters),
+           @"diagnosticFormatting": @(PTDiagnosticFormatting),
+           @"suppressedDiagnosticCalls": @(PTDiagnosticCalls),
+           @"reportActivities": @([configuration reportActivities]),
+           @"emitOSLogs": @([configuration emitOSLogs])};
+}
+'''
+
+
 def _suppress_wda_log_expressions(value: str) -> str:
     """Remove the original void logger messages before their arguments evaluate."""
     pattern = re.compile(r"\[FBLogger\s+(?:verboseLog|logFmt|log)\s*:")
@@ -114,6 +190,15 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
         value[:start] + "- (void)logDebugMessage:(NSString *)logEntry\n"
         "{\n  // Do not forward input or element descriptions to XCTest logs.\n}\n" + value[end:]
     )
+    value = decorator.read_text()
+    if value.count("+ (void)decorateXCTestLogger\n{") != 1:
+        raise ProvisioningError("Recovery XCTest initialization producer changed")
+    decorator.write_text(
+        _XCTEST_INPUT_POLICY + value.replace(
+            "+ (void)decorateXCTestLogger\n{",
+            "+ (void)decorateXCTestLogger\n{\n  PTPrepareNativeDiagnostics();",
+        ),
+    )
     server = library / "Routing/FBWebServer.m"
     value = server.read_text()
     if value.count("  [self initScreenshotsBroadcaster];") != 1:
@@ -136,9 +221,11 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     value = status.read_text()
     if value.count('      @"ready" : @YES,') != 1:
         raise ProvisioningError("Recovery WDA status producer changed")
-    status.write_text(value.replace(
+    status.write_text('#import <Foundation/Foundation.h>\n'
+                      'extern NSDictionary *PTNativeXCTestPolicy(void);\n' + value.replace(
         '      @"ready" : @YES,',
         '      @"ready" : @YES,\n' + f'      @"ptNativeInputPolicy" : @"{digest}",\n'
+        '      @"ptNativeXCTestPolicy" : PTNativeXCTestPolicy(),\n'
         '      @"ptNativeProducer" : @{\n'
         '        @"pid" : @(NSProcessInfo.processInfo.processIdentifier),\n'
         '        @"runnerExecutable" : NSBundle.mainBundle.executablePath ?: @"",\n'
@@ -208,6 +295,7 @@ def verify_recovery_wda_runtime(session: Any) -> dict[str, Any]:
     return {
         "compiledPolicyDigest": policy["digest"], "runningProducerChecked": True,
         "executableDigests": executable,
+        "xctest": status.get("ptNativeXCTestPolicy"),
     }
 
 

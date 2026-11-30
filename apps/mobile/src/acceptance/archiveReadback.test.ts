@@ -110,6 +110,54 @@ describe('bounded native archive readback', () => {
     expect(sanitizeArchiveReadback(source)).not.toEqual(sanitizeArchiveReadback(readback()));
   });
 
+  it.each(['cancel', 'submit', 'foreign-error', 'scope-change', 'runtime-change'])(
+    'qualifies only typed cancellation without mutation (%s)',
+    async (scenario) => {
+      const source = ts.createSourceFile('actions.ts', readFileSync(
+        new URL('./actions.ts', import.meta.url), 'utf8',
+      ), ts.ScriptTarget.Latest, true);
+      let callback: ts.Node | undefined;
+      let errorCode: ts.Node | undefined;
+      const visit = (node: ts.Node) => {
+        if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)
+          && node.name.text === 'recovery.nativeInput.cancelProbe') callback = node.initializer;
+        if (ts.isFunctionDeclaration(node) && node.name?.text === 'mobileErrorCode') errorCode = node;
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+      expect(callback).toBeDefined();
+      expect(errorCode).toBeDefined();
+      const account = {
+        stationPeerId: 'station', actorPtid: 'actor', sessionId: 'private-session',
+        lifecycleGeneration: 7, deviceId: 'device',
+      };
+      const scope = vi.fn().mockReturnValueOnce(account).mockReturnValue(
+        scenario === 'scope-change' ? { ...account, sessionId: 'replacement-session' } : account,
+      );
+      const status = vi.fn().mockResolvedValueOnce({ engineGeneration: 4 })
+        .mockResolvedValue({ engineGeneration: scenario === 'runtime-change' ? 5 : 4 });
+      const recover = vi.fn(async () => {
+        if (scenario === 'submit') return {};
+        throw { code: scenario === 'foreign-error' ? 'MOBILE_OTHER_ERROR' : 'MOBILE_SECURE_INPUT_CANCELLED' };
+      });
+      const code = ts.transpileModule(
+        `${errorCode!.getText(source)}\nreturn (${callback!.getText(source)});`,
+        { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+      ).outputText;
+      const action = new Function(
+        'requireBackupAccount', 'messagingStatus', 'messagingRecoverIdentity', code,
+      )(scope, status, recover);
+      if (scenario === 'cancel') {
+        const result = await action();
+        expect(result).toEqual({ cancelled: true, errorCode: 'MOBILE_SECURE_INPUT_CANCELLED' });
+        expect(JSON.stringify(result)).not.toContain(account.sessionId);
+      } else {
+        await expect(action()).rejects.toBeDefined();
+      }
+      expect(recover).toHaveBeenCalledExactlyOnceWith(account);
+    },
+  );
+
   it('captures after the canonical commit and before activate, with no normal-build handler', () => {
     const lifecycle = readFileSync(new URL('../../src-tauri/src/messaging/lifecycle.rs', import.meta.url), 'utf8');
     const recovery = lifecycle.slice(lifecycle.indexOf('pub fn recover_fresh_install_identity'));

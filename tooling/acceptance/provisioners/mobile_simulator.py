@@ -7228,6 +7228,115 @@ return {
             raise ValueError("native recovery generation is invalid")
         return identity
 
+    def probe_native_recovery_input(self, session: Any) -> dict[str, Any]:
+        """Exercise Cancel on this original session; never handle backup words."""
+        from tooling.acceptance.provisioners.mobile_recovery_native_policy import (
+            verify_recovery_wda_runtime,
+        )
+
+        self.recovery_guard()
+        self.assert_recovery_source()
+        if self._require_session(session.client_id) is not session:
+            raise ProvisioningError("Native input probe requires the original active session")
+        if session.client_id in self._native_recovery_prompt_clients:
+            raise ProvisioningError("Native input probe cannot replace an open recovery prompt")
+        producer = verify_recovery_wda_runtime(session)
+        xctest = producer.get("xctest")
+        if (
+            not isinstance(xctest, Mapping)
+            or xctest.get("suppressionBeforeFormatting") is not True
+            or xctest.get("diagnosticFormatting") != 0
+            or xctest.get("reportActivities") is not False
+            or xctest.get("emitOSLogs") is not False
+        ):
+            raise ProvisioningError("Original XCTest input/output producers are not qualified")
+        scope = self._native_recovery_scope(session.client_id)
+        previous = session.current_context
+        # Digits and punctuation make every token deliberately non-BIP39.
+        prefix = "pt-native-" + secrets.token_hex(4)
+        synthetic = " ".join(f"{prefix}-{index:02d}" for index in range(24))
+        self._native_recovery_prompt_clients.add(session.client_id)
+        try:
+            session.switch_to_app_webview()
+            started = session.execute_script("""
+const key = "__PEERS_MOBILE_NATIVE_CANCEL_PROBE__";
+const root = window.__PEERS_MOBILE_ACCEPTANCE__;
+if (!root || typeof root["recovery.nativeInput.cancelProbe"] !== "function"
+    || window[key]) return false;
+window[key] = {state: "pending"};
+Promise.resolve(root["recovery.nativeInput.cancelProbe"]())
+  .then(value => { window[key] = {state: "done", value}; })
+  .catch(() => { window[key] = {state: "failed"}; });
+return true;
+""")
+            if started is not True:
+                raise ProvisioningError("Original native Cancel probe is unavailable")
+            _, labels = self._native_recovery_prompt(
+                session, backup=False, deadline_monotonic=self._recovery_deadline,
+                cancellation=self._recovery_cancellation,
+            )
+            field = session.find_element("accessibility id", self._NATIVE_RECOVERY_FIELD)
+            session.send_keys(field, synthetic)
+            tree = self._native_recovery_tree(session)
+            fields = [
+                field for field in tree.iter("XCUIElementTypeSecureTextField")
+                if field.get("name") == self._NATIVE_RECOVERY_FIELD
+            ]
+            if (
+                len(fields) != 1 or not fields[0].get("value")
+                or prefix in fields[0].get("value", "")
+                or not set(fields[0].get("value", "")).issubset({"•", "*", "●", "\u2022"})
+            ):
+                raise ProvisioningError("Native synthetic input was not observed as masked text")
+            self._native_recovery_click(session, labels[4])
+            self._native_recovery_wait_closed(
+                session, deadline_monotonic=self._recovery_deadline,
+                cancellation=self._recovery_cancellation,
+            )
+            session.switch_to_app_webview()
+            while True:
+                self.recovery_guard()
+                result = session.execute_script("""
+const key = "__PEERS_MOBILE_NATIVE_CANCEL_PROBE__";
+const value = window[key];
+if (value && value.state !== "pending") delete window[key];
+return value || null;
+""")
+                if isinstance(result, Mapping) and result.get("state") != "pending":
+                    break
+                self.recovery_sleep(0.1)
+            if result != {
+                "state": "done",
+                "value": {"cancelled": True, "errorCode": "MOBILE_SECURE_INPUT_CANCELLED"},
+            }:
+                raise ProvisioningError("Native Cancel did not preserve the authenticated runtime")
+            if self._native_recovery_scope(session.client_id) != scope:
+                raise ProvisioningError("Native input probe changed the original session scope")
+            checked = verify_recovery_wda_runtime(session)
+            if any(checked[key] != producer[key] for key in ("compiledPolicyDigest", "executableDigests")):
+                raise ProvisioningError("Original native producer changed during input")
+            inspector = getattr(session, "inspect_native_input_output", None)
+            if not callable(inspector):
+                raise ProvisioningError("Original native raw output inspection is unavailable")
+            output = inspector((prefix, synthetic))
+            if not isinstance(output, Mapping) or output.get("rawStreamsInspected") is not True:
+                raise ProvisioningError("Original native raw output inspection failed")
+            return {
+                "cancelled": True, "maskedInputObserved": True,
+                "scopeDigest": self._bound_recovery_digest(scope),
+                "producer": checked,
+                "applicationOutput": output,
+            }
+        except BaseException:
+            self.cancel_recovery_native_io()
+            raise
+        finally:
+            # Failed dismissal retains the original export fence. Existing
+            # cancellation/owned-stop cleanup remains responsible for closure.
+            del synthetic
+            if not self._recovery_cancellation.is_set():
+                session.switch_context(previous)
+
     def _assert_native_recovery_scopes(self) -> None:
         try:
             for client_id, expected in self._native_recovery_scopes.items():

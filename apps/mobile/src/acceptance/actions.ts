@@ -171,6 +171,7 @@ import {
   messagingCreateGroup,
   messagingListConversations,
   messagingListMessages,
+  messagingRecoverIdentity,
   messagingAttachmentAccess,
   messagingSendMessage,
   messagingStageAttachment,
@@ -1027,6 +1028,29 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
   'recovery.backup.completion': async () => (
     readSettingsBackupCompletion(requireBackupAccount())
   ),
+
+  'recovery.nativeInput.cancelProbe': async () => {
+    const account = requireBackupAccount();
+    const before = JSON.stringify(await messagingStatus());
+    let cancelled = false;
+    try {
+      // The registered production command requests native input before any
+      // fetch, restore or persistence work. The parent enters synthetic text
+      // and presses Cancel; neither text nor authenticated scope is exported.
+      await messagingRecoverIdentity(account);
+    } catch (error) {
+      if (mobileErrorCode(error) !== 'MOBILE_SECURE_INPUT_CANCELLED') throw error;
+      cancelled = true;
+    }
+    if (!cancelled) throw new Error('acceptance.mobile.nativeInputProbeSubmitted');
+    if (JSON.stringify(requireBackupAccount()) !== JSON.stringify(account)) {
+      throw new Error('acceptance.mobile.nativeInputProbeScopeChanged');
+    }
+    if (JSON.stringify(await messagingStatus()) !== before) {
+      throw new Error('acceptance.mobile.nativeInputProbeRuntimeChanged');
+    }
+    return { cancelled: true, errorCode: 'MOBILE_SECURE_INPUT_CANCELLED' } as const;
+  },
 
   'federation.context.read': async () => ({
     federations: await readFederationContexts(),

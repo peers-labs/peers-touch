@@ -72,6 +72,24 @@ W3C error conversion. Qualification exercises success and error handlers in
 both installed protocol copies; loading a module or checking proxy calls alone
 does not exercise this error branch.
 
+The parent Cancel probe uses the registered production recovery command with
+the app's own authenticated scope. Its test text is deliberately non-BIP39;
+only typed cancellation, masked input and unchanged scope/runtime are accepted.
+The original raw-output inspector reads complete streams up to its bound,
+checks UTF-8 and both UTF-16 encodings before redaction, and retains the files
+for the existing final capture owner. A leak outside an eight-megabyte tail
+must still fail qualification.
+
+XCTest formats `_XCINFLog` arguments before invoking the debug delegate.
+Dropping delegate forwarding therefore does not establish suppression before
+formatting. The isolated policy instruments imported diagnostic functions and
+XCTestLog formatters, checks a compiled description sentinel, and disables
+activity reporting and OS-log emission. Imported calls and framework-internal
+direct calls are different boundaries. The Cancel probe and these source
+checks must not enable the native secret callback until actual compiler/build,
+live Appium, XCTest result/internal output, temporary files and stop closure
+have also been qualified.
+
 ## How to detect a recurrence
 
 Run the original selected Mobile Journey through `acceptance-run.py`. Verify
