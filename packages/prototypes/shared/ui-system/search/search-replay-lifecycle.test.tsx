@@ -6,6 +6,7 @@ import { GlobalSearchOverlay } from './GlobalSearchOverlay';
 import { searchReplayDemo } from './search-replay-demo';
 import { admitReplay } from './search-replay';
 import type { OpenOutcome, OpenRequest, PrototypeSearchDemo } from './search-replay.types';
+import { messagingReplayFixture } from './search-replay-chat.fixture';
 
 const observer = vi.hoisted(() => ({
   intents: null as SearchSurfaceIntents | null, query: '', restoreFocus: undefined as (() => boolean) | undefined,
@@ -40,6 +41,52 @@ async function render(input: PrototypeSearchDemo = searchReplayDemo(), extras = 
     onClose={() => {}} onNavigate={() => {}} {...extras} />));
 }
 describe('actual Portal adapter lifecycle with controlled response scheduling', () => {
+  it('installs the complete returned frame and rejects the old scheduled response and old row action', async () => {
+    // Synthetic adapter scheduling check. Admission/Native proof is exercised
+    // separately through the final-report loader, not by this input.
+    const { replay } = await messagingReplayFixture();
+    const before = replay.frames[0];
+    before.presentation.model.selectedKey = 'opaque';
+    before.presentation.model.scrollTop = 4;
+    const after = structuredClone(before);
+    after.id = 'fresh-return'; after.revision = 2; after.targets = [];
+    after.presentation.labels = { 'search.close': 'Fresh Return' };
+    after.readObservation!.reads[0].requestId = 'fresh-read';
+    after.readObservation!.responseRead!.requestId = 'fresh-read';
+    after.readObservation!.rows[0].requestId = 'fresh-read';
+    const late = structuredClone(before);
+    late.id = 'old-late-response'; late.revision = 3;
+    late.presentation.model.query = 'stale query';
+    replay.frames.push(after, late);
+    replay.opens[0].returned = { frameId: after.id,
+      originalReturnRef: before.nativeObservationRef, beforeObservationRef: before.nativeObservationRef,
+      ownerObservationRef: after.nativeObservationRef,
+      context: { query: before.presentation.model.query, filter: before.filter,
+        selectedRowKey: 'opaque', scrollTop: 4 } };
+    before.continuation = 'next'; before.presentation.model.hasMore = true;
+    replay.transitions.push({ id: 'old-response', generation: 1,
+      fromFrameId: before.id, fromFrameRevision: before.revision,
+      intent: { kind: 'more', continuation: 'next' }, frameIds: [before.id, late.id],
+      requestIds: [], outcome: 'settled', nativeActionRef: before.nativeObservationRef,
+      nativeObservationRefs: [before.nativeObservationRef, late.nativeObservationRef] });
+    let request: OpenRequest | undefined;
+    const diagnostic = vi.fn();
+    const props = { replay, onClose: vi.fn(), onNavigate: vi.fn(), nextOpenId: () => 10,
+      onDiagnostic: diagnostic, onRequestOpen: async (value: OpenRequest): Promise<OpenOutcome> => {
+        request = value;
+        return { requestId: value.id, captureId: value.captureId, generation: value.generation,
+          frameId: value.frameId, destinationKey: value.target.objectKey, outcome: 'accepted' };
+      } };
+    await act(async () => root.render(<GlobalSearchOverlay {...props} open />));
+    await act(async () => observer.intents!.onMore());
+    await act(async () => observer.intents!.onOpenRow('opaque'));
+    await act(async () => root.render(<GlobalSearchOverlay {...props} open returnRequest={request} />));
+    await act(async () => callbacks.shift()!(performance.now()));
+    expect(observer.query).toBe('pre-write');
+    await act(async () => observer.intents!.onOpenRow('opaque'));
+    expect(diagnostic).toHaveBeenLastCalledWith('MISSING_TARGET: opaque');
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
   it.each(['denied', 'unavailable', 'unsupported', 'retryable', 'cancelled', 'stale', 'timed-out'] as const)(
     'reports an original %s row without dispatching navigation', async outcome => {
       const input = searchReplayDemo();

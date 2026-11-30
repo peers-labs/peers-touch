@@ -69,7 +69,15 @@ class CommonTransportPersistenceTests(unittest.TestCase):
         self.gate.report.runtime = {"search": {}}
         input_ref = fixture.persist_fixture_artifact(self.gate, "input", {"samples": []})
         fixture.persist_fixture_artifact(self.gate, "identities", {"actors": {}})
-        self.gate.common_fixture = SimpleNamespace(input_ref=input_ref)
+        self.gate.common_fixture = SimpleNamespace(input_ref=input_ref, bindings={
+            "pre-write-sample": {"resourceId": "original-body"},
+        }, scope={"replayRequirements": {
+            "version": 1, "scriptId": self.gate.gate_id, "assertions": ["original-state"],
+            "operations": [
+                {"id": "original-open", "kind": "content-open", "sampleKey": "pre-write-sample"},
+                {"id": "required-unopened", "kind": "content-open", "sampleKey": "another-sample"},
+            ],
+        }})
         recorder = DeviceSearchReplayRecorder(self.gate)
         frame_ref = recorder.persist("frame", {
             "model": {"groups": [{"key": "messages", "rows": [
@@ -82,6 +90,9 @@ class CommonTransportPersistenceTests(unittest.TestCase):
         recorder.frames.append({
             "name": "original-frame", "frameRef": frame_ref, "ownerObservationRef": owner_ref,
             "viewport": {"width": 520, "height": 720},
+            "owner": {"readObservation": {"rows": [
+                {"rowKey": "recorded-row", "resource": {"id": "original-body"}},
+            ]}},
             "presentation": {"model": {"groups": [{"rows": [
                 {"rowKey": "recorded-row"}, {"rowKey": "unopened-row"},
             ]}]}},
@@ -100,9 +111,9 @@ class CommonTransportPersistenceTests(unittest.TestCase):
         self.assertEqual(stored["entries"][0]["bodies"][0]["sampleId"], "pre-write-sample")
         self.assertEqual(stored["entries"][0]["returnContext"]["selectedRowId"], "recorded-row")
         self.assertEqual(stored["frames"][0]["viewport"], {"width": 520, "height": 720})
-        self.assertEqual([(gap["rowId"], gap["reason"]) for gap in stored["gaps"]], [
-            ("recorded-row", "missing-original-return"),
-            ("unopened-row", "missing-original-operation"),
+        self.assertEqual([(gap["stepId"], gap["reason"]) for gap in stored["gaps"]], [
+            ("required-unopened", "missing-original-operation"),
+            ("original-open", "missing-original-return"),
         ])
         self.assertNotIn("refusals", stored)
         self.assertEqual(recorder.entries, before)
@@ -128,6 +139,10 @@ class CommonFixtureTests(unittest.TestCase):
             manifest={"runId": "suite", "source": {"commit": "source"},
                       "actorManifest": {"path": "actors.json"}},
             report=SimpleNamespace(runtime={"search": {}}, evidence={}),
+            replay_required_operations=(
+                {"id": "original-open", "kind": "content-open", "sampleKey": "message"},
+            ),
+            replay_required_assertions={"original-state"},
         )
         self.persisted = []
         self.epoch = 1

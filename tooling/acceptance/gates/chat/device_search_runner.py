@@ -199,6 +199,12 @@ class DeviceSearchGate(NativeTwoClientGate):
     history_count = 55
     history_batch_size = 10
     common_social_samples: tuple = ()
+    replay_required_operations = (
+        {"id": "historical_open", "kind": "content-open", "sampleKey": "message"},
+        {"id": "thread_open", "kind": "content-open", "sampleKey": "reply"},
+        {"id": "functions_navigation", "kind": "function-navigation", "rowKey": "function:security"},
+    )
+    replay_required_assertions = REQUIRED_ASSERTIONS | {"historical_open_return", "thread_open_return"}
 
     def __init__(self) -> None:
         selected = selected_native_runtime(self.gate_id)
@@ -1132,7 +1138,7 @@ class DeviceSearchGate(NativeTwoClientGate):
         try:
             self.visible(name + "_return", lambda: search_capture.search_return_context_matches(
                 context["before"], self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS),
-            ), observation=self.replay.observe_search)
+            ), observation=self.replay.observe_frame)
         finally:
             context["after"] = self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS)
         self.replay.record_return(entry, name + "_return")

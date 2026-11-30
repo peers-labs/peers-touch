@@ -98,7 +98,11 @@ canonical `workspaceDigest` (`clean` or `sha256:<hex>`). Report, journal, frame,
 action, target and common-body admission share one bounded byte cache; do not
 reset the 32 MiB budget between assembly and preparation. Retain every frame's
 observed viewport/theme/locale, reject missing or mixed environment values, and
-check actual per-row operation coverage even when the declared gap list is empty.
+check the original pre-write required trajectory even when the gap list is empty.
+Chat/Social own its ordered operations, sample selection and unchanged required
+state assertions in `scope.replayRequirements`. Never derive required from
+observed entries. Missing required Open, target, Return or order rejects the
+trajectory; every complete frame and displayed row/read remains preserved.
 Chat/Social assembly and verification use the same field mapping. Missing times
 and unbound preview bodies remain errors; no fabricated fields or shortened
 windows may qualify an original replay.
@@ -125,8 +129,19 @@ same actual read/source vector, content digests, actor scope and environment.
 Keep each click's owner and pre-Open selection/viewport with its screenshot;
 bind the `beforeObservationRef` through Open and Return. A changed read is
 another result observation, not permission to splice operations. Existing
-action frames and missing-row gaps remain; do not make completion depend on
-an endless sequence of newly created full frames for each selected row.
+action frames remain. Unexecuted rows have no target/refusal or successful-action
+claim; playback reports the unrecorded action rather than borrowing another
+frame's Open. They do not create frame×row coverage obligations or waive an
+original required step, product operation or unresolved owner.
+
+Original Return uses the same stable native transaction to retain its complete
+presentation, owner/read, environment, viewport, screenshot and DOM. Store this
+as a new frame and bind its owner/frame references to the exact Open UUID and
+`beforeObservationRef`. Never query again or borrow the next click's frame.
+Assembly verifies the full relation; Portal invalidates old callbacks and
+atomically installs the returned model/labels/targets/read with restored
+query/filter/selection/scroll. Missing or changed Return evidence cannot display
+the previous frame as success. Source scheduling checks are not Native proof.
 
 Local function navigation has no content Query, resolve or Open UUID. Its original
 handler may retain only its actual navigation sequence, identity, selected row,

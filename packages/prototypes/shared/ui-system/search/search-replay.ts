@@ -14,6 +14,7 @@ import { admitFrameReads, admitTransitionReads, capturedResourceKey as resourceK
 import {
   approvedCommonRows, approvedRecordedActions, admitPreparedMessagingObject, admitPreparedSocialObject,
   admitPreparedFunctionTarget,
+  admitPreparedOriginalTrajectory,
 } from './search-replay-common';
 import { admitSocialObject, admitSocialTarget } from './search-replay-social';
 export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
@@ -151,7 +152,11 @@ export function admitReplay(value: unknown): ReplayInput {
       if (!demo) ensure(refusal.readRequestId === capturedRowRead(frame as CapturedFrame, refusal.rowKey)?.requestId,
         'WRONG_REFUSAL_READ', refusal.rowKey);
     }
-    ensure(rows.every(row => keys.has(row.rowKey)), 'MISSING_TARGET', frame.id);
+    // Direct diagnostic captures still account for their explicit row set.
+    // Final-report replay keeps all rows, but actions cover the original
+    // pre-write script rather than the frame×row Cartesian product.
+    if (demo || !(input as PrototypeSearchReplay).originalTrajectory)
+      ensure(rows.every(row => keys.has(row.rowKey)), 'MISSING_TARGET', frame.id);
     frames.set(frame.id, frame);
   }
   ensure(frames.has(input.initialFrameId), 'MISSING_FRAME', input.initialFrameId);
@@ -197,6 +202,34 @@ export function admitReplay(value: unknown): ReplayInput {
   }
   if (!demo) {
     const replay = input as PrototypeSearchReplay;
+    admitPreparedOriginalTrajectory(replay);
+    if (replay.originalTrajectory) {
+      const { requirements, bindings } = replay.originalTrajectory;
+      ensure(requirements.scriptId === replay.identity.scriptId
+        && bindings.length === requirements.operations.length
+        && new Set(requirements.operations.map(step => step.id)).size === requirements.operations.length,
+      'ORIGINAL_REQUIRED_TRACE', 'requirements');
+      for (const [index, step] of requirements.operations.entries()) {
+        const binding = bindings[index];
+        const frame = frames.get(binding.frameId);
+        const target = frame?.targets.find(target => target.rowKey === binding.rowKey);
+        ensure(binding.stepId === step.id && target, 'ORIGINAL_REQUIRED_TRACE', step.id);
+        if (step.kind === 'function-navigation') ensure(target.binding === 'prototype.settings'
+          && binding.rowKey === step.rowKey && binding.navigationSequence === target.navigationSequence
+          && binding.originalRequestId === undefined, 'ORIGINAL_REQUIRED_TRACE', step.id);
+        else {
+          const open = replay.opens.find(open => open.frameId === binding.frameId
+            && open.rowKey === binding.rowKey && open.originalRequestId === binding.originalRequestId);
+          const mapping = replay.commonFixture?.objects?.find(object => object.objectKey === target.objectKey
+            && object.originalRequestId === binding.originalRequestId);
+          ensure('originalRequestId' in target && 'requested' in target
+            && target.originalRequestId === binding.originalRequestId && binding.navigationSequence === undefined
+            && open?.outcome === 'accepted' && open.returned
+            && mapping?.bodies.some(body => body.sampleKey === step.sampleKey && body.id === target.requested.id),
+          'ORIGINAL_REQUIRED_TRACE', step.id);
+        }
+      }
+    }
     admitTransitionReads(replay, approvedRecordedActions(replay));
     const openIds = new Set<string>();
     for (const open of replay.opens) {
@@ -210,6 +243,17 @@ export function admitReplay(value: unknown): ReplayInput {
         && open.readRequestId === (frame && capturedRowRead(frame as CapturedFrame, open.rowKey)?.requestId)
         && (target && 'originalRequestId' in target || refusal), 'STALE_OPEN_RECEIPT', open.rowKey);
       openIds.add(open.originalRequestId);
+      if (open.returned) {
+        const returned = frames.get(open.returned.frameId);
+        const context = open.returned.context;
+        ensure(returned && frame && returned.revision > frame.revision
+          && returned.presentation.model.query === context.query && returned.filter === context.filter
+          && returned.presentation.model.selectedKey === context.selectedRowKey
+          && Math.abs((returned.presentation.model.scrollTop ?? NaN) - context.scrollTop) <= 1
+          && capturedRows(returned).some(row => row.rowKey === context.selectedRowKey),
+        'WRONG_ORIGINAL_RETURN', open.rowKey);
+      } else if (replay.originalTrajectory && open.outcome === 'accepted')
+        ensure(false, 'WRONG_ORIGINAL_RETURN', open.rowKey);
       if (!target) {
         ensure(refusal?.outcome === open.outcome && open.destinationRefs.length === 0,
           'WRONG_REFUSAL_RECEIPT', open.rowKey);

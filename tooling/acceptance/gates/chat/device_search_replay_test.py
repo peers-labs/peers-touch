@@ -81,6 +81,47 @@ def original_frame():
 
 
 class OriginalReplayTests(unittest.TestCase):
+    def test_return_stores_the_full_existing_transaction_and_its_new_read_without_an_extra_capture(self):
+        observed = original_frame()
+        context = {
+            "query": "query", "filter": "social", "selected": "post-1", "selectedRowKey": "row-1",
+            "activeDescendant": "selected-row", "anchor": "post-1", "anchorRowKey": "row-1",
+            "anchorTop": 30, "scrollTop": 19, "items": [{"rowKey": "row-1", "id": "post-1"}],
+        }
+        observed["dom"]["context"] = context
+        for read in observed["owner"]["readObservation"]["reads"]:
+            read["requestId"] = "returned-" + read["requestId"]
+        for row in observed["owner"]["readObservation"]["rows"]:
+            row["requestId"] = "returned-" + row["requestId"]
+        gate = SimpleNamespace(common_fixture=SimpleNamespace(input_ref={"path": "input"}),
+            report=SimpleNamespace(runtime={"search": {"ui": {
+                "actual_return": {"rendering": {"searchOpen": True, "assertionPassed": True,
+                    "originalObservation": observed}, "screenshot": "return.png", "dom": "return.html"},
+            }}}), visible=Mock(), receiver=Mock())
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        saved = {}
+        recorder.persist = Mock(side_effect=lambda name, payload: (
+            saved.update({name: copy.deepcopy(payload)}) or {"path": name}
+        ))
+        entry = {"name": "opened", "query": "query", "filter": "social",
+            "originalRequestId": "original-open", "originalOpenRef": {"path": "original-open"},
+            "frameRef": {"path": "before-frame"}, "beforeObservationRef": {"path": "actual-before"},
+            "returnContext": copy.deepcopy(context)}
+        recorder.record_return(entry, "actual_return")
+        self.assertEqual(len(recorder.frames), 1)
+        frame = recorder.frames[0]
+        self.assertEqual(entry["returnFrameRef"], frame["frameRef"])
+        returned = saved[entry["returnRef"]["path"]]
+        self.assertEqual(returned["returnOwnerObservationRef"], frame["ownerObservationRef"])
+        self.assertEqual(returned["beforeObservationRef"], {"path": "actual-before"})
+        self.assertEqual(saved[frame["frameRef"]["path"]]["screenshot"], "return.png")
+        self.assertEqual(saved[frame["ownerObservationRef"]["path"]]["readObservation"],
+                         observed["owner"]["readObservation"])
+        gate.visible.assert_not_called()
+        gate.receiver.assert_not_called()
+        with self.assertRaisesRegex(GateError, "already recorded"):
+            recorder.record_return(entry, "actual_return")
+
     def test_original_gate_exports_journal_and_always_uses_existing_cleanup_owner(self):
         from tooling.acceptance.gates.chat.device_search_runner import DeviceSearchGate, NativeTwoClientGate
         gate = object.__new__(DeviceSearchGate)

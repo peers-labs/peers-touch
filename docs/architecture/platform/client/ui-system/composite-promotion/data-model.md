@@ -103,12 +103,15 @@ Popover 与内容布局。刷新通过 `onRefresh` 调用宿主强制查询；�
 | `SettingsProjection` | 原功能导航目标；目标以原 `navigationSequence/navigationRef` 关联点击前帧及实际设置页，不使用 ResourceRef、resolve 或内容 Open UUID。 |
 | `RecordedTransition` | fromFrameId/revision 下的 query/filter/submit/more/refresh/retry；`requestIds` 只记录该动作实际开始的读取，缓存或本地响应为空。响应帧保留自身读取集合，分页旧行不改签；More 绑定当前 continuation。 |
 | `RecordedOpen/OpenRequest/OpenOutcome` | 原 Open UUID 与逐行真实读取绑定；host 的单调请求 ID 只管理播放接收，另核对 capture/generation/frame/revision/object/anchor。 |
+| `OriginalReplayTrajectory` | 原共同输入中录制前冻结的 scriptId、操作顺序/样本规则和必需状态断言，以及每步实际 frame/row/Open 或导航序号的绑定。 |
+| `RecordedReturn` | 某次原 Open 的真实 Return 引用、点击前观察引用、返回完整帧与 owner 引用及恢复上下文；不作为未发生的 query/submit 转换。 |
 | `PrototypeSearchDemo` | 有明确标签的普通设计示例；没有原生 source、report 或 ArtifactRef，无法升级为原生对照。 |
 
 所有回放对象以 `objectKey` 标识，目标和共同样本映射使用同一字段；
-对象槽不再使用含义不明的 `key`。同一会话对象去重；多个目标引用 objectKey，
-不复制消息历史。所有可操作行必须
-有对应目标或原拒绝结果。target 的 source 必须等于发出该行的 source；message
+对象槽不再使用含义不明的 `key`。每次 Open 保留自己的完整已加载窗口，同一
+会话的不同窗口不合并、不互相覆盖。所有显示行保留；只有在该帧实际执行的
+行具有对应目标或原拒绝结果，未录点击报告具体诊断。必需互动由原脚本冻结
+的轨迹判定，不由显示行或已录集合反推。target 的 source 必须等于发出该行的 source；message
 与 thread 必须存在于对应对象。输入、目标和响应的字段及预算在准入时校验。
 未支持媒体/owner 返回具体诊断，不补固定在线、已读、作者名或 snippet 正文。
 
@@ -145,9 +148,9 @@ Messaging 分支在 `search-replay-chat-common.ts` 核对原 Open、逐行读取
 时间、头像颜色、未读和置顶只接收原 Chat DOM 已解析的值，观察与正文摘要
 共用原 Harness 的前后作用域检查。原生虚拟化后未挂载的行保持 unknown；
 Chat 必需呈现字段缺失时返回 `MISSING_MESSAGING_DISPLAY`，不补种子时间或颜色。
-当前预览绑定要求其正文存在于该次已加载窗口；窗口外的最新预览仍待接线。
-同一会话的多个原 Open 只有已记录窗口一致时才能共用投影，不能以一页历史
-替换另一页并声明完整。
+当前预览绑定原 owner 从已加载主消息中选中的确切 ID；窗口外的缓存预览
+保持未绑定。每次原 Open 的窗口独立按该操作准入和安装，不以一页历史替换
+另一页并声明完整。
 
 原 Search runtime 在现有 store 中保留一次当前动作及其真实开始的调用；
 调用失败和 no-store 重建的中间页同样保留，缓存命中则没有新调用。

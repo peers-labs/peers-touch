@@ -35,6 +35,7 @@ import { admitPresentation, admitReplay, diagnosticPresentation } from './search
 import { fixtureUrl, loadNativeReplay, readBoundedBytes } from './search/search-replay-loader';
 import { searchReplayDemo } from './search/search-replay-demo';
 import { replayIdentity } from './search/search-replay.types';
+import { replayReturnFrame } from './search/search-replay-return';
 import type { ChatProjectionInput, OpenOutcome, OpenRequest, ReplayInput } from './search/search-replay.types';
 import type { SocialProjectionInput } from './search/search-replay-social.types';
 import { selectSocialWindow } from './moments/useMomentsReplay';
@@ -171,6 +172,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     request: OpenRequest; resolve: (outcome: OpenOutcome) => void; deadline: number; anchor?: HTMLElement;
   } | null>(null);
   const [searchReturnRequest, setSearchReturnRequest] = useState<OpenRequest | null>(null);
+  const [replayReturnRequest, setReplayReturnRequest] = useState<OpenRequest | null>(null);
   const [cancelledOpenId, setCancelledOpenId] = useState<number | null>(null);
   const settleOpen = useCallback((outcome: OpenOutcome['outcome']) => {
     const pending = pendingReplayOpen.current;
@@ -211,6 +213,8 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     window.requestAnimationFrame(transfer);
   }, [settleOpen]);
   const requestReplayOpen = (request: OpenRequest) => new Promise<OpenOutcome>(resolve => {
+    setSearchReturnRequest(null);
+    setReplayReturnRequest(null);
     if (pendingReplayOpen.current) cancelReplayOpen(pendingReplayOpen.current.request.id);
     pendingReplayOpen.current = { request, resolve,
       deadline: window.setTimeout(() => settleOpen('timed-out'), 5000) };
@@ -242,7 +246,21 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     }
   });
   useEffect(() => () => { settleOpen('cancelled'); }, [searchReplay, settleOpen]);
-  const returnToSearch = () => { setReplayDiagnostic(null); setSearchOpen(true); };
+  const returnToSearch = () => {
+    if (!searchReplay || !searchReturnRequest) return;
+    try {
+      replayReturnFrame(searchReplay, searchReturnRequest);
+      const pending = pendingReplayOpen.current;
+      if (pending?.request.id === searchReturnRequest.id) {
+        window.clearTimeout(pending.deadline);
+        pendingReplayOpen.current = null;
+      }
+      setReplayReturnRequest(searchReturnRequest);
+      setSearchReturnRequest(null);
+      setReplayDiagnostic(null);
+      setSearchOpen(true);
+    } catch (error) { setReplayDiagnostic(String(error)); }
+  };
   const [chatNav, setChatNav] = useState<ChatNavigationRequest | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
@@ -489,6 +507,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         sample={searchCapture?.model}
         sampleLabels={searchCapture?.labels}
         replay={searchReplay}
+        returnRequest={replayReturnRequest}
         nextOpenId={() => ++openId.current}
         onRequestOpen={requestReplayOpen}
         onCancelOpen={cancelReplayOpen}

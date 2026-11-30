@@ -281,6 +281,18 @@ const open = object({
   outcome: choices('accepted', 'unavailable', 'denied', 'unsupported', 'retryable', 'cancelled', 'stale', 'timed-out'),
   originalResolveRef: opt(artifactRefSchema), originalOpenRef: artifactRefSchema,
   destinationRefs: array(artifactRefSchema, 512),
+  returned: opt(object({
+    frameId: id, originalReturnRef: artifactRefSchema, beforeObservationRef: artifactRefSchema,
+    ownerObservationRef: artifactRefSchema,
+    context: object({ query: text, filter: id, selectedRowKey: id, scrollTop: number() }),
+  })),
+});
+export const originalRequirementsSchema = object({
+  version: choices(1), scriptId: id, assertions: array(id, 512, 1),
+  operations: array(discriminated('kind', {
+    'content-open': object({ id, kind: choices('content-open'), sampleKey: id }),
+    'function-navigation': object({ id, kind: choices('function-navigation'), rowKey: id }),
+  }), 64, 1),
 });
 export const nativeEnvelopeSchema = object({
   version: choices(1),
@@ -305,6 +317,11 @@ export const nativeEnvelopeSchema = object({
   transitions: array(object({ ...transitionFields, requestIds: array(id, 512),
     nativeActionRef: artifactRefSchema, nativeObservationRefs: refs }), 512),
   opens: array(open, 4096),
+  originalTrajectory: opt(object({
+    requirements: originalRequirementsSchema,
+    bindings: array(object({ stepId: id, frameId: id, rowKey: id,
+      originalRequestId: opt(id), navigationSequence: opt(number(1, true)) }), 64, 1),
+  })),
   commonFixture: opt(object({
     inputRef: artifactRefSchema,
     rows: array(object({

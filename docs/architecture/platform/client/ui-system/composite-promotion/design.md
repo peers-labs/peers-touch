@@ -55,8 +55,16 @@ Portal 合同同时保留实际 responseRead、逐行读取集合和原 Open UUI
 
 Search adapter 按已记录操作原子推进完整帧。ChatFeature 继续拥有 sessions 和
 messages，原 ConversationWorkingSet 拥有 reading、thread 和草稿。目标布局、
-anchor 接收后才关闭搜索；退出后交接焦点。返回复用同一 adapter 的查询、选择
-与滚位。普通刷新或打开不会重建 Feature；更换 capture/actor 才清理旧投影。
+anchor 接收后才关闭搜索；退出后交接焦点。返回保留查询、选择与滚位的连续性，
+同时安装原 Return 稳定截图事务产生的新完整帧；no-store 仍由原 owner 重新
+读取。原型通过该 Open 的 Return 边选择帧，不显示旧响应冒充返回，不额外
+发查询或用下一次点击补签。普通刷新或打开不会重建 Feature；更换 capture/actor
+才清理旧投影。
+
+完整帧及全部行的呈现逐份保留。互动覆盖由原 Chat/Social 脚本在共同输入写入前
+定义，按必需步骤核验实际前帧、原动作、目标与 Return；原状态断言不删减。
+未在某帧执行的行没有目标或成功标签，播放时报告未录操作；这不自动产生
+全帧×全行的 Open 义务，也不能减少原必需脚本或其他未证明的 owner 义务。
 
 每次新输入，包括尚未提交的输入法草稿，都使旧播放回调失效。新输入、筛选或
 关闭会关联取消 host 和目标 Feature 的待打开请求；旧 frame 或 revision 的

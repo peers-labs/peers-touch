@@ -6,11 +6,18 @@ import { prepareOriginalReplay } from './search-replay-common';
 import { admitReplay } from './search-replay';
 import { artifactDigest } from './search-replay-artifacts';
 import { decodeSearchTransport } from './search-replay-transport';
-import type { ArtifactRef } from './search-replay.types';
+import type { ArtifactRef, OriginalReplayRequirements } from './search-replay.types';
 import { loadNativeReplay } from './search-replay-loader';
+import { replayReturnFrame } from './search-replay-return';
+import { replayIdentity } from './search-replay.types';
 
-async function originalFixture(social?: 'private' | 'public', originalOpenId = 'original-open') {
-  const input = social ? await socialReplayFixture(social === 'private') : await messagingReplayFixture();
+async function originalFixture(social?: 'private' | 'public', originalOpenId = 'original-open',
+  operations?: OriginalReplayRequirements['operations']) {
+  const requirements: OriginalReplayRequirements = { version: 1, scriptId: 'unit',
+    assertions: ['original-state'],
+    operations: operations ?? [{ id: 'open-root', kind: 'content-open', sampleKey: social ? 'comment-1' : 'root' }] };
+  const input = social ? await socialReplayFixture(social === 'private', true, '', requirements)
+    : await messagingReplayFixture(false, requirements);
   const originalOpenRef = input.replay.opens[0].originalOpenRef;
   const addOriginal = async (path: string, value: unknown) => {
     const ref = await input.addArtifact(path, value);
@@ -18,6 +25,8 @@ async function originalFixture(social?: 'private' | 'public', originalOpenId = '
     return ref;
   };
   const frame = input.replay.frames[0];
+  frame.presentation.model.selectedKey = 'opaque';
+  frame.presentation.model.scrollTop = 4;
   const association = frame.readObservation!.rows[0];
   const readOperation = frame.readObservation!.responseRead!;
   const ownerRef = frame.nativeObservationRef;
@@ -60,35 +69,56 @@ async function originalFixture(social?: 'private' | 'public', originalOpenId = '
         resource: association.resource, resolverBinding: frame.targets[0].binding,
       } },
   }));
+  const returnOwner = decodeSearchTransport(JSON.parse(new TextDecoder().decode(await input.readArtifact(ownerRef))));
+  const returnReads = returnOwner.readObservation as Record<string, any>;
+  returnReads.reads.forEach((read: Record<string, any>) => { read.requestId = 'returned-' + read.requestId; });
+  returnReads.responseRead.requestId = 'returned-' + returnReads.responseRead.requestId;
+  returnReads.rows.forEach((row: Record<string, any>) => { row.requestId = 'returned-' + row.requestId; });
+  const hashes = returnOwner.textDigests as Record<string, any> | undefined;
+  hashes?.rows.forEach((hash: Record<string, any>) => { hash.rowRead.requestId = 'returned-' + hash.rowRead.requestId; });
+  const returnOwnerRef = await addOriginal('returned-owner.json', returnOwner);
+  const returnFrameRef = await addOriginal('returned-frame.json', {
+    artifactKind: 'search-original-frame', inputRef: input.replay.commonFixture!.inputRef,
+    ownerObservationRef: returnOwnerRef, presentation: frame.presentation,
+    displayedRows: [{ rowKey: association.rowKey, sourceId: association.sourceId,
+      id: association.resource.id, kind: association.resource.kind }],
+    viewport: { width: 1024, height: 800 }, environment: { theme: 'light', locale: 'en' },
+    context, screenshot: 'return.png', dom: 'return.html',
+  });
   const returnRef = await addOriginal('original-return.json', {
     artifactKind: 'search-original-return', originalRequestId: 'original-open',
-    originalOpenRef, frameRef, beforeObservationRef: beforeRef, owner,
+    originalOpenRef, frameRef, beforeObservationRef: beforeRef, owner: returnOwner,
+    returnFrameRef, returnOwnerObservationRef: returnOwnerRef,
+    displayedRows: [{ rowKey: association.rowKey, sourceId: association.sourceId,
+      id: association.resource.id, kind: association.resource.kind }],
     context: { before: context, after: context }, screenshot: 'return.png', dom: 'return.html',
   });
   const mapping = input.replay.commonFixture!.objects![0];
   const entry = { name: 'open-root', rowKey: 'opaque', frameRef, ownerObservationRef: ownerRef,
     beforeObservationRef: beforeRef,
     originalRequestId: 'original-open', originalOpenRef,
-    targetObservationRef: input.targetObservationRef, returnRef, returnContext: context, bodies: mapping.bodies };
+    targetObservationRef: input.targetObservationRef, returnRef, returnFrameRef,
+    returnContext: context, bodies: mapping.bodies };
   const journal = { artifactKind: 'search-original-journal',
     fixture: { inputRef: input.replay.commonFixture!.inputRef, identityRef: scope.identityRef,
       receiptRefs: mapping.bodies.map(body => body.receiptRef),
       readbackRefs: mapping.bodies.map(body => body.readbackRef), referenceRefs: [] },
     frames: [{ name: 'before-open', frameRef, ownerObservationRef: ownerRef,
-      viewport: { width: 1024, height: 800 } }],
+      viewport: { width: 1024, height: 800 } }, { name: 'returned-frame', frameRef: returnFrameRef,
+      ownerObservationRef: returnOwnerRef, viewport: { width: 1024, height: 800 } }],
     entries: [entry], transitions: [], gaps: [],
   };
   const journalRef = await addOriginal('journal.json', journal);
   const record = { kind: 'original-operation-observations', state: 'recorded',
     inputRef: input.replay.commonFixture!.inputRef, journalRef,
-    frameCount: 1, entryCount: 1, transitionCount: 0, gapCount: 0 };
+    frameCount: 2, entryCount: 1, transitionCount: 0, gapCount: 0 };
   const report = { artifactKind: 'acceptance-gate-evidence-report', gate: 'unit', gateId: 'unit', status: 'FAIL',
     runtime: { search: { originalReplay: record }, sourceIdentity: {
       orchestrator: source, binary: { sourceCommit: source.commit, sha256: input.replay.identity.nativeBuildDigest },
       runtimeCell: { artifactKind: 'acceptance-runtime-cell-manifest', gateId: 'unit', state: 'LEASED',
         source: { ...source, binarySha256: input.replay.identity.nativeBuildDigest } },
     } }, manifest: { runId: 'suite', source },
-    assertions: [{ name: 'source_build_runtime_identity', passed: true }] };
+    assertions: [{ name: 'source_build_runtime_identity', passed: true }, { name: 'original-state', passed: true }] };
   const reportRef: ArtifactRef = { ...input.replay.identity.reportRef, path: 'reports/unit.json' };
   let reportBytes: Uint8Array<ArrayBuffer>;
   const refreshReport = async () => {
@@ -98,14 +128,19 @@ async function originalFixture(social?: 'private' | 'public', originalOpenId = '
   await refreshReport();
   const read = vi.fn(async (ref: ArtifactRef) => ref.path === reportRef.path
     ? reportBytes : input.readArtifact(ref));
-  return { input, report, reportRef, refreshReport, read, frameRef, beforeRef, returnRef, journalRef,
+  return { input, report, reportRef, refreshReport, read, frameRef, beforeRef, returnRef,
+    returnFrameRef, returnOwnerRef, journalRef,
     mutateJournal: async (mutate: (value: Record<string, any>) => void) => {
       await input.rewrite(journalRef, mutate); record.journalRef = journalRef; await refreshReport();
     } };
 }
 
 async function originalFunctionFixture(withQuery = false) {
-  const fixture = await originalFixture();
+  const fixture = await originalFixture(undefined, 'original-open', [
+    { id: 'functions-before-open', kind: 'function-navigation', rowKey: 'function:security' },
+    ...(withQuery ? [{ id: 'functions-after-open', kind: 'function-navigation' as const,
+      rowKey: 'function:security' }] : []),
+  ]);
   const inputRef = fixture.input.replay.commonFixture!.inputRef;
   const identity = fixture.input.replay.identity.readIdentity;
   const add = async (path: string, value: unknown) => {
@@ -182,6 +217,77 @@ async function originalFunctionFixture(withQuery = false) {
 
 afterEach(() => vi.unstubAllGlobals());
 describe('original final report and frozen journal assembly', () => {
+  it('retains the complete fresh Return frame without requiring all its rows to be opened again', async () => {
+    const fixture = await originalFixture('private');
+    const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
+    expect(() => admitReplay(replay)).not.toThrow();
+    const before = replay.frames[0], after = replay.frames[1];
+    expect(after.presentation.model.groups).toEqual(before.presentation.model.groups);
+    expect(after.readObservation!.responseRead!.requestId).toBe('returned-original-read');
+    expect(after.targets).toEqual([]);
+    const result = replayReturnFrame(replay, { id: 10, ...replayIdentity(replay),
+      frameId: before.id, frameRevision: before.revision, target: before.targets[0],
+      saved: { query: 'pre-write', filterId: 'social', functionsMode: false,
+        selectedKey: 'opaque', scrollTop: 4, frameId: before.id } });
+    expect(result.frame).toBe(after);
+    expect(result.selection).toBe('opaque');
+    expect(result.scrollTop).toBe(4);
+  });
+  it.each(['frame', 'owner', 'read', 'screenshot', 'rows', 'uuid', 'before'])(
+    'rejects a Return with changed %s even with an empty declared gap list', async defect => {
+      const fixture = await originalFixture();
+      await fixture.input.rewrite(fixture.returnRef, value => {
+        if (defect === 'frame') value.returnFrameRef = fixture.frameRef;
+        if (defect === 'owner') value.returnOwnerObservationRef = fixture.frameRef;
+        if (defect === 'read') value.owner.readObservation.responseRead.requestId = 'unrelated-read';
+        if (defect === 'screenshot') value.screenshot = 'another-capture.png';
+        if (defect === 'rows') value.displayedRows = [];
+        if (defect === 'uuid') value.originalRequestId = 'another-open';
+        if (defect === 'before') value.beforeObservationRef = fixture.frameRef;
+      });
+      await fixture.mutateJournal(value => { value.entries[0].returnRef = fixture.returnRef; });
+      await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('WRONG_ORIGINAL_RETURN');
+    },
+  );
+  it('rejects a missing required state even if the original report says PASS', async () => {
+    const fixture = await originalFixture();
+    fixture.report.status = 'PASS';
+    fixture.report.assertions.pop();
+    await fixture.refreshReport();
+    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('ORIGINAL_REQUIRED_TRACE');
+  });
+  it('rejects a reused no-store read even when the Return owner and frame agree', async () => {
+    const fixture = await originalFixture('private');
+    const previousOwner = decodeSearchTransport(JSON.parse(new TextDecoder().decode(
+      await fixture.input.readArtifact(fixture.input.replay.frames[0].nativeObservationRef))));
+    await fixture.input.rewrite(fixture.returnOwnerRef, value => Object.assign(value, previousOwner));
+    await fixture.input.rewrite(fixture.returnFrameRef, value => { value.ownerObservationRef = fixture.returnOwnerRef; });
+    await fixture.input.rewrite(fixture.returnRef, value => {
+      value.owner = previousOwner; value.returnOwnerObservationRef = fixture.returnOwnerRef;
+      value.returnFrameRef = fixture.returnFrameRef;
+    });
+    await fixture.mutateJournal(value => {
+      value.frames[1].frameRef = fixture.returnFrameRef;
+      value.frames[1].ownerObservationRef = fixture.returnOwnerRef;
+      value.entries[0].returnFrameRef = fixture.returnFrameRef;
+      value.entries[0].returnRef = fixture.returnRef;
+    });
+    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('WRONG_ORIGINAL_RETURN');
+  });
+  it('rejects reordered required actions even when all observations exist', async () => {
+    const fixture = await originalFunctionFixture(true);
+    await fixture.mutateJournal(value => { value.entries.reverse(); });
+    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('ORIGINAL_REQUIRED_TRACE');
+  });
+  it.each(['delete', 'shrink', 'binding', 'return'])('rejects changed prepared trajectory: %s', async defect => {
+    const fixture = await originalFixture();
+    const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
+    if (defect === 'delete') delete replay.originalTrajectory;
+    if (defect === 'shrink') replay.originalTrajectory!.requirements.operations = [];
+    if (defect === 'binding') replay.originalTrajectory!.bindings[0].frameId = replay.frames[1].id;
+    if (defect === 'return') delete replay.opens[0].returned;
+    expect(() => admitReplay(replay)).toThrow();
+  });
   it('keeps the actual click selection separate from the immutable result frame', async () => {
     const fixture = await originalFixture();
     await fixture.input.rewrite(fixture.frameRef, value => {
@@ -204,7 +310,7 @@ describe('original final report and frozen journal assembly', () => {
       value.entries[0].returnRef = fixture.returnRef;
     });
     const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
-    expect(replay.frames).toHaveLength(1);
+    expect(replay.frames).toHaveLength(2);
     expect(() => admitReplay(replay)).not.toThrow();
   });
   it.each(['row', 'read', 'text', 'viewport', 'environment', 'context-order', 'selected-resource', 'anchor'])(
@@ -340,12 +446,12 @@ describe('original final report and frozen journal assembly', () => {
         defect === 'RUNNING' ? 'ORIGINAL_FINAL_REPORT_REQUIRED' : 'WRONG_ORIGINAL_SOURCE_IDENTITY');
     },
   );
-  it('rejects both declared gaps and undeclared missing row operations', async () => {
+  it('rejects both declared gaps and undeclared missing required operations', async () => {
     const fixture = await originalFixture();
     await fixture.mutateJournal(value => { value.entries = []; });
     fixture.report.runtime.search.originalReplay.entryCount = 0;
     await fixture.refreshReport();
-    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('ORIGINAL_REPLAY_GAPS');
+    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('ORIGINAL_REQUIRED_TRACE');
     await fixture.mutateJournal(value => { value.gaps = [{ rowKey: 'opaque', reason: 'missing-original-operation' }]; });
     fixture.report.runtime.search.originalReplay.gapCount = 1; await fixture.refreshReport();
     await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('ORIGINAL_REPLAY_GAPS');

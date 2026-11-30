@@ -229,6 +229,9 @@ class DeviceSearchReplayRecorder:
         self.open_ids: set[str] = set()
         self.artifact_bytes = 0
         self.journal_ref: dict[str, Any] | None = None
+        self.requirements = copy.deepcopy(
+            getattr(gate.common_fixture, "scope", {}).get("replayRequirements"),
+        )
         gate.report.runtime["search"]["originalReplay"] = {
             "kind": "original-operation-observations",
             "inputRef": gate.common_fixture.input_ref,
@@ -257,33 +260,41 @@ class DeviceSearchReplayRecorder:
             "ownerObservationRef": frame["ownerObservationRef"],
             **({"viewport": frame["viewport"]} if "viewport" in frame else {}),
         } for frame in self.frames]
+        requirements = self.requirements
+        if (not isinstance(requirements, dict) or requirements.get("version") != 1
+                or not requirements.get("operations") or not requirements.get("assertions")
+                or requirements != self.gate.common_fixture.scope.get("replayRequirements")):
+            raise GateError("Search replay has no frozen original script requirements")
         gaps = []
-        for frame in self.frames:
-            model = frame["presentation"]["model"]
-            rows = [row for group in model.get("groups", []) for row in group.get("rows", [])]
-            rows += model.get("quickFunctions") or []
-            rows += model.get("recentItems") or []
-            for row in rows:
-                entries = [entry for entry in self.entries
-                           if entry["frameRef"] == frame["frameRef"]
-                           and entry["rowKey"] == row["rowKey"]]
-                if not entries:
-                    gaps.append({
-                        "frameRef": frame["frameRef"], "rowKey": row["rowKey"],
-                        "reason": "missing-original-operation",
-                    })
-                elif any(not entry.get("navigationRef") and not entry.get("targetObservationRef")
-                         for entry in entries):
-                    gaps.append({
-                        "frameRef": frame["frameRef"], "rowKey": row["rowKey"],
-                        "reason": "missing-original-target",
-                    })
-                if any(entry.get("originalRequestId") and not entry.get("returnRef")
-                       for entry in entries):
-                    gaps.append({
-                        "frameRef": frame["frameRef"], "rowKey": row["rowKey"],
-                        "reason": "missing-original-return",
-                    })
+        previous_index = -1
+        for step in requirements["operations"]:
+            matches = [(index, entry) for index, entry in enumerate(self.entries) if entry["name"] == step["id"]]
+            if len(matches) != 1:
+                gaps.append({"stepId": step["id"], "reason": "missing-original-operation"})
+                continue
+            index, entry = matches[0]
+            if index <= previous_index:
+                gaps.append({"stepId": step["id"], "reason": "wrong-original-operation-order"})
+            previous_index = index
+            if step["kind"] == "function-navigation":
+                valid = entry.get("kind") == step["kind"] and entry["rowKey"] == step["rowKey"]
+            else:
+                binding = self.gate.common_fixture.bindings.get(step["sampleKey"])
+                frame = next((frame for frame in self.frames if frame["frameRef"] == entry["frameRef"]), None)
+                reads = ((frame or {}).get("owner", {}).get("readObservation") or {}).get("rows", [])
+                row = next((row for row in reads if row["rowKey"] == entry["rowKey"]), None)
+                valid = bool(binding and row and row["resource"]["id"] == binding["resourceId"]
+                             and entry.get("originalRequestId"))
+            if not valid:
+                gaps.append({"stepId": step["id"], "reason": "wrong-original-operation-target"})
+        # Keep incomplete observed actions as gaps too; requirements never
+        # transform another action's missing target/Return into a refusal.
+        for entry in self.entries:
+            if not entry.get("navigationRef") and not entry.get("targetObservationRef"):
+                gaps.append({"stepId": entry["name"], "reason": "missing-original-target"})
+            if entry.get("originalRequestId") and (
+                    not entry.get("returnRef") or not entry.get("returnFrameRef")):
+                gaps.append({"stepId": entry["name"], "reason": "missing-original-return"})
         evidence = self.gate.report.evidence
         fixture_refs = {
             "inputRef": self.gate.common_fixture.input_ref,
@@ -763,6 +774,8 @@ class DeviceSearchReplayRecorder:
         return result
 
     def record_return(self, entry: dict[str, Any], capture_name: str) -> None:
+        if entry.get("returnRef"):
+            raise GateError("Search replay original Return is already recorded")
         capture = self.gate.report.runtime["search"]["ui"][capture_name]
         observation = capture["rendering"].get("originalObservation") or {}
         owner = observation.get("owner") or {}
@@ -773,11 +786,17 @@ class DeviceSearchReplayRecorder:
                     entry["returnContext"], observation.get("dom", {}).get("context", {}),
                 )):
             raise GateError("Search replay has no actual Search return capture")
+        # Use the already completed stable Return transaction. Never issue an
+        # extra query/capture or borrow the next click's before-frame.
+        returned = self.store_frame(capture_name, capture, observation)
+        entry["returnFrameRef"] = returned["frameRef"]
         entry["returnRef"] = self.persist("replay-return-" + entry["name"], {
             "artifactKind": "search-original-return", "originalRequestId": entry["originalRequestId"],
             "originalOpenRef": entry["originalOpenRef"],
             "frameRef": entry["frameRef"], "owner": owner,
             "beforeObservationRef": entry["beforeObservationRef"],
+            "returnFrameRef": returned["frameRef"],
+            "returnOwnerObservationRef": returned["ownerObservationRef"],
             "displayedRows": observation["dom"]["rows"],
             "context": {"before": entry["returnContext"], "after": observation["dom"]["context"]},
             "screenshot": capture["screenshot"], "dom": capture["dom"],
