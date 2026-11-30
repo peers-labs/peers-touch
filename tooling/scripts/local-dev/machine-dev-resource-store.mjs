@@ -283,6 +283,8 @@ export class MachineResourceOwner {
       targetContent: target, action,
       dataImpact: ['reset', 'delete'].includes(action)
         ? 'All applications, databases, credentials and Keychain on this device are removed.'
+        : action === 'shutdown'
+          ? 'Stops this simulator and its sessions; assignments, installed apps, app data and Keychain are preserved.'
         : 'Install replaces this app; existing app data and Keychain are preserved. Active sessions may be interrupted.',
     };
   }
@@ -323,7 +325,7 @@ export class MachineResourceOwner {
       const requiresDecision = ['reset', 'delete'].includes(action) ||
         ((changesContent || (target?.artifactDigest && impact.observedInstallation?.artifactDigest !== target.artifactDigest)) &&
           (!knownEmpty || resource.provenance === 'external')) ||
-        (action === 'install' && impact.sessions.length > 0);
+        (['install', 'shutdown'].includes(action) && impact.sessions.length > 0);
       const operation = {
         id: randomBytes(16).toString('hex'), resourceId: resource.id, providerId: resource.providerId,
         profile: current.profile.profile, workspaceId: current.binding.workspaceId,
@@ -491,6 +493,10 @@ export class MachineResourceOwner {
         if (!error && operation.action === 'delete' && (observation.exists || observation.directoryExists)) {
           error = new Error('provider device or associated directory still exists');
         }
+        if (!error && operation.action === 'shutdown' &&
+            (!observation.exists || !observation.directoryExists || observation.state !== 'Shutdown')) {
+          error = new Error('simulator shutdown has no preserved-device readback');
+        }
         if (!error && operation.action === 'install' &&
             observation.installed?.artifactDigest !== operation.target.artifactDigest) {
           error = new Error('installed app artifact digest does not match target');
@@ -507,7 +513,8 @@ export class MachineResourceOwner {
       operation.finishedAt = new Date().toISOString();
       instance.lastObservation = observation ?? null;
       instance.lastWriter = { operationId, profile: operation.profile, workspaceId: operation.workspaceId, source: operation.source };
-      instance.content = error ? { verified: false, observedInstallation: observation?.installed ?? null }
+      instance.content = operation.action === 'shutdown' ? instance.content
+        : error ? { verified: false, observedInstallation: observation?.installed ?? null }
         : ['delete', 'reset'].includes(operation.action) ? null
           : operation.action === 'boot' ? instance.content
             : operation.installedTarget ? { ...operation.installedTarget, verified: true }
@@ -609,10 +616,13 @@ export class MachineResourceOwner {
       if (operation.status !== 'running') return this.projection(state, instance);
       const observation = this.provider.inspect(instance.providerId, operation.target?.bundleId);
       const removed = operation.action === 'delete' && !observation.exists && !observation.directoryExists;
-      operation.status = removed ? 'succeeded' : 'failed';
-      operation.error = removed ? null : 'Interrupted mutation reconciled from provider; a new operation and decision are required to retry.';
+      const shutDown = operation.action === 'shutdown' && observation.exists &&
+        observation.directoryExists && observation.state === 'Shutdown';
+      operation.status = removed || shutDown ? 'succeeded' : 'failed';
+      operation.error = removed || shutDown ? null : 'Interrupted mutation reconciled from provider; a new operation and decision are required to retry.';
       instance.progress = removed ? 'removed' : operation.action === 'delete' ? 'cleanup-failed' : 'present';
-      instance.content = removed ? null : { verified: false, observedInstallation: observation.installed ?? null };
+      instance.content = operation.action === 'shutdown' ? instance.content
+        : removed ? null : { verified: false, observedInstallation: observation.installed ?? null };
       instance.lastObservation = observation;
       instance.revision += 1;
       delete instance.activeOperation;

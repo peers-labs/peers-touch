@@ -1,7 +1,9 @@
 """Acceptance caller of the canonical Machine Dev iOS owner.
 
 Selections are explicit Profile/readable-selector references. This module
-never allocates, adopts, erases, uninstalls, shuts down or deletes a device.
+never independently allocates, adopts, erases, uninstalls or deletes a device.
+Devices booted from Shutdown by this caller are shut down through that same
+owner before releasing their physical leases. Installed content is retained.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ class MobileIOSResources:
         self.env = dict(env)
         self.bindings: dict[str, dict[str, Any]] = {}
         self.leases: dict[str, Any] = {}
+        self._booted_clients: set[str] = set()
         self._mutation_lock = threading.Lock()
 
     @classmethod
@@ -104,6 +107,10 @@ class MobileIOSResources:
         # Both devices submit through the same workspace lifecycle owner.
         # Queue Suite mutations without replacing its physical/resource fences.
         with self._mutation_lock:
+            # Mark before the operation: install/boot can start the provider
+            # and then fail. A partially started device still needs cleanup.
+            if action in {"boot", "install"} and binding["observation"]["state"] == "Shutdown":
+                self._booted_clients.add(client_id)
             operation = self.call("resource-propose", profile, *arguments, lease=lease)
             if operation["status"] == "pending" and action == "install":
                 operation = self.decide_install(client_id, operation, lease=lease)
@@ -184,6 +191,12 @@ class MobileIOSResources:
     def release(self):
         failures = []
         for client_id in reversed(tuple(self.leases)):
+            if client_id in self._booted_clients:
+                try:
+                    self.mutate(client_id, "shutdown")
+                    self._booted_clients.remove(client_id)
+                except Exception as error:
+                    failures.append(f"{client_id} shutdown: {error}")
             try:
                 self.leases[client_id].release()
                 del self.leases[client_id]

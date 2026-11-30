@@ -220,6 +220,7 @@ async function mutateResource(options) {
   let failure = null;
   try {
     if (operation.action === 'boot') provider.boot(operation.providerId);
+    else if (operation.action === 'shutdown') provider.shutdown(operation.providerId);
     else if (operation.action === 'install') provider.install(operation.providerId, operation.appPath);
     else if (operation.action === 'reset') provider.reset(operation.providerId);
     else if (operation.action === 'delete') provider.delete(operation.providerId);

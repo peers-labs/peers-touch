@@ -8,7 +8,7 @@ export const RESOURCE_KIND = 'simulator.ios';
 export const RESOURCE_STATES = new Set([
   'preparing', 'present', 'removing', 'removed', 'cleanup-failed', 'ownership-unknown',
 ]);
-export const RESOURCE_ACTIONS = new Set(['use', 'boot', 'install', 'reset', 'delete']);
+export const RESOURCE_ACTIONS = new Set(['use', 'boot', 'shutdown', 'install', 'reset', 'delete']);
 
 export function readResourceState(options = {}) {
   const file = machineResourcesPath(options.home);

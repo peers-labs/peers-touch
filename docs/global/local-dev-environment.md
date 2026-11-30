@@ -135,7 +135,9 @@ Acceptance supplies `PT_IOS_RESOURCE_SELECTIONS_JSON`, for example
 Base, selected and layout Provisioners bind these references once per Suite;
 they retain their own Fixture, Harness and evidence responsibilities. Cleanup
 releases owned sessions and locks while retaining assignments, installations
-and data. `resource-detach` removes one Profile reference; physical reset/delete
+and data. Devices booted from Shutdown by that Suite are shut down through the
+canonical resource operation before their locks are released; already-running
+devices stay running. `resource-detach` removes one Profile reference; physical reset/delete
 is a separate exact operation with its own impact/decision and provider readback.
 Current source tests cover the cut; native proof is separately required.
 

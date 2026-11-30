@@ -382,6 +382,12 @@ as unavailable; do not invent remote topology or mutate shared env implicitly.
 Historical device adoption and deletion are separate operations.
 
 Detach/release preserves other Profile references and current contents.
+The canonical `shutdown` operation stops one assigned simulator under its
+physical lease and verifies that the device and data directory remain present.
+It preserves the recorded installed content on success, failure and interrupted
+operation recovery. Acceptance returns devices that it booted from Shutdown to
+Shutdown before releasing their leases; devices already booted at acquisition
+remain running. Partial boot/install failures use the same terminal cleanup.
 No cleanup callback may delete a shared device because one Suite or Profile
 has finished. Physical delete reports all affected references and uses the
 explicit resource owner, authorization and provider readback.
