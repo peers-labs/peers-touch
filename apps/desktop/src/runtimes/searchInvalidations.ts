@@ -8,6 +8,7 @@ import { useMomentsStore } from '../store/moments';
 import { usePrivateMomentsStore } from '../store/privateMoments';
 import { usePrivateCommentsStore } from '../store/privateComments';
 import { structuralEqual } from '../utils/structuralEqual';
+import { log } from '../utils/logger';
 import { matchesCurrentMomentEvent } from './momentsRuntime';
 
 export async function subscribeSearchInvalidations(
@@ -26,12 +27,27 @@ export async function subscribeSearchInvalidations(
       // their retained content and membership, including a tombstone that
       // removes a feed ID while its old normalized Post is still retained.
       // Loading, cursors and read timestamps do not change the content.
-      if (!structuralEqual(state.postsById, previous.postsById)
-        || !structuralEqual(state.authorsById, previous.authorsById)
-        || !structuralEqual(state.comments, previous.comments)
-        || !structuralEqual(state.feeds.home.postIds, previous.feeds.home.postIds)
-        || !structuralEqual(state.feeds.explore.postIds, previous.feeds.explore.postIds)
-        || state.publicFeedReadError !== previous.publicFeedReadError) {
+      const postsChanged = !structuralEqual(state.postsById, previous.postsById);
+      const authorsChanged = !structuralEqual(state.authorsById, previous.authorsById);
+      const commentsChanged = !structuralEqual(state.comments, previous.comments);
+      const homeChanged = !structuralEqual(state.feeds.home.postIds, previous.feeds.home.postIds);
+      const publicChanged = !structuralEqual(state.feeds.explore.postIds, previous.feeds.explore.postIds);
+      const refusalChanged = state.publicFeedReadError !== previous.publicFeedReadError;
+      if (postsChanged || authorsChanged || commentsChanged
+        || homeChanged || publicChanged || refusalChanged) {
+        // Record changed field names only, never original content or identities.
+        // This distinguishes a real content wake from projection-shape churn.
+        const postFields = postsChanged ? [...new Set(Object.keys({
+          ...state.postsById, ...previous.postsById,
+        }).flatMap(id => {
+          const current = state.postsById[id], prior = previous.postsById[id];
+          if (!current || !prior) return [current ? 'added' : 'removed'];
+          return (Object.keys(current) as (keyof typeof current)[])
+            .filter(field => !structuralEqual(current[field], prior[field]));
+        }))] : [];
+        log.info('searchInvalidations', 'Original Social projection invalidated Search', {
+          postFields, authorsChanged, commentsChanged, homeChanged, publicChanged, refusalChanged,
+        });
         social();
       }
     }),
