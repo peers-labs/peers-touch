@@ -48,3 +48,18 @@ closure times out without clicking. Keep the receiver delivery, private MIME,
 available bytes, duplicate prevention and composer-clear assertions intact.
 The current-source `mobile-simulator-recovery-e2e` must still deliver the restored
 media and exercise native recording.
+
+API delivery does not mount a new recording when the receiver is reading an
+older bounded history window. The native Recovery run showed the sent voice on
+Alice and an older window on Bob; the media decoder consequently had no
+matching row. The original media receiver helper now uses that conversation's
+existing Latest Message control, waits for the exact delivered message ID and
+scrolls its real row into the viewport. It rejects hidden or ambiguous windows,
+another conversation or thread, and duplicate rows before media checks.
+History, scroll restoration and production following behavior remain owned by
+the existing BoundedList; the Gate does not inject state or clear retained data.
+
+The receiver regressions execute the actual JavaScript navigation and readback.
+They reproduce the missing Latest action on the original helper and require
+exact visible-row selection. Native recording, decoded bytes and advancing
+playback still require the original current-source Journey.

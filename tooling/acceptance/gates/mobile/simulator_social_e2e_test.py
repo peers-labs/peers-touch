@@ -163,6 +163,119 @@ class SimulatorSocialGateTests(unittest.TestCase):
             "audioMetadataLoaded": True,
         })
 
+    def _received_media_session(self, **overrides: object) -> tuple[Mock, dict[str, object]]:
+        state = {
+            "mounted": False, "inViewport": False, "latestClicks": 0, "scrolls": 0,
+            "hidden": False, "inert": False, "invisible": False,
+            "viewportCount": 1, "rowCount": 1, "controlCount": 2,
+            "surface": "messages:friend:conversation:", "rowId": "received-message",
+            **overrides,
+        }
+        session = Mock()
+        session.call_action.side_effect = lambda action: (
+            {"messages": {"conversation": [{
+                "messageId": "received-message", "plaintext": "actual-recording",
+                "attachments": [{"attachmentId": "recorded-attachment"}],
+            }]}} if action == "messaging.projection.read" else None
+        )
+
+        def execute(script: str, *args: object) -> object:
+            completed = subprocess.run(
+                ["node", "-e", """
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const s = input.state;
+const rect = (top, bottom) => ({left: 0, right: 300, top, bottom,
+  width: 300, height: bottom - top});
+const base = {
+  closest: () => s.hidden || s.inert ? {} : null,
+  getClientRects: () => [{}],
+  getAttribute: () => null,
+};
+const row = {...base,
+  getBoundingClientRect: () => s.inViewport ? rect(100, 200) : rect(700, 800),
+  scrollIntoView: () => {s.scrolls++; s.inViewport = true;},
+};
+const controls = Array.from({length: s.controlCount}, (_, index) => ({...base,
+  disabled: s.disabled ?? false,
+  scrollIntoView: () => {},
+  click: () => {
+    if (index === 1) {s.latestClicks++; s.mounted = true;}
+  },
+}));
+const window = {...base,
+  getAttribute: name => name === 'data-window-surface' ? s.surface : null,
+  querySelectorAll: selector => selector.includes('data-message-ulid')
+    ? (s.mounted && selector.includes(s.rowId) ? Array(s.rowCount).fill(row) : [])
+    : selector.includes('bounded-list-controls') ? controls : [],
+};
+const viewport = {...base,
+  getBoundingClientRect: () => rect(0, 500),
+  querySelectorAll: selector => selector.includes('data-window-surface') ? [window] : [],
+};
+global.document = {querySelectorAll: () => Array(s.viewportCount).fill(viewport)};
+global.getComputedStyle = () => ({visibility: s.invisible ? 'hidden' : 'visible'});
+global.CSS = {escape: value => value};
+const result = new Function(input.script)(...input.args);
+process.stdout.write(JSON.stringify({result: result ?? null, state: s}));
+"""],
+                input=json.dumps({"script": script, "args": args, "state": state}),
+                text=True, capture_output=True, check=True, timeout=10,
+            )
+            output = json.loads(completed.stdout)
+            state.update(output["state"])
+            return output["result"]
+
+        session.execute_script.side_effect = execute
+        return session, state
+
+    @staticmethod
+    def _bounded_media_wait(probe: object, label: str) -> object:
+        for _ in range(4):
+            result = probe()
+            if result is not None:
+                return result
+        raise GateError(f"{label} did not converge")
+
+    def test_received_media_navigates_latest_and_reveals_exact_delivered_row(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session, state = self._received_media_session()
+        with patch.object(gate, "_wait_for_value", side_effect=self._bounded_media_wait):
+            message = gate._wait_received_media_message(
+                session, "conversation", "actual-recording",
+            )
+        self.assertEqual(message["messageId"], "received-message")
+        self.assertEqual(state["latestClicks"], 1)
+        self.assertEqual(state["scrolls"], 1)
+        self.assertTrue(state["inViewport"])
+
+    def test_received_media_refuses_hidden_ambiguous_and_foreign_rows(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        for override in (
+            {"hidden": True}, {"inert": True}, {"invisible": True},
+            {"viewportCount": 2}, {"rowCount": 2, "mounted": True},
+            {"surface": "messages:friend:other-conversation:"},
+            {"surface": "messages:friend:conversation:foreign-thread"},
+            {"rowId": "foreign-message", "mounted": True, "controlCount": 0},
+            {"controlCount": 3}, {"disabled": True},
+        ):
+            with self.subTest(override=override):
+                session, state = self._received_media_session(**override)
+                with patch.object(gate, "_wait_for_value", side_effect=self._bounded_media_wait):
+                    with self.assertRaises(GateError):
+                        gate._wait_received_media_message(
+                            session, "conversation", "actual-recording",
+                        )
+                self.assertEqual(state["latestClicks"], 0)
+                self.assertEqual(state["scrolls"], 0)
+
+    def test_received_media_already_visible_needs_no_navigation(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session, state = self._received_media_session(mounted=True, inViewport=True)
+        with patch.object(gate, "_wait_for_value", side_effect=self._bounded_media_wait):
+            gate._wait_received_media_message(session, "conversation", "actual-recording")
+        self.assertEqual(state["latestClicks"], 0)
+        self.assertEqual(state["scrolls"], 0)
+
     @staticmethod
     def _visible_dom_session(nodes: list[dict[str, object]]) -> Mock:
         session = Mock()
