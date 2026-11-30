@@ -123,6 +123,10 @@ import { MemberRole } from '../gen/proto/domain/chat/conversation_pb';
 import { ChatStorageOperationState } from '../gen/proto/domain/chat/storage_pb';
 import { MobileDraftSurfaceKind } from '../gen/proto/domain/mobile/reliability_pb';
 import { getDraftRestorationPort } from '../runtimes/commandRuntime';
+import {
+  currentMessagingProjectionScope,
+  subscribeMessagingProjectionScope,
+} from '../runtimes/messagingRuntime';
 import { secureRandomUuid } from '../utils/randomIdentity';
 import {
   chatStorageReleasedBytes,
@@ -391,6 +395,18 @@ function ChatPageInner({
   const draftScopeKey = authSession
     ? `${authSession.stationPeerId}:${authSession.actorRef.ptid}:${authSession.deviceId}`
     : '';
+  const messagingActivationGeneration = useSyncExternalStore(
+    subscribeMessagingProjectionScope,
+    () => {
+      const scope = currentMessagingProjectionScope();
+      return scope && authSession
+        && scope.stationPeerId === authSession.stationPeerId
+        && scope.actorPtid === authSession.actorRef.ptid
+        && scope.deviceId === authSession.deviceId
+        ? scope.activationGeneration : 0;
+    },
+    () => 0,
+  );
   const draftSessionRef = useRef(authSession);
   const translateRef = useRef(t);
   draftSessionRef.current = authSession;
@@ -713,8 +729,11 @@ function ChatPageInner({
   // --- Side effects: persist the old target, then restore the new target ---
   useEffect(() => {
     const authSession = draftSessionRef.current;
+    // A suspended/replaced native engine cannot issue current preview grants.
+    if (authSession && activeConversationId && messagingActivationGeneration === 0) return;
     const scope = `${draftScopeKey}:${activeConversationId}`;
-    if (restoredComposerScope.current === scope) return;
+    const restorationScope = `${scope}:${messagingActivationGeneration}`;
+    if (restoredComposerScope.current === restorationScope) return;
     const preserveDraft = initializedComposerScope.current === scope;
     initializedComposerScope.current = scope;
     const loadGeneration = draftLoadGenerationRef.current + 1;
@@ -752,7 +771,7 @@ function ChatPageInner({
     }
 
     if (!authSession || !activeConversationId) {
-      restoredComposerScope.current = scope;
+      restoredComposerScope.current = restorationScope;
       return;
     }
     const stationPeerId = authSession.stationPeerId;
@@ -838,7 +857,7 @@ function ChatPageInner({
           rebound.released.forEach(item => releaseDraftPreview(authSession, item));
           return rebound.drafts;
         });
-        restoredComposerScope.current = scope;
+        restoredComposerScope.current = restorationScope;
       })
       .catch((draftError) => {
         if (draftLoadGenerationRef.current !== loadGeneration) return;
@@ -853,6 +872,7 @@ function ChatPageInner({
     activeConversationId,
     activeSessionUlid,
     draftScopeKey,
+    messagingActivationGeneration,
     draftPort,
     setAttachmentDrafts,
   ]);

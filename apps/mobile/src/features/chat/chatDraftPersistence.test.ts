@@ -26,15 +26,17 @@ function composerRestorationHarness({ retained = false } = {}) {
   };
   visit(source);
   expect(callbacks).toHaveLength(1);
-  const scope = 'account:conversation';
+  const composerScope = 'account:conversation';
+  const scope = `${composerScope}:1`;
   const session = { stationPeerId: 'station-a', actorRef: { ptid: 'alice' } };
   let resolveNative;
   const native = new Promise(resolve => { resolveNative = resolve; });
   const state = {
     draftSessionRef: { current: session },
     draftScopeKey: 'account', activeConversationId: 'conversation',
+    messagingActivationGeneration: 1,
     restoredComposerScope: { current: '' },
-    initializedComposerScope: { current: retained ? scope : '' },
+    initializedComposerScope: { current: retained ? composerScope : '' },
     draftLoadGenerationRef: { current: 0 },
     composingRef: { current: false },
     composerSubmittingRef: { current: false },
@@ -81,9 +83,9 @@ function composerRestorationHarness({ retained = false } = {}) {
   const code = ts.transpileModule(`return (${callbacks[0].getText(source)});`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const effect = new Function(...Object.keys(state), code)(...Object.values(state));
-  const cleanup = effect();
-  return { state, scope, cleanup, resolveNative };
+  const runEffect = () => new Function(...Object.keys(state), code)(...Object.values(state))();
+  const cleanup = runEffect();
+  return { state, scope, cleanup, resolveNative, runEffect };
 }
 
 describe('Chat composer asynchronous restoration', () => {
@@ -131,6 +133,92 @@ describe('Chat composer asynchronous restoration', () => {
     expect(state.draftValueRef.current).toBe('Retained input');
     expect(state.setDraft).not.toHaveBeenCalled();
     expect(state.attachmentDraftsRef.current).toHaveLength(2);
+  });
+
+  it('renews native preview grants when the mounted account advances its activation generation', async () => {
+    const { state, cleanup, resolveNative, runEffect } = composerRestorationHarness();
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.attachmentDraftsRef.current).toHaveLength(2));
+    const oldDrafts = state.attachmentDraftsRef.current;
+    state.draftValueRef.current = 'Current unsent text';
+    state.replyToMessageUlidRef.current = 'current-reply';
+    state.setDraft.mockClear();
+    state.setReplyToMessageUlid.mockClear();
+    state.messagingRestoreAttachmentStage.mockClear();
+    cleanup();
+    state.messagingActivationGeneration = 2;
+    state.messagingRestoreAttachmentStage.mockImplementation(async ({ stageId }) => ({
+      stage: nativeStages.find(stage => stage.stageId === stageId),
+      assetUrl: `chat-file://localhost/generation-2/${stageId}`,
+      accessHandle: `generation-2-${stageId}`,
+    }));
+    runEffect();
+    await vi.waitFor(() => expect(state.messagingRestoreAttachmentStage).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(state.attachmentDraftsRef.current.every(
+      item => item.previewHandle.startsWith('generation-2-'),
+    )).toBe(true));
+    expect(state.attachmentDraftsRef.current.map(item => item.id)).toEqual(oldDrafts.map(item => item.id));
+    expect(state.draftValueRef.current).toBe('Current unsent text');
+    expect(state.replyToMessageUlidRef.current).toBe('current-reply');
+    expect(state.setDraft).not.toHaveBeenCalled();
+    expect(state.setReplyToMessageUlid).not.toHaveBeenCalled();
+    for (const old of oldDrafts) {
+      expect(state.releaseDraftPreview).toHaveBeenCalledWith(state.draftSessionRef.current, old);
+    }
+  });
+
+  it('does not renew a settled preview for the same activation generation', async () => {
+    const { state, resolveNative, runEffect } = composerRestorationHarness();
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.attachmentDraftsRef.current).toHaveLength(2));
+    state.messagingRestoreAttachmentStage.mockClear();
+    runEffect();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(state.messagingRestoreAttachmentStage).not.toHaveBeenCalled();
+  });
+
+  it('waits for current native activation without resetting the retained composer', async () => {
+    const { state, cleanup, resolveNative, runEffect } = composerRestorationHarness();
+    resolveNative({ stages: nativeStages, adoptedMessage: null });
+    await vi.waitFor(() => expect(state.attachmentDraftsRef.current).toHaveLength(2));
+    const retained = state.attachmentDraftsRef.current;
+    state.draftValueRef.current = 'Keep editing while suspended';
+    cleanup();
+    state.messagingActivationGeneration = 0;
+    state.messagingRestoreAttachmentStage.mockClear();
+    runEffect();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(state.messagingRestoreAttachmentStage).not.toHaveBeenCalled();
+    expect(state.attachmentDraftsRef.current).toBe(retained);
+    expect(state.draftValueRef.current).toBe('Keep editing while suspended');
+  });
+
+  it('releases a superseded generation grant instead of publishing it into the current composer', async () => {
+    const { state, cleanup, resolveNative, runEffect } = composerRestorationHarness({ retained: true });
+    let resolvePreview;
+    state.messagingRestoreAttachmentStage.mockImplementationOnce(() => new Promise(resolve => {
+      resolvePreview = resolve;
+    }));
+    resolveNative({ stages: [nativeStages[0]], adoptedMessage: null });
+    await vi.waitFor(() => expect(state.messagingRestoreAttachmentStage).toHaveBeenCalledOnce());
+    cleanup();
+    state.messagingActivationGeneration = 2;
+    state.messagingRestoreAttachmentStage.mockImplementation(async () => ({
+      stage: nativeStages[0], assetUrl: 'chat-file://localhost/current',
+      accessHandle: 'current-grant',
+    }));
+    runEffect();
+    await vi.waitFor(() => expect(state.attachmentDraftsRef.current[0]?.previewHandle).toBe('current-grant'));
+    resolvePreview({
+      stage: nativeStages[0], assetUrl: 'chat-file://localhost/superseded',
+      accessHandle: 'superseded-grant',
+    });
+    await vi.waitFor(() => expect(state.releaseDraftPreview).toHaveBeenCalledWith(
+      state.draftSessionRef.current, expect.objectContaining({ previewHandle: 'superseded-grant' }),
+    ));
+    expect(state.attachmentDraftsRef.current).toHaveLength(1);
+    expect(state.attachmentDraftsRef.current[0].previewHandle).toBe('current-grant');
+    expect(state.restoredComposerScope.current).toBe('account:conversation:2');
   });
 
   it('does not restore sources after the exact route generation is cancelled', async () => {
