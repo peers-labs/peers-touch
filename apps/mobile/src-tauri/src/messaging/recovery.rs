@@ -14,7 +14,7 @@ use messaging_core::recovery::{
 };
 use prost::Message;
 use reqwest::blocking::Client;
-use reqwest::header::{ACCEPT, AUTHORIZATION};
+use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use zeroize::Zeroizing;
 
 use crate::runtime::oauth::session::AuthenticatedNativeSession;
@@ -47,6 +47,7 @@ pub fn fetch_latest_revision(
             station_origin.trim_end_matches('/')
         ))
         .header(AUTHORIZATION, format!("Bearer {access_token}"))
+        .header(CONTENT_TYPE, "application/protobuf")
         .header(ACCEPT, "application/protobuf")
         .body(request.encode_to_vec())
         .send()
@@ -154,10 +155,70 @@ pub fn fetch_and_decode_latest(
 mod tests {
     use super::*;
     use messaging_core::recovery::MessagingRecoveryArchive;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
 
     const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon \
         abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
         abandon abandon abandon abandon abandon art";
+
+    #[test]
+    fn latest_revision_uses_the_station_protobuf_request_contract() {
+        let revision = ReadLatestRecoveryRevisionResponse {
+            revision_id: "revision-1".into(),
+            encrypted_archive: vec![1, 2, 3],
+            encrypted_archive_sha256: vec![9; 32],
+            ..Default::default()
+        };
+        let protobuf = revision.encode_to_vec();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+                request.push_str(&line);
+            }
+            // Station's typed handler selects its response from request
+            // Content-Type; Accept alone does not select binary protobuf.
+            let binary = request.lines().any(|line| {
+                line.split_once(':').is_some_and(|(name, value)| {
+                    name.eq_ignore_ascii_case("content-type")
+                        && value.trim() == "application/protobuf"
+                })
+            });
+            let (content_type, body) = if binary {
+                ("application/protobuf", protobuf)
+            } else {
+                ("application/json", br#"{"revisionId":"revision-1"}"#.to_vec())
+            };
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len(),
+            )
+            .unwrap();
+            stream.write_all(&body).unwrap();
+            request
+        });
+
+        let result = fetch_latest_revision(&origin, "fixture-token");
+        let request = server.join().unwrap();
+
+        assert_eq!(result.unwrap(), Some(revision));
+        assert!(request.starts_with("GET /recovery/latest HTTP/1.1\r\n"));
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer fixture-token"));
+    }
 
     #[test]
     fn decodes_the_canonical_messaging_recovery_archive() {

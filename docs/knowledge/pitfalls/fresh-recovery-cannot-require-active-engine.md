@@ -3,6 +3,8 @@ kind: pitfall
 title: Fresh recovery cannot require an active Messaging Engine
 status: active
 owns:
+  - apps/mobile/src/runtimes/messagingRuntime.ts
+  - apps/mobile/src/runtimes/messagingRuntime.test.ts
   - apps/desktop/src-tauri/src/interface/tauri_commands/messaging_recovery.rs
   - apps/desktop/src-tauri/src/messaging/
   - apps/desktop/src/acceptance/chat/harness.ts
@@ -93,6 +95,12 @@ projection and actor scope.
   Engine exists. Typed Registry readiness validates Actor binding; missing
   local identity stays null. The UI exposes Restore only for an actual backup,
   while phrase generation and backup creation require the real local identity.
+- Mobile's frontend backup check and native restore invocation use the admitted
+  authenticated Session even when Messaging activation has not published a
+  projection scope. Native Session validation still owns Actor, Station, device
+  and generation admission. A committed restore binds the frontend scope from
+  that Session and the returned native identity before normal reconciliation.
+  Session replacement rejects late backup results and restore publication.
 - Native Suite preparation maintains an already-created recovery epoch through
   the bundled Secure Content fixture's current Actor/renderer scope. A
   `/src/store/privateMoments.ts` import is a development module URL, not an
@@ -114,6 +122,18 @@ projection and actor scope.
   inbox invalidations are distinct; none may fabricate another owner's event.
 
 ## How To Detect A Recurrence
+
+For Mobile, run:
+
+```bash
+pnpm --dir apps/mobile exec vitest run src/runtimes/messagingRuntime.test.ts
+```
+
+Failed identity activation must still
+permit the authenticated backup check and native restore invocation. Denied
+access and replaced Sessions must fail before publishing recovery results.
+Then run the original `mobile-simulator-recovery-e2e`, including its visible
+backup and fresh-install restore. Source checks alone do not prove restoration.
 
 ```bash
 pnpm --dir apps/desktop exec vitest run \

@@ -292,35 +292,50 @@ async function reconcileStartupMessagingSession(): Promise<void> {
 
 export async function preflightActiveMessagingIdentityRecovery(): Promise<boolean> {
   const session = admittedSession(useAuthStore.getState());
-  if (!session || !activeScope || !sameAccount(activeScope, accountInput(session))) {
+  // Recovery uses admitted account access even when Messaging activation
+  // failed. The native command validates that exact authenticated session.
+  if (!session) {
     throw new Error('mobile.messaging.identityRecoveryScopeMissing');
   }
+  const expectedSessionKey = sessionKey(session);
   const result = await messagingRecoveryPreflight({
     ...accountInput(session),
     sessionId: session.sessionId,
     lifecycleGeneration: session.lifecycleGeneration,
   });
+  if (sessionKey(admittedSession(useAuthStore.getState())) !== expectedSessionKey) {
+    throw new Error('mobile.messaging.identityRecoveryScopeMissing');
+  }
   return result.recoveryAvailable;
 }
 
 export async function recoverActiveMessagingIdentity(): Promise<void> {
   const session = admittedSession(useAuthStore.getState());
-  if (!session || !activeScope || !sameAccount(activeScope, accountInput(session))) {
+  if (!session) {
     throw new Error('mobile.messaging.identityRecoveryScopeMissing');
   }
+  const expectedSessionKey = sessionKey(session);
   const status = await messagingRecoverIdentity({
     ...accountInput(session),
     sessionId: session.sessionId,
     lifecycleGeneration: session.lifecycleGeneration,
   });
+  if (sessionKey(admittedSession(useAuthStore.getState())) !== expectedSessionKey) {
+    throw new Error('mobile.messaging.identityRecoveryScopeMissing');
+  }
   if (!status.profileId || !status.deviceId) {
     throw new Error('mobile.messaging.identityRecoveryRuntimeMissing');
   }
+  activeScope = accountInput(session);
+  activeSessionScopeKey = expectedSessionKey;
   activeProfileId = status.profileId;
   activeDeviceId = status.deviceId;
   activeGeneration = status.activationGeneration;
   lastDeliveredLaneSequence = status.laneSequence;
   await reconcileStartupMessagingSession();
+  if (sessionKey(admittedSession(useAuthStore.getState())) !== expectedSessionKey) {
+    throw new Error('mobile.messaging.identityRecoveryScopeMissing');
+  }
   publishProjectionScope();
 }
 
