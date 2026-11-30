@@ -58,14 +58,16 @@ export type MessagingDestination =
   | { kind: 'conversation'; conversationId: string; messageId?: string }
   | { kind: 'thread'; conversationId: string; rootId: string; replyId: string };
 export type CapturedTarget = {
-  frameId: string; rowKey: string; objectKey: string; originalRequestId: string;
+  frameId: string; rowKey: string; objectKey: string;
 } & (
-  | { binding: 'messaging.device.open'; sourceId: string; readRequestId: string;
+  | { binding: 'messaging.device.open'; originalRequestId: string; sourceId: string; readRequestId: string;
       requested: CapturedResourceRef;
       resolved: CapturedResourceRef; destination: MessagingDestination }
   | { binding: 'prototype.settings';
+      /** This operation is local navigation, never a content Open. */
+      originalRequestId?: never; navigationSequence: number; navigationRef: ArtifactRef;
       destination: { kind: 'settings'; group: SettingsGroup; section: SettingsSectionKey } }
-  | { binding: 'social.device.open' | 'social.station.public.open'; sourceId: string;
+  | { binding: 'social.device.open' | 'social.station.public.open'; originalRequestId: string; sourceId: string;
       readRequestId: string; requested: CapturedResourceRef; resolved: CapturedResourceRef;
       destination: SocialDestination }
 );

@@ -76,6 +76,14 @@ export interface SearchOpenObservation {
   errorCode: number | null;
   errorKey: string | null;
 }
+/** Local navigation has no Query, ResourceRef, resolve or Open UUID. */
+export interface SearchFunctionNavigationObservation {
+  sequence: number;
+  identity: string;
+  rowKey: string;
+  destination: { page: 'settings'; tab: string } | { page: 'agent' };
+  outcome: 'pending' | 'executed' | 'failed';
+}
 export interface SearchState {
   open: boolean;
   query: string;
@@ -101,6 +109,7 @@ export interface SearchState {
   errorKey: string | null;
   opening: boolean;
   openObservation: SearchOpenObservation | null;
+  functionNavigationObservation: SearchFunctionNavigationObservation | null;
   selectedKey: string | null;
   scrollTop: number;
   originPage: Page;
@@ -111,7 +120,7 @@ export interface SearchState {
 export const emptySearchState = (): SearchState => ({
   open: false, query: '', mode: 'suggest', status: 'idle', response: null,
   readObservation: null, actionObservation: null, actionHistory: [], actionHistoryFloor: 0,
-  openObservation: null,
+  openObservation: null, functionNavigationObservation: null,
   progressive: null, progressiveRequestId: null, progressiveSources: [],
   progressiveReadObservation: null,
   traversal: null,

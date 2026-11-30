@@ -1381,10 +1381,14 @@ class DeviceSearchGate(NativeTwoClientGate):
         ))
         self.fill("隐私", replay_name="functions_query")
         self.select_filter("functions", replay_name="functions_filter")
-        self.receiver.find_element(".pt-search-row", 20).click()
+        row = self.receiver.find_element(".pt-search-row", 20)
+        pending = self.replay.begin_function("functions_navigation", row.get_attribute("data-search-row-key"))
+        row.click()
         self.wait_js("!!document.querySelector('[data-pt-section-host=\"security\"]')", "real Settings")
         self.visible("functions_navigation", lambda: not self.receiver.find_elements('[data-page="search"]'),
-                     target_selector='[data-pt-section-host="security"]')
+                      target_selector='[data-pt-section-host="security"]',
+                      observation=lambda deadline: self.replay.observe_function(pending, deadline))
+        self.replay.finish_function(pending, "functions_navigation")
 
     def prove_account_scope(self, observe_account: Callable[[], None] | None = None) -> None:
         client = self.receiver

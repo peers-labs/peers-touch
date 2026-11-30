@@ -1,9 +1,17 @@
-/** Hashes of text already issued by the original Search owner; no acquisition. */
+/** Original Search text and operation observations; no acquisition. */
 import { authorizedRowCopyText, findSearchRowRead } from '../../runtimes/searchFrames';
 import { captureSearchIdentity } from '../../services/search';
 import { useSearchStore } from '../../store/search';
 import { toJson } from '@bufbuild/protobuf';
 import { ResourceRefSchema, SourceReadStateSchema } from '../../gen/proto/domain/search/search_pb';
+
+export function observeSearchFunctionNavigation(sequence: number) {
+  const observation = useSearchStore.getState().functionNavigationObservation;
+  if (!observation) return { accepted: false as const, reason: 'missing' };
+  if (observation.sequence !== sequence) return { accepted: false as const, reason: 'superseded' };
+  if (observation.identity !== captureSearchIdentity()) return { accepted: false as const, reason: 'scope-changed' };
+  return { accepted: true as const, observation: structuredClone(observation) };
+}
 
 async function textDigest(text: string) {
   const bytes = new TextEncoder().encode(text);
