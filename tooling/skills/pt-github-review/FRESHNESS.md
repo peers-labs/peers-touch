@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-11-29
-covered_docs_hash: e18a0d21ac88ad5f2c06daf5376ebb62cf0d840d9a67067f723d8efea530686a
+last_verified_at: 2026-11-30
+covered_docs_hash: 184f6439ca84340eda1ba0474f0148c9ca9f491c43ce8dd2ec9bc8335ff468a2
 
 covered_docs:
   - AGENTS.md
@@ -25,6 +25,15 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-11-30 Parent Deadline Rule Review
+
+Rechecked the Acceptance design and execution-budget changes since the previous
+pin. The original Runner still owns the Gate work deadline; parent requests
+cannot renew it, and cleanup retains its independent allowance. The knowledge
+index links that deadline repair and the native draft-input pitfall. The
+generated coverage date adds no product proof. These changes preserve the
+existing review rules and require no additional or weaker review authority.
 
 ## 2026-11-29 Mobile Delivery Rule Review
 
