@@ -1,8 +1,10 @@
 /** Bound allocations before decoding local Portal fixture inputs. */
 import type { ArtifactRef } from './search-replay.types';
 import { admitReplay } from './search-replay';
-import { prepareCommonFixture } from './search-replay-common';
+import { prepareCommonFixture, prepareOriginalReplay } from './search-replay-common';
 import { decodeSearchTransport } from './search-replay-transport';
+import { artifactKey } from './search-replay-artifacts';
+import { artifactRefSchema } from './search-replay-schema';
 
 export async function readBoundedBytes(response: Response, maximum: number): Promise<Uint8Array<ArrayBuffer>> {
   if (!response.ok || !response.body) throw new Error('CAPTURE_UNAVAILABLE');
@@ -53,7 +55,8 @@ export async function loadNativeReplay(
   const manifest = JSON.parse(new TextDecoder().decode(await get(manifestPath, 4096)));
   const keys = manifest && typeof manifest === 'object' && !Array.isArray(manifest)
     ? Object.keys(manifest).sort().join(',') : '';
-  if (!['fixtureKind,path,sha256', 'artifactRoot,fixtureKind,path,sha256'].includes(keys)
+  if (!['fixtureKind,path,sha256', 'artifactRoot,fixtureKind,path,sha256',
+    'artifactRoot,fixtureKind,path,reportRef,sha256'].includes(keys)
     || manifest.fixtureKind !== 'synthetic-acceptance' || typeof manifest.path !== 'string'
     || typeof manifest.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(manifest.sha256)
     || manifest.artifactRoot !== undefined && typeof manifest.artifactRoot !== 'string') {
@@ -63,14 +66,28 @@ export async function loadNativeReplay(
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
     .map(value => value.toString(16).padStart(2, '0')).join('');
   if (hash !== manifest.sha256) throw new Error('CAPTURE_DIGEST_MISMATCH');
-  const value = decodeSearchTransport(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
   const readArtifact = async (ref: ArtifactRef) => {
     if (!manifest.artifactRoot) throw new Error('COMMON_ARTIFACT_ROOT_REQUIRED');
     const base = fixtureUrl(manifest.artifactRoot, root, origin);
     if (!base.pathname.endsWith('/')) throw new Error('INVALID_COMMON_ARTIFACT_ROOT');
     return get(new URL(ref.path, base).href, 8 * 1024 * 1024);
   };
-  const input = admitReplay(await prepareCommonFixture(value, readArtifact));
+  let prepared;
+  if (manifest.reportRef !== undefined) {
+    artifactRefSchema(manifest.reportRef, 'original report reference');
+    const ref = manifest.reportRef as ArtifactRef;
+    const base = fixtureUrl(manifest.artifactRoot, root, origin);
+    if (!base.pathname.endsWith('/') || new URL(ref.path, base).href
+      !== fixtureUrl(manifest.path, root, origin).href || ref.sha256 !== manifest.sha256) {
+      throw new Error('ORIGINAL_REPORT_PATH_MISMATCH');
+    }
+    prepared = await prepareOriginalReplay(ref, candidate => artifactKey(candidate) === artifactKey(ref)
+      ? Promise.resolve(bytes) : readArtifact(candidate));
+  } else {
+    const value = decodeSearchTransport(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+    prepared = await prepareCommonFixture(value, readArtifact);
+  }
+  const input = admitReplay(prepared);
   if (!('identity' in input)) throw new Error('NATIVE_CAPTURE_REQUIRED');
   return input;
 }

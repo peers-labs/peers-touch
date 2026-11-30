@@ -222,6 +222,26 @@ class DeviceSearchGate(NativeTwoClientGate):
     def receiver(self) -> Any:
         return self.clients["alice"]
 
+    def cleanup_clients(self) -> dict[str, Any]:
+        # Chat and Social inherit this same terminal observation boundary.
+        # A journal failure must never prevent the existing owner releasing
+        # clients, logs, storage or leases.
+        export_error = None
+        try:
+            if hasattr(self, "replay"):
+                self.replay.publish_journal()
+        except Exception as error:
+            export_error = error
+        try:
+            cleanup = super().cleanup_clients()
+        except Exception as error:
+            if export_error is not None:
+                error.add_note(f"Search original journal export also failed: {export_error}")
+            raise
+        if export_error is not None:
+            raise export_error
+        return cleanup
+
     def wait_js(self, expression: str, description: str, timeout: float = 30) -> Any:
         return wait_until(
             lambda: self.receiver.execute_script(f"return Boolean({expression});"),
@@ -455,6 +475,7 @@ class DeviceSearchGate(NativeTwoClientGate):
             const style = getComputedStyle(modal);
             return {
                 domRevision: watch?.revision || 0,
+                environment: {theme: style.colorScheme, locale: document.documentElement.lang},
                 geometry: {
                     viewport: {width: innerWidth, height: innerHeight},
                     headerCenters: headerCenters(modal),

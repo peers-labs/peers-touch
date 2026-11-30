@@ -286,7 +286,7 @@ export const nativeEnvelopeSchema = object({
   version: choices(1),
   identity: object({
     captureId: id, nativeCommit: pattern(/^[a-f0-9]{40}$/),
-    nativeBuildDigest: pattern(/^[a-f0-9]{64}$/), sourceDigest: pattern(/^[a-f0-9]{64}$/),
+    nativeBuildDigest: pattern(/^[a-f0-9]{64}$/), sourceDigest: pattern(/^(?:clean|sha256:[a-f0-9]{64})$/),
     reportRef: artifactRefSchema, reportStatus: choices('PASS', 'FAIL', 'BLOCKED'),
     actorId: id, activationId: id, readIdentity: id, fixtureEpoch: id, fixtureKind: choices('synthetic-acceptance'),
     scenarioId: id, scriptId: id, generation: number(1, true),
@@ -299,6 +299,7 @@ export const nativeEnvelopeSchema = object({
   }), 4096, 1) }),
   initialFrameId: id,
   frames: array(object({ ...frameFields, readObservation: readObservationSchema,
+    viewport: opt(object({ width: number(1, true), height: number(1, true) })),
     nativeObservationRef: artifactRefSchema, targets: nativeTargets }), 64, 1),
   objects: nativeObjects,
   transitions: array(object({ ...transitionFields, requestIds: array(id, 512),

@@ -37,7 +37,7 @@ async function fixture(comment = false) {
   const inputRef = await add('input.json', {
     artifactKind: 'search-common-fixture-input', scope: {
       workspaceId: report.workspaceId, gateId: 'unit', runId: 'unit', suiteRunId: 'suite',
-      fixtureEpoch: 'suite', source: { commit: 'b'.repeat(40), workspaceDigest: 'c'.repeat(64) },
+      fixtureEpoch: 'suite', source: { commit: 'b'.repeat(40), workspaceDigest: `sha256:${'c'.repeat(64)}` },
       actors, identityRef, conversationId: 'conversation',
     },
     samples: [sample, ...(comment ? [{
@@ -88,7 +88,7 @@ async function fixture(comment = false) {
   const replay: PrototypeSearchReplay = {
     version: 1, identity: {
       captureId: 'unit', nativeCommit: 'b'.repeat(40), nativeBuildDigest: 'd'.repeat(64),
-      sourceDigest: 'c'.repeat(64), reportRef: report, reportStatus: 'FAIL', actorId: actor.actorId,
+      sourceDigest: `sha256:${'c'.repeat(64)}`, reportRef: report, reportStatus: 'FAIL', actorId: actor.actorId,
       activationId: '1', readIdentity: actor.readIdentity, fixtureEpoch: 'suite',
       fixtureKind: 'synthetic-acceptance', scenarioId: 'unit', scriptId: 'unit', generation: 1,
       viewport: { width: 1024, height: 800 }, locale: 'en', theme: 'light', exportPolicy: 'fixture-presentation-only',

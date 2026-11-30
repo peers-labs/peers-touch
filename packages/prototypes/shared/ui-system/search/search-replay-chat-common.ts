@@ -175,6 +175,44 @@ function messageFields(
   return result;
 }
 
+/** Assembly and verification consume one original presentation mapping. */
+export function originalMessagingFields(observed: JsonObject, texts: Map<string, string>) {
+  const messages = list(observed.messages, 'original Messaging window');
+  const thread = observed.thread === undefined ? undefined : object(observed.thread, 'original thread');
+  const replies = thread ? list(thread.replies, 'original thread window') : [];
+  const presentation = object(observed.presentation, 'original Messaging display');
+  const display = object(presentation.conversation, 'original conversation display');
+  const nativeConversation = object(observed.conversationDisplay, 'original conversation projection');
+  const senders = list(observed.senders, 'original senders');
+  const preview = object(observed.preview, 'original preview');
+  const previews = messages.filter(body => body.authorId === preview.senderPtid && same(body.body, preview.body));
+  ensure(preview.type === 1 && previews.length === 1 && texts.has(String(previews[0].id)),
+    'UNBOUND_MESSAGING_PREVIEW', String(nativeConversation.id));
+  const last = texts.get(String(previews[0].id))!;
+  const previewSender = senders.find(sender => sender.id === preview.senderPtid);
+  ensure(previewSender && typeof previewSender.name === 'string',
+    'INVALID_MESSAGING_OBSERVATION', 'original preview sender');
+  return {
+    conversation: {
+      id: nativeConversation.id, kind: nativeConversation.kind === 'group' ? 'group' : 'person',
+      name: known(display.name, 'conversation name'), last: nativeConversation.kind === 'group'
+        ? `${previewSender.name}: ${last}` : last,
+      lastAt: known(display.lastAt, 'conversation time'), lastTs: nativeConversation.lastActivityMs,
+      unread: known(display.unread, 'conversation unread'), tone: known(display.tone, 'conversation avatar'),
+      pinned: known(display.pinned, 'conversation pinned'), muted: nativeConversation.muted,
+      ...(nativeConversation.selfDirect !== undefined ? { selfDirect: nativeConversation.selfDirect } : {}),
+    },
+    messages: messages.map(body => messageFields(body,
+      list(presentation.messages, 'original message display'), senders, texts, observed)),
+    threads: thread ? { [String(thread.rootId)]: replies.map(body => {
+      const message = messageFields(body, list(presentation.replies, 'original reply display'),
+        senders, texts, observed);
+      return { id: message.id, from: message.from, senderName: message.senderName,
+        text: message.text, at: message.at } satisfies ThreadReply;
+    }) } : {},
+  };
+}
+
 export async function prepareMessagingCommonObjects(replay: PrototypeSearchReplay, context: CommonFixtureContext) {
   const projections = replay.objects.filter((item): item is MessagingProjection => item.kind === 'messaging');
   const verified = new Map<string, string>();
@@ -231,8 +269,6 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
         && open.originalResolveRef && context.sameRef(open.originalResolveRef, open.originalOpenRef),
       'WRONG_MESSAGING_ORIGINAL_OPEN', projection.objectKey);
       const loaded = await verifyBodies(context, mapping, observed);
-      const presentation = object(observed.presentation, 'original Messaging display');
-      const display = object(presentation.conversation, 'original conversation display');
       const nativeConversation = object(observed.conversationDisplay, 'original conversation projection');
       const conversation = object(observed.conversation, 'original conversation');
       const senders = list(observed.senders, 'original senders');
@@ -241,32 +277,9 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
         && `station:${conversation.authorityStationPeerId}` === target.resolved.authorityNamespace
         && conversation.kind === (nativeConversation.kind === 'group' ? 'CONVERSATION_KIND_GROUP' : 'CONVERSATION_KIND_DIRECT'),
       'INVALID_MESSAGING_OBSERVATION', 'original conversation projection');
-      const preview = object(observed.preview, 'original preview');
-      const previews = loaded.messages.filter(body => body.authorId === preview.senderPtid && same(body.body, preview.body));
-      ensure(preview.type === 1 && previews.length === 1, 'UNBOUND_MESSAGING_PREVIEW', projection.objectKey);
-      const last = loaded.texts.get(previews[0].id as string)!;
-      const previewSender = senders.find(sender => sender.id === preview.senderPtid);
-      ensure(previewSender && typeof previewSender.name === 'string',
-        'INVALID_MESSAGING_OBSERVATION', 'original preview sender');
       const expected = {
         ...projection,
-        conversation: {
-          id: nativeConversation.id, kind: nativeConversation.kind === 'group' ? 'group' : 'person',
-          name: known(display.name, 'conversation name'), last: nativeConversation.kind === 'group'
-            ? `${previewSender.name}: ${last}` : last,
-          lastAt: known(display.lastAt, 'conversation time'), lastTs: nativeConversation.lastActivityMs,
-          unread: known(display.unread, 'conversation unread'), tone: known(display.tone, 'conversation avatar'),
-          pinned: known(display.pinned, 'conversation pinned'), muted: nativeConversation.muted,
-          ...(nativeConversation.selfDirect !== undefined ? { selfDirect: nativeConversation.selfDirect } : {}),
-        },
-        messages: loaded.messages.map(body => messageFields(body,
-          list(presentation.messages, 'original message display'), senders, loaded.texts, observed)),
-        threads: loaded.thread ? { [String(loaded.thread.rootId)]: loaded.replies.map(body => {
-          const message = messageFields(body, list(presentation.replies, 'original reply display'),
-            senders, loaded.texts, observed);
-          return { id: message.id, from: message.from, senderName: message.senderName,
-            text: message.text, at: message.at } satisfies ThreadReply;
-        }) } : {},
+        ...originalMessagingFields(observed, loaded.texts),
       };
       // Plaintext enters only from verified pre-write samples; every other
       // caller-supplied field must exactly match the original loaded owner.

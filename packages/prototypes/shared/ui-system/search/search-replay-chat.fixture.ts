@@ -36,7 +36,7 @@ export async function messagingReplayFixture(threaded = false) {
   })));
   const inputRef = await add('input.json', { artifactKind: 'search-common-fixture-input', scope: {
     workspaceId: reportRef.workspaceId, gateId: 'unit', runId: 'unit', suiteRunId: 'suite',
-    fixtureEpoch: 'suite', source: { commit: 'b'.repeat(40), workspaceDigest: 'c'.repeat(64) },
+    fixtureEpoch: 'suite', source: { commit: 'b'.repeat(40), workspaceDigest: `sha256:${'c'.repeat(64)}` },
     actors, identityRef, conversationId: 'conversation',
   }, samples });
   const resource: CapturedResourceRef = { kind: 'message', id: threaded ? 'reply' : 'root',
@@ -119,7 +119,7 @@ export async function messagingReplayFixture(threaded = false) {
       text: 'Native diagnostic reply', at: 'actual-reply-time' }] } : {},
   };
   const replay: PrototypeSearchReplay = { version: 1, identity: {
-    captureId: 'unit', nativeCommit: 'b'.repeat(40), nativeBuildDigest: 'd'.repeat(64), sourceDigest: 'c'.repeat(64),
+    captureId: 'unit', nativeCommit: 'b'.repeat(40), nativeBuildDigest: 'd'.repeat(64), sourceDigest: `sha256:${'c'.repeat(64)}`,
     reportRef, reportStatus: 'FAIL', actorId: actor.actorId, activationId: '1', readIdentity: actor.readIdentity,
     fixtureEpoch: 'suite', fixtureKind: 'synthetic-acceptance', scenarioId: 'unit', scriptId: 'unit',
     generation: 1, viewport: { width: 1024, height: 800 }, locale: 'en', theme: 'light', exportPolicy: 'fixture-presentation-only',

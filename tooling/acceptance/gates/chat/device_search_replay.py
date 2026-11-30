@@ -212,14 +212,16 @@ class DeviceSearchReplayRecorder:
         self.transitions: list[dict[str, Any]] = []
         self.open_ids: set[str] = set()
         self.artifact_bytes = 0
+        self.journal_ref: dict[str, Any] | None = None
         gate.report.runtime["search"]["originalReplay"] = {
             "kind": "original-operation-observations",
-            "inputRef": gate.common_fixture.input_ref, "entries": self.entries,
-            "frames": self.frames,
-            "transitions": self.transitions,
+            "inputRef": gate.common_fixture.input_ref,
+            "state": "recording",
         }
 
     def persist(self, name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if self.journal_ref is not None:
+            raise GateError("Search replay original journal is already frozen")
         # Count the original writer's JSON encoding before persistence. The
         # recorder shares the Portal limits; it cannot create an oversized
         # collection which only fails once the user opens the replay.
@@ -229,6 +231,69 @@ class DeviceSearchReplayRecorder:
         reference = persist_fixture_artifact(self.gate, name, payload)
         self.artifact_bytes += size
         return reference
+
+    def publish_journal(self) -> dict[str, Any]:
+        """Freeze original references once; missing operations remain gaps."""
+        if self.journal_ref is not None:
+            return self.journal_ref
+        frames = [{
+            "name": frame["name"], "frameRef": frame["frameRef"],
+            "ownerObservationRef": frame["ownerObservationRef"],
+            **({"viewport": frame["viewport"]} if "viewport" in frame else {}),
+        } for frame in self.frames]
+        gaps = []
+        for frame in self.frames:
+            model = frame["presentation"]["model"]
+            rows = [row for group in model.get("groups", []) for row in group.get("rows", [])]
+            rows += model.get("quickFunctions") or []
+            rows += model.get("recentItems") or []
+            for row in rows:
+                entries = [entry for entry in self.entries
+                           if entry["frameRef"] == frame["frameRef"]
+                           and entry["rowKey"] == row["rowKey"]]
+                if not entries:
+                    gaps.append({
+                        "frameRef": frame["frameRef"], "rowKey": row["rowKey"],
+                        "reason": "missing-original-operation",
+                    })
+                elif any(not entry.get("navigationRef") and not entry.get("targetObservationRef")
+                         for entry in entries):
+                    gaps.append({
+                        "frameRef": frame["frameRef"], "rowKey": row["rowKey"],
+                        "reason": "missing-original-target",
+                    })
+                if any(entry.get("originalRequestId") and not entry.get("returnRef")
+                       for entry in entries):
+                    gaps.append({
+                        "frameRef": frame["frameRef"], "rowKey": row["rowKey"],
+                        "reason": "missing-original-return",
+                    })
+        evidence = self.gate.report.evidence
+        fixture_refs = {
+            "inputRef": self.gate.common_fixture.input_ref,
+            "identityRef": evidence["common-identities"],
+            "receiptRefs": [ref for name, ref in evidence.items()
+                            if name.startswith("common-receipt-")],
+            "readbackRefs": [ref for name, ref in evidence.items()
+                             if name.startswith("common-readback-")],
+            "referenceRefs": [ref for name, ref in evidence.items()
+                              if name.startswith("common-reference-")],
+        }
+        self.journal_ref = self.persist("replay-journal", {
+            "artifactKind": "search-original-journal",
+            "fixture": fixture_refs, "frames": frames,
+            "entries": copy.deepcopy(self.entries),
+            "transitions": copy.deepcopy(self.transitions),
+            "gaps": gaps,
+        })
+        self.gate.report.runtime["search"]["originalReplay"] = {
+            "kind": "original-operation-observations", "state": "recorded",
+            "inputRef": self.gate.common_fixture.input_ref, "journalRef": self.journal_ref,
+            "frameCount": len(frames), "entryCount": len(self.entries),
+            "transitionCount": len(self.transitions), "gapCount": len(gaps),
+            "artifactBytes": self.artifact_bytes,
+        }
+        return self.journal_ref
 
     @staticmethod
     def remaining(deadline: float) -> float:
@@ -303,6 +368,8 @@ class DeviceSearchReplayRecorder:
         return observed
 
     def record_frame(self, name: str) -> dict[str, Any]:
+        if self.journal_ref is not None:
+            raise GateError("Search replay original journal is already frozen")
         if len(self.frames) >= 64 or any(frame["name"] == name for frame in self.frames):
             raise GateError("Search replay original frame budget or identity exceeded")
         self.gate.visible(name, lambda: bool(self.gate.receiver.find_elements(".pt-search-field")),
@@ -318,6 +385,8 @@ class DeviceSearchReplayRecorder:
             "artifactKind": "search-original-frame",
             "inputRef": self.gate.common_fixture.input_ref,
             "ownerObservationRef": owner_ref, "presentation": presentation,
+            "viewport": copy.deepcopy(observed["presentation"]["geometry"]["viewport"]),
+            "environment": copy.deepcopy(observed["presentation"].get("environment")),
             "displayedRows": observed["dom"]["rows"], "context": observed["dom"]["context"],
             "screenshot": capture["screenshot"], "dom": capture["dom"],
         })
@@ -325,6 +394,7 @@ class DeviceSearchReplayRecorder:
             "name": name, "frameRef": frame_ref, "ownerObservationRef": owner_ref,
             "owner": owner, "presentation": presentation,
             "displayedRows": observed["dom"]["rows"], "context": observed["dom"]["context"],
+            "viewport": copy.deepcopy(observed["presentation"]["geometry"]["viewport"]),
         }
         self.frames.append(frame)
         return frame
