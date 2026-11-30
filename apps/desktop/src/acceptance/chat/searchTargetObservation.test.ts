@@ -99,6 +99,7 @@ describe('original Messaging loaded target observation', () => {
     if (!result.accepted) throw new Error(result.reason);
     expect(result.messages.map(item => item.id)).toEqual(thread ? ['root', 'filler', 'reply'] : ['root', 'filler']);
     expect(result.messages[0]).toMatchObject({ from: 'peer', authorId: 'bob' });
+    expect(result.preview).toMatchObject({ id: 'filler', senderPtid: 'bob' });
     if (thread) expect(result).toMatchObject({ destination: { kind: 'thread', rootId: 'root', replyId: 'reply' },
       thread: { replies: [{ id: 'reply', threadRootUlid: 'root', replyToUlid: 'root' }],
         window: { loaded: true } } });
@@ -153,5 +154,19 @@ describe('original Messaging loaded target observation', () => {
     const hash = vi.spyOn(crypto.subtle, 'digest');
     expect(await observe()).toEqual({ accepted: false, reason: 'observation-budget-exceeded' });
     expect(hash).not.toHaveBeenCalled();
+  });
+
+  it('binds an equal-text preview to the last original main message ID', async () => {
+    fixture(true);
+    owner.social.messages.conversation[0].content = '原始后续消息';
+    expect(await observe()).toMatchObject({ accepted: true, preview: { id: 'filler' } });
+    expect(owner.acquire).not.toHaveBeenCalled();
+  });
+
+  it('rejects a cached preview outside the original loaded main window', async () => {
+    fixture();
+    owner.social.messages.conversation[1].content = 'another loaded message';
+    expect(await observe()).toEqual({ accepted: false, reason: 'unbound-conversation-preview' });
+    expect(owner.acquire).not.toHaveBeenCalled();
   });
 });

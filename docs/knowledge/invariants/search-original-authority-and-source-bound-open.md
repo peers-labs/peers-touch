@@ -113,6 +113,12 @@ together, preserving the existing working drafts. Cancelled, foreign or
 unanchored requests must not receive a window. Source reception tests do not
 prove native geometry, focus or actual original operation coverage.
 
+The conversation preview must carry the ID selected by the original loaded
+main-message owner. Check that last main message's type, sender and body;
+thread replies and another equal-text message cannot provide its identity.
+Common-input admission binds that exact ID to its original write and readback.
+An unloaded cached preview stays unbound; observation must not acquire it.
+
 Original content clicks retain their own `search-original-operation-frame`.
 Reusing a result frame requires the complete same model except selected key,
 same actual read/source vector, content digests, actor scope and environment.
