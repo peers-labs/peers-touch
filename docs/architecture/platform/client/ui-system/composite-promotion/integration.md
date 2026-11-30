@@ -101,7 +101,12 @@ Prototype host adapter                 Desktop host adapter
     已加载窗口中的全部正文；每份正文分别绑定共同输入、真实写入与读回。
     `search-replay-social-common.ts` 使用原加载器的同一字节预算与引用缓存，
     核对原 UUID、generation、actor/activation、source、完整读取向量与资源。
-    它保留原评论窗口的全部 ID、顺序、父对象、回复关系和游标；任何缺失、
+    它保留原评论窗口的全部 ID、数据顺序、父对象、回复关系和游标。原卡片
+    另观察实际 DOM 前序行的 ID、最近父行和 depth；数据顺序不替代呈现顺序。
+    完整拓扑须覆盖完整窗口，并在共同输入准入中与原观察完全一致。
+    原 Feature 将根行及回复交给同一 `MomentCommentRow.replies` 槽，不平铺、
+    重排正文或推算未观察的层级；缺行、重复行或 unknown 拓扑拒绝回放。
+    标签只从所属行取得，父行不能借回复的作者或时间。任何缺失、
     替换或正文摘要不符都拒绝。作者、时间、计数及选择按原观察逐字段核对，
     acquired/unknown 不互相替代；正文只安装共同输入中的值。准备结果绑定
     当前对象、行、读取、目标和 Open，公开内容同样不能在准备后更换读取向量。

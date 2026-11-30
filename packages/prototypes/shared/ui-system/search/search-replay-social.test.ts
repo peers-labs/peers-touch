@@ -4,6 +4,7 @@ import { prepareCommonFixture } from './search-replay-common';
 import { socialReplayFixture } from './search-replay-social.fixture';
 import { decodeSearchTransport } from './search-replay-transport';
 import type { SocialProjection } from './search-replay-social.types';
+import { admitSocialObject } from './search-replay-social';
 
 afterEach(() => vi.unstubAllGlobals());
 describe('original Social common-window admission (source checks only)', () => {
@@ -19,6 +20,9 @@ describe('original Social common-window admission (source checks only)', () => {
       expect(object.comments.map(comment => comment.text)).toEqual([
         'pre-write-comment-0', 'pre-write-comment-2', 'pre-write-comment-1',
       ]);
+      expect(object.commentTopology).toEqual({ status: 'acquired', value: [
+        { id: 'comment-2', depth: 0 }, { id: 'comment-1', depth: 0 }, { id: 'comment-0', depth: 0 },
+      ] });
       expect(object.post.commentsCount).toEqual({ status: 'unknown' });
       expect(object.post.createdAtMillis).toEqual({ status: 'unknown' });
       expect(object.authors[0].name).toEqual({ status: 'unknown' });
@@ -28,7 +32,7 @@ describe('original Social common-window admission (source checks only)', () => {
       expect(input.projection.post.text).toBe('Native diagnostic body');
       expect(prepared.identity.reportStatus).toBe('FAIL');
     });
-  it.each(['body', 'count', 'time', 'author', 'window', 'reply', 'display', 'trust', 'viewer'])(
+  it.each(['body', 'count', 'time', 'author', 'window', 'reply', 'display', 'trust', 'viewer', 'topology'])(
     'rejects unobserved %s fields instead of filling defaults', async field => {
       const input = await socialReplayFixture();
       if (field === 'count') input.projection.post.commentsCount = { status: 'acquired', value: '0' };
@@ -39,6 +43,9 @@ describe('original Social common-window admission (source checks only)', () => {
       if (field === 'display') input.projection.post.display.time = { status: 'acquired', value: 'invented time' };
       if (field === 'trust') input.projection.post.trust = { status: 'acquired', value: ['invented Station'] };
       if (field === 'viewer') input.projection.viewer.name = { status: 'acquired', value: 'seed viewer' };
+      if (field === 'topology' && input.projection.commentTopology.status === 'acquired') {
+        input.projection.commentTopology.value.reverse();
+      }
       if (field === 'body') await input.rewrite(input.targetObservationRef, value => { value.post.body.sha256 = '0'.repeat(64); });
       await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow(
         field === 'body' ? 'WRONG_SOCIAL_LOADED_BODY' : field === 'reply'
@@ -81,7 +88,7 @@ describe('original Social common-window admission (source checks only)', () => {
       });
       await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('WRONG_SOCIAL_ORIGINAL_OPERATION');
     });
-  it.each(['body', 'author', 'window', 'count', 'identity', 'mapping', 'clone'])(
+  it.each(['body', 'author', 'window', 'count', 'identity', 'mapping', 'clone', 'topology'])(
     'invalidates byte admission when the prepared %s changes', async field => {
       const input = await socialReplayFixture();
       const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
@@ -92,6 +99,7 @@ describe('original Social common-window admission (source checks only)', () => {
       if (field === 'count') object.post.commentsCount = { status: 'acquired', value: '0' };
       if (field === 'identity') prepared.identity.fixtureEpoch = 'changed';
       if (field === 'mapping') prepared.commonFixture!.objects![0].originalRequestId = 'changed';
+      if (field === 'topology' && object.commentTopology.status === 'acquired') object.commentTopology.value.reverse();
       expect(() => admitReplay(field === 'clone' ? structuredClone(prepared) : prepared))
         .toThrow('COMMON_SOCIAL_FIXTURE_REQUIRED');
     });
@@ -148,5 +156,35 @@ describe('original Social common-window admission (source checks only)', () => {
       replay.commonFixture!.objects!.push(mapping);
     }
     await expect(prepareCommonFixture(replay, input.readArtifact)).rejects.toThrow('OVER_BUDGET: text');
+  });
+  it.each(['unknown', 'drop', 'duplicate', 'foreign', 'parent', 'depth', 'noncontiguous'])(
+    'rejects %s actual topology independently of file digests', async defect => {
+      const { projection } = await socialReplayFixture();
+      if (projection.commentTopology.status !== 'acquired') throw new Error('expected acquired unit topology');
+      const rows = projection.commentTopology.value;
+      if (defect === 'unknown') projection.commentTopology = { status: 'unknown' };
+      if (defect === 'drop') rows.pop();
+      if (defect === 'duplicate') rows[0].id = rows[1].id;
+      if (defect === 'foreign') rows[0].id = 'foreign';
+      if (defect === 'parent') rows[0].parentId = 'comment-1';
+      if (defect === 'depth') rows[0].depth = 1;
+      if (defect === 'noncontiguous') {
+        projection.comments[0].replyToCommentId = 'comment-2';
+        Object.assign(rows[2], { parentId: 'comment-2', depth: 1 });
+      }
+      expect(() => admitSocialObject(projection)).toThrow(
+        ['unknown', 'drop', 'duplicate', 'foreign'].includes(defect)
+          ? 'INCOMPLETE_SOCIAL_PRESENTATION' : 'WRONG_SOCIAL_PRESENTATION_PARENT');
+    });
+  it('accepts the actual root grouping for an indirect reply without changing body order', async () => {
+    const { projection } = await socialReplayFixture();
+    projection.comments[0].replyToCommentId = 'comment-1';
+    projection.comments[2].replyToCommentId = 'comment-2';
+    projection.commentTopology = { status: 'acquired', value: [
+      { id: 'comment-2', depth: 0 }, { id: 'comment-0', parentId: 'comment-2', depth: 1 },
+      { id: 'comment-1', parentId: 'comment-2', depth: 1 },
+    ] };
+    expect(() => admitSocialObject(projection)).not.toThrow();
+    expect(projection.comments.map(comment => comment.id)).toEqual(['comment-0', 'comment-2', 'comment-1']);
   });
 });

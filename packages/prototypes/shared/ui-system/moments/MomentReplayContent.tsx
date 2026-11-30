@@ -22,6 +22,25 @@ export function replayMomentSlots(replay: SocialProjection, commentId?: string) 
   const name = value(post.display.name) ?? value(replay.authors.find(author => author.actorId === post.authorId)!.name)
     ?? '作者未取得';
   const count = value(post.commentsCount);
+  if (replay.commentTopology.status !== 'acquired') throw new Error('INCOMPLETE_SOCIAL_PRESENTATION');
+  const topology = replay.commentTopology.value;
+  const row = (id: string, depth: 0 | 1, replies?: React.ReactNode) => {
+    const comment = replay.comments.find(comment => comment.id === id)!;
+    const author = replay.authors.find(author => author.actorId === comment.authorId)!;
+    const displayName = value(comment.display.name) ?? value(author.name) ?? '作者未取得';
+    return <MomentCommentRow key={id} commentId={id}
+      data-author-id={author.actorId} data-reply-to-comment-id={comment.replyToCommentId}
+      data-social-likes-count={value(comment.likesCount)} data-social-liked={value(comment.isLiked)}
+      data-social-replies-count={value(comment.repliesCount)} own={author.isSelf}
+      depth={depth} replies={replies} highlighted={id === commentId}
+      content={comment.text} avatar={avatar(comment.display, depth ? 24 : 30, depth ? 7 : 9)}
+      author={<span className="sk-comment-author">{displayName}</span>}
+      time={<time dateTime={value(comment.display.dateTime)}
+        title={value(comment.display.timeTitle)}>{value(comment.display.time)}</time>}
+      actions={<span aria-label={value(comment.likesCount) === undefined ? '评论反应未取得' : '评论反应'}>
+        {comment.likesCount.status === 'unknown' ? '反应未取得' : `👍 ${comment.likesCount.value}`}
+      </span>} />;
+  };
   return {
     author: <MomentAuthor name={name} time={value(post.display.time)} aria-disabled="true" tabIndex={-1}
       label={`${name}：此记录未包含作者资料操作`} avatar={avatar(post.display, 48, 13)} />,
@@ -45,21 +64,9 @@ export function replayMomentSlots(replay: SocialProjection, commentId?: string) 
     comments: <ul className="sk-comment-list" data-social-recorded-window
       data-next-cursor={value(replay.window.nextCursor)} data-has-more={value(replay.window.hasMore)}
       data-window-state={value(replay.window.state)}>
-      {replay.comments.map(comment => {
-        const author = replay.authors.find(author => author.actorId === comment.authorId)!;
-        const displayName = value(comment.display.name) ?? value(author.name) ?? '作者未取得';
-        return <MomentCommentRow key={comment.id} commentId={comment.id}
-          data-author-id={author.actorId} data-reply-to-comment-id={comment.replyToCommentId}
-          data-social-likes-count={value(comment.likesCount)} data-social-liked={value(comment.isLiked)}
-          data-social-replies-count={value(comment.repliesCount)} own={author.isSelf}
-          depth={comment.replyToCommentId ? 1 : 0} highlighted={comment.id === commentId}
-          content={comment.text} avatar={avatar(comment.display, 30, 9)}
-          author={<span className="sk-comment-author">{displayName}</span>}
-          time={<time dateTime={value(comment.display.dateTime)}
-            title={value(comment.display.timeTitle)}>{value(comment.display.time)}</time>}
-          actions={<span aria-label={value(comment.likesCount) === undefined ? '评论反应未取得' : '评论反应'}>
-            {comment.likesCount.status === 'unknown' ? '反应未取得' : `👍 ${comment.likesCount.value}`}
-          </span>} />;
+      {topology.filter(item => item.depth === 0).map(root => {
+        const replies = topology.filter(item => item.parentId === root.id).map(reply => row(reply.id, 1));
+        return row(root.id, 0, replies.length ? replies : undefined);
       })}
     </ul>,
   };

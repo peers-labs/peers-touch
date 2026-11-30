@@ -35,7 +35,7 @@ describe('Social original-window Feature reception (source only)', () => {
     await act(async () => root.render(<MomentsFeature projection={projection} navigation={navigation} onAnchorReady={ready} />));
     expect(host.textContent).toContain(object.post.text);
     expect([...host.querySelectorAll<HTMLElement>('[data-comment-id]')].map(row => row.dataset.commentId))
-      .toEqual(object.comments.map(comment => comment.id));
+      .toEqual(object.commentTopology.status === 'acquired' ? object.commentTopology.value.map(row => row.id) : []);
     expect(host.querySelector('[data-comment-remaining]')).toBeNull();
     expect(host.textContent).not.toMatch(/林野|林晚|刚刚/);
     expect(host.querySelector('[data-social-comment-count]')).toBeNull();
@@ -54,6 +54,10 @@ describe('Social original-window Feature reception (source only)', () => {
     object.post.trust = { status: 'acquired', value: ['Original Station', 'Original reason', 'Friends'] };
     object.post.reactions = { status: 'acquired', value: [{ kind: 1, count: '0', reactedByViewer: true }] };
     object.comments[0].replyToCommentId = 'comment-1';
+    object.commentTopology = { status: 'acquired', value: [
+      { id: 'comment-2', depth: 0 }, { id: 'comment-1', depth: 0 },
+      { id: 'comment-0', depth: 1, parentId: 'comment-1' },
+    ] };
     object.comments[0].likesCount = { status: 'acquired', value: '0' };
     await act(async () => root.render(<MomentsFeature projection={projection} navigation={navigation} />));
     expect(host.textContent).toContain('Original resolved time');
@@ -62,6 +66,10 @@ describe('Social original-window Feature reception (source only)', () => {
     expect(host.querySelector('[data-social-comment-count]')?.getAttribute('data-social-comment-count')).toBe('0');
     expect(host.querySelector('[data-reaction-selected]')?.getAttribute('data-reaction-selected')).toBe('true');
     expect(host.querySelector('[data-comment-id="comment-0"]')?.getAttribute('data-reply-to-comment-id')).toBe('comment-1');
+    const reply = host.querySelector('[data-comment-id="comment-0"]')!;
+    expect(reply.parentElement?.className).toBe('sk-reply-list');
+    expect(reply.parentElement?.closest('[data-comment-id]')?.getAttribute('data-comment-id')).toBe('comment-1');
+    expect(reply.getAttribute('data-depth')).toBe('1');
     expect(host.querySelector('[data-social-replay]')?.getAttribute('data-viewer-id')).toBe(projection.actorId);
     // Mutation here is a direct Feature test; the admission suite independently
     // rejects mutations of already prepared transport data.
@@ -81,13 +89,14 @@ describe('Social original-window Feature reception (source only)', () => {
     const { projection, navigation, object } = await fixture();
     const second = structuredClone(object);
     second.objectKey = 'second-window'; second.comments.reverse();
+    if (second.commentTopology.status === 'acquired') second.commentTopology.value.reverse();
     second.openedBy[0].originalRequestId = 'second-open';
     projection.objects.push(second);
     expect(selectSocialWindow(projection, navigation)).toBe(object);
     const next = { ...navigation, nonce: 2, objectKey: second.objectKey, originalRequestId: 'second-open' };
     await act(async () => root.render(<MomentsFeature projection={projection} navigation={next} />));
     expect([...host.querySelectorAll<HTMLElement>('[data-comment-id]')].map(row => row.dataset.commentId))
-      .toEqual(second.comments.map(comment => comment.id));
+      .toEqual(second.commentTopology.status === 'acquired' ? second.commentTopology.value.map(row => row.id) : []);
   });
   it('keeps reception once-only through hidden/resume and clears a cancelled or replaced scope', async () => {
     const { projection, navigation } = await fixture();

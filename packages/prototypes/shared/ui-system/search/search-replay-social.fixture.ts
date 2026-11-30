@@ -105,6 +105,7 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
       replyToCommentId: '', text: 'Native diagnostic comment', generation: privateOwner ? known('cg') : unknown(),
       createdAtMillis: known(1000), reactions: unknown(), likesCount: unknown(),
        isLiked: known(false), repliesCount: known('0'), display: display() })),
+    commentTopology: known(['comment-2', 'comment-1', 'comment-0'].map(id => ({ id, depth: 0 as const }))),
     authors: [{ actorId: author.actorId, isSelf: false, profileAcquired: false,
       name: unknown(), avatar: unknown(), stationId: unknown(), stationName: unknown() }],
      viewer: { actorId: actor.actorId, isSelf: true, profileAcquired: true,
@@ -126,6 +127,7 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
     read, requested: resource, resolved: resource, resolverBinding: binding,
      retention: projection.retention, noStore: privateOwner, authors: projection.authors, viewer: projection.viewer,
     post: observedBody(projection.post), comments: projection.comments.map(observedBody),
+    commentTopology: projection.commentTopology,
     window: { loaded: true, loading: false, hasMore: true, nextCursor: 'original-history-cursor' },
   });
   projection.provenance = [originalResolveRef, originalOpenRef, targetObservationRef];

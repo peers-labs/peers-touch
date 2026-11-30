@@ -39,7 +39,7 @@ export function originalSocialFields(observed: JsonObject, texts: Map<string, st
       ...pick(comment, [...fields, 'postId', 'replyToCommentId', 'likesCount', 'isLiked', 'repliesCount']),
       text: texts.get(String(comment.id))!,
     })),
-    authors: observed.authors, viewer: observed.viewer,
+    commentTopology: observed.commentTopology, authors: observed.authors, viewer: observed.viewer,
     window: Object.fromEntries(['loaded', 'loading', 'hasMore', 'nextCursor', 'state', 'errorCode']
       .map(key => [key, acquired(window[key])])),
   };
