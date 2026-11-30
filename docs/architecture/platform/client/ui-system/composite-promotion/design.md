@@ -42,6 +42,14 @@ Portal 核对文件摘要和关系；原 Suite 组装及最终对照器核验原
 拒绝，不从 snippet 或不透明 rowKey 拼造正文。当前原型端口支持 Messaging
 与 Settings；矩阵要求的其他 owner 仍是未完成范围，不能删行或记为 N/A。
 
+原 Query 和原 Open 的操作观察已在既有 Search owner 接线。
+`searchQueries` 随显示帧保存实际请求、逐行来源及完整资源；原 progressive
+flight 直接交出最终对象和读取。`searchRuntime` 保存最近一次原 resolve/目标
+结果，原 Chat Harness 按 Open UUID 只读观察。它不重查、不重开目标，
+也不导出正文给原型。空响应保留自己的实际读取，来源遮蔽撤掉完成记录。
+这是 Native 操作关联的源码接线；共同输入、Social 接收和 Portal 合同迁移
+仍须完成，不能把现有 query-session 假定或静态 capture 当作已匹配证据。
+
 Search adapter 按已记录操作原子推进完整帧。ChatFeature 继续拥有 sessions 和
 messages，原 ConversationWorkingSet 拥有 reading、thread 和草稿。目标布局、
 anchor 接收后才关闭搜索；退出后交接焦点。返回复用同一 adapter 的查询、选择

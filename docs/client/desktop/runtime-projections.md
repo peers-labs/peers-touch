@@ -263,6 +263,23 @@ interface RuntimeDescriptor {
   An invalidated Search frame remains `idle` until the Search owner reacquires
   it, even when a pinned remote no-store source exposes no monotonic revision.
   Only a `ready` response can present a completed empty query.
+- The existing Search Query and Open operations publish read-only observations
+  in the Search store. A displayed frame retains each row's actual request UUID,
+  source and complete ResourceRef, including revision, parent and anchor.
+  Accumulated pages keep their own reads; equal row-object reuse installs the
+  new issuance. The completed response read remains observable for an empty
+  page. Concealment removes completion and prunes hidden rows and unused reads;
+  cache admission, budget and no-store cleanup own the observation lifetime.
+  A progressive Open receives the final row and read from the same flight's
+  promise, which may settle before store publication. It never reissues FIND.
+  `searchRuntime` records one latest Open UUID, its initiating generation and
+  identity, original resolve binding and actual target outcome. Cancellation
+  fences late completion; identity reset and teardown clear it. Successful
+  Search close retains this metadata, without plaintext, until the next Open
+  or reset. The original Chat Harness observes the displayed frame and reads
+  that Open by explicit UUID; it does not resolve, read the target, change
+  focus or dispatch another operation. A replaced UUID returns superseded;
+  missing or changed identity cannot return a different successful operation.
 - `install` runs once at boot. `bootstrap` runs once per `(actorId, runtime)` pair; the registry guards against duplicate concurrent bootstraps via per-runtime sequence numbers.
 - `app`-scope runtimes (social, moments) do not depend on the active actor at install time; their data either is identity-independent, is itself the source of truth for the active actor, or observes authenticated actor edges through its own bridge logic.
 - `settings` is `session`-scoped. Its L1 projections (active account, Agents) are Station-owned; its L2 personalization (language, chat shortcut, provider list filter) is read from the identity-scoped `config.preference` storage per authenticated actor and reset to identity-independent defaults on teardown. See [Client Settings Ownership](../../architecture/platform/client/settings-ownership.md).

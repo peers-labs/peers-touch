@@ -7,14 +7,48 @@ import {
   type SearchResponse,
   type SourceCoverage,
 } from '../gen/proto/domain/search/search_pb';
-import { resourceIdentity } from '../services/search';
-import type { SearchContentFilter, SearchMode } from '../store/search';
+import { resourceIdentity, searchRowKey } from '../services/search';
+import type { SearchContentFilter, SearchMode, SearchReadObservation, SearchReadOperation, SearchRowReadAssociation } from '../store/search';
+import { structuralEqual } from '../utils/structuralEqual';
 
 // UI/core/Station share the 256 Unicode scalar input boundary.
 export const MAX_QUERY_CHARS = 256;
 // Non-empty input admits one FIND after this stable pause; IME composition and
 // rapid typing restart the admission instead of firing partial queries.
 export const STABLE_ADMISSION_MS = 200;
+
+export function findSearchRowRead(
+  item: ResultItem,
+  observation: SearchReadObservation | null,
+): SearchRowReadAssociation | null {
+  return observation?.rows.find(row => row.rowKey === searchRowKey(item.resource)
+    && row.sourceId === item.sourceId && structuralEqual(row.resource, item.resource)) ?? null;
+}
+
+/** Follow the rows actually retained by the original merge. Earlier inputs
+ * win equal associations; row object reuse must never choose the issuance. */
+export function selectSearchReadObservation(
+  response: SearchResponse,
+  responseRead: SearchReadOperation | null,
+  ...observations: Array<SearchReadObservation | null>
+): SearchReadObservation {
+  const rows = response.items.flatMap(item => {
+    for (const observation of observations) {
+      const row = findSearchRowRead(item, observation);
+      if (row) return [row];
+    }
+    return [];
+  });
+  const referenced = new Set(rows.map(row => row.requestId));
+  const reads = new Map<string, SearchReadObservation['reads'][number]>();
+  if (responseRead) reads.set(responseRead.requestId, responseRead);
+  for (const observation of observations) {
+    for (const read of observation?.reads ?? []) {
+      if (referenced.has(read.requestId) && !reads.has(read.requestId)) reads.set(read.requestId, read);
+    }
+  }
+  return { responseRead, reads: [...reads.values()], rows };
+}
 
 export function clampQuery(query: string): string {
   return Array.from(query).slice(0, MAX_QUERY_CHARS).join('');

@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { emptySearchState, useSearchStore } from '../../store/search';
+import { searchRowKey, searchService } from '../../services/search';
+import { ResourceRefSchema, ResolvedResourceSchema, SearchResponseSchema, SourceReadStateSchema, SourceState } from '../../gen/proto/domain/search/search_pb';
 
 const registered = vi.hoisted(
   () => ({} as Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>>),
 );
 const state = vi.hoisted(() => ({
   authenticated: false,
+  sessionEpoch: 1,
   currentUser: null as { actorPtid: string } | null,
   phaseKind: 'accountGate',
   lifecycleState: 'resuming',
@@ -84,6 +89,101 @@ function chatHarness() {
   if (!methods) throw new Error('Chat harness was not registered');
   return methods;
 }
+
+describe('Search original-operation observation harness', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.stubGlobal('window', {});
+    state.authenticated = true;
+    state.currentUser = { actorPtid: 'ptid:alice' };
+    state.sessionEpoch = 1;
+    useSearchStore.setState(emptySearchState());
+    installAcceptanceHarness();
+  });
+
+  function capturedRead() {
+    const resource = create(ResourceRefSchema, {
+      kind: 'social-comment', id: 'comment-id', contentRevision: 'revision',
+      anchor: { kind: 'comment', id: 'comment-id' },
+      parent: { kind: 'social-post', id: 'post-id', contentRevision: 'parent-revision' },
+    });
+    const source = create(SourceReadStateSchema, {
+      sourceId: 'device.social', bindingId: 'original-private', readScope: 'alice',
+      sourceRevision: 'owner-revision', policyRevision: 'policy', noStore: true, state: SourceState.READY,
+    });
+    const read = {
+      requestId: 'original-read-uuid', identity: JSON.stringify([1, 'ptid:alice']),
+      partition: 'partition', sources: [source], query: 'history', mode: 'submit' as const,
+      filter: 'social' as const, locale: 'en', cursor: '', refresh: false,
+    };
+    const row = {
+      requestId: read.requestId, resource, rowKey: 'opaque-row-key', sourceId: source.sourceId,
+      stage: 'final' as const,
+    };
+    useSearchStore.setState({
+      open: true, query: 'history', mode: 'submit', contentFilter: 'social',
+      displayedQuery: 'history', displayedMode: 'submit', displayedFilter: 'social', status: 'ready',
+      response: create(SearchResponseSchema, {
+        partition: read.partition, sources: [source], items: [{ resource, sourceId: source.sourceId }],
+      }),
+      readObservation: { responseRead: read, reads: [read], rows: [row] },
+    });
+    return { read, row, resource, source };
+  }
+
+  it('serializes original metadata without any read or mutation and rejects a mismatched row', async () => {
+    const { read, row, resource } = capturedRead();
+    const readState = vi.spyOn(searchService, 'readState');
+    const submit = vi.spyOn(searchService, 'submit');
+    const resolve = vi.spyOn(searchService, 'resolve');
+    const before = useSearchStore.getState();
+    // An opaque key must match the real row; resource equality alone cannot qualify it.
+    await expect(chatHarness().deviceSearchPresentation()).resolves.toMatchObject({
+      currentIntent: true, readObservation: { missingRows: [{ sourceId: row.sourceId }] },
+    });
+    expect(useSearchStore.getState()).toBe(before);
+    const key = searchRowKey(resource);
+    useSearchStore.setState({ readObservation: {
+      responseRead: read, reads: [read], rows: [{ ...row, rowKey: key }],
+    } });
+    await expect(chatHarness().deviceSearchPresentation()).resolves.toMatchObject({
+      identity: read.identity, readObservation: {
+        missingRows: [], responseRead: { requestId: read.requestId },
+        rows: [{ requestId: read.requestId, resource: { parent: { id: 'post-id', contentRevision: 'parent-revision' } } }],
+        reads: [{ sources: [{ noStore: true, state: 'SOURCE_STATE_READY' }] }],
+      },
+    });
+    expect(readState).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('requires the exact current Open UUID and cannot return another success or old scope', async () => {
+    const { read, row, resource, source } = capturedRead();
+    const resolve = vi.spyOn(searchService, 'resolve');
+    useSearchStore.setState({ openObservation: {
+      requestId: 'current-open-uuid', generation: 7, identity: read.identity,
+      resource, sourceId: source.sourceId, rowRead: row, read, phase: 'original-target',
+      outcome: 'opened', resolved: create(ResolvedResourceSchema, { resource, resolverBinding: source.bindingId }),
+      errorCode: null, errorKey: null,
+    } });
+    await expect(chatHarness().deviceSearchOpenObservation({ requestId: 'old-open-uuid' }))
+      .resolves.toEqual({ accepted: false, reason: 'superseded' });
+    await expect(chatHarness().deviceSearchOpenObservation({ requestId: 'current-open-uuid' }))
+      .resolves.toMatchObject({ accepted: true, observation: { requestId: 'current-open-uuid', outcome: 'opened' } });
+    state.sessionEpoch = 2;
+    await expect(chatHarness().deviceSearchOpenObservation({ requestId: 'current-open-uuid' }))
+      .resolves.toEqual({ accepted: false, reason: 'scope-changed' });
+    useSearchStore.setState(emptySearchState());
+    await expect(chatHarness().deviceSearchOpenObservation({ requestId: 'current-open-uuid' }))
+      .resolves.toEqual({ accepted: false, reason: 'missing' });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+});
 
 describe('Chat authentication harness', () => {
   beforeEach(() => {
