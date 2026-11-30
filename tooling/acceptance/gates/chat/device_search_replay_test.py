@@ -81,6 +81,97 @@ def original_frame():
 
 
 class OriginalReplayTests(unittest.TestCase):
+    def test_original_action_keeps_cancelled_prelude_calls_and_cached_final_has_no_new_call(self):
+        identity = search_owner()["identity"]
+        intent = {"kind": "query", "value": "query", "admitted": True}
+        def action(sequence, outcome, calls):
+            return {"sequence": sequence, "identity": identity, "intent": intent,
+                    "query": "query", "mode": "submit", "filter": "social",
+                    "outcome": outcome, "truncated": False, "calls": calls}
+        call = {"requestId": "actual-started-call", "identity": identity,
+                "query": "query", "mode": "submit", "filter": "social",
+                "locale": "en", "cursor": "", "refresh": False, "outcome": "pending"}
+        before = {"identity": identity, "actionObservation": action(3, "settled", [])}
+        after = {"identity": identity, "actionHistoryFloor": 2,
+                 "actionHistory": [action(4, "cancelled", [call])],
+                 "actionObservation": action(5, "settled", []),
+                 # A previous displayed read is not a new started call.
+                 "readObservation": search_owner()["readObservation"]}
+        original = copy.deepcopy((before, after))
+        result = replay.qualified_original_action(before, after, intent)
+        self.assertEqual(result["requestIds"], ["actual-started-call"])
+        self.assertEqual(result["actions"][0]["outcome"], "cancelled")
+        self.assertEqual((before, after), original)
+        result["actions"][0]["calls"].clear()
+        self.assertEqual(len(after["actionHistory"][0]["calls"]), 1)
+        before["actionObservation"] = after["actionHistory"][0]
+        self.assertEqual(replay.qualified_original_action(before, after, intent)["requestIds"], [])
+
+    def test_original_action_rejects_lost_scope_pending_truncated_duplicate_and_wrong_calls(self):
+        identity = search_owner()["identity"]
+        intent = {"kind": "submit"}
+        call = {"requestId": "actual-started-call", "identity": identity, "query": "query",
+                "mode": "submit", "filter": "social", "locale": "en", "cursor": "",
+                "refresh": False, "outcome": "succeeded"}
+        call["responseRead"] = {key: value for key, value in call.items() if key != "outcome"}
+        call["responseRead"].update({"partition": "original", "sources": [{"sourceId": "actual-source"}]})
+        action = {"sequence": 2, "identity": identity, "intent": intent,
+                  "query": "query", "mode": "submit", "filter": "social",
+                  "outcome": "settled", "truncated": False, "calls": [call]}
+        before = {"identity": identity, "actionObservation": {"sequence": 1}}
+        for defect in ("scope", "lost", "gap", "pending", "truncated", "duplicate",
+                       "query", "identity", "call_pending", "intent", "budget",
+                       "missing_response", "response_scope"):
+            after = {"identity": identity, "actionHistoryFloor": 0, "actionHistory": [],
+                     "actionObservation": copy.deepcopy(action)}
+            last = after["actionObservation"]
+            if defect == "scope":
+                after["identity"] = "another"
+            elif defect == "lost":
+                after["actionHistoryFloor"] = 2
+            elif defect == "gap":
+                last["sequence"] = 3
+            elif defect == "pending":
+                last["outcome"] = "pending"
+            elif defect == "truncated":
+                last["truncated"] = True
+            elif defect == "duplicate":
+                last["calls"].append(copy.deepcopy(call))
+            elif defect in ("query", "identity"):
+                last["calls"][0][defect] = "different"
+            elif defect == "call_pending":
+                last["calls"][0]["outcome"] = "pending"
+            elif defect == "intent":
+                last["intent"] = {"kind": "refresh"}
+            elif defect == "missing_response":
+                last["calls"][0]["responseRead"] = None
+            elif defect == "response_scope":
+                last["calls"][0]["responseRead"]["filter"] = "messages"
+            else:
+                last["sequence"] = 1_000_000_000
+            with self.subTest(defect=defect), self.assertRaises(GateError):
+                replay.qualified_original_action(before, after, intent)
+
+    def test_terminal_functions_and_error_frames_keep_actual_status_without_content_reads(self):
+        for mode, status, query in (("functions", "idle", "隐私"), ("submit", "error", "...")):
+            observed = original_frame()
+            owner = observed["owner"]
+            owner.update({"query": "", "draft": {"mode": mode, "query": query, "filter": "social"},
+                          "status": status, "page": None, "readObservation": None})
+            observed["dom"]["rows"] = []
+            model = observed["presentation"]["model"]
+            model.update({"query": query, "displayedQuery": "", "status": status,
+                          "functionsMode": mode == "functions", "groups": [],
+                          "filters": [{"id": "functions" if mode == "functions" else "social", "active": True}]})
+            result = replay.original_frame_transport(observed)
+            self.assertEqual(result["model"]["status"], status)
+            self.assertEqual(result["model"]["query"], query)
+            model["groups"] = [{"key": "content", "rows": [{
+                "kind": "moment", "rowKey": "unqualified", "title": "retained private body",
+            }]}]
+            with self.assertRaises(GateError):
+                replay.original_frame_transport(observed)
+
     def test_frame_keeps_original_dom_order_and_owner_root_but_no_private_text(self):
         observation = original_frame()
         before = copy.deepcopy(observation)

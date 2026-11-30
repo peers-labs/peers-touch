@@ -40,6 +40,7 @@ export async function observeSearchTextDigests(
   }));
   const current = useSearchStore.getState();
   if (identity !== captureSearchIdentity() || current.response !== view.response
+    || current.actionObservation !== view.actionObservation
     || current.readObservation !== view.readObservation || current.displayedQuery !== view.displayedQuery
     || current.displayedMode !== view.displayedMode || current.displayedFilter !== view.displayedFilter
     || current.open !== view.open || current.status !== view.status

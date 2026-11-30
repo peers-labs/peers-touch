@@ -40,6 +40,28 @@ export interface SearchReadObservation {
   reads: SearchReadOperation[];
   rows: SearchRowReadAssociation[];
 }
+export type SearchRecordedIntent =
+  | { kind: 'query'; value: string; admitted: boolean }
+  | { kind: 'filter'; filterId: string }
+  | { kind: 'submit' | 'refresh' | 'retry' }
+  | { kind: 'more'; continuation: string };
+export interface SearchActionObservation {
+  sequence: number;
+  identity: string;
+  intent: SearchRecordedIntent;
+  query: string;
+  mode: SearchMode;
+  filter: SearchContentFilter;
+  outcome: 'pending' | 'settled' | 'retryable' | 'denied' | 'cancelled';
+  errorKey: string | null;
+  truncated: boolean;
+  // Started by this action, including failed reads and intermediate pages.
+  // Cached frame IDs stay in readObservation and never enter this vector.
+  calls: (Omit<SearchReadOperation, 'partition' | 'sources'> & {
+    outcome: 'pending' | 'succeeded' | 'failed';
+    responseRead: SearchReadOperation | null;
+  })[];
+}
 export interface SearchOpenObservation {
   requestId: string;
   generation: number;
@@ -66,6 +88,9 @@ export interface SearchState {
   stalled: boolean;
   response: SearchResponse | null;
   readObservation: SearchReadObservation | null;
+  actionObservation: SearchActionObservation | null;
+  actionHistory: SearchActionObservation[];
+  actionHistoryFloor: number;
   // Progressive observation for the in-flight FIND. Never enters traversal,
   // cache, selection or pagination; cleared when the final frame publishes.
   progressive: SearchResponse | null;
@@ -85,7 +110,8 @@ export interface SearchState {
 // Projection only. Search runtime owns all reads, cache and lifecycle.
 export const emptySearchState = (): SearchState => ({
   open: false, query: '', mode: 'suggest', status: 'idle', response: null,
-  readObservation: null, openObservation: null,
+  readObservation: null, actionObservation: null, actionHistory: [], actionHistoryFloor: 0,
+  openObservation: null,
   progressive: null, progressiveRequestId: null, progressiveSources: [],
   progressiveReadObservation: null,
   traversal: null,

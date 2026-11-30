@@ -24,7 +24,7 @@ import {
 import { useRelationshipsStore } from '../../store/relationships';
 import { useMessagingRecoveryStore } from '../../store/messagingRecovery';
 import { useSessionStore } from '../../store/session';
-import { useSearchStore, type SearchReadOperation, type SearchRowReadAssociation } from '../../store/search';
+import { useSearchStore, type SearchActionObservation, type SearchReadOperation, type SearchRowReadAssociation } from '../../store/search';
 import { findSearchRowRead } from '../../runtimes/searchFrames';
 import { socialThreadKey, useSocialChatStore } from '../../store/socialChat';
 import { messageGroupSeq, type SocialMessage } from '../../store/socialProjection';
@@ -79,6 +79,12 @@ type StorageBatchScenarioInput = ChatStorageBatchAcceptanceScenario;
 
 function searchReadJson(read: SearchReadOperation) {
   return { ...read, sources: read.sources.map(source => toJson(SourceReadStateSchema, source)) };
+}
+
+function searchActionJson(action: SearchActionObservation) {
+  return structuredClone({ ...action, calls: action.calls.map(call => ({
+    ...call, responseRead: call.responseRead ? searchReadJson(call.responseRead) : null,
+  })) });
 }
 
 function searchRowReadJson(row: SearchRowReadAssociation) {
@@ -675,6 +681,11 @@ export function installAcceptanceHarness(): void {
         mode: view.displayedMode,
         filter: view.displayedFilter,
         identity,
+        draft: { query: view.query, mode: view.mode, filter: view.contentFilter },
+        actionObservation: view.actionObservation?.identity === identity
+          ? searchActionJson(view.actionObservation) : null,
+        actionHistory: view.actionHistory.filter(action => action.identity === identity).map(searchActionJson),
+        actionHistoryFloor: view.actionHistoryFloor,
         openRequestId: view.openObservation?.identity === identity
           ? view.openObservation.requestId : null,
         currentIntent: view.query.trim() === view.displayedQuery && view.mode === view.displayedMode
