@@ -24,6 +24,7 @@ const registered: Record<string, Record<string, (...args: unknown[]) => Promise<
 
 vi.mock('./feedObservation', () => ({
   feedSearchIdentities: vi.fn(),
+  originalCommentAcquisition: vi.fn(),
   reconcileFeedProjection: vi.fn(),
   beginCommentReadReconcile: vi.fn(),
   commentReadReconcileStatus: vi.fn(),

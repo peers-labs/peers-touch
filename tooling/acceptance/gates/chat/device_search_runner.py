@@ -701,7 +701,8 @@ class DeviceSearchGate(NativeTwoClientGate):
             diagnostic["errorType"] = type(error).__name__
 
     def visible(self, name: str, predicate: Any, detail: Any = None,
-                target_selector: str | None = None) -> None:
+                target_selector: str | None = None,
+                before_capture: Callable[[float], None] | None = None) -> None:
         def observe() -> None:
             def frame() -> dict[str, Any]:
                 if target_selector is None:
@@ -720,6 +721,8 @@ class DeviceSearchGate(NativeTwoClientGate):
                 """, target_selector)
 
             deadline = time.monotonic() + 30
+            if before_capture:
+                before_capture(deadline)
             self.receiver.execute_script(search_capture.CAPTURE_START_JS)
             with tempfile.TemporaryDirectory(prefix="search-capture-") as directory:
                 screenshot_path = Path(directory) / "frame.png"
@@ -750,7 +753,8 @@ class DeviceSearchGate(NativeTwoClientGate):
 
                 try:
                     rendering = wait_until(
-                        capture, f"stable painted Search evidence for {name}", timeout=30,
+                        capture, f"stable painted Search evidence for {name}",
+                        timeout=max(0, deadline - time.monotonic()),
                     )
                 except GateError:
                     self.report.runtime["search"]["captureFailure"] = {

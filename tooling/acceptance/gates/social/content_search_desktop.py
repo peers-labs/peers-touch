@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import time
 import uuid
@@ -108,6 +109,10 @@ const tick = () => {
 sample('before-open');
 frame = requestAnimationFrame(tick);
 window.__PT_ORIGINAL_COMMENT_AUDIT__ = {
+  acquired(receipt) {
+    this.acquisition = receipt;
+    sample('acquisition-complete');
+  },
   stop() {
     stopped = true;
     cancelAnimationFrame(frame);
@@ -116,10 +121,70 @@ window.__PT_ORIGINAL_COMMENT_AUDIT__ = {
     document.removeEventListener('scroll', onScroll, true);
     const final = sample('final');
     delete window.__PT_ORIGINAL_COMMENT_AUDIT__;
-    return {postId, commentId, records, final, dropped, cleanupComplete: true};
+    return {postId, commentId, records, final, dropped,
+      acquisition: this.acquisition, cleanupComplete: true};
   },
 };
 """
+
+
+def original_comment_audit_violation(audit: Any) -> str | None:
+    """Judge every destination observation, including failures before recovery."""
+    if not isinstance(audit, dict) or audit.get("cleanupComplete") is not True:
+        return "comment audit cleanup is incomplete"
+    if audit.get("dropped") != 0:
+        return "comment audit dropped observations"
+    records = audit.get("records")
+    final = audit.get("final")
+    if not isinstance(records, list) or not isinstance(final, dict):
+        return "comment audit observations are missing"
+    start = next((index for index, record in enumerate(records)
+                  if isinstance(record, dict) and record.get("focused")
+                  and record.get("searchOpen") is False), None)
+    if start is None:
+        return "comment audit never observed the original focused target"
+
+    def valid_rect(rect: Any) -> bool:
+        return isinstance(rect, dict) and all(
+            isinstance(rect.get(key), (int, float)) and math.isfinite(rect[key])
+            for key in ("top", "bottom", "left", "right", "height", "width")
+        ) and rect["height"] > 0 and rect["width"] > 0
+
+    observed = [*records[start:], final]
+    for record in observed:
+        when = record.get("elapsedMs") if isinstance(record, dict) else None
+        if not isinstance(record, dict) or not all((
+            record.get("visibilityState") == "visible", record.get("searchOpen") is False,
+            record.get("targetPresent"), record.get("highlighted"), record.get("focused"),
+        )):
+            return f"original comment target or focus was lost at {when}ms"
+        scroller = record.get("scroller") or {}
+        stage = next((node for node in record.get("ancestors", [])
+                      if "ds-stage" in node.get("classes", [])), {})
+        bounds, viewport, target = scroller.get("rect"), stage.get("rect"), record.get("target")
+        if not all(map(valid_rect, (bounds, viewport, target))):
+            return f"original comment viewport geometry is missing at {when}ms"
+        client_height = scroller.get("clientHeight")
+        if not isinstance(client_height, (int, float)) or not math.isfinite(client_height):
+            return f"original comment scroller height is missing at {when}ms"
+        if not all((
+            bounds["top"] >= viewport["top"] - 1, bounds["bottom"] <= viewport["bottom"] + 1,
+            bounds["left"] >= viewport["left"] - 1, bounds["right"] <= viewport["right"] + 1,
+            client_height <= viewport["height"] + 1,
+        )):
+            return f"original comment scroller escaped its container at {when}ms"
+        if not all((
+            target["top"] >= bounds["top"] - 1, target["bottom"] <= bounds["bottom"] + 1,
+            target["left"] >= bounds["left"] - 1, target["right"] <= bounds["right"] + 1,
+        )):
+            return f"original comment target was clipped at {when}ms"
+    acquisition = audit.get("acquisition") or {}
+    if acquisition.get("acquired") is not True or acquisition.get("postId") != audit.get("postId") \
+            or not isinstance(acquisition.get("generation"), int):
+        return "original viewport acquisition completion is missing"
+    if not any(record.get("reason") == "acquisition-complete" for record in observed):
+        return "comment audit ended before viewport acquisition completed"
+    return None
 
 
 class SocialContentSearchDesktopGate(DeviceSearchGate):
@@ -518,7 +583,23 @@ return {
                     "postText": self.private_text if "private" in name else self.public_text,
                     "text": text,
                 }
-                self.visible(name + "_open", lambda: self.original_matches(self.surface()))
+                def acquisition_complete(deadline: float) -> None:
+                    while time.monotonic() < deadline:
+                        receipt = call_async_harness(
+                            self.receiver, "originalCommentAcquisition", {"postId": post_id},
+                            namespace="moments", script_timeout=max(0.001, deadline - time.monotonic()),
+                        )
+                        if receipt and receipt.get("acquired"):
+                            self.receiver.execute_script(
+                                "window.__PT_ORIGINAL_COMMENT_AUDIT__.acquired(arguments[0]);", receipt,
+                            )
+                            return
+                    raise GateError("original viewport acquisition did not complete within capture budget")
+
+                self.visible(
+                    name + "_open", lambda: self.original_matches(self.surface()),
+                    before_capture=acquisition_complete if comment else None,
+                )
             finally:
                 if hasattr(self, "original_social_target"):
                     del self.original_social_target
@@ -530,6 +611,17 @@ return {
                     except Exception as error:
                         audit = {"diagnosticError": str(error), "cleanupComplete": False}
                     self.report.runtime["search"].setdefault("originalCommentAudit", {})[name] = audit
+            if comment:
+                violation = original_comment_audit_violation(audit)
+                self.assert_condition(name + "_continuous_viewport", violation is None, violation)
+                if name == "private_old_comment":
+                    self.assert_condition(name + "_internal_scroll", any(
+                        (record.get("scroller") or {}).get("scrollTop", 0) > 0
+                        and (record.get("scroller") or {}).get("scrollHeight", 0)
+                        > (record.get("scroller") or {}).get("clientHeight", 0) + 1
+                        for record in audit["records"]
+                        if record.get("focused") and record.get("searchOpen") is False
+                    ))
             self.return_search(name, before_return, text)
 
     def block_policy(self) -> None:

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFederationStore } from '../../store/federation';
 
-const { session, privateState, posts, chat, reconcile } = vi.hoisted(() => ({
+const { session, privateState, posts, chat, reconcile, observeAcquisition } = vi.hoisted(() => ({
   session: { currentUser: { actorPtid: 'alice' }, sessionEpoch: 1, stationPeerId: 'station-a' },
   privateState: { platform: 'native', scope: { actorPtid: 'alice' } },
   posts: { postsById: {} as Record<string, { authorPtid: string; author?: { displayName: string } }> },
@@ -13,17 +13,20 @@ const { session, privateState, posts, chat, reconcile } = vi.hoisted(() => ({
     }>,
   },
   reconcile: vi.fn(),
+  observeAcquisition: vi.fn(),
 }));
 
 vi.mock('../../store/session', () => ({ useSessionStore: { getState: () => session } }));
 vi.mock('../../store/privateMoments', () => ({ usePrivateMomentsStore: { getState: () => privateState } }));
 vi.mock('../../store/moments', () => ({ useMomentsStore: { getState: () => posts } }));
 vi.mock('../../store/socialChat', () => ({ useSocialChatStore: { getState: () => chat } }));
-vi.mock('../../runtimes/momentsRuntime', () => ({ reconcileMomentsProjection: reconcile }));
+vi.mock('../../runtimes/momentsRuntime', () => ({
+  reconcileMomentsProjection: reconcile, observeMomentCommentsAcquisition: observeAcquisition,
+}));
 
 import {
   beginCommentReadReconcile, clearCommentReadReconcile, commentReadReconcileStatus,
-  feedSearchIdentities, reconcileFeedProjection, releaseCommentReadReconcile,
+  feedSearchIdentities, originalCommentAcquisition, reconcileFeedProjection, releaseCommentReadReconcile,
 } from './feedObservation';
 import { holdVerifiedCommentRead } from './commentReadFault';
 
@@ -43,6 +46,7 @@ describe('original Social feed observation authority', () => {
       actorStationEntries: {},
     });
     reconcile.mockReset();
+    observeAcquisition.mockReset();
   });
 
   afterEach(async () => {
@@ -95,6 +99,23 @@ describe('original Social feed observation authority', () => {
     expect(reconcile).toHaveBeenCalledExactlyOnceWith('acceptance-social-feed-stability');
     reconcile.mockRejectedValueOnce(new Error('native read failed'));
     await expect(reconcileFeedProjection()).rejects.toThrow('native read failed');
+  });
+
+  it('observes the current original acquisition without reconciling or issuing a read', async () => {
+    const receipt = { postId: 'post', acquired: true, generation: 1 };
+    observeAcquisition.mockResolvedValueOnce(receipt);
+    await expect(originalCommentAcquisition({ postId: 'post' })).resolves.toBe(receipt);
+    expect(observeAcquisition).toHaveBeenCalledExactlyOnceWith('post');
+    expect(reconcile).not.toHaveBeenCalled();
+    await expect(originalCommentAcquisition({ postId: '' })).rejects.toThrow('postIdMissing');
+  });
+
+  it('rejects an acquisition observation crossing an original Session edge', async () => {
+    observeAcquisition.mockImplementationOnce(async () => {
+      session.sessionEpoch += 1;
+      return { postId: 'post', acquired: true, generation: 1 };
+    });
+    await expect(originalCommentAcquisition({ postId: 'post' })).rejects.toThrow('commentReadScopeChanged');
   });
 
   it('rejects unsupported or mismatched native identity before any refresh', async () => {
