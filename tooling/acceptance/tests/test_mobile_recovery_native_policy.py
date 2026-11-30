@@ -7,6 +7,7 @@ import json
 import copy
 import plistlib
 import threading
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,6 +38,11 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
                     'OTHER_LDFLAGS = (\n  "$(inherited)",\n  "-all_load",\n);\n'
                     'PRODUCT_BUNDLE_IDENTIFIER = com.facebook.WebDriverAgentRunner;\n'
                 ) * 2,
+            "WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme":
+                '<Scheme><TestAction shouldUseLaunchSchemeArgsEnv="YES" />\n'
+                "<LaunchAction>\n      <EnvironmentVariables>\n"
+                '<EnvironmentVariable key="USE_PORT" value="$(USE_PORT)" isEnabled="YES" />\n'
+                "</EnvironmentVariables></LaunchAction></Scheme>",
             "WebDriverAgentLib/Categories/XCUIElement+FBTyping.m":
                 "  NSString *name = text.length <= MAX_TEXT_ABBR_LEN\n"
                 "    ? [NSString stringWithFormat:@\"Type '%@'\", text] : text;\n"
@@ -119,6 +125,38 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
         project = self.source / "WebDriverAgent.xcodeproj/project.pbxproj"
         project.write_text(project.read_text().replace('"-all_load"', '"-foreign-linker"'))
         with self.assertRaisesRegex(ProvisioningError, "runner linker contract"):
+            self.prepare()
+
+    def test_runner_preloads_the_installed_original_library_and_preserves_inherited_environment(self):
+        policy = self.prepare()
+        scheme_path = Path("WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme")
+        scheme = ET.fromstring((self.destination / scheme_path).read_text())
+        variables = {
+            item.get("key"): item.get("value")
+            for item in scheme.findall("LaunchAction/EnvironmentVariables/EnvironmentVariable")
+        }
+        self.assertEqual(variables["USE_PORT"], "$(USE_PORT)")
+        self.assertEqual(
+            variables["DYLD_INSERT_LIBRARIES"],
+            "$(DYLD_INSERT_LIBRARIES):@executable_path/PlugIns/WebDriverAgentRunner.xctest/"
+            "Frameworks/WebDriverAgentLib.framework/WebDriverAgentLib",
+        )
+        self.assertIn(str(scheme_path), policy["files"])
+        verify_recovery_wda_sources(policy)
+        (self.destination / scheme_path).write_text(self.sources[str(scheme_path)])
+        with self.assertRaisesRegex(ProvisioningError, "source changed"):
+            verify_recovery_wda_sources(policy)
+
+    def test_disabled_runner_environment_inheritance_is_rejected_before_build(self):
+        scheme = self.source / "WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme"
+        scheme.write_text(scheme.read_text().replace('shouldUseLaunchSchemeArgsEnv="YES"', 'shouldUseLaunchSchemeArgsEnv="NO"'))
+        with self.assertRaisesRegex(ProvisioningError, "launch contract changed"):
+            self.prepare()
+
+    def test_existing_runner_library_injection_is_not_overwritten(self):
+        scheme = self.source / "WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme"
+        scheme.write_text(scheme.read_text().replace('key="USE_PORT"', 'key="DYLD_INSERT_LIBRARIES"'))
+        with self.assertRaisesRegex(ProvisioningError, "launch contract changed"):
             self.prepare()
 
     def test_diagnostic_arguments_are_removed_including_nested_expressions_and_strings(self):

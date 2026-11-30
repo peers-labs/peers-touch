@@ -7,6 +7,7 @@ import plistlib
 import re
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -182,6 +183,33 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     )
     if test_products != ["WebDriverAgentRunner.xctest"]:
         raise ProvisioningError("Recovery WDA test product declaration changed")
+    # XCTest dlopens the test bundle after process startup. dyld does not
+    # retroactively apply its library's __interpose section to existing imports.
+    # Load that same installed library at startup; preserve XCTest's own inserts.
+    scheme = destination / "WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme"
+    try:
+        scheme_source = scheme.read_text()
+        scheme_tree = ET.fromstring(scheme_source)
+    except (OSError, ET.ParseError):
+        raise ProvisioningError("Recovery WDA runner launch contract is unavailable") from None
+    test_action = scheme_tree.find("TestAction")
+    launch_environments = scheme_tree.findall("LaunchAction/EnvironmentVariables")
+    marker = "      <EnvironmentVariables>"
+    if (
+        test_action is None or test_action.get("shouldUseLaunchSchemeArgsEnv") != "YES"
+        or len(launch_environments) != 1 or scheme_source.count(marker) != 1
+        or any(item.get("key") == "DYLD_INSERT_LIBRARIES"
+               for item in scheme_tree.iter("EnvironmentVariable"))
+    ):
+        raise ProvisioningError("Recovery WDA runner launch contract changed")
+    inserted_library = (
+        f"$(DYLD_INSERT_LIBRARIES):@executable_path/PlugIns/{test_products[0]}"
+        f"/Frameworks/{library_products[0]}/{Path(library_products[0]).stem}"
+    )
+    scheme.write_text(scheme_source.replace(
+        marker, marker + '\n         <EnvironmentVariable key="DYLD_INSERT_LIBRARIES" '
+        f'value="{inserted_library}" isEnabled="YES"></EnvironmentVariable>',
+    ))
     # XCTest loads XCTAutomationSupport transitively. Its diagnostic symbol
     # must bind at runner load time: the SDK forbids linking WDA directly to
     # that private framework. Permit only this one late-bound symbol.

@@ -5,6 +5,8 @@ status: active
 owns:
   - tooling/acceptance/gates/mobile/simulator_native_output.py
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
+  - tooling/acceptance/provisioners/mobile_recovery_native_policy.py
+  - tooling/acceptance/tests/test_mobile_recovery_native_policy.py
 referenced-by: []
 related:
   - docs/client/mobile/acceptance-setup.md
@@ -85,7 +87,17 @@ Dropping delegate forwarding therefore does not establish suppression before
 formatting. The isolated policy instruments imported diagnostic functions and
 XCTestLog formatters, checks a compiled description sentinel, and disables
 activity reporting and OS-log emission. Imported calls and framework-internal
-direct calls are different boundaries. The Cancel probe and these source
+direct calls are different boundaries. XCTest loads its test bundle after
+process startup, so an interpose section in that late-loaded library can leave
+the existing diagnostic imports unchanged. The isolated runner scheme loads
+the same installed WDA library through `DYLD_INSERT_LIBRARIES` at startup,
+preserving inherited and XCTest-generated inserts. The synthetic calls remain
+in the original test bundle because dyld excludes the interposing library's
+own imports. Both C calls and the XCTestLog method must increase the suppression
+count while the description-formatting count stays zero; compilation alone
+does not establish that result.
+
+The Cancel probe and these source
 checks must not enable the native secret callback until actual compiler/build,
 live Appium, XCTest result/internal output, temporary files and stop closure
 have also been qualified.
