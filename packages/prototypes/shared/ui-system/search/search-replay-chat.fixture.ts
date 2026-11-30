@@ -142,7 +142,7 @@ export async function messagingReplayFixture(threaded = false) {
     commonFixture: { inputRef, rows: [], objects: [{ objectKey: projection.objectKey,
       originalRequestId: 'original-open', targetObservationRef, bodies }] },
   };
-  return { replay, projection, targetObservationRef, originalOpenRef, addArtifact: add,
+  return { replay, projection, observed, targetObservationRef, originalOpenRef, addArtifact: add,
     readArtifact: async (ref: ArtifactRef) => artifacts.get(ref.path)!,
     rewrite: async (ref: ArtifactRef, mutate: (value: Record<string, any>) => void) => {
       const value = decodeSearchTransport(JSON.parse(new TextDecoder().decode(artifacts.get(ref.path)!))) as Record<string, any>;

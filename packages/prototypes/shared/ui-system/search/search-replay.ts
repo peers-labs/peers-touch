@@ -52,7 +52,10 @@ export function admitReplay(value: unknown): ReplayInput {
     if (projection.kind === 'messaging') {
       ensure(projection.actorId === identity.actorId && projection.activationId === identity.activationId,
         'WRONG_ACTOR', projection.objectKey);
-      ensure(!conversationIds.has(projection.conversation.id), 'DUPLICATE_CONVERSATION', projection.conversation.id);
+      // Native objects are complete per-Open windows, not a merged conversation.
+      // Each window still needs its own verified original operation below.
+      if (demo) ensure(!conversationIds.has(projection.conversation.id),
+        'DUPLICATE_CONVERSATION', projection.conversation.id);
       conversationIds.add(projection.conversation.id);
       const messages = new Set(projection.messages.map(message => message.id));
       ensure(messages.size === projection.messages.length, 'DUPLICATE_MESSAGE', projection.objectKey);

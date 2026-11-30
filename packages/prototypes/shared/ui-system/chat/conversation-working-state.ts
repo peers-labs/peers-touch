@@ -72,7 +72,7 @@ export class ConversationWorkingState {
     } });
   }
   installThreads(threads: Record<string, ThreadReply[]>) {
-    this.publish({ ...this.snapshot, threads, threadDrafts: {} });
+    this.publish({ ...this.snapshot, threads });
   }
   dispose() {
     this.disposed = true;
