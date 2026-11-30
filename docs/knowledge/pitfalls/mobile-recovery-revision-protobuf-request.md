@@ -27,6 +27,8 @@ The original request now sends `Content-Type: application/protobuf` alongside
 body limits, missing-backup handling and native identity validation. It does
 not add JSON fallback parsing or another recovery transport.
 
+## How to detect a recurrence
+
 Run the existing native module tests:
 
 ```bash
