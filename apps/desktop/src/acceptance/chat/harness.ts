@@ -44,6 +44,7 @@ import { requireCanonicalAcceptancePtid } from './identity';
 import { nativeAcceptanceBridge } from './nativeBridge';
 import { runChatPasswordLogin } from './passwordLogin';
 import { observeSearchTextDigests } from './searchPresentation';
+import { observeSearchMessagingTarget } from './searchTargetObservation';
 
 interface LoginInput {
   account: string;
@@ -706,6 +707,8 @@ export function installAcceptanceHarness(): void {
         },
       };
     },
+
+    observeSearchTarget: observeSearchMessagingTarget,
 
     async deviceSearchPage({ query, requestId, cursor = '', kinds = [SearchKind.MESSAGE] }: {
       query: string; requestId: string; cursor?: string; kinds?: SearchKind[];

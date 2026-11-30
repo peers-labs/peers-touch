@@ -33,22 +33,6 @@ REUSE = RuntimeReuseContract.from_dict({
     "allowClientReplacement": False,
 })
 
-RETURN_CONTEXT_JS = """
-const root = document.querySelector('.pt-search-body');
-const rows = root ? [...root.querySelectorAll('.pt-search-row')] : [];
-const anchor = rows.find(row => row.getBoundingClientRect().bottom
-  > root.getBoundingClientRect().top);
-return {
-  query: document.querySelector('.pt-search-field input')?.value || '',
-  filter: document.querySelector('[data-search-filter][aria-selected="true"]')?.dataset.searchFilter || '',
-  selected: root?.querySelector('.pt-search-row.is-active')?.dataset.resourceId || '',
-  activeDescendant: document.querySelector('.pt-search-field input')?.getAttribute('aria-activedescendant') || '',
-  items: rows.map(row => ({id: row.dataset.resourceId, sourceId: row.dataset.sourceId})),
-  scrollTop: root?.scrollTop ?? null,
-  anchor: anchor?.dataset.resourceId || '', anchorTop: anchor?.getBoundingClientRect().top ?? null,
-};
-"""
-
 ORIGINAL_COMMENT_AUDIT_JS = """
 const postId = arguments[0], commentId = arguments[1];
 if (window.__PT_ORIGINAL_COMMENT_AUDIT__) throw new Error('comment audit already active');
@@ -309,20 +293,7 @@ return {
 };
 """)
             raise
-        return self.receiver.execute_script(RETURN_CONTEXT_JS)
-
-    @staticmethod
-    def return_context_matches(before: dict, after: dict) -> bool:
-        return bool(
-            before.get("selected") and before.get("items") and before.get("anchor")
-            and all(before.get(key) == after.get(key) for key in (
-                "query", "filter", "selected", "activeDescendant", "items", "anchor",
-            ))
-            and before.get("scrollTop") is not None and after.get("scrollTop") is not None
-            and abs(before["scrollTop"] - after["scrollTop"]) <= 1
-            and before.get("anchorTop") is not None and after.get("anchorTop") is not None
-            and abs(before["anchorTop"] - after["anchorTop"]) <= 1
-        )
+        return self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS)
 
     def return_search(self, name: str, before: dict, text: str) -> None:
         context = self.report.runtime["search"].setdefault("returnContext", {}).setdefault(
@@ -337,13 +308,13 @@ return {
                 self.surface()["query"] == self.query
                 and self.receiver.find_element('[data-search-filter="social"]')
                 .get_attribute("aria-selected") == "true" and text in self.rows()
-                and self.return_context_matches(
-                    before, self.receiver.execute_script(RETURN_CONTEXT_JS),
+                and search_capture.search_return_context_matches(
+                    before, self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS),
                 )
             ), observation=self.replay.observe_search)
         finally:
             try:
-                context["after"] = self.receiver.execute_script(RETURN_CONTEXT_JS)
+                context["after"] = self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS)
             except Exception as error:
                 context["afterDiagnosticError"] = str(error)
         self.reconcile_continuity(name + "_return")

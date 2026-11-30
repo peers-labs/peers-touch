@@ -6,6 +6,7 @@ import json
 import time
 from typing import Any
 
+from tooling.acceptance import search_capture
 from tooling.acceptance.core import GateError
 from tooling.acceptance.core.harness import call_async_harness
 from tooling.acceptance.gates.chat.device_search_fixture import (
@@ -127,11 +128,13 @@ class DeviceSearchReplayRecorder:
         qualified = qualified_search_owner(owner)
         if qualified is None:
             return {"accepted": False, "owner": None}
-        dom = self.gate.receiver.execute_script("""
+        dom = self.gate.receiver.execute_script(
+            "const context = (() => {" + search_capture.SEARCH_RETURN_CONTEXT_JS + "})();" + """
             const body = document.querySelector('.pt-search-body');
             return {
                 displayedQuery: body?.dataset.displayedQuery,
                 query: document.querySelector('.pt-search-field input')?.value.trim(),
+                context,
                 rows: [...document.querySelectorAll('.pt-search-row[data-resource-id]')].map(row => ({
                     rowKey: row.dataset.searchRowKey, sourceId: row.dataset.sourceId,
                     id: row.dataset.resourceId, kind: row.dataset.resourceKind,
@@ -159,18 +162,22 @@ class DeviceSearchReplayRecorder:
                           observation=self.observe_search)
         frame = self.gate.report.runtime["search"]["ui"][name + "_before_open"]
         owner = frame["rendering"]["originalObservation"]["owner"]
+        context = frame["rendering"]["originalObservation"]["dom"]["context"]
         if sum(row.get("rowKey") == row_key
-               for row in owner["readObservation"]["rows"]) != 1:
+               for row in owner["readObservation"]["rows"]) != 1 \
+                or context.get("selectedRowKey") != row_key:
             raise GateError("Search replay clicked row is absent from the original frame")
         frame_ref = self.persist("replay-frame-" + name, {
             "artifactKind": "search-original-frame",
             "inputRef": self.gate.common_fixture.input_ref,
             "owner": owner, "rowKey": row_key,
             "displayedRows": frame["rendering"]["originalObservation"]["dom"]["rows"],
+            "context": frame["rendering"]["originalObservation"]["dom"]["context"],
             "screenshot": frame["screenshot"], "dom": frame["dom"],
         })
         return {"name": name, "rowKey": row_key, "frameRef": frame_ref, "owner": owner,
-                "previousOpenId": owner.get("openRequestId")}
+                "previousOpenId": owner.get("openRequestId"),
+                "returnContext": frame["rendering"]["originalObservation"]["dom"]["context"]}
 
     def observe_open(self, pending: dict[str, Any], deadline: float,
                      *, social: bool = False) -> dict[str, Any]:
@@ -190,24 +197,26 @@ class DeviceSearchReplayRecorder:
         target = call_async_harness(
             self.gate.receiver, "observeSearchTarget", {"originalRequestId": request_id},
             namespace="moments", script_timeout=self.remaining(deadline),
-        ) if social else None
-        if target is not None:
-            if not target.get("accepted"):
-                return {"accepted": False, "reason": target.get("reason")}
-            resolved = opened["resolved"]
-            if (target.get("originalRequestId") != request_id
-                    or target.get("identity") != opened["identity"]
-                    or target.get("actorId") != self.gate.common_fixture.actor_scope["alice"]["actorId"]
-                    or target.get("sessionEpoch") != self.gate.common_fixture.actor_scope["alice"]["sessionEpoch"]
-                    or target.get("generation") != opened["generation"]
-                    or target.get("rowKey") != pending["rowKey"]
-                    or target.get("sourceId") != opened["sourceId"]
-                    or target.get("readRequestId") != opened["read"]["requestId"]
-                    or target.get("read") != opened["read"]
-                    or target.get("requested") != opened["resource"]
-                    or target.get("resolved") != resolved["resource"]
-                    or target.get("resolverBinding") != resolved["resolverBinding"]):
-                raise GateError("Search replay target belongs to a different original operation")
+        ) if social else async_harness(
+            self.gate.receiver, "observeSearchTarget", {"originalRequestId": request_id},
+            timeout=self.remaining(deadline),
+        )
+        if not target or not target.get("accepted"):
+            return {"accepted": False, "reason": (target or {}).get("reason", "original-target-not-observed")}
+        resolved = opened["resolved"]
+        if (target.get("originalRequestId") != request_id
+                or target.get("identity") != opened["identity"]
+                or target.get("actorId") != self.gate.common_fixture.actor_scope["alice"]["actorId"]
+                or target.get("sessionEpoch") != self.gate.common_fixture.actor_scope["alice"]["sessionEpoch"]
+                or target.get("generation") != opened["generation"]
+                or target.get("rowKey") != pending["rowKey"]
+                or target.get("sourceId") != opened["sourceId"]
+                or target.get("readRequestId") != opened["read"]["requestId"]
+                or target.get("read") != opened["read"]
+                or target.get("requested") != opened["resource"]
+                or target.get("resolved") != resolved["resource"]
+                or target.get("resolverBinding") != resolved["resolverBinding"]):
+            raise GateError("Search replay target belongs to a different original operation")
         return {"accepted": True, "opened": opened, "target": target}
 
     def finish_open(self, pending: dict[str, Any], capture_name: str) -> dict[str, Any]:
@@ -226,16 +235,81 @@ class DeviceSearchReplayRecorder:
         })
         target = observed["target"]
         target_ref = self.persist("replay-target-" + pending["name"], target) if target is not None else None
-        bodies = self.bind_bodies(target, target_ref) if target is not None else []
+        bodies = (self.bind_message_bodies(target, target_ref)
+                  if target and target["resolverBinding"] == "messaging.device.open"
+                  else self.bind_bodies(target, target_ref) if target else [])
         entry = {
             "name": pending["name"], "rowKey": pending["rowKey"],
             "query": pending["owner"]["query"], "filter": pending["owner"]["filter"],
             "frameRef": pending["frameRef"], "originalRequestId": request_id,
             "originalOpenRef": open_ref, "targetObservationRef": target_ref, "bodies": bodies,
+            "returnContext": pending["returnContext"],
         }
         self.open_ids.add(request_id)
         self.entries.append(entry)
         return entry
+
+    def bind_message_bodies(self, target: dict[str, Any],
+                            target_ref: dict[str, Any]) -> list[dict[str, Any]]:
+        common = self.gate.common_fixture
+        conversation_id = (target.get("destination") or {}).get("conversationId")
+        if (not conversation_id or conversation_id != common.scope["conversationId"]
+                or (target.get("conversation") or {}).get("conversationId") != conversation_id
+                or not target.get("window", {}).get("loaded")):
+            raise GateError("Search replay has no original loaded Messaging conversation")
+        windows = [target.get("messages", []), (target.get("thread") or {}).get("replies", [])]
+        if sum(len(window) for window in windows) > 2048:
+            raise GateError("Search replay Messaging window budget exceeded")
+        unique: dict[str, dict[str, Any]] = {}
+        for window in windows:
+            if len({body.get("id") for body in window}) != len(window):
+                raise GateError("Search replay has duplicate Messaging window rows")
+            for body in window:
+                if not isinstance(body.get("id"), str) or not body["id"]:
+                    raise GateError("Search replay message has no original ID")
+                previous = unique.get(body.get("id"))
+                if previous and previous != body:
+                    raise GateError("Search replay has mixed Messaging body observations")
+                unique[body.get("id")] = body
+        if not unique:
+            raise GateError("Search replay has no loaded Messaging bodies")
+        result = []
+        for resource_id, body in unique.items():
+            matches = [binding for binding in common.bindings.values()
+                       if binding["resourceIdSha256"] == text_digest(resource_id)["sha256"]]
+            if len(matches) != 1:
+                raise GateError("Search replay message has no unique pre-write receipt")
+            binding = matches[0]
+            sample = common.sample(binding["sampleKey"])
+            parent_id = binding["parentId"]
+            if (sample.kind != "message" or body.get("body") != binding["textDigest"]
+                    or body.get("authorId") != common.actor_scope["bob"]["actorId"]
+                    or body.get("conversationId") != conversation_id
+                    or (body.get("threadRootUlid") or None) != (parent_id or None)
+                    or (body.get("replyToUlid") or None) != (parent_id or None)
+                    or sample.parent_key and common.bindings[sample.parent_key]["resourceId"] != parent_id
+                    or not sample.parent_key and parent_id):
+                raise GateError("Search replay loaded message differs from its original write")
+            readback_ref = self.persist(
+                f"replay-readback-{target['originalRequestId']}-{sample.key}", {
+                    "inputRef": common.input_ref, "sampleKey": sample.key,
+                    "originalRequestId": target["originalRequestId"], "targetObservationRef": target_ref,
+                    "readback": {
+                        "messageId": resource_id, "conversationId": conversation_id,
+                        "authorPtidSha256": text_digest(body["authorId"])["sha256"],
+                        "textSha256": body["body"]["sha256"], "textByteLength": body["body"]["byteLength"],
+                        "threadRootMessageId": parent_id, "replyToMessageId": parent_id,
+                    },
+                },
+            )
+            result.append({
+                "id": resource_id, "sampleKey": sample.key,
+                "receiptRef": self.gate.report.evidence["common-receipt-" + sample.key],
+                "readbackRef": readback_ref,
+                **({"parentReceiptRef": self.gate.report.evidence["common-receipt-" + sample.parent_key]}
+                   if sample.parent_key else {}),
+            })
+        return result
 
     def bind_bodies(self, target: dict[str, Any], target_ref: dict[str, Any]) -> list[dict[str, Any]]:
         common = self.gate.common_fixture
@@ -288,13 +362,16 @@ class DeviceSearchReplayRecorder:
         owner = observation.get("owner") or {}
         if (not capture["rendering"].get("assertionPassed") or not capture["rendering"].get("searchOpen")
                 or not observation.get("accepted") or owner.get("query") != entry["query"]
-                or owner.get("filter") != entry["filter"]):
+                or owner.get("filter") != entry["filter"]
+                or not search_capture.search_return_context_matches(
+                    entry["returnContext"], observation.get("dom", {}).get("context", {}),
+                )):
             raise GateError("Search replay has no actual Search return capture")
         entry["returnRef"] = self.persist("replay-return-" + entry["name"], {
             "artifactKind": "search-original-return", "originalRequestId": entry["originalRequestId"],
             "originalOpenRef": entry["originalOpenRef"],
             "frameRef": entry["frameRef"], "owner": owner,
             "displayedRows": observation["dom"]["rows"],
-            "context": self.gate.report.runtime["search"].get("returnContext", {}).get(entry["name"]),
+            "context": {"before": entry["returnContext"], "after": observation["dom"]["context"]},
             "screenshot": capture["screenshot"], "dom": capture["dom"],
         })

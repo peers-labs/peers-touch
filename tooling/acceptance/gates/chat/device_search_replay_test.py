@@ -120,19 +120,36 @@ class OriginalReplayTests(unittest.TestCase):
 
     def test_observer_reads_original_ports_once_without_query_resolve_or_open(self):
         owner = search_owner()
+        for association in owner["readObservation"]["rows"]:
+            resource = association["resource"]
+            resource.update(kind="message", conversationId="conversation", messageId=resource["id"],
+                            authorityNamespace="station:station", anchor={"kind": "message", "id": resource["id"]})
         opened = original_open(owner)
+        opened["observation"]["resolved"]["resolverBinding"] = "messaging.device.open"
+        operation = opened["observation"]
+        target_observation = {
+            "accepted": True, "originalRequestId": "actual-open", "identity": owner["identity"],
+            "actorId": "alice", "sessionEpoch": 2, "generation": operation["generation"],
+            "rowKey": "row-1", "sourceId": operation["sourceId"],
+            "readRequestId": operation["read"]["requestId"], "read": operation["read"],
+            "requested": operation["resource"], "resolved": operation["resolved"]["resource"],
+            "resolverBinding": "messaging.device.open",
+        }
         gate = SimpleNamespace(receiver=object(), common_fixture=SimpleNamespace(
-            input_ref={"path": "input"}, actor_scope={"alice": {"readIdentity": owner["identity"]}},
+            input_ref={"path": "input"}, actor_scope={"alice": {
+                "readIdentity": owner["identity"], "actorId": "alice", "sessionEpoch": 2,
+            }},
         ), report=SimpleNamespace(runtime={"search": {}}))
         recorder = replay.DeviceSearchReplayRecorder(gate)
         pending = {"owner": owner, "rowKey": "row-1", "previousOpenId": "previous-open"}
         with patch.object(replay, "async_harness", side_effect=[
-            {"open": False, "identity": owner["identity"], "openRequestId": "actual-open"}, opened,
+            {"open": False, "identity": owner["identity"], "openRequestId": "actual-open"}, opened, target_observation,
         ]) as harness, patch.object(replay, "call_async_harness") as target:
             result = recorder.observe_open(pending, time.monotonic() + 30)
         self.assertTrue(result["accepted"])
         self.assertEqual([call.args[1] for call in harness.call_args_list],
-                         ["deviceSearchPresentation", "deviceSearchOpenObservation"])
+                          ["deviceSearchPresentation", "deviceSearchOpenObservation", "observeSearchTarget"])
+        self.assertEqual(result["target"], target_observation)
         target.assert_not_called()
         self.assertGreater(harness.call_args_list[0].kwargs["timeout"],
                            harness.call_args_list[1].kwargs["timeout"])
@@ -265,6 +282,76 @@ class OriginalReplayTests(unittest.TestCase):
                     changed["comments"][0][field] = value
                     recorder.bind_bodies(changed, {"path": "actual-target"})
         self.assertEqual(bindings["comment"]["textDigest"], replay.text_digest(comment_text))
+
+    def test_messaging_full_loaded_window_and_thread_bind_original_receipts(self):
+        from tooling.acceptance.gates.chat.device_search_fixture import SearchSample
+
+        samples = {sample.key: sample for sample in (
+            SearchSample("root", "message", "原始消息"),
+            SearchSample("filler", "message", "原始后续消息"),
+            SearchSample("reply", "message", "原始回复", parent_key="root"),
+        )}
+        bindings = {key: {
+            "sampleKey": key, "resourceId": key,
+            "resourceIdSha256": replay.text_digest(key)["sha256"],
+            "textDigest": replay.text_digest(sample.text), "parentId": sample.parent_key,
+        } for key, sample in samples.items()}
+        gate = SimpleNamespace(common_fixture=SimpleNamespace(
+            input_ref={"path": "input"}, scope={"conversationId": "conversation"},
+            bindings=bindings, sample=lambda key: samples[key], actor_scope={"bob": {"actorId": "bob"}},
+        ), report=SimpleNamespace(runtime={"search": {}}, evidence={
+            "common-receipt-" + key: {"path": key + "-write"} for key in samples
+        }))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        messages = [{
+            "id": key, "authorId": "bob", "conversationId": "conversation",
+            "body": replay.text_digest(sample.text),
+            **({"threadRootUlid": "root", "replyToUlid": "root"} if sample.parent_key else {}),
+        } for key, sample in samples.items()]
+        target = {
+            "originalRequestId": "actual-open", "resolverBinding": "messaging.device.open",
+            "destination": {"kind": "thread", "conversationId": "conversation", "rootId": "root", "replyId": "reply"},
+            "conversation": {"conversationId": "conversation"}, "window": {"loaded": True},
+            "messages": messages, "thread": {"replies": [copy.deepcopy(messages[-1])]},
+        }
+        with patch.object(replay, "persist_fixture_artifact", return_value={"path": "readback"}) as persist:
+            result = recorder.bind_message_bodies(target, {"path": "original-target"})
+            self.assertEqual([body["id"] for body in result], ["root", "filler", "reply"])
+            self.assertEqual(result[-1]["parentReceiptRef"], {"path": "root-write"})
+            self.assertEqual(persist.call_args.args[2]["readback"]["threadRootMessageId"], "root")
+            self.assertEqual(persist.call_args.args[2]["originalRequestId"], "actual-open")
+            for field, value in (("body", replay.text_digest("replacement")), ("authorId", "other"),
+                                 ("conversationId", "other"), ("id", "unwritten"),
+                                 ("threadRootUlid", "other"), ("replyToUlid", "other")):
+                changed = copy.deepcopy(target)
+                changed["messages"][-1][field] = value
+                changed["thread"]["replies"] = [copy.deepcopy(changed["messages"][-1])]
+                with self.subTest(field=field), self.assertRaises(GateError):
+                    recorder.bind_message_bodies(changed, {"path": "original-target"})
+            mixed = copy.deepcopy(target)
+            mixed["thread"]["replies"][0]["body"] = replay.text_digest("other")
+            with self.assertRaises(GateError):
+                recorder.bind_message_bodies(mixed, {"path": "original-target"})
+            duplicate = copy.deepcopy(target)
+            duplicate["messages"].append(duplicate["messages"][0])
+            with self.assertRaises(GateError):
+                recorder.bind_message_bodies(duplicate, {"path": "original-target"})
+
+    def test_return_proof_requires_the_preopen_context_and_finite_positions(self):
+        from tooling.acceptance import search_capture
+
+        before = {"query": "query", "filter": "messages", "selected": "original-row",
+                  "selectedRowKey": "original-key", "anchorRowKey": "original-key",
+                  "activeDescendant": "original-active", "items": [{"id": "original-row", "sourceId": "original"}],
+                  "anchor": "original-row", "scrollTop": 22, "anchorTop": 99}
+        self.assertTrue(search_capture.search_return_context_matches(before, copy.deepcopy(before)))
+        for field, value in (("query", "other"), ("filter", "other"), ("selected", "other"),
+                             ("selectedRowKey", "other"), ("anchorRowKey", "other"),
+                             ("activeDescendant", "other"), ("items", []), ("anchor", "other"),
+                             ("scrollTop", 0), ("anchorTop", float("nan")), ("scrollTop", True)):
+            with self.subTest(field=field):
+                self.assertFalse(search_capture.search_return_context_matches(before, {**before, field: value}))
+        self.assertFalse(search_capture.search_return_context_matches({}, before))
 
 
 if __name__ == "__main__":

@@ -1014,7 +1014,16 @@ class DeviceSearchGate(NativeTwoClientGate):
     def open_target(self, name: str, query: str, target: str, attribute: str) -> None:
         self.submit(query)
         row_key = self.receiver.find_element(".pt-search-row", 20).get_attribute("data-search-row-key")
+        # Real roving input establishes the selected row before the original click.
+        rows = self.receiver.find_elements(".pt-search-row")
+        self.receiver.semantic_key_sequence(self.field(), *([Keys.ARROW_UP] * len(rows)), Keys.ARROW_DOWN)
+        self.wait_js(
+            "document.querySelector('.pt-search-row.is-active')?.dataset.searchRowKey"
+            f" === {json.dumps(row_key)}", "selected original Chat row before Open",
+        )
+        context = self.report.runtime["search"].setdefault("returnContext", {}).setdefault(name, {})
         pending = self.replay.begin_open(name, row_key)
+        context["before"] = pending["returnContext"]
         self.receiver.find_element(
             f'.pt-search-row[data-search-row-key={json.dumps(row_key)}]', 20,
         ).click()
@@ -1070,9 +1079,12 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.receiver.find_element("[data-search-return] button", 20).click()
         self.field()
         self.settled()
-        self.visible(name + "_return", lambda: self.receiver.execute_script(
-            "return document.querySelector('.pt-search-field input')?.value === arguments[0];", query,
-        ), observation=self.replay.observe_search)
+        try:
+            self.visible(name + "_return", lambda: search_capture.search_return_context_matches(
+                context["before"], self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS),
+            ), observation=self.replay.observe_search)
+        finally:
+            context["after"] = self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS)
         self.replay.record_return(entry, name + "_return")
 
     def prove_cache(self) -> None:

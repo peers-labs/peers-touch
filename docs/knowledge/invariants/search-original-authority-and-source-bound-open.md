@@ -235,6 +235,10 @@ thread header cannot be located through an unrelated common page header.
 Desktop Search Return proof activates its actual return bar, not global Search
 reopen. Retain and compare the pre-Open selection and viewport context; a
 periodic baseline obtained only after return cannot prove that restoration.
+Messaging and Social consume the same `search_capture.py` Return observation
+and comparison. Bind the pre-Open selected row key, ordered source/resource rows
+and finite viewport coordinates to the original capture; do not reconstruct
+the baseline after navigation or maintain a separate Gate-local comparison.
 Native Search capture MUST wait for a stable terminal rendering inside its
 existing bounded capture deadline. A stable pending frame during original-owner
 revalidation is not terminal evidence. Diagnostics may record that frame, but
