@@ -141,6 +141,11 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
             "$(DYLD_INSERT_LIBRARIES):@executable_path/PlugIns/WebDriverAgentRunner.xctest/"
             "Frameworks/WebDriverAgentLib.framework/WebDriverAgentLib",
         )
+        self.assertEqual(
+            variables["DYLD_FRAMEWORK_PATH"],
+            "@executable_path/PlugIns/WebDriverAgentRunner.xctest/Frameworks:"
+            "$(DYLD_FRAMEWORK_PATH)",
+        )
         self.assertIn(str(scheme_path), policy["files"])
         verify_recovery_wda_sources(policy)
         (self.destination / scheme_path).write_text(self.sources[str(scheme_path)])
@@ -156,6 +161,12 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
     def test_existing_runner_library_injection_is_not_overwritten(self):
         scheme = self.source / "WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme"
         scheme.write_text(scheme.read_text().replace('key="USE_PORT"', 'key="DYLD_INSERT_LIBRARIES"'))
+        with self.assertRaisesRegex(ProvisioningError, "launch contract changed"):
+            self.prepare()
+
+    def test_existing_runner_framework_override_is_not_overwritten(self):
+        scheme = self.source / "WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme"
+        scheme.write_text(scheme.read_text().replace('key="USE_PORT"', 'key="DYLD_FRAMEWORK_PATH"'))
         with self.assertRaisesRegex(ProvisioningError, "launch contract changed"):
             self.prepare()
 

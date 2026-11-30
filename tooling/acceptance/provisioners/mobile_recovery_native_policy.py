@@ -195,6 +195,7 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     # XCTest dlopens the test bundle after process startup. dyld does not
     # retroactively apply its library's __interpose section to existing imports.
     # Load that same installed library at startup; preserve XCTest's own inserts.
+    # Xcode's framework override must search the installed bundle before products.
     scheme = destination / "WebDriverAgent.xcodeproj/xcshareddata/xcschemes/WebDriverAgentRunner.xcscheme"
     try:
         scheme_source = scheme.read_text()
@@ -207,17 +208,21 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     if (
         test_action is None or test_action.get("shouldUseLaunchSchemeArgsEnv") != "YES"
         or len(launch_environments) != 1 or scheme_source.count(marker) != 1
-        or any(item.get("key") == "DYLD_INSERT_LIBRARIES"
+        or any(item.get("key") in {"DYLD_INSERT_LIBRARIES", "DYLD_FRAMEWORK_PATH"}
                for item in scheme_tree.iter("EnvironmentVariable"))
     ):
         raise ProvisioningError("Recovery WDA runner launch contract changed")
+    installed_frameworks = f"@executable_path/PlugIns/{test_products[0]}/Frameworks"
     inserted_library = (
-        f"$(DYLD_INSERT_LIBRARIES):@executable_path/PlugIns/{test_products[0]}"
-        f"/Frameworks/{library_products[0]}/{Path(library_products[0]).stem}"
+        f"$(DYLD_INSERT_LIBRARIES):{installed_frameworks}"
+        f"/{library_products[0]}/{Path(library_products[0]).stem}"
     )
     scheme.write_text(scheme_source.replace(
         marker, marker + '\n         <EnvironmentVariable key="DYLD_INSERT_LIBRARIES" '
-        f'value="{inserted_library}" isEnabled="YES"></EnvironmentVariable>',
+        f'value="{inserted_library}" isEnabled="YES"></EnvironmentVariable>'
+        '\n         <EnvironmentVariable key="DYLD_FRAMEWORK_PATH" '
+        f'value="{installed_frameworks}:$(DYLD_FRAMEWORK_PATH)" '
+        'isEnabled="YES"></EnvironmentVariable>',
     ))
     # XCTest loads XCTAutomationSupport transitively. Its diagnostic symbol
     # must bind at runner load time: the SDK forbids linking WDA directly to

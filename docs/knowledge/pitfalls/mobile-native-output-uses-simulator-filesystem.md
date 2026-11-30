@@ -99,7 +99,13 @@ direct calls are different boundaries. XCTest loads its test bundle after
 process startup, so an interpose section in that late-loaded library can leave
 the existing diagnostic imports unchanged. The isolated runner scheme loads
 the same installed WDA library through `DYLD_INSERT_LIBRARIES` at startup,
-preserving inherited and XCTest-generated inserts. The synthetic calls remain
+preserving inherited and XCTest-generated inserts. Xcode's
+`DYLD_FRAMEWORK_PATH` can redirect even that insert to the build-directory
+framework. The isolated scheme prefixes this search path with the original
+installed test bundle's framework directory while retaining the inherited path.
+The live image, installed file, original build and process mapping must still
+agree; matching build-directory bytes do not satisfy the installed-image rule.
+The synthetic calls remain
 in the original test bundle because dyld excludes the interposing library's
 own imports. Both C calls and the XCTestLog method must increase the suppression
 count while the description-formatting count stays zero; compilation alone
