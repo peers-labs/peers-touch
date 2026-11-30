@@ -11,6 +11,7 @@ import { subscribeSearchInvalidations } from './searchInvalidations';
 import { STABLE_ADMISSION_MS, clampQuery, findSearchRowRead } from './searchFrames';
 import { log } from '../utils/logger';
 import { RustCommandException } from '../services/desktop_api';
+import { beginSearchAction, cancelSearchAction, finishSearchAction } from './searchOperationObservation';
 
 let requestGeneration = 0;
 let requestId: string | null = null;
@@ -23,6 +24,7 @@ let installationGeneration = 0;
 let locale = 'en';
 
 function stopRequest(reason = 'user-intent'): void {
+  cancelSearchAction();
   const observation = useSearchStore.getState().openObservation;
   if (observation?.outcome === 'pending' && observation.generation === requestGeneration) {
     useSearchStore.setState({ openObservation: { ...observation, outcome: 'cancelled' } });
@@ -79,6 +81,7 @@ export const searchActions = {
     stopRequest();
     if (useSearchStore.getState().mode === 'functions') {
       useSearchStore.setState({ query, status: 'idle', errorKey: null });
+      finishSearchAction(beginSearchAction({ kind: 'query', value: query, admitted: ready }), 'settled');
       return;
     }
     // Empty draft stays a Device-only suggestion; any non-empty draft admits
@@ -88,13 +91,16 @@ export const searchActions = {
       query, mode, status: 'loading',
       errorKey: null,
     });
-    if (ready) debounce = setTimeout(() => { void runSearchQuery(locale); }, STABLE_ADMISSION_MS);
+    const action = beginSearchAction({ kind: 'query', value: query, admitted: ready });
+    if (ready) debounce = setTimeout(() => { void runSearchQuery(locale, false, false, action); }, STABLE_ADMISSION_MS);
+    else finishSearchAction(action, 'settled');
   },
   mode(mode: 'suggest' | 'functions'): void {
     stopRequest();
     clearSearchQueries();
     useSearchStore.setState({ mode, status: 'idle', errorKey: null });
-    void runSearchQuery(locale);
+    const action = beginSearchAction({ kind: 'filter', filterId: mode === 'functions' ? 'functions' : useSearchStore.getState().contentFilter });
+    void runSearchQuery(locale, false, false, action);
   },
   scroll(scrollTop: number): void {
     const view = useSearchStore.getState();
@@ -108,14 +114,20 @@ export const searchActions = {
   filter(contentFilter: SearchContentFilter): void {
     stopRequest();
     useSearchStore.setState({ contentFilter, mode: 'submit', status: 'idle', errorKey: null });
-    void runSearchQuery(locale);
+    const action = beginSearchAction({ kind: 'filter', filterId: contentFilter });
+    void runSearchQuery(locale, false, false, action);
   },
   submit(refresh = false): void {
+    const retry = refresh && !!useSearchStore.getState().errorKey;
     stopRequest();
     useSearchStore.setState({ mode: 'submit' });
-    void runSearchQuery(locale, refresh);
+    const action = beginSearchAction({ kind: retry ? 'retry' : refresh ? 'refresh' : 'submit' });
+    void runSearchQuery(locale, refresh, false, action);
   },
-  more(): void { void runSearchQuery(locale, false, true); },
+  more(): void {
+    const action = beginSearchAction({ kind: 'more', continuation: useSearchStore.getState().response?.nextCursor ?? '' });
+    void runSearchQuery(locale, false, true, action);
+  },
   async openResult(item: ResultItem, navigation: Navigation): Promise<boolean> {
     if (!item.resource || !item.sourceId) return false;
     const initialGeneration = requestGeneration;

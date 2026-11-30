@@ -12,6 +12,7 @@ import {
   selectSearchReadObservation,
 } from './searchFrames';
 import { structuralEqual } from '../utils/structuralEqual';
+import { finishSearchAction, finishSearchCall, observeSearchCall } from './searchOperationObservation';
 
 const MAX_FRAMES = 32;
 const MAX_ITEMS = 640;
@@ -233,7 +234,10 @@ export function clearSearchQueries(): void {
   ownerState = null;
   stateFlight = null;
   reconcileInFlight = null;
-  useSearchStore.setState({ traversal: null, selectedKey: null, scrollTop: 0 });
+  useSearchStore.setState({
+    traversal: null, selectedKey: null, scrollTop: 0,
+    actionObservation: null, actionHistory: [], actionHistoryFloor: 0,
+  });
   hide();
 }
 
@@ -388,12 +392,18 @@ function publish(frame: Frame): void {
   }
 }
 
-export async function runSearchQuery(locale: string, refresh = false, more = false): Promise<void> {
-  if (useSearchStore.getState().opening) return;
+export async function runSearchQuery(locale: string, refresh = false, more = false, action?: number): Promise<void> {
+  if (useSearchStore.getState().opening) {
+    finishSearchAction(action, 'denied');
+    return;
+  }
   stopSearchQuery();
   activeLocale = locale;
   const view = useSearchStore.getState();
-  if (!view.open || view.mode === 'functions' || (!view.query.trim() && view.mode === 'submit')) return;
+  if (!view.open || view.mode === 'functions' || (!view.query.trim() && view.mode === 'submit')) {
+    finishSearchAction(action, view.open && view.mode === 'functions' ? 'settled' : 'denied');
+    return;
+  }
   const identity = captureSearchIdentity();
   const query = view.query.trim();
   const mode = view.mode;
@@ -406,9 +416,13 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
     : freshTraversal ? context.ordinal : 0;
   const cursor = more ? view.response?.nextCursor ?? '' : '';
   if (more && (!cursor || view.displayedQuery !== query || view.displayedMode !== mode
-    || view.displayedFilter !== view.contentFilter)) return;
+    || view.displayedFilter !== view.contentFilter)) {
+    finishSearchAction(action, 'denied');
+    return;
+  }
   if (ordinal >= MAX_TRAVERSAL_PAGES) {
     useSearchStore.setState({ status: 'error', errorKey: 'search.error.cursorExpired' });
+    finishSearchAction(action, 'retryable', 'search.error.cursorExpired');
     return;
   }
   let id: string | null = null;
@@ -464,6 +478,7 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
     }));
   }, TRAVERSAL_DEADLINE_MS);
   const token = { cancel: () => {
+    finishSearchAction(action, 'cancelled');
     clearTimeout(timeout);
     cancelNative();
     rejectDeadline(new Error('search_cancelled'));
@@ -509,20 +524,26 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
           if (signal.aborted || !current()) throw new Error('search_cancelled');
           const actualId = requestId ?? crypto.randomUUID();
           id = actualId;
-          const response = await Promise.race([expired, mode === 'suggest'
-            ? searchService.suggest(query, actualId, kinds(view.contentFilter), view.contentFilter === 'attachments')
-            : searchService.submit(query, actualId, locale, nextCursor, force, kinds(view.contentFilter), view.contentFilter === 'attachments')]);
-          await Promise.race([readState(), expired]);
-          if (signal.aborted || !current()) throw new Error('search_cancelled');
-          if (timedOut || Date.now() >= until) failure(SearchErrorCode.SOURCE_TIMEOUT);
-          if (!valid(response)) failure(SearchErrorCode.SOURCE_CHANGED);
-          return {
-            response,
-            readObservation: observeRead(response, {
-              requestId: actualId, identity, query, mode, filter: view.contentFilter,
-              locale, cursor: nextCursor, refresh: force,
-            }, 'final'),
+          const operation = {
+            requestId: actualId, identity, query, mode, filter: view.contentFilter,
+            locale, cursor: nextCursor, refresh: force,
           };
+          observeSearchCall(action, operation);
+          try {
+            const response = await Promise.race([expired, mode === 'suggest'
+              ? searchService.suggest(query, actualId, kinds(view.contentFilter), view.contentFilter === 'attachments')
+              : searchService.submit(query, actualId, locale, nextCursor, force, kinds(view.contentFilter), view.contentFilter === 'attachments')]);
+            await Promise.race([readState(), expired]);
+            if (signal.aborted || !current()) throw new Error('search_cancelled');
+            if (timedOut || Date.now() >= until) failure(SearchErrorCode.SOURCE_TIMEOUT);
+            if (!valid(response)) failure(SearchErrorCode.SOURCE_CHANGED);
+            const readObservation = observeRead(response, operation, 'final');
+            finishSearchCall(action, actualId, 'succeeded', readObservation.responseRead);
+            return { response, readObservation };
+          } catch (error) {
+            finishSearchCall(action, actualId, 'failed');
+            throw error;
+          }
         };
         try {
           const appendPage = (previous: ReadFrame, next: ReadFrame): ReadFrame => {
@@ -611,6 +632,8 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
           status: result.isError ? 'error' : 'ready', stalled: false,
           errorKey: result.isError ? searchErrorKey(result.error) : null,
         });
+        finishSearchAction(action, result.isError ? 'retryable' : 'settled',
+          result.isError ? searchErrorKey(result.error) : null);
         if (!current()) return;
         if (result.isError && freshTraversal && context.noStore) hide();
         if (more && result.isSuccess && result.data && reusable(result.data.response)) client.setQueryData(baseKey, result.data);
@@ -655,6 +678,8 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
     useSearchStore.setState(cancelled && hasQualifiedFrame
       ? { status: 'ready', stalled: false, errorKey: null }
       : { status: 'error', stalled: false, errorKey: searchErrorKey(error) });
+    finishSearchAction(action, cancelled ? 'cancelled' : 'retryable',
+      cancelled ? null : searchErrorKey(error));
   }
 }
 

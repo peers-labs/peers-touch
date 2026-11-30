@@ -32,18 +32,24 @@ def original_frame_transport(observation: dict[str, Any]) -> dict[str, Any]:
     rows += model.get("recentItems") or []
     displayed = observation["dom"]["rows"]
     content_rows = [row for row in rows if row.get("kind") != "function"]
+    draft = owner.get("draft") or {field: owner[field] for field in ("query", "mode", "filter")}
+    functions = draft["mode"] == "functions"
     if (len({row.get("rowKey") for row in rows}) != len(rows)
             or [row.get("rowKey") for row in content_rows]
             != [row.get("rowKey") for row in displayed]
-            or model.get("query", "").strip() != owner["query"]
+            or model.get("query", "").strip() != draft["query"].strip()
             or model.get("displayedQuery") != owner["query"]
-            or model.get("status") != "ready" or model.get("isProgressive")
-            or model.get("opening") or model.get("functionsMode")
+            or model.get("status") != owner["status"] or model.get("isProgressive")
+            or model.get("opening") or bool(model.get("functionsMode")) != functions
+            or owner["status"] not in ("ready", "error", "idle")
+            or (owner["status"] == "idle" and not functions)
             or [item.get("id") for item in model.get("filters", []) if item.get("active")]
-            != [owner["filter"]]):
+            != ["functions" if functions else draft["filter"]]):
         raise GateError("Search replay presentation differs from its original owner")
-    observation_rows = owner["readObservation"]["rows"]
-    reads = owner["readObservation"]["reads"]
+    if content_rows and (owner["status"] != "ready" or functions or not owner.get("currentIntent")):
+        raise GateError("Search replay cannot qualify retained rows from another intent")
+    observation_rows = (owner.get("readObservation") or {}).get("rows", [])
+    reads = (owner.get("readObservation") or {}).get("reads", [])
     for row in content_rows:
         association = next((item for item in observation_rows
                             if item["rowKey"] == row["rowKey"]), None)
@@ -73,6 +79,57 @@ def original_frame_transport(observation: dict[str, Any]) -> dict[str, Any]:
         # The standard EvidenceStore must still apply its normal key redaction.
         group["groupId"] = group.pop("key")
     return presentation
+
+
+def qualified_original_action(before: dict[str, Any], after: dict[str, Any],
+                              intent: dict[str, Any]) -> dict[str, Any]:
+    """Read the original bounded action vector, never derive calls from rows."""
+    previous = before.get("actionObservation") or {}
+    last = after.get("actionObservation") or {}
+    floor, start, end = (after.get("actionHistoryFloor", 0),
+                         previous.get("sequence", 0), last.get("sequence", 0))
+    if (before.get("identity") != after.get("identity")
+            or not all(isinstance(value, int) and not isinstance(value, bool)
+                       for value in (floor, start, end))
+            or end <= start or end - start > 65 or floor > start or last.get("intent") != intent
+            or last.get("outcome") == "pending"):
+        raise GateError("Search replay original action is missing, lost or superseded")
+    actions = [action for action in [*(after.get("actionHistory") or []), last]
+               if start < action.get("sequence", 0) <= end]
+    if [action.get("sequence") for action in actions] != list(range(start + 1, end + 1)):
+        raise GateError("Search replay has an incomplete original action interval")
+    calls: list[dict[str, Any]] = []
+    for action in actions:
+        if (action.get("identity") != after["identity"] or action.get("truncated")
+                or action.get("outcome") not in ("settled", "retryable", "denied", "cancelled")):
+            raise GateError("Search replay has an unqualified original action")
+        for call in action.get("calls", []):
+            if (not call.get("requestId") or call.get("identity") != after["identity"]
+                    or call.get("mode") not in ("suggest", "submit")
+                    or not isinstance(call.get("cursor"), str)
+                    or not isinstance(call.get("locale"), str)
+                    or not isinstance(call.get("refresh"), bool)
+                    or any(call.get(field) != action.get(field) for field in ("query", "mode", "filter"))
+                    or call.get("outcome") not in ("pending", "succeeded", "failed")
+                    or (call["outcome"] == "pending" and action["outcome"] != "cancelled")):
+                raise GateError("Search replay call differs from its original action")
+            response = call.get("responseRead")
+            if call["outcome"] == "succeeded":
+                if (not isinstance(response, dict) or not isinstance(response.get("partition"), str)
+                        or not isinstance(response.get("sources"), list)
+                        or any(response.get(field) != call.get(field) for field in
+                               ("requestId", "identity", "query", "mode", "filter", "locale", "cursor", "refresh"))):
+                    raise GateError("Search replay has no complete original call response")
+            elif response is not None:
+                raise GateError("Search replay failed call cannot supply a successful response")
+            calls.append(call)
+    if len({call["requestId"] for call in calls}) != len(calls):
+        raise GateError("Search replay repeats an original started call")
+    return copy.deepcopy({
+        "fromSequence": start, "toSequence": end, "intent": intent,
+        "actions": actions, "requestIds": [call["requestId"] for call in calls],
+        "outcome": last["outcome"],
+    })
 
 
 def qualified_search_owner(owner: dict[str, Any]) -> dict[str, Any] | None:
@@ -152,12 +209,14 @@ class DeviceSearchReplayRecorder:
         self.gate = gate
         self.entries: list[dict[str, Any]] = []
         self.frames: list[dict[str, Any]] = []
+        self.transitions: list[dict[str, Any]] = []
         self.open_ids: set[str] = set()
         self.artifact_bytes = 0
         gate.report.runtime["search"]["originalReplay"] = {
             "kind": "original-operation-observations",
             "inputRef": gate.common_fixture.input_ref, "entries": self.entries,
             "frames": self.frames,
+            "transitions": self.transitions,
         }
 
     def persist(self, name: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -186,7 +245,16 @@ class DeviceSearchReplayRecorder:
             raise GateError("Search replay actor activation changed")
         qualified = qualified_search_owner(owner)
         if qualified is None:
-            return {"accepted": False, "owner": None}
+            draft = owner.get("draft") or {}
+            local = owner.get("open") and (
+                (draft.get("mode") == "functions" and owner.get("status") == "idle")
+                or owner.get("status") == "error"
+            )
+            # A terminal local/error frame has no content issuance. Do not
+            # discard retained private rows to make it appear replayable.
+            if not local or (owner.get("page") or {}).get("items"):
+                return {"accepted": False, "owner": None}
+            qualified = copy.deepcopy(owner)
         dom = self.gate.receiver.execute_script(
             "const context = (() => {" + search_capture.SEARCH_RETURN_CONTEXT_JS + "})();" + """
             const body = document.querySelector('.pt-search-body');
@@ -203,12 +271,13 @@ class DeviceSearchReplayRecorder:
         expected_rows = [{
             "rowKey": row["rowKey"], "sourceId": row["sourceId"],
             "id": row["resource"]["id"], "kind": row["resource"]["kind"],
-        } for row in qualified["readObservation"]["rows"]]
+        } for row in (qualified.get("readObservation") or {}).get("rows", [])]
         # The original UI groups results by kind. Its DOM order is retained in
         # this observation; do not impose the fused response's interleaved order.
         same_rows = sorted(dom.get("rows", []), key=lambda row: row.get("rowKey", "")) \
             == sorted(expected_rows, key=lambda row: row["rowKey"])
-        return {"accepted": dom.get("query") == qualified["query"]
+        draft = qualified.get("draft") or {"query": qualified["query"]}
+        return {"accepted": dom.get("query") == draft["query"].strip()
                 and dom.get("displayedQuery") == qualified["query"] and same_rows,
                 "owner": qualified, "dom": dom}
 
@@ -220,6 +289,11 @@ class DeviceSearchReplayRecorder:
         self.remaining(deadline)
         if not observed["presentation"]:
             return {"accepted": False, "reason": "missing-original-presentation"}
+        if observed["owner"]["status"] == "idle":
+            # DOM has no distinct idle marker for local functions. This value
+            # comes from the original owner in the same capture transaction.
+            observed["presentation"] = copy.deepcopy(observed["presentation"])
+            observed["presentation"]["model"]["status"] = "idle"
         # Validate the exact complete model inside the same before/after
         # native screenshot transaction, not after another source publishes.
         try:
@@ -254,6 +328,32 @@ class DeviceSearchReplayRecorder:
         }
         self.frames.append(frame)
         return frame
+
+    def begin_action(self, name: str, intent: dict[str, Any]) -> dict[str, Any]:
+        if len(self.transitions) >= 64:
+            raise GateError("Search replay original transition budget exceeded")
+        frame = self.record_frame(name + "_before_action")
+        return {"name": name, "intent": copy.deepcopy(intent), "frame": frame}
+
+    def finish_action(self, pending: dict[str, Any]) -> dict[str, Any]:
+        frame = self.record_frame(pending["name"] + "_after_action")
+        observed = qualified_original_action(pending["frame"]["owner"], frame["owner"], pending["intent"])
+        action_ref = self.persist("replay-action-" + pending["name"], {
+            "artifactKind": "search-original-action",
+            "inputRef": self.gate.common_fixture.input_ref,
+            "beforeFrameRef": pending["frame"]["frameRef"], "afterFrameRef": frame["frameRef"],
+            "beforeOwnerRef": pending["frame"]["ownerObservationRef"],
+            "afterOwnerRef": frame["ownerObservationRef"], **observed,
+        })
+        transition = {
+            "name": pending["name"], "fromFrameRef": pending["frame"]["frameRef"],
+            "frameRefs": [frame["frameRef"]], "nativeActionRef": action_ref,
+            "nativeObservationRefs": [frame["ownerObservationRef"], frame["frameRef"]],
+            "intent": observed["intent"], "requestIds": observed["requestIds"],
+            "outcome": observed["outcome"],
+        }
+        self.transitions.append(transition)
+        return transition
 
     def begin_open(self, name: str, row_key: str) -> dict[str, Any]:
         if len(self.entries) >= 64:

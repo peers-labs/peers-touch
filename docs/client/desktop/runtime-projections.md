@@ -280,6 +280,20 @@ interface RuntimeDescriptor {
   that Open by explicit UUID; it does not resolve, read the target, change
   focus or dispatch another operation. A replaced UUID returns superseded;
   missing or changed identity cannot return a different successful operation.
+  The same runtime retains the current action and at most 64 preceding actions,
+  so a multi-event input can retain every call started before its final draft.
+  Eviction exposes the removed sequence floor; a reader cannot infer lost calls.
+  The monotonic
+  sequence identifies the original input/filter/submit/refresh/retry/More
+  handler; it is not a native request ID. Only calls actually started by that
+  handler enter its bounded call vector, including failed calls and intermediate
+  no-store reconstruction pages. Successful calls retain their original
+  qualified response's partition and complete source vector even when that
+  page is absent from the final display. Failed calls cannot supply such a
+  response. Cached displays keep their prior reads and
+  record zero new calls. Passive reconciliation is not attributed to the last
+  action. Supersession and identity changes fence late writes; reset clears the
+  observations. Call truncation remains explicit and cannot qualify replay provenance.
 - `install` runs once at boot. `bootstrap` runs once per `(actorId, runtime)` pair; the registry guards against duplicate concurrent bootstraps via per-runtime sequence numbers.
 - `app`-scope runtimes (social, moments) do not depend on the active actor at install time; their data either is identity-independent, is itself the source of truth for the active actor, or observes authenticated actor edges through its own bridge logic.
 - `settings` is `session`-scoped. Its L1 projections (active account, Agents) are Station-owned; its L2 personalization (language, chat shortcut, provider list filter) is read from the identity-scoped `config.preference` storage per authenticated actor and reset to identity-independent defaults on teardown. See [Client Settings Ownership](../../architecture/platform/client/settings-ownership.md).
