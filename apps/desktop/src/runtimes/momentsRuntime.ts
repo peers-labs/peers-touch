@@ -582,7 +582,11 @@ export function acquireMomentComments(postId: string): () => void {
       || interest.generation !== current.generation) return;
     const moments = useMomentsStore.getState();
     if (isPrivateMomentPost(moments.postsById[id]) || usePrivateMomentsStore.getState().postsById[id]) {
-      await usePrivateCommentsStore.getState().loadComments(id);
+      const comments = usePrivateCommentsStore.getState();
+      const thread = comments.threadsByPost[id];
+      // Viewport interest owns the first read, never pagination of an acquired
+      // window. In particular, a historical target has no continuation cursor.
+      if (!thread?.loaded && !thread?.loading) await comments.loadComments(id);
     } else if (moments.postsById[id] && moments.comments?.[id] === undefined) {
       await moments.loadComments(id);
     }
