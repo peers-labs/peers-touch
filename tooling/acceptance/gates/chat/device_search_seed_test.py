@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import unittest
+import hashlib
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -16,7 +18,11 @@ class DeviceSearchSeedTests(unittest.TestCase):
         gate.conversation = "conversation"
         gate.query = "周会 fixture"
         gate.token = "fixture"
-        gate.report = SimpleNamespace(runtime={"search": {"resources": {}}})
+        gate.ptids = {"alice": "actor-alice", "bob": "actor-bob"}
+        gate.device_ids = {"alice": "device-alice", "bob": "device-bob"}
+        gate.manifest = {"runId": "suite", "source": {"commit": "source"},
+                         "actorManifest": {"path": "actors.json"}}
+        gate.report = SimpleNamespace(runtime={"search": {"resources": {}}}, evidence={})
         committed: list[str] = []
         outstanding: list[str] = []
         batches: list[tuple[int, int]] = []
@@ -25,6 +31,11 @@ class DeviceSearchSeedTests(unittest.TestCase):
 
         def harness(client, method, payload, **kwargs):
             nonlocal sends, pending_reads
+            role = "alice" if client is gate.receiver else "bob"
+            if method == "identityState":
+                return {"authenticated": True, "actorPtid": gate.ptids[role]}
+            if method == "deviceSearchPresentation":
+                return {"identity": json.dumps([1, gate.ptids[role]])}
             if method == "sendInteractionMessage":
                 sends += 1
                 message_id = f"root-{sends}"
@@ -63,9 +74,27 @@ class DeviceSearchSeedTests(unittest.TestCase):
         return gate, harness, wait, batches
 
     def run_seed(self, gate, harness, wait):
+        from tooling.acceptance.gates.chat import device_search_fixture as fixture
+        inputs = []
+
+        def persist(owner, name, payload):
+            if name == "input":
+                inputs.append(payload)
+                self.assertEqual(gate.message if hasattr(gate, "message") else "", "")
+                self.assertEqual(len(payload["samples"]), gate.history_count + 2)
+            return {"path": name, "sha256": hashlib.sha256(
+                json.dumps(payload, ensure_ascii=False).encode()).hexdigest()}
+
         with patch.object(runner, "async_harness", side_effect=harness), \
-                patch.object(runner, "wait_until", side_effect=wait):
+                patch.object(runner, "wait_until", side_effect=wait), \
+                patch.object(fixture, "async_harness", side_effect=harness), \
+                patch.object(fixture, "persist_fixture_artifact", side_effect=persist), \
+                patch.dict(fixture.os.environ, {
+                    fixture.RUN_WORKSPACE_ENV: "workspace", fixture.RUN_GATE_ENV: gate.gate_id,
+                    fixture.RUN_ID_ENV: "run",
+                }):
             gate.seed()
+        self.assertEqual(len(inputs), 1)
 
     def test_all_history_is_received_before_each_next_admission(self):
         gate, harness, wait, batches = self.fixture()

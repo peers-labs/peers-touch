@@ -40,6 +40,14 @@ Prototype host adapter                 Desktop host adapter
 1. 原 device search Journey 使用原 Query 的逐行读取及原 Open 已加载的 owner
    投影，组装帧、响应、目标和原始引用。共同合成输入在写入前固定，真实资源
    由原写入回执绑定；EvidenceStore 核验引用后写核验收据及输入文件清单。
+   原 `DeviceSearchGate.seed` 先调用 `DeviceSearchCommonFixture.prepare`，
+   将本轮全部消息及 Social 样本写入现有 EvidenceStore，再调用原内容写入。
+   `device_search_fixture.py` 是共同输入的唯一定义；两处 seed 从中取正文，
+   历史条数仍为原 Gate 的 55/21 条消息和每帖 22 条新评论。输入绑定原 run、
+   source、actor manifest 及实际 actor/session epoch 观察，不另造 activation。
+   写入回执逐份绑定 sampleKey、真实资源 ID 或原私密 ID 摘要、父对象及正文摘要。
+   原接收者取得私密历史后核对读回摘要；Query 给出的评论 ID 还须核对写入摘要，
+   正文相同不能替代该关系。缺项或身份变化会中止当前流程，不重写或重发样本。
 2. `DesignDirections` 的 loader 只接收同 worktree 声明的合成 fixture 清单，
    核对允许根、SHA-256、版本与预算，经 `admitReplay` 后按 owner 分发。
    清单和响应流在解析前限量读取，失败保留具体诊断。原静态 `searchCapture`
@@ -63,7 +71,8 @@ Prototype host adapter                 Desktop host adapter
 验证需同时保留原 Native Gate、原型实际入口和最终同样本对照三份结果；
 缺原生 owner 投影或矩阵 cell 时仍是未完成范围。目前步骤 2–5 的原型端口
 进入 drafting 验证。原读取／Open 的只读观察和 Portal 读取合同已接线；
-写入前共同输入、Social 投影与实际同样本组装尚未完成。完整准入、迟到回执、
+写入前共同输入及回执绑定已接入原 Gate，尚未取得该接线的当前源码原生证明。
+Social 投影、no-store 呈现映射与实际同样本组装尚未完成。完整准入、迟到回执、
 异常恢复和当前源码对照须复验，不以示例点击成功替代。
 
 生产侧：

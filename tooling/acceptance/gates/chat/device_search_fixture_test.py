@@ -1,0 +1,158 @@
+"""Source counterexamples for the common input; never Native proof."""
+import copy
+import json
+import unittest
+from dataclasses import FrozenInstanceError
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from tooling.acceptance.core import GateError
+from tooling.acceptance.gates.chat import device_search_fixture as fixture
+
+
+class CommonFixtureTests(unittest.TestCase):
+    def setUp(self):
+        self.gate = SimpleNamespace(
+            gate_id="test-search", clients={"alice": "alice", "bob": "bob"},
+            ptids={"alice": "actor-a", "bob": "actor-b"},
+            device_ids={"alice": "device-a", "bob": "device-b"}, conversation="conversation",
+            manifest={"runId": "suite", "source": {"commit": "source"},
+                      "actorManifest": {"path": "actors.json"}},
+            report=SimpleNamespace(runtime={"search": {}}, evidence={}),
+        )
+        self.persisted = []
+        self.epoch = 1
+        self.env = {
+            fixture.RUN_WORKSPACE_ENV: "workspace", fixture.RUN_GATE_ENV: "test-search",
+            fixture.RUN_ID_ENV: "run",
+        }
+
+        def harness(client, method, payload):
+            actor = self.gate.ptids[client]
+            if method == "identityState":
+                return {"authenticated": True, "actorPtid": actor}
+            return {"identity": json.dumps([self.epoch, actor])}
+
+        def persist(gate, name, payload):
+            self.persisted.append((name, copy.deepcopy(payload)))
+            return {"path": name, "sha256": fixture.text_digest(json.dumps(payload))["sha256"]}
+
+        for patcher in (patch.dict(fixture.os.environ, self.env),
+                        patch.object(fixture, "async_harness", side_effect=harness),
+                        patch.object(fixture, "persist_fixture_artifact", side_effect=persist)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.common = fixture.DeviceSearchCommonFixture(self.gate, (
+            *fixture.chat_samples("周会 😀\r\n下一行", "token", 21),
+            *fixture.social_samples("周会", "token"),
+        ))
+        self.common.prepare()
+
+    def private_post(self):
+        self.common.bind("private-post", {"postIdSha256": fixture.text_digest("post")["sha256"]},
+                         resource_id="post", private=True)
+
+    def comment_receipt(self, key="private-comment", resource="comment"):
+        digest = fixture.text_digest(self.common.sample(key).text)
+        return {
+            "commentIdSha256": fixture.text_digest(resource)["sha256"],
+            "postIdSha256": fixture.text_digest("post")["sha256"],
+            "textSha256": digest["sha256"], "textByteLength": digest["byteLength"],
+            "authorPtidSha256": fixture.text_digest("actor-b")["sha256"],
+        }
+
+    def test_one_complete_input_exists_before_any_receipt(self):
+        self.assertEqual([name for name, _ in self.persisted], ["identities", "input"])
+        samples = self.persisted[1][1]["samples"]
+        self.assertEqual(len(samples), 23 + 48)
+        self.assertEqual(len({item["sampleKey"] for item in samples}), len(samples))
+        self.assertEqual(self.common.sample("filler-21").text, "filler-token-021")
+        self.assertEqual(self.common.sample("new-private-21").text, "new-private-token-21")
+        self.assertEqual(self.common.bindings, {})
+        self.assertEqual(self.common.filler_batch(11, 10), {
+            "prefix": "filler-token", "startIndex": 11, "count": 10,
+        })
+
+    def test_utf8_digest_does_not_normalize_or_count_code_units(self):
+        text = self.common.sample("message").text
+        self.assertEqual(fixture.text_digest(text)["byteLength"], len(text.encode("utf-8")))
+        self.assertNotEqual(fixture.text_digest(text), fixture.text_digest(text.replace("\r\n", "\n")))
+        with self.assertRaises(FrozenInstanceError):
+            self.common.sample("message").text = "changed"
+        with self.assertRaises(TypeError):
+            self.common.samples["message"] = fixture.SearchSample("message", "message", "changed")
+
+    def test_same_sample_or_resource_cannot_be_written_twice(self):
+        self.common.bind("message", {"messageId": "message"}, resource_id="message")
+        with self.assertRaisesRegex(GateError, "same sample twice"):
+            self.common.bind("message", {"messageId": "other"}, resource_id="other")
+        with self.assertRaisesRegex(GateError, "reused an original resource"):
+            self.common.bind("reply", {"messageId": "message"}, resource_id="message", parent_id="message")
+
+    def test_private_body_and_parent_must_match_original_receipt(self):
+        self.private_post()
+        for field, value in (("textSha256", "0" * 64), ("textByteLength", 0),
+                             ("postIdSha256", "0" * 64), ("commentIdSha256", "x" * 64)):
+            with self.subTest(field=field), self.assertRaises(GateError):
+                self.common.bind("private-comment", {**self.comment_receipt(), field: value},
+                                 private=True, parent_id="post")
+        self.common.bind("private-comment", self.comment_receipt(), private=True, parent_id="post")
+        self.assertIsNone(self.common.bindings["private-comment"]["resourceId"])
+
+    def test_private_query_id_requires_hash_kind_parent_and_authority(self):
+        self.private_post()
+        self.common.bind("private-comment", self.comment_receipt(), private=True, parent_id="post")
+        item = {"sourceId": "private", "resource": {
+            "id": "comment", "kind": "social-comment", "authorityNamespace": "social",
+            "contentRevision": "revision", "anchor": {"kind": "comment", "id": "comment"},
+            "parent": {"id": "post", "kind": "social-post"},
+        }}
+        for field, value in (("id", "different"), ("kind", "message"),
+                             ("authorityNamespace", "messaging"), ("parent", {"id": "different"}),
+                             ("contentRevision", ""), ("anchor", {"kind": "post", "id": "comment"})):
+            with self.subTest(field=field), self.assertRaisesRegex(GateError, "Query reference"):
+                self.common.bind_private_reference("private-comment", {
+                    **item, "resource": {**item["resource"], field: value},
+                })
+        self.common.bind_private_reference("private-comment", item)
+
+    def test_original_readback_requires_exact_author_and_body(self):
+        self.private_post()
+        self.common.bind("private-comment", self.comment_receipt(), private=True, parent_id="post")
+        for field, value in (("authorPtidSha256", "0" * 64), ("textByteLength", 0),
+                             ("commentIdSha256", "0" * 64)):
+            with self.subTest(field=field), self.assertRaisesRegex(GateError, "sample and author"):
+                self.common.verify_readback("private-comment", {**self.comment_receipt(), field: value})
+        self.common.verify_readback("private-comment", self.comment_receipt())
+
+    def test_source_or_activation_drift_is_rejected_without_refreezing(self):
+        self.common.verify_scope()
+        self.epoch = 2
+        with self.assertRaisesRegex(GateError, "activation changed"):
+            self.common.verify_scope()
+        self.epoch = 1
+        self.gate.manifest["source"]["commit"] = "different"
+        with self.assertRaisesRegex(GateError, "activation changed"):
+            self.common.verify_scope()
+        self.assertEqual(self.common.scope["source"]["commit"], "source")
+        self.assertEqual([name for name, _ in self.persisted], ["identities", "input"])
+
+    def test_duplicate_samples_and_missing_parent_are_rejected(self):
+        for samples in (
+            (fixture.SearchSample("same", "message", "one"), fixture.SearchSample("same", "message", "two")),
+            (fixture.SearchSample("reply", "message", "body", parent_key="missing"),),
+        ):
+            with self.assertRaisesRegex(GateError, "duplicate samples or missing parents"):
+                fixture.DeviceSearchCommonFixture(self.gate, samples)
+
+    def test_prepare_is_explicit_and_cannot_replace_a_frozen_input(self):
+        unprepared = fixture.DeviceSearchCommonFixture(self.gate, fixture.chat_samples("text", "token", 1))
+        with self.assertRaisesRegex(GateError, "prepared before"):
+            unprepared.bind("message", {"messageId": "id"}, resource_id="id")
+        with self.assertRaisesRegex(GateError, "cannot replace"):
+            self.common.prepare()
+        self.assertEqual([name for name, _ in self.persisted], ["identities", "input"])
+
+
+if __name__ == "__main__":
+    unittest.main()
