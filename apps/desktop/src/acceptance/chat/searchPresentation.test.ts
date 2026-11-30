@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptySearchState, useSearchStore } from '../../store/search';
 import { captureSearchIdentity, searchRowKey, searchService } from '../../services/search';
 import { ResourceRefSchema, SearchResponseSchema, SourceReadStateSchema } from '../../gen/proto/domain/search/search_pb';
-import { observeSearchTextDigests } from './searchPresentation';
+import { observeSearchFunctionNavigation, observeSearchTextDigests } from './searchPresentation';
 
 const session = vi.hoisted(() => ({
   authenticated: true, currentUser: { actorPtid: 'actor' }, sessionEpoch: 1,
@@ -45,6 +45,32 @@ beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('original local Search navigation observation', () => {
+  it('reads only the exact sequence and rejects reset or changed scope without acquiring content', () => {
+    const resolve = vi.spyOn(searchService, 'resolve');
+    const submit = vi.spyOn(searchService, 'submit');
+    const observation = {
+      sequence: 3, identity: captureSearchIdentity(), rowKey: 'function:security',
+      destination: { page: 'settings' as const, tab: 'security' }, outcome: 'executed' as const,
+    };
+    useSearchStore.setState({ functionNavigationObservation: observation });
+    const before = useSearchStore.getState();
+    expect(observeSearchFunctionNavigation(2)).toEqual({ accepted: false, reason: 'superseded' });
+    const result = observeSearchFunctionNavigation(3);
+    expect(result).toEqual({ accepted: true, observation });
+    if (!result.accepted) throw new Error('wrong fixture');
+    result.observation.destination = { page: 'settings', tab: 'account' };
+    expect(observation.destination.tab).toBe('security');
+    expect(useSearchStore.getState()).toBe(before);
+    session.sessionEpoch = 2;
+    expect(observeSearchFunctionNavigation(3)).toEqual({ accepted: false, reason: 'scope-changed' });
+    useSearchStore.setState(emptySearchState());
+    expect(observeSearchFunctionNavigation(3)).toEqual({ accepted: false, reason: 'missing' });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+});
 
 describe('original Search text digest observation', () => {
   it('hashes the issued text without acquiring, mutating or returning body strings', async () => {

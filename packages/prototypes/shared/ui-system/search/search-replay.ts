@@ -13,6 +13,7 @@ import { admitFrameReads, admitTransitionReads, capturedResourceKey as resourceK
   capturedRowRead, capturedRows } from './search-replay-reads';
 import {
   approvedCommonRows, approvedRecordedActions, admitPreparedMessagingObject, admitPreparedSocialObject,
+  admitPreparedFunctionTarget,
 } from './search-replay-common';
 import { admitSocialObject, admitSocialTarget } from './search-replay-social';
 export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
@@ -84,6 +85,7 @@ export function admitReplay(value: unknown): ReplayInput {
         'INVALID_TARGET', target.rowKey);
       keys.add(target.rowKey);
       if (target.binding === 'prototype.settings') {
+        admitPreparedFunctionTarget(input as PrototypeSearchReplay, target);
         ensure(projection.kind === 'settings' && row.kind === 'function'
           && projection.destination.group === target.destination.group
           && projection.destination.section === target.destination.section
@@ -212,7 +214,7 @@ export function admitReplay(value: unknown): ReplayInput {
       }
       ensure('originalRequestId' in target, 'STALE_OPEN_RECEIPT', open.rowKey);
       if (target.originalRequestId !== open.originalRequestId) continue; // Other explicitly recorded attempt.
-      if (target.binding !== 'prototype.settings') ensure(open.originalResolveRef, 'MISSING_RESOLVE', open.rowKey);
+      ensure(open.originalResolveRef, 'MISSING_RESOLVE', open.rowKey);
       if (open.outcome === 'accepted') {
         const projection = objects.get(target.objectKey)!;
         ensure(open.destinationRefs.length > 0 && 'provenance' in projection
@@ -229,6 +231,7 @@ export function admitReplay(value: unknown): ReplayInput {
       }
     }
     for (const frame of replay.frames) for (const target of frame.targets) {
+      if (target.binding === 'prototype.settings') continue;
       ensure(replay.opens.some(open => open.originalRequestId === target.originalRequestId
         && open.frameId === frame.id && open.rowKey === target.rowKey), 'MISSING_OPEN_RECEIPT', target.rowKey);
     }

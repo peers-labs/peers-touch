@@ -11,6 +11,7 @@ import { prepareSocialCommonObjects, socialCommonFingerprint } from './search-re
 import type { SocialProjection } from './search-replay-social.types';
 import { messagingCommonFingerprint, prepareMessagingCommonObjects } from './search-replay-chat-common';
 import { prepareRecordedActions } from './search-replay-actions';
+import { prepareRecordedFunctions, type CapturedFunctionTarget } from './search-replay-functions';
 
 type JsonObject = Record<string, unknown>;
 type Digest = { sha256: string; byteLength: number };
@@ -103,6 +104,10 @@ export function approvedRecordedActions(replay: PrototypeSearchReplay) {
     'ORIGINAL_ACTION_REQUIRED', 'unprepared or changed replay');
   return result.actions;
 }
+export function admitPreparedFunctionTarget(replay: PrototypeSearchReplay, target: CapturedFunctionTarget) {
+  ensure(approved.get(replay)?.actionFingerprint === JSON.stringify(replay),
+    'ORIGINAL_FUNCTION_REQUIRED', target.rowKey);
+}
 
 /** The caller resolves original ArtifactRefs to bytes; this boundary verifies
  * their actual SHA-256, scope and relationships before installing any text.
@@ -138,6 +143,7 @@ export async function prepareCommonFixture(
   };
   if (!fixture) {
     const actions = await prepareRecordedActions(replay, load);
+    await prepareRecordedFunctions(replay, load);
     approved.set(replay, { scope: scopeFingerprint(replay), rows: new Map(), objects: new Map(),
       actions, actionFingerprint: JSON.stringify(replay) });
     return replay;
@@ -285,6 +291,7 @@ export async function prepareCommonFixture(
     && (fixture.objects ?? []).every(mapping => verifiedObjects.has(mapping.objectKey)),
     'UNBOUND_COMMON_OBJECT', 'original content mappings');
   const actions = await prepareRecordedActions(replay, load);
+  await prepareRecordedFunctions(replay, load);
   approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows, objects: verifiedObjects,
     actions, actionFingerprint: JSON.stringify(replay) });
   return replay;

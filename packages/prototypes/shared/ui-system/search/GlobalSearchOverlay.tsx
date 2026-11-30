@@ -440,7 +440,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         if (!target && refusal) { setDiagnostic(`ORIGINAL_OPEN_${refusal.outcome}`); return; }
         if (!target || !nextOpenId || !onRequestOpen) { setDiagnostic(`MISSING_TARGET: ${rowKey}`); return; }
         const identity = replayIdentity(replay);
-        if ('opens' in replay) {
+        if ('opens' in replay && target.binding !== 'prototype.settings') {
           const receipt = replay.opens.find(item => item.frameId === replayFrame.id && item.rowKey === rowKey
             && 'originalRequestId' in target && item.originalRequestId === target.originalRequestId
             && item.readRequestId === ('readRequestId' in target ? target.readRequestId : undefined));

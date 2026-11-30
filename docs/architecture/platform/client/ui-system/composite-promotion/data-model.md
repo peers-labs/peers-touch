@@ -99,7 +99,7 @@ Popover 与内容布局。刷新通过 `onRefresh` 调用宿主强制查询；�
 | `CapturedFrame` | 一次完整 `SearchSurfaceCapture`、显示 ID/revision、mode/filter、实际 `readObservation`、opaque rowKey 的显式目标及原拒绝结果。 |
 | `CapturedReadOperation/CapturedRowRead` | 原 Query 实际 request ID、身份 partition、完整 source vector 与调用参数；逐行保留 source、完整 ResourceRef 及 progressive/final 阶段。`responseRead` 保留实际完成的空响应，缓存沿用原 ID。 |
 | `MessagingProjection` | 原 owner 实际打开的有限会话/消息/线程上下文；保留 ID、顺序、正文、viewer-relative from 和可用状态。`openedBy` 将上下文绑定到 frame、row、readRequestId、原 Open UUID、resolved ResourceRef、destination 与证据引用，缺必需字段拒绝。 |
-| `SettingsProjection` | 原功能导航目标；不伪造 ResourceRef 或 resolve 回执。 |
+| `SettingsProjection` | 原功能导航目标；目标以原 `navigationSequence/navigationRef` 关联点击前帧及实际设置页，不使用 ResourceRef、resolve 或内容 Open UUID。 |
 | `RecordedTransition` | fromFrameId/revision 下的 query/filter/submit/more/refresh/retry；`requestIds` 只记录该动作实际开始的读取，缓存或本地响应为空。响应帧保留自身读取集合，分页旧行不改签；More 绑定当前 continuation。 |
 | `RecordedOpen/OpenRequest/OpenOutcome` | 原 Open UUID 与逐行真实读取绑定；host 的单调请求 ID 只管理播放接收，另核对 capture/generation/frame/revision/object/anchor。 |
 | `PrototypeSearchDemo` | 有明确标签的普通设计示例；没有原生 source、report 或 ArtifactRef，无法升级为原生对照。 |
@@ -109,13 +109,20 @@ Popover 与内容布局。刷新通过 `onRefresh` 调用宿主强制查询；�
 与 thread 必须存在于对应对象。输入、目标和响应的字段及预算在准入时校验。
 未支持媒体/owner 返回具体诊断，不补固定在线、已读、作者名或 snippet 正文。
 
-Native target 通过 `originalRequestId` 选择一个明确的原 Open；同一行可以保留
+Native 内容 target 通过 `originalRequestId` 选择一个明确的原 Open；同一行可以保留
 多次原尝试，但不能凭数组顺序选择回执。原 resolve、Open 和目标观察引用必须
 与 `openedBy` 的同次操作相连；文件已核验不等于它属于这次打开。Settings
 group/section 的允许配对由现有 SettingsFeature 导出，准入不维护另一份列表。
 内容目标的 `requested` 必须与该行的完整读取资源一致，比较包含 revision、
 parent 和 anchor。`resolved` 保留原 resolve 实际返回的资源。原型不生成读取
 或原 Open ID，也不将这些观察命名为核心 Query Session。
+
+功能导航保留原本地 handler 的序号，独立于内容 `opens`。原 Gate 记录点击前帧、
+原身份、原导航目标及同次设置页截图；失败、旧序号和换身份不能签发目标。
+`search-replay-functions.ts` 通过既有字节加载器核验原导航与点击前 owner，
+准入结果仍在 `search-replay-common.ts` 的同一份 WeakMap 中，准备后修改输入即失效。
+当前只接通原 `security` → 原型 `general/privacy` 的明确映射；其他功能导航
+仍未证明，不能仅因 Settings 允许某组与节的组合就当作原操作。
 
 `search-replay-schema.ts` 逐槽校验闭合字段与引用；`search-replay.ts` 再校验关系。
 `search-replay-reads.ts` 核对原读取范围、逐行关联及动作响应；相同原 ID 的
@@ -154,7 +161,7 @@ Chat 必需呈现字段缺失时返回 `MISSING_MESSAGING_DISPLAY`，不补种�
 保留完整读取向量，即使它没有发布显示帧。取消调用不能供给显示行，缓存命中
 不能冒充新调用，显示帧的读取向量也不能改变原完成响应。
 
-这些准入检查不独自完成 Native 对照。完整回放组装、原功能导航目标及两个
+这些准入检查不独自完成 Native 对照。完整回放组装、其他功能导航目标及两个
 实际入口的同脚本对照仍需完成。源码反例通过不代表当前源码已完成原生 Journey。
 `search-replay-loader.ts` 在解析前限量读取清单（4 KiB）及数据（8 MiB）。
 静态 DOM 观察中的 `groupId` 对应共享 model 的 `key`，可空显示字段按观察语义

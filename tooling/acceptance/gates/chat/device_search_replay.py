@@ -361,6 +361,89 @@ class DeviceSearchReplayRecorder:
         self.transitions.append(transition)
         return transition
 
+    def begin_function(self, name: str, row_key: str) -> dict[str, Any]:
+        if len(self.entries) >= 64:
+            raise GateError("Search replay original operation budget exceeded")
+        self.gate.common_fixture.verify_scope()
+        frame = self.record_frame(name + "_before_navigation")
+        model = frame["presentation"]["model"]
+        rows = [row for group in model.get("groups", []) for row in group.get("rows", [])]
+        rows += model.get("quickFunctions") or []
+        rows += model.get("recentItems") or []
+        matches = [row for row in rows if row.get("rowKey") == row_key]
+        if len(matches) != 1 or matches[0].get("kind") != "function":
+            raise GateError("Search replay function is absent from the original displayed frame")
+        return {
+            "name": name, "rowKey": row_key, "frameRef": frame["frameRef"],
+            "ownerObservationRef": frame["ownerObservationRef"], "owner": frame["owner"],
+            "previousSequence": frame["owner"].get("functionNavigationSequence") or 0,
+            "returnContext": frame["context"],
+        }
+
+    def observe_function(self, pending: dict[str, Any], deadline: float) -> dict[str, Any]:
+        view = async_harness(self.gate.receiver, "deviceSearchPresentation", {},
+                             timeout=self.remaining(deadline))
+        sequence = view.get("functionNavigationSequence")
+        if sequence is None or sequence == pending["previousSequence"]:
+            return {"accepted": False, "reason": "original-function-not-observed"}
+        result = async_harness(self.gate.receiver, "deviceSearchFunctionNavigation",
+                               {"sequence": sequence}, timeout=self.remaining(deadline))
+        observation = result.get("observation") or {}
+        if (result.get("accepted") is not True or isinstance(sequence, bool)
+                or not isinstance(sequence, int) or sequence != pending["previousSequence"] + 1
+                or observation.get("sequence") != sequence
+                or view.get("identity") != pending["owner"]["identity"]
+                or observation.get("identity") != view.get("identity")
+                or observation.get("rowKey") != pending["rowKey"] or view.get("open")):
+            raise GateError("Search replay function belongs to another original operation")
+        if observation.get("outcome") != "executed":
+            return {"accepted": False, "reason": "original-function-not-executed"}
+        target = self.gate.receiver.execute_script("""
+            const destination = arguments[0];
+            if (destination.page !== 'settings') return null;
+            const hosts = [...document.querySelectorAll('[data-pt-section-host]')]
+                .filter(node => node.getAttribute('data-pt-section-host') === destination.tab);
+            const sections = [...document.querySelectorAll('[data-settings-section]')]
+                .filter(node => node.getAttribute('data-settings-section') === destination.tab
+                    && node.getAttribute('aria-current') === 'page');
+            const groups = [...document.querySelectorAll('[data-settings-group]')]
+                .filter(node => node.getAttribute('aria-pressed') === 'true');
+            return hosts.length === 1 && sections.length === 1 && groups.length === 1
+                ? {page: 'settings', tab: destination.tab,
+                   group: groups[0].getAttribute('data-settings-group')} : null;
+        """, observation.get("destination") or {})
+        if target is None:
+            return {"accepted": False, "reason": "original-function-target-not-observed"}
+        after = async_harness(self.gate.receiver, "deviceSearchPresentation", {},
+                              timeout=self.remaining(deadline))
+        if (after.get("identity") != view.get("identity") or after.get("open")
+                or after.get("functionNavigationSequence") != sequence):
+            return {"accepted": False, "reason": "original-function-target-stale"}
+        return {"accepted": True, "navigation": observation, "target": target}
+
+    def finish_function(self, pending: dict[str, Any], capture_name: str) -> dict[str, Any]:
+        capture = self.gate.report.runtime["search"]["ui"][capture_name]
+        observed = capture["rendering"].get("originalObservation") or {}
+        if not observed.get("accepted") or not capture["rendering"].get("assertionPassed"):
+            raise GateError("Search replay has no captured original function target")
+        reference = self.persist("replay-function-" + pending["name"], {
+            "artifactKind": "search-original-function-navigation",
+            "inputRef": self.gate.common_fixture.input_ref,
+            "beforeFrameRef": pending["frameRef"],
+            "beforeOwnerRef": pending["ownerObservationRef"],
+            "action": "original-semantic-row-click", "rowKey": pending["rowKey"],
+            "navigation": observed["navigation"], "target": observed["target"],
+            "screenshot": capture["screenshot"], "dom": capture["dom"],
+        })
+        entry = {
+            "name": pending["name"], "kind": "function-navigation", "rowKey": pending["rowKey"],
+            "frameRef": pending["frameRef"], "ownerObservationRef": pending["ownerObservationRef"],
+            "navigationRef": reference, "navigationSequence": observed["navigation"]["sequence"],
+            "destination": observed["target"], "returnContext": pending["returnContext"],
+        }
+        self.entries.append(entry)
+        return entry
+
     def begin_open(self, name: str, row_key: str) -> dict[str, Any]:
         if len(self.entries) >= 64:
             raise GateError("Search replay original operation budget exceeded")

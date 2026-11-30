@@ -8,7 +8,7 @@ type JsonObject = Record<string, unknown>;
 const refKey = (ref: ArtifactRef) => JSON.stringify([
   ref.workspaceId, ref.gateId, ref.runId, ref.path, ref.sha256, ref.mediaType,
 ]);
-function sameJson(a: unknown, b: unknown): boolean {
+export function sameJson(a: unknown, b: unknown): boolean {
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length
     && a.every((value, index) => sameJson(value, b[index]));
   if (a && typeof a === 'object') return !!b && typeof b === 'object' && !Array.isArray(b)

@@ -68,6 +68,15 @@ detected: 2026-10-24
 
 ## What must hold
 
+Local function navigation has no content Query, resolve or Open UUID. Its original
+handler may retain only its actual navigation sequence, identity, selected row,
+destination and execution outcome in the existing Search store; scope reset clears
+that observation. The original Gate binds a click-before frame and same-transaction
+target pixels to that sequence. Failed, replaced or changed-scope navigation must
+not qualify a target. Prototype Settings targets consume that original sequence
+and an explicit destination mapping through the existing byte loader and proof
+owner; an allowlisted Settings section alone cannot establish original navigation.
+
 Native Search geometry and assertion capture are observations: they must not
 click explanation/copy controls, change the query, or move focus. Explanation
 and clipboard interactions belong to explicit Journey steps outside continuous

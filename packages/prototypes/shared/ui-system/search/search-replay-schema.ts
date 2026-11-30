@@ -210,7 +210,7 @@ const nativeTargets = array(discriminated('binding', {
     sourceId: id, readRequestId: id, requested: resource, resolved: resource,
     destination: messagingDestination, originalRequestId: id }),
   'prototype.settings': object({ ...targetFields, binding: choices('prototype.settings'),
-    destination: settingsDestination, originalRequestId: id }),
+    destination: settingsDestination, navigationSequence: number(1, true), navigationRef: artifactRefSchema }),
   'social.device.open': object({ ...targetFields, binding: choices('social.device.open'),
     sourceId: id, readRequestId: id, requested: resource, resolved: resource,
     destination: socialDestination, originalRequestId: id }),
@@ -259,6 +259,17 @@ export const originalActionSchema = object({
       outcome: choices('pending', 'succeeded', 'failed'), responseRead: nullable(readOperation),
     }), 32),
   }), 65, 1),
+});
+export const originalFunctionNavigationSchema = object({
+  artifactKind: choices('search-original-function-navigation'), inputRef: artifactRefSchema,
+  beforeFrameRef: artifactRefSchema, beforeOwnerRef: artifactRefSchema,
+  action: choices('original-semantic-row-click'), rowKey: id,
+  navigation: object({
+    sequence: number(1, true), identity: id, rowKey: id,
+    destination: object({ page: choices('settings'), tab: id }), outcome: choices('executed'),
+  }),
+  target: object({ page: choices('settings'), tab: id, group: id }),
+  screenshot: id, dom: id,
 });
 const transitionFields = {
   id, generation: number(1, true), fromFrameId: id, fromFrameRevision: number(0, true), intent,

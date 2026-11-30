@@ -43,7 +43,7 @@ import { registerAcceptanceHarness } from '../registry';
 import { requireCanonicalAcceptancePtid } from './identity';
 import { nativeAcceptanceBridge } from './nativeBridge';
 import { runChatPasswordLogin } from './passwordLogin';
-import { observeSearchTextDigests } from './searchPresentation';
+import { observeSearchFunctionNavigation, observeSearchTextDigests } from './searchPresentation';
 import { observeSearchMessagingTarget } from './searchTargetObservation';
 
 interface LoginInput {
@@ -688,6 +688,8 @@ export function installAcceptanceHarness(): void {
         actionHistoryFloor: view.actionHistoryFloor,
         openRequestId: view.openObservation?.identity === identity
           ? view.openObservation.requestId : null,
+        functionNavigationSequence: view.functionNavigationObservation?.identity === identity
+          ? view.functionNavigationObservation.sequence : null,
         currentIntent: view.query.trim() === view.displayedQuery && view.mode === view.displayedMode
           && view.contentFilter === view.displayedFilter,
         readObservation: view.response && observation ? {
@@ -720,6 +722,11 @@ export function installAcceptanceHarness(): void {
     },
 
     observeSearchTarget: observeSearchMessagingTarget,
+
+    // Local function navigation is observed separately from content Open.
+    async deviceSearchFunctionNavigation({ sequence }: { sequence: number }) {
+      return observeSearchFunctionNavigation(sequence);
+    },
 
     async deviceSearchPage({ query, requestId, cursor = '', kinds = [SearchKind.MESSAGE] }: {
       query: string; requestId: string; cursor?: string; kinds?: SearchKind[];

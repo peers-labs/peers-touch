@@ -81,6 +81,102 @@ def original_frame():
 
 
 class OriginalReplayTests(unittest.TestCase):
+    def function_recorder(self):
+        owner = {"identity": "actor-activation", "functionNavigationSequence": 4}
+        gate = SimpleNamespace(
+            common_fixture=SimpleNamespace(input_ref={"path": "input"}, verify_scope=Mock()),
+            report=SimpleNamespace(runtime={"search": {}}), receiver=Mock(),
+        )
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        recorder.record_frame = Mock(return_value={
+            "owner": owner, "frameRef": {"path": "before"}, "ownerObservationRef": {"path": "owner"},
+            "context": {"selectedRowKey": None, "scrollTop": 0},
+            "presentation": {"model": {"groups": [{"rows": [
+                {"rowKey": "function:security", "kind": "function"},
+            ]}]}},
+        })
+        return recorder, recorder.begin_function("security", "function:security")
+
+    def test_function_uses_actual_navigation_and_target_without_query_resolve_or_open_uuid(self):
+        recorder, pending = self.function_recorder()
+        view = {"identity": "actor-activation", "open": False, "functionNavigationSequence": 5}
+        navigation = {"sequence": 5, "identity": view["identity"], "rowKey": pending["rowKey"],
+                      "outcome": "executed", "destination": {"page": "settings", "tab": "security"}}
+        target = {"page": "settings", "tab": "security", "group": "general"}
+        recorder.gate.receiver.execute_script.return_value = target
+        with patch.object(replay, "async_harness", side_effect=[
+                view, {"accepted": True, "observation": navigation}, view,
+        ]) as harness:
+            observed = recorder.observe_function(pending, time.monotonic() + 30)
+        self.assertEqual(observed, {"accepted": True, "navigation": navigation, "target": target})
+        self.assertEqual([call.args[1] for call in harness.call_args_list],
+                         ["deviceSearchPresentation", "deviceSearchFunctionNavigation", "deviceSearchPresentation"])
+        recorder.gate.report.runtime["search"]["ui"] = {"target": {
+            "rendering": {"assertionPassed": True, "originalObservation": observed},
+            "screenshot": "original screenshot", "dom": "original DOM",
+        }}
+        recorder.persist = Mock(return_value={"path": "navigation"})
+        entry = recorder.finish_function(pending, "target")
+        self.assertEqual(entry["navigationSequence"], 5)
+        self.assertNotIn("originalRequestId", entry)
+        self.assertEqual(recorder.open_ids, set())
+        payload = recorder.persist.call_args.args[1]
+        self.assertEqual(payload["navigation"], navigation)
+        self.assertEqual(payload["target"], target)
+        self.assertEqual(payload["beforeFrameRef"], pending["frameRef"])
+
+    def test_function_target_changed_during_observation_is_not_accepted(self):
+        recorder, pending = self.function_recorder()
+        view = {"identity": "actor-activation", "open": False, "functionNavigationSequence": 5}
+        navigation = {"sequence": 5, "identity": view["identity"], "rowKey": pending["rowKey"],
+                      "outcome": "executed", "destination": {"page": "settings", "tab": "security"}}
+        recorder.gate.receiver.execute_script.return_value = {"page": "settings", "tab": "security"}
+        for change in ({"identity": "another"}, {"open": True}, {"functionNavigationSequence": 6}):
+            with self.subTest(change=change), patch.object(replay, "async_harness", side_effect=[
+                    view, {"accepted": True, "observation": navigation}, {**view, **change},
+            ]):
+                self.assertEqual(recorder.observe_function(pending, time.monotonic() + 30),
+                                 {"accepted": False, "reason": "original-function-target-stale"})
+
+    def test_function_rejects_an_absent_or_nonfunction_row(self):
+        recorder, _ = self.function_recorder()
+        with self.assertRaises(GateError):
+            recorder.begin_function("absent", "another")
+        recorder.record_frame.return_value["presentation"]["model"]["groups"][0]["rows"][0]["kind"] = "message"
+        with self.assertRaises(GateError):
+            recorder.begin_function("wrong-kind", "function:security")
+
+    def test_function_rejects_changed_operation_scope_or_pending_failed_target(self):
+        for defect in ("sequence", "boolean", "scope", "row", "open", "rejected", "pending", "failed", "target"):
+            recorder, pending = self.function_recorder()
+            view = {"identity": "actor-activation", "open": False, "functionNavigationSequence": 5}
+            navigation = {"sequence": 5, "identity": view["identity"], "rowKey": pending["rowKey"],
+                          "outcome": "executed", "destination": {"page": "settings", "tab": "security"}}
+            result = {"accepted": True, "observation": navigation}
+            recorder.gate.receiver.execute_script.return_value = {"page": "settings", "tab": "security"}
+            if defect == "sequence":
+                view["functionNavigationSequence"] = navigation["sequence"] = 6
+            elif defect == "boolean":
+                view["functionNavigationSequence"] = navigation["sequence"] = True
+            elif defect == "scope":
+                navigation["identity"] = "another"
+            elif defect == "row":
+                navigation["rowKey"] = "another"
+            elif defect == "open":
+                view["open"] = True
+            elif defect == "rejected":
+                result["accepted"] = False
+            elif defect in ("pending", "failed"):
+                navigation["outcome"] = defect
+            else:
+                recorder.gate.receiver.execute_script.return_value = None
+            with self.subTest(defect=defect), patch.object(replay, "async_harness", side_effect=[view, result]):
+                if defect in ("pending", "failed", "target"):
+                    self.assertFalse(recorder.observe_function(pending, time.monotonic() + 30)["accepted"])
+                else:
+                    with self.assertRaises(GateError):
+                        recorder.observe_function(pending, time.monotonic() + 30)
+
     def test_more_uses_the_continuation_from_the_same_original_before_frame(self):
         owner = search_owner()
         gate = SimpleNamespace(common_fixture=SimpleNamespace(input_ref={"path": "input"}),
