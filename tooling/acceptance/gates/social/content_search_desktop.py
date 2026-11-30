@@ -39,7 +39,7 @@ const anchor = rows.find(row => row.getBoundingClientRect().bottom
 return {
   query: document.querySelector('.pt-search-field input')?.value || '',
   filter: document.querySelector('[data-search-filter][aria-selected="true"]')?.dataset.searchFilter || '',
-  selected: root?.querySelector('[aria-selected="true"]')?.dataset.resourceId || '',
+  selected: root?.querySelector('.pt-search-row.is-active')?.dataset.resourceId || '',
   activeDescendant: document.querySelector('.pt-search-field input')?.getAttribute('aria-activedescendant') || '',
   items: rows.map(row => ({id: row.dataset.resourceId, sourceId: row.dataset.sourceId})),
   scrollTop: root?.scrollTop ?? null,
@@ -145,7 +145,7 @@ return [...document.querySelectorAll('.pt-search-row')].map(row => row.dataset.r
         self.receiver.semantic_key_sequence(self.field(), *roving_keys)
         try:
             self.wait_js(
-                "document.querySelector('.pt-search-row[aria-selected=\"true\"]')"
+                "document.querySelector('.pt-search-row.is-active')"
                 f"?.dataset.resourceId === {json.dumps(resource_id)}",
                 "selected original resource before Open",
             )
@@ -159,7 +159,8 @@ return {
   inputValue: document.querySelector('.pt-search-field input')?.value || '',
   rows: [...document.querySelectorAll('.pt-search-row')].map(row => ({
     resourceId: row.dataset.resourceId,
-    ariaSelected: row.getAttribute('aria-selected'),
+    selected: row.classList.contains('is-active'),
+    tabIndex: row.tabIndex,
   })),
 };
 """)
