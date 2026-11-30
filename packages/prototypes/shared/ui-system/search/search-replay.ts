@@ -11,7 +11,8 @@ import {
 } from './search-replay-schema';
 import { admitFrameReads, admitTransitionReads, capturedResourceKey as resourceKey,
   capturedRowRead, capturedRows } from './search-replay-reads';
-import { approvedCommonRows } from './search-replay-common';
+import { approvedCommonRows, admitPreparedSocialObject } from './search-replay-common';
+import { admitSocialObject, admitSocialTarget } from './search-replay-social';
 export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
 
 export function admitPresentation(value: unknown): asserts value is SearchSurfaceCapture {
@@ -56,6 +57,11 @@ export function admitReplay(value: unknown): ReplayInput {
         ensure(messages.has(rootId), 'MISSING_ANCHOR', rootId);
         ensure(new Set(replies.map(reply => reply.id)).size === replies.length, 'DUPLICATE_REPLY', rootId);
       }
+    } else if (projection.kind === 'social') {
+      ensure(!demo && projection.actorId === identity.actorId && projection.activationId === identity.activationId,
+        'WRONG_ACTOR', projection.key);
+      admitPreparedSocialObject(input as PrototypeSearchReplay, projection);
+      admitSocialObject(projection);
     } else ensure(supportsSettingsDestination(projection.destination.group, projection.destination.section),
       'UNSUPPORTED_DESTINATION', projection.key);
     objects.set(projection.key, projection);
@@ -83,7 +89,14 @@ export function admitReplay(value: unknown): ReplayInput {
         'WRONG_OBJECT', target.rowKey);
         continue;
       }
+      if (target.binding === 'social.device.open' || target.binding === 'social.station.public.open') {
+        ensure(projection.kind === 'social', 'WRONG_OBJECT', target.rowKey);
+        admitSocialTarget(input as PrototypeSearchReplay, frame as CapturedFrame, target, projection);
+        continue;
+      }
       const destination = target.destination;
+      ensure(destination.kind === 'conversation' || destination.kind === 'thread',
+        'WRONG_OBJECT', target.rowKey);
       ensure(projection.kind === 'messaging'
         && projection.conversation.id === destination.conversationId, 'WRONG_OBJECT', target.rowKey);
       const anchor = destination.kind === 'thread' ? destination.rootId : destination.messageId;
@@ -197,13 +210,13 @@ export function admitReplay(value: unknown): ReplayInput {
       }
       ensure('originalRequestId' in target, 'STALE_OPEN_RECEIPT', open.rowKey);
       if (target.originalRequestId !== open.originalRequestId) continue; // Other explicitly recorded attempt.
-      if (target.binding === 'messaging.device.open') ensure(open.originalResolveRef, 'MISSING_RESOLVE', open.rowKey);
+      if (target.binding !== 'prototype.settings') ensure(open.originalResolveRef, 'MISSING_RESOLVE', open.rowKey);
       if (open.outcome === 'accepted') {
         const projection = objects.get(target.objectKey)!;
         ensure(open.destinationRefs.length > 0 && 'provenance' in projection
           && open.destinationRefs.every(ref => includesRef(projection.provenance, ref)),
         'WRONG_DESTINATION_PROVENANCE', open.rowKey);
-        if (projection.kind === 'messaging' && 'openedBy' in projection) {
+        if ((projection.kind === 'messaging' || projection.kind === 'social') && 'openedBy' in projection) {
           const context = projection.openedBy.find(item => item.originalRequestId === open.originalRequestId)!;
           ensure(context && open.originalResolveRef && includesRef(context.provenance, open.originalResolveRef)
             && includesRef(context.provenance, open.originalOpenRef)
@@ -223,7 +236,7 @@ export function admitReplay(value: unknown): ReplayInput {
         && open.rowKey === refusal.rowKey && open.outcome === refusal.outcome),
       'MISSING_REFUSAL_RECEIPT', refusal.rowKey);
     }
-    for (const projection of replay.objects) if (projection.kind === 'messaging') {
+    for (const projection of replay.objects) if (projection.kind === 'messaging' || projection.kind === 'social') {
       const ids = new Set<string>();
       for (const context of projection.openedBy) {
         ensure(!ids.has(context.originalRequestId) && replay.opens.some(open =>

@@ -5,6 +5,7 @@
 import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
 import type { ChatMessage, Conversation, ThreadReply } from '../chat/chat-data';
 import type { SettingsGroup, SettingsSectionKey } from '../settings/SettingsFeature';
+import type { SocialCommonObject, SocialDestination, SocialProjection } from './search-replay-social.types';
 
 export type ArtifactRef = {
   artifactKind: 'acceptance-artifact-ref'; workspaceId: string; gateId: string;
@@ -52,7 +53,7 @@ export type SettingsProjection = {
   destination: { group: SettingsGroup; section: SettingsSectionKey };
   provenance: ArtifactRef[];
 };
-export type OwnerProjection = MessagingProjection | SettingsProjection;
+export type OwnerProjection = MessagingProjection | SettingsProjection | SocialProjection;
 export type MessagingDestination =
   | { kind: 'conversation'; conversationId: string; messageId?: string }
   | { kind: 'thread'; conversationId: string; rootId: string; replyId: string };
@@ -64,6 +65,9 @@ export type CapturedTarget = {
       resolved: CapturedResourceRef; destination: MessagingDestination }
   | { binding: 'prototype.settings';
       destination: { kind: 'settings'; group: SettingsGroup; section: SettingsSectionKey } }
+  | { binding: 'social.device.open' | 'social.station.public.open'; sourceId: string;
+      readRequestId: string; requested: CapturedResourceRef; resolved: CapturedResourceRef;
+      destination: SocialDestination }
 );
 export type CapturedFrame = {
   id: string; revision: number; mode: 'suggest' | 'submit' | 'functions'; filter: string;
@@ -126,6 +130,7 @@ export type PrototypeSearchReplay = {
       receiptRef: ArtifactRef; readbackRef: ArtifactRef;
       parentReceiptRef?: ArtifactRef; ownerObservationRef: ArtifactRef;
     }[];
+    objects?: SocialCommonObject[];
   };
 };
 export type OpenRequest = {
