@@ -63,7 +63,7 @@ export const artifactRefSchema = object({
 const refs = array(artifactRefSchema, 512, 1);
 const resource: Schema = (value, path) => object({
   kind: id, id, conversationId: opt(id), messageId: opt(id), targetPage: opt(id),
-  authorityNamespace: id, contentRevision: id,
+  authorityNamespace: id, contentRevision: opt(text),
   anchor: opt(object({ kind: id, id })), parent: opt(resource),
 })(value, path);
 const readOperation = object({
@@ -74,7 +74,7 @@ const readOperation = object({
   }), 512),
   query: text, mode: choices('suggest', 'submit'), filter: id, locale: id, cursor: text, refresh: boolean,
 });
-const readObservation = nullable(object({
+export const readObservationSchema = nullable(object({
   responseRead: nullable(readOperation), reads: array(readOperation, 513),
   rows: array(object({
     requestId: id, rowKey: id, sourceId: id, resource, stage: choices('progressive', 'final'),
@@ -211,12 +211,20 @@ export const nativeEnvelopeSchema = object({
     ref: artifactRefSchema, sha256: pattern(/^[a-f0-9]{64}$/),
   }), 4096, 1) }),
   initialFrameId: id,
-  frames: array(object({ ...frameFields, readObservation,
+  frames: array(object({ ...frameFields, readObservation: readObservationSchema,
     nativeObservationRef: artifactRefSchema, targets: nativeTargets }), 64, 1),
   objects: nativeObjects,
   transitions: array(object({ ...transitionFields, requestIds: array(id, 512),
     nativeActionRef: artifactRefSchema, nativeObservationRefs: refs }), 512),
   opens: array(open, 4096),
+  commonFixture: opt(object({
+    inputRef: artifactRefSchema,
+    rows: array(object({
+      frameId: id, rowKey: id, sampleKey: id, receiptRef: artifactRefSchema,
+      readbackRef: artifactRefSchema, parentReceiptRef: opt(artifactRefSchema),
+      ownerObservationRef: artifactRefSchema,
+    }), 4096),
+  })),
 });
 export const demoEnvelopeSchema = object({
   version: choices(1), kind: choices('prototype-search-demo'), id, generation: number(1, true),

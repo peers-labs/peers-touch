@@ -1,0 +1,237 @@
+/** Replace no-store presentation from the original Journey's pre-write input. */
+import type {
+  ArtifactRef, CapturedFrame, CapturedReadObservation, PrototypeSearchReplay,
+} from './search-replay.types';
+import { capturedReadKey, capturedResourceKey, capturedRowRead, capturedRows } from './search-replay-reads';
+import {
+  artifactRefSchema, checkInputBudget, ensure, nativeEnvelopeSchema, readObservationSchema,
+} from './search-replay-schema';
+
+type JsonObject = Record<string, unknown>;
+type Digest = { sha256: string; byteLength: number };
+const approved = new WeakMap<PrototypeSearchReplay, {
+  scope: string; rows: Map<string, string>;
+}>();
+const refKey = (ref: ArtifactRef) => JSON.stringify([
+  ref.workspaceId, ref.gateId, ref.runId, ref.path, ref.sha256, ref.mediaType,
+]);
+const rowKey = (frame: string, row: string) => JSON.stringify([frame, row]);
+const object = (value: unknown, detail: string): JsonObject => {
+  ensure(value && typeof value === 'object' && !Array.isArray(value), 'INVALID_COMMON_FIXTURE', detail);
+  return value as JsonObject;
+};
+const array = (value: unknown, detail: string): unknown[] => {
+  ensure(Array.isArray(value), 'INVALID_COMMON_FIXTURE', detail);
+  return value;
+};
+const sameRef = (value: unknown, ref: ArtifactRef) => {
+  artifactRefSchema(value, 'common reference');
+  return refKey(value as ArtifactRef) === refKey(ref);
+};
+async function digest(text: string): Promise<Digest> {
+  const bytes = new TextEncoder().encode(text);
+  ensure(new TextDecoder('utf-8', { fatal: true }).decode(bytes) === text,
+    'INVALID_COMMON_TEXT', 'Unicode scalar input');
+  return { sha256: await bytesDigest(bytes), byteLength: bytes.byteLength };
+}
+async function bytesDigest(bytes: Uint8Array<ArrayBuffer>) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map(value => value.toString(16).padStart(2, '0')).join('');
+}
+function matchesDigest(value: unknown, expected: Digest) {
+  const actual = object(value, 'text digest');
+  return actual.sha256 === expected.sha256 && actual.byteLength === expected.byteLength;
+}
+/** Rust str::lines().next().chars().take(80), then snippet .chars().take(240).
+ * The original Desktop body-row adapter displays snippet and omits its subtitle.
+ */
+export function commonSocialText(text: string) {
+  const end = text.indexOf('\n');
+  let first = end < 0 ? text : text.slice(0, end);
+  if (end >= 0 && first.endsWith('\r')) first = first.slice(0, -1);
+  const title = Array.from(first).slice(0, 80).join('');
+  const snippet = Array.from(text).slice(0, 240).join('');
+  return { title, snippet, copyText: [title, snippet].filter(Boolean).join('\n') };
+}
+function fingerprint(frame: CapturedFrame, key: string) {
+  return JSON.stringify([capturedRows(frame).find(row => row.rowKey === key),
+    frame.readObservation, capturedRowRead(frame, key)]);
+}
+const scopeFingerprint = (replay: PrototypeSearchReplay) => JSON.stringify([
+  replay.identity, replay.commonFixture, replay.integrity,
+]);
+/** Only the async, byte-verified mapper may qualify a private row for admission. */
+export function approvedCommonRows(replay: PrototypeSearchReplay, frame: CapturedFrame) {
+  const result = new Set<string>();
+  const prepared = approved.get(replay);
+  for (const binding of replay.commonFixture?.rows ?? []) if (binding.frameId === frame.id) {
+    ensure(prepared?.scope === scopeFingerprint(replay)
+      && prepared.rows.get(rowKey(frame.id, binding.rowKey)) === fingerprint(frame, binding.rowKey),
+      'COMMON_FIXTURE_REQUIRED', binding.rowKey);
+    result.add(binding.rowKey);
+  }
+  return result;
+}
+
+/** The caller resolves original ArtifactRefs to bytes; this boundary verifies
+ * their actual SHA-256, scope and relationships before installing any text.
+ */
+export async function prepareCommonFixture(
+  value: unknown, readArtifact: (ref: ArtifactRef) => Promise<Uint8Array<ArrayBuffer>>,
+): Promise<PrototypeSearchReplay> {
+  checkInputBudget(value);
+  nativeEnvelopeSchema(value, 'replay');
+  const replay = structuredClone(value) as PrototypeSearchReplay;
+  if (!replay.commonFixture) return replay;
+  const fixture = replay.commonFixture;
+  const cache = new Map<string, JsonObject>();
+  let totalBytes = 0;
+  const load = async (ref: ArtifactRef) => {
+    const key = refKey(ref);
+    if (cache.has(key)) return cache.get(key)!;
+    ensure(ref.workspaceId === replay.identity.reportRef.workspaceId
+      && ref.gateId === fixture.inputRef.gateId && ref.runId === fixture.inputRef.runId
+      && ref.mediaType === 'application/json'
+      && replay.integrity.verifiedArtifacts.some(item => sameRef(item.ref, ref) && item.sha256 === ref.sha256),
+    'WRONG_COMMON_ARTIFACT_SCOPE', ref.path);
+    const bytes = await readArtifact(ref);
+    totalBytes += bytes.byteLength;
+    ensure(bytes.byteLength <= 8 * 1024 * 1024 && totalBytes <= 32 * 1024 * 1024,
+      'OVER_BUDGET', 'common artifacts');
+    ensure(await bytesDigest(bytes) === ref.sha256, 'COMMON_ARTIFACT_DIGEST_MISMATCH', ref.path);
+    const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    checkInputBudget(parsed);
+    const data = object(parsed, ref.path);
+    cache.set(key, data);
+    return data;
+  };
+  const input = await load(fixture.inputRef);
+  const scope = object(input.scope, 'pre-write scope');
+  const actors = object(scope.actors, 'fixture actors');
+  const viewer = object(actors.alice, 'viewer');
+  const author = object(actors.bob, 'author');
+  const source = object(scope.source, 'fixture source');
+  ensure(input.artifactKind === 'search-common-fixture-input'
+    && scope.workspaceId === fixture.inputRef.workspaceId && scope.gateId === fixture.inputRef.gateId
+    && scope.runId === fixture.inputRef.runId && scope.fixtureEpoch === replay.identity.fixtureEpoch
+    && source.commit === replay.identity.nativeCommit && source.workspaceDigest === replay.identity.sourceDigest
+    && viewer.actorId === replay.identity.actorId && viewer.readIdentity === replay.identity.readIdentity
+    && String(viewer.sessionEpoch) === replay.identity.activationId && typeof author.actorId === 'string',
+  'WRONG_COMMON_FIXTURE_SCOPE', fixture.inputRef.path);
+  artifactRefSchema(scope.identityRef, 'identityRef');
+  const identities = await load(scope.identityRef as ArtifactRef);
+  const identityActors = object(identities.actors, 'original identities');
+  ensure(identities.artifactKind === 'search-common-fixture-identities'
+    && ['alice', 'bob'].every(role => {
+      const identity = object(identityActors[role], role);
+      const actor = object(actors[role], role);
+      return Object.keys(actor).length === Object.keys(identity).length
+        && Object.keys(actor).every(key => actor[key] === identity[key]);
+    }),
+  'WRONG_COMMON_IDENTITY', fixture.inputRef.path);
+  ensure([viewer, author].every(actor => Number.isSafeInteger(actor.sessionEpoch)
+    && (actor.sessionEpoch as number) >= 0 && typeof actor.actorId === 'string' && !!actor.actorId)
+    && viewer.readIdentity === JSON.stringify([viewer.sessionEpoch, viewer.actorId])
+    && author.readIdentity === JSON.stringify([author.sessionEpoch, author.actorId]),
+  'WRONG_COMMON_IDENTITY', fixture.inputRef.path);
+  const samples = array(input.samples, 'samples').map(sample => object(sample, 'sample'));
+  ensure(new Set(samples.map(sample => sample.sampleKey)).size === samples.length,
+    'DUPLICATE_COMMON_SAMPLE', fixture.inputRef.path);
+  const verifiedRows = new Map<string, string>();
+  for (const mapping of fixture.rows) {
+    const frame = replay.frames.find(frame => frame.id === mapping.frameId);
+    const row = frame && capturedRows(frame).find(row => row.rowKey === mapping.rowKey);
+    const association = frame && capturedRowRead(frame, mapping.rowKey);
+    const read = frame?.readObservation?.reads.find(read => read.requestId === association?.requestId);
+    const sample = samples.find(sample => sample.sampleKey === mapping.sampleKey);
+    ensure(frame && row && association && read && sample
+      && !verifiedRows.has(rowKey(frame.id, row.rowKey))
+      && read.identity === replay.identity.readIdentity
+      && read.sources.find(source => source.sourceId === association.sourceId)?.noStore === true
+      && association.resource.kind === sample.kind && association.resource.authorityNamespace === 'social'
+      && association.resource.contentRevision && sample.authorKey === 'bob'
+      && typeof sample.text === 'string' && sample.text.length > 0
+      && sample.audience === 'FRIENDS'
+      && ['social-post', 'social-comment'].includes(association.resource.kind),
+    'WRONG_COMMON_ROW', mapping.rowKey);
+    const text = sample.text as string;
+    const bodyDigest = await digest(text);
+    const idDigest = await digest(association.resource.id);
+    const receipt = await load(mapping.receiptRef);
+    const readback = await load(mapping.readbackRef);
+    const original = object(readback.readback, 'original readback');
+    const write = object(receipt.receipt, 'original write');
+    const idField = sample.kind === 'social-comment' ? 'commentIdSha256' : 'postIdSha256';
+    ensure(matchesDigest(sample.textDigest, bodyDigest) && matchesDigest(receipt.textDigest, bodyDigest)
+      && sameRef(receipt.inputRef, fixture.inputRef) && sameRef(readback.inputRef, fixture.inputRef)
+      && receipt.sampleKey === sample.sampleKey && readback.sampleKey === sample.sampleKey
+      && receipt.resourceIdSha256 === idDigest.sha256 && write[idField] === idDigest.sha256
+      && (receipt.resourceId === null || receipt.resourceId === association.resource.id)
+      && original[idField] === idDigest.sha256 && original.textSha256 === bodyDigest.sha256
+      && original.textByteLength === bodyDigest.byteLength
+      && original.authorPtidSha256 === (await digest(author.actorId as string)).sha256,
+    'WRONG_COMMON_RECEIPT', mapping.rowKey);
+    if (sample.kind === 'social-comment') {
+      ensure(mapping.parentReceiptRef && association.resource.parent?.kind === 'social-post'
+        && association.resource.anchor?.kind === 'comment'
+        && association.resource.anchor.id === association.resource.id
+        && write.textSha256 === bodyDigest.sha256 && write.textByteLength === bodyDigest.byteLength,
+      'WRONG_COMMON_PARENT', mapping.rowKey);
+      const parent = await load(mapping.parentReceiptRef);
+      const parentSample = samples.find(candidate => candidate.sampleKey === sample.parentKey);
+      const parentId = association.resource.parent.id;
+      const parentHash = (await digest(parentId)).sha256;
+      ensure(parentSample && parentSample.kind === 'social-post' && parentSample.authorKey === sample.authorKey
+        && typeof parentSample.text === 'string' && parent.sampleKey === sample.parentKey
+        && matchesDigest(parent.textDigest, await digest(parentSample.text))
+        && object(parent.receipt, 'original parent write').postIdSha256 === parentHash
+        && sameRef(parent.inputRef, fixture.inputRef)
+        && parent.resourceIdSha256 === parentHash && parent.resourceId === parentId
+        && receipt.parentId === parentId && write.postIdSha256 === parentHash
+        && original.postIdSha256 === parentHash,
+      'WRONG_COMMON_PARENT', mapping.rowKey);
+    } else ensure(sample.parentKey === null && receipt.parentId === null && !mapping.parentReceiptRef
+      && !association.resource.parent && association.resource.anchor?.kind === 'post'
+      && association.resource.anchor.id === association.resource.id,
+    'WRONG_COMMON_PARENT', mapping.rowKey);
+    const owner = await load(mapping.ownerObservationRef);
+    const ownerReads = object(owner.readObservation, 'original read observation');
+    const readProjection = {
+      responseRead: ownerReads.responseRead, reads: ownerReads.reads, rows: ownerReads.rows,
+    };
+    readObservationSchema(readProjection, 'original read observation');
+    const nativeObservation = readProjection as CapturedReadObservation;
+    const nativeOperation = nativeObservation.reads.find(operation => operation.requestId === read.requestId);
+    const hashes = object(owner.textDigests, 'original text observation');
+    const observed = array(hashes.rows, 'original text rows').map(row => object(row, 'original text row'))
+      .filter(item => object(item.rowRead, 'row read').rowKey === row.rowKey);
+    ensure(nativeOperation && capturedReadKey(nativeOperation) === capturedReadKey(read)
+      && array(ownerReads.missingRows, 'missing original rows').length === 0
+      && hashes.accepted === true && hashes.identity === read.identity && owner.identity === read.identity
+      && owner.query === read.query && owner.mode === read.mode && owner.filter === read.filter
+      && observed.length === 1, 'WRONG_COMMON_READ', mapping.rowKey);
+    const nativeRead = object(observed[0].rowRead, 'original row read');
+    readObservationSchema({ responseRead: null, reads: [], rows: [nativeRead] }, 'original digest association');
+    // The original serialized association contains the entire ResourceRef.
+    ensure(nativeRead.requestId === association.requestId && nativeRead.sourceId === association.sourceId
+      && nativeRead.stage === association.stage
+      && capturedResourceKey(nativeRead.resource as typeof association.resource) === capturedResourceKey(association.resource)
+      && nativeObservation.rows.some(item => item.rowKey === association.rowKey
+        && item.requestId === association.requestId && item.sourceId === association.sourceId
+        && item.stage === association.stage
+        && capturedResourceKey(item.resource) === capturedResourceKey(association.resource)),
+    'WRONG_COMMON_READ', mapping.rowKey);
+    const formatted = commonSocialText(text);
+    ensure(matchesDigest(observed[0].title, await digest(formatted.title))
+      && matchesDigest(observed[0].snippet, await digest(formatted.snippet))
+      && matchesDigest(observed[0].copyText, await digest(formatted.copyText)),
+    'WRONG_COMMON_FORMAT', mapping.rowKey);
+    row.title = formatted.snippet || formatted.title;
+    delete row.snippet;
+    row.copyText = formatted.copyText;
+    row.copyable = !!formatted.copyText;
+    verifiedRows.set(rowKey(frame.id, row.rowKey), fingerprint(frame, row.rowKey));
+  }
+  approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows });
+  return replay;
+}
