@@ -18,7 +18,7 @@
  * Layout, states and motion come from the shared search.css. The sk-search-*
  * classes retain prototype observation hooks; they do not own presentation.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, Bell, Bot as BotIcon, Brain, ChevronRight, Clock3, Command as CommandIcon,
   Database, Globe, Hash, Lock, MessageCircle, MonitorSmartphone, Network, Newspaper, Plug,
@@ -46,6 +46,7 @@ import './global-search.css';
 import type { OpenOutcome, OpenRequest, ReplayInput, RecordedIntent } from './search-replay.types';
 import { replayIdentity } from './search-replay.types';
 import { sameIntent } from './search-replay';
+import { replayReturnFrame } from './search-replay-return';
 
 // ── Public exports ───────────────────────────────────────────────────────
 
@@ -196,7 +197,7 @@ function kindLabelKey(kind: RowKind): string {
 // ── Component ────────────────────────────────────────────────────────────
 
 export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNavigate, sample, sampleLabels,
-  replay, nextOpenId, onRequestOpen, onCancelOpen, onDiagnostic }: {
+  replay, returnRequest, nextOpenId, onRequestOpen, onCancelOpen, onDiagnostic }: {
   open: boolean;
   /** Prototype-only line-grammar experiment; 'glass' keeps the shipped look. */
   grammar?: CommandGrammar;
@@ -206,6 +207,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
   sample?: SearchSurfaceData;
   sampleLabels?: Record<string, string>;
   replay?: ReplayInput;
+  returnRequest?: OpenRequest | null;
   nextOpenId?: () => number;
   onRequestOpen?: (request: OpenRequest) => Promise<OpenOutcome>;
   onCancelOpen?: (requestId: number) => void;
@@ -252,6 +254,31 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
     if (open) { focusTransferred.current = false; return; }
     if (!open) { transitionGeneration.current++; cancelPendingOpen(); }
   }, [open]);
+  const appliedReturnId = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !replay || !returnRequest || appliedReturnId.current === returnRequest.id) return;
+    try {
+      if (liveReplay.current.frameId !== returnRequest.frameId
+        || liveReplay.current.frameRevision !== returnRequest.frameRevision)
+        throw new Error('STALE_RETURN: Search frame advanced after the accepted Open');
+      const { frame, selection, scrollTop } = replayReturnFrame(replay, returnRequest);
+      // Invalidate scheduled transitions and Open responses before the returned
+      // frame becomes visible. React commits model/labels/targets together.
+      transitionGeneration.current++;
+      cancelOpenRef.current();
+      liveReplay.current = { replay, frameId: frame.id, frameRevision: frame.revision };
+      setReplayFrameId(frame.id);
+      setQuery(frame.presentation.model.query);
+      setFilter(frame.filter);
+      setSampleSelection(selection);
+      setSampleScroll(scrollTop);
+      setDiagnostic(null);
+      appliedReturnId.current = returnRequest.id;
+    } catch (error) {
+      setDiagnostic(String(error));
+      onClose();
+    }
+  }, [open, replay, returnRequest, onClose]);
   const recordedData = replayFrame?.presentation.model ?? sample;
   const applyIntent = (intent: RecordedIntent) => {
     const generation = ++transitionGeneration.current;

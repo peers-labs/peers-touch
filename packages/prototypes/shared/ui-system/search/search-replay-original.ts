@@ -1,11 +1,12 @@
 /** Assemble only the frozen observations named by the original final report. */
 import type {
   ArtifactRef, CapturedFrame, CapturedTarget, CommonContentObject, MessagingProjection,
-  PrototypeSearchReplay, RecordedTransition,
+  PrototypeSearchReplay, RecordedTransition, OriginalReplayRequirements,
 } from './search-replay.types';
 import type { SocialProjection } from './search-replay-social.types';
 import { artifactDigest, artifactKey, ReplayArtifacts, type ReplayJson } from './search-replay-artifacts';
-import { artifactRefSchema, checkInputBudget, diagnosticPresentation, ensure } from './search-replay-schema';
+import { artifactRefSchema, checkInputBudget, diagnosticPresentation, ensure,
+  originalRequirementsSchema } from './search-replay-schema';
 import { capturedRows } from './search-replay-reads';
 import { sameJson } from './search-replay-actions';
 import { originalMessagingFields } from './search-replay-chat-common';
@@ -68,6 +69,14 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
   const actors = object(scope.actors, 'original actors');
   const actor = object(actors.alice, 'original viewer');
   const source = object(scope.source, 'original source');
+  originalRequirementsSchema(scope.replayRequirements, 'original pre-write requirements');
+  const requirements = scope.replayRequirements as OriginalReplayRequirements;
+  ensure(requirements.scriptId === reportRef.gateId
+    && new Set(requirements.operations.map(step => step.id)).size === requirements.operations.length
+    && new Set(requirements.assertions).size === requirements.assertions.length
+    && requirements.assertions.every(name => list(report.assertions, 'original assertions')
+      .some(assertion => assertion.name === name && assertion.passed === true)),
+  'ORIGINAL_REQUIRED_TRACE', 'missing original script state');
   const manifest = object(report.manifest, 'original runtime manifest');
   const sourceIdentity = object(runtime.sourceIdentity, 'original source identity');
   const binary = object(sourceIdentity.binary, 'original binary');
@@ -157,6 +166,7 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
       exportPolicy: 'fixture-presentation-only',
     }, integrity: { assembledBy: 'device-search-journey', verifiedArtifacts: artifacts.verified },
     initialFrameId: frames[0].id, frames, objects: [], transitions: [], opens: [],
+    originalTrajectory: { requirements, bindings: [] },
     commonFixture: { inputRef, rows: [], objects: [] },
   };
   const samples = list(input.samples, 'original samples');
@@ -229,11 +239,25 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
     const read = frame.readObservation?.reads.find(read => read.requestId === association?.requestId);
     const resolved = object(operation.resolved, 'original resolve');
     const returned = await artifacts.load(reference(entry.returnRef));
+    const returnedFrame = byRef.get(artifactKey(reference(entry.returnFrameRef)));
+    const returnedOriginal = returnedFrame && originals.get(returnedFrame.id);
+    const returnedOwnerRef = reference(returned.returnOwnerObservationRef);
+    const returnedOwner = await artifacts.load(returnedOwnerRef);
     const context = object(returned.context, 'original return context');
     ensure(returned.artifactKind === 'search-original-return'
       && sameJson(returned.frameRef, entry.frameRef) && sameJson(returned.originalOpenRef, openRef)
       && sameJson(returned.beforeObservationRef, beforeRef)
       && returned.originalRequestId === entry.originalRequestId
+      && returnedFrame && returnedOriginal
+      && sameJson(returned.returnFrameRef, entry.returnFrameRef)
+      && sameJson(returned.returnFrameRef, returnedFrame.nativeObservationRef)
+      && sameJson(returnedOriginal.ownerObservationRef, returnedOwnerRef)
+      && sameJson(returned.owner, returnedOwner)
+      && sameJson(returned.displayedRows, returnedOriginal.displayedRows)
+      && sameJson(returned.context && object(returned.context, 'Return context').after, returnedOriginal.context)
+      && sameJson(returned.screenshot, returnedOriginal.screenshot)
+      && sameJson(returned.dom, returnedOriginal.dom)
+      && returnedFrame.revision > frame.revision
       && sameJson(context.before, before.context) && sameJson(context.before, entry.returnContext)
       && returnMatches(object(context.before, 'before Return'), object(context.after, 'after Return'))
       && object(returned.owner, 'returned owner').identity === actor.readIdentity
@@ -242,6 +266,12 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
       && opened.artifactKind === 'search-original-open' && observed.accepted === true
       && observed.originalRequestId === entry.originalRequestId && observed.identity === actor.readIdentity,
     'WRONG_ORIGINAL_RETURN', String(entry.name));
+    const previousReads = new Set(frame.readObservation?.reads.map(read => read.requestId));
+    for (const row of returnedFrame.readObservation?.rows ?? []) {
+      const read = returnedFrame.readObservation!.reads.find(read => read.requestId === row.requestId);
+      if (read?.sources.find(source => source.sourceId === row.sourceId)?.noStore)
+        ensure(!previousReads.has(row.requestId), 'WRONG_ORIGINAL_RETURN', 'reused no-store read');
+    }
     ensure(sameJson(opened.frameRef, entry.frameRef) && opened.rowKey === entry.rowKey
       && association && read && operation.requestId === entry.originalRequestId
       && operation.identity === actor.readIdentity && operation.phase === 'original-target'
@@ -288,7 +318,13 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
     replay.opens.push({ captureId, generation, actorId: replay.identity.actorId,
       activationId: replay.identity.activationId, frameId: frame.id, rowKey: target.rowKey,
       originalRequestId: target.originalRequestId, readRequestId: target.readRequestId, outcome: 'accepted',
-      originalResolveRef: openRef, originalOpenRef: openRef, destinationRefs: [targetRef] });
+      originalResolveRef: openRef, originalOpenRef: openRef, destinationRefs: [targetRef],
+      returned: { frameId: returnedFrame.id, originalReturnRef: reference(entry.returnRef),
+        beforeObservationRef: beforeRef, ownerObservationRef: returnedOwnerRef,
+        context: { query: String(object(context.after, 'returned context').query),
+          filter: String(object(context.after, 'returned context').filter),
+          selectedRowKey: id(object(context.after, 'returned context').selectedRowKey, 'returned selection'),
+          scrollTop: object(context.after, 'returned context').scrollTop as number } } });
   }
   for (const transition of transitions) {
     const from = byRef.get(artifactKey(reference(transition.fromFrameRef)));
@@ -302,8 +338,30 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
       nativeActionRef: reference(transition.nativeActionRef),
       nativeObservationRefs: listRefs(transition.nativeObservationRefs) } as RecordedTransition);
   }
-  ensure(frames.every(frame => capturedRows(frame).every(row =>
-    frame.targets.some(target => target.rowKey === row.rowKey))), 'ORIGINAL_REPLAY_GAPS', 'unrecorded row operations');
+  let previous = -1;
+  for (const step of requirements.operations) {
+    const matches = entries.map((entry, index) => ({ entry, index })).filter(item => item.entry.name === step.id);
+    ensure(matches.length === 1 && matches[0].index > previous,
+      'ORIGINAL_REQUIRED_TRACE', step.id);
+    const { entry, index } = matches[0]; previous = index;
+    const frame = byRef.get(artifactKey(reference(entry.frameRef)))!;
+    const target = frame.targets.find(target => target.rowKey === entry.rowKey);
+    ensure(target, 'ORIGINAL_REQUIRED_TRACE', step.id);
+    if (step.kind === 'function-navigation') {
+      ensure(target.binding === 'prototype.settings' && target.rowKey === step.rowKey,
+        'ORIGINAL_REQUIRED_TRACE', step.id);
+    } else {
+      const mapping = replay.commonFixture!.objects!.find(mapping => mapping.objectKey === target.objectKey);
+      const body = mapping?.bodies.find(body => body.sampleKey === step.sampleKey);
+      ensure(target.binding !== 'prototype.settings' && body?.id === target.requested.id
+        && replay.opens.some(open => open.originalRequestId === target.originalRequestId
+          && open.frameId === frame.id && open.rowKey === target.rowKey && open.returned),
+      'ORIGINAL_REQUIRED_TRACE', step.id);
+    }
+    replay.originalTrajectory!.bindings.push({ stepId: step.id, frameId: frame.id, rowKey: target.rowKey,
+      ...(target.binding === 'prototype.settings' ? { navigationSequence: target.navigationSequence }
+        : { originalRequestId: target.originalRequestId }) });
+  }
   // Prime the references that common/action/function admission will consume,
   // without cloning or resetting the shared byte budget.
   const refs = new Map<string, ArtifactRef>();

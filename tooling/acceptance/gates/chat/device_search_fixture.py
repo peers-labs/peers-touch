@@ -155,10 +155,25 @@ class DeviceSearchCommonFixture:
             "actorManifestRef": json.loads(json.dumps(gate.manifest["actorManifest"])),
             "actors": self.actor_scope, "identityRef": identity_ref,
             "conversationId": gate.conversation,
+            # Original script scope is frozen before any sample write or Search
+            # observation. Recorded entries cannot shrink these requirements.
+            "replayRequirements": {
+                "version": 1, "scriptId": gate.gate_id,
+                "operations": json.loads(json.dumps(gate.replay_required_operations)),
+                "assertions": sorted(gate.replay_required_assertions),
+            },
         }
         if (any(not self.scope[key] for key in ("workspaceId", "gateId", "runId", "suiteRunId"))
                 or self.scope["gateId"] != gate.gate_id or not gate.conversation):
             raise GateError("Search common fixture requires the original run and conversation scope")
+        requirements = self.scope["replayRequirements"]
+        operations = requirements["operations"]
+        if (not operations or not requirements["assertions"]
+                or len({step["id"] for step in operations}) != len(operations)
+                or any(step.get("kind") not in ("content-open", "function-navigation")
+                       or (step.get("sampleKey") not in self.samples if step["kind"] == "content-open"
+                           else not step.get("rowKey")) for step in operations)):
+            raise GateError("Search common fixture has no complete original script requirements")
         self.input_ref = persist_fixture_artifact(gate, "input", {
             "artifactKind": "search-common-fixture-input", "scope": self.scope,
             "samples": [sample.to_dict() for sample in self.samples.values()],

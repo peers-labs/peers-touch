@@ -181,6 +181,28 @@ class SocialContentSearchDesktopGate(DeviceSearchGate):
     # The session fence replays a real cursor from the inherited Search owner.
     # Its 20-row page needs 21 committed rows; no Chat pagination Gate is run.
     history_count = 21
+    replay_required_operations = (
+        {"id": "public_post", "kind": "content-open", "sampleKey": "public-post"},
+        {"id": "private_post", "kind": "content-open", "sampleKey": "private-post"},
+        {"id": "public_old_comment", "kind": "content-open", "sampleKey": "public-comment"},
+        {"id": "private_old_comment", "kind": "content-open", "sampleKey": "private-comment"},
+    )
+    replay_required_assertions = {
+        "native_runtime", "source_build_runtime_identity", "mixed_public_private_messages",
+        "social_source_coverage", "messages_filter", "social_filter", "social_pagination",
+        "public_post_open", "private_post_open", "public_old_comment_open", "private_old_comment_open",
+        "public_post_return", "private_post_return", "public_old_comment_return", "private_old_comment_return",
+        "public_post_issued_binding", "private_post_issued_binding",
+        "public_old_comment_issued_binding", "private_old_comment_issued_binding",
+        "public_old_comment_continuous_viewport", "private_old_comment_continuous_viewport",
+        "private_old_comment_internal_scroll", "block_fixture_references", "block_fixture_visible",
+        "relationship_before_block", "blocked_social_source",
+        "blocked_reference_0", "blocked_reference_1", "blocked_reference_2", "blocked_reference_3",
+        "social_source_partial", "social_source_recovered", "private_parent_delete",
+        "deleted_private_reference", "public_parent_delete", "deleted_public_reference",
+        "private_account_before_switch", "private_account_after_switch", "private_account_reference",
+        "social_logout_concealment", "logout_search_scope", "social_resources_released",
+    }
 
     @property
     def common_social_samples(self) -> tuple:
@@ -311,7 +333,7 @@ return {
                 and search_capture.search_return_context_matches(
                     before, self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS),
                 )
-            ), observation=self.replay.observe_search)
+            ), observation=self.replay.observe_frame)
         finally:
             try:
                 context["after"] = self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS)

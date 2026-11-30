@@ -26,6 +26,7 @@ export type CommonFixtureContext = {
 const approved = new WeakMap<PrototypeSearchReplay, {
   scope: string; rows: Map<string, string>; objects: Map<string, string>;
   actions: Map<string, CapturedActionInterval>; actionFingerprint: string;
+  originalTrajectory: boolean;
 }>();
 const refKey = (ref: ArtifactRef) => JSON.stringify([
   ref.workspaceId, ref.gateId, ref.runId, ref.path, ref.sha256, ref.mediaType,
@@ -106,6 +107,13 @@ export function admitPreparedFunctionTarget(replay: PrototypeSearchReplay, targe
   ensure(approved.get(replay)?.actionFingerprint === JSON.stringify(replay),
     'ORIGINAL_FUNCTION_REQUIRED', target.rowKey);
 }
+export function admitPreparedOriginalTrajectory(replay: PrototypeSearchReplay) {
+  const prepared = approved.get(replay);
+  if (!replay.originalTrajectory && !prepared?.originalTrajectory) return;
+  ensure(replay.originalTrajectory && prepared?.originalTrajectory
+    && prepared.actionFingerprint === JSON.stringify(replay),
+  'ORIGINAL_REQUIRED_TRACE', 'unprepared or changed original trajectory');
+}
 
 /** The caller resolves original ArtifactRefs to bytes; this boundary verifies
  * their actual SHA-256, scope and relationships before installing any text.
@@ -137,11 +145,14 @@ async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts):
     const actions = await prepareRecordedActions(replay, load);
     await prepareRecordedFunctions(replay, load);
     approved.set(replay, { scope: scopeFingerprint(replay), rows: new Map(), objects: new Map(),
-      actions, actionFingerprint: JSON.stringify(replay) });
+      actions, actionFingerprint: JSON.stringify(replay), originalTrajectory: false });
+    ensure(!replay.originalTrajectory, 'ORIGINAL_REQUIRED_TRACE', 'missing pre-write fixture');
     return replay;
   }
   const input = await load(fixture.inputRef);
   const scope = object(input.scope, 'pre-write scope');
+  ensure(JSON.stringify(scope.replayRequirements) === JSON.stringify(replay.originalTrajectory?.requirements),
+    'ORIGINAL_REQUIRED_TRACE', 'requirements differ from the original pre-write input');
   const actors = object(scope.actors, 'fixture actors');
   const viewer = object(actors.alice, 'viewer');
   const author = object(actors.bob, 'author');
@@ -285,6 +296,6 @@ async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts):
   const actions = await prepareRecordedActions(replay, load);
   await prepareRecordedFunctions(replay, load);
   approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows, objects: verifiedObjects,
-    actions, actionFingerprint: JSON.stringify(replay) });
+    actions, actionFingerprint: JSON.stringify(replay), originalTrajectory: !!replay.originalTrajectory });
   return replay;
 }

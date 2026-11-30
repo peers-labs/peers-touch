@@ -2,10 +2,10 @@
 import { webcrypto } from 'node:crypto';
 import { vi } from 'vitest';
 import type { ArtifactRef, CapturedReadOperation, CapturedResourceRef, CommonContentObject,
-  MessagingProjection, PrototypeSearchReplay } from './search-replay.types';
+  MessagingProjection, PrototypeSearchReplay, OriginalReplayRequirements } from './search-replay.types';
 import { decodeSearchTransport, encodeSearchTransport } from './search-replay-transport';
 
-export async function messagingReplayFixture(threaded = false) {
+export async function messagingReplayFixture(threaded = false, requirements?: OriginalReplayRequirements) {
   vi.stubGlobal('crypto', webcrypto);
   const artifacts = new Map<string, Uint8Array<ArrayBuffer>>();
   const refs: ArtifactRef[] = [];
@@ -38,6 +38,7 @@ export async function messagingReplayFixture(threaded = false) {
     workspaceId: reportRef.workspaceId, gateId: 'unit', runId: 'unit', suiteRunId: 'suite',
     fixtureEpoch: 'suite', source: { commit: 'b'.repeat(40), workspaceDigest: `sha256:${'c'.repeat(64)}` },
     actors, identityRef, conversationId: 'conversation',
+    ...(requirements ? { replayRequirements: requirements } : {}),
   }, samples });
   const resource: CapturedResourceRef = { kind: 'message', id: threaded ? 'reply' : 'root',
     conversationId: 'conversation', messageId: threaded ? 'reply' : 'root',

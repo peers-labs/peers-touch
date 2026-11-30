@@ -1,12 +1,14 @@
 /** Synthetic unit input only; never Native evidence or a runnable demo. */
 import { webcrypto } from 'node:crypto';
 import { vi } from 'vitest';
-import type { ArtifactRef, CapturedReadOperation, CapturedResourceRef, CommonContentObject, PrototypeSearchReplay } from './search-replay.types';
+import type { ArtifactRef, CapturedReadOperation, CapturedResourceRef, CommonContentObject,
+  PrototypeSearchReplay, OriginalReplayRequirements } from './search-replay.types';
 import type { Acquired, SocialProjection } from './search-replay-social.types';
 import { commonSocialText } from './search-replay-common';
 import { decodeSearchTransport, encodeSearchTransport } from './search-replay-transport';
 
-export async function socialReplayFixture(privateOwner = true, commentTarget = true, suffix = '') {
+export async function socialReplayFixture(privateOwner = true, commentTarget = true, suffix = '',
+  requirements?: OriginalReplayRequirements) {
   vi.stubGlobal('crypto', webcrypto);
   const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
   const hash = async (bytes: Uint8Array<ArrayBuffer>) => [...new Uint8Array(
@@ -41,6 +43,7 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
     workspaceId: reportRef.workspaceId, gateId: 'unit', runId: 'unit', suiteRunId: 'suite',
     fixtureEpoch: 'suite', source: { commit: 'b'.repeat(40), workspaceDigest: `sha256:${'c'.repeat(64)}` },
     actors, identityRef, conversationId: 'unused',
+    ...(requirements ? { replayRequirements: requirements } : {}),
   }, samples });
   const bodies: CommonContentObject['bodies'] = [];
   for (const sample of samples) {

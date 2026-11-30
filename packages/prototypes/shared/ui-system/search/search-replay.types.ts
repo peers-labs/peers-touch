@@ -133,6 +133,25 @@ export type RecordedOpen = {
   frameId: string; rowKey: string; originalRequestId: string; readRequestId?: string;
   outcome: OpenOutcome['outcome']; originalResolveRef?: ArtifactRef;
   originalOpenRef: ArtifactRef; destinationRefs: ArtifactRef[];
+  returned?: RecordedReturn;
+};
+export type RecordedReturn = {
+  frameId: string; originalReturnRef: ArtifactRef; beforeObservationRef: ArtifactRef;
+  ownerObservationRef: ArtifactRef;
+  context: { query: string; filter: string; selectedRowKey: string; scrollTop: number };
+};
+/** Defined by the original Gate before sample writes, not by recorded entries. */
+export type OriginalReplayRequirements = {
+  version: 1; scriptId: string; assertions: string[];
+  operations: (
+    | { id: string; kind: 'content-open'; sampleKey: string }
+    | { id: string; kind: 'function-navigation'; rowKey: string }
+  )[];
+};
+export type OriginalReplayTrajectory = {
+  requirements: OriginalReplayRequirements;
+  bindings: { stepId: string; frameId: string; rowKey: string;
+    originalRequestId?: string; navigationSequence?: number }[];
 };
 /** Every recorded content body has its pre-write/write/original-readback link. */
 export type CommonContentObject = {
@@ -149,6 +168,9 @@ export type PrototypeSearchReplay = {
   /** Frames retain the original observation order, including cached displays. */
   initialFrameId: string; frames: CapturedFrame[];
   objects: OwnerProjection[]; transitions: RecordedTransition[]; opens: RecordedOpen[];
+  /** Required for final-report assembly; direct diagnostic captures prove only
+   * their explicit rows/actions, never a complete original Journey. */
+  originalTrajectory?: OriginalReplayTrajectory;
   commonFixture?: {
     inputRef: ArtifactRef;
     rows: {
