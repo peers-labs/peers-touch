@@ -58,11 +58,17 @@ booted devices and lease holders are protected. It defaults to a dry run and
 reuses the provider shutdown/delete/readback path, so it introduces no second
 simctl allocation/reclaim channel.
 
-Terminal cleanup calls the canonical `shutdown` operation while the caller
+Terminal cleanup calls canonical `use` with `activity: shutdown` and a null
+target while the caller
 still holds the physical lease for devices it booted from Shutdown. It verifies
 the stopped provider and retained directory without changing installed-content
 identity, including failed/interrupted shutdown. Already-running devices are
-retained as running; release never erases or deletes them.
+retained as running; the consumer refreshes the stable device binding after
+physical acquisition. Declined installations do not schedule shutdown.
+Release never erases or deletes devices. The version-one action set stays
+unchanged so all worktrees can read the shared resource document. Legacy
+terminal shutdown records are repaired only by the original owner's explicit
+scoped transaction, with a byte backup and no changes to foreign records.
 
 ## How to verify
 

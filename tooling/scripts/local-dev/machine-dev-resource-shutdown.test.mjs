@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IOSResourceProvider } from './machine-dev-ios-provider.mjs';
-import { readResourceState } from './machine-dev-resource-contract.mjs';
+import { readResourceState, RESOURCE_ACTIONS } from './machine-dev-resource-contract.mjs';
 import { resourceFixture } from './fixtures/resource-owner.mjs';
 
 function runningShutdown(f) {
@@ -18,7 +18,9 @@ function runningShutdown(f) {
   f.setProfile('alpha');
   f.devices.get(device.providerId).state = 'Booted';
   const content = readResourceState({ home: f.home }).instances[0].content;
-  const operation = f.owner.propose({ resourceId: device.id, action: 'shutdown' });
+  const operation = f.owner.propose({ resourceId: device.id, action: 'use', activity: 'shutdown' });
+  assert.equal(operation.action, 'use');
+  assert.equal(operation.activity, 'shutdown');
   assert.equal(operation.status, 'ready');
   assert.equal(operation.target, null);
   assert.match(operation.impact.dataImpact, /Keychain are preserved/);
@@ -64,7 +66,7 @@ for (const stopped of [false, true]) {
 test('shutdown rejects changed source and missing physical lease before mutation', (t) => {
   const f = resourceFixture(t);
   const [device] = f.create();
-  const operation = f.owner.propose({ resourceId: device.id, action: 'shutdown' });
+  const operation = f.owner.propose({ resourceId: device.id, action: 'use', activity: 'shutdown' });
   f.setDigest('changed');
   assert.throws(() => f.owner.begin(operation.id), { code: 'RUNTIME_IDENTITY_MISMATCH' });
   f.owner.verifyLease = () => { throw new Error('physical lease held by another owner'); };
@@ -77,7 +79,7 @@ test('shutdown of active sessions requires its exact decision and checks session
   const [device] = f.create();
   f.devices.get(device.providerId).state = 'Booted';
   f.devices.get(device.providerId).sessions = [{ pid: 111, bundleId: 'test.app' }];
-  const operation = f.owner.propose({ resourceId: device.id, action: 'shutdown' });
+  const operation = f.owner.propose({ resourceId: device.id, action: 'use', activity: 'shutdown' });
   assert.equal(operation.status, 'pending');
   assert.throws(() => f.owner.begin(operation.id), { code: 'RESOURCE_DECISION_REQUIRED' });
   f.owner.decide(operation.id, 'force', operation.impactDigest);
@@ -99,4 +101,24 @@ test('provider shutdown is idempotent and never erases, uninstalls or deletes', 
   assert.deepEqual(calls, [['shutdown', id]]);
   provider.inspect = () => ({ exists: true, directoryExists: true, state: 'Booted' });
   assert.throws(() => provider.shutdown(id), { code: 'RESOURCE_SHUTDOWN_UNVERIFIED' });
+});
+
+test('shutdown keeps the version-one action contract and refuses installation inputs', (t) => {
+  const f = resourceFixture(t);
+  const [device] = f.create();
+  assert.deepEqual([...RESOURCE_ACTIONS], ['use', 'boot', 'install', 'reset', 'delete']);
+  for (const request of [
+    { action: 'shutdown' },
+    { action: 'boot', activity: 'shutdown' },
+    { action: 'use', activity: 'unknown' },
+    { action: 'use', activity: 'shutdown', target: { bundleId: 'test.app' } },
+    { action: 'use', activity: 'shutdown', appPath: f.appPath },
+  ]) {
+    assert.throws(() => f.owner.propose({ resourceId: device.id, ...request }), { code: 'INVALID_ARGUMENT' });
+  }
+  const operation = f.owner.propose({ resourceId: device.id, action: 'use', activity: 'shutdown' });
+  f.owner.begin(operation.id);
+  assert.throws(() => f.owner.installDuringUse(operation.id, f.appPath), { code: 'RESOURCE_OPERATION_MISMATCH' });
+  assert.throws(() => f.owner.buildIdentity(operation.id), { code: 'RESOURCE_OPERATION_MISMATCH' });
+  assert.equal(f.devices.get(device.providerId).installed, null);
 });

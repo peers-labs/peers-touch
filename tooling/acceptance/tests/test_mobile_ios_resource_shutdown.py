@@ -1,7 +1,8 @@
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.provisioners.mobile_ios_resources import MobileIOSResources
 
@@ -26,7 +27,7 @@ class MobileIOSResourceShutdownTests(unittest.TestCase):
 
         def call(action, profile, *args, **kwargs):
             if action == "resource-propose":
-                self.events.append((args[3], args[1]))
+                self.events.append(("shutdown" if "--resource-activity" in args else args[3], args[1]))
                 return {"status": "ready", "id": args[1]}
             return {}
 
@@ -73,6 +74,50 @@ class MobileIOSResourceShutdownTests(unittest.TestCase):
 
     def test_acquired_but_never_booted_device_only_releases_lease(self):
         owner = self.owner({"archive": "Shutdown"})
+        owner.release()
+        self.assertEqual(self.events, [("release", "archive")])
+
+    def test_refused_installation_does_not_schedule_provider_shutdown(self):
+        owner = self.owner({"archive": "Shutdown"})
+        owner.call.return_value = {"status": "pending", "id": "refused"}
+        owner.call.side_effect = None
+        with self.assertRaisesRegex(Exception, "Specific overwrite decision required"):
+            owner.mutate("archive", "install")
+        owner.release()
+        self.assertEqual(self.events, [("release", "archive")])
+        self.assertEqual(owner._booted_clients, set())
+
+    def test_binding_is_refreshed_by_stable_id_after_physical_acquisition(self):
+        owner = self.owner({"archive": "Shutdown"})
+        source = {"branch": "fixture", "head": "a" * 40, "workspaceDigest": "clean"}
+        binding = {"id": "archive", "providerId": "11111111-1111-1111-1111-111111111111",
+                   "name": "archive", "profile": "test-ios", "source": source,
+                   "observation": {"state": "Shutdown", "runtimeName": "iOS Fixture"}}
+        selectors = []
+        original_call = owner.call.side_effect
+
+        def call(action, profile, *args, **kwargs):
+            if action == "resource-binding":
+                selectors.append(args[1])
+                return deepcopy(binding)
+            if action == "validate-lease":
+                return {"source": source}
+            return original_call(action, profile, *args, **kwargs)
+
+        lease = owner.leases["archive"]
+        lease.acquire = Mock(side_effect=lambda: (
+            binding["observation"].update(state="Booted") or lease))
+        factory = SimpleNamespace(MachineLease=lambda *args: lease, MachineLeaseError=RuntimeError)
+        owner.bindings = {}
+        owner.leases = {}
+        owner.call.side_effect = call
+        with patch("tooling.acceptance.provisioners.mobile_ios_resources._machine_lease_owner",
+                   return_value=factory):
+            owner.acquire(["archive"])
+        self.assertEqual(selectors, ["archive", "archive"])
+        self.assertEqual(owner.bindings["archive"]["observation"]["state"], "Booted")
+        owner.boot("archive")
+        self.events.clear()
         owner.release()
         self.assertEqual(self.events, [("release", "archive")])
 

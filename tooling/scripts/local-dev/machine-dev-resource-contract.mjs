@@ -8,7 +8,11 @@ export const RESOURCE_KIND = 'simulator.ios';
 export const RESOURCE_STATES = new Set([
   'preparing', 'present', 'removing', 'removed', 'cleanup-failed', 'ownership-unknown',
 ]);
-export const RESOURCE_ACTIONS = new Set(['use', 'boot', 'shutdown', 'install', 'reset', 'delete']);
+export const RESOURCE_ACTIONS = new Set(['use', 'boot', 'install', 'reset', 'delete']);
+
+export function isResourceShutdown(operation) {
+  return operation.action === 'use' && operation.activity === 'shutdown';
+}
 
 export function readResourceState(options = {}) {
   const file = machineResourcesPath(options.home);
@@ -154,6 +158,9 @@ export function validateResourceState(state) {
   for (const operation of state.operations) {
     if (!/^[a-f0-9]{32}$/.test(operation.id) || operations.has(operation.id) ||
         !ids.has(operation.resourceId) || !RESOURCE_ACTIONS.has(operation.action) ||
+        (operation.activity !== undefined && (
+          !isResourceShutdown(operation) || operation.target !== null ||
+          operation.appPath != null || operation.installedTarget != null)) ||
         !['pending', 'declined', 'ready', 'running', 'succeeded', 'failed', 'cancelled'].includes(operation.status)) {
       fail('RESOURCE_STORE_INVALID', 'invalid resource operation');
     }

@@ -89,6 +89,12 @@ class MobileIOSResources:
             except _machine_lease_owner().MachineLeaseError as error:
                 raise BlockedError(reason=f"Machine Dev iOS lease: {error.code}: {error}",
                                    resource="mobile-simulator:physical-device") from error
+            locked = self.call("resource-binding", profile, "--selector", binding["id"],
+                               lease=self.leases[client_id])
+            if any(locked.get(field) != binding.get(field) for field in ("id", "providerId", "profile", "source")):
+                raise BlockedError(reason="iOS resource identity changed during physical lease acquisition",
+                                   resource="mobile-simulator:physical-device")
+            self.bindings[client_id] = locked
         return {
             client_id: {**binding, "udid": binding["providerId"], "name": binding["name"],
                         "runtime": binding["observation"]["runtimeName"]}
@@ -99,7 +105,10 @@ class MobileIOSResources:
         binding = self.bindings[client_id]
         profile = self.selections[client_id]["profile"]
         lease = self.leases[client_id]
-        arguments = ["--resource-id", binding["id"], "--resource-action", action]
+        arguments = ["--resource-id", binding["id"], "--resource-action",
+                     "use" if action == "shutdown" else action]
+        if action == "shutdown":
+            arguments += ["--resource-activity", "shutdown"]
         if target_file is not None:
             arguments += ["--target-file", str(target_file)]
         if app_path is not None:
@@ -107,16 +116,16 @@ class MobileIOSResources:
         # Both devices submit through the same workspace lifecycle owner.
         # Queue Suite mutations without replacing its physical/resource fences.
         with self._mutation_lock:
-            # Mark before the operation: install/boot can start the provider
-            # and then fail. A partially started device still needs cleanup.
-            if action in {"boot", "install"} and binding["observation"]["state"] == "Shutdown":
-                self._booted_clients.add(client_id)
             operation = self.call("resource-propose", profile, *arguments, lease=lease)
             if operation["status"] == "pending" and action == "install":
                 operation = self.decide_install(client_id, operation, lease=lease)
             if operation["status"] != "ready":
                 raise BlockedError(reason=f"Specific overwrite decision required: {json.dumps(operation, ensure_ascii=False)}",
                                    resource="mobile-simulator:resource-overwrite")
+            # Only admitted execution can start the provider. Keep partial
+            # mutations in cleanup, without marking a refused installation.
+            if action in {"boot", "install"} and binding["observation"]["state"] == "Shutdown":
+                self._booted_clients.add(client_id)
             return self.call("resource-mutate", profile, "--operation-id", operation["id"], lease=lease, timeout=360)
 
     def decide_install(self, client_id: str, operation: Mapping[str, Any], *, lease):

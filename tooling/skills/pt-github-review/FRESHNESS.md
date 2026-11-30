@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-11-30
-covered_docs_hash: 184f6439ca84340eda1ba0474f0148c9ca9f491c43ce8dd2ec9bc8335ff468a2
+covered_docs_hash: a71f242cbe9931143a11bbf20c10a4995f79d515f6c9b8d56d2523d3f744dac4
 
 covered_docs:
   - AGENTS.md
@@ -25,6 +25,17 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-11-30 Retained Simulator Shutdown Review
+
+Reviewed the Local Dev integration and resource invariant changes. Shutdown
+uses the original version-one `use` action with an optional activity and null
+target. It retains source/lease/session fences and cannot install or produce a
+build identity. The original owner repairs only terminal legacy records from
+the selected workspace/Profile under its existing transaction, preserving
+foreign active state and a backup of the original bytes. Acceptance refreshes
+the stable binding after physical acquisition and schedules cleanup only for
+admitted execution. Source regressions do not establish native product proof.
 
 ## 2026-11-30 Parent Deadline Rule Review
 
