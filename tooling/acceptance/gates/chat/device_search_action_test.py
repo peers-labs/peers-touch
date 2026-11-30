@@ -1,0 +1,78 @@
+"""Gate action boundaries; synthetic source checks, never Native proof."""
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from selenium.webdriver.common.keys import Keys
+
+from tooling.acceptance.core import GateError
+from tooling.acceptance.gates.chat.device_search_runner import DeviceSearchGate
+
+
+class DeviceSearchActionTests(unittest.TestCase):
+    def gate(self):
+        events = []
+        gate = object.__new__(DeviceSearchGate)
+        client = Mock()
+        gate.clients = {"alice": client}
+        gate.replay = SimpleNamespace(
+            begin_action=Mock(side_effect=lambda name, intent: (
+                events.append(("before", name, intent)), {"name": name},
+            )[1]),
+            finish_action=Mock(side_effect=lambda pending: events.append(("after", pending["name"]))),
+        )
+        gate.wait_js = Mock()
+        gate.settled = Mock(side_effect=lambda: events.append(("settled",)))
+        gate.press = Mock(side_effect=lambda key: events.append(("key", key)))
+        return gate, client, events
+
+    def test_query_wraps_one_real_input_sequence_and_terminal_observation(self):
+        gate, client, events = self.gate()
+        field = client.find_element.return_value
+        field.clear.side_effect = lambda: events.append(("clear",))
+        field.send_keys.side_effect = lambda value: events.append(("input", value))
+        gate.fill("线程", replay_name="query")
+        self.assertEqual(events, [
+            ("before", "query", {"kind": "query", "value": "线程", "admitted": True}),
+            ("clear",), ("input", "线程"), ("settled",), ("after", "query"),
+        ])
+        self.assertEqual(field.send_keys.call_count, 1)
+        self.assertEqual(gate.replay.finish_action.call_count, 1)
+
+    def test_already_selected_filter_is_not_fabricated_as_a_new_action(self):
+        gate, client, events = self.gate()
+        button = client.find_element.return_value
+        button.get_attribute.return_value = "true"
+        gate.select_filter("messages", replay_name="filter")
+        self.assertEqual(events, [])
+        button.click.assert_not_called()
+        gate.replay.begin_action.assert_not_called()
+        button.get_attribute.return_value = "false"
+        button.click.side_effect = lambda: events.append(("click",))
+        gate.select_filter("functions", replay_name="filter")
+        self.assertEqual(events, [
+            ("before", "filter", {"kind": "filter", "filterId": "functions"}),
+            ("click",), ("settled",), ("after", "filter"),
+        ])
+
+    def test_submit_consumes_retained_selection_before_recording_the_actual_enter(self):
+        gate, client, events = self.gate()
+        client.execute_script.return_value = 2
+        gate.submit_input(replay_name="submit")
+        self.assertEqual(events, [
+            ("key", Keys.ARROW_UP), ("key", Keys.ARROW_UP),
+            ("before", "submit", {"kind": "submit"}),
+            ("key", Keys.ENTER), ("settled",), ("after", "submit"),
+        ])
+
+    def test_failed_before_observation_does_not_dispatch_or_retry_the_action(self):
+        gate, client, _ = self.gate()
+        gate.replay.begin_action.side_effect = GateError("original frame changed")
+        with self.assertRaises(GateError):
+            gate.fill("线程", replay_name="query")
+        client.find_element.assert_not_called()
+        gate.replay.finish_action.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

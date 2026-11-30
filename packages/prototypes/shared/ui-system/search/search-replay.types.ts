@@ -86,6 +86,19 @@ export type RecordedIntent =
   | { kind: 'filter'; filterId: string }
   | { kind: 'submit' | 'refresh' | 'retry' }
   | { kind: 'more'; continuation: string };
+export type CapturedAction = {
+  sequence: number; identity: string; intent: RecordedIntent;
+  query: string; mode: 'suggest' | 'submit' | 'functions'; filter: string;
+  outcome: 'settled' | 'retryable' | 'denied' | 'cancelled';
+  errorKey: string | null; truncated: boolean;
+  calls: (Omit<CapturedReadOperation, 'partition' | 'sources'> & {
+    outcome: 'pending' | 'succeeded' | 'failed'; responseRead: CapturedReadOperation | null;
+  })[];
+};
+export type CapturedActionInterval = {
+  fromSequence: number; toSequence: number; intent: RecordedIntent;
+  actions: CapturedAction[]; requestIds: string[]; outcome: CapturedAction['outcome'];
+};
 export type RecordedTransition = {
   id: string; generation: number; fromFrameId: string; fromFrameRevision: number;
   /** Actual calls started by this action; empty for cached/local responses. */

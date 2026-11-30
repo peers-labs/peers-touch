@@ -81,6 +81,22 @@ def original_frame():
 
 
 class OriginalReplayTests(unittest.TestCase):
+    def test_more_uses_the_continuation_from_the_same_original_before_frame(self):
+        owner = search_owner()
+        gate = SimpleNamespace(common_fixture=SimpleNamespace(input_ref={"path": "input"}),
+                               report=SimpleNamespace(runtime={"search": {}}))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        recorder.record_frame = Mock(return_value={"owner": owner})
+        pending = recorder.begin_action("more", {"kind": "more"})
+        self.assertEqual(pending["intent"], {"kind": "more", "continuation": "original-next"})
+        self.assertEqual(recorder.record_frame.call_count, 1)
+        self.assertEqual(owner["page"]["nextCursor"], "original-next")
+        with self.assertRaises(GateError):
+            recorder.begin_action("wrong", {"kind": "more", "continuation": "another"})
+        owner["page"]["nextCursor"] = ""
+        with self.assertRaises(GateError):
+            recorder.begin_action("missing", {"kind": "more"})
+
     def test_original_action_keeps_cancelled_prelude_calls_and_cached_final_has_no_new_call(self):
         identity = search_owner()["identity"]
         intent = {"kind": "query", "value": "query", "admitted": True}

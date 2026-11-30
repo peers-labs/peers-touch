@@ -640,7 +640,10 @@ class DeviceSearchGate(NativeTwoClientGate):
             }
             raise
 
-    def fill(self, query: str) -> None:
+    def fill(self, query: str, *, replay_name: str | None = None) -> None:
+        pending = self.replay.begin_action(replay_name, {
+            "kind": "query", "value": query, "admitted": True,
+        }) if replay_name else None
         field = self.field()
         field.clear()
         field.send_keys(query)
@@ -656,13 +659,22 @@ class DeviceSearchGate(NativeTwoClientGate):
             "Search terminal content",
         )
         self.settled()
+        if pending:
+            self.replay.finish_action(pending)
 
-    def submit(self, query: str) -> None:
-        self.open_search()
-        messages = self.receiver.find_element('[data-search-filter="messages"]')
-        if messages.get_attribute("aria-selected") != "true":
-            messages.click()
-        self.fill(query)
+    def select_filter(self, filter_id: str, *, replay_name: str | None = None) -> None:
+        button = self.receiver.find_element(f'[data-search-filter="{filter_id}"]')
+        if button.get_attribute("aria-selected") == "true":
+            return
+        pending = self.replay.begin_action(replay_name, {
+            "kind": "filter", "filterId": filter_id,
+        }) if replay_name else None
+        button.click()
+        self.settled()
+        if pending:
+            self.replay.finish_action(pending)
+
+    def submit_input(self, *, replay_name: str | None = None) -> None:
         # A same-intent return correctly retains selection. Submission is a
         # distinct action: move that retained cursor back to the input before
         # Enter, rather than accidentally opening the selected result.
@@ -672,8 +684,17 @@ class DeviceSearchGate(NativeTwoClientGate):
         """)
         for _ in range(moves):
             self.press(Keys.ARROW_UP)
+        pending = self.replay.begin_action(replay_name, {"kind": "submit"}) if replay_name else None
         self.press(Keys.ENTER)
         self.settled()
+        if pending:
+            self.replay.finish_action(pending)
+
+    def submit(self, query: str, *, replay_name: str | None = None) -> None:
+        self.open_search()
+        self.select_filter("messages", replay_name=replay_name + "_filter" if replay_name else None)
+        self.fill(query, replay_name=replay_name + "_query" if replay_name else None)
+        self.submit_input(replay_name=replay_name + "_submit" if replay_name else None)
 
     def rows(self) -> str:
         return str(self.receiver.execute_script(
@@ -1096,22 +1117,21 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.replay.record_return(entry, name + "_return")
 
     def prove_cache(self) -> None:
-        self.submit(self.query)
+        self.submit(self.query, replay_name="chinese_search")
         self.visible("chinese_search", lambda: self.query in self.rows())
         self.step("search.presentation.results",
                   lambda: self.capture_presentation("chinese_search"), "alice")
         self.prove_space_returns_input()
-        self.cached("repeat_cache", lambda: self.press(Keys.ENTER))
+        self.cached("repeat_cache", lambda: self.submit_input(replay_name="repeat_cache"))
         def reopen() -> None:
             self.press(Keys.ESCAPE)
             self.wait_js("!document.querySelector('.pt-search-field')", "Search closed")
             self.open_search()
         self.cached("reopen_cache", reopen)
         # Warm suggest separately; returning to the prefix reuses that frame.
-        self.fill(self.query)
+        self.fill(self.query, replay_name="warm_suggest")
         self.prove_input_continuity()
-        self.press(Keys.ENTER)
-        self.settled()
+        self.submit_input(replay_name="compact_message_metadata")
         self.visible("compact_message_metadata", lambda: (
             self.query in self.rows()
             and compact_search_rows(self.surface()["presentation"]["rows"])
@@ -1201,12 +1221,16 @@ class DeviceSearchGate(NativeTwoClientGate):
             "enabled next-page action on the completed Search page",
         )
         before = self.surface()
+        pending = self.replay.begin_action(f"pagination_{before_count}_{after_count}", {
+            "kind": "more",
+        })
         self.receiver.find_element(".pt-search-more", 20).click()
         self.wait_js(
             f"document.querySelectorAll('.pt-search-row').length === {after_count}"
             " && document.querySelector('.pt-search-body')?.getAttribute('aria-busy') === 'false'",
             f"completed real Search page with {after_count} messages", timeout=timeout,
         )
+        self.replay.finish_action(pending)
         self.report.runtime["search"].setdefault("paginationActions", []).append({
             "beforeCount": before_count, "afterCount": after_count,
             "before": before, "after": self.surface(),
@@ -1339,24 +1363,24 @@ class DeviceSearchGate(NativeTwoClientGate):
         ))
 
     def prove_states(self) -> None:
-        self.fill(f"empty-{uuid.uuid4().hex}")
+        self.fill(f"empty-{uuid.uuid4().hex}", replay_name="empty_state")
         self.visible("empty_state", lambda: bool(self.receiver.find_elements(".pt-search-empty")))
         self.step("search.presentation.empty",
                   lambda: self.capture_presentation("empty_state"), "alice")
-        self.fill("...")
-        self.press(Keys.ENTER)
+        self.fill("...", replay_name="invalid_query")
+        self.submit_input(replay_name="invalid_query_error")
         self.wait_js("!!document.querySelector('.pt-search-error')", "typed invalid-query UI")
         self.visible("invalid_query_error", lambda: bool(
             self.receiver.find_elements(".pt-search-error")
         ))
         self.step("search.presentation.error",
                   lambda: self.capture_presentation("invalid_query_error"), "alice")
-        self.fill(f"线程 {self.token}")
+        self.fill(f"线程 {self.token}", replay_name="invalid_query_recovery")
         self.visible("invalid_query_recovery", lambda: (
             self.token in self.rows() and not self.receiver.find_elements(".pt-search-error")
         ))
-        self.fill("隐私")
-        self.receiver.find_element('[data-search-filter="functions"]').click()
+        self.fill("隐私", replay_name="functions_query")
+        self.select_filter("functions", replay_name="functions_filter")
         self.receiver.find_element(".pt-search-row", 20).click()
         self.wait_js("!!document.querySelector('[data-pt-section-host=\"security\"]')", "real Settings")
         self.visible("functions_navigation", lambda: not self.receiver.find_elements('[data-page="search"]'),
@@ -1505,7 +1529,7 @@ class DeviceSearchGate(NativeTwoClientGate):
             self.conversation = self.step("conversation.open", self.open_conversation)
             self.step("message.seed", self.seed, "bob")
             try:
-                self.submit(f"filler-{self.token}")
+                self.submit(f"filler-{self.token}", replay_name="pagination_start")
                 self.wait_js("document.querySelectorAll('.pt-search-row').length === 20",
                              "first real Search page", timeout=90)
                 self.next_search_page(20, 40, 30)

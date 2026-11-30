@@ -145,9 +145,17 @@ Chat 必需呈现字段缺失时返回 `MISSING_MESSAGING_DISPLAY`，不补种�
 动作序号只区分原 handler，不冒充 Native UUID；晚到完成、换身份及截断记录
 不能成为回放来源。后台重验不归到上一条用户动作。
 
-这些准入检查不独自完成 Native 对照。原 Gate 仍须补齐初始状态、原查询动作传输、
-转换记录和完整回放组装，再从两个实际入口执行同一脚本。源码反例通过不代表
-当前源码已完成原生 Journey。
+原 Gate 在明确记录的输入、筛选、提交和翻页步骤前后采集显示帧。动作引用绑定
+这两份帧及 owner；More 的 continuation 直接取同次点击前 owner 的值。
+`prepareCommonFixture` 复用原字节加载器核验动作、帧和 owner 引用，
+`search-replay-actions.ts` 核对完整动作区间及身份，再绑定当前回放输入。
+未经准备或准备后修改的输入返回 `ORIGINAL_ACTION_REQUIRED`。
+`search-replay-reads.ts` 逐项核对实际调用与成功、失败、取消结果；成功的中间页
+保留完整读取向量，即使它没有发布显示帧。取消调用不能供给显示行，缓存命中
+不能冒充新调用，显示帧的读取向量也不能改变原完成响应。
+
+这些准入检查不独自完成 Native 对照。完整回放组装、原功能导航目标及两个
+实际入口的同脚本对照仍需完成。源码反例通过不代表当前源码已完成原生 Journey。
 `search-replay-loader.ts` 在解析前限量读取清单（4 KiB）及数据（8 MiB）。
 静态 DOM 观察中的 `groupId` 对应共享 model 的 `key`，可空显示字段按观察语义
 省略；原文件不变。加载失败显示具体诊断，不转入 seed 数据。

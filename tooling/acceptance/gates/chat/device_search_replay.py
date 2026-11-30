@@ -333,7 +333,13 @@ class DeviceSearchReplayRecorder:
         if len(self.transitions) >= 64:
             raise GateError("Search replay original transition budget exceeded")
         frame = self.record_frame(name + "_before_action")
-        return {"name": name, "intent": copy.deepcopy(intent), "frame": frame}
+        intent = copy.deepcopy(intent)
+        if intent.get("kind") == "more":
+            cursor = (frame["owner"].get("page") or {}).get("nextCursor")
+            if not cursor or intent.get("continuation", cursor) != cursor:
+                raise GateError("Search replay More has no matching original continuation")
+            intent["continuation"] = cursor
+        return {"name": name, "intent": intent, "frame": frame}
 
     def finish_action(self, pending: dict[str, Any]) -> dict[str, Any]:
         frame = self.record_frame(pending["name"] + "_after_action")
@@ -348,7 +354,7 @@ class DeviceSearchReplayRecorder:
         transition = {
             "name": pending["name"], "fromFrameRef": pending["frame"]["frameRef"],
             "frameRefs": [frame["frameRef"]], "nativeActionRef": action_ref,
-            "nativeObservationRefs": [frame["ownerObservationRef"], frame["frameRef"]],
+            "nativeObservationRefs": [frame["frameRef"]],
             "intent": observed["intent"], "requestIds": observed["requestIds"],
             "outcome": observed["outcome"],
         }

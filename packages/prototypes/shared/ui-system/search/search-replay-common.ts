@@ -1,6 +1,7 @@
 /** Prepare original Search rows and content targets from pre-write inputs. */
 import type {
-  ArtifactRef, CapturedFrame, CapturedReadObservation, MessagingProjection, PrototypeSearchReplay,
+  ArtifactRef, CapturedActionInterval, CapturedFrame, CapturedReadObservation,
+  MessagingProjection, PrototypeSearchReplay,
 } from './search-replay.types';
 import { capturedReadKey, capturedResourceKey, capturedRowRead, capturedRows } from './search-replay-reads';
 import {
@@ -9,6 +10,7 @@ import {
 import { prepareSocialCommonObjects, socialCommonFingerprint } from './search-replay-social-common';
 import type { SocialProjection } from './search-replay-social.types';
 import { messagingCommonFingerprint, prepareMessagingCommonObjects } from './search-replay-chat-common';
+import { prepareRecordedActions } from './search-replay-actions';
 
 type JsonObject = Record<string, unknown>;
 type Digest = { sha256: string; byteLength: number };
@@ -20,6 +22,7 @@ export type CommonFixtureContext = {
 };
 const approved = new WeakMap<PrototypeSearchReplay, {
   scope: string; rows: Map<string, string>; objects: Map<string, string>;
+  actions: Map<string, CapturedActionInterval>; actionFingerprint: string;
 }>();
 const refKey = (ref: ArtifactRef) => JSON.stringify([
   ref.workspaceId, ref.gateId, ref.runId, ref.path, ref.sha256, ref.mediaType,
@@ -93,6 +96,13 @@ export function admitPreparedMessagingObject(replay: PrototypeSearchReplay, proj
     && prepared.objects.get(projection.key) === messagingCommonFingerprint(replay, projection),
   'COMMON_MESSAGING_FIXTURE_REQUIRED', projection.key);
 }
+export function approvedRecordedActions(replay: PrototypeSearchReplay) {
+  if (!replay.transitions.length) return new Map<string, CapturedActionInterval>();
+  const result = approved.get(replay);
+  ensure(result?.actionFingerprint === JSON.stringify(replay),
+    'ORIGINAL_ACTION_REQUIRED', 'unprepared or changed replay');
+  return result.actions;
+}
 
 /** The caller resolves original ArtifactRefs to bytes; this boundary verifies
  * their actual SHA-256, scope and relationships before installing any text.
@@ -103,7 +113,6 @@ export async function prepareCommonFixture(
   checkInputBudget(value);
   nativeEnvelopeSchema(value, 'replay');
   const replay = structuredClone(value) as PrototypeSearchReplay;
-  if (!replay.commonFixture) return replay;
   const fixture = replay.commonFixture;
   const cache = new Map<string, JsonObject>();
   let totalBytes = 0;
@@ -111,7 +120,8 @@ export async function prepareCommonFixture(
     const key = refKey(ref);
     if (cache.has(key)) return cache.get(key)!;
     ensure(ref.workspaceId === replay.identity.reportRef.workspaceId
-      && ref.gateId === fixture.inputRef.gateId && ref.runId === fixture.inputRef.runId
+      && ref.gateId === (fixture?.inputRef ?? replay.identity.reportRef).gateId
+      && ref.runId === (fixture?.inputRef ?? replay.identity.reportRef).runId
       && ref.mediaType === 'application/json'
       && replay.integrity.verifiedArtifacts.some(item => sameRef(item.ref, ref) && item.sha256 === ref.sha256),
     'WRONG_COMMON_ARTIFACT_SCOPE', ref.path);
@@ -126,6 +136,12 @@ export async function prepareCommonFixture(
     cache.set(key, data);
     return data;
   };
+  if (!fixture) {
+    const actions = await prepareRecordedActions(replay, load);
+    approved.set(replay, { scope: scopeFingerprint(replay), rows: new Map(), objects: new Map(),
+      actions, actionFingerprint: JSON.stringify(replay) });
+    return replay;
+  }
   const input = await load(fixture.inputRef);
   const scope = object(input.scope, 'pre-write scope');
   const actors = object(scope.actors, 'fixture actors');
@@ -268,6 +284,8 @@ export async function prepareCommonFixture(
     JSON.stringify([mapping.objectKey, mapping.originalRequestId]))).size === (fixture.objects ?? []).length
     && (fixture.objects ?? []).every(mapping => verifiedObjects.has(mapping.objectKey)),
     'UNBOUND_COMMON_OBJECT', 'original content mappings');
-  approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows, objects: verifiedObjects });
+  const actions = await prepareRecordedActions(replay, load);
+  approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows, objects: verifiedObjects,
+    actions, actionFingerprint: JSON.stringify(replay) });
   return replay;
 }

@@ -1,7 +1,7 @@
 /** Relationships for observations already produced by the original Query owner. */
 import type { SearchResultRowData } from '@peers-touch/ui-composite';
 import type {
-  CapturedFrame, CapturedReadOperation, CapturedResourceRef, CapturedRowRead,
+  CapturedActionInterval, CapturedFrame, CapturedReadOperation, CapturedResourceRef, CapturedRowRead,
   PrototypeSearchReplay,
 } from './search-replay.types';
 import { ensure } from './search-replay-schema';
@@ -85,9 +85,14 @@ function matchesDisplayResource(row: SearchResultRowData, association: CapturedR
     && row.resource.kind === association.resource.kind;
 }
 
-export function admitTransitionReads(replay: PrototypeSearchReplay) {
+export function admitTransitionReads(
+  replay: PrototypeSearchReplay, actions: ReadonlyMap<string, CapturedActionInterval>,
+) {
   const calls = new Set<string>();
+  const completed = new Map<string, CapturedReadOperation>();
   for (const transition of replay.transitions) {
+    const action = actions.get(transition.id);
+    ensure(action, 'ORIGINAL_ACTION_REQUIRED', transition.id);
     const sourceIndex = replay.frames.findIndex(frame => frame.id === transition.fromFrameId);
     const available = new Set(replay.frames.slice(0, sourceIndex + 1)
       .flatMap(frame => frame.readObservation?.reads.map(read => read.requestId) ?? []));
@@ -95,17 +100,39 @@ export function admitTransitionReads(replay: PrototypeSearchReplay) {
     ensure(started.size === transition.requestIds.length
       && transition.requestIds.every(id => !calls.has(id) && !available.has(id)),
     'DUPLICATE_READ_CALL', transition.id);
+    const originalCalls: string[] = [];
+    action.actions.forEach((original, index) => {
+      ensure(original.sequence === action.fromSequence + index + 1
+        && original.identity === replay.identity.readIdentity && !original.truncated,
+      'WRONG_ORIGINAL_ACTION_SCOPE', transition.id);
+      for (const call of original.calls) {
+        ensure(call.identity === original.identity && call.locale === replay.identity.locale
+          && call.query === original.query && call.mode === original.mode && call.filter === original.filter
+          && (call.outcome !== 'pending' || original.outcome === 'cancelled'),
+        'WRONG_ORIGINAL_CALL', call.requestId);
+        originalCalls.push(call.requestId);
+        if (call.outcome === 'succeeded') {
+          const read = call.responseRead;
+          ensure(read && ['requestId', 'identity', 'query', 'mode', 'filter', 'locale', 'cursor', 'refresh']
+            .every(field => read[field as keyof CapturedReadOperation] === call[field as keyof typeof call])
+            && new Set(read.sources.map(source => source.sourceId)).size === read.sources.length,
+          'MISSING_OPERATION_RESPONSE', call.requestId);
+          completed.set(call.requestId, read);
+        } else ensure(call.responseRead === null, 'WRONG_OPERATION_RESPONSE', call.requestId);
+      }
+    });
+    ensure(originalCalls.length === started.size && originalCalls.every((id, index) =>
+      id === transition.requestIds[index]), 'WRONG_ORIGINAL_CALLS', transition.id);
     transition.requestIds.forEach(id => calls.add(id));
-    const observed = new Set<string>();
     for (const frameId of transition.frameIds) {
       const frame = replay.frames.find(frame => frame.id === frameId)!;
       for (const read of frame.readObservation?.reads ?? []) {
-        ensure(available.has(read.requestId) || started.has(read.requestId),
+        const response = completed.get(read.requestId);
+        ensure(available.has(read.requestId) || started.has(read.requestId) && response,
           'WRONG_RESPONSE_READ', frame.id);
-        observed.add(read.requestId);
+        ensure(!response || capturedReadKey(read) === capturedReadKey(response),
+          'WRONG_OPERATION_RESPONSE', read.requestId);
       }
     }
-    if (transition.outcome === 'settled') ensure([...started].every(id => observed.has(id)),
-      'MISSING_OPERATION_RESPONSE', transition.id);
   }
 }

@@ -236,6 +236,30 @@ const intent = discriminated('kind', {
   submit: object({ kind: choices('submit') }), refresh: object({ kind: choices('refresh') }),
   retry: object({ kind: choices('retry') }), more: object({ kind: choices('more'), continuation: id }),
 });
+const actionIntent = discriminated('kind', {
+  query: object({ kind: choices('query'), value: text, admitted: boolean }),
+  filter: object({ kind: choices('filter'), filterId: id }),
+  submit: object({ kind: choices('submit') }), refresh: object({ kind: choices('refresh') }),
+  retry: object({ kind: choices('retry') }), more: object({ kind: choices('more'), continuation: text }),
+});
+export const originalActionSchema = object({
+  artifactKind: choices('search-original-action'), inputRef: artifactRefSchema,
+  beforeFrameRef: artifactRefSchema, afterFrameRef: artifactRefSchema,
+  beforeOwnerRef: artifactRefSchema, afterOwnerRef: artifactRefSchema,
+  fromSequence: number(0, true), toSequence: number(1, true), intent,
+  outcome: choices('settled', 'retryable', 'denied', 'cancelled'), requestIds: array(id, 2080),
+  actions: array(object({
+    sequence: number(1, true), identity: id, intent: actionIntent, query: text,
+    mode: choices('suggest', 'submit', 'functions'), filter: id,
+    outcome: choices('settled', 'retryable', 'denied', 'cancelled'),
+    errorKey: nullable(text), truncated: boolean,
+    calls: array(object({
+      requestId: id, identity: id, query: text, mode: choices('suggest', 'submit'),
+      filter: id, locale: id, cursor: text, refresh: boolean,
+      outcome: choices('pending', 'succeeded', 'failed'), responseRead: nullable(readOperation),
+    }), 32),
+  }), 65, 1),
+});
 const transitionFields = {
   id, generation: number(1, true), fromFrameId: id, fromFrameRevision: number(0, true), intent,
   frameIds: array(id, 64, 1), outcome: choices('settled', 'retryable', 'denied', 'cancelled'),

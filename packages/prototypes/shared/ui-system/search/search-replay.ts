@@ -11,7 +11,9 @@ import {
 } from './search-replay-schema';
 import { admitFrameReads, admitTransitionReads, capturedResourceKey as resourceKey,
   capturedRowRead, capturedRows } from './search-replay-reads';
-import { approvedCommonRows, admitPreparedMessagingObject, admitPreparedSocialObject } from './search-replay-common';
+import {
+  approvedCommonRows, approvedRecordedActions, admitPreparedMessagingObject, admitPreparedSocialObject,
+} from './search-replay-common';
 import { admitSocialObject, admitSocialTarget } from './search-replay-social';
 export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
 
@@ -190,7 +192,7 @@ export function admitReplay(value: unknown): ReplayInput {
   }
   if (!demo) {
     const replay = input as PrototypeSearchReplay;
-    admitTransitionReads(replay);
+    admitTransitionReads(replay, approvedRecordedActions(replay));
     const openIds = new Set<string>();
     for (const open of replay.opens) {
       const frame = frames.get(open.frameId);
