@@ -128,7 +128,10 @@ from tooling.acceptance.provisioners.posix_service_runtime import (
     resolve_posix_relay_trust_anchor,
 )
 from tooling.acceptance.provisioners.preset_actor import (
+    _identity_key_path,
+    _read_private_seed,
     actor_identity_key_name,
+    resolve_existing_preset_actor_identity,
 )
 from tooling.acceptance.provisioners.station_access_relay_role import (
     _relay_peer_identity,
@@ -7645,21 +7648,48 @@ return value || null;
             access.get("decision"),
             label="Mobile Fixture access decision",
         )
-        attempt_id = decision.get("attemptId")
-        if not isinstance(attempt_id, str) or not attempt_id:
-            raise EphemeralCapabilityBlocked(
-                "Mobile Fixture access attempt identity is missing",
-                resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
+        if decision.get("state") == "ACCESS_DECISION_STATE_GRANTED":
+            retained = access.get("session")
+            _, station = require_runtime_client_service(
+                self._manifest, client_id, self._active_binding_roles[client_id],
             )
-        raw_login = session.call_action(
-            "access.submit",
-            {
-                "kind": "login",
-                "attemptId": attempt_id,
-                "email": account,
-                "password": ACTOR_PASSWORD,
-            },
-        )
+            if (
+                not isinstance(retained, Mapping)
+                or retained.get("actorPtid") != self._actor_ptid(client_id)
+                or retained.get("stationPeerId") != station.get("runtimeIdentity")
+            ):
+                raise EphemeralCapabilityBlocked(
+                    "Mobile retained session does not match its Fixture",
+                    resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
+                )
+            if self._manifest.get("gateId") == "station-access-auth-e2e":
+                # This Journey proves credentials after a real unauthenticated
+                # binding. Retire only the selected session, retaining its data.
+                session.call_action("session.logout", {"draftDisposition": "retain"})
+                access = self._begin_access_gate(session)
+                decision = _json_safe_mapping(
+                    access.get("decision"), label="Mobile Fixture access decision",
+                )
+                if (
+                    access["scope"].get("activeActorPtid") is not None
+                    or access["scope"].get("runtimeStationPeerId") is not None
+                    or decision.get("state") == "ACCESS_DECISION_STATE_GRANTED"
+                ):
+                    raise EphemeralCapabilityBlocked(
+                        "Mobile authentication Journey did not clear its session scope",
+                        resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
+                    )
+        raw_login = access
+        if decision.get("state") != "ACCESS_DECISION_STATE_GRANTED":
+            raw_login = session.call_action(
+                "access.submit",
+                {
+                    "kind": "login",
+                    "attemptId": decision["attemptId"],
+                    "email": account,
+                    "password": ACTOR_PASSWORD,
+                },
+            )
         if not isinstance(raw_login, Mapping):
             raise EphemeralCapabilityBlocked(
                 "Mobile Fixture login result is not an object",
@@ -7935,13 +7965,17 @@ return value || null;
             label="Mobile Fixture access decision",
         )
         attempt_id = decision.get("attemptId")
-        if not isinstance(attempt_id, str) or not attempt_id:
+        if (
+            decision.get("state") != "ACCESS_DECISION_STATE_GRANTED"
+            and (not isinstance(attempt_id, str) or not attempt_id)
+        ):
             raise EphemeralCapabilityBlocked(
                 "Mobile Fixture access attempt identity is missing",
                 resource=SIMULATOR_APPIUM_CAPABILITY_ID,
             )
         return {
             "decision": decision,
+            "session": started.get("session"),
             "scope": _sanitize_lifecycle_scope(
                 session.call_action("lifecycle.scope.read")
             ),
@@ -9319,10 +9353,19 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                         reason=f"{self.environment_id} Desktop actor identity scope is incomplete: {client.id}",
                         resource=f"{self.environment_id}:actor-identity:{client.id}",
                     )
-                seed = seeds.setdefault(
-                    (station_peer_id, actor_ptid),
-                    bytearray(secrets.token_bytes(32)),
-                )
+                seed_key = (station_peer_id, actor_ptid)
+                if seed_key not in seeds:
+                    seeds[seed_key] = bytearray(
+                        self._actor_identity_seed_provider(station_peer_id, actor_ptid, client.actor)
+                        if self._actor_identity_seed_provider is not None
+                        else secrets.token_bytes(32)
+                    )
+                seed = seeds[seed_key]
+                if len(seed) != 32:
+                    raise BlockedError(
+                        reason=f"{self.environment_id} Desktop actor identity seed is invalid",
+                        resource=f"{self.environment_id}:actor-identity:{client.id}",
+                    )
                 identity_root = (
                     Path(client.storage_root) / "peers-touch" / "desktop"
                     / "data" / "secure-store" / "identity-keys"
@@ -11235,6 +11278,39 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
         self._appium_cleanup_registered = False
         self._same_station_catalog: EnvironmentContract | None = None
         self._same_station_gate_id: str | None = None
+        if not self.resets_actor_continuity:
+            self._actor_identity_seed_provider = self._retained_actor_identity_seed
+
+    def _retained_actor_identity_seed(
+        self, station_peer_id: str, actor_ptid: str, actor: str,
+    ) -> bytes:
+        services = tuple(
+            service for service in self._manifest.services.values()
+            if service.service_kind == "station" and service.runtime_identity == station_peer_id
+        ) if self._manifest is not None else ()
+        if len(services) != 1 or actor not in ACTOR_ACCOUNTS:
+            raise BlockedError(
+                reason="Retained mixed Actor requires one attested Station",
+                resource=f"{self.environment_id}:actor-identity:{actor}",
+            )
+        identity = resolve_existing_preset_actor_identity(
+            station_url=services[0].endpoint, station_peer_id=station_peer_id,
+            role=actor, account=ACTOR_ACCOUNTS[actor], password=ACTOR_PASSWORD,
+            device_policy="persistent-acceptance",
+        )
+        if identity.actor.ptid != actor_ptid:
+            raise BlockedError(
+                reason="Retained mixed Actor differs from its Fixture",
+                resource=f"{self.environment_id}:actor-identity:{actor}",
+            )
+        seed = _read_private_seed(
+            _identity_key_path(Path(identity.fixture.root), station_peer_id, actor_ptid),
+            resource=f"fixture-identity:{actor}",
+        )
+        try:
+            return bytes(seed)
+        finally:
+            seed[:] = b"\x00" * len(seed)
 
     def _load_overlay(self) -> dict[str, Any]:
         overlay = super()._load_overlay()
@@ -11264,10 +11340,10 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
     def _select_same_station_topology(self, gate_id: str) -> None:
         scopes = {
             SOCIAL_SAME_STATION_MIXED_GATE_ID: (
-                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "charlie"},
+                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "bob"},
             ),
             "chat-lifecycle-mixed-client-same-station-e2e": (
-                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "charlie"},
+                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "bob"},
             ),
             "chat-lifecycle-mixed-client-multi-device-e2e": (
                 "station-secondary",
@@ -11298,6 +11374,8 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
         # Only the selected service participates in authority, equipment and reset.
         self._same_station_catalog = catalog
         self._same_station_gate_id = gate_id
+        self.resets_actor_continuity = False
+        self._actor_identity_seed_provider = self._retained_actor_identity_seed
         if gate_id == SOCIAL_SAME_STATION_MIXED_GATE_ID:
             self.child_harness_actions = SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
         self.contract = dataclasses.replace(
@@ -11503,6 +11581,7 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
             child_harness_actions=self.child_harness_actions,
             harness_result_projector=self._project_chat_harness_result,
             actor_manifest=actor_manifest,
+            actor_identity_seed_provider=self._actor_identity_seed_provider,
             sensitive_values=self._raw_authority_values(),
         )
         context = EphemeralGateLaunchContext(
@@ -11612,6 +11691,7 @@ class StationAccessNativeProvisioner(ChatMixedNativeProvisioner):
         {"station-access-federation-boundary-e2e"}
     )
     requires_fixture_mutation = True
+    resets_actor_continuity = False
     derives_fixture_federation_id = False
     fixture_federation_context_gate_ids = frozenset(
         {"station-access-federation-boundary-e2e"}

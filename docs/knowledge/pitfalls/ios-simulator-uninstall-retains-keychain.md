@@ -8,6 +8,9 @@ owns:
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
   - tooling/acceptance/gates/mobile/messaging_journey.py
   - tooling/acceptance/gates/mobile/messaging_journey_test.py
+  - tooling/acceptance/gates/station_access/
+  - tooling/acceptance/environments/chat-mixed-native.yaml
+  - tooling/acceptance/environments/station-access-native.yaml
   - apps/mobile/src-tauri/src/domain/crypto/identity_keys.rs
 referenced-by: []
 related:
@@ -59,12 +62,21 @@ retained storage as fresh.
   cleanup must not invoke the global Desktop fixture reset. Prepare accepted
   contacts through the existing contact owner and reset recovery relationships
   only for the selected pair, keeping the target check and live reset lease.
+- Same-Station mixed Desktop/Mobile preparation follows the same retention
+  rule. Desktop identity files and Mobile imports consume the original preset
+  Actor fixture; a new Desktop storage directory does not authorize a new seed.
+  Gate-specific actor bindings must match the retained device's actual actor.
 - Retained access may return `ACCESS_DECISION_STATE_GRANTED` from the original
   access-start action. The shared Messaging Journey must verify that returned
   session against the selected Station and Actor, then use its existing Shell
   activation. Submitting login again has no current login Gate and fails with
   `acceptance.mobile.accessGateNotReady`. A missing or foreign retained session
   remains a failure; login is used only when the decision still requires it.
+- The Station Access authentication Journey first verifies any retained
+  session, logs out that session with `draftDisposition: retain`, then records
+  the actual unauthenticated scope before password login. Its original
+  pre-authentication assertion remains mandatory. Scope-isolation logout also
+  retains drafts.
 - Recovery's replacement Alice is a separate archive-phase installation
   admitted through Machine Dev. It must not be Bob, a reinstalled retained
   device, or another participant in the retained-identity preparation loop.
@@ -85,6 +97,10 @@ when scoped cleanup is incomplete.
 The shared Messaging Journey regressions cover already-granted access without
 another login, reject missing/foreign retained sessions, and retain the
 original unauthenticated login and runtime activation checks.
+Station Access regressions execute the original mixed preparation, seed reader
+and authentication owner. They reject global actor reset, identity drift,
+foreign retained sessions and draft discard while preserving the authentication
+Journey's unauthenticated precondition.
 
 ## How to detect a recurrence
 
@@ -99,7 +115,9 @@ The search must return no matches.
 PATH="$PWD/.local/acceptance/python-venv/bin:$PATH" \
   python3 -m unittest \
   tooling.acceptance.tests.test_mobile_simulator_provisioner \
-  tooling.acceptance.gates.mobile.messaging_journey_test
+  tooling.acceptance.gates.mobile.messaging_journey_test \
+  tooling.acceptance.gates.station_access.provisioning_contract_test \
+  tooling.acceptance.gates.station_access.scope_isolation_e2e_test
 ```
 
 Run the selected resource native Gate. Its provider/data oracle must distinguish

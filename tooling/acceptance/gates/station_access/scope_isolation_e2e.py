@@ -145,7 +145,7 @@ class StationAccessScopeIsolationGate(AcceptanceGate):
                 self.runtime.call_action(
                     mobile_bob_id,
                     "session.logout",
-                    {"draftDisposition": "discard"},
+                    {"draftDisposition": "retain"},
                 ),
                 "Mobile logout result",
             )

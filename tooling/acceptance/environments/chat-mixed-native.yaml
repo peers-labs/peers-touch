@@ -137,6 +137,12 @@
     ]
   },
   "gate_client_actor_bindings": {
+    "social-same-station-mobile-desktop-e2e": {
+      "sim-ios-peer": "bob"
+    },
+    "chat-lifecycle-mixed-client-same-station-e2e": {
+      "sim-ios-peer": "bob"
+    },
     "station-access-session-class-suite-e2e": {
       "sim-ios-peer": "bob"
     }
