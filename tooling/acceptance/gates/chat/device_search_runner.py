@@ -728,6 +728,12 @@ class DeviceSearchGate(NativeTwoClientGate):
 
     def reconcile_continuity(self, name: str) -> None:
         root, row = ".pt-search-body", ".pt-search-row"
+        owner = self.report.runtime["search"].setdefault("continuityOwner", {}).setdefault(name, {})
+        owner["before"] = {
+            "state": async_harness(self.receiver, "deviceSearchState", {}),
+            "presentation": async_harness(self.receiver, "deviceSearchPresentation", {}),
+            "counts": self.counts(),
+        }
         before = self.receiver.execute_script(search_capture.SEARCH_CONTINUITY_START_JS, root, row)
         try:
             if not before or not before["items"]:
@@ -740,6 +746,11 @@ class DeviceSearchGate(NativeTwoClientGate):
             after = self.receiver.execute_script(search_capture.SEARCH_CONTINUITY_END_JS, root, row)
             self.report.runtime["search"].setdefault("scheduledContinuity", {})[name] = {
                 "before": before, "after": after,
+            }
+            owner["after"] = {
+                "state": async_harness(self.receiver, "deviceSearchState", {}),
+                "presentation": async_harness(self.receiver, "deviceSearchPresentation", {}),
+                "counts": self.counts(),
             }
             self.assert_condition(name + "_scheduled_continuity", (
                 after["elapsedMs"] >= 2100 and after["sameNodes"]
