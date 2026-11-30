@@ -62,12 +62,11 @@ static void PTPrepareNativeDiagnostics(void)
   [configuration setReportActivities:NO];
   [configuration setEmitOSLogs:NO];
   [[NSUserDefaults standardUserDefaults] setBool:NO forKey:@"XCTEmitOSLogs"];
-  id sentinel = [PTNativeDiagnosticSentinel new];
-  NSUInteger before = PTDiagnosticCalls;
-  _XCINFLog(@"%@", sentinel);
-  _XCTASLog(@"%@", sentinel);
-  id log = [logger new];
-  ((void (*)(id, SEL, id, ...))objc_msgSend)(log, selectors[0], @"%@", sentinel);
+}
+id PTNativeDiagnosticProbeSentinel(void) { return [PTNativeDiagnosticSentinel new]; }
+NSUInteger PTNativeDiagnosticProbeCount(void) { return PTDiagnosticCalls; }
+void PTCompleteNativeDiagnosticProbe(NSUInteger before)
+{
   PTDiagnosticProbePassed = PTDiagnosticCalls >= before + 3
                             && PTDiagnosticFormatting == 0;
   NSCAssert(PTDiagnosticProbePassed, @"Native diagnostic suppression did not precede formatting");
@@ -86,6 +85,30 @@ NSDictionary *PTNativeXCTestPolicy(void)
            @"suppressedDiagnosticCalls": @(PTDiagnosticCalls),
            @"reportActivities": @([configuration reportActivities]),
            @"emitOSLogs": @([configuration emitOSLogs])};
+}
+'''
+
+# dyld excludes the interposing image's own symbol bindings. Exercise the
+# original imported producers from WDA's existing XCTest runner image.
+_XCTEST_RUNNER_PROBE = r'''
+#import <Foundation/Foundation.h>
+extern void _XCINFLog(id format, ...);
+extern void _XCTASLog(id format, ...);
+extern id PTNativeDiagnosticProbeSentinel(void);
+extern NSUInteger PTNativeDiagnosticProbeCount(void);
+extern void PTCompleteNativeDiagnosticProbe(NSUInteger before);
+@protocol PTNativeDiagnosticLogger
+- (void)testLogWithFormat:(NSString *)format, ...;
+@end
+static void PTProbeNativeDiagnostics(void)
+{
+  id sentinel = PTNativeDiagnosticProbeSentinel();
+  NSUInteger before = PTNativeDiagnosticProbeCount();
+  _XCINFLog(@"%@", sentinel);
+  _XCTASLog(@"%@", sentinel);
+  id<PTNativeDiagnosticLogger> log = [NSClassFromString(@"XCTestLog") new];
+  [log testLogWithFormat:@"%@", sentinel];
+  PTCompleteNativeDiagnosticProbe(before);
 }
 '''
 
@@ -165,9 +188,20 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     linker = 'OTHER_LDFLAGS = "";'
     if project.count(linker) != 4:
         raise ProvisioningError("Recovery WDA library linker contract changed")
-    (destination / "WebDriverAgent.xcodeproj/project.pbxproj").write_text(
-        project.replace(linker, 'OTHER_LDFLAGS = ("$(inherited)", "-Wl,-U,__XCTASLog");'),
+    project = project.replace(linker, 'OTHER_LDFLAGS = ("$(inherited)", "-Wl,-U,__XCTASLog");')
+    runner_linker = re.compile(
+        r'(OTHER_LDFLAGS = \(\n([ \t]*)"\$\(inherited\)",\n[ \t]*"-all_load",)'
+        r'(\n[ \t]*\);\n[ \t]*PRODUCT_BUNDLE_IDENTIFIER = com\.facebook\.WebDriverAgentRunner;)'
     )
+    if len(runner_linker.findall(project)) != 2:
+        raise ProvisioningError("Recovery WDA runner linker contract changed")
+    project = runner_linker.sub(
+        lambda match: (
+            match[1] + "\n" + match[2] + '"-Wl,-U,__XCTASLog",' + match[3]
+        ),
+        project,
+    )
+    (destination / "WebDriverAgent.xcodeproj/project.pbxproj").write_text(project)
     library = destination / "WebDriverAgentLib"
     typing = library / "Categories/XCUIElement+FBTyping.m"
     value = typing.read_text()
@@ -219,9 +253,16 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     start = value.index('  if (NSProcessInfo.processInfo.environment[@"ENABLE_AUTOMATIC_SCREEN_RECORDINGS"])')
     end = value.index("  [super setUp];", start)
     runner.write_text(
-        value[:start] + "  [FBConfiguration disableScreenRecordings];\n"
+        _XCTEST_RUNNER_PROBE + value[:start] + "  [FBConfiguration disableScreenRecordings];\n"
         "  [FBConfiguration disableScreenshots];\n" + value[end:]
     )
+    value = runner.read_text()
+    initialization = "  [FBDebugLogDelegateDecorator decorateXCTestLogger];"
+    if value.count(initialization) != 1:
+        raise ProvisioningError("Recovery WDA runner diagnostic initialization changed")
+    runner.write_text(value.replace(
+        initialization, initialization + "\n  PTProbeNativeDiagnostics();",
+    ))
     # This digest is compiled into the original status response. It identifies
     # the staged policy; runtime admission also checks current staged bytes.
     files = {str(file.relative_to(destination)): hashlib.sha256(file.read_bytes()).hexdigest()

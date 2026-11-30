@@ -32,7 +32,11 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
                 "includeInIndex = 0; path = WebDriverAgentLib.framework; sourceTree = BUILT_PRODUCTS_DIR; };\n"
                 "TEST = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; "
                 "includeInIndex = 0; path = WebDriverAgentRunner.xctest; sourceTree = BUILT_PRODUCTS_DIR; };\n"
-                + 'OTHER_LDFLAGS = "";\n' * 4,
+                + 'OTHER_LDFLAGS = "";\n' * 4
+                + (
+                    'OTHER_LDFLAGS = (\n  "$(inherited)",\n  "-all_load",\n);\n'
+                    'PRODUCT_BUNDLE_IDENTIFIER = com.facebook.WebDriverAgentRunner;\n'
+                ) * 2,
             "WebDriverAgentLib/Categories/XCUIElement+FBTyping.m":
                 "  NSString *name = text.length <= MAX_TEXT_ABBR_LEN\n"
                 "    ? [NSString stringWithFormat:@\"Type '%@'\", text] : text;\n"
@@ -45,6 +49,7 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
                 "  [self initScreenshotsBroadcaster];\n"
                 "  [FBLogger verboseLog:routeParams.description];\n",
             "WebDriverAgentRunner/UITestingUITests.m":
+                "  [FBDebugLogDelegateDecorator decorateXCTestLogger];\n"
                 '  if (NSProcessInfo.processInfo.environment[@"ENABLE_AUTOMATIC_SCREEN_RECORDINGS"]) {\n'
                 "    [FBConfiguration enableScreenRecordings];\n}\n"
                 "  [super setUp];\n",
@@ -73,7 +78,7 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
         status = (self.destination / "WebDriverAgentLib/Commands/FBSessionCommands.m").read_text()
         self.assertIn(policy["digest"], status)
         project = (self.destination / "WebDriverAgent.xcodeproj/project.pbxproj").read_text()
-        self.assertEqual(project.count('"-Wl,-U,__XCTASLog"'), 4)
+        self.assertEqual(project.count('"-Wl,-U,__XCTASLog"'), 6)
 
     def test_no_automatic_recording_or_debug_logger_forwarding_remains(self):
         self.prepare()
@@ -93,6 +98,28 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
             "routeParams.description",
             (self.destination / "WebDriverAgentLib/Routing/FBWebServer.m").read_text(),
         )
+
+    def test_native_probe_uses_original_runner_imports_and_retains_zero_formatting_assertion(self):
+        self.prepare()
+        library = (self.destination / "WebDriverAgentLib/Utilities/FBDebugLogDelegateDecorator.m").read_text()
+        runner = (self.destination / "WebDriverAgentRunner/UITestingUITests.m").read_text()
+        for call in ('_XCINFLog(@"%@", sentinel);', '_XCTASLog(@"%@", sentinel);'):
+            self.assertNotIn(call, library)
+            self.assertIn(call, runner)
+        self.assertIn("PTDiagnosticCalls >= before + 3", library)
+        self.assertIn("PTDiagnosticFormatting == 0", library)
+        self.assertIn(
+            "[FBDebugLogDelegateDecorator decorateXCTestLogger];\n  PTProbeNativeDiagnostics();",
+            runner,
+        )
+        self.assertIn("PTCompleteNativeDiagnosticProbe(before);", runner)
+        self.assertIn("__interpose", library)
+
+    def test_unknown_runner_linker_contract_is_rejected_before_build(self):
+        project = self.source / "WebDriverAgent.xcodeproj/project.pbxproj"
+        project.write_text(project.read_text().replace('"-all_load"', '"-foreign-linker"'))
+        with self.assertRaisesRegex(ProvisioningError, "runner linker contract"):
+            self.prepare()
 
     def test_diagnostic_arguments_are_removed_including_nested_expressions_and_strings(self):
         original = (
