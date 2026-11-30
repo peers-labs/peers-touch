@@ -9,9 +9,10 @@ import {
 } from '../../runtimes/chatStorageRuntime';
 import { installAuthenticatedCriticalRuntimes } from '../../services/appRuntime';
 import { api, RustCommandException } from '../../services/desktop_api';
-import { searchService } from '../../services/search';
+import { captureSearchIdentity, searchService } from '../../services/search';
 import {
   ResourceRefSchema, ResolvedResourceSchema, SearchKind, SearchReadStateSchema, SearchResponseSchema,
+  SourceReadStateSchema,
 } from '../../gen/proto/domain/search/search_pb';
 import { dispatchRealtimeFrameForAcceptance } from '../../services/eventStream';
 import { imServiceV1 } from '../../services/im-service';
@@ -23,7 +24,8 @@ import {
 import { useRelationshipsStore } from '../../store/relationships';
 import { useMessagingRecoveryStore } from '../../store/messagingRecovery';
 import { useSessionStore } from '../../store/session';
-import { useSearchStore } from '../../store/search';
+import { useSearchStore, type SearchReadOperation, type SearchRowReadAssociation } from '../../store/search';
+import { findSearchRowRead } from '../../runtimes/searchFrames';
 import { socialThreadKey, useSocialChatStore } from '../../store/socialChat';
 import { messageGroupSeq, type SocialMessage } from '../../store/socialProjection';
 import { useNavigationBadgeStore } from '../../store/navigationBadges';
@@ -72,6 +74,14 @@ interface SearchMessagesInput {
 }
 
 type StorageBatchScenarioInput = ChatStorageBatchAcceptanceScenario;
+
+function searchReadJson(read: SearchReadOperation) {
+  return { ...read, sources: read.sources.map(source => toJson(SourceReadStateSchema, source)) };
+}
+
+function searchRowReadJson(row: SearchRowReadAssociation) {
+  return { ...row, resource: toJson(ResourceRefSchema, row.resource) };
+}
 
 interface CreateGroupInput {
   name: string;
@@ -644,12 +654,49 @@ export function installAcceptanceHarness(): void {
 
     async deviceSearchPresentation() {
       const view = useSearchStore.getState();
+      const identity = captureSearchIdentity();
+      const observation = view.readObservation;
+      const missingRows = (view.response?.items ?? []).flatMap(item => {
+        const row = findSearchRowRead(item, observation);
+        const read = observation?.reads.find(operation => operation.requestId === row?.requestId);
+        return row && read && read.identity === identity && read.query === view.displayedQuery
+          && read.mode === view.displayedMode && read.filter === view.displayedFilter
+          ? [] : [{ sourceId: item.sourceId, resource: item.resource ? toJson(ResourceRefSchema, item.resource) : null }];
+      });
       return {
         open: view.open,
         status: view.status,
         query: view.displayedQuery,
+        mode: view.displayedMode,
         filter: view.displayedFilter,
+        identity,
+        currentIntent: view.query.trim() === view.displayedQuery && view.mode === view.displayedMode
+          && view.contentFilter === view.displayedFilter,
+        readObservation: view.response && observation ? {
+          responseRead: observation.responseRead ? searchReadJson(observation.responseRead) : null,
+          reads: observation.reads.map(searchReadJson),
+          rows: observation.rows.map(searchRowReadJson),
+          missingRows,
+        } : null,
         page: view.response ? toJson(SearchResponseSchema, view.response) : null,
+      };
+    },
+
+    // Reads the one already performed Open. Never resolves or reads its target again.
+    async deviceSearchOpenObservation({ requestId }: { requestId: string }) {
+      const observation = useSearchStore.getState().openObservation;
+      if (!observation) return { accepted: false, reason: 'missing' };
+      if (observation.requestId !== requestId) return { accepted: false, reason: 'superseded' };
+      if (observation.identity !== captureSearchIdentity()) return { accepted: false, reason: 'scope-changed' };
+      return {
+        accepted: true,
+        observation: {
+          ...observation,
+          resource: toJson(ResourceRefSchema, observation.resource),
+          rowRead: observation.rowRead ? searchRowReadJson(observation.rowRead) : null,
+          read: observation.read ? searchReadJson(observation.read) : null,
+          resolved: observation.resolved ? toJson(ResolvedResourceSchema, observation.resolved) : null,
+        },
       };
     },
 

@@ -1,6 +1,6 @@
-import type { ResultItem } from '../gen/proto/domain/search/search_pb';
+import { SearchErrorCode, type ResultItem } from '../gen/proto/domain/search/search_pb';
 import { captureSearchIdentity, searchRowKey, searchService } from '../services/search';
-import { emptySearchState, useSearchStore, type SearchContentFilter } from '../store/search';
+import { emptySearchState, useSearchStore, type SearchContentFilter, type SearchOpenObservation } from '../store/search';
 import { useSessionStore } from '../store/session';
 import type { RuntimeDescriptor } from '../kernel/runtime';
 import { EVENT, eventBus } from '../kernel/events';
@@ -8,8 +8,9 @@ import type { Navigation, Page } from '../types/navigation';
 import { clearSearchQueries, invalidateSearchSources, progressiveFinalItem, reconcileSearchQuery, runSearchQuery, searchErrorKey, stopSearchQuery } from './searchQueries';
 import { openSearchResource } from './searchOpeners';
 import { subscribeSearchInvalidations } from './searchInvalidations';
-import { STABLE_ADMISSION_MS, clampQuery } from './searchFrames';
+import { STABLE_ADMISSION_MS, clampQuery, findSearchRowRead } from './searchFrames';
 import { log } from '../utils/logger';
+import { RustCommandException } from '../services/desktop_api';
 
 let requestGeneration = 0;
 let requestId: string | null = null;
@@ -22,6 +23,10 @@ let installationGeneration = 0;
 let locale = 'en';
 
 function stopRequest(reason = 'user-intent'): void {
+  const observation = useSearchStore.getState().openObservation;
+  if (observation?.outcome === 'pending' && observation.generation === requestGeneration) {
+    useSearchStore.setState({ openObservation: { ...observation, outcome: 'cancelled' } });
+  }
   if (useSearchStore.getState().opening) {
     log.info('searchRuntime', 'Search Open cancelled by intent', { reason });
   }
@@ -33,6 +38,17 @@ function stopRequest(reason = 'user-intent'): void {
   requestId = null;
   if (cancelled) void searchService.cancel(cancelled).catch(() => {});
   useSearchStore.setState({ opening: false });
+}
+
+function observeOpen(
+  requestId: string, generation: number, identity: string,
+  patch: Partial<Pick<SearchOpenObservation, 'phase' | 'outcome' | 'resolved' | 'errorCode' | 'errorKey'>>,
+): void {
+  const observation = useSearchStore.getState().openObservation;
+  if (!observation || observation.requestId !== requestId || observation.generation !== generation
+    || observation.identity !== identity || observation.outcome !== 'pending'
+    || requestGeneration !== generation || captureSearchIdentity() !== identity) return;
+  useSearchStore.setState({ openObservation: { ...observation, ...patch } });
 }
 
 function reset(): void {
@@ -54,7 +70,8 @@ export const searchActions = {
     const response = useSearchStore.getState().response;
     useSearchStore.setState({
       open: false, opening: false,
-      ...(response?.sources.some(source => source.noStore) ? { response: null } : {}),
+      ...(response?.sources.some(source => source.noStore)
+        ? { response: null, readObservation: null } : {}),
     });
   },
   query(value: string, ready = true): void {
@@ -101,23 +118,36 @@ export const searchActions = {
   more(): void { void runSearchQuery(locale, false, true); },
   async openResult(item: ResultItem, navigation: Navigation): Promise<boolean> {
     if (!item.resource || !item.sourceId) return false;
+    const initialGeneration = requestGeneration;
+    let readObservation = useSearchStore.getState().readObservation;
     // Activating a progressive row waits for the same request's final RRF
     // frame instead of issuing a second query. The final item carries the
     // issued resource used for authority re-check.
     const finalized = await progressiveFinalItem(item);
-    if (!useSearchStore.getState().open) return false;
-    if (finalized) item = finalized;
+    if (!useSearchStore.getState().open || initialGeneration !== requestGeneration) return false;
+    if (finalized) {
+      if (!finalized.item) return false;
+      item = finalized.item;
+      readObservation = finalized.readObservation;
+    }
     if (!item.resource || !item.sourceId) return false;
+    const rowRead = findSearchRowRead(item, readObservation);
+    const read = readObservation?.reads.find(operation => operation.requestId === rowRead?.requestId) ?? null;
     stopRequest();
     const generation = requestGeneration;
     const identity = captureSearchIdentity();
     if (!identity) return false;
     const id = crypto.randomUUID();
     requestId = id;
-    let phase = 'resolve';
+    let phase: SearchOpenObservation['phase'] = 'resolve';
     log.info('searchRuntime', 'Search Open started');
     useSearchStore.setState({
       opening: true, errorKey: null,
+      openObservation: {
+        requestId: id, generation, identity, rowRead: structuredClone(rowRead),
+        read: structuredClone(read), sourceId: item.sourceId, resource: structuredClone(item.resource),
+        phase, outcome: 'pending', resolved: null, errorCode: null, errorKey: null,
+      },
       status: useSearchStore.getState().response ? 'ready' : 'idle',
     });
     try {
@@ -129,6 +159,7 @@ export const searchActions = {
         return false;
       }
       phase = 'original-target';
+      observeOpen(id, generation, identity, { phase, resolved: structuredClone(resolved) });
       log.info('searchRuntime', 'Search Open resolved');
       await openSearchResource(resolved, navigation, current);
       if (!current()) {
@@ -136,6 +167,7 @@ export const searchActions = {
         return false;
       }
       useSearchStore.setState({ returnAvailable: true, opening: false });
+      observeOpen(id, generation, identity, { outcome: 'opened' });
       log.info('searchRuntime', 'Search Open completed');
       searchActions.close();
       return true;
@@ -146,6 +178,11 @@ export const searchActions = {
         errorKey: searchErrorKey(error),
       });
       if (generation === requestGeneration && captureSearchIdentity() === identity) {
+        const errorCode = error instanceof RustCommandException ? error.details?.search_error_code ?? null : null;
+        observeOpen(id, generation, identity, {
+          outcome: errorCode === SearchErrorCode.CANCELLED ? 'cancelled' : 'failed',
+          errorKey: searchErrorKey(error), errorCode,
+        });
         useSearchStore.setState({ errorKey: searchErrorKey(error) });
       }
       return false;

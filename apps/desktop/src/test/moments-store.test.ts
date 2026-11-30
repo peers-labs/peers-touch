@@ -70,7 +70,8 @@ import {
   type MomentDraft,
 } from '../services/social_api';
 import {
-  SearchReadStateSchema, SearchResponseSchema, SubmitRequestSchema, SourceState,
+  ResourceRefSchema, ResolvedResourceSchema, SearchReadStateSchema, SearchResponseSchema, SubmitRequestSchema, SourceState,
+  SearchErrorCode,
 } from '../gen/proto/domain/search/search_pb';
 import { emptySearchState, useSearchStore } from '../store/search';
 import { clearSearchQueries, invalidateSearchSources, reconcileSearchQuery, runSearchQuery } from '../runtimes/searchQueries';
@@ -81,6 +82,8 @@ import * as publicFeedNative from '../services/publicFeedNative';
 import { QueryClient } from '@tanstack/query-core';
 import { searchRowKey, searchService } from '../services/search';
 import * as searchApi from '../services/search';
+import * as searchOpeners from '../runtimes/searchOpeners';
+import { RustCommandException } from '../services/desktop_api';
 
 vi.mock('@tauri-apps/api/core', () => ({
   convertFileSrc: vi.fn((path: string, protocol = 'asset') => (
@@ -268,6 +271,228 @@ describe('Desktop Search no-store page continuity', () => {
   async function settle() {
     await vi.waitFor(() => expect(useSearchStore.getState().status).toBe('ready'));
   }
+
+  it('associates stored pages and reconstruction with their actual request IDs', async () => {
+    const { submit } = searchFixture(false, false);
+    await runSearchQuery('en');
+    await settle();
+    const firstId = submit.mock.calls[0][0].requestId;
+    await runSearchQuery('en', false, true);
+    await settle();
+    expect(useSearchStore.getState().readObservation?.rows.map(row => row.requestId))
+      .toEqual([firstId, submit.mock.calls[1][0].requestId, submit.mock.calls[1][0].requestId]);
+    await runSearchQuery('en', true);
+    await settle();
+    const observation = useSearchStore.getState().readObservation!;
+    expect(new Set(observation.reads.map(read => read.requestId)))
+      .toEqual(new Set(submit.mock.calls.slice(2).map(([request]) => request.requestId)));
+    expect(observation.rows.every(row => row.stage === 'final')).toBe(true);
+    expect(observation.reads.map(read => [read.query, read.mode, read.filter, read.locale, read.identity]))
+      .toEqual(observation.reads.map(() => ['history', 'submit', 'social', 'en', searchApi.captureSearchIdentity()]));
+  });
+
+  it('retains the actual first issuance on a stored cache hit', async () => {
+    const { submit } = searchFixture(false, false);
+    await runSearchQuery('en');
+    await settle();
+    const observation = useSearchStore.getState().readObservation;
+    await runSearchQuery('en');
+    await settle();
+    expect(submit).toHaveBeenCalledOnce();
+    expect(useSearchStore.getState().readObservation).toEqual(observation);
+  });
+
+  it('keeps the original merge winner when another source issues the same resource', async () => {
+    const { submit } = searchFixture(false, false);
+    await runSearchQuery('en');
+    await settle();
+    const previous = useSearchStore.getState().response!;
+    const oldId = submit.mock.calls[0][0].requestId;
+    const next = structuredClone(previous);
+    next.hasMore = false;
+    next.nextCursor = '';
+    const alternate = structuredClone(previous.items[0]);
+    alternate.sourceId = 'social-public';
+    const fresh = structuredClone(previous.items[0]);
+    fresh.resource!.id = 'new-row';
+    fresh.resource!.anchor!.id = 'new-row';
+    next.items = [alternate, fresh];
+    submit.mockImplementationOnce(async () => bytesOk(SearchResponseSchema, next));
+    await runSearchQuery('en', false, true);
+    await settle();
+    expect(useSearchStore.getState().readObservation!.rows.map(row => [row.resource.id, row.sourceId, row.requestId]))
+      .toEqual([
+        ['first', 'social-private', oldId],
+        ['new-row', 'social-private', submit.mock.calls[1][0].requestId],
+      ]);
+  });
+
+  it('keeps the actual completed empty read but removes it on concealment', async () => {
+    const { submit, changePages } = searchFixture();
+    changePages([[]]);
+    await runSearchQuery('en');
+    await settle();
+    expect(useSearchStore.getState().readObservation).toMatchObject({
+      responseRead: { requestId: submit.mock.calls[0][0].requestId }, rows: [],
+    });
+    invalidateSearchSources(['social-private']);
+    expect(useSearchStore.getState().readObservation).toEqual({ responseRead: null, reads: [], rows: [] });
+  });
+
+  it('retains only the addressed no-store page read and prunes concealed rows', async () => {
+    const { submit } = searchFixture();
+    await runSearchQuery('en');
+    await settle();
+    await runSearchQuery('en', false, true);
+    await settle();
+    const observation = useSearchStore.getState().readObservation!;
+    expect(observation.reads.map(read => read.requestId)).toEqual([submit.mock.calls[1][0].requestId]);
+    expect(observation.rows.map(row => row.resource.id)).toEqual(['later-a', 'later-b']);
+    expect(observation.reads[0].sources.every(source => source.noStore)).toBe(true);
+    invalidateSearchSources(['social-private']);
+    expect(useSearchStore.getState().readObservation).toEqual({ responseRead: null, reads: [], rows: [] });
+    clearSearchQueries();
+    expect(useSearchStore.getState()).toMatchObject({ readObservation: null, progressiveReadObservation: null });
+  });
+
+  it('installs a new read even when the complete row object is reused', async () => {
+    const { submit } = searchFixture();
+    const reply = await submit(create(SubmitRequestSchema, { requestId: 'fixture-only' }));
+    submit.mockClear();
+    submit.mockImplementation(async () => reply);
+    await runSearchQuery('en');
+    await settle();
+    const originalRow = useSearchStore.getState().response!.items[0];
+    const firstId = useSearchStore.getState().readObservation!.rows[0].requestId;
+    await runSearchQuery('en', true);
+    await settle();
+    expect(useSearchStore.getState().response!.items[0]).toBe(originalRow);
+    expect(useSearchStore.getState().readObservation!.rows[0].requestId)
+      .toBe(submit.mock.calls[1][0].requestId);
+    expect(useSearchStore.getState().readObservation!.rows[0].requestId).not.toBe(firstId);
+  });
+
+  it('keeps the retained source issuance but installs the replacement source read', async () => {
+    const { submit, changePages } = searchFixture();
+    changePages([['private-old', 'public-old']]);
+    await runSearchQuery('en');
+    await settle();
+    const oldId = submit.mock.calls[0][0].requestId;
+    changePages([['public-new']]);
+    const replacement = await submit(create(SubmitRequestSchema));
+    const response = fromBinary(SearchResponseSchema, Uint8Array.from(replacement.data));
+    response.coverage[0].state = SourceState.PARTIAL;
+    submit.mockImplementationOnce(async () => bytesOk(SearchResponseSchema, response));
+    await runSearchQuery('en', true);
+    await settle();
+    expect(useSearchStore.getState().readObservation!.rows.map(row => [row.resource.id, row.requestId]))
+      .toEqual([['private-old', oldId], ['public-new', submit.mock.calls[submit.mock.calls.length - 1][0].requestId]]);
+    expect(useSearchStore.getState().readObservation!.reads).toHaveLength(2);
+  });
+
+  it.each(['opened', 'cancelled', 'native-cancelled', 'failed'] as const)(
+    'observes the one original resolve and target completion (%s)', async outcome => {
+      searchFixture();
+      await runSearchQuery('en');
+      await settle();
+      const item = useSearchStore.getState().response!.items[0];
+      const resolved = create(ResolvedResourceSchema, { resource: item.resource, resolverBinding: 'private' });
+      const resolve = vi.spyOn(searchService, 'resolve').mockResolvedValue(resolved);
+      let release!: () => void;
+      const target = vi.spyOn(searchOpeners, 'openSearchResource').mockImplementation(async (_resolved, _navigation, current) => {
+        expect(current()).toBe(true);
+        await new Promise<void>(done => { release = done; });
+        if (outcome === 'failed' || outcome === 'native-cancelled') throw new RustCommandException('search', {
+          code: 'CONFLICT', message: 'original target unavailable',
+          details: { search_error_code: outcome === 'native-cancelled'
+            ? SearchErrorCode.CANCELLED : SearchErrorCode.RESOURCE_UNAVAILABLE },
+        });
+      });
+      const opened = searchActions.openResult(item, {} as never);
+      await vi.waitFor(() => expect(target).toHaveBeenCalledOnce());
+      const pendingOpen = useSearchStore.getState().openObservation!;
+      expect(pendingOpen).toMatchObject({
+        phase: 'original-target', outcome: 'pending', sourceId: item.sourceId,
+        rowRead: { requestId: useSearchStore.getState().readObservation!.rows[0].requestId },
+        resolved,
+      });
+      expect(resolve).toHaveBeenCalledWith(item.resource, item.sourceId, pendingOpen.requestId);
+      if (outcome === 'cancelled') searchActions.close();
+      release();
+      expect(await opened).toBe(outcome === 'opened');
+      expect(resolve).toHaveBeenCalledOnce();
+      expect(target).toHaveBeenCalledOnce();
+      expect(useSearchStore.getState().openObservation).toMatchObject({
+        requestId: pendingOpen.requestId, outcome: outcome === 'native-cancelled' ? 'cancelled' : outcome,
+        errorCode: outcome === 'failed' ? SearchErrorCode.RESOURCE_UNAVAILABLE
+          : outcome === 'native-cancelled' ? SearchErrorCode.CANCELLED : null,
+      });
+      if (outcome === 'opened') expect(useSearchStore.getState().readObservation).toBeNull();
+    },
+  );
+
+  it('cannot republish an old Open after reset and identity replacement', async () => {
+    searchFixture();
+    await runSearchQuery('en');
+    await settle();
+    const item = useSearchStore.getState().response!.items[0];
+    let release!: (value: ReturnType<typeof create<typeof ResolvedResourceSchema>>) => void;
+    vi.spyOn(searchService, 'resolve').mockImplementation(() => new Promise(done => { release = done; }));
+    const target = vi.spyOn(searchOpeners, 'openSearchResource').mockResolvedValue(undefined);
+    const opened = searchActions.openResult(item, {} as never);
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    searchActions.close();
+    useSearchStore.setState(emptySearchState());
+    useSessionStore.setState({ sessionEpoch: 2 });
+    release(create(ResolvedResourceSchema, { resource: item.resource }));
+    expect(await opened).toBe(false);
+    expect(target).not.toHaveBeenCalled();
+    expect(useSearchStore.getState().openObservation).toBeNull();
+  });
+
+  it.each([true, false])('binds a progressive Open to its same-flight final read (final row present: %s)', async present => {
+    const { submit } = searchFixture();
+    let deliver!: Parameters<typeof searchApi.subscribeSearchFrames>[0];
+    vi.spyOn(searchApi, 'subscribeSearchFrames').mockImplementation(async callback => {
+      deliver = callback;
+      return () => {};
+    });
+    const reply = await submit(create(SubmitRequestSchema));
+    const response = fromBinary(SearchResponseSchema, Uint8Array.from(reply.data));
+    response.items[0].resource!.parent = create(ResourceRefSchema, {
+      kind: 'social-post', id: 'original-parent', contentRevision: 'parent-revision',
+    });
+    let release!: () => void;
+    submit.mockClear();
+    submit.mockImplementationOnce(async () => {
+      await new Promise<void>(done => { release = done; });
+      return bytesOk(SearchResponseSchema, response);
+    });
+    const resolve = vi.spyOn(searchService, 'resolve').mockImplementation(async resource => {
+      expect(useSearchStore.getState().openObservation?.rowRead?.stage).toBe('final');
+      expect(useSearchStore.getState().openObservation?.resource).toEqual(response.items[0].resource);
+      return create(ResolvedResourceSchema, { resource });
+    });
+    vi.spyOn(searchOpeners, 'openSearchResource').mockResolvedValue(undefined);
+    await runSearchQuery('en');
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    const id = submit.mock.calls[0][0].requestId;
+    const progressive = structuredClone(response);
+    progressive.items[0].resource!.contentRevision = 'progressive-revision';
+    deliver({ requestId: id, sourceId: response.items[0].sourceId, response: progressive });
+    expect(useSearchStore.getState().progressiveReadObservation?.rows[0]).toMatchObject({ requestId: id, stage: 'progressive' });
+    const opened = searchActions.openResult(useSearchStore.getState().progressive!.items[0], {} as never);
+    if (!present) response.items = [];
+    release();
+    expect(await opened).toBe(present);
+    expect(submit).toHaveBeenCalledOnce();
+    expect(resolve).toHaveBeenCalledTimes(present ? 1 : 0);
+    if (present) {
+      expect(useSearchStore.getState().openObservation?.rowRead).toMatchObject({ requestId: id, stage: 'final' });
+    } else {
+      expect(useSearchStore.getState().openObservation).toBeNull();
+    }
+  });
 
   it.each(['lease expiry', 'explicit refresh'] as const)(
     'retains all 55 loaded stored results through %s without publishing intermediate pages',

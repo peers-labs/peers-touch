@@ -298,6 +298,22 @@ intentId、attemptId、requestId 不进入复用键；它们约束订阅者响�
 cursor 绑定该 session、规范查询、认证分区/读范围、来源状态与原到期点，
 不绑定某个 UI subscriber 的 lifetime。当前限定 D03 的绑定仍以其已实现合同为准。
 
+Desktop 当前 transport 的 request UUID 不是内部 query session ID。
+同样本对照只观察原 `suggest/submit` 的实际调用：当前显示帧保存实际读取集合、
+每行的 request UUID/source/完整 ResourceRef，以及产生本次完成响应的读取。
+资源 revision、parent 和 anchor 全部参与行关联，不能从行对象复用推断读取。
+More 保留旧页关联；刷新安装新关联；缓存命中沿用原关联，不编一个新请求。
+显示帧只保留仍被行引用的读取及一个完成响应读取，空响应因此仍有实际来源。
+遮蔽撤掉完成记录并裁掉隐藏行的关联；清理、no-store 和预算跟随原 Query owner。
+
+原 Open 在取消 Query 前保存该行关联。Progressive 行通过原 flight 的 final
+promise 同时取得最终对象和读取，不等待额外 store 发布、不再查询。
+Search store 只保留最近一次 Open 的真实 UUID、generation、identity、
+原 resolve binding 与 pending/opened/cancelled/failed 结果。
+新 Open 替换观察，取消拒绝迟到成功，身份重置和 teardown 清理。
+这些只读记录不授予读取或导航权限；原 Harness 按明确 UUID 观察，
+原 Journey 仍须证明目标可见、焦点、滚动和返回，不能以 `opened` 独自核销。
+
 相同查询且当前授权匹配的新 subscriber 可 attach 尚有效的 session。
 取消旧 intent 只 detach 旧 subscriber；最后 detach 中止在途读，但可保留
 有界 session 数据至原到期点。后续 attach 不能复活已取消 operation，需新建
