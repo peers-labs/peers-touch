@@ -66,9 +66,21 @@ function captureLoadedTarget(originalRequestId: string) {
   if (!validWindow(messages) || !validWindow(replies)) return refused('unsupported-loaded-window');
   const projection = social.getIMConversations().find(item => item.id === conversationId);
   if (!projection) return refused('missing-conversation-projection');
+  // getIMConversations selects the last loaded main message. The message
+  // projection preserves that order and explicit threadRootUlid; do not find
+  // a preview's identity by equal text or acquire an unloaded cached preview.
+  const mainMessages = messages.filter(message => !message.threadRootUlid);
+  const previewMessage = mainMessages[mainMessages.length - 1];
+  if (projection.preview && (!previewMessage
+    || projection.preview.type !== previewMessage.type
+    || projection.preview.senderPtid !== previewMessage.senderPtid
+    || projection.preview.content !== previewMessage.content)) {
+    return refused('unbound-conversation-preview');
+  }
   const snapshot = structuredClone({
     identity, originalOpen: open, scope, actorId: scope.actorPtid, sessionEpoch: session.sessionEpoch,
     conversation: toJson(ConversationSchema, conversation), projection,
+    previewId: projection.preview ? previewMessage!.id : undefined,
     destination: rootId ? { kind: 'thread' as const, conversationId, rootId, replyId: messageId! }
       : { kind: 'conversation' as const, conversationId, ...(messageId ? { messageId } : {}) },
     messages, replies, rootId,
@@ -120,7 +132,8 @@ export async function observeSearchMessagingTarget({ originalRequestId }: { orig
   const replies = await Promise.all(value.replies.map(observeMessage));
   const { preview, ...conversationDisplay } = value.projection;
   const previewObservation = preview ? {
-    type: preview.type, senderPtid: preview.senderPtid, body: await bodyDigest(preview.content),
+    id: value.previewId, type: preview.type, senderPtid: preview.senderPtid,
+    body: await bodyDigest(preview.content),
   } : undefined;
   const current = captureLoadedTarget(originalRequestId);
   if (!current.accepted || current.open !== captured.open

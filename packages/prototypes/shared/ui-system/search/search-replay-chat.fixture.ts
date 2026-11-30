@@ -72,7 +72,7 @@ export async function messagingReplayFixture(threaded = false) {
     resolverBinding: 'messaging.device.open', retention: 'fixture-presentation-only', noStore: false,
     conversation: { conversationId: 'conversation', authorityStationPeerId: 'station', kind: 'CONVERSATION_KIND_DIRECT' },
     conversationDisplay: { id: 'conversation', kind: 'friend', title: 'Original Author', lastActivityMs: 12, muted: false },
-    preview: { type: 1, senderPtid: author.actorId, body: samples[1].textDigest },
+    preview: { id: ids[1], type: 1, senderPtid: author.actorId, body: samples[1].textDigest },
     window: { loaded: true, hasMore: true, nextBeforeSequence: 10 },
     senders: [{ id: author.actorId, name: 'Original Author', avatar: '', isSelf: false }],
     messages, ...(threaded ? { thread: { rootId: 'root', replies: [messages[2]], window: { loaded: true } } } : {}),

@@ -185,10 +185,12 @@ export function originalMessagingFields(observed: JsonObject, texts: Map<string,
   const nativeConversation = object(observed.conversationDisplay, 'original conversation projection');
   const senders = list(observed.senders, 'original senders');
   const preview = object(observed.preview, 'original preview');
-  const previews = messages.filter(body => body.authorId === preview.senderPtid && same(body.body, preview.body));
-  ensure(preview.type === 1 && previews.length === 1 && texts.has(String(previews[0].id)),
+  const previewMessage = messages.filter(body => !body.threadRootUlid).at(-1);
+  ensure(preview.type === 1 && previewMessage && preview.id === previewMessage.id
+    && previewMessage.authorId === preview.senderPtid && same(previewMessage.body, preview.body)
+    && texts.has(String(preview.id)),
     'UNBOUND_MESSAGING_PREVIEW', String(nativeConversation.id));
-  const last = texts.get(String(previews[0].id))!;
+  const last = texts.get(String(preview.id))!;
   const previewSender = senders.find(sender => sender.id === preview.senderPtid);
   ensure(previewSender && typeof previewSender.name === 'string',
     'INVALID_MESSAGING_OBSERVATION', 'original preview sender');

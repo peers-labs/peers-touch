@@ -16,6 +16,8 @@ describe('original Messaging window/common-input admission (SOURCE_CHECK)', () =
     observed.originalRequestId = 'second-open';
     observed.messages.reverse();
     observed.presentation.messages.reverse();
+    observed.preview = { ...observed.preview, id: observed.messages[1].id, body: observed.messages[1].body };
+    projection.conversation.last = 'pre-write-root😀';
     const targetRef = await input.addArtifact('second-target.json', observed);
     const operation = decodeSearchTransport(JSON.parse(new TextDecoder()
       .decode(await input.readArtifact(input.originalOpenRef))));
@@ -71,7 +73,7 @@ describe('original Messaging window/common-input admission (SOURCE_CHECK)', () =
     expect(input.projection.messages[0].text).toBe('Native diagnostic body');
     expect(prepared.identity.reportStatus).toBe('FAIL');
   });
-  it.each(['body', 'author', 'readback', 'receipt', 'parent', 'write', 'batch', 'preview'])(
+  it.each(['body', 'author', 'readback', 'receipt', 'parent', 'write', 'batch', 'preview', 'preview-id', 'preview-thread'])(
     'rejects wrong %s relationships despite new valid artifact hashes', async field => {
       const input = await messagingReplayFixture(true);
       const bodies = input.replay.commonFixture!.objects![0].bodies;
@@ -83,10 +85,15 @@ describe('original Messaging window/common-input admission (SOURCE_CHECK)', () =
       if (field === 'write') await input.rewrite(bodies[0].receiptRef, value => { value.receipt.projection.content = 'foreign'; });
       if (field === 'batch') await input.rewrite(bodies[1].receiptRef, value => { value.receipt.batchReceipt.messageIds = ['foreign']; });
       if (field === 'preview') await input.rewrite(input.targetObservationRef, value => { value.preview.body.sha256 = '0'.repeat(64); });
+      if (field === 'preview-id') await input.rewrite(input.targetObservationRef, value => { value.preview.id = 'root'; });
+      if (field === 'preview-thread') await input.rewrite(input.targetObservationRef, value => {
+        value.preview.id = 'reply'; value.preview.body = value.messages[2].body;
+      });
       await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow({
         body: 'WRONG_MESSAGING_BODY_RECEIPT', author: 'WRONG_MESSAGING_SAMPLE', readback: 'WRONG_MESSAGING_BODY_RECEIPT',
         receipt: 'WRONG_MESSAGING_BODY_RECEIPT', parent: 'WRONG_MESSAGING_BODY_PARENT',
         write: 'WRONG_MESSAGING_WRITE_PROJECTION', batch: 'WRONG_MESSAGING_BATCH_RECEIPT', preview: 'UNBOUND_MESSAGING_PREVIEW',
+        'preview-id': 'UNBOUND_MESSAGING_PREVIEW', 'preview-thread': 'UNBOUND_MESSAGING_PREVIEW',
       }[field]);
     });
   it.each(['drop', 'order', 'reply', 'mapping', 'duplicate', 'mixed'])('rejects %s replacing a loaded window', async field => {
