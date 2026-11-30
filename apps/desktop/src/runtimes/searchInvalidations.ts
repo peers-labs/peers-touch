@@ -52,8 +52,20 @@ export async function subscribeSearchInvalidations(
       }
     }),
     usePrivateMomentsStore.subscribe((state, previous) => {
-      if (!structuralEqual(state.postsById, previous.postsById)
-        || !structuralEqual(state.scope, previous.scope)) {
+      const postsChanged = !structuralEqual(state.postsById, previous.postsById);
+      const scopeChanged = !structuralEqual(state.scope, previous.scope);
+      if (postsChanged || scopeChanged) {
+        const postFields = postsChanged ? [...new Set(Object.keys({
+          ...state.postsById, ...previous.postsById,
+        }).flatMap(id => {
+          const current = state.postsById[id], prior = previous.postsById[id];
+          if (!current || !prior) return [current ? 'added' : 'removed'];
+          return (Object.keys(current) as (keyof typeof current)[])
+            .filter(field => !structuralEqual(current[field], prior[field]));
+        }))] : [];
+        log.info('searchInvalidations', 'Original private Moment projection invalidated Search', {
+          postFields, scopeChanged,
+        });
         changed(['device.social']);
       }
     }),
@@ -72,6 +84,27 @@ export async function subscribeSearchInvalidations(
           return current?.state !== prior?.state || current?.errorCode !== prior?.errorCode
             || !structuralEqual(current?.comments ?? [], prior?.comments ?? []);
         })) {
+        const commentFields = [...new Set([...posts].flatMap(postId => {
+          const current = state.threadsByPost[postId]?.comments ?? [];
+          const prior = previous.threadsByPost[postId]?.comments ?? [];
+          const byId = new Map(prior.map(comment => [comment.commentId, comment]));
+          const fields: string[] = current.flatMap(comment => {
+            const before = byId.get(comment.commentId);
+            if (!before) return ['added'];
+            return (Object.keys(comment) as (keyof typeof comment)[])
+              .filter(field => !structuralEqual(comment[field], before[field]));
+          });
+          if (prior.some(comment => !current.some(row => row.commentId === comment.commentId))) {
+            fields.push('removed');
+          }
+          return fields;
+        }))];
+        log.info('searchInvalidations', 'Original private Comment projection invalidated Search', {
+          commentFields, scopeChanged: !structuralEqual(state.scope, previous.scope),
+          refusalChanged: [...posts].some(postId =>
+            state.threadsByPost[postId]?.state !== previous.threadsByPost[postId]?.state
+            || state.threadsByPost[postId]?.errorCode !== previous.threadsByPost[postId]?.errorCode),
+        });
         changed(['device.social']);
       }
     }),
