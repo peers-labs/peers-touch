@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => {
     purgeMoment: vi.fn<() => Promise<void>>(),
   };
   const privateComments = {
+    threadsByPost: {} as Record<string, { loaded: boolean; loading: boolean; nextCursor?: string; hasMore?: boolean }>,
     setCommentTarget: vi.fn(),
     activateActor: vi.fn(),
     deactivate: vi.fn(),
@@ -236,6 +237,7 @@ beforeEach(() => {
   mocks.moments.circles = [];
   mocks.moments.circleMembers = {};
   mocks.privateMoments.postsById = {};
+  mocks.privateComments.threadsByPost = {};
   mocks.moments.syncProjection.mockResolvedValue(undefined);
   feedMocks.resume.mockReset().mockResolvedValue(undefined);
   mocks.moments.hydratePrivateMoments.mockClear();
@@ -317,6 +319,25 @@ describe('momentsRuntime identity fence', () => {
     await vi.waitFor(() => expect(mocks.privateComments.loadComments).toHaveBeenCalledWith('private'));
     expect(mocks.moments.loadComments).not.toHaveBeenCalled();
     release();
+  });
+
+  it.each([
+    { loaded: true, loading: false, nextCursor: '', hasMore: false },
+    { loaded: true, loading: false, nextCursor: 'next-page', hasMore: true },
+    { loaded: false, loading: true },
+  ])('does not paginate or supersede an acquired private thread on viewport reentry: %j', async thread => {
+    momentsRuntime.install();
+    await flushRuntime();
+    mocks.moments.postsById = { private: { id: 'private', audience: { kind: 2 } } };
+    mocks.privateComments.threadsByPost = { private: thread };
+    mocks.privateComments.loadComments.mockClear();
+    const first = acquireMomentComments('private');
+    await flushRuntime();
+    first();
+    const second = acquireMomentComments('private');
+    await flushRuntime();
+    expect(mocks.privateComments.loadComments).not.toHaveBeenCalled();
+    second();
   });
 
   it('prevents an outgoing Actor thread lease from releasing a replacement Actor thread', async () => {
