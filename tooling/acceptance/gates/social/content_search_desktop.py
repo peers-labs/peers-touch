@@ -47,6 +47,80 @@ return {
 };
 """
 
+ORIGINAL_COMMENT_AUDIT_JS = """
+const postId = arguments[0], commentId = arguments[1];
+if (window.__PT_ORIGINAL_COMMENT_AUDIT__) throw new Error('comment audit already active');
+const started = performance.now(), records = [];
+let frame = 0, dropped = 0, previous = '', stopped = false;
+const rect = node => node ? Object.fromEntries(
+  ['top', 'bottom', 'left', 'right', 'width', 'height'].map(key => [
+    key, Math.round(node.getBoundingClientRect()[key] * 100) / 100,
+  ]),
+) : null;
+const sample = reason => {
+  const thread = [...document.querySelectorAll('[data-moments-comment-thread]')]
+    .find(node => node.dataset.momentsCommentThread === postId);
+  const target = [...(thread?.querySelectorAll('[data-moments-comment]') || [])]
+    .find(node => node.dataset.momentsComment === commentId);
+  const scroller = document.querySelector('[data-moments-scroller]');
+  const ancestors = [];
+  for (let node = target?.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    ancestors.push({
+      tag: node.tagName, classes: [...node.classList], rect: rect(node),
+      scrollTop: node.scrollTop, scrollHeight: node.scrollHeight,
+      clientHeight: node.clientHeight, overflowY: style.overflowY,
+      scrollBehavior: style.scrollBehavior, overflowAnchor: style.overflowAnchor,
+    });
+  }
+  const state = {
+    visibilityState: document.visibilityState, searchOpen: !!document.querySelector('.pt-search-field'),
+    targetPresent: !!target, highlighted: target?.dataset.highlighted === 'true',
+    focused: !!target && document.activeElement === target,
+    target: rect(target), thread: rect(thread), commentCount:
+      thread?.querySelectorAll('[data-moments-comment]').length || 0,
+    pending: !!thread?.querySelector('[aria-busy="true"]'),
+    scroller: scroller ? {rect: rect(scroller), scrollTop: scroller.scrollTop,
+      scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight} : null,
+    ancestors,
+  };
+  const signature = JSON.stringify(state);
+  if (reason !== 'frame' || signature !== previous) {
+    const record = {elapsedMs: Math.round(performance.now() - started), reason, ...state};
+    if (records.length < 512) records.push(record);
+    else dropped += 1;
+    previous = signature;
+    return record;
+  }
+};
+const onFocus = () => sample('focusin');
+const onScroll = () => sample('scroll');
+const observer = new MutationObserver(() => sample('mutation'));
+observer.observe(document.body, {subtree: true, childList: true, attributes: true,
+  attributeFilter: ['class', 'data-highlighted', 'aria-busy']});
+document.addEventListener('focusin', onFocus, true);
+document.addEventListener('scroll', onScroll, true);
+const tick = () => {
+  if (stopped) return;
+  sample('frame');
+  frame = requestAnimationFrame(tick);
+};
+sample('before-open');
+frame = requestAnimationFrame(tick);
+window.__PT_ORIGINAL_COMMENT_AUDIT__ = {
+  stop() {
+    stopped = true;
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    document.removeEventListener('focusin', onFocus, true);
+    document.removeEventListener('scroll', onScroll, true);
+    const final = sample('final');
+    delete window.__PT_ORIGINAL_COMMENT_AUDIT__;
+    return {postId, commentId, records, final, dropped, cleanupComplete: true};
+  },
+};
+"""
+
 
 class SocialContentSearchDesktopGate(DeviceSearchGate):
     gate_id = GATE_ID
@@ -422,29 +496,40 @@ return {
             row = self.receiver.find_element(
                 f'.pt-search-row[data-resource-id="{resource_id}"] .pt-search-row-target', 20,
             )
-            row.click()
-            self.wait_js("!document.querySelector('.pt-search-field')", "original Social route")
-            if "comment" in name:
-                target = f'[data-moments-comment="{resource_id}"][data-highlighted="true"]'
-                self.wait_js(
-                    f"document.activeElement === document.querySelector({json.dumps(target)})",
-                    "exact historical original comment focus",
-                )
-            else:
-                self.wait_js(
-                    f"[...document.querySelectorAll('[data-acceptance-id=\"social-moment-card\"]')]"
-                    f".some(node => node.innerText.includes({json.dumps(text)}))",
-                    "original Moment body",
-                )
-            self.original_social_target = {
-                "item": item, "postId": post_id, "commentId": resource_id if comment else "",
-                "postText": self.private_text if "private" in name else self.public_text,
-                "text": text,
-            }
+            if comment:
+                self.receiver.execute_script(ORIGINAL_COMMENT_AUDIT_JS, post_id, resource_id)
             try:
+                row.click()
+                self.wait_js("!document.querySelector('.pt-search-field')", "original Social route")
+                if comment:
+                    target = f'[data-moments-comment="{resource_id}"][data-highlighted="true"]'
+                    self.wait_js(
+                        f"document.activeElement === document.querySelector({json.dumps(target)})",
+                        "exact historical original comment focus",
+                    )
+                else:
+                    self.wait_js(
+                        f"[...document.querySelectorAll('[data-acceptance-id=\"social-moment-card\"]')]"
+                        f".some(node => node.innerText.includes({json.dumps(text)}))",
+                        "original Moment body",
+                    )
+                self.original_social_target = {
+                    "item": item, "postId": post_id, "commentId": resource_id if comment else "",
+                    "postText": self.private_text if "private" in name else self.public_text,
+                    "text": text,
+                }
                 self.visible(name + "_open", lambda: self.original_matches(self.surface()))
             finally:
-                del self.original_social_target
+                if hasattr(self, "original_social_target"):
+                    del self.original_social_target
+                if comment:
+                    try:
+                        audit = self.receiver.execute_script(
+                            "return window.__PT_ORIGINAL_COMMENT_AUDIT__?.stop();",
+                        )
+                    except Exception as error:
+                        audit = {"diagnosticError": str(error), "cleanupComplete": False}
+                    self.report.runtime["search"].setdefault("originalCommentAudit", {})[name] = audit
             self.return_search(name, before_return, text)
 
     def block_policy(self) -> None:
