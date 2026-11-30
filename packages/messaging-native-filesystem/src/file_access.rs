@@ -18,6 +18,9 @@ const MAX_ASSET_READ: u64 = 8 * 1024 * 1024;
 const HANDOFF_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_HANDOFF_COPIES: usize = 32;
 
+#[cfg(test)]
+mod image_preview_tests;
+
 pub fn attachment_asset_url(handle: &str) -> String {
     #[cfg(any(target_os = "windows", target_os = "android"))]
     {
@@ -207,8 +210,9 @@ impl AttachmentFileAccess {
     pub fn read_image_preview(
         &self, owner: &str, handle: &str, head: bool,
     ) -> Result<AttachmentAsset, String> {
-        // One decoder per Engine; concurrent images cannot multiply the budget.
-        let _decode = self.image_preview.try_lock().map_err(|_| "FILE_PREVIEW_BUSY")?;
+        // One decoder per Engine; concurrent images wait without multiplying
+        // the budget. Revalidate the grant after waiting, before reading bytes.
+        let _decode = self.image_preview.lock().map_err(|_| "FILE_PREVIEW_UNAVAILABLE")?;
         self.with_grant(owner, handle, |grant| {
             if !grant.mime_type.starts_with("image/") {
                 return Err("FILE_PREVIEW_CODEC_UNAVAILABLE".into());
