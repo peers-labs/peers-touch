@@ -4767,6 +4767,43 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         gate._verify_build_identity = Mock(return_value=fixture["destinationBuildIdentity"])
         gate._restart_ios_application = Mock(side_effect=lambda *args, **kwargs: events.append("target-restart"))
         gate._open_chat_conversation = Mock()
+        viewport_sessions = {}
+        for session in (receiver_session, target):
+            overrides = {"rowId": "continuation-message"}
+            if session is target:
+                if fail == "continuation-foreign-window":
+                    overrides["surface"] = "messages:friend:another-conversation:"
+                elif fail == "continuation-absent-viewport":
+                    overrides["viewportCount"] = 0
+            viewport_sessions[session.client_id] = (
+                SimulatorSocialGateTests()._received_media_session(**overrides)
+            )
+
+        def reveal(session, conversation, *, message_id):
+            events.append(f"reveal:{session.client_id}")
+            viewport_session, _ = viewport_sessions[session.client_id]
+            self.assertEqual(message_id, "continuation-message")
+            return SimulatorSocialGate._reveal_chat_message(
+                gate, viewport_session, conversation, message_id=message_id,
+            )
+
+        gate._reveal_chat_message = Mock(side_effect=reveal)
+
+        def read_visible(session, script, *args):
+            if ".some(n =>" not in script:
+                return fixture["redactionUi"]
+            events.append(f"visible-continuation:{session.client_id}")
+            _, state = viewport_sessions[session.client_id]
+            self.assertTrue(state["mounted"] and state["inViewport"])
+            if session is target and fail == "continuation-plaintext-mismatch":
+                return None
+            return True
+
+        for session in (receiver_session, target):
+            session.execute_script.side_effect = (
+                lambda script, *args, session=session: read_visible(session, script, *args)
+            )
+
         def visible_history(*args, capture):
             events.append("visible-history")
             for stage in ("history-edit-quote", "history-quote-target", "history-thread"):
@@ -4786,7 +4823,14 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
             return fixture["captures"][stage]
 
         gate._capture_client = Mock(side_effect=capture_client)
-        gate._wait_for_value = lambda check, label: check()
+        def wait_for_value(check, label):
+            for _ in range(3):
+                value = check()
+                if value:
+                    return value
+            raise GateError(f"{label} did not converge")
+
+        gate._wait_for_value = wait_for_value
         try:
             result = gate._run_recovery_archive_tail(
                 artifacts=Mock(), sender_session=sender_session, receiver_session=receiver_session,
@@ -4823,6 +4867,29 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         self.assertEqual(events.count("native-cancel-probe"), 1)
         self.assertLess(events.index("native-cancel-probe"), events.index("native_recovery_begin_backup"))
         self.assertTrue(result["nativeInputProbe"]["applicationOutput"]["rawStreamsInspected"])
+
+    def test_continuation_positions_both_exact_messages_before_plaintext_and_capture(self):
+        result, events = self.exercise()
+        self.assertIsNotNone(result)
+        for direction, client in (
+            ("forward", "sim-ios-peer"), ("reverse", "sim-ios-recovery"),
+        ):
+            self.assertLess(events.index(f"reveal:{client}"),
+                            events.index(f"visible-continuation:{client}"))
+            self.assertLess(events.index(f"visible-continuation:{client}"),
+                            events.index(f"capture:continuation-{direction}:{client}"))
+
+    def test_continuation_rejects_foreign_absent_or_undecrypted_receiver_before_capture(self):
+        for failure in (
+            "continuation-foreign-window", "continuation-absent-viewport",
+            "continuation-plaintext-mismatch",
+        ):
+            with self.subTest(failure=failure):
+                result, events = self.exercise(fail=failure)
+                self.assertIsNone(result)
+                self.assertIn("reveal:sim-ios-recovery", events)
+                self.assertNotIn("capture:continuation-reverse:sim-ios-recovery", events)
+                self.assertEqual(events[-1], "native_recovery_clear")
 
     def test_original_tail_refuses_failed_native_probe_before_backup(self):
         for failure in ("native-input-probe", "native-input-output"):

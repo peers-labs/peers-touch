@@ -5338,6 +5338,12 @@ return row?.dataset.messageRetracted === 'true' && !row.querySelector('.message-
                 row = wait_consumed(incoming, message_id, text, sender_ptid=actor.ptid)
                 self._open_chat_conversation(incoming, conversation_id)
                 self._wait_for_value(
+                    lambda: self._reveal_chat_message(
+                        incoming, conversation_id, message_id=message_id,
+                    ),
+                    "Exact archive continuation row is visible",
+                )
+                self._wait_for_value(
                     lambda: incoming.execute_script("""
 return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
   n.dataset.messageUlid === arguments[0] && !n.closest('[hidden],[inert]')
