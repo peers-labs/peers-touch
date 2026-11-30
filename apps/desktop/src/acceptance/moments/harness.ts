@@ -40,6 +40,7 @@ import { useSessionStore } from '../../store/session';
 import { useFederationStore } from '../../store/federation';
 import { federationRuntime } from '../../runtimes/federationRuntime';
 import { registerAcceptanceHarness } from '../registry';
+import { observeSearchSocialTarget } from './searchTargetObservation';
 import {
   beginCommentReadReconcile, clearCommentReadReconcile, commentReadReconcileStatus,
   feedSearchIdentities, originalCommentAcquisition, reconcileFeedProjection, releaseCommentReadReconcile,
@@ -1363,6 +1364,8 @@ export function installAcceptanceHarness(): void {
     async publishFriendsDraft() {
       return publishPrivateDraft();
     },
+
+    observeSearchTarget: observeSearchSocialTarget,
 
     async readPrivateMoment(input: PrivateMomentInput) {
       if (!input?.postId?.trim()) {

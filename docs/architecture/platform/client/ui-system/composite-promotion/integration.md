@@ -51,6 +51,14 @@ Prototype host adapter                 Desktop host adapter
     原 `deviceSearchPresentation` 的 `includeTextDigests` 选项只对已显示的原查询
     行计算 title/snippet/copyText 摘要。它先复制全部原值，计算后再核对
     actor、完整资源、读取向量和显示帧；失效不返回成功，也不另发 FIND 或 resolve。
+    Social 目标由原 Moments Harness 的 `observeSearchTarget({originalRequestId})`
+    观察。端口要求该 Open 已完成原 Social 目标动作，核对其真实读取、完整资源、
+    resolver binding 和当前 detail 的 post/comment ID，再复制原 Store 已加载的
+    动态、评论窗口和身份字段。它只返回正文摘要，计数和身份缺项明确为 unknown，
+    已取得的零值仍为 acquired。计算摘要期间，账号、Station、导航、原 Open、
+    私密 activation、正文、计数、窗口或身份变化都会拒绝结果；没有业务读取、
+    profile 加载、导航或焦点动作。当前共同输入只包含 TEXT，其他内容类型及
+    超过 8 MiB 的已加载快照明确拒绝，不裁掉媒体或历史窗口后报告完整。
 2. `DesignDirections` 的 loader 只接收同 worktree 声明的合成 fixture 清单，
    核对允许根、SHA-256、版本与预算，经 `admitReplay` 后按 owner 分发。
    清单和响应流在解析前限量读取，失败保留具体诊断。原静态 `searchCapture`
