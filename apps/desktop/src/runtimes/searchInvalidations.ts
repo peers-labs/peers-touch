@@ -1,7 +1,7 @@
 // Trusted host composition of original-owner invalidation subscriptions.
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { listen } from '@tauri-apps/api/event';
-import { MessagingProjectionInvalidationSchema } from '../gen/proto/domain/chat/event_pb';
+import { MessagingProjectionInvalidationSchema, MessagingProjectionKind } from '../gen/proto/domain/chat/event_pb';
 import { messagingDomainRuntime } from '../messaging/runtime';
 import { EVENT, eventBus } from '../kernel/events';
 import { useMomentsStore } from '../store/moments';
@@ -62,9 +62,13 @@ export async function subscribeSearchInvalidations(
   ];
   const native = await listen<JsonValue>('messaging:projection-changed', ({ payload }) => {
     try {
-      if (messagingDomainRuntime.matchesInvalidation(
-        fromJson(MessagingProjectionInvalidationSchema, payload),
-      )) changed(['device.messaging']);
+      const invalidation = fromJson(MessagingProjectionInvalidationSchema, payload);
+      // Delivery/read receipts update Chat status, not Search content or authority.
+      // The native owner classifies them after committing the original receipt.
+      if (messagingDomainRuntime.matchesInvalidation(invalidation)
+        && invalidation.kind !== MessagingProjectionKind.RECEIPT) {
+        changed(['device.messaging']);
+      }
     } catch { /* Invalid or stale original-owner events cannot invalidate a source. */ }
   }).catch(() => () => {});
   releases.push(native);
