@@ -607,7 +607,7 @@ def verify_return() -> list[str]:
 
 def verify_desktop_capture() -> list[str]:
     checks = []
-    for failure in ("mutation-retry", "paint-timeout", "screenshot-failure"):
+    for failure in ("mutation-retry", "paint-timeout", "screenshot-failure", "pre-paint-clipped"):
         gate = object.__new__(desktop.DeviceSearchGate)
         gate.report = new_report(gate.gate_id)
         gate.report.runtime["search"] = {"ui": {}}
@@ -625,6 +625,19 @@ def verify_desktop_capture() -> list[str]:
             for revision in (0, 2, 2, 2)
         ])
         session.execute_async_script.return_value = failure != "paint-timeout"
+        if failure == "pre-paint-clipped":
+            # The original focused target becomes visible on its own paint,
+            # without a capture-owned scroll, focus or Store mutation.
+            gate.surface = Mock(return_value={
+                "painted": False, "loading": False, "busy": False, "query": "",
+                "searchOpen": False, "domRevision": 0,
+            })
+
+            def deliver_paint(*_args):
+                gate.surface.return_value["painted"] = True
+                return True
+
+            session.execute_async_script.side_effect = deliver_paint
         if failure == "screenshot-failure":
             session.save_screenshot.side_effect = OSError("controlled screenshot failure")
         session.get_page_source.return_value = "controlled DOM"
@@ -642,12 +655,13 @@ def verify_desktop_capture() -> list[str]:
             try:
                 gate.visible(failure, lambda: True)
             except (shared.GateError, OSError):
-                assert failure != "mutation-retry"
+                assert failure in {"paint-timeout", "screenshot-failure"}
                 assert not gate.report.runtime["search"]["ui"]
             else:
-                assert failure == "mutation-retry"
-                assert session.save_screenshot.call_count == 2
-                assert session.execute_async_script.call_count == 2
+                assert failure in {"mutation-retry", "pre-paint-clipped"}
+                expected_attempts = 2 if failure == "mutation-retry" else 1
+                assert session.save_screenshot.call_count == expected_attempts
+                assert session.execute_async_script.call_count == expected_attempts
             assert session.execute_script.call_args.args == (search_capture.CAPTURE_END_JS,)
         checks.append(failure)
     return checks
@@ -912,7 +926,7 @@ def verify_capture() -> list[str]:
     assert len(verify_continuity()) == 14
     assert len(verify_continuity_script()) == 7
     assert len(verify_return()) == 11
-    assert len(verify_desktop_capture()) == 3
+    assert len(verify_desktop_capture()) == 4
     for platform in ("ios", "android"):
         for hidden in ("opacity", "covered"):
             gate, session, sampling, artifacts, saved = fixture(SocialContentSearchMobileGate, platform)

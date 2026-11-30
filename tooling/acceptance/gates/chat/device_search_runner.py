@@ -726,15 +726,18 @@ class DeviceSearchGate(NativeTwoClientGate):
                 dom_path = Path(directory) / "frame.html"
 
                 def capture() -> dict[str, Any] | None:
-                    rendering = frame()
-                    if not rendering["painted"] or rendering["loading"] or rendering["busy"] or not predicate():
-                        return None
+                    # Native focus scrolling can settle on the next paint.
+                    # Wait before qualifying visibility, including retries of
+                    # a clipped or pending frame; neither observation moves it.
                     painted = self.receiver.execute_async_script(
                         search_capture.CAPTURE_PAINT_JS,
                         max(1, int((deadline - time.monotonic()) * 1000)),
                     )
                     if not painted or time.monotonic() >= deadline:
                         raise GateError(f"{name} native paint frames timed out")
+                    rendering = frame()
+                    if not rendering["painted"] or rendering["loading"] or rendering["busy"] or not predicate():
+                        return None
                     self.receiver.save_screenshot(screenshot_path)
                     dom_path.write_text(self.receiver.get_page_source())
                     if time.monotonic() >= deadline:
