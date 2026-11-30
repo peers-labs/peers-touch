@@ -6864,6 +6864,20 @@ return {
                 },
             },
         )
+        route_id = "detail:group-conversation" if kind == "group" else "detail:chat-conversation"
+        SimulatorSocialGate._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => !n.closest('[hidden],[inert]') && n.getClientRects().length > 0
+  && getComputedStyle(n).visibility !== 'hidden';
+const frames = Array.from(document.querySelectorAll(
+  `[data-navigation-frame="${CSS.escape(arguments[0])}"]`
+)).filter(n => visible(n) && n.getAttribute('data-navigation-active') === 'true');
+if (frames.length !== 1) return null;
+const inputs = Array.from(frames[0].querySelectorAll('textarea.message-composer-input')).filter(visible);
+return inputs.length === 1 ? true : null;
+""", f"{route_id}:{conversation_id}"),
+            "Exact Chat conversation and composer are mounted",
+        )
 
     def _write_chat_composer_draft(
         self,
@@ -6871,20 +6885,25 @@ return {
         text: str,
     ) -> None:
         result = self._wait_for_value(
-            lambda: session.execute_script(
+            lambda: session.execute_async_script(
                 """
+const done = arguments[arguments.length - 1], expected = arguments[0];
+const visible = node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+  && getComputedStyle(node).visibility !== 'hidden';
 const input = Array.from(document.querySelectorAll('textarea.message-composer-input')).find(
-  node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+  visible
 );
-if (!(input instanceof HTMLTextAreaElement)) return null;
+if (!(input instanceof HTMLTextAreaElement)) { done(null); return; }
 const setter = Object.getOwnPropertyDescriptor(
   HTMLTextAreaElement.prototype,
   'value'
 )?.set;
-if (!setter) return null;
-setter.call(input, arguments[0]);
+if (!setter) { done(null); return; }
+setter.call(input, expected);
 input.dispatchEvent(new Event('input', { bubbles: true }));
-return input.value;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  done(input.isConnected && visible(input) && input.value === expected ? input.value : null);
+}));
 """,
                 text,
             ),

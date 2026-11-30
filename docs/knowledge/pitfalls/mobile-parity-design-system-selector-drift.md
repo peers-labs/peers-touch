@@ -166,6 +166,19 @@ decoded image and restart assertions. The regression executes the original
 profile Journey with a virtual element whose ordinary click has no effect;
 it must reach the owner commit through the native tap.
 
+Navigation intent completion is a Store projection, not a mounted-page receipt.
+After the four native text directions, the photo Journey cleared an input before
+the requested Direct page had settled. Its retained draft then showed Send
+instead of More, so the tools action never appeared. The original conversation
+helper now waits for that exact active navigation frame and its visible composer.
+The original input helper dispatches its usual input event, then observes the
+same connected, visible input after rendering; a replaced or reverted input
+cannot report success from the transient native value setter. No product draft
+is discarded through Harness, and no production visibility rule changes.
+The JavaScript regressions cover delayed mounting and controlled-value rollback.
+Native photo cancellation must still retain the entered text, and selection,
+decoding, delivery and playback still require the original Chat Journey.
+
 The connection-recovery notice also exposes a native-accessible `Cancel`
 button inside the WebView. A global label match accepted it as the profile
 photo picker's cancel action. Profile cancellation must select a visible,

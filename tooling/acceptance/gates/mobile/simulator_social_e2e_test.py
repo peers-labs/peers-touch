@@ -343,11 +343,16 @@ const nodes = input.nodes.map(value => ({
   getClientRects: () => value.noRects ? [] : [{}],
   getAttribute: name => value.attributes?.[name] ?? null,
   querySelector: selector => selector === 'audio' ? value.audio ?? null : null,
+  querySelectorAll: () => value.composerReady ? [{
+    closest: () => null, getClientRects: () => [{}],
+  }] : [],
 }));
 global.document = {
   querySelector: () => nodes[0] ?? null,
-  querySelectorAll: () => nodes,
+   querySelectorAll: selector => selector.includes('data-navigation-frame=')
+     ? nodes.filter(n => selector.includes(n.attributes?.['data-navigation-frame'])) : nodes,
 };
+global.CSS = {escape: value => value};
 global.getComputedStyle = node => ({
   visibility: node.invisible ? 'hidden' : 'visible',
 });
@@ -2682,13 +2687,84 @@ process.stdout.write(JSON.stringify(result ?? null));
 
     def test_chat_group_route_uses_the_group_conversation_descriptor(self) -> None:
         session = Mock()
-        SimulatorSocialGate._open_chat_conversation(session, "group-id", kind="group")
+        with patch.object(SimulatorSocialGate, "_wait_for_value") as mounted:
+            SimulatorSocialGate._open_chat_conversation(session, "group-id", kind="group")
+        self.assertEqual(mounted.call_args.args[1], "Exact Chat conversation and composer are mounted")
         self.assertEqual(session.call_action.call_args.args, (
             "navigation.apply",
             {"kind": "detail.push", "route": {
                 "routeId": "detail:group-conversation", "groupUlid": "group-id",
             }},
         ))
+
+    def test_chat_navigation_waits_for_the_requested_visible_composer(self) -> None:
+        for kind, route in (("direct", "detail:chat-conversation"), ("group", "detail:group-conversation")):
+            with self.subTest(kind=kind):
+                ready = {"attributes": {"data-navigation-frame": f"{route}:target",
+                                        "data-navigation-active": "true"}, "composerReady": True}
+                readers = [
+                    self._visible_dom_session([{
+                        **ready, "attributes": {**ready["attributes"], "data-navigation-frame": f"{route}:old"},
+                    }]),
+                    self._visible_dom_session([{**ready, "hidden": True}]),
+                    self._visible_dom_session([{**ready, "composerReady": False}]),
+                    self._visible_dom_session([ready]),
+                ]
+                session = Mock()
+                session.execute_script.side_effect = lambda *args: readers.pop(0).execute_script(*args)
+                with patch.object(SimulatorSocialGate, "_wait_for_value", side_effect=self._bounded_media_wait):
+                    SimulatorSocialGate._open_chat_conversation(session, "target", kind=kind)
+                self.assertEqual(session.execute_script.call_count, 4)
+                self.assertEqual(session.execute_script.call_args.args[1], f"{route}:target")
+
+    def test_chat_input_requires_the_controlled_value_after_render(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        for rollback in (False, True):
+            with self.subTest(rollback=rollback):
+                state = {"rollback": rollback, "calls": 0, "events": 0}
+                session = Mock()
+
+                def execute(script: str, text: str) -> object:
+                    completed = subprocess.run(
+                        ["node", "-e", """
+const i = JSON.parse(require('fs').readFileSync(0, 'utf8')), s = i.state;
+class TextArea {
+  get value() {return this.current ?? 'retained';}
+  set value(value) {this.current = value;}
+  closest() {return null;}
+  getClientRects() {return [{}];}
+  dispatchEvent() {s.events++;}
+  get isConnected() {return true;}
+}
+const input = new TextArea();
+global.HTMLTextAreaElement = TextArea;
+global.document = {querySelectorAll: () => [input]};
+global.getComputedStyle = () => ({visibility: 'visible'});
+global.Event = class {};
+let frames = 0;
+global.requestAnimationFrame = callback => {
+  if (++frames === 2 && s.rollback && s.calls === 0) input.value = 'retained';
+  callback();
+};
+let result;
+new Function(i.script)(i.text, value => {result = value;});
+s.calls++;
+process.stdout.write(JSON.stringify({result, state: s}));
+"""],
+                        input=json.dumps({"script": script, "text": text, "state": state}),
+                        capture_output=True, text=True, check=True, timeout=10,
+                    )
+                    output = json.loads(completed.stdout)
+                    state.update(output["state"])
+                    return output["result"]
+
+                session.execute_async_script.side_effect = execute
+                with patch.object(gate, "_wait_for_value", side_effect=self._bounded_media_wait):
+                    gate._write_chat_composer_draft(session, "")
+                self.assertEqual(state["calls"], 2 if rollback else 1)
+                self.assertEqual(state["events"], state["calls"])
+                session.execute_script.assert_not_called()
+                session.call_action.assert_not_called()
 
     def test_native_chat_album_action_retains_draft_and_preserves_failed_entry(self) -> None:
         gate = SimulatorSocialGate("chat")
