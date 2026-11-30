@@ -42,7 +42,7 @@ import { federationRuntime } from '../../runtimes/federationRuntime';
 import { registerAcceptanceHarness } from '../registry';
 import {
   beginCommentReadReconcile, clearCommentReadReconcile, commentReadReconcileStatus,
-  feedSearchIdentities, reconcileFeedProjection, releaseCommentReadReconcile,
+  feedSearchIdentities, originalCommentAcquisition, reconcileFeedProjection, releaseCommentReadReconcile,
 } from './feedObservation';
 
 declare const __PT_SOURCE_COMMIT__: string;
@@ -838,6 +838,7 @@ export function installAcceptanceHarness(): void {
   rendererArtifactSha256Promise = null;
   registerAcceptanceHarness('moments', {
     feedSearchIdentities,
+    originalCommentAcquisition,
     reconcileFeedProjection,
     beginCommentReadReconcile,
     commentReadReconcileStatus,

@@ -86,7 +86,9 @@ let privateProjectionReady = false;
 const pendingMomentEventKeys = new Set<string>();
 const completedMomentEventKeys = new Set<string>();
 // Only painted inline threads hold interest; hidden/closed cards release it.
-const visibleCommentThreads = new Map<string, { generation: number; leases: Set<symbol> }>();
+const visibleCommentThreads = new Map<string, {
+  generation: number; leases: Set<symbol>; acquisition: Promise<void>;
+}>();
 
 export interface MomentsRuntimeScope {
   readonly actorPtid: string;
@@ -574,28 +576,49 @@ export function acquireMomentComments(postId: string): () => void {
   if (!scope || !postId.trim()) return () => undefined;
   const id = postId.trim(), lease = Symbol(id);
   const existing = visibleCommentThreads.get(id);
-  const interest = existing ?? { generation: scope.generation, leases: new Set<symbol>() };
+  const interest = existing ?? {
+    generation: scope.generation, leases: new Set<symbol>(), acquisition: Promise.resolve(),
+  };
   interest.leases.add(lease);
   visibleCommentThreads.set(id, interest);
-  if (!existing) runDetached('visible Moment comments acquisition', enqueueScopedProjection(async current => {
-    if (visibleCommentThreads.get(id) !== interest || interest.leases.size === 0
-      || interest.generation !== current.generation) return;
-    const moments = useMomentsStore.getState();
-    if (isPrivateMomentPost(moments.postsById[id]) || usePrivateMomentsStore.getState().postsById[id]) {
-      const comments = usePrivateCommentsStore.getState();
-      const thread = comments.threadsByPost[id];
-      // Viewport interest owns the first read, never pagination of an acquired
-      // window. In particular, a historical target has no continuation cursor.
-      if (!thread?.loaded && !thread?.loading) await comments.loadComments(id);
-    } else if (moments.postsById[id] && moments.comments?.[id] === undefined) {
-      await moments.loadComments(id);
-    }
-    if (!isCurrentScope(current)) throw new MomentsRuntimeScopeChangedError();
-  }).then(() => undefined));
+  if (!existing) {
+    interest.acquisition = enqueueScopedProjection(async current => {
+      if (visibleCommentThreads.get(id) !== interest || interest.leases.size === 0
+        || interest.generation !== current.generation) return;
+      const moments = useMomentsStore.getState();
+      if (isPrivateMomentPost(moments.postsById[id]) || usePrivateMomentsStore.getState().postsById[id]) {
+        const comments = usePrivateCommentsStore.getState();
+        const thread = comments.threadsByPost[id];
+        // Viewport interest owns the first read, never pagination of an acquired
+        // window. In particular, a historical target has no continuation cursor.
+        if (!thread?.loaded && !thread?.loading) await comments.loadComments(id);
+      } else if (moments.postsById[id] && moments.comments?.[id] === undefined) {
+        await moments.loadComments(id);
+      }
+      if (!isCurrentScope(current)) throw new MomentsRuntimeScopeChangedError();
+    }).then(() => undefined);
+    runDetached('visible Moment comments acquisition', interest.acquisition);
+  }
   return () => {
     interest.leases.delete(lease);
     if (interest.leases.size === 0 && visibleCommentThreads.get(id) === interest) visibleCommentThreads.delete(id);
   };
+}
+
+/** Read-only completion observation of the current viewport lease's original work. */
+export async function observeMomentCommentsAcquisition(postId: string) {
+  const scope = activeScope;
+  if (!scope || !isCurrentScope(scope)) throw new MomentsRuntimeScopeChangedError();
+  const id = postId.trim();
+  if (!id) throw new Error('moments_runtime_post_id_missing');
+  const interest = visibleCommentThreads.get(id);
+  if (!interest?.leases.size) return { postId: id, acquired: false };
+  await interest.acquisition;
+  if (!isCurrentScope(scope) || visibleCommentThreads.get(id) !== interest
+    || interest.generation !== scope.generation || !interest.leases.size) {
+    throw new MomentsRuntimeScopeChangedError();
+  }
+  return { postId: id, acquired: true, generation: scope.generation };
 }
 
 export async function ensureMomentDetailProjection(
