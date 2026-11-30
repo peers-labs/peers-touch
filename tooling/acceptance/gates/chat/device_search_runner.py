@@ -60,6 +60,14 @@ RESPONSIVE_VIEWPORTS = (("wide", 1200, 800), ("short", 860, 640), ("narrow", 520
 # Observation only: use this same projection in the immutable frame and replay
 # transport. It must not click, scroll, focus or query a product owner.
 ROW_PRESENTATION_JS = """
+    const headerCenters = modal => Object.fromEntries(Object.entries({
+        search: '.ptc-search-leading svg', input: '.ptc-search-input',
+        status: '.ptc-search-loading-slot', info: '.ptc-search-info svg',
+        escape: '.ptc-search-kbd', close: '.ptc-search-close svg',
+    }).map(([name, selector]) => {
+        const rect = modal.querySelector(selector)?.getBoundingClientRect();
+        return [name, rect ? rect.y + rect.height / 2 : null];
+    }));
     const rowPresentation = row => {
         const title = row.querySelector('.ptc-search-row-title');
         const metadata = row.querySelector('.ptc-search-metadata');
@@ -250,6 +258,7 @@ class DeviceSearchGate(NativeTwoClientGate):
             result.bounds = rect.toJSON();
             result.geometry = {
                 viewport: {width: innerWidth, height: innerHeight},
+                headerCenters: headerCenters(modal),
                 ...Object.fromEntries(Object.entries({
                     panel: '.pt-search-panel', field: '.pt-search-field',
                     intents: '.pt-search-intents', body: '.pt-search-body',
@@ -434,6 +443,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                 domRevision: watch?.revision || 0,
                 geometry: {
                     viewport: {width: innerWidth, height: innerHeight},
+                    headerCenters: headerCenters(modal),
                     ...Object.fromEntries(Object.entries({
                         panel: '.pt-search-panel', field: '.pt-search-field',
                         intents: '.pt-search-intents', body: '.pt-search-body',
@@ -497,7 +507,6 @@ class DeviceSearchGate(NativeTwoClientGate):
                      'search.opening': text('.ptc-search-opening'),
                      'search.coverage.pending': text('.ptc-search-status-pending'),
                      'search.copy.label': text('.ptc-search-visuallyhidden'),
-                     'search.refresh': modal.querySelector('.ptc-search-refresh')?.getAttribute('aria-label'),
                      'search.moreInfo': modal.querySelector('.ptc-search-info')?.getAttribute('aria-label'),
                      'search.quickFunctions': groups.find(group => group.key === 'quick')?.labelKey || '',
                      'search.recent': groups.find(group => group.key === 'recent')?.labelKey || '',
