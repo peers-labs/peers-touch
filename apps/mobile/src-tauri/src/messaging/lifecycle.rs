@@ -325,6 +325,45 @@ struct AcceptanceArchiveObservation {
     scope: AcceptanceArchiveScope,
     selection: super::adapter::AcceptanceArchiveSelection,
     readback: Option<Result<AcceptanceArchiveReadback, String>>,
+    reader: Option<AcceptanceArchiveReader>,
+}
+
+#[cfg(feature = "acceptance-harness")]
+struct AcceptanceArchiveReader {
+    reservation: Arc<()>,
+    sender: tokio::sync::oneshot::Sender<Result<AcceptanceArchiveReadback, String>>,
+}
+
+#[cfg(feature = "acceptance-harness")]
+pub(crate) struct AcceptanceArchiveRead<'a> {
+    runtime: &'a MobileMessagingRuntime,
+    reservation: Arc<()>,
+    receiver: tokio::sync::oneshot::Receiver<Result<AcceptanceArchiveReadback, String>>,
+}
+
+#[cfg(feature = "acceptance-harness")]
+impl AcceptanceArchiveRead<'_> {
+    pub(crate) async fn wait(mut self, timeout: Duration) -> MobileResult<Option<AcceptanceArchiveReadback>> {
+        // Admission locks are released before this future is polled. The restore
+        // publishes under its original Session/visibility locks before activation.
+        tokio::time::timeout(timeout, &mut self.receiver).await
+            .map_err(|_| MobileError::messaging("ARCHIVE_OBSERVATION_TIMEOUT"))?
+            .map_err(|_| MobileError::messaging("ARCHIVE_OBSERVATION_CANCELLED"))?
+            .map(Some).map_err(MobileError::messaging)
+    }
+}
+
+#[cfg(feature = "acceptance-harness")]
+impl Drop for AcceptanceArchiveRead<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = self.runtime.archive_observation.lock() {
+            if slot.as_ref().and_then(|observation| observation.reader.as_ref())
+                .is_some_and(|reader| Arc::ptr_eq(&reader.reservation, &self.reservation))
+            {
+                *slot = None;
+            }
+        }
+    }
 }
 
 #[cfg(feature = "acceptance-harness")]
@@ -343,6 +382,13 @@ impl AcceptanceArchiveObservation {
                 rows,
             }
         }));
+    }
+
+    fn publish(&mut self) -> bool {
+        let Some(result) = self.readback.as_ref() else { return false };
+        let Some(reader) = self.reader.take() else { return false };
+        let _ = reader.sender.send(result.clone());
+        true
     }
 }
 
@@ -409,10 +455,10 @@ impl MobileMessagingRuntime {
     }
 
     #[cfg(feature = "acceptance-harness")]
-    pub(crate) fn acceptance_archive_observation(
+    pub(crate) fn arm_acceptance_archive_observation(
         &self,
         scope: AcceptanceArchiveScope,
-        selection: Option<super::adapter::AcceptanceArchiveSelection>,
+        selection: super::adapter::AcceptanceArchiveSelection,
     ) -> MobileResult<Option<AcceptanceArchiveReadback>> {
         let active = self.active.lock()
             .map_err(|_| MobileError::messaging("ARCHIVE_OBSERVATION_LOCK_FAILED"))?;
@@ -426,28 +472,49 @@ impl MobileMessagingRuntime {
             *slot = None;
             return Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"));
         }
-        if let Some(selection) = selection {
-            selection.validate().map_err(MobileError::messaging)?;
-            if DeviceEnrollmentRepository::pending_device_enrollment(current.engine.store())
-                .map_err(MobileError::messaging)?.is_none()
-            {
-                return Err(MobileError::messaging("ARCHIVE_OBSERVATION_FRESH_DEVICE_REQUIRED"));
-            }
-            if slot.is_some() {
-                return Err(MobileError::messaging("ARCHIVE_OBSERVATION_ALREADY_ARMED"));
-            }
-            *slot = Some(AcceptanceArchiveObservation { scope, selection, readback: None });
-            return Ok(None);
+        selection.validate().map_err(MobileError::messaging)?;
+        if DeviceEnrollmentRepository::pending_device_enrollment(current.engine.store())
+            .map_err(MobileError::messaging)?.is_none()
+        {
+            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_FRESH_DEVICE_REQUIRED"));
         }
-        let observation = slot.as_ref()
+        if slot.is_some() {
+            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_ALREADY_ARMED"));
+        }
+        *slot = Some(AcceptanceArchiveObservation { scope, selection, readback: None, reader: None });
+        Ok(None)
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    pub(crate) fn begin_acceptance_archive_read(
+        &self,
+        scope: AcceptanceArchiveScope,
+    ) -> MobileResult<AcceptanceArchiveRead<'_>> {
+        let active = self.active.lock()
+            .map_err(|_| MobileError::messaging("ARCHIVE_OBSERVATION_LOCK_FAILED"))?;
+        let mut slot = self.archive_observation.lock()
+            .map_err(|_| MobileError::messaging("ARCHIVE_OBSERVATION_LOCK_FAILED"))?;
+        if !active.as_ref().is_some_and(|current| scope.matches_engine(&current.engine))
+            || slot.as_ref().is_some_and(|observation| observation.scope != scope)
+        {
+            *slot = None;
+            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"));
+        }
+        let observation = slot.as_mut()
             .ok_or_else(|| MobileError::messaging("ARCHIVE_OBSERVATION_NOT_ARMED"))?;
-        if observation.readback.is_none() {
-            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_NOT_CAPTURED"));
+        if observation.reader.is_some() {
+            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_ALREADY_READING"));
         }
-        // Taking the slot never queries the reopened engine's store.
-        slot.take().and_then(|observation| observation.readback)
-            .ok_or_else(|| MobileError::messaging("ARCHIVE_OBSERVATION_NOT_CAPTURED"))?
-            .map(Some).map_err(MobileError::messaging)
+        let reservation = Arc::new(());
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        observation.reader = Some(AcceptanceArchiveReader {
+            reservation: reservation.clone(), sender,
+        });
+        // A late reader consumes only the immutable pre-activation snapshot.
+        if observation.publish() {
+            *slot = None;
+        }
+        Ok(AcceptanceArchiveRead { runtime: self, reservation, receiver })
     }
 
     pub fn activate<R: Runtime>(
@@ -770,6 +837,9 @@ impl MobileMessagingRuntime {
             }
             if let Some(observation) = slot.as_mut() {
                 observation.capture(current.engine.store());
+                if observation.publish() {
+                    *slot = None;
+                }
             }
             drop(slot);
             drop(active);
@@ -1870,11 +1940,13 @@ mod tests {
         let next = runtime.acceptance_archive_source(scope.clone(), selection.clone())
             .unwrap().unwrap();
         assert_ne!(baseline.rows, next.rows);
-        runtime.acceptance_archive_observation(scope.clone(), Some(selection.clone())).unwrap();
+        runtime.arm_acceptance_archive_observation(scope.clone(), selection.clone()).unwrap();
         assert!(runtime.acceptance_archive_source(scope.clone(), selection).is_err());
         assert!(runtime.archive_observation.lock().unwrap().is_some());
-        assert!(runtime.acceptance_archive_observation(scope.clone(), None).is_err());
+        let read = runtime.begin_acceptance_archive_read(scope.clone()).unwrap();
         runtime.cancel_acceptance_archive_observation(&scope).unwrap();
+        assert_eq!(tauri::async_runtime::block_on(read.wait(Duration::from_secs(1)))
+            .unwrap_err().message, "ARCHIVE_OBSERVATION_CANCELLED");
         runtime.deactivate("station-1", "ptid:alice").unwrap();
         drop(engine);
         std::fs::remove_file(path).unwrap();
@@ -1897,8 +1969,8 @@ mod tests {
         };
         let scope = archive_observer_scope();
         for field in 0..8 {
-            runtime.acceptance_archive_observation(scope.clone(), Some(selection.clone())).unwrap();
-            assert!(runtime.acceptance_archive_observation(scope.clone(), None).is_err());
+            runtime.arm_acceptance_archive_observation(scope.clone(), selection.clone()).unwrap();
+            let read = runtime.begin_acceptance_archive_read(scope.clone()).unwrap();
             assert!(runtime.archive_observation.lock().unwrap().is_some());
             let mut wrong = scope.clone();
             match field {
@@ -1911,13 +1983,15 @@ mod tests {
                 6 => wrong.lifecycle_generation += 1,
                 _ => wrong.os_generation += 1,
             }
-            assert!(runtime.acceptance_archive_observation(wrong, None).is_err());
+            assert!(runtime.begin_acceptance_archive_read(wrong).is_err());
             assert!(runtime.archive_observation.lock().unwrap().is_none());
+            assert_eq!(tauri::async_runtime::block_on(read.wait(Duration::from_secs(1)))
+                .unwrap_err().message, "ARCHIVE_OBSERVATION_CANCELLED");
         }
-        runtime.acceptance_archive_observation(scope.clone(), Some(selection.clone())).unwrap();
+        runtime.arm_acceptance_archive_observation(scope.clone(), selection.clone()).unwrap();
         runtime.cancel_acceptance_archive_observation(&scope).unwrap();
-        assert!(runtime.acceptance_archive_observation(scope.clone(), None).is_err());
-        runtime.acceptance_archive_observation(scope, Some(selection)).unwrap();
+        assert!(runtime.begin_acceptance_archive_read(scope.clone()).is_err());
+        runtime.arm_acceptance_archive_observation(scope, selection).unwrap();
         runtime.deactivate("station-1", "ptid:alice").unwrap();
         assert!(runtime.archive_observation.lock().unwrap().is_none());
         std::fs::remove_file(path).unwrap();
@@ -1934,6 +2008,7 @@ mod tests {
                 conversation_id: "selected".into(), message_ids: vec!["selected-message".into()],
             },
             readback: None,
+            reader: None,
         };
         observation.capture(&store);
         let first = observation.readback.clone().unwrap();
@@ -1962,6 +2037,126 @@ mod tests {
         observation.capture(&store);
         assert_eq!(observation.readback.unwrap().unwrap(), committed);
         drop(store);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    fn archive_wait_runtime(name: &str) -> (MobileMessagingRuntime, Arc<MobileMessagingEngine>, PathBuf) {
+        let path = temp_database(name);
+        let engine = Arc::new(MobileMessagingEngine::open(
+            &path, "profile-1".into(), "station-1".into(), "https://station.example".into(),
+            "ptid:alice".into(), "mobile-device-1".into(), &[7; 32], [8; 32], 1,
+            "unit-token".into(), &crate::messaging::engine::NoopSeedBackup,
+            crate::messaging::engine::noop_prekey_backup(),
+        ).unwrap());
+        let runtime = MobileMessagingRuntime::default();
+        *runtime.active.lock().unwrap() = Some(ActiveMessagingRuntime {
+            engine: engine.clone(), worker: idle_worker(),
+        });
+        runtime.arm_acceptance_archive_observation(archive_observer_scope(),
+            super::super::adapter::AcceptanceArchiveSelection {
+                conversation_id: "selected".into(), message_ids: vec!["selected-message".into()],
+            }).unwrap();
+        (runtime, engine, path)
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_read_waits_for_original_capture_without_holding_runtime_locks() {
+        let (runtime, engine, path) = archive_wait_runtime("archive-wait");
+        let mut read = runtime.begin_acceptance_archive_read(archive_observer_scope()).unwrap();
+        assert!(matches!(read.receiver.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty)));
+        assert!(runtime.begin_acceptance_archive_read(archive_observer_scope()).is_err());
+        engine.store().execute_storage_test_sql(
+            "INSERT INTO messaging_authority_heads VALUES ('selected', 1,
+               X'0707070707070707070707070707070707070707070707070707070707070707', 1);
+             INSERT INTO messaging_authority_events VALUES ('selected', 'selected-event', 1,
+               X'0707070707070707070707070707070707070707070707070707070707070707', 1);
+             INSERT INTO messaging_message_projections(
+               conversation_id, event_id, event_sequence, message_id, sender_ptid,
+               sender_device_id, plaintext, delivery_state, committed_at_unix_ms
+             ) VALUES ('selected', 'selected-event', 1, 'selected-message',
+               'ptid:alice', 'original-device', 'before', 'restored', 1)",
+        ).unwrap();
+        let captured = {
+            let _active = runtime.active.lock().unwrap();
+            let mut slot = runtime.archive_observation.lock().unwrap();
+            let observation = slot.as_mut().unwrap();
+            observation.capture(engine.store());
+            let captured = observation.readback.clone().unwrap().unwrap();
+            assert!(observation.publish());
+            *slot = None;
+            captured
+        };
+        // Activation/reconciliation cannot repair or change the already sent snapshot.
+        runtime.clear_acceptance_archive_observation().unwrap();
+        engine.store().execute_storage_test_sql(
+            "UPDATE messaging_message_projections SET plaintext = 'later'",
+        ).unwrap();
+        let result = tauri::async_runtime::block_on(read.wait(Duration::from_secs(1))).unwrap().unwrap();
+        assert_eq!(result, captured);
+        assert_ne!(result.rows, engine.store().observe_selected_archive(
+            &super::super::adapter::AcceptanceArchiveSelection {
+                conversation_id: "selected".into(), message_ids: vec!["selected-message".into()],
+            }).unwrap());
+        assert!(runtime.begin_acceptance_archive_read(archive_observer_scope()).is_err());
+        runtime.deactivate("station-1", "ptid:alice").unwrap();
+        drop(engine);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_read_failure_cancellation_and_timeout_release_the_reservation() {
+        for mode in ["restore-failure", "deactivate", "timeout", "drop", "capture-failure"] {
+            let (runtime, engine, path) = archive_wait_runtime(mode);
+            let read = runtime.begin_acceptance_archive_read(archive_observer_scope()).unwrap();
+            match mode {
+                "restore-failure" => runtime.clear_acceptance_archive_observation().unwrap(),
+                "deactivate" => { runtime.deactivate("station-1", "ptid:alice").unwrap(); }
+                "capture-failure" => {
+                    let mut slot = runtime.archive_observation.lock().unwrap();
+                    let observation = slot.as_mut().unwrap();
+                    observation.capture(engine.store());
+                    assert!(observation.publish());
+                    *slot = None;
+                }
+                _ => {}
+            }
+            if mode == "drop" {
+                drop(read);
+            } else {
+                let error = tauri::async_runtime::block_on(read.wait(Duration::ZERO)).unwrap_err();
+                match mode {
+                    "timeout" => assert_eq!(error.message, "ARCHIVE_OBSERVATION_TIMEOUT"),
+                    "capture-failure" => assert_ne!(error.message, "ARCHIVE_OBSERVATION_TIMEOUT"),
+                    _ => assert_eq!(error.message, "ARCHIVE_OBSERVATION_CANCELLED"),
+                }
+            }
+            assert!(runtime.archive_observation.lock().unwrap().is_none());
+            runtime.deactivate("station-1", "ptid:alice").unwrap();
+            drop(engine);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn dropping_cancelled_read_does_not_clear_a_new_reservation() {
+        let (runtime, engine, path) = archive_wait_runtime("archive-read-replacement");
+        let old_read = runtime.begin_acceptance_archive_read(archive_observer_scope()).unwrap();
+        runtime.cancel_acceptance_archive_observation(&archive_observer_scope()).unwrap();
+        runtime.arm_acceptance_archive_observation(archive_observer_scope(),
+            super::super::adapter::AcceptanceArchiveSelection {
+                conversation_id: "selected".into(), message_ids: vec!["selected-message".into()],
+            }).unwrap();
+        let new_read = runtime.begin_acceptance_archive_read(archive_observer_scope()).unwrap();
+        drop(old_read);
+        assert!(runtime.archive_observation.lock().unwrap().is_some());
+        drop(new_read);
+        assert!(runtime.archive_observation.lock().unwrap().is_none());
+        runtime.deactivate("station-1", "ptid:alice").unwrap();
+        drop(engine);
         std::fs::remove_file(path).unwrap();
     }
 

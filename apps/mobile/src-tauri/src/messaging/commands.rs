@@ -86,8 +86,14 @@ pub struct AcceptanceArchiveObservationInput {
 }
 
 #[cfg(feature = "acceptance-harness")]
+enum AcceptanceArchiveReply<'a> {
+    Immediate(Option<super::lifecycle::AcceptanceArchiveReadback>),
+    Read(super::lifecycle::AcceptanceArchiveRead<'a>),
+}
+
+#[cfg(feature = "acceptance-harness")]
 #[tauri::command]
-pub fn messaging_acceptance_archive_observation<R: Runtime>(
+pub async fn messaging_acceptance_archive_observation<R: Runtime>(
     app: AppHandle<R>,
     input: AcceptanceArchiveObservationInput,
 ) -> MobileResult<Option<super::lifecycle::AcceptanceArchiveReadback>> {
@@ -121,25 +127,30 @@ pub fn messaging_acceptance_archive_observation<R: Runtime>(
                         MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")
                     });
                     selection.and_then(|selection| runtime.acceptance_archive_source(scope, selection))
+                        .map(AcceptanceArchiveReply::Immediate)
                 }
                 AcceptanceArchiveAction::Arm => {
                     let selection = input.selection.clone().ok_or_else(|| {
                         MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")
                     });
-                    selection.and_then(|selection| runtime.acceptance_archive_observation(scope, Some(selection)))
+                    selection.and_then(|selection| runtime.arm_acceptance_archive_observation(scope, selection))
+                        .map(AcceptanceArchiveReply::Immediate)
                 }
                 AcceptanceArchiveAction::Read if input.selection.is_none() => {
-                    runtime.acceptance_archive_observation(scope, None)
+                    runtime.begin_acceptance_archive_read(scope).map(AcceptanceArchiveReply::Read)
                 }
                 AcceptanceArchiveAction::Cancel if input.selection.is_none() => {
-                    runtime.cancel_acceptance_archive_observation(&scope)
+                    runtime.cancel_acceptance_archive_observation(&scope).map(AcceptanceArchiveReply::Immediate)
                 }
                 _ => Err(MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")),
             })
         })
     });
     match admitted {
-        Ok(result) => result,
+        Ok(result) => match result? {
+            AcceptanceArchiveReply::Immediate(value) => Ok(value),
+            AcceptanceArchiveReply::Read(read) => read.wait(std::time::Duration::from_secs(30)).await,
+        },
         Err(()) => {
             runtime.clear_acceptance_archive_observation()?;
             Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"))

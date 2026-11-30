@@ -46,7 +46,7 @@ tauri-plugin-log = "=2.8.0"
 tauri-plugin-opener = "=2.5.4"
 tauri-plugin-peers-platform-permissions = { path = "plugins/platform-permissions" }
 tauri-plugin-peers-secure-input = { path = "plugins/secure-input" }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "sync"] }
 ulid = "1"
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 zeroize = { version = "1", features = ["derive"] }
