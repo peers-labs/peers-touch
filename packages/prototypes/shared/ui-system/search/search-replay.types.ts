@@ -5,7 +5,7 @@
 import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
 import type { ChatMessage, Conversation, ThreadReply } from '../chat/chat-data';
 import type { SettingsGroup, SettingsSectionKey } from '../settings/SettingsFeature';
-import type { SocialCommonObject, SocialDestination, SocialProjection } from './search-replay-social.types';
+import type { SocialDestination, SocialProjection } from './search-replay-social.types';
 
 export type ArtifactRef = {
   artifactKind: 'acceptance-artifact-ref'; workspaceId: string; gateId: string;
@@ -116,6 +116,14 @@ export type RecordedOpen = {
   outcome: OpenOutcome['outcome']; originalResolveRef?: ArtifactRef;
   originalOpenRef: ArtifactRef; destinationRefs: ArtifactRef[];
 };
+/** Every recorded content body has its pre-write/write/original-readback link. */
+export type CommonContentObject = {
+  objectKey: string; originalRequestId: string; targetObservationRef: ArtifactRef;
+  bodies: {
+    id: string; sampleKey: string; receiptRef: ArtifactRef; readbackRef: ArtifactRef;
+    parentReceiptRef?: ArtifactRef;
+  }[];
+};
 export type PrototypeSearchReplay = {
   version: 1; identity: CaptureIdentity;
   integrity: { assembledBy: 'device-search-journey';
@@ -130,7 +138,7 @@ export type PrototypeSearchReplay = {
       receiptRef: ArtifactRef; readbackRef: ArtifactRef;
       parentReceiptRef?: ArtifactRef; ownerObservationRef: ArtifactRef;
     }[];
-    objects?: SocialCommonObject[];
+    objects?: CommonContentObject[];
   };
 };
 export type OpenRequest = {

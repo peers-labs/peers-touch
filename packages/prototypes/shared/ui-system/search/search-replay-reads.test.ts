@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { admitReplay } from './search-replay';
+import { prepareCommonFixture } from './search-replay-common';
+import { messagingReplayFixture } from './search-replay-chat.fixture';
 import type {
   ArtifactRef, CapturedFrame, CapturedReadOperation, CapturedResourceRef, PrototypeSearchReplay,
 } from './search-replay.types';
@@ -119,8 +121,10 @@ describe('original read relationships at Portal admission (unit counterexamples)
       if (field === 'open') input.opens[0].originalRequestId = 'other';
       expect(() => admitReplay(input)).toThrow(field === 'open' ? 'MISSING_OPEN_RECEIPT' : 'WRONG_TARGET_READ');
     });
-  it('binds the successful original Open and loaded context to the same read', () => {
-    expect(() => admitReplay(openedFixture())).not.toThrow();
+  it('binds the successful original Open and loaded context to the same read', async () => {
+    const fixture = await messagingReplayFixture();
+    const awaited = await prepareCommonFixture(fixture.replay, fixture.readArtifact);
+    expect(() => admitReplay(awaited)).not.toThrow();
     const input = openedFixture(); input.opens[0].readRequestId = 'read-page-2';
     expect(() => admitReplay(input)).toThrow('STALE_OPEN_RECEIPT');
   });

@@ -122,8 +122,26 @@ parent 和 anchor。`resolved` 保留原 resolve 实际返回的资源。原型�
 范围与 source vector 不能被重新签发。普通 demo 没有这些 Native 读取槽，
 旧查询会话字段在闭合 schema 中拒绝。
 帧按实际观察顺序保存，只有此前已经记录的读取才能作为缓存输入；
-已经记录的读取不能再声明为新调用。写入前共同输入及呈现映射尚未接线，
-当前准入对 no-store 行返回 `COMMON_FIXTURE_REQUIRED`，不安装 Native 私密字符串。
+已经记录的读取不能再声明为新调用。`prepareCommonFixture` 验证写入前共同输入、
+原身份、回执和读回后，才安装 no-store 行及内容目标的正文。未经过该路径的
+no-store 行返回 `COMMON_FIXTURE_REQUIRED`；Messaging 和 Social 目标分别返回
+`COMMON_MESSAGING_FIXTURE_REQUIRED` 和 `COMMON_SOCIAL_FIXTURE_REQUIRED`。
+`commonFixture.objects` 使用同一 `CommonContentObject` 类型，将每次原 Open
+的目标观察及完整正文窗口关联到共同输入，不另建正文或证明状态库。
+
+Messaging 分支在 `search-replay-chat-common.ts` 核对原 Open、逐行读取、
+目标作用域、原写入回执、正文摘要、线程父对象和完整已加载顺序，再安装
+原型所需字段。正文与会话预览来自共同输入；发送者来自实际原身份投影。
+时间、头像颜色、未读和置顶只接收原 Chat DOM 已解析的值，观察与正文摘要
+共用原 Harness 的前后作用域检查。原生虚拟化后未挂载的行保持 unknown；
+Chat 必需呈现字段缺失时返回 `MISSING_MESSAGING_DISPLAY`，不补种子时间或颜色。
+当前预览绑定要求其正文存在于该次已加载窗口；窗口外的最新预览仍待接线。
+同一会话的多个原 Open 只有已记录窗口一致时才能共用投影，不能以一页历史
+替换另一页并声明完整。
+
+这些准入检查不独自完成 Native 对照。原 Gate 仍须补齐初始状态、原查询动作、
+转换记录和完整回放组装，再从两个实际入口执行同一脚本。源码反例通过不代表
+当前源码已完成原生 Journey。
 `search-replay-loader.ts` 在解析前限量读取清单（4 KiB）及数据（8 MiB）。
 静态 DOM 观察中的 `groupId` 对应共享 model 的 `key`，可空显示字段按观察语义
 省略；原文件不变。加载失败显示具体诊断，不转入 seed 数据。

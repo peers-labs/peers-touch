@@ -11,7 +11,7 @@ import {
 } from './search-replay-schema';
 import { admitFrameReads, admitTransitionReads, capturedResourceKey as resourceKey,
   capturedRowRead, capturedRows } from './search-replay-reads';
-import { approvedCommonRows, admitPreparedSocialObject } from './search-replay-common';
+import { approvedCommonRows, admitPreparedMessagingObject, admitPreparedSocialObject } from './search-replay-common';
 import { admitSocialObject, admitSocialTarget } from './search-replay-social';
 export { ReplayAdmissionError, diagnosticPresentation } from './search-replay-schema';
 
@@ -265,6 +265,9 @@ export function admitReplay(value: unknown): ReplayInput {
     verify(replay.identity); verify(replay.frames); verify(replay.objects);
     verify(replay.transitions); verify(replay.opens);
     verify(replay.commonFixture);
+    for (const projection of replay.objects) if (projection.kind === 'messaging') {
+      admitPreparedMessagingObject(replay, projection);
+    }
   }
   return input;
 }

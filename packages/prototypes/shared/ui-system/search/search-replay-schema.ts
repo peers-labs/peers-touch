@@ -1,5 +1,6 @@
 /** Closed inert-data schemas for the existing Portal input boundary. */
 import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
+import { REACTION_CATALOG } from '../../chat-domain/reactions';
 
 export class ReplayAdmissionError extends Error {
   constructor(readonly code: string, detail: string) { super(`${code}: ${detail}`); }
@@ -139,13 +140,17 @@ const message = object({
   status: opt(choices('sending', 'sent', 'delivered', 'read', 'failed')),
   edited: opt(boolean), recalled: opt(boolean), pinned: opt(boolean), markedForLater: opt(boolean),
   replyTo: opt(object({ who: text, text })), threadCount: opt(number(0, true)),
+  reactions: opt(object({
+    counts: object(Object.fromEntries(REACTION_CATALOG.map(reaction => [reaction.kind, opt(number(0, true))]))),
+    viewer: array(choices(...REACTION_CATALOG.map(reaction => reaction.kind)), REACTION_CATALOG.length),
+  })),
 });
 const reply = object({ id, from: choices('me', 'peer'), senderName: opt(text), text, at: text });
 const messagingFields = {
   kind: choices('messaging'), key: id, actorId: id, activationId: id, conversation,
   messages: array(message, 1024), threads: record(array(reply, 256), 1024),
 };
-const nativeMessaging = object({
+export const nativeMessagingSchema = object({
   ...messagingFields, revision: id, authorityNamespace: id, sourceId: id,
   retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
   provenance: refs,
@@ -194,7 +199,7 @@ export const nativeSocialSchema = object({
   }), 1, 1),
 });
 const nativeObjects = array(discriminated('kind', {
-  messaging: nativeMessaging,
+  messaging: nativeMessagingSchema,
   social: nativeSocialSchema,
   settings: object({ kind: choices('settings'), key: id, revision: id,
     destination: settingsProjectionDestination, provenance: refs }),

@@ -51,11 +51,3 @@ export type SocialNavigationRequest = {
   actorId: string; activationId: string; objectKey: string; postId: string; commentId?: string;
   originalRequestId: string; frameId: string; readRequestId: string; rowKey: string;
 };
-/** Every body in the recorded window has its own pre-write/write/readback link. */
-export type SocialCommonObject = {
-  objectKey: string; originalRequestId: string; targetObservationRef: ArtifactRef;
-  bodies: {
-    id: string; sampleKey: string; receiptRef: ArtifactRef; readbackRef: ArtifactRef;
-    parentReceiptRef?: ArtifactRef;
-  }[];
-};

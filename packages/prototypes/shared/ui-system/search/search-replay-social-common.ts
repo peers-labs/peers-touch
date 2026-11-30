@@ -1,17 +1,11 @@
 /** Social branch of the existing byte-verified pre-write sample mapper. */
-import type { ArtifactRef, CapturedReadOperation, CapturedResourceRef, PrototypeSearchReplay } from './search-replay.types';
-import type { SocialCommonObject, SocialProjection } from './search-replay-social.types';
+import type { CapturedReadOperation, CapturedResourceRef, CommonContentObject, PrototypeSearchReplay } from './search-replay.types';
+import type { SocialProjection } from './search-replay-social.types';
+import type { CommonFixtureContext } from './search-replay-common';
 import { capturedResourceSchema, checkInputBudget, ensure, nativeSocialSchema, readObservationSchema } from './search-replay-schema';
 import { capturedReadKey, capturedResourceKey, capturedRowRead, capturedRows } from './search-replay-reads';
 
 type JsonObject = Record<string, unknown>;
-type Digest = { sha256: string; byteLength: number };
-export type SocialCommonContext = {
-  inputRef: ArtifactRef; samples: JsonObject[]; authorId: string;
-  load: (ref: ArtifactRef) => Promise<JsonObject>;
-  digest: (text: string) => Promise<Digest>;
-  sameRef: (value: unknown, ref: ArtifactRef) => boolean;
-};
 const object = (value: unknown, detail: string): JsonObject => {
   ensure(value && typeof value === 'object' && !Array.isArray(value), 'INVALID_SOCIAL_OBSERVATION', detail);
   return value as JsonObject;
@@ -47,7 +41,7 @@ export function socialCommonFingerprint(replay: PrototypeSearchReplay, projectio
 }
 
 async function verifyBody(
-  context: SocialCommonContext, entry: SocialCommonObject, projection: SocialProjection, privateOwner: boolean,
+  context: CommonFixtureContext, entry: CommonContentObject, projection: SocialProjection, privateOwner: boolean,
 ) {
   const all = [projection.post, ...projection.comments];
   ensure(entry.bodies.length === all.length && new Set(entry.bodies.map(body => body.id)).size === all.length,
@@ -97,9 +91,10 @@ async function verifyBody(
   }
 }
 
-export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, context: SocialCommonContext) {
-  const mappings = replay.commonFixture?.objects ?? [];
+export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, context: CommonFixtureContext) {
   const projections = replay.objects.filter((item): item is SocialProjection => item.kind === 'social');
+  const mappings = (replay.commonFixture?.objects ?? []).filter(mapping =>
+    projections.some(projection => projection.key === mapping.objectKey));
   ensure(mappings.length === projections.length && new Set(mappings.map(item => item.objectKey)).size === mappings.length,
     'INCOMPLETE_SOCIAL_PROJECTION', 'common objects');
   const verified = new Map<string, string>();

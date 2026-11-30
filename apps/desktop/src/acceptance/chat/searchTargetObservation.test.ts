@@ -19,7 +19,7 @@ const owner = vi.hoisted(() => ({
   session: { authenticated: true, currentUser: { actorPtid: 'alice' }, sessionEpoch: 2, stationPeerId: 'station' },
   scope: { actorPtid: 'alice', stationPeerId: 'station', profileId: 'profile',
     endpointId: 'device', activationGeneration: 7 },
-  current: true, social: {} as Social, acquire: vi.fn(),
+  current: true, social: {} as Social, acquire: vi.fn(), display: { label: 'actual' },
 }));
 vi.mock('../../store/session', () => ({ useSessionStore: { getState: () => owner.session } }));
 vi.mock('../../store/socialChat', () => ({
@@ -30,6 +30,7 @@ vi.mock('../../messaging/runtime', () => ({ messagingDomainRuntime: {
   captureScope: () => ({ ...owner.scope }), isCurrent: () => owner.current,
 } }));
 vi.mock('../../services/desktop_api', () => ({ api: {} }));
+vi.mock('./searchTargetPresentation', () => ({ observeMessagingPresentation: () => owner.display }));
 
 function message(id: string, content: string, parent?: string): SocialMessage {
   return { ulid: id, content, senderPtid: 'bob', sessionUlid: 'conversation',
@@ -83,6 +84,7 @@ beforeEach(() => {
   useSearchStore.setState(emptySearchState());
   owner.session.sessionEpoch = 2; owner.current = true; owner.scope.activationGeneration = 7;
   owner.acquire.mockClear();
+  owner.display = { label: 'actual' };
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -110,7 +112,7 @@ describe('original Messaging loaded target observation', () => {
     expect(owner.acquire).not.toHaveBeenCalled();
   });
 
-  it.each(['epoch', 'activation', 'open', 'content', 'order', 'cursor', 'reaction', 'destination', 'thread'])(
+  it.each(['epoch', 'activation', 'open', 'content', 'order', 'cursor', 'reaction', 'destination', 'thread', 'display'])(
     'rejects %s changing across the original digest await', async change => {
       fixture(true);
       const pending = observe();
@@ -123,6 +125,7 @@ describe('original Messaging loaded target observation', () => {
       if (change === 'reaction') owner.social.reactions.root = [];
       if (change === 'destination') owner.social.activeSessionUlid = 'different';
       if (change === 'thread') owner.social.threadMessages['friend:conversation:root'] = [];
+      if (change === 'display') owner.display = { label: 'changed' };
       expect(await pending).toEqual({ accepted: false, reason: 'scope-or-content-changed' });
       expect(owner.acquire).not.toHaveBeenCalled();
     },
