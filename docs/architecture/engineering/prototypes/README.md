@@ -249,23 +249,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-pr193-message-single-owner",
-        "revision": 25,
-        "request": "消息结果只显示一次发送者身份和时间，移除右侧重复的私聊联系人/会话姓名；保留本轮已完成的紧凑行、按容器渐隐和全部搜索类型。先更新原型并展示本次目标。",
-        "requestRef": "用户本轮原话：一个消息只会是一个人的，不需要显示两个吧",
+        "id": "feedback-6381710dfab3ac2dc64c7bb7",
+        "revision": 30,
+        "request": "搜索头部的放大镜图标和提示词不在同一视觉中心线上；统一对齐整条header，包括搜索图标、输入文字、状态/说明、ESC和关闭控件。沿用本轮已验证的筛选栏高度修复与44px紧凑结果行。",
+        "requestRef": "用户2026-11-30截图image.png及原话：Search 提示词和icon 不平行啊，不好看。整体header要在一条重心上",
         "review": {
-          "sourceDigest": "c397c16db19d58e6e71732368c60db7bf84b9e891e2734c90145e5ad25c81a27",
-          "evidence": ".local/pr193-renderer-current/README.md、review-target.png、experience/independent-review.md；67个fresh原型场景通过；当前118blobs、独立receipt与review-admission通过。原生仍未证明。",
-          "target": "沿用已确认的44px紧凑行、按容器渐隐、右侧元数据、消息单一发送者与时间及全部类型；本轮只将元数据排版归入共享renderer，四组画面和DOM完全一致。"
+          "sourceDigest": "768e29f7e9f3b02e828b782f7bc1debe8f79a050158a95806f2d82cf6ade3fa9",
+          "evidence": ".local/pr193-header-current/current-target.png、README.md、evidence/current.json；14组108个有效原型样本，所有头部中心偏差0，窗口/主题/输入/筛选/Space/重开通过。旧四张误标暗色的loading原图保留，已补真实暗色四图并记录实际主题与RGB；/tmp/pr193-header-review-corrected独立accepted、11cells/127blobs及review-admission通过。原生Journey7仍FAIL，本轮原生尚未运行。",
+          "target": "搜索头部整条视觉中心线对齐：放大镜容器消除文字基线空白，说明和关闭按钮清除默认内边距；图标、提示词、状态、ESC和关闭控件共用中心线。保留56px头部、46/54px筛选栏及44px全部类型结果行。当前为Web原型，原生待复验。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "user:shuxian",
-        "request": "确认",
-        "evidence": "用户本轮回复「确认」，确认沿用.local/pr193-renderer-current/review-target.png及这次共享renderer整理后的当前源码摘要，继续原生落地。",
-        "sourceDigest": "c397c16db19d58e6e71732368c60db7bf84b9e891e2734c90145e5ad25c81a27",
-        "feedbackId": "feedback-pr193-message-single-owner",
+        "request": "可以，好很多了",
+        "evidence": "用户在本轮Web原型头部前后对照图和当前摘要冻结、独立复审及review-admission通过后回复「可以，好很多了」，认可这版头部对齐，继续原生复验。",
+        "sourceDigest": "768e29f7e9f3b02e828b782f7bc1debe8f79a050158a95806f2d82cf6ade3fa9",
+        "feedbackId": "feedback-6381710dfab3ac2dc64c7bb7",
         "prototypeId": "ui-system"
       }
     }

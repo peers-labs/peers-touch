@@ -65,7 +65,7 @@
   border-bottom-color: color-mix(in srgb, var(--pt-primary) 38%, var(--pt-border));
 }
 
-.ptc-search-leading { color: var(--pt-muted); flex-shrink: 0; }
+.ptc-search-leading { display: grid; place-items: center; color: var(--pt-muted); flex-shrink: 0; }
 
 .ptc-search-input {
   flex: 1; min-width: 0;
@@ -93,6 +93,7 @@
   flex-shrink: 0;
   display: grid; place-items: center;
   width: 26px; height: 26px;
+  padding: 0;
   border: 0; border-radius: 8px;
   background: transparent; color: var(--pt-muted);
   cursor: pointer;
@@ -434,7 +435,7 @@
 .ptc-search-loading-slot { display: grid; place-items: center; width: 16px; height: 16px; flex: none; }
 .ptc-search-status { width: 14px; height: 14px; border: 2px solid var(--pt-border); border-top-color: var(--pt-primary); border-radius: 50%; animation: ptc-search-spin 800ms linear infinite; }
 @keyframes ptc-search-spin { to { transform: rotate(360deg); } }
-.ptc-search-intents { flex: none; display: flex; gap: 4px; padding: 6px 16px; border-bottom: 1px solid var(--pt-border); overflow-x: auto; }
+.ptc-search-intents { flex: none; display: flex; align-items: center; height: 46px; gap: 4px; padding: 6px 16px; border-bottom: 1px solid var(--pt-border); overflow-x: auto; }
 .ptc-search-intents button { flex: none; border: 0; border-radius: 8px; background: transparent; padding: 6px 12px; font: inherit; font-size: 12px; color: var(--pt-secondary); cursor: pointer; }
 .ptc-search-intents button.active { background: var(--pt-primarySubtle); color: var(--pt-primary); font-weight: 600; }
 .ptc-search-intents button:hover { background: var(--pt-subtle); }
@@ -464,7 +465,7 @@
 .ptc-search-status-chip { display: inline-flex; align-items: center; gap: 4px; line-height: 16px; }
 .ptc-search-status-pending { color: var(--pt-primary); }
 .ptc-search-popover-slot { display: flex; align-items: center; flex: none; }
-.ptc-search-info { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--pt-muted); cursor: pointer; }
+.ptc-search-info { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--pt-muted); cursor: pointer; }
 .ptc-search-info:hover { background: var(--pt-subtle); }
 /* Keep the confirmed explanation radius when the primitive portals into a
    host with a different local control-radius token. */
