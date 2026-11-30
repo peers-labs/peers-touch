@@ -258,19 +258,15 @@ class UrllibAppiumTransport:
                 body=request.data, headers=dict(request.header_items()),
             )
             response = connection.getresponse()
-            if response.status >= 400:
-                raise urllib.error.HTTPError(
-                    request.full_url, response.status, response.reason, response.headers, response,
-                )
             yield response
-        except urllib.error.HTTPError:
-            # The server completed an error response (e.g. element not found).
-            # It does not leave a native command running.
-            raise
         except BaseException:
             # Disconnecting the caller does not stop an Appium/WDA command.
             # The original resource owner must abort native I/O before cleanup.
-            if self.cancel_native_io is not None:
+            # A completed HTTP error is classified while its body is still open;
+            # it does not leave a native command running.
+            if self.cancel_native_io is not None and (
+                response is None or response.status < 400
+            ):
                 self.cancel_native_io()
             raise
         finally:
@@ -281,6 +277,39 @@ class UrllibAppiumTransport:
             if watcher.ident is not None:
                 watcher.join(0.1)
             guard()
+
+    @staticmethod
+    def _raise_http_error(
+        error: urllib.error.HTTPError, *, method: str, path: str, deadline: float,
+    ) -> None:
+        try:
+            try:
+                response_body = read_bounded_http_response(
+                    error,
+                    max_bytes=MAX_APPIUM_ERROR_RESPONSE_BYTES,
+                    deadline_monotonic=deadline,
+                ).decode("utf-8", errors="replace")
+                decoded_error = json.loads(response_body)
+                value = decoded_error.get("value", {})
+                message = (
+                    value.get("message")
+                    if isinstance(value, dict)
+                    else response_body
+                )
+            except (
+                HttpResponseBodyTooLarge,
+                HttpResponseDeadlineExceeded,
+                HttpResponseDeadlineUnsupported,
+                OSError,
+                json.JSONDecodeError,
+            ):
+                message = error.reason
+            raise DriverError(
+                f"Appium {method} {path} failed with HTTP "
+                f"{error.code}: {redact_text(str(message))}"
+            ) from error
+        finally:
+            error.close()
 
     def request(
         self,
@@ -315,40 +344,19 @@ class UrllibAppiumTransport:
         deadline = time.monotonic() + remaining
         try:
             with self._open_response(request, deadline) as response:
+                if getattr(response, "status", 200) >= 400:
+                    error = urllib.error.HTTPError(
+                        request.full_url, response.status, response.reason,
+                        response.headers, response,
+                    )
+                    self._raise_http_error(error, method=method, path=path, deadline=deadline)
                 raw = read_bounded_http_response(
                     response,
                     max_bytes=max_response_bytes,
                     deadline_monotonic=deadline,
                 )
         except urllib.error.HTTPError as error:
-            try:
-                try:
-                    response_body = read_bounded_http_response(
-                        error,
-                        max_bytes=MAX_APPIUM_ERROR_RESPONSE_BYTES,
-                        deadline_monotonic=deadline,
-                    ).decode("utf-8", errors="replace")
-                    decoded_error = json.loads(response_body)
-                    value = decoded_error.get("value", {})
-                    message = (
-                        value.get("message")
-                        if isinstance(value, dict)
-                        else response_body
-                    )
-                except (
-                    HttpResponseBodyTooLarge,
-                    HttpResponseDeadlineExceeded,
-                    HttpResponseDeadlineUnsupported,
-                    OSError,
-                    json.JSONDecodeError,
-                ):
-                    message = error.reason
-                raise DriverError(
-                    f"Appium {method} {path} failed with HTTP "
-                    f"{error.code}: {redact_text(str(message))}"
-                ) from error
-            finally:
-                error.close()
+            self._raise_http_error(error, method=method, path=path, deadline=deadline)
         except HttpResponseBodyTooLarge as error:
             raise DriverError(
                 f"Appium {method} {path} response exceeds its byte limit"

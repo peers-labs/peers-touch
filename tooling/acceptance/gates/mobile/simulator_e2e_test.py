@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import http.server
 import io
 import json
 import threading
@@ -11,7 +12,7 @@ from collections.abc import Mapping
 from contextlib import redirect_stderr
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import DriverError, GateError
 from tooling.acceptance.gates.mobile.simulator_e2e import (
@@ -262,6 +263,46 @@ class UrllibAppiumTransportTests(unittest.TestCase):
 
         self.assertNotIn(-1, response.read_sizes)
         self.assertTrue(response.closed)
+
+    def test_guarded_http_errors_retain_original_body_until_it_is_read(self) -> None:
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                status = 404 if self.path.endswith("/absent") else 500
+                message = "no alert is present" if status == 404 else "native transport failed"
+                body = json.dumps({"value": {"error": message, "message": message}}).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args: object) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.daemon_threads = True
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            for guarded in (False, True):
+                for path, message in (
+                    ("/absent", "no alert is present"),
+                    ("/failed", "native transport failed"),
+                ):
+                    with self.subTest(guarded=guarded, path=path):
+                        transport = UrllibAppiumTransport(
+                            f"http://127.0.0.1:{server.server_port}",
+                        )
+                        cancelled = Mock()
+                        transport.cancel_native_io = cancelled
+                        if guarded:
+                            transport.execution_guard = lambda: 5.0
+                        with self.assertRaisesRegex(DriverError, message):
+                            transport.request("GET", path)
+                        cancelled.assert_not_called()
+        finally:
+            server.shutdown()
+            worker.join(1)
+            server.server_close()
 
     def test_trickle_response_obeys_total_deadline(self) -> None:
         response = self.Response(
