@@ -8,6 +8,7 @@ import { useSearchStore } from '../../store/search';
 import { useSessionStore } from '../../store/session';
 import { socialThreadKey, useSocialChatStore } from '../../store/socialChat';
 import type { DesktopIMMessageProjection } from '../../store/socialProjection';
+import { observeMessagingPresentation } from './searchTargetPresentation';
 
 const refused = (reason: string) => ({ accepted: false as const, reason });
 const signature = (value: unknown) => JSON.stringify(value,
@@ -71,6 +72,8 @@ function captureLoadedTarget(originalRequestId: string) {
     destination: rootId ? { kind: 'thread' as const, conversationId, rootId, replyId: messageId! }
       : { kind: 'conversation' as const, conversationId, ...(messageId ? { messageId } : {}) },
     messages, replies, rootId,
+    presentation: observeMessagingPresentation(conversationId, messages,
+      rootId ? { rootId, replies } : undefined),
     // Preserve what the original owner knows, including absent paging metadata.
     window: {
       loaded: social.messages[conversationId] !== undefined, loading: social.loading,
@@ -136,6 +139,7 @@ export async function observeSearchMessagingTarget({ originalRequestId }: { orig
     retention: 'fixture-presentation-only' as const,
     noStore: value.originalOpen.read!.sources.some(source => source.sourceId === value.originalOpen.sourceId && source.noStore),
     conversation: value.conversation, conversationDisplay, preview: previewObservation,
+    presentation: value.presentation,
     messages, ...(value.rootId ? { thread: { rootId: value.rootId, replies, window: value.threadWindow } } : {}),
     window: value.window, senders: value.senders, reactions: value.reactions, pins: value.pins,
   };

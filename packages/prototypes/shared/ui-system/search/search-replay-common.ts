@@ -1,6 +1,6 @@
-/** Replace no-store presentation from the original Journey's pre-write input. */
+/** Prepare original Search rows and content targets from pre-write inputs. */
 import type {
-  ArtifactRef, CapturedFrame, CapturedReadObservation, PrototypeSearchReplay,
+  ArtifactRef, CapturedFrame, CapturedReadObservation, MessagingProjection, PrototypeSearchReplay,
 } from './search-replay.types';
 import { capturedReadKey, capturedResourceKey, capturedRowRead, capturedRows } from './search-replay-reads';
 import {
@@ -8,9 +8,16 @@ import {
 } from './search-replay-schema';
 import { prepareSocialCommonObjects, socialCommonFingerprint } from './search-replay-social-common';
 import type { SocialProjection } from './search-replay-social.types';
+import { messagingCommonFingerprint, prepareMessagingCommonObjects } from './search-replay-chat-common';
 
 type JsonObject = Record<string, unknown>;
 type Digest = { sha256: string; byteLength: number };
+export type CommonFixtureContext = {
+  inputRef: ArtifactRef; samples: JsonObject[]; authorId: string; conversationId: string;
+  load: (ref: ArtifactRef) => Promise<JsonObject>;
+  digest: (text: string) => Promise<Digest>;
+  sameRef: (value: unknown, ref: ArtifactRef) => boolean;
+};
 const approved = new WeakMap<PrototypeSearchReplay, {
   scope: string; rows: Map<string, string>; objects: Map<string, string>;
 }>();
@@ -79,6 +86,12 @@ export function admitPreparedSocialObject(replay: PrototypeSearchReplay, project
   ensure(prepared?.scope === scopeFingerprint(replay)
     && prepared.objects.get(projection.key) === socialCommonFingerprint(replay, projection),
   'COMMON_SOCIAL_FIXTURE_REQUIRED', projection.key);
+}
+export function admitPreparedMessagingObject(replay: PrototypeSearchReplay, projection: MessagingProjection) {
+  const prepared = approved.get(replay);
+  ensure(prepared?.scope === scopeFingerprint(replay)
+    && prepared.objects.get(projection.key) === messagingCommonFingerprint(replay, projection),
+  'COMMON_MESSAGING_FIXTURE_REQUIRED', projection.key);
 }
 
 /** The caller resolves original ArtifactRefs to bytes; this boundary verifies
@@ -240,9 +253,21 @@ export async function prepareCommonFixture(
     row.copyable = !!formatted.copyText;
     verifiedRows.set(rowKey(frame.id, row.rowKey), fingerprint(frame, row.rowKey));
   }
-  const verifiedObjects = await prepareSocialCommonObjects(replay, {
-    inputRef: fixture.inputRef, samples, authorId: author.actorId as string, load, digest, sameRef,
-  });
+  ensure(typeof scope.conversationId === 'string' && !!scope.conversationId,
+    'WRONG_COMMON_FIXTURE_SCOPE', 'original conversation');
+  const context: CommonFixtureContext = {
+    inputRef: fixture.inputRef, samples, authorId: author.actorId as string,
+    conversationId: scope.conversationId, load, digest, sameRef,
+  };
+  const verifiedObjects = await prepareSocialCommonObjects(replay, context);
+  for (const [key, fingerprint] of await prepareMessagingCommonObjects(replay, context)) {
+    ensure(!verifiedObjects.has(key), 'DUPLICATE_COMMON_OBJECT', key);
+    verifiedObjects.set(key, fingerprint);
+  }
+  ensure(new Set((fixture.objects ?? []).map(mapping =>
+    JSON.stringify([mapping.objectKey, mapping.originalRequestId]))).size === (fixture.objects ?? []).length
+    && (fixture.objects ?? []).every(mapping => verifiedObjects.has(mapping.objectKey)),
+    'UNBOUND_COMMON_OBJECT', 'original content mappings');
   approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows, objects: verifiedObjects });
   return replay;
 }
