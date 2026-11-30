@@ -111,6 +111,7 @@ for arch in ${ARCHS:?}; do
     export "OBJC_INCLUDE_PATH_${rust_env_triple}=$SDKROOT/usr/include"
     cargo_args=(
       rustc
+      --message-format=json-render-diagnostics
       --package peers-touch-mobile
       --manifest-path "$SRC_TAURI_DIR/Cargo.toml"
       --target "$rust_target"
@@ -122,7 +123,17 @@ for arch in ${ARCHS:?}; do
       cargo_args+=(--release)
     fi
     cargo_args+=(--crate-type staticlib)
-    cargo "${cargo_args[@]}"
+    cargo_messages="$(mktemp "${TMPDIR:-/tmp}/peers-ios-cargo.XXXXXX")"
+    if cargo "${cargo_args[@]}" >"$cargo_messages"; then
+      node "$SCRIPT_DIR/copy-swift-resources.mjs" \
+        "$cargo_messages" \
+        "${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}"
+      rm -f "$cargo_messages"
+    else
+      cat "$cargo_messages" >&2
+      echo "Cargo build messages retained at: $cargo_messages" >&2
+      exit 1
+    fi
     globalize_swift_rs_runtime "$rust_lib"
   fi
   external_dir="$SRCROOT/Externals/$external_arch/$CONFIGURATION"
