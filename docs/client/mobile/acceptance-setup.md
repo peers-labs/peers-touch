@@ -180,6 +180,10 @@ the native secure field, requires masked input, presses Cancel and waits for
 The existing export guard fences the prompt until closure. The original native
 output callback inspects complete bounded raw stdout, stderr and unified output
 before redaction; it returns digests without exporting the tested text.
+The original archive continuation invokes this probe before preparing backup
+and validates its Cancel, masking, bound producer and complete output observations.
+The mandatory archive report retains those observations inside its source/run-bound
+digest; an absent or failed probe cannot produce a Recovery PASS.
 
 The isolated WDA additionally instruments imported XCTest diagnostic functions
 before formatting and the original XCTestLog formatters, and disables activity

@@ -4311,6 +4311,17 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         target.client_id = "sim-ios-recovery"
         parent.recovery_archive_spec.return_value = SimpleNamespace(client_id=target.client_id)
         parent.recovery_native_operation.side_effect = lambda op, payload: events.append(op)
+        def probe(session):
+            self.assertIs(session, sender_session)
+            events.append("native-cancel-probe")
+            if fail == "native-input-probe":
+                raise GateError("Original native input probe failed")
+            value = copy.deepcopy(fixture["nativeInputProbe"])
+            if fail == "native-input-output":
+                value["applicationOutput"]["rawStreamsInspected"] = False
+            return value
+
+        parent.probe_native_recovery_input.side_effect = probe
         reads = iter((fixture["source"], fixture["afterBackup"]))
 
         def source_action(action, payload=None):
@@ -4424,6 +4435,21 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         self.assertLess(events.index("capture:continuation-reverse:sim-ios-recovery"),
                         events.index("native_recovery_clear"))
         self.assertEqual(events[-1], "native_recovery_clear")
+
+    def test_original_tail_qualifies_native_cancel_before_backup(self):
+        result, events = self.exercise()
+        self.assertEqual(events.count("native-cancel-probe"), 1)
+        self.assertLess(events.index("native-cancel-probe"), events.index("native_recovery_begin_backup"))
+        self.assertTrue(result["nativeInputProbe"]["applicationOutput"]["rawStreamsInspected"])
+
+    def test_original_tail_refuses_failed_native_probe_before_backup(self):
+        for failure in ("native-input-probe", "native-input-output"):
+            with self.subTest(failure=failure):
+                result, events = self.exercise(fail=failure)
+                self.assertIsNone(result)
+                self.assertIn("native-cancel-probe", events)
+                self.assertNotIn("native_recovery_begin_backup", events)
+                self.assertNotIn("target-start", events)
 
     def test_original_tail_refuses_drift_lost_edit_null_capture_and_plaintext_redaction(self):
         for failure in ("source-drift", "lost-edit", "read-null", "redaction-body"):

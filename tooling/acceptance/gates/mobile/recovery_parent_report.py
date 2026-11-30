@@ -216,6 +216,50 @@ ARCHIVE_CAPTURE_CLIENTS = {
 }
 
 
+def require_native_input_probe(value: object) -> Mapping[str, Any]:
+    """Require the original parent's Cancel and producer/output observations."""
+    probe = _archive_object(value, {
+        "cancelled", "maskedInputObserved", "scopeDigest", "producer", "applicationOutput",
+    })
+    if probe["cancelled"] is not True or probe["maskedInputObserved"] is not True:
+        raise GateError("Recovery native input Cancel or masking observation is absent")
+    _archive_hash(probe["scopeDigest"])
+    producer = _archive_object(probe["producer"], {
+        "compiledPolicyDigest", "runningProducerChecked", "executableDigests", "xctest",
+    })
+    _archive_hash(producer["compiledPolicyDigest"])
+    executables = _archive_object(producer["executableDigests"], {"runner", "library", "test"})
+    for digest in executables.values():
+        _archive_hash(digest)
+    xctest = _archive_object(producer["xctest"], {
+        "suppressionBeforeFormatting", "diagnosticFormatting", "suppressedDiagnosticCalls",
+        "reportActivities", "emitOSLogs",
+    })
+    if (
+        producer["runningProducerChecked"] is not True
+        or xctest["suppressionBeforeFormatting"] is not True
+        or type(xctest["diagnosticFormatting"]) is not int or xctest["diagnosticFormatting"] != 0
+        or type(xctest["suppressedDiagnosticCalls"]) is not int or xctest["suppressedDiagnosticCalls"] < 3
+        or xctest["reportActivities"] is not False or xctest["emitOSLogs"] is not False
+    ):
+        raise GateError("Recovery original native producer observations are unqualified")
+    output = _archive_object(probe["applicationOutput"], {"rawStreamsInspected", "launches"})
+    if (
+        output["rawStreamsInspected"] is not True
+        or not isinstance(output["launches"], Mapping) or not output["launches"]
+    ):
+        raise GateError("Recovery original native raw output inspection is absent")
+    for index, observation in output["launches"].items():
+        if not isinstance(index, str) or not re.fullmatch("[0-9]+", index):
+            raise GateError("Recovery native output launch identity is invalid")
+        launch = _archive_object(observation, {"processId", "streams"})
+        _archive_integer(launch["processId"])
+        streams = _archive_object(launch["streams"], {"stdout", "stderr", "unified"})
+        for digest in streams.values():
+            _archive_hash(digest)
+    return probe
+
+
 def require_archive_tail(value: object) -> Mapping[str, Any]:
     """Recheck mandatory observations before a Recovery PASS is projected."""
     archive = _archive_object(value, {
@@ -223,8 +267,9 @@ def require_archive_tail(value: object) -> Mapping[str, Any]:
         "destinationScope", "destinationPreparation", "destinationAuthentication",
         "destinationBuildIdentity", "backupCompletion", "inventory", "visibleHistory",
         "search", "redaction", "redactionUi", "continuation",
-        "receiverScopeBefore", "receiverScopeAfter", "captures",
+        "receiverScopeBefore", "receiverScopeAfter", "captures", "nativeInputProbe",
     })
+    require_native_input_probe(archive["nativeInputProbe"])
     selection = archive["selection"]
     ids = _archive_object(archive["messageIds"], {"root", "quote", "thread", "edited", "control"})
     if not isinstance(selection, Mapping) or selection.get("messageIds") != list(ids.values()):

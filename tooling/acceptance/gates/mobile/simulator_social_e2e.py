@@ -57,6 +57,7 @@ from tooling.acceptance.gates.mobile.recovery_parent_report import (
     require_archive_tail,
     require_archive_readback,
     require_archive_preserved,
+    require_native_input_probe,
     require_settings_backup_ready,
 )
 from tooling.acceptance.gates.mobile.simulator_e2e import (
@@ -5049,6 +5050,9 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
         parent = self._parent_runtime
         if parent is None:
             raise GateError("Archive Recovery requires its original complete parent Journey")
+        native_input_probe = require_native_input_probe(
+            parent.probe_native_recovery_input(sender_session),
+        )
         target_spec = parent.recovery_archive_spec(source_spec)
         preparation = self._mapping(resources.get("archivePreparation"), "Archive creation binding")
         def receiver_binding() -> dict[str, Any]:
@@ -5351,6 +5355,7 @@ return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
             if receiver_after != receiver_scope:
                 raise GateError("Archive continuation replaced or reseeded Bob")
             return {
+                "nativeInputProbe": native_input_probe,
                 "selection": selection, "messageIds": ids, "knownMessages": known,
                 "source": source, "afterBackup": after_backup, "restored": restored,
                 "destinationScope": destination_scope, "destinationPreparation": preparation,

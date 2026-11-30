@@ -757,6 +757,23 @@ def archive_tail_fixture():
         )
     }
     return {
+        "nativeInputProbe": {
+            "cancelled": True, "maskedInputObserved": True, "scopeDigest": "03" * 32,
+            "producer": {
+                "compiledPolicyDigest": "04" * 32, "runningProducerChecked": True,
+                "executableDigests": {"runner": "05" * 32, "library": "06" * 32, "test": "07" * 32},
+                "xctest": {
+                    "suppressionBeforeFormatting": True, "diagnosticFormatting": 0,
+                    "suppressedDiagnosticCalls": 3, "reportActivities": False, "emitOSLogs": False,
+                },
+            },
+            "applicationOutput": {
+                "rawStreamsInspected": True,
+                "launches": {"1": {"processId": 123, "streams": {
+                    stream: "08" * 32 for stream in ("stdout", "stderr", "unified")
+                }}},
+            },
+        },
         "selection": {"conversationId": "conversation", "messageIds": list(ids.values())},
         "messageIds": ids, "knownMessages": known, "source": source,
         "afterBackup": copy.deepcopy(source), "restored": restored,
@@ -813,6 +830,29 @@ def archive_tail_fixture():
 
 
 class RecoveryMandatoryArchiveTailTests(unittest.TestCase):
+    def test_tail_rejects_incomplete_native_input_observations(self):
+        for path, value in (
+            (("cancelled",), False), (("maskedInputObserved",), False),
+            (("scopeDigest",), "invalid"), (("producer", "runningProducerChecked"), False),
+            (("producer", "executableDigests", "test"), "invalid"),
+            (("producer", "xctest", "suppressionBeforeFormatting"), 1),
+            (("producer", "xctest", "diagnosticFormatting"), 1),
+            (("producer", "xctest", "suppressedDiagnosticCalls"), 2),
+            (("producer", "xctest", "reportActivities"), True),
+            (("producer", "xctest", "emitOSLogs"), True),
+            (("applicationOutput", "rawStreamsInspected"), False),
+            (("applicationOutput", "launches"), {}),
+            (("applicationOutput", "launches", "1", "streams"), {"stdout": "08" * 32}),
+        ):
+            with self.subTest(path=path):
+                tail = archive_tail_fixture()
+                node = tail["nativeInputProbe"]
+                for key in path[:-1]:
+                    node = node[key]
+                node[path[-1]] = value
+                with self.assertRaises(GateError):
+                    require_archive_tail(tail)
+
     def complete_report(self):
         """Use the original assertion producer; this fixture is not product proof."""
         boundary = RecoveryParentBoundaryTests()
