@@ -66,6 +66,14 @@ the original project and build metadata, then compares its installed bytes and
 actual process mapping as well as the host and framework. A framework marker
 cannot qualify a missing, unmapped or different test bundle.
 
+Foundation's bundle lookup can report a build-directory framework path for the
+WDA class. The status producer instead resolves the loaded policy function's
+image with `dladdr`. The original verifier still requires that reported image
+to be the installed original framework, mapped in the actual listening process,
+and byte-identical to the original build. A build-directory copy cannot qualify
+even when its bytes match. The framework may be embedded inside the original
+test bundle; derive its location from the original build inventory.
+
 Appium's protocol error handler also formats a stack in a diagnostic-only
 temporary before choosing the real wire error. Dropping its final log call
 leaves that formatting active. The pinned AST transform removes the temporary

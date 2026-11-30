@@ -404,14 +404,30 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
         ), self.assertRaises(ProvisioningError):
             _verify_recovery_wda_executable(session, producer)
 
-    def executable_fixture(self, session):
+    def test_framework_embedded_in_original_test_bundle_retains_full_executable_checks(self):
+        session = self.runtime_session(self.prepare())
+        library = "PlugIns/WebDriverAgentRunner.xctest/Frameworks/WebDriverAgentLib.framework/WebDriverAgentLib"
+        installed, built, producer, replies = self.executable_fixture(session, library=library)
+        with patch(
+            "tooling.acceptance.provisioners.mobile_recovery_native_policy.subprocess.run",
+            side_effect=[SimpleNamespace(returncode=0, stdout=value) for value in replies],
+        ):
+            self.assertEqual(set(_verify_recovery_wda_executable(session, producer)), {"runner", "library", "test"})
+        producer["libraryExecutable"] = str(built / library)
+        with patch(
+            "tooling.acceptance.provisioners.mobile_recovery_native_policy.subprocess.run",
+            side_effect=[SimpleNamespace(returncode=0, stdout=value) for value in replies],
+        ), self.assertRaisesRegex(ProvisioningError, "selected a different executable"):
+            _verify_recovery_wda_executable(session, producer)
+
+    def executable_fixture(self, session, *, library="Frameworks/WebDriverAgentLib.framework/WebDriverAgentLib"):
         installed = Path(self.temporary.name) / "installed.app"
         built = Path(session.ios_native_policy["derivedDataPath"]) / "Build/Products/Debug/runner.app"
-        library = "Frameworks/WebDriverAgentLib.framework/WebDriverAgentLib"
         test = "PlugIns/WebDriverAgentRunner.xctest/WebDriverAgentRunner"
         for path in (installed, built):
             (path / library).parent.mkdir(parents=True)
-            (path / test).parent.mkdir(parents=True)
+            (path / test).parent.mkdir(parents=True, exist_ok=True)
+            (path / "Frameworks").mkdir(exist_ok=True)
             (path / "Runner").write_bytes(b"synthetic-nonsecret-runner")
             (path / library).write_bytes(b"synthetic-nonsecret-library")
             (path / test).write_bytes(b"synthetic-nonsecret-xctest")

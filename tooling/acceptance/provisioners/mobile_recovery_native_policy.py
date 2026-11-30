@@ -20,6 +20,7 @@ from tooling.acceptance.core import ProvisioningError
 # diagnostic-only formatters, retaining the actual input/event path.
 _XCTEST_INPUT_POLICY = r'''
 #import <Foundation/Foundation.h>
+#import <dlfcn.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "XCTestConfiguration.h"
@@ -86,6 +87,14 @@ NSDictionary *PTNativeXCTestPolicy(void)
            @"suppressedDiagnosticCalls": @(PTDiagnosticCalls),
            @"reportActivities": @([configuration reportActivities]),
            @"emitOSLogs": @([configuration emitOSLogs])};
+}
+NSString *PTNativeLibraryExecutable(void)
+{
+  Dl_info image;
+  if (!dladdr((const void *)PTNativeXCTestPolicy, &image) || !image.dli_fname) {
+    return @"";
+  }
+  return [NSString stringWithUTF8String:image.dli_fname] ?: @"";
 }
 '''
 
@@ -301,14 +310,15 @@ def prepare_recovery_wda(*, source: Path, destination: Path) -> dict[str, Any]:
     if value.count('      @"ready" : @YES,') != 1:
         raise ProvisioningError("Recovery WDA status producer changed")
     status.write_text('#import <Foundation/Foundation.h>\n'
-                      'extern NSDictionary *PTNativeXCTestPolicy(void);\n' + value.replace(
+                      'extern NSDictionary *PTNativeXCTestPolicy(void);\n'
+                      'extern NSString *PTNativeLibraryExecutable(void);\n' + value.replace(
         '      @"ready" : @YES,',
         '      @"ready" : @YES,\n' + f'      @"ptNativeInputPolicy" : @"{digest}",\n'
         '      @"ptNativeXCTestPolicy" : PTNativeXCTestPolicy(),\n'
         '      @"ptNativeProducer" : @{\n'
         '        @"pid" : @(NSProcessInfo.processInfo.processIdentifier),\n'
         '        @"runnerExecutable" : NSBundle.mainBundle.executablePath ?: @"",\n'
-        '        @"libraryExecutable" : [NSBundle bundleForClass:self.class].executablePath ?: @"",\n'
+        '        @"libraryExecutable" : PTNativeLibraryExecutable(),\n'
         '        @"simulatorDevice" : NSProcessInfo.processInfo.environment[@"SIMULATOR_UDID"] ?: @"",\n'
         '        @"sessionId" : [FBSession activeSession].identifier ?: @"",\n'
         '      },',
