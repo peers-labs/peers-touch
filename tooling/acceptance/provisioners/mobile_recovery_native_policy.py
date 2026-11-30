@@ -81,7 +81,7 @@ NSDictionary *PTNativeXCTestPolicy(void)
     formatters = formatters && method && method_getImplementation(method) == (IMP)PTDiscardTestLog;
   }
   id configuration = XCTestConfiguration.activeTestConfiguration;
-  return @{@"suppressionBeforeFormatting": @(PTDiagnosticProbePassed && formatters),
+  return @{@"suppressionBeforeFormatting": @((BOOL)(PTDiagnosticProbePassed && formatters)),
            @"diagnosticFormatting": @(PTDiagnosticFormatting),
            @"suppressedDiagnosticCalls": @(PTDiagnosticCalls),
            @"reportActivities": @([configuration reportActivities]),

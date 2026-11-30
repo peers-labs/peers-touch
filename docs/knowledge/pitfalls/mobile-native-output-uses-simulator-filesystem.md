@@ -96,6 +96,10 @@ in the original test bundle because dyld excludes the interposing library's
 own imports. Both C calls and the XCTestLog method must increase the suppression
 count while the description-formatting count stays zero; compilation alone
 does not establish that result.
+The native JSON projection must box the combined qualification expression as
+`BOOL`. Objective-C logical expressions otherwise box as integer `1`, which
+the original strict boolean admission rejects. Keep that admission strict;
+a numeric marker must not qualify native recovery input.
 
 The Cancel probe and these source
 checks must not enable the native secret callback until actual compiler/build,

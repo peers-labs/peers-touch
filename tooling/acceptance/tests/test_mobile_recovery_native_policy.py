@@ -273,6 +273,7 @@ class RecoveryNativeProducerPolicyTests(unittest.TestCase):
             ("ptNativeXCTestPolicy", "suppressedDiagnosticCalls", 9),
             ("ptNativeXCTestPolicy", "suppressedDiagnosticCalls", True),
             ("ptNativeXCTestPolicy", "suppressionBeforeFormatting", False),
+            ("ptNativeXCTestPolicy", "suppressionBeforeFormatting", 1),
             ("ptNativeXCTestPolicy", "diagnosticFormatting", 1),
             ("ptNativeXCTestPolicy", "reportActivities", True),
             ("ptNativeXCTestPolicy", "emitOSLogs", True),
