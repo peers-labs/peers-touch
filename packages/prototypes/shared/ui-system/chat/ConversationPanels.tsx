@@ -10,7 +10,8 @@
  * announcement row removed (no such entry in the shipping UI), and danger
  * actions are dissolve/leave for groups.
  */
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { AnchorRequest } from '../search/search-replay.types';
 import { useDismissOutside } from '../use-dismiss-outside';
 import {
   BellOff, Bookmark, Check, ChevronLeft, Eraser, File as FileIcon,
@@ -19,7 +20,7 @@ import {
 } from 'lucide-react';
 import {
   Avatar, Button, Checkbox, Dialog, Empty, IconButton, Menu, QrCode, Switch, Tag,
-  TextArea, TextField, Toggle,
+  TextArea, TextField, Toggle, ReadingAnchor,
 } from '@peers-touch/ui';
 import type { CallKind } from './CallOverlay';
 import type { ChatMessage, Conversation, GroupMemberSeed, ThreadReply } from './chat-data';
@@ -32,11 +33,11 @@ import { useT, locTag, type Translate } from '../prefs';
    (the avatar already lives beside each peer bubble); the back chevron is
    rendered but CSS-hidden above the phone breakpoint (persistent two-pane). */
 
-export function ConversationHeader({ conversation, infoOpen, compactTools = false,
-  onBack, onAudio, onVideo, onInfo }: {
+export function ConversationHeader({ conversation, infoOpen, compactTools, searchReturn, onBack, onAudio, onVideo, onInfo }: {
   conversation: Conversation;
   infoOpen?: boolean;
   compactTools?: boolean;
+  searchReturn?: boolean;
   onBack: () => void;
   onAudio: () => void;
   onVideo: () => void;
@@ -56,8 +57,11 @@ export function ConversationHeader({ conversation, infoOpen, compactTools = fals
   return (
     <header className="sk-chat-head" data-conversation-open="true"
       data-self-direct={conversation.selfDirect ? 'true' : 'false'}>
-      <button type="button" className="sk-chat-back" aria-label={t('conv.back')}
-        data-action-id="chat.back-to-list" onClick={onBack}><ChevronLeft size={18} /></button>
+      {searchReturn
+        ? <IconButton iconId="chevron-left" iconSize={18} label={t('search.return')}
+          actionId="search.return" data-search-return="true" emphasis="quiet" density="compact" onActivate={onBack} />
+        : <button type="button" className="sk-chat-back" aria-label={t('conv.back')}
+          data-action-id="chat.back-to-list" onClick={onBack}><ChevronLeft size={18} /></button>}
       <div className="sk-chat-head-id">
         <div className="sk-chat-head-name">
           <strong>{displayName}</strong>
@@ -796,7 +800,8 @@ export function MessageSearchDialog({ open, messages, conversationName, onClose,
 
 /* ── Thread sheet ─────────────────────────────────────── */
 
-export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: setDraft, active = true, onClose, onReply }: {
+export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: setDraft, active = true, onClose, onReply,
+  anchorRequest, navigationSettled, onAnchorReady, onSearchReturn }: {
   root: ChatMessage;
   peerName: string;
   replies: ThreadReply[];
@@ -805,9 +810,26 @@ export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: set
   active?: boolean;
   onClose: () => void;
   onReply: (text: string) => void;
+  anchorRequest?: AnchorRequest | null;
+  navigationSettled?: boolean;
+  onAnchorReady?: (requestId: number, anchor: HTMLElement) => void;
+  onSearchReturn?: () => void;
 }) {
   const { t } = useT();
   const sheetRef = useRef<HTMLElement>(null);
+  const accepted = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!active || !navigationSettled || !anchorRequest?.replyId
+      || accepted.current === anchorRequest.requestId) return;
+    const viewport = sheetRef.current?.querySelector<HTMLElement>('.sk-side-body');
+    const row = [...(sheetRef.current?.querySelectorAll<HTMLElement>('[data-thread-reply-id]') ?? [])]
+      .find(row => row.dataset.threadReplyId === anchorRequest.replyId);
+    if (!viewport || !row || !row.getClientRects().length) return;
+    viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+      - Math.max(0, (viewport.clientHeight - row.offsetHeight) / 2);
+    accepted.current = anchorRequest.requestId;
+    onAnchorReady?.(anchorRequest.requestId, row);
+  }, [active, navigationSettled, anchorRequest, onAnchorReady]);
 
   // Outside-scope press hides the thread sheet; the "查看话题" entry that
   // opens it is ignored so it acts as a plain toggle.
@@ -827,6 +849,9 @@ export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: set
   return (
     <aside ref={sheetRef} className="sk-side-sheet sk-thread-sheet" aria-label={t('thread.aria')} data-thread-panel="true">
       <div className="sk-side-head">
+        {onSearchReturn && <IconButton iconId="chevron-left" iconSize={15} label={t('search.return')}
+          actionId="search.return" data-search-return="true" emphasis="quiet" density="compact"
+          onActivate={onSearchReturn} />}
         <strong>{t('thread.title', { n: replies.length })}</strong>
         <span className="sk-side-head-actions">
           <IconButton className="sk-side-head-action" iconId="close" iconSize={15} label={t('thread.close')} actionId="thread.close"
@@ -840,11 +865,12 @@ export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: set
         </div>
         <div className="sk-thread-list">
           {replies.map(reply => (
-            <div key={reply.id} className={`sk-thread-reply is-${reply.from}`}>
+            <ReadingAnchor key={reply.id} className={`sk-thread-reply is-${reply.from}`}
+              data-thread-reply-id={reply.id}>
               {reply.from === 'peer' && <span className="sk-thread-who">{reply.senderName}</span>}
               <p>{reply.text}</p>
               <time>{reply.at}</time>
-            </div>
+            </ReadingAnchor>
           ))}
         </div>
       </div>

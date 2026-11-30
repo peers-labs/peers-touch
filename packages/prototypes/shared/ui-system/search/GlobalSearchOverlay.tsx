@@ -18,7 +18,7 @@
  * Layout, states and motion come from the shared search.css. The sk-search-*
  * classes retain prototype observation hooks; they do not own presentation.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, Bell, Bot as BotIcon, Brain, ChevronRight, Clock3, Command as CommandIcon,
   Database, Globe, Hash, Lock, MessageCircle, MonitorSmartphone, Network, Newspaper, Plug,
@@ -43,6 +43,9 @@ import type {
 import type { SearchSurfaceData, SearchResultRowData } from '@peers-touch/ui-composite';
 
 import './global-search.css';
+import type { OpenOutcome, OpenRequest, ReplayInput, RecordedIntent } from './search-replay.types';
+import { replayIdentity } from './search-replay.types';
+import { sameIntent } from './search-replay';
 
 // ── Public exports ───────────────────────────────────────────────────────
 
@@ -129,8 +132,8 @@ function buildIndex(t: (k: StringKey) => string): HostRow[] {
       if (m.kind === 'service' || !m.text) continue;
       rows.push({
         id: `msg-${convId}-${m.id}`, kind: 'message',
-        title: m.text.length > 42 ? `${m.text.slice(0, 42)}…` : m.text,
-        snippet: conv?.name, meta: m.senderName ? `${m.senderName} · ${m.at}` : m.at,
+        title: m.text,
+        meta: `${m.senderName ?? (m.from === 'me' ? t('common.me') : conv?.name ?? '')}\n${m.at}`,
         target: { kind: 'conversation', conversationId: convId, messageId: m.id },
       });
     }
@@ -138,16 +141,24 @@ function buildIndex(t: (k: StringKey) => string): HostRow[] {
   for (const moment of MOMENT_SEEDS) {
     rows.push({
       id: `moment-${moment.id}`, kind: 'moment',
-      title: moment.text.length > 42 ? `${moment.text.slice(0, 42)}…` : moment.text,
-      snippet: moment.station, meta: `${moment.author} · ${moment.at}`,
+      title: moment.text,
+      meta: `${moment.author}\n${moment.at} · ${t('nav.moments')}`,
       target: { kind: 'moment', momentId: moment.id },
     });
+    for (const comment of moment.comments.flatMap(comment => [comment, ...(comment.replies ?? [])])) {
+      rows.push({
+        id: `comment-${moment.id}-${comment.id}`, kind: 'moment',
+        title: comment.text,
+        meta: `${comment.author}\n${comment.at} · ${t('search.tab.social')}`,
+        target: { kind: 'moment', momentId: moment.id },
+      });
+    }
   }
   for (const fn of SETTINGS_FUNCTIONS) {
     rows.push({
       id: `fn-${fn.group}-${fn.section}`, kind: 'function',
-      title: t(fn.titleKey), snippet: fn.keywords.split(/\s+/).slice(0, 4).join(' · '),
-      meta: t(fn.group === 'general' ? 'group.general' : fn.group === 'network' ? 'group.network' : fn.group === 'ai' ? 'group.ai' : fn.group === 'channels' ? 'group.channels' : 'group.advanced'),
+      title: t(fn.titleKey),
+      meta: `${t(fn.group === 'general' ? 'group.general' : fn.group === 'network' ? 'group.network' : fn.group === 'ai' ? 'group.ai' : fn.group === 'channels' ? 'group.channels' : 'group.advanced')}\n${fn.keywords.split(/\s+/).slice(0, 4).join(' · ')}`,
       target: { kind: 'settings', group: fn.group, section: fn.section }, icon: fn.icon,
     });
   }
@@ -167,7 +178,7 @@ function toRowData(row: HostRow): SearchResultRowData {
     kind: row.kind,
     title: row.title,
     snippet: row.snippet,
-    zoneKey: row.meta,
+    metaText: row.meta,
   };
 }
 
@@ -184,7 +195,8 @@ function kindLabelKey(kind: RowKind): string {
 
 // ── Component ────────────────────────────────────────────────────────────
 
-export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNavigate, sample, sampleLabels }: {
+export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNavigate, sample, sampleLabels,
+  replay, nextOpenId, onRequestOpen, onCancelOpen, onDiagnostic }: {
   open: boolean;
   /** Prototype-only line-grammar experiment; 'glass' keeps the shipped look. */
   grammar?: CommandGrammar;
@@ -193,24 +205,81 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
   /** Prototype-only replay of the exact native captured presentation. */
   sample?: SearchSurfaceData;
   sampleLabels?: Record<string, string>;
+  replay?: ReplayInput;
+  nextOpenId?: () => number;
+  onRequestOpen?: (request: OpenRequest) => Promise<OpenOutcome>;
+  onCancelOpen?: (requestId: number) => void;
+  onDiagnostic?: (value: string | null) => void;
 }) {
   const { locale } = useT();
   // Adapter boundary: CompositeTranslate accepts string keys; prototype's
   // Translate narrows to STRINGS['zh-CN'] literals. The cast is safe because
   // all composite hardcoded keys (search.*) are mirrored in STRINGS.
+  const [replayFrameId, setReplayFrameId] = useState(replay?.initialFrameId);
+  const replayFrame = replay?.frames.find(frame => frame.id === replayFrameId);
   const t = useMemo<CompositeTranslate>(() => {
     const protoT = makeTranslate(locale);
-    return (key, options) => sampleLabels?.[key]
+    return (key, options) => replayFrame?.presentation.labels[key] ?? sampleLabels?.[key]
       ?? protoT(key as StringKey, options as Record<string, string | number> | undefined);
-  }, [locale, sampleLabels]);
+  }, [locale, sampleLabels, replayFrame]);
   const scenario = new URLSearchParams(window.location.search).get('searchScenario');
+  const allKindsDemo = new URLSearchParams(window.location.search).get('searchDemo') === 'all-kinds';
   const initialSample: SearchSurfaceData | undefined = sample
     ?? (scenario && Object.hasOwn(searchFixtures, scenario) ? searchFixtures[scenario as keyof typeof searchFixtures] : undefined);
-  const [query, setQuery] = useState(initialSample?.query ?? '');
+  const [query, setQuery] = useState(replayFrame?.presentation.model.query ?? initialSample?.query ?? '');
   const [sampleStatus, setSampleStatus] = useState(initialSample?.status);
-  const [filter, setFilter] = useState(initialSample?.filters.find(item => item.active)?.id ?? 'all');
-  const [sampleSelection, setSampleSelection] = useState(initialSample?.selectedKey ?? null);
-  const [sampleScroll, setSampleScroll] = useState(initialSample?.scrollTop ?? 0);
+  const [filter, setFilter] = useState((replayFrame?.presentation.model ?? initialSample)?.filters.find(item => item.active)?.id ?? 'all');
+  const [sampleSelection, setSampleSelection] = useState((replayFrame?.presentation.model ?? initialSample)?.selectedKey ?? null);
+  const [sampleScroll, setSampleScroll] = useState((replayFrame?.presentation.model ?? initialSample)?.scrollTop ?? 0);
+  const [diagnostic, setDiagnostic] = useState<string | null>(null);
+  useEffect(() => { onDiagnostic?.(diagnostic); }, [diagnostic, onDiagnostic]);
+  const [opening, setOpening] = useState(false);
+  const pendingOpen = useRef<number | null>(null);
+  const transitionGeneration = useRef(0);
+  const focusTransferred = useRef(false);
+  const liveReplay = useRef({ replay, frameId: replayFrame?.id, querySessionId: replayFrame?.querySessionId });
+  liveReplay.current = { replay, frameId: replayFrame?.id, querySessionId: replayFrame?.querySessionId };
+  const cancelPendingOpen = () => {
+    const requestId = pendingOpen.current;
+    pendingOpen.current = null;
+    if (requestId !== null) onCancelOpen?.(requestId);
+    setOpening(false);
+  };
+  const cancelOpenRef = useRef(cancelPendingOpen);
+  cancelOpenRef.current = cancelPendingOpen;
+  useEffect(() => () => { transitionGeneration.current++; cancelOpenRef.current(); }, []);
+  useEffect(() => {
+    if (open) { focusTransferred.current = false; return; }
+    if (!open) { transitionGeneration.current++; cancelPendingOpen(); }
+  }, [open]);
+  const recordedData = replayFrame?.presentation.model ?? sample;
+  const applyIntent = (intent: RecordedIntent) => {
+    const generation = ++transitionGeneration.current;
+    cancelPendingOpen();
+    if (!replay || !replayFrame || (intent.kind === 'query' && !intent.admitted)) return;
+    const response = replay.transitions.find(item => item.fromFrameId === replayFrame.id
+      && item.querySessionId === replayFrame.querySessionId && sameIntent(item.intent, intent));
+    if (!response) { setDiagnostic(`UNRECORDED_ACTION: ${intent.kind}`); return; }
+    if (response.outcome === 'denied' || response.outcome === 'cancelled') {
+      setDiagnostic(`RECORDED_${response.outcome}`); return;
+    }
+    setDiagnostic(null);
+    const frames = response.frameIds.map(id => replay.frames.find(frame => frame.id === id)!);
+    const play = (index: number) => {
+      if (generation !== transitionGeneration.current || index >= frames.length) return;
+      const frame = frames[index];
+      const data = frame.presentation.model;
+      setReplayFrameId(frame.id);
+      setQuery(data.query);
+      setFilter(data.filters.find(item => item.active)?.id ?? 'all');
+      setSampleSelection(selected => [...data.groups.flatMap(group => group.rows),
+        ...(data.recentItems ?? []), ...(data.quickFunctions ?? [])].some(row => row.rowKey === selected)
+        ? selected : data.selectedKey ?? null);
+      if (data.scrollTop !== undefined) setSampleScroll(data.scrollTop);
+      window.requestAnimationFrame(() => play(index + 1));
+    };
+    play(0);
+  };
 
   // Host owns the seed index; t is consumed during construction only.
   const index = useMemo(() => buildIndex(t), [t]);
@@ -219,15 +288,17 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
+    if (!q && !allKindsDemo) return [];
     const matched = index.filter(row =>
       `${row.title} ${row.snippet ?? ''} ${row.meta}`.toLowerCase().includes(q)
       && (filter === 'all' || (filter === 'messages' ? row.kind === 'message'
         : filter === 'social' ? row.kind === 'moment' : row.kind === 'function')));
-    return KIND_ORDER
+    const kinds = allKindsDemo ? ['message', 'function', 'moment'] as RowKind[] : KIND_ORDER;
+    return kinds
       .map(kind => ({ kind, items: matched.filter(r => r.kind === kind) }))
+      .map(group => ({ ...group, items: !q && filter === 'all' && allKindsDemo ? group.items.slice(0, 2) : group.items }))
       .filter(g => g.items.length > 0);
-  }, [query, index, filter]);
+  }, [query, index, filter, allKindsDemo]);
 
   const recents = useMemo<HostRow[]>(() => {
     const picks: HostRow[] = [];
@@ -265,26 +336,34 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         labelKey: kindLabelKey(g.kind),
         rows: g.items.map(toRowData),
       })),
-      quickFunctions: !hasQuery ? quickFunctions.map(row => ({
+      quickFunctions: !hasQuery && !allKindsDemo ? quickFunctions.map(row => ({
         ...toRowData(row), zoneKey: undefined, metaText: row.meta,
       })) : undefined,
-      recentItems: !hasQuery ? recents.map(row => ({
+      recentItems: !hasQuery && !allKindsDemo ? recents.map(row => ({
         ...toRowData(row), zoneKey: undefined, snippet: undefined,
         metaText: row.snippet ?? row.meta, iconId: 'clock-3',
       })) : undefined,
       showEmpty: hasQuery && filteredGroups.length === 0,
-      filters: [],
+      filters: [
+        { id: 'all', labelKey: 'search.tab.all', active: filter === 'all' },
+        { id: 'messages', labelKey: 'search.tab.messages', active: filter === 'messages' },
+        { id: 'social', labelKey: 'search.tab.social', active: filter === 'social' },
+        { id: 'functions', labelKey: 'search.tab.functions', active: filter === 'functions' },
+      ],
       pendingSources: [],
       coverage: [],
       hasMore: false,
       opening: false,
       groupTitleKey: 'search.results',
     } satisfies SearchSurfaceData;
-  }, [query, filteredGroups, quickFunctions, recents]);
+  }, [query, filteredGroups, quickFunctions, recents, allKindsDemo, filter]);
 
   // ── Step 2: assemble the full model by attaching host-only icon nodes ──
 
-  const model: SearchSurfaceModel = useMemo(() => {
+  const contentData = recordedData ?? initialSample ?? surfaceData;
+  // Selection and opening change independently of result content. Preserve the
+  // group identity so these updates cannot replay an older retained scroll.
+  const resolvedRows = useMemo(() => {
     const resolveRow = (data: SearchResultRowData): CompositeRow => {
       const host = [...index, ...quickFunctions].find(r => r.id === data.rowKey);
       const recordedIcons: Record<string, LucideIcon> = {
@@ -298,9 +377,19 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         icon: Icon ? <Icon size={sample ? 15 : 14} /> : undefined,
       };
     };
-    const data = sample ? {
-      ...sample, query, selectedKey: sampleSelection, scrollTop: sampleScroll,
-      filters: sample.filters.map(item => ({ ...item, active: item.id === filter })),
+    return {
+      groups: contentData.groups.map(g => ({ ...g, rows: g.rows.map(resolveRow) })),
+      quickFunctions: contentData.quickFunctions?.map(resolveRow),
+      recentItems: contentData.recentItems?.map(resolveRow),
+    };
+  }, [contentData, index, quickFunctions, sample]);
+  const model: SearchSurfaceModel = useMemo(() => {
+    const data = recordedData ? {
+      ...recordedData, query, selectedKey: sampleSelection, scrollTop: sampleScroll,
+      opening: opening || recordedData.opening,
+      draftMatches: query === recordedData.query ? recordedData.draftMatches
+        : query.trim() === (recordedData.displayedQuery ?? recordedData.query).trim(),
+      filters: recordedData.filters.map(item => ({ ...item, active: item.id === filter })),
     } : initialSample ? {
       ...initialSample,
       query,
@@ -317,28 +406,73 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
     } : surfaceData;
     return {
       ...data,
-      groups: data.groups.map(g => ({ ...g, rows: g.rows.map(resolveRow) })),
-      quickFunctions: data.quickFunctions?.map(resolveRow),
-      recentItems: data.recentItems?.map(resolveRow),
+      ...resolvedRows,
     };
-   }, [surfaceData, index, quickFunctions, initialSample, sample, query, sampleStatus, filter, sampleSelection, sampleScroll]);
+   }, [surfaceData, resolvedRows, initialSample, recordedData, query, sampleStatus, filter, sampleSelection, sampleScroll, opening]);
 
   // ── Build composite SearchSurfaceIntents ────────────────────────────────
 
   const intents: SearchSurfaceIntents = {
-    onQueryChange(next) { setQuery(next); },
-    onSelectionChange: sample ? setSampleSelection : undefined,
-    onScrollChange: sample ? setSampleScroll : undefined,
-    onFilterChange(next) { setFilter(next); },
-    onSubmit() { setSampleStatus('ready'); },
-    onRetry() { setSampleStatus('ready'); },
-    onRefresh: sample ? () => setSampleStatus('ready') : undefined,
-    onMore() { /* prototype has no pagination */ },
-    onCopyRow: sample ? rowKey => {
-      const row = sample.groups.flatMap(group => group.rows).find(row => row.rowKey === rowKey);
+    onQueryChange(next, admitted = true) { setQuery(next); applyIntent({ kind: 'query', value: next, admitted }); },
+    onSelectionChange: recordedData ? setSampleSelection : undefined,
+    onScrollChange: recordedData ? setSampleScroll : undefined,
+    onFilterChange(next) {
+      if (replay) applyIntent({ kind: 'filter', filterId: next });
+      else if (sample) setDiagnostic('UNRECORDED_ACTION: filter');
+      else setFilter(next);
+    },
+    onSubmit() { if (replay) applyIntent({ kind: 'submit' }); else if (sample) setDiagnostic('UNRECORDED_ACTION: submit'); else setSampleStatus('ready'); },
+    onRetry() { if (replay) applyIntent({ kind: 'retry' }); else if (sample) setDiagnostic('UNRECORDED_ACTION: retry'); else setSampleStatus('ready'); },
+    onRefresh: recordedData ? () => replay ? applyIntent({ kind: 'refresh' }) : setDiagnostic('UNRECORDED_ACTION: refresh') : undefined,
+    onMore() {
+      if (replayFrame?.continuation) applyIntent({ kind: 'more', continuation: replayFrame.continuation });
+      else if (recordedData) setDiagnostic('UNRECORDED_ACTION: more');
+    },
+    onCopyRow: recordedData ? rowKey => {
+      const row = recordedData.groups.flatMap(group => group.rows).find(row => row.rowKey === rowKey);
       if (row?.copyable && row.copyText) void navigator.clipboard?.writeText(row.copyText);
     } : undefined,
     onOpenRow(rowKey) {
+      if (replay && replayFrame) {
+        if (pendingOpen.current !== null) { setDiagnostic('DUPLICATE_OPEN'); return; }
+        const target = replayFrame.targets.find(target => target.rowKey === rowKey);
+        const refusal = replayFrame.refusals?.find(item => item.rowKey === rowKey);
+        if (!target && refusal) { setDiagnostic(`ORIGINAL_OPEN_${refusal.outcome}`); return; }
+        if (!target || !nextOpenId || !onRequestOpen) { setDiagnostic(`MISSING_TARGET: ${rowKey}`); return; }
+        const identity = replayIdentity(replay);
+        if ('opens' in replay) {
+          const receipt = replay.opens.find(item => item.frameId === replayFrame.id && item.rowKey === rowKey
+            && item.querySessionId === replayFrame.querySessionId
+            && 'originalRequestId' in target && item.originalRequestId === target.originalRequestId);
+          if (!receipt || receipt.outcome !== 'accepted') {
+            setDiagnostic(receipt ? `ORIGINAL_OPEN_${receipt.outcome}` : 'UNRECORDED_ACTION: open'); return;
+          }
+        }
+        const id = nextOpenId();
+        const revision = transitionGeneration.current;
+        pendingOpen.current = id;
+        setOpening(true);
+        setSampleSelection(rowKey);
+        setDiagnostic(null);
+        void onRequestOpen({ id, ...identity, frameId: replayFrame.id, querySessionId: replayFrame.querySessionId,
+          target, saved: { query, filterId: filter, functionsMode: !!model.functionsMode,
+            selectedKey: rowKey, scrollTop: sampleScroll, frameId: replayFrame.id } }).then(outcome => {
+          if (pendingOpen.current !== id || outcome.requestId !== id
+            || outcome.captureId !== identity.captureId || outcome.generation !== identity.generation
+            || outcome.frameId !== liveReplay.current.frameId || liveReplay.current.replay !== replay
+            || liveReplay.current.querySessionId !== replayFrame.querySessionId
+            || revision !== transitionGeneration.current) return;
+          pendingOpen.current = null;
+          setOpening(false);
+          if (outcome.outcome === 'accepted') { focusTransferred.current = true; onClose(); }
+          else setDiagnostic(`OPEN_${outcome.outcome}`);
+        }).catch(error => {
+          if (pendingOpen.current !== id) return;
+          pendingOpen.current = null; setOpening(false); setDiagnostic(String(error));
+        });
+        return;
+      }
+      if (sample) { setDiagnostic(`MISSING_INTERACTION_CAPTURE: ${rowKey}`); return; }
       // Resolve host-level GlobalSearchTarget from composite rowKey.
       const row = index.find(r => r.id === rowKey)
         ?? recents.find(r => r.id === rowKey)
@@ -348,7 +482,10 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         onClose();
       }
     },
-    onClose() { onClose(); },
+    onClose() {
+      transitionGeneration.current++; cancelPendingOpen();
+      focusTransferred.current = false; onClose();
+    },
   };
 
   // ── SurfaceHooks: inject prototype sk-search-* classes + data attrs ────
@@ -389,6 +526,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
       intents={intents}
       t={t}
       hooks={hooks}
+      shouldRestoreFocus={() => !focusTransferred.current}
     />
   );
 }

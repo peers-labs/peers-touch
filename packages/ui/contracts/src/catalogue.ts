@@ -4521,7 +4521,8 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "owner": "Client Platform / UI System",
     "specRef": "docs/architecture/platform/client/ui-system/specs/runtime.md#ui.spec.focusscope",
     "exports": [
-      "FocusBoundary"
+      "FocusBoundary",
+      "ReadingAnchor"
     ],
     "implementationRefs": [
       "packages/ui/web/src/runtime.tsx"
@@ -4541,7 +4542,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "UI Focus Owner管理scope；surface提供语义target",
-    "anatomy": "FocusBoundary/InitialTarget/RestoreTarget/AllowedOutside；不绘第二focus ring。",
+    "anatomy": "FocusBoundary/InitialTarget/RestoreTarget/AllowedOutside；Scope不绘第二focus ring。ReadingAnchor是被动内容目标，拥有一个token化内描圆角焦点线，不是Button或trap。",
     "statePolicy": "activate scope→按entry进入→deactivate恢复；隐藏焦点先转安全target；scope层级按window stack。",
     "invalidCombinations": "所有popover trap、Scope自己描环、pointer强制焦点、来源消失focus掉不可见。",
     "lifecycleAndCleanup": "focus listeners成对释放；不会残留trap；不在close盲focus document.body。",

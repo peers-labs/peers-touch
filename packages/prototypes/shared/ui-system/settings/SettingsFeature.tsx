@@ -17,7 +17,7 @@
  * Preferences (language/layout/notifications/privacy/appearance) persist via
  * the shared prefs module; the other sections own honest local demo state.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type LucideIcon,
   Bell as BellIcon, Bot as BotIcon, Brain, Clock3, Command as CommandIcon, Cpu, Database,
@@ -25,7 +25,7 @@ import {
   ScrollText, Search as SearchIcon, Send, Server, Settings as SettingsIcon, SlidersHorizontal,
   Sparkles, User, Wrench,
 } from 'lucide-react';
-import { Segmented } from '@peers-touch/ui';
+import { IconButton, Segmented } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../prefs';
 import type { StringKey } from '../prefs';
 import { AgentsSection, AppearanceSection, NotificationsSection, PrivacySection } from './sections/GeneralSections';
@@ -106,6 +106,11 @@ const GROUPS: GroupDef[] = [
   },
 ];
 
+/** Admission and navigation use the same IA, including cross-group sections. */
+export function supportsSettingsDestination(group: string, section: string): boolean {
+  return GROUPS.some(item => item.key === group && item.sections.some(item => item.key === section));
+}
+
 function renderSection(section: SettingsSectionKey) {
   switch (section) {
     case 'account': return <AccountSection />;
@@ -146,24 +151,37 @@ export type SettingsNavigationRequest = {
   section: SettingsSectionKey;
 };
 
-export function SettingsFeature({ navigation }: { navigation?: SettingsNavigationRequest | null }) {
+export function SettingsFeature({ navigation, cancelledOpenId, onAnchorReady, onSearchReturn }: {
+  navigation?: SettingsNavigationRequest | null;
+  cancelledOpenId?: number | null;
+  onAnchorReady?: (requestId: number, anchor: HTMLElement) => void;
+  onSearchReturn?: () => void;
+}) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const locale = prefs.locale;
   const [group, setGroup] = useState<SettingsGroup>('general');
   const [section, setSection] = useState<SettingsSectionKey>('account');
+  const targetRef = useRef<HTMLDivElement>(null);
+  const accepted = useRef<number | null>(null);
 
   // External navigation (global search function result).
   const lastNavNonce = useRef(0);
   useEffect(() => {
-    if (!navigation || navigation.nonce === lastNavNonce.current) return;
+    if (!navigation || navigation.nonce === cancelledOpenId || navigation.nonce === lastNavNonce.current) return;
     lastNavNonce.current = navigation.nonce;
     setGroup(navigation.group);
     setSection(navigation.section);
-  }, [navigation]);
+  }, [navigation, cancelledOpenId]);
 
   const activeGroup = GROUPS.find(entry => entry.key === group) ?? GROUPS[0];
   const activeSection = activeGroup.sections.find(entry => entry.key === section) ?? activeGroup.sections[0];
+  useLayoutEffect(() => {
+    if (!navigation || navigation.nonce === cancelledOpenId || accepted.current === navigation.nonce || navigation.group !== group
+      || navigation.section !== activeSection.key || !targetRef.current?.getClientRects().length) return;
+    accepted.current = navigation.nonce;
+    onAnchorReady?.(navigation.nonce, targetRef.current);
+  }, [navigation, cancelledOpenId, group, activeSection.key, onAnchorReady]);
 
   const switchGroup = (next: SettingsGroup) => {
     setGroup(next);
@@ -178,6 +196,9 @@ export function SettingsFeature({ navigation }: { navigation?: SettingsNavigatio
           across modules; see ui-identity components.md §5/§9). Settings keeps
           an extra level below it (the plain section sidebar). */}
       <div className="sk-settings-subbar">
+        {onSearchReturn && <IconButton iconId="chevron-left" iconSize={15} label={t('search.return')}
+          actionId="search.return" data-search-return="true" emphasis="quiet" density="compact"
+          onActivate={onSearchReturn} />}
         <Segmented<SettingsGroup> className="sk-settings-groups" density="compact" aria-label={t('settings.groupsAria')}
           value={group} onValueChange={value => switchGroup((value ?? 'general') as SettingsGroup)}
           options={GROUPS.map(entry => {
@@ -213,7 +234,8 @@ export function SettingsFeature({ navigation }: { navigation?: SettingsNavigatio
         {/* No article-style page heading: the active item in the section rail
             already identifies the surface; content opens straight into its
             grouped cards. */}
-        <div className="sk-settings-scroll">
+        <div className="sk-settings-scroll" ref={targetRef} tabIndex={-1}
+          data-search-settings-target={`${group}:${activeSection.key}`}>
           {renderSection(activeSection.key)}
         </div>
       </div>

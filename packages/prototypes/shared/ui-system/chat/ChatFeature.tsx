@@ -20,6 +20,7 @@ import {
 import { usePrefs, makeTranslate, locTag } from '../prefs';
 import { applyViewerReaction, emptyReactionState, type ReactionKind } from '../../chat-domain';
 import './chat.css';
+import type { AnchorRequest, ChatProjectionInput } from '../search/search-replay.types';
 
 const DELIVERY_DELAY_MS = 700;
 const RETRY_DELAY_MS = 900;
@@ -27,10 +28,11 @@ const TYPING_MS = 1800;
 
 export type ChatNavigationRequest =
   | { nonce: number; kind: 'conversation'; conversationId: string; messageId?: string }
+  | { nonce: number; kind: 'thread'; conversationId: string; rootId: string; replyId: string }
   | { nonce: number; kind: 'person'; personId: string };
 
 export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
-  onOpenMomentsProfile, onOpenMoment }: {
+  onOpenMomentsProfile, onOpenMoment, projection, cancelledOpenId, onAnchorReady, onSearchReturn }: {
   navigation?: ChatNavigationRequest | null;
   /** Increments to open the find-people picker (shell ⌘N shortcut). */
   newChatSignal?: number;
@@ -38,6 +40,10 @@ export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
   /** Identity-card cross-surface navigation into moments. */
   onOpenMomentsProfile?: (name: string) => void;
   onOpenMoment?: (momentId: string) => void;
+  projection?: ChatProjectionInput;
+  cancelledOpenId?: number | null;
+  onAnchorReady?: (requestId: number, anchor: HTMLElement) => void;
+  onSearchReturn?: () => void;
 }) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
@@ -57,6 +63,45 @@ export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
   const [call, setCall] = useState<{ conversationId: string; kind: CallKind; direction: CallDirection; multi?: boolean } | null>(null);
   const [typingConvId, setTypingConvId] = useState<string | null>(null);
   const timersRef = useRef<number[]>([]);
+  const installedProjection = useRef<string | null>(null);
+  const [anchorRequest, setAnchorRequest] = useState<AnchorRequest | null>(null);
+  const liveAnchorRequest = useRef(anchorRequest);
+  liveAnchorRequest.current = anchorRequest;
+  const completeAnchor = (requestId: number, anchor: HTMLElement) => {
+    if (liveAnchorRequest.current?.requestId !== requestId) return;
+    liveAnchorRequest.current = null;
+    setAnchorRequest(null);
+    onAnchorReady?.(requestId, anchor);
+  };
+  useLayoutEffect(() => {
+    if (anchorRequest && anchorRequest.requestId === cancelledOpenId) {
+      setAnchorRequest(null);
+      assembly.setLeaf(null);
+    }
+  }, [cancelledOpenId, anchorRequest]);
+  useLayoutEffect(() => {
+    const key = projection ? `${projection.captureId}:${projection.generation}:${projection.actorId}:${projection.activationId}` : null;
+    if (key === installedProjection.current) return;
+    installedProjection.current = key;
+    timersRef.current.forEach(timer => window.clearTimeout(timer));
+    timersRef.current = [];
+    workingSet.current.dispose();
+    workingSet.current = new ConversationWorkingSet();
+    setAnchorRequest(null);
+    setSelectedId(null);
+    setCall(null);
+    setTypingConvId(null);
+    if (projection) {
+      setSessions(projection.objects.map(object => object.conversation));
+      setMessagesByConv(Object.fromEntries(projection.objects.map(object =>
+        [object.conversation.id, object.messages])));
+      for (const object of projection.objects)
+        workingSet.current.get(object.conversation.id).installThreads(object.threads);
+    } else {
+      setSessions(CONVERSATIONS);
+      setMessagesByConv(SEED_MESSAGES);
+    }
+  }, [projection]);
 
   useEffect(() => () => {
     timersRef.current.forEach(timer => window.clearTimeout(timer));
@@ -108,20 +153,25 @@ export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
   // External navigation (global search result): open conversation/person.
   const lastNavNonce = useRef(0);
   useEffect(() => {
-    if (!navigation || navigation.nonce === lastNavNonce.current) return;
-    lastNavNonce.current = navigation.nonce;
+    if (!navigation || navigation.nonce === cancelledOpenId || navigation.nonce === lastNavNonce.current) return;
     setTab('chats');
-    if (navigation.kind === 'conversation') {
+    if (navigation.kind === 'conversation' || navigation.kind === 'thread') {
       if (sessions.some(c => c.id === navigation.conversationId)) {
+        lastNavNonce.current = navigation.nonce;
         setSelectedId(navigation.conversationId);
         markAsRead(navigation.conversationId);
+        assembly.reveal();
+        setAnchorRequest(navigation.kind === 'thread'
+          ? { requestId: navigation.nonce, rootId: navigation.rootId, replyId: navigation.replyId }
+          : { requestId: navigation.nonce, messageId: navigation.messageId });
       }
     } else {
+      lastNavNonce.current = navigation.nonce;
       const person = PEOPLE.find(p => p.id === navigation.personId);
       if (person) openPerson(person);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation]);
+  }, [navigation, sessions, cancelledOpenId]);
 
   const hideConversation = (id: string) => {
     setSessions(list => list.filter(c => c.id !== id));
@@ -489,6 +539,10 @@ export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
             onLeafChange={assembly.setLeaf}
             conversation={selectedConversation}
             messages={messagesByConv[selectedConversation.id] ?? []}
+            anchorRequest={anchorRequest}
+            navigationSettled={assembly.navigation === 1}
+            onAnchorReady={completeAnchor}
+            onSearchReturn={onSearchReturn}
             conversations={sessions}
             people={friends}
             call={call && call.conversationId === selectedConversation.id ? call : null}

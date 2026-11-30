@@ -7,10 +7,11 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Bookmark, Check, Copy, CornerUpRight, EyeOff, Link as LinkIcon, Pin, Undo2, X } from 'lucide-react';
-import { Avatar, Button, Empty } from '@peers-touch/ui';
+import { Avatar, Button, Empty, ReadingAnchor } from '@peers-touch/ui';
 import type { ChatMessage, Conversation } from './chat-data';
 import { VIEWER_NAME, VIEWER_TONE } from './chat-data';
 import { ConversationHeader, DetailSheet, MessageSearchDialog, ThreadSheet } from './ConversationPanels';
+import type { AnchorRequest } from '../search/search-replay.types';
 import {
   DeliveryMeta, ForwardDialog, HideConfirm, isEmojiOnly, MessageActionBar,
   MessageReactions, ReportDialog, type MessageActionTarget,
@@ -44,7 +45,8 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
   onSetGroupAvatar, onSetMyNickname, onSetChatBackground,
   onAddGroupMembers, onRemoveGroupMember, onSetGroupMemberRole,
   onDissolveGroup, onLeaveGroup,
-  onOpenMomentsProfile, onOpenMoment }: {
+  onOpenMomentsProfile, onOpenMoment, anchorRequest, navigationSettled = true,
+  onAnchorReady, onSearchReturn }: {
   conversation: Conversation;
   working: ConversationWorkingState;
   presentation: ReturnType<typeof resolveDrawerAssembly>;
@@ -88,6 +90,10 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
   /** Cross to the moments surface: open the person's full profile / a moment. */
   onOpenMomentsProfile?: (name: string) => void;
   onOpenMoment?: (momentId: string) => void;
+  anchorRequest?: AnchorRequest | null;
+  navigationSettled?: boolean;
+  onAnchorReady?: (requestId: number, anchor: HTMLElement) => void;
+  onSearchReturn?: () => void;
 }) {
   const infoOpen = leaf?.kind === 'detail';
   const setInfoOpen = (next: boolean) => onLeafChange(next ? { kind: 'detail' } : null);
@@ -151,6 +157,30 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
     setThreadId(null);
     exitSelectMode();
   }, [conversation.id]);
+
+  const acceptedAnchor = useRef<number | null>(null);
+  useEffect(() => {
+    if (!anchorRequest || !navigationSettled) return;
+    onLeafChange(anchorRequest.rootId ? { kind: 'thread', messageId: anchorRequest.rootId } : null);
+  }, [anchorRequest, navigationSettled]);
+  useLayoutEffect(() => {
+    if (!anchorRequest || anchorRequest.replyId || !navigationSettled || leafProgress > 0
+      || acceptedAnchor.current === anchorRequest.requestId) return;
+    const viewport = scrollRef.current;
+    const row = anchorRequest.messageId
+      ? [...(viewport?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])]
+        .find(row => row.dataset.messageId === anchorRequest.messageId)
+      : sectionRef.current;
+    if (!viewport || !row || !row.getClientRects().length) return;
+    if (anchorRequest.messageId) {
+      const offset = Math.max(0, (viewport.clientHeight - row.offsetHeight) / 2);
+      viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
+      working.reading = { messageId: anchorRequest.messageId, offset,
+        top: viewport.scrollTop, atTail: false };
+    }
+    acceptedAnchor.current = anchorRequest.requestId;
+    onAnchorReady?.(anchorRequest.requestId, row);
+  }, [anchorRequest, navigationSettled, leafProgress, messages, working, onAnchorReady]);
 
   const selectableMessages = useMemo(
     () => messages.filter(m => m.kind !== 'service' && m.kind !== 'activity' && !m.recalled),
@@ -265,9 +295,10 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
       <div className="sk-work-task" inert={!!leaf || leafProgress > 0} aria-hidden={!!leaf || leafProgress > 0}
         style={{ '--sk-composer-budget': `${presentation.composerBudget}px` } as CSSProperties}>
       <ConversationHeader conversation={conversation}
+        searchReturn={!!onSearchReturn}
         infoOpen={infoOpen}
         compactTools={presentation.workToolsCompact}
-        onBack={onBack}
+        onBack={onSearchReturn ?? onBack}
         onAudio={() => onStartCall('audio')}
         onVideo={() => onStartCall('video')}
         onInfo={() => setInfoOpen(!infoOpen)} />
@@ -330,7 +361,7 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
           return (
             <div key={m.id}>
               {datePill}
-            <div
+            <ReadingAnchor
               className={`sk-msg sk-msg-${m.from}${emojiOnly ? ' is-emoji-only' : ''}${selectMode ? ' is-selectable' : ''}${checked ? ' is-selected' : ''}`}
               data-message-id={m.id}
               onClick={selectMode ? () => toggleSelected(m.id) : undefined}>
@@ -444,7 +475,7 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
                   <DeliveryMeta message={m} onRetry={() => onRetryMessage(conversation.id, m.id)} />
                 </div>
               </div>
-            </div>
+            </ReadingAnchor>
             </div>
           );
         })}
@@ -537,6 +568,10 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
       )}
       {leafContent?.kind === 'thread' && threadId && threadMessage && (
         <ThreadSheet key={`${conversation.id}-${threadId}`} active={leaf?.kind === 'thread'} root={threadMessage}
+          anchorRequest={anchorRequest?.rootId === threadId ? anchorRequest : undefined}
+          navigationSettled={navigationSettled && leafProgress === 1}
+          onAnchorReady={onAnchorReady}
+          onSearchReturn={onSearchReturn}
           peerName={conversation.selfDirect ? t('contacts.savedMessages') : conversation.name}
           replies={threads[threadId] ?? []}
           draft={threadDrafts[threadId] ?? ''}
