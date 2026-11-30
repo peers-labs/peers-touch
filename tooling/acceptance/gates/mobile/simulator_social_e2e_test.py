@@ -169,6 +169,7 @@ class SimulatorSocialGateTests(unittest.TestCase):
             "hidden": False, "inert": False, "invisible": False,
             "viewportCount": 1, "rowCount": 1, "controlCount": 2,
             "surface": "messages:friend:conversation:", "rowId": "received-message",
+            "rowText": "actual-recording", "windowCount": 1,
             **overrides,
         }
         session = Mock()
@@ -192,6 +193,8 @@ const base = {
   getAttribute: () => null,
 };
 const row = {...base,
+  getAttribute: name => name === 'data-message-ulid' ? s.rowId : null,
+  querySelector: selector => selector === '.message-text' ? {textContent: s.rowText} : null,
   getBoundingClientRect: () => s.inViewport ? rect(100, 200) : rect(700, 800),
   scrollIntoView: () => {s.scrolls++; s.inViewport = true;},
 };
@@ -205,12 +208,13 @@ const controls = Array.from({length: s.controlCount}, (_, index) => ({...base,
 const window = {...base,
   getAttribute: name => name === 'data-window-surface' ? s.surface : null,
   querySelectorAll: selector => selector.includes('data-message-ulid')
-    ? (s.mounted && selector.includes(s.rowId) ? Array(s.rowCount).fill(row) : [])
+    ? (s.mounted && (selector === '[data-message-ulid]' || selector.includes(s.rowId))
+      ? Array(s.rowCount).fill(row) : [])
     : selector.includes('bounded-list-controls') ? controls : [],
 };
 const viewport = {...base,
   getBoundingClientRect: () => rect(0, 500),
-  querySelectorAll: selector => selector.includes('data-window-surface') ? [window] : [],
+  querySelectorAll: selector => selector.includes('data-window-surface') ? Array(s.windowCount).fill(window) : [],
 };
 global.document = {querySelectorAll: () => Array(s.viewportCount).fill(viewport)};
 global.getComputedStyle = () => ({visibility: s.invisible ? 'hidden' : 'visible'});
@@ -275,6 +279,55 @@ process.stdout.write(JSON.stringify({result: result ?? null, state: s}));
             gate._wait_received_media_message(session, "conversation", "actual-recording")
         self.assertEqual(state["latestClicks"], 0)
         self.assertEqual(state["scrolls"], 0)
+
+    def test_text_reveal_uses_latest_then_exact_row_in_the_active_viewport(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        for surface in ("messages:friend:conversation:", "messages:group:conversation:"):
+            for selector in ({"text": "native-text"}, {"message_id": "received-message"}):
+                with self.subTest(surface=surface, selector=selector):
+                    session, state = self._received_media_session(
+                        surface=surface, rowText="native-text",
+                    )
+                    observed = self._bounded_media_wait(
+                        lambda: gate._reveal_chat_message(session, "conversation", **selector),
+                        "Visible native text",
+                    )
+                    self.assertEqual(observed, {"messageId": "received-message"})
+                    self.assertEqual(state["latestClicks"], 1)
+                    self.assertEqual(state["scrolls"], 1)
+                    session.call_action.assert_not_called()
+
+    def test_text_reveal_refuses_hidden_foreign_thread_and_duplicate_matches(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        for override in (
+            {"hidden": True}, {"inert": True}, {"invisible": True},
+            {"viewportCount": 2}, {"windowCount": 2},
+            {"surface": "messages:friend:other-conversation:"},
+            {"surface": "messages:group:conversation:thread"},
+            {"mounted": True, "rowCount": 2},
+            {"mounted": True, "rowText": "another-text", "controlCount": 0},
+            {"controlCount": 3}, {"disabled": True},
+        ):
+            with self.subTest(override=override):
+                session, state = self._received_media_session(**override)
+                with self.assertRaises(GateError):
+                    self._bounded_media_wait(
+                        lambda: gate._reveal_chat_message(
+                            session, "conversation", text="actual-recording",
+                        ),
+                        "Exact native text",
+                    )
+                self.assertEqual(state["latestClicks"], 0)
+                self.assertEqual(state["scrolls"], 0)
+                session.call_action.assert_not_called()
+
+    def test_chat_reveal_requires_one_selector_before_any_ui_action(self) -> None:
+        gate = object.__new__(SimulatorSocialGate)
+        session = Mock()
+        for selector in ({}, {"text": "text", "message_id": "id"}, {"text": ""}):
+            with self.subTest(selector=selector), self.assertRaises(GateError):
+                gate._reveal_chat_message(session, "conversation", **selector)
+        session.execute_script.assert_not_called()
 
     @staticmethod
     def _visible_dom_session(nodes: list[dict[str, object]]) -> Mock:
@@ -2210,18 +2263,15 @@ process.stdout.write(JSON.stringify(result ?? null));
         journey = Mock(spec=MobileMessagingJourney)
         actions = Mock()
         actions.attach_mock(journey._wait_for_mobile_write_admission, "admission")
-        sender.execute_script.side_effect = [
-            [{"messageId": "direct-forward"}], "read",
-            [{"messageId": "group-forward"}], "delivered",
-        ]
-        receiver.execute_script.side_effect = [
-            [{"messageId": "direct-reverse"}], "delivered",
-            [{"messageId": "group-reverse"}], "read",
-        ]
+        sender.execute_script.side_effect = ["read", "delivered"]
+        receiver.execute_script.side_effect = ["delivered", "read"]
         with (
             patch.object(gate, "_open_chat_conversation") as navigate,
             patch.object(gate, "_write_chat_composer_draft"),
             patch.object(gate, "_click_ui") as click,
+            patch.object(gate, "_reveal_chat_message", side_effect=lambda session, conversation_id, **selector: {
+                "messageId": selector.get("message_id") or selector["text"].removeprefix("native-text-text-run-"),
+            }) as reveal,
             patch.object(gate, "_wait_for_chat_ui_state", return_value={
                 "messageVisible": True, "draftVisible": True,
             }) as visible,
@@ -2247,11 +2297,20 @@ process.stdout.write(JSON.stringify(result ?? null));
             ["admission", "send"] * 4,
         )
         self.assertEqual(visible.call_count, 8)
+        self.assertEqual(reveal.call_count, 8)
         for index, (kind, direction) in enumerate(
             (kind, direction) for kind in ("direct", "group")
             for direction in ("forward", "reverse")
         ):
             message_id = f"{kind}-{direction}"
+            sender_reveal, receiver_reveal = reveal.call_args_list[index * 2:index * 2 + 2]
+            expected_sender, expected_receiver = (
+                (sender, receiver) if direction == "forward" else (receiver, sender)
+            )
+            self.assertEqual(sender_reveal.args, (expected_sender, f"{kind}-id"))
+            self.assertEqual(sender_reveal.kwargs, {"text": f"native-text-text-run-{kind}-{direction}"})
+            self.assertEqual(receiver_reveal.args, (expected_receiver, f"{kind}-id"))
+            self.assertEqual(receiver_reveal.kwargs, {"message_id": message_id})
             sender_check, receiver_check = visible.call_args_list[index * 2:index * 2 + 2]
             self.assertEqual(sender_check.kwargs["message_id"], message_id)
             self.assertEqual(receiver_check.kwargs["message_id"], message_id)
@@ -2261,6 +2320,28 @@ process.stdout.write(JSON.stringify(result ?? null));
             )
             self.assertFalse(result[kind][direction]["harnessSendUsed"])
         sender.call_action.assert_not_called()
+        receiver.call_action.assert_not_called()
+
+    def test_native_text_reveal_does_not_mask_a_visible_send_failure(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        sender, receiver = Mock(platform="ios"), Mock(platform="ios")
+        sender.execute_script.return_value = "write revoked"
+        sender.call_action.return_value = {"phase": "PAUSED"}
+        with (
+            patch.object(gate, "_open_chat_conversation"),
+            patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_reveal_chat_message", return_value=None),
+            patch.object(gate, "_wait_for_chat_ui_state") as readback,
+            self.assertRaisesRegex(GateError, "visible send failed: write revoked"),
+        ):
+            gate.run_chat_native_text(
+                artifacts=Artifacts(), sender_session=sender, receiver_session=receiver,
+                conversations={"direct": {"conversationId": "direct-id"}},
+                journey=Mock(spec=MobileMessagingJourney), journey_id="failed-send",
+            )
+        sender.call_action.assert_called_once_with("recovery.snapshot")
+        readback.assert_not_called()
         receiver.call_action.assert_not_called()
 
     @staticmethod

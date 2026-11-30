@@ -63,3 +63,15 @@ The receiver regressions execute the actual JavaScript navigation and readback.
 They reproduce the missing Latest action on the original helper and require
 exact visible-row selection. Native recording, decoded bytes and advancing
 playback still require the original current-source Journey.
+
+Text sends can encounter the same retained window on either client. In the
+formal Chat run, the sender's composer cleared and the receiver retained its
+draft, but both windows excluded the new row. Text and media now share the
+original Gate's `_reveal_chat_message` probe: the sender selects its unique
+plaintext, and the receiver selects the resulting message ID. The probe uses
+the existing Latest control and viewport scrolling; it rejects another
+conversation, a thread, hidden surfaces and duplicate matches. The text Journey
+then checks that same ID, exact body, composer state and delivered/read receipt.
+Its four UI sends remain intact, and a visible send error still fails the run.
+The JavaScript regressions cover text selection in Direct and Group windows;
+only the original native Journey proves delivery and draft preservation.

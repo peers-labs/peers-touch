@@ -5542,22 +5542,10 @@ return Array.from(document.querySelectorAll(
                 )
 
                 def sent_row() -> dict[str, Any] | None:
-                    rows = sender.execute_script(
-                        """
-const visible = node => !node.closest('[hidden], [inert]')
-  && node.getClientRects().length > 0
-  && getComputedStyle(node).visibility !== 'hidden';
-return Array.from(document.querySelectorAll('[data-message-ulid]'))
-  .filter(row => visible(row) && row.querySelector('.message-text')?.textContent === arguments[0])
-  .map(row => ({messageId: row.getAttribute('data-message-ulid')}));
-""",
-                        text,
+                    row = self._reveal_chat_message(
+                        sender, conversation_id, text=text,
                     )
-                    if not isinstance(rows, list):
-                        raise GateError("Chat sender DOM did not return message rows")
-                    if len(rows) > 1:
-                        raise GateError("The native Chat text was rendered more than once")
-                    if not rows:
+                    if row is None:
                         error = sender.execute_script(
                             """
 return Array.from(document.querySelectorAll('[role="alert"]'))
@@ -5573,7 +5561,7 @@ return Array.from(document.querySelectorAll('[role="alert"]'))
                                 f"{kind} {direction} visible send failed: {error}; "
                                 f"recovery={json.dumps(recovery, sort_keys=True)}"
                             )
-                    return self._mapping(rows[0], "Chat sender row") if rows else None
+                    return row
 
                 message_id = self._text(
                     self._wait_for_value(sent_row, f"{kind} {direction} sender text")["messageId"],
@@ -5582,6 +5570,12 @@ return Array.from(document.querySelectorAll('[role="alert"]'))
                 sender_ui = self._wait_for_chat_ui_state(
                     sender, message_id=message_id, message_text=text, draft_text="",
                     label=f"{kind} {direction} sender message and cleared composer",
+                )
+                self._wait_for_value(
+                    lambda: self._reveal_chat_message(
+                        receiver, conversation_id, message_id=message_id,
+                    ),
+                    f"{kind} {direction} exact receiver text row is visible",
                 )
                 receiver_ui = self._wait_for_chat_ui_state(
                     receiver, message_id=message_id, message_text=text, draft_text=draft,
@@ -6034,6 +6028,60 @@ return image?.complete && image.naturalWidth > 0
             "selectionConfirmed": True, "pickerClosed": True,
         }
 
+    def _reveal_chat_message(
+        self, session: Any, conversation_id: str, *,
+        message_id: str | None = None, text: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Position one exact message through the current conversation's UI."""
+        self._text(conversation_id, "Chat reveal conversation ID")
+        if (message_id is None) == (text is None):
+            raise GateError("Chat reveal requires exactly one message ID or text")
+        self._text(message_id if message_id is not None else text, "Chat reveal selector")
+        observation = session.execute_script(
+            """
+const visible = node => !node.closest('[hidden], [inert]')
+  && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+const viewports = Array.from(document.querySelectorAll('[data-message-viewport]')).filter(visible);
+if (viewports.length > 1) return {failure: 'ambiguous-message-viewport'};
+if (viewports.length === 0) return null;
+const viewport = viewports[0];
+const windows = Array.from(viewport.querySelectorAll('[data-window-surface]')).filter(visible);
+if (windows.length > 1) return {failure: 'ambiguous-message-window'};
+if (windows.length === 0) return null;
+const window = windows[0];
+const surface = window.getAttribute('data-window-surface');
+if (![ `messages:friend:${arguments[0]}:`, `messages:group:${arguments[0]}:` ].includes(surface))
+  return {failure: 'foreign-message-window'};
+const rows = Array.from(window.querySelectorAll(
+  arguments[1] === null ? '[data-message-ulid]'
+    : `[data-message-ulid="${CSS.escape(arguments[1])}"]`
+)).filter(row => visible(row) && (arguments[1] !== null
+  || row.querySelector('.message-text')?.textContent === arguments[2]));
+if (rows.length > 1) return {failure: 'ambiguous-received-message'};
+if (rows.length === 0) {
+  const controls = Array.from(window.querySelectorAll('.bounded-list-controls > button')).filter(visible);
+  if (controls.length > 2) return {failure: 'ambiguous-latest-message-control'};
+  if (controls.length !== 2) return null;
+  const latest = controls[1];
+  if (latest.disabled || latest.getAttribute('aria-disabled') === 'true') return null;
+  latest.scrollIntoView({block: 'center', inline: 'nearest'});
+  latest.click();
+  return null;
+}
+const row = rows[0], rect = row.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
+if (Math.min(rect.bottom, bounds.bottom) > Math.max(rect.top, bounds.top)
+    && Math.min(rect.right, bounds.right) > Math.max(rect.left, bounds.left))
+  return {visible: true, messageId: row.getAttribute('data-message-ulid')};
+row.scrollIntoView({block: 'center', inline: 'nearest'});
+return null;
+""", conversation_id, message_id, text,
+        )
+        if isinstance(observation, Mapping) and observation.get("failure"):
+            raise GateError(f"Chat message reveal failed: {observation['failure']}")
+        if isinstance(observation, Mapping) and observation.get("visible") is True:
+            return {"messageId": self._text(observation.get("messageId"), "Visible Chat message ID")}
+        return None
+
     def _wait_received_media_message(
         self, session: Any, conversation_id: str, text: str,
     ) -> dict[str, Any]:
@@ -6052,49 +6100,10 @@ return image?.complete && image.naturalWidth > 0
         message = dict(self._wait_for_value(delivered, "Actual Chat media receiver delivery"))
         message_id = self._text(message.get("messageId"), "Received Chat media message ID")
 
-        def revealed() -> bool | None:
-            observation = session.execute_script(
-                """
-const visible = node => !node.closest('[hidden], [inert]')
-  && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
-const viewports = Array.from(document.querySelectorAll('[data-message-viewport]')).filter(visible);
-if (viewports.length > 1) return {failure: 'ambiguous-message-viewport'};
-if (viewports.length === 0) return null;
-const viewport = viewports[0];
-const windows = Array.from(viewport.querySelectorAll('[data-window-surface]')).filter(visible);
-if (windows.length > 1) return {failure: 'ambiguous-message-window'};
-if (windows.length === 0) return null;
-const window = windows[0];
-const surface = window.getAttribute('data-window-surface');
-if (![ `messages:friend:${arguments[0]}:`, `messages:group:${arguments[0]}:` ].includes(surface))
-  return {failure: 'foreign-message-window'};
-const rows = Array.from(window.querySelectorAll(
-  `[data-message-ulid="${CSS.escape(arguments[1])}"]`
-)).filter(visible);
-if (rows.length > 1) return {failure: 'ambiguous-received-message'};
-if (rows.length === 0) {
-  const controls = Array.from(window.querySelectorAll('.bounded-list-controls > button')).filter(visible);
-  if (controls.length > 2) return {failure: 'ambiguous-latest-message-control'};
-  if (controls.length !== 2) return null;
-  const latest = controls[1];
-  if (latest.disabled || latest.getAttribute('aria-disabled') === 'true') return null;
-  latest.scrollIntoView({block: 'center', inline: 'nearest'});
-  latest.click();
-  return null;
-}
-const row = rows[0], rect = row.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
-if (Math.min(rect.bottom, bounds.bottom) > Math.max(rect.top, bounds.top)
-    && Math.min(rect.right, bounds.right) > Math.max(rect.left, bounds.left))
-  return {visible: true};
-row.scrollIntoView({block: 'center', inline: 'nearest'});
-return null;
-""", conversation_id, message_id,
-            )
-            if isinstance(observation, Mapping) and observation.get("failure"):
-                raise GateError(f"Received Chat media reveal failed: {observation['failure']}")
-            return True if isinstance(observation, Mapping) and observation.get("visible") is True else None
-
-        self._wait_for_value(revealed, "Exact received Chat media row is visible")
+        self._wait_for_value(
+            lambda: self._reveal_chat_message(session, conversation_id, message_id=message_id),
+            "Exact received Chat media row is visible",
+        )
         return message
 
     def _wait_chat_media(
