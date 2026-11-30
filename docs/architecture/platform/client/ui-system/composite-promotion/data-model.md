@@ -97,6 +97,7 @@ Popover 与内容布局。刷新通过 `onRefresh` 调用宿主强制查询；�
 | --- | --- |
 | `PrototypeSearchReplay.version/identity/integrity` | 版本 1、源码/actor/activation/fixture 身份、原报告状态与已核验的 EvidenceStore 引用收据。 |
 | `CapturedFrame` | 一次完整 `SearchSurfaceCapture`、显示 ID/revision、mode/filter、实际 `readObservation`、opaque rowKey 的显式目标及原拒绝结果。 |
+| `search-original-operation-frame` | 原 Gate 每次内容 Open 前的实际观察 artifact。`frameRef` 关联完整结果帧，`ownerObservationRef` 指向当次 owner，保留当次选择、滚位、截图和 DOM；`beforeObservationRef` 贯穿原 Open 与 Return。选择可变化，完整结果、实际读取与环境必须一致。 |
 | `CapturedReadOperation/CapturedRowRead` | 原 Query 实际 request ID、身份 partition、完整 source vector 与调用参数；逐行保留 source、完整 ResourceRef 及 progressive/final 阶段。`responseRead` 保留实际完成的空响应，缓存沿用原 ID。 |
 | `MessagingProjection` | 原 owner 实际打开的有限会话/消息/线程上下文；保留 ID、顺序、正文、viewer-relative from 和可用状态。`openedBy` 将上下文绑定到 frame、row、readRequestId、原 Open UUID、resolved ResourceRef、destination 与证据引用，缺必需字段拒绝。 |
 | `SettingsProjection` | 原功能导航目标；目标以原 `navigationSequence/navigationRef` 关联点击前帧及实际设置页，不使用 ResourceRef、resolve 或内容 Open UUID。 |

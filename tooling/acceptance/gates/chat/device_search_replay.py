@@ -177,6 +177,22 @@ def qualified_search_owner(owner: dict[str, Any]) -> dict[str, Any] | None:
     return result
 
 
+def same_result_frame(frame: dict[str, Any], observed: dict[str, Any]) -> bool:
+    """Selection is an interaction; content and its complete issuance are not."""
+    current = original_frame_transport(observed)
+    baseline = copy.deepcopy(frame["presentation"])
+    current["model"].pop("selectedKey", None)
+    baseline["model"].pop("selectedKey", None)
+    before, after = frame["owner"], observed["owner"]
+    return (current == baseline
+            and all(before.get(field) == after.get(field) for field in
+                    ("open", "currentIntent", "identity", "draft", "query", "mode", "filter", "status",
+                     "readObservation", "textDigests", "page"))
+            and frame["displayedRows"] == observed["dom"]["rows"]
+            and frame["viewport"] == observed["presentation"]["geometry"]["viewport"]
+            and frame["environment"] == observed["presentation"].get("environment"))
+
+
 def qualify_original_open(before: dict[str, Any], row_key: str,
                           result: dict[str, Any], previous_id: str | None) -> dict[str, Any]:
     if not result.get("accepted"):
@@ -367,17 +383,29 @@ class DeviceSearchReplayRecorder:
             return {"accepted": False, "reason": "original-owner-presentation-changed"}
         return observed
 
-    def record_frame(self, name: str) -> dict[str, Any]:
+    def capture_frame(self, name: str) -> tuple[dict[str, Any], dict[str, Any]]:
         if self.journal_ref is not None:
             raise GateError("Search replay original journal is already frozen")
-        if len(self.frames) >= 64 or any(frame["name"] == name for frame in self.frames):
-            raise GateError("Search replay original frame budget or identity exceeded")
+        if name in self.gate.report.runtime["search"].get("ui", {}):
+            raise GateError("Search replay original capture identity already exists")
         self.gate.visible(name, lambda: bool(self.gate.receiver.find_elements(".pt-search-field")),
                           observation=self.observe_frame)
         capture = self.gate.report.runtime["search"]["ui"][name]
         observed = capture["rendering"]["originalObservation"]
         if not observed.get("accepted") or not capture["rendering"].get("assertionPassed"):
             raise GateError("Search replay has no stable original presentation capture")
+        return capture, observed
+
+    def record_frame(self, name: str) -> dict[str, Any]:
+        if len(self.frames) >= 64 or any(frame["name"] == name for frame in self.frames):
+            raise GateError("Search replay original frame budget or identity exceeded")
+        capture, observed = self.capture_frame(name)
+        return self.store_frame(name, capture, observed)
+
+    def store_frame(self, name: str, capture: dict[str, Any],
+                    observed: dict[str, Any]) -> dict[str, Any]:
+        if len(self.frames) >= 64 or any(frame["name"] == name for frame in self.frames):
+            raise GateError("Search replay original frame budget or identity exceeded")
         presentation = original_frame_transport(observed)
         owner = observed["owner"]
         owner_ref = self.persist("replay-owner-" + name, owner)
@@ -395,6 +423,7 @@ class DeviceSearchReplayRecorder:
             "owner": owner, "presentation": presentation,
             "displayedRows": observed["dom"]["rows"], "context": observed["dom"]["context"],
             "viewport": copy.deepcopy(observed["presentation"]["geometry"]["viewport"]),
+            "environment": copy.deepcopy(observed["presentation"].get("environment")),
         }
         self.frames.append(frame)
         return frame
@@ -514,19 +543,42 @@ class DeviceSearchReplayRecorder:
         self.entries.append(entry)
         return entry
 
-    def begin_open(self, name: str, row_key: str) -> dict[str, Any]:
+    def begin_open(self, name: str, row_key: str,
+                   *, frame: dict[str, Any] | None = None) -> dict[str, Any]:
         if len(self.entries) >= 64:
             raise GateError("Search replay original operation budget exceeded")
         self.gate.common_fixture.verify_scope()
-        frame = self.record_frame(name + "_before_open")
-        owner = frame["owner"]
-        context = frame["context"]
+        capture, observed = self.capture_frame(name + "_before_open")
+        if frame is None:
+            # Keep every click's actual capture below. A changed selection on
+            # the same complete issued result is not another result state.
+            frame = next((candidate for candidate in reversed(self.frames)
+                          if same_result_frame(candidate, observed)), None)
+            if frame is None:
+                frame = self.store_frame(name + "_before_open", capture, observed)
+        else:
+            if not any(existing is frame for existing in self.frames):
+                raise GateError("Search replay Open has no recorder-owned result frame")
+        if not same_result_frame(frame, observed):
+            raise GateError("Search replay result frame changed before original Open")
+        owner, context = observed["owner"], observed["dom"]["context"]
         if sum(row.get("rowKey") == row_key
                for row in owner["readObservation"]["rows"]) != 1 \
                 or context.get("selectedRowKey") != row_key:
             raise GateError("Search replay clicked row is absent from the original frame")
+        before_owner_ref = self.persist("replay-before-owner-" + name, owner)
+        before_ref = self.persist("replay-before-open-" + name, {
+            "artifactKind": "search-original-operation-frame",
+            "frameRef": frame["frameRef"], "inputRef": self.gate.common_fixture.input_ref,
+            "ownerObservationRef": before_owner_ref, "presentation": original_frame_transport(observed),
+            "displayedRows": observed["dom"]["rows"], "context": context,
+            "viewport": observed["presentation"]["geometry"]["viewport"],
+            "environment": observed["presentation"].get("environment"),
+            "screenshot": capture["screenshot"], "dom": capture["dom"],
+        })
         return {"name": name, "rowKey": row_key, "frameRef": frame["frameRef"], "owner": owner,
                 "ownerObservationRef": frame["ownerObservationRef"],
+                 "beforeObservationRef": before_ref,
                 "previousOpenId": owner.get("openRequestId"),
                 "returnContext": context}
 
@@ -581,6 +633,7 @@ class DeviceSearchReplayRecorder:
             raise GateError("Search replay cannot reuse an original Open UUID")
         open_ref = self.persist("replay-open-" + pending["name"], {
             "artifactKind": "search-original-open", "frameRef": pending["frameRef"],
+            "beforeObservationRef": pending["beforeObservationRef"],
             "action": "original-semantic-row-click", "rowKey": pending["rowKey"],
             "observation": opened, "screenshot": capture["screenshot"], "dom": capture["dom"],
         })
@@ -593,6 +646,7 @@ class DeviceSearchReplayRecorder:
             "name": pending["name"], "rowKey": pending["rowKey"],
             "query": pending["owner"]["query"], "filter": pending["owner"]["filter"],
             "frameRef": pending["frameRef"], "originalRequestId": request_id,
+            "beforeObservationRef": pending["beforeObservationRef"],
             "ownerObservationRef": pending["ownerObservationRef"],
             "originalOpenRef": open_ref, "targetObservationRef": target_ref, "bodies": bodies,
             "returnContext": pending["returnContext"],
@@ -723,6 +777,7 @@ class DeviceSearchReplayRecorder:
             "artifactKind": "search-original-return", "originalRequestId": entry["originalRequestId"],
             "originalOpenRef": entry["originalOpenRef"],
             "frameRef": entry["frameRef"], "owner": owner,
+            "beforeObservationRef": entry["beforeObservationRef"],
             "displayedRows": observation["dom"]["rows"],
             "context": {"before": entry["returnContext"], "after": observation["dom"]["context"]},
             "screenshot": capture["screenshot"], "dom": capture["dom"],

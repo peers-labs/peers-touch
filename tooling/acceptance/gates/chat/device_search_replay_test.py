@@ -408,6 +408,81 @@ class OriginalReplayTests(unittest.TestCase):
         self.assertFalse(recorder.observe_frame(time.monotonic() + 30)["accepted"])
         self.assertEqual(gate.presentation_frame.call_count, 2)
 
+    def test_two_original_clicks_share_one_result_frame_and_keep_distinct_before_captures(self):
+        live = original_frame()
+        gate = SimpleNamespace(
+            report=SimpleNamespace(runtime={"search": {"ui": {}}}),
+            common_fixture=SimpleNamespace(input_ref={"path": "input"}, verify_scope=Mock()),
+            receiver=SimpleNamespace(find_elements=Mock(return_value=[object()])),
+        )
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        def visible(name, predicate, **_kwargs):
+            self.assertTrue(predicate())
+            gate.report.runtime["search"]["ui"][name] = {
+                "rendering": {"originalObservation": copy.deepcopy(live), "assertionPassed": True},
+                "screenshot": {"path": name + ".png"}, "dom": {"path": name + ".html"},
+            }
+        gate.visible = Mock(side_effect=visible)
+        saved = {}
+        def persist(_gate, name, payload):
+            saved[name] = copy.deepcopy(payload)
+            return {"path": name}
+        with patch.object(replay, "persist_fixture_artifact", side_effect=persist):
+            frame = recorder.record_frame("results")
+            first = recorder.begin_open("row-one", "row-1", frame=frame)
+            live["owner"]["openRequestId"] = "first-actual-open"
+            live["dom"]["context"] = {"selectedRowKey": "row-0", "scrollTop": 3}
+            live["presentation"]["model"]["selectedKey"] = "row-0"
+            second = recorder.begin_open("row-zero", "row-0")
+            self.assertEqual(len(recorder.frames), 1)
+            live["owner"]["readObservation"]["reads"][0]["requestId"] = "new-original-read"
+            live["owner"]["readObservation"]["rows"][0]["requestId"] = "new-original-read"
+            third = recorder.begin_open("new-read", "row-0")
+        self.assertEqual(len(recorder.frames), 2)
+        self.assertEqual(first["frameRef"], second["frameRef"])
+        self.assertNotEqual(first["beforeObservationRef"], second["beforeObservationRef"])
+        self.assertEqual(first["returnContext"]["selectedRowKey"], "row-1")
+        self.assertEqual(second["returnContext"]["selectedRowKey"], "row-0")
+        self.assertEqual(second["previousOpenId"], "first-actual-open")
+        self.assertNotEqual(third["frameRef"], frame["frameRef"])
+        for pending in (first, second):
+            before = saved[pending["beforeObservationRef"]["path"]]
+            self.assertEqual(before["frameRef"], frame["frameRef"])
+            self.assertEqual(before["context"], pending["returnContext"])
+        self.assertEqual(gate.visible.call_count, 4)
+
+    def test_existing_result_frame_rejects_changed_issuance_content_scope_and_environment(self):
+        original = original_frame()
+        frame = {
+            "owner": copy.deepcopy(original["owner"]),
+            "presentation": replay.original_frame_transport(original),
+            "displayedRows": copy.deepcopy(original["dom"]["rows"]),
+            "viewport": copy.deepcopy(original["presentation"]["geometry"]["viewport"]),
+            "environment": original["presentation"].get("environment"),
+        }
+        self.assertTrue(replay.same_result_frame(frame, original))
+        for field in ("read", "scope", "content", "order", "viewport", "theme"):
+            changed = copy.deepcopy(original)
+            if field == "read":
+                changed["owner"]["readObservation"]["reads"][0]["requestId"] = "another-read"
+                changed["owner"]["readObservation"]["rows"][0]["requestId"] = "another-read"
+            elif field == "scope":
+                changed["owner"]["identity"] = "another-activation"
+            elif field == "content":
+                changed["presentation"]["model"]["groups"][0]["rows"][1]["title"] = "changed"
+            elif field == "order":
+                changed["dom"]["rows"].reverse()
+            elif field == "viewport":
+                changed["presentation"]["geometry"]["viewport"]["width"] = 520
+            else:
+                changed["presentation"]["environment"] = {"theme": "dark", "locale": "en"}
+            with self.subTest(field=field):
+                try:
+                    matched = replay.same_result_frame(frame, changed)
+                except GateError:
+                    matched = False
+                self.assertFalse(matched)
+
     def test_complete_multi_read_vector_is_kept_and_private_text_is_not_transport(self):
         owner = search_owner()
         before = copy.deepcopy(owner)
