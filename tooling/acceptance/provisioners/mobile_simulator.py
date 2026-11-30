@@ -7289,7 +7289,10 @@ return true;
             )
             field = session.find_element("accessibility id", self._NATIVE_RECOVERY_FIELD)
             session.send_keys(field, synthetic)
-            tree = self._native_recovery_tree(session)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=self._recovery_deadline,
+                cancellation=self._recovery_cancellation,
+            )
             fields = [
                 field for field in tree.iter("XCUIElementTypeSecureTextField")
                 if field.get("name") == self._NATIVE_RECOVERY_FIELD
@@ -7364,12 +7367,25 @@ return value || null;
                 resource=SIMULATOR_APPIUM_CAPABILITY_ID,
             ) from None
 
-    def _native_recovery_tree(self, session: Any) -> Any:
+    def _native_recovery_tree(
+        self, session: Any, *, deadline_monotonic: float, cancellation: threading.Event,
+    ) -> Any:
         import xml.etree.ElementTree as ElementTree
+        from tooling.acceptance.gates.mobile.simulator_e2e import AppiumStaleElementError
 
         session.switch_to_native()
         # Appium native protocol response is ephemeral parent input, never evidence.
-        return ElementTree.fromstring(session.get_page_source())
+        # WDA can lose its application element while an async prompt appears.
+        # Reacquire only that completed read; never replay native input/actions.
+        for attempt in range(3):
+            self._require_active(deadline_monotonic, cancellation)
+            try:
+                return ElementTree.fromstring(session.get_page_source())
+            except AppiumStaleElementError:
+                self._require_active(deadline_monotonic, cancellation)
+                if attempt == 2:
+                    raise
+                cancellation.wait(min(0.1, max(0, deadline_monotonic - time.monotonic())))
 
     def _native_recovery_prompt(
         self, session: Any, *, backup: bool,
@@ -7379,7 +7395,9 @@ return value || null;
         # Wait for that same prompt within the original operation allowance.
         while True:
             self._require_active(deadline_monotonic, cancellation)
-            tree = self._native_recovery_tree(session)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+            )
             alerts = [
                 alert for alert in tree.iter("XCUIElementTypeAlert")
                 if alert.get("visible") == "true" and any(
@@ -7418,7 +7436,9 @@ return value || null;
     ) -> None:
         while True:
             self._require_active(deadline_monotonic, cancellation)
-            tree = self._native_recovery_tree(session)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+            )
             if not any(
                 field.get("name") == self._NATIVE_RECOVERY_FIELD
                 for field in tree.iter("XCUIElementTypeSecureTextField")
@@ -7436,7 +7456,9 @@ return value || null;
             if self._native_secret_transport_check is None:
                 raise ValueError("native secret transport is not qualified")
             self._native_secret_transport_check(session)
-            tree = self._native_recovery_tree(session)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+            )
             fields = [
                 field for field in tree.iter("XCUIElementTypeSecureTextField")
                 if field.get("name") == self._NATIVE_RECOVERY_FIELD

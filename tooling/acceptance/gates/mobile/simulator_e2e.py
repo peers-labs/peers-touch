@@ -152,6 +152,11 @@ if (result && result.state !== "pending") {
 return result;
 """
 
+
+class AppiumStaleElementError(DriverError):
+    """A completed W3C stale-element response, separate from diagnostic text."""
+
+
 class EvidenceWriter(Protocol):
     def write_json(
         self,
@@ -283,6 +288,7 @@ class UrllibAppiumTransport:
         error: urllib.error.HTTPError, *, method: str, path: str, deadline: float,
     ) -> None:
         try:
+            error_type = DriverError
             try:
                 response_body = read_bounded_http_response(
                     error,
@@ -296,6 +302,8 @@ class UrllibAppiumTransport:
                     if isinstance(value, dict)
                     else response_body
                 )
+                if isinstance(value, dict) and value.get("error") == "stale element reference":
+                    error_type = AppiumStaleElementError
             except (
                 HttpResponseBodyTooLarge,
                 HttpResponseDeadlineExceeded,
@@ -304,7 +312,7 @@ class UrllibAppiumTransport:
                 json.JSONDecodeError,
             ):
                 message = error.reason
-            raise DriverError(
+            raise error_type(
                 f"Appium {method} {path} failed with HTTP "
                 f"{error.code}: {redact_text(str(message))}"
             ) from error

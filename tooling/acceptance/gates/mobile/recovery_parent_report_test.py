@@ -24,6 +24,7 @@ from tooling.acceptance.gates.mobile.recovery_parent_report import (
 from tooling.acceptance.gates.mobile.simulator_e2e import (
     SimulatorAppiumSession, SimulatorOperationCancelled, UrllibAppiumTransport,
     SimulatorClientSpec, SimulatorDeviceTarget, SimulatorBuildTarget,
+    AppiumStaleElementError,
 )
 from tooling.acceptance.gates.mobile.simulator_social_e2e import SimulatorSocialGate
 from tooling.acceptance.gates.mobile.simulator_native_output import ios_native_output_callbacks
@@ -69,6 +70,45 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
             with self.assertRaisesRegex(Exception, "XCTest.*not qualified"):
                 handler.probe_native_recovery_input(session)
         self.assertEqual(handler._native_recovery_prompt_clients, set())
+
+    def test_native_source_reacquires_only_a_completed_stale_read(self):
+        handler = self.handler()
+        session = SimpleNamespace(
+            switch_to_native=Mock(),
+            get_page_source=Mock(side_effect=[
+                AppiumStaleElementError("Application element changed"),
+                "<AppiumAUT/>",
+            ]),
+        )
+        cancellation = Mock(is_set=Mock(return_value=False))
+        tree = handler._native_recovery_tree(
+            session, deadline_monotonic=time.monotonic() + 5, cancellation=cancellation,
+        )
+        self.assertEqual(tree.tag, "AppiumAUT")
+        self.assertEqual(session.get_page_source.call_count, 2)
+        cancellation.wait.assert_called_once()
+
+    def test_native_source_reacquisition_keeps_failure_and_cancellation_bounds(self):
+        for error, cancelled, expected_calls in (
+            (DriverError("invalid session"), False, 1),
+            (AppiumStaleElementError("still stale"), False, 3),
+            (AppiumStaleElementError("stale before cancellation"), True, 1),
+        ):
+            with self.subTest(error=type(error).__name__, cancelled=cancelled):
+                handler = self.handler()
+                cancellation = threading.Event()
+                session = SimpleNamespace(switch_to_native=Mock(), get_page_source=Mock())
+                def fail_read():
+                    if cancelled:
+                        cancellation.set()
+                    raise error
+                session.get_page_source.side_effect = fail_read
+                with self.assertRaises(EphemeralCapabilityBlocked if cancelled else type(error)):
+                    handler._native_recovery_tree(
+                        session, deadline_monotonic=time.monotonic() + 5,
+                        cancellation=cancellation,
+                    )
+                self.assertEqual(session.get_page_source.call_count, expected_calls)
 
     def test_native_scope_uses_bound_webview_while_prompt_hides_discovery(self):
         from tooling.acceptance.gates.mobile.simulator_runtime_binding_test import scope

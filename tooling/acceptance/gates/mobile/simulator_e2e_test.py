@@ -35,6 +35,7 @@ from tooling.acceptance.gates.mobile.simulator_e2e import (
     SimulatorGateBlocked,
     START_FINALIZE_EVIDENCE_SCRIPT,
     UrllibAppiumTransport,
+    AppiumStaleElementError,
     W3C_ELEMENT_KEY,
     _redacted_markup,
     _validate_cleanup_result,
@@ -263,6 +264,27 @@ class UrllibAppiumTransportTests(unittest.TestCase):
 
         self.assertNotIn(-1, response.read_sizes)
         self.assertTrue(response.closed)
+
+    def test_stale_element_classification_uses_wire_code_not_message(self) -> None:
+        for code, message, expected in (
+            ("stale element reference", "Application element changed", AppiumStaleElementError),
+            ("invalid session id", "stale element reference", DriverError),
+        ):
+            with self.subTest(code=code):
+                response = self.Response(json.dumps({
+                    "value": {"error": code, "message": message},
+                }).encode())
+                error = urllib.error.HTTPError(
+                    "http://appium.invalid/session/test/source", 404, "not found", {}, response,
+                )
+                transport = UrllibAppiumTransport("http://appium.invalid")
+                with patch(
+                    "tooling.acceptance.gates.mobile.simulator_e2e.urllib.request.urlopen",
+                    side_effect=error,
+                ), self.assertRaises(expected) as observed:
+                    transport.request("GET", "/session/test/source")
+                self.assertIs(type(observed.exception), expected)
+                self.assertTrue(response.closed)
 
     def test_guarded_http_errors_retain_original_body_until_it_is_read(self) -> None:
         class Handler(http.server.BaseHTTPRequestHandler):
