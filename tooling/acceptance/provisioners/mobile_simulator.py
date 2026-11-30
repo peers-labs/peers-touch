@@ -7208,7 +7208,18 @@ return {
         session = self._require_session(client_id)
         previous = session.current_context
         try:
-            session.switch_to_app_webview()
+            bound = self._native_recovery_scopes.get(client_id)
+            if bound is None:
+                webview = session.switch_to_app_webview()
+            else:
+                # The native alert can hide discovery of the original WebView.
+                # Keep its qualified context and still read the live scope.
+                webview = bound[8]
+                if not isinstance(webview, str) or not webview.upper().startswith(
+                    ("WEBVIEW", "CHROMIUM"),
+                ):
+                    raise ValueError("native recovery WebView binding is invalid")
+                session.switch_context(webview)
             scope = _sanitize_lifecycle_scope(session.call_action("lifecycle.scope.read"))
         finally:
             session.switch_context(previous)
@@ -7221,6 +7232,7 @@ return {
             scope["activeStationPeerId"],
             scope["activeActorPtid"],
             scope["deviceId"],
+            webview,
         )
         if any(value is None or value == "" for value in identity):
             raise ValueError("native recovery scope is incomplete")

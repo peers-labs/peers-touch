@@ -70,6 +70,52 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
                 handler.probe_native_recovery_input(session)
         self.assertEqual(handler._native_recovery_prompt_clients, set())
 
+    def test_native_scope_uses_bound_webview_while_prompt_hides_discovery(self):
+        from tooling.acceptance.gates.mobile.simulator_runtime_binding_test import scope
+
+        for previous, changed_actor in (
+            ("WEBVIEW_original", False), ("NATIVE_APP", False),
+            ("WEBVIEW_original", True), ("NATIVE_APP", True),
+        ):
+            with self.subTest(context=previous, changed_actor=changed_actor):
+                handler = self.handler()
+                handler._native_secret_transport_check = Mock()
+                observed = scope(actor_ptid="ptid:alice")
+                session = SimpleNamespace(
+                    session_id="original-session", current_context="WEBVIEW_original",
+                    device=SimpleNamespace(identifier="owned-simulator"),
+                    call_action=Mock(return_value=observed),
+                    switch_context=Mock(),
+                    switch_to_app_webview=Mock(return_value="WEBVIEW_original"),
+                )
+                session.switch_context.side_effect = (
+                    lambda context: setattr(session, "current_context", context)
+                )
+                handler._sessions["sim-ios"] = session
+                handler._binding_generations["sim-ios"] = 1
+                handler._active_binding_roles["sim-ios"] = "station"
+                expected = handler._native_recovery_scope("sim-ios")
+                handler._native_recovery_scopes["sim-ios"] = expected
+                handler._native_recovery_prompt_clients.add("sim-ios")
+                session.current_context = previous
+                session.switch_to_app_webview.reset_mock()
+                session.switch_to_app_webview.side_effect = DriverError(
+                    "Native prompt hides WebView discovery",
+                )
+                if changed_actor:
+                    observed["activeActorPtid"] = "ptid:foreign"
+                    with self.assertRaises(EphemeralCapabilityBlocked):
+                        handler._assert_native_recovery_scopes()
+                    self.assertEqual(handler._native_recovery_scopes, {})
+                else:
+                    handler._assert_native_recovery_scopes()
+                    self.assertEqual(handler._native_recovery_scopes["sim-ios"], expected)
+                session.switch_to_app_webview.assert_not_called()
+                self.assertEqual(session.call_action.call_count, 2)
+                session.call_action.assert_called_with("lifecycle.scope.read")
+                handler._native_secret_transport_check.assert_called_once_with(session)
+                self.assertEqual(session.current_context, previous)
+
     def test_raw_native_probe_checks_every_stream_without_export_or_tail_truncation(self):
         for contaminated in (None, "stdout", "stderr", "unified"):
             with self.subTest(stream=contaminated), tempfile.TemporaryDirectory() as raw:
