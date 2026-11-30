@@ -87,4 +87,34 @@ describe('original resolved Social presentation source observation', () => {
     expect(observeSocialPresentation('post', [], 'viewer', 'author').commentTopology)
       .toEqual({ status: 'acquired', value: [] });
   });
+  it.each(['visibility', 'opacity', 'display', 'ancestor-opacity', 'content-visibility'])(
+    'keeps CSS %s hidden topology unknown without filtering the row', change => {
+      render();
+      const row = document.querySelector<HTMLElement>('[data-comment-id]')!;
+      if (change === 'visibility') row.style.visibility = 'hidden';
+      if (change === 'opacity') row.style.opacity = '0';
+      if (change === 'display') row.style.display = 'none';
+      if (change === 'ancestor-opacity') row.parentElement!.style.opacity = '0';
+      if (change === 'content-visibility') row.style.contentVisibility = 'hidden';
+      expect(observeSocialPresentation('post', ['comment'], 'viewer', 'author').commentTopology)
+        .toEqual({ status: 'unknown' });
+    });
+  it.each(['duplicate-time', 'hidden-time', 'duplicate-author', 'hidden-author', 'reply-author'])(
+    'does not acquire an ambiguous or invisible %s label', change => {
+      render();
+      const row = document.querySelector('[data-comment-id]')!;
+      if (change === 'duplicate-time') row.insertAdjacentHTML('beforeend', '<time>Other time</time>');
+      if (change === 'hidden-time') row.querySelector<HTMLElement>('time')!.style.visibility = 'hidden';
+      if (change === 'duplicate-author') row.insertAdjacentHTML('beforeend',
+        '<button class="pt-mom-comment-author">Other author</button>');
+      if (change === 'hidden-author') row.querySelector<HTMLElement>('.pt-mom-comment-author')!.style.opacity = '0';
+      if (change === 'reply-author') {
+        row.querySelector('.pt-mom-comment-author')!.remove();
+        row.insertAdjacentHTML('beforeend',
+          '<ul><li data-comment-id="reply" data-depth="1"><button class="pt-mom-comment-author">Reply author</button></li></ul>');
+      }
+      const result = observeSocialPresentation('post', ['comment'], 'viewer', 'author');
+      expect(change.includes('time') ? result.comments[0].display.time : result.comments[0].display.name)
+        .toEqual({ status: 'unknown' });
+    });
 });
