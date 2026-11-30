@@ -243,6 +243,39 @@ class StationEquipmentTests(unittest.TestCase):
             "EphemeralLaunchTimeout",
         )
 
+    def test_deployment_child_cannot_borrow_parent_reset_lease_metadata_or_descriptor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            entry = root / "tooling/devctl/index.mjs"
+            entry.parent.mkdir(parents=True)
+            entry.write_text(
+                "import fs from 'node:fs';"
+                "const inherited = Object.fromEntries(Object.entries(process.env)"
+                ".filter(([key]) => key.startsWith('PT_MACHINE_LEASE_')));"
+                "fs.writeFileSync('observation.json', JSON.stringify(inherited));"
+                "if (Object.keys(inherited).length) process.exitCode = 2;",
+            )
+            with (root / "parent-reset-lock").open("w") as parent_lock:
+                descriptor = parent_lock.fileno()
+                fields = {
+                    "PT_ACCEPTANCE_RUN_ID": "",
+                    "PT_MACHINE_LEASE_FD": str(descriptor),
+                    "PT_MACHINE_LEASE_ID": "parent-reset-lease",
+                    "PT_MACHINE_LEASE_KIND": "station.reset",
+                    "PT_MACHINE_LEASE_RESOURCE_ID": "fixture:original",
+                    "PT_MACHINE_LEASE_RESET_SCOPE": "fixture:original",
+                    "PT_MACHINE_LEASE_STACK_JSON": json.dumps([{
+                        "fd": descriptor, "leaseId": "parent-reset-lease",
+                        "kind": "station.reset", "resourceId": "fixture:original",
+                    }]),
+                }
+                with patch.dict(os.environ, fields):
+                    equip_station_profile("fiveArm", "a" * 40, repo_root=root, timeout_seconds=5)
+                    self.assertEqual(os.environ["PT_MACHINE_LEASE_FD"], str(descriptor))
+                    self.assertEqual(os.environ["PT_MACHINE_LEASE_STACK_JSON"], fields["PT_MACHINE_LEASE_STACK_JSON"])
+                    os.fstat(descriptor)
+                self.assertEqual(json.loads((root / "observation.json").read_text()), {})
+
 
 if __name__ == "__main__":
     unittest.main()
