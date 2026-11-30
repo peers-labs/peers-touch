@@ -415,8 +415,11 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.receiver.find_element(".pt-search-info", 10).click()
         self.wait_js("!document.querySelector('.ptc-search-popover')", "Search explanation closed")
         self.field().click()
-        def presentation_frame() -> dict[str, Any] | None:
-            return self.receiver.execute_script(ROW_PRESENTATION_JS + """
+        self.capture_presentation_body(name, samples, info, info_presentation, info_screenshot)
+
+    def presentation_frame(self) -> dict[str, Any] | None:
+        """Observe the current original surface without explanation/copy actions."""
+        return self.receiver.execute_script(ROW_PRESENTATION_JS + """
             const modal = document.querySelector('.pt-search-overlay');
             if (!modal) return null;
             const panel = modal.querySelector('.pt-search-panel');
@@ -528,6 +531,11 @@ class DeviceSearchGate(NativeTwoClientGate):
                     .map(key => [key, style.getPropertyValue(key).trim()])),
             };
         """)
+
+    def capture_presentation_body(
+        self, name: str, samples: list[dict[str, Any]], info: dict[str, Any],
+        info_presentation: dict[str, Any], info_screenshot: dict[str, Any],
+    ) -> None:
         # The explanation action can allow an asynchronous source to publish
         # new rows. Freeze the replay payload and its own real native image
         # together; the original Journey frame and geometry remain untouched.
@@ -542,7 +550,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                     before = self.surface()
                     if not before.get("painted"):
                         return None
-                    data = presentation_frame()
+                    data = self.presentation_frame()
                     if data is None:
                         return None
                     painted = self.receiver.execute_async_script(
@@ -555,7 +563,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                     dom_path.write_text(self.receiver.get_page_source())
                     if time.monotonic() >= deadline:
                         raise GateError(f"{name} stable presentation capture timed out")
-                    if self.surface() != before or presentation_frame() != data:
+                    if self.surface() != before or self.presentation_frame() != data:
                         return None
                     return data
 

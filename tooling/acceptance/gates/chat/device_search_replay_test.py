@@ -49,7 +49,132 @@ def original_open(owner, index=1):
     }}
 
 
+def original_frame():
+    owner = replay.qualified_search_owner(search_owner())
+    displayed = [{
+        "rowKey": row["rowKey"], "sourceId": row["sourceId"],
+        "id": row["resource"]["id"], "kind": row["resource"]["kind"],
+    } for row in owner["readObservation"]["rows"]]
+    # The owner's fused read order differs from its actual grouped DOM order.
+    displayed.reverse()
+    rows = [{
+        "rowKey": row["rowKey"], "kind": "moment", "title": "private diagnostic text",
+        "snippet": "private diagnostic snippet", "copyText": "private diagnostic copy",
+        "copyable": True, "metaText": "original author\ntime",
+        "resource": {key: row[key] for key in ("id", "sourceId", "kind")},
+    } for row in displayed]
+    return {
+        "accepted": True, "owner": owner,
+        "dom": {"query": "query", "displayedQuery": "query", "rows": displayed,
+                "context": {"selectedRowKey": "row-1", "scrollTop": 19}},
+        "presentation": {
+            "model": {"query": "query", "displayedQuery": "query", "status": "ready",
+                      "isProgressive": False, "functionsMode": False, "opening": False,
+                      "filters": [{"id": "social", "active": True}],
+                      "groups": [{"key": "social", "labelKey": "Social", "rows": rows}]},
+            "labels": {"search.close": "Close"}, "theme": {"--pt-primary": "#123456"},
+            "geometry": {"viewport": {"width": 1024, "height": 800}},
+            "text": "private diagnostic text",
+            "accessibleNames": [{"name": "private diagnostic text"}],
+        },
+    }
+
+
 class OriginalReplayTests(unittest.TestCase):
+    def test_frame_keeps_original_dom_order_and_owner_root_but_no_private_text(self):
+        observation = original_frame()
+        before = copy.deepcopy(observation)
+        transported = replay.original_frame_transport(observation)
+        self.assertEqual(observation, before)
+        group = transported["model"]["groups"][0]
+        self.assertEqual(group["groupId"], "social")
+        self.assertNotIn("key", group)
+        self.assertEqual([row["rowKey"] for row in group["rows"]], ["row-1", "row-0"])
+        private, public = group["rows"]
+        self.assertEqual(private["title"], "")
+        self.assertNotIn("snippet", private)
+        self.assertNotIn("copyText", private)
+        self.assertFalse(private["copyable"])
+        self.assertEqual(private["metaText"], "original author\ntime")
+        self.assertEqual(public["copyText"], "title-0\nsnippet-0")
+        self.assertEqual(set(transported), {"model", "labels", "theme"})
+
+    def test_frame_rejects_partial_wrong_query_filter_resource_and_changed_order(self):
+        for change in ("order", "missing", "duplicate", "resource", "query", "displayed",
+                       "filter", "status", "progressive", "opening", "functions"):
+            observation = original_frame()
+            model = observation["presentation"]["model"]
+            rows = model["groups"][0]["rows"]
+            if change == "order":
+                rows.reverse()
+            elif change == "missing":
+                rows.pop()
+            elif change == "duplicate":
+                rows.append(copy.deepcopy(rows[0]))
+            elif change == "resource":
+                rows[0]["resource"]["id"] = "different"
+            elif change == "query":
+                model["query"] = "different"
+            elif change == "displayed":
+                model["displayedQuery"] = "different"
+            elif change == "filter":
+                model["filters"].append({"id": "messages", "active": True})
+            elif change == "status":
+                model["status"] = "loading"
+            else:
+                model[{"progressive": "isProgressive", "opening": "opening",
+                       "functions": "functionsMode"}[change]] = True
+            with self.subTest(change=change), self.assertRaises(GateError):
+                replay.original_frame_transport(observation)
+
+    def test_recorded_frame_uses_one_original_capture_and_a_separate_root_owner_ref(self):
+        observation = original_frame()
+        gate = SimpleNamespace(
+            report=SimpleNamespace(runtime={"search": {"ui": {}}}),
+            common_fixture=SimpleNamespace(input_ref={"path": "input"}, verify_scope=Mock()),
+            receiver=SimpleNamespace(find_elements=Mock(return_value=[object()])),
+        )
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        def visible(name, predicate, **kwargs):
+            self.assertTrue(predicate())
+            self.assertEqual(kwargs["observation"], recorder.observe_frame)
+            gate.report.runtime["search"]["ui"][name] = {
+                "rendering": {"originalObservation": observation, "assertionPassed": True},
+                "screenshot": {"path": "same-transaction.png"}, "dom": {"path": "same-transaction.html"},
+            }
+        gate.visible = Mock(side_effect=visible)
+        saved = {}
+        def persist(_gate, name, payload):
+            saved[name] = copy.deepcopy(payload)
+            return {"path": name}
+        with patch.object(replay, "persist_fixture_artifact", side_effect=persist):
+            pending = recorder.begin_open("opened", "row-1")
+            with self.assertRaises(GateError):
+                recorder.record_frame("opened_before_open")
+        self.assertEqual(gate.visible.call_count, 1)
+        owner_ref = pending["ownerObservationRef"]
+        self.assertEqual(saved[owner_ref["path"]], observation["owner"])
+        frame = saved[pending["frameRef"]["path"]]
+        self.assertEqual(frame["ownerObservationRef"], owner_ref)
+        self.assertNotIn("owner", frame)
+        self.assertEqual(frame["screenshot"], {"path": "same-transaction.png"})
+        self.assertEqual(frame["dom"], {"path": "same-transaction.html"})
+        self.assertEqual(recorder.frames[0]["frameRef"], pending["frameRef"])
+
+    def test_original_frame_publication_race_retries_without_a_second_product_action(self):
+        observation = original_frame()
+        gate = SimpleNamespace(report=SimpleNamespace(runtime={"search": {}}),
+                               common_fixture=SimpleNamespace(input_ref={}),
+                               presentation_frame=Mock(return_value=observation["presentation"]))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        recorder.observe_search = Mock(return_value={
+            key: value for key, value in observation.items() if key != "presentation"
+        })
+        self.assertTrue(recorder.observe_frame(time.monotonic() + 30)["accepted"])
+        observation["presentation"]["model"]["query"] = "different"
+        self.assertFalse(recorder.observe_frame(time.monotonic() + 30)["accepted"])
+        self.assertEqual(gate.presentation_frame.call_count, 2)
+
     def test_complete_multi_read_vector_is_kept_and_private_text_is_not_transport(self):
         owner = search_owner()
         before = copy.deepcopy(owner)
