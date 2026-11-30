@@ -61,6 +61,14 @@ Prototype host adapter                 Desktop host adapter
     正文和作者；保留完整窗口及原顺序，未绑定的回复或正文明确拒绝。原返回动作完成后
     记录其截图引用。记录只进入现有 EvidenceStore，单文件与总量分别限于
     8 MiB、32 MiB；no-store 正文不进入读取传输，原型仍只能使用共同输入。
+    原 Gate 收尾时将帧、原操作、动作转换和共同输入引用冻结为一份
+    `search-original-journal`，仍通过原字段编码和证据写入保存。
+    原报告只保留 `journalRef`、记录数量和缺项数量；报告中的脱敏内存列表
+    不再充当回放输入。每份原帧保留实际 viewport，未打开的行、缺失的目标
+    或返回记录逐项保存为缺项，不生成拒绝回执。日志写入失败仍须执行原
+    客户端清理；清理本身失败时保留清理异常，并附上日志失败原因。
+    冻结后的日志不能追加操作，重复收尾只返回同一引用。日志保存成功只
+    证明原观察已记录；Portal 完整组装和实际双入口验收仍需分别完成。
     Social 目标由原 Moments Harness 的 `observeSearchTarget({originalRequestId})`
     观察。端口要求该 Open 已完成原 Social 目标动作，核对其真实读取、完整资源、
     resolver binding 和当前 detail 的 post/comment ID，再复制原 Store 已加载的
@@ -191,6 +199,25 @@ no-store 呈现映射、Social 完整窗口校验及原 Feature 接收已通过�
   `SocialChatPage`，仅做 import 替换并在提交信息登记。
 
 ## 3. 测试改造
+
+同样本入口也可直接消费原最终 Gate report。manifest 仍声明
+`fixtureKind: synthetic-acceptance`、本地同源 `path`、实际 `sha256` 和
+`artifactRoot`，新增 `reportRef` 指向同一个 `reports/<gate>.json`；URL、引用
+和摘要必须一致。`search-replay-original.ts` 读取该报告命名的冻结日志，
+保留原 FAIL/BLOCKED/PASS、原 commit、二进制摘要和 `workspaceDigest`。
+工作区标识沿用验收 owner 的 `clean` 或 `sha256:<hex>`，不生成替代摘要。
+
+组装和共同输入准入共用 `ReplayArtifacts` 的 8/32 MiB 字节预算及同一缓存。
+每份 JSON 先核验实际字节，再按唯一字段表解码；最终报告按原报告格式读取。
+原 frame 保存实际 viewport、解析后的主题模式和文档 locale；读取 locale
+也从原 response vector 核对。缺失或冲突时拒绝，不能猜测主题和语言。
+Chat/Social 的字段组装与正文验证共用原映射函数，正文只来自写入前样本。
+
+日志声明的缺操作、缺目标、缺 Return，或未声明但实际存在的缺行操作，均
+拒绝完整回放；不能转成 refusal。实际 Return 还核对原 Open、点击前基线和
+返回位置。当前源码检查可证明组装和拒绝路径，不证明原 Gate 已记录每行；
+多次 Chat Open 的完整窗口差异、未挂载时间、窗口外会话预览及人物入口仍须
+在原业务边界完成，不以删帧或制造默认值核销。
 
 | 现有测试 | 改造后 |
 |---|---|

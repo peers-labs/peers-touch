@@ -83,6 +83,26 @@ Resolved credential values still fail even inside a declared public field.
 Synthetic writer mocks cannot prove that the actual writer preserves these
 identities; use the real writer/redactor and cross-language round trip.
 
+The original Search Gate freezes its bounded journal through that same writer
+before terminal client cleanup. The report holds its reference and counts, never
+redacted in-memory frame/entry lists as replay input. Keep every recorded frame's
+actual viewport and explicit missing-operation/target/return gaps. A gap is not
+an original refusal and recording success is not complete replay or Native proof.
+Export failure must not skip the original cleanup owner; cleanup failure remains
+the primary error. After freezing, reject further capture and persistence rather
+than rewriting the immutable journal.
+
+Original Portal assembly consumes that journal through its exact final Gate
+report reference. Preserve the report's status, commit, actual binary SHA and
+canonical `workspaceDigest` (`clean` or `sha256:<hex>`). Report, journal, frame,
+action, target and common-body admission share one bounded byte cache; do not
+reset the 32 MiB budget between assembly and preparation. Retain every frame's
+observed viewport/theme/locale, reject missing or mixed environment values, and
+check actual per-row operation coverage even when the declared gap list is empty.
+Chat/Social assembly and verification use the same field mapping. Missing times
+and unbound preview bodies remain errors; no fabricated fields or shortened
+windows may qualify an original replay.
+
 Local function navigation has no content Query, resolve or Open UUID. Its original
 handler may retain only its actual navigation sequence, identity, selected row,
 destination and execution outcome in the existing Search store; scope reset clears

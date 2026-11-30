@@ -6,11 +6,12 @@ import unittest
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import GateError
 from tooling.acceptance.core.evidence_store import EvidenceStore
 from tooling.acceptance.gates.chat import device_search_fixture as fixture
+from tooling.acceptance.gates.chat.device_search_replay import DeviceSearchReplayRecorder
 
 
 class CommonTransportPersistenceTests(unittest.TestCase):
@@ -63,6 +64,59 @@ class CommonTransportPersistenceTests(unittest.TestCase):
                         {"model": {"groups": [{"key": "one", "groupId": "two"}]}}):
             with self.subTest(payload=payload), self.assertRaises(GateError):
                 fixture.persist_fixture_artifact(self.gate, "invalid", payload)
+
+    def test_original_journal_survives_real_redaction_and_keeps_missing_operations_explicit(self):
+        self.gate.report.runtime = {"search": {}}
+        input_ref = fixture.persist_fixture_artifact(self.gate, "input", {"samples": []})
+        fixture.persist_fixture_artifact(self.gate, "identities", {"actors": {}})
+        self.gate.common_fixture = SimpleNamespace(input_ref=input_ref)
+        recorder = DeviceSearchReplayRecorder(self.gate)
+        frame_ref = recorder.persist("frame", {
+            "model": {"groups": [{"key": "messages", "rows": [
+                {"rowKey": "recorded-row"}, {"rowKey": "unopened-row"},
+            ]}]},
+        })
+        owner_ref = recorder.persist("owner", {"selectedRowKey": "recorded-row"})
+        open_ref = recorder.persist("open", {"rowKey": "recorded-row"})
+        target_ref = recorder.persist("target", {"objectKey": "original-window"})
+        recorder.frames.append({
+            "name": "original-frame", "frameRef": frame_ref, "ownerObservationRef": owner_ref,
+            "viewport": {"width": 520, "height": 720},
+            "presentation": {"model": {"groups": [{"rows": [
+                {"rowKey": "recorded-row"}, {"rowKey": "unopened-row"},
+            ]}]}},
+        })
+        recorder.entries.append({
+            "name": "original-open", "rowKey": "recorded-row", "frameRef": frame_ref,
+            "originalRequestId": "original-open-id", "originalOpenRef": open_ref,
+            "targetObservationRef": target_ref, "ownerObservationRef": owner_ref,
+            "returnContext": {"selectedRowKey": "recorded-row", "scrollTop": 17},
+            "bodies": [{"id": "original-body", "sampleKey": "pre-write-sample"}],
+        })
+        before = copy.deepcopy(recorder.entries)
+        reference = recorder.publish_journal()
+        stored = json.loads((self.run.run_dir / reference["path"]).read_text())["payload"]
+        self.assertEqual(stored["entries"][0]["rowId"], "recorded-row")
+        self.assertEqual(stored["entries"][0]["bodies"][0]["sampleId"], "pre-write-sample")
+        self.assertEqual(stored["entries"][0]["returnContext"]["selectedRowId"], "recorded-row")
+        self.assertEqual(stored["frames"][0]["viewport"], {"width": 520, "height": 720})
+        self.assertEqual([(gap["rowId"], gap["reason"]) for gap in stored["gaps"]], [
+            ("recorded-row", "missing-original-return"),
+            ("unopened-row", "missing-original-operation"),
+        ])
+        self.assertNotIn("refusals", stored)
+        self.assertEqual(recorder.entries, before)
+        metadata = self.gate.report.runtime["search"]["originalReplay"]
+        self.assertEqual(metadata["gapCount"], 2)
+        self.assertNotIn("entries", metadata)
+        self.assertNotIn("frames", metadata)
+        self.assertEqual(recorder.publish_journal(), reference)
+        with self.assertRaisesRegex(GateError, "already frozen"):
+            recorder.persist("late-operation", {"rowKey": "late-row"})
+        self.gate.visible = Mock()
+        with self.assertRaisesRegex(GateError, "already frozen"):
+            recorder.record_frame("late-capture")
+        self.gate.visible.assert_not_called()
 
 
 class CommonFixtureTests(unittest.TestCase):

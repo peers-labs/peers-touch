@@ -81,6 +81,36 @@ def original_frame():
 
 
 class OriginalReplayTests(unittest.TestCase):
+    def test_original_gate_exports_journal_and_always_uses_existing_cleanup_owner(self):
+        from tooling.acceptance.gates.chat.device_search_runner import DeviceSearchGate, NativeTwoClientGate
+        gate = object.__new__(DeviceSearchGate)
+        gate.replay = SimpleNamespace(publish_journal=Mock())
+        cleanup = {"processesReleased": True}
+        with patch.object(NativeTwoClientGate, "cleanup_clients", return_value=cleanup) as release:
+            self.assertIs(gate.cleanup_clients(), cleanup)
+            gate.replay.publish_journal.assert_called_once_with()
+            release.assert_called_once_with()
+        gate.replay.publish_journal.side_effect = GateError("original journal refused")
+        with patch.object(NativeTwoClientGate, "cleanup_clients", return_value=cleanup) as release:
+            with self.assertRaisesRegex(GateError, "original journal refused"):
+                gate.cleanup_clients()
+            release.assert_called_once_with()
+        primary = GateError("original cleanup failed")
+        with patch.object(NativeTwoClientGate, "cleanup_clients", side_effect=primary) as release:
+            with self.assertRaisesRegex(GateError, "original cleanup failed") as caught:
+                gate.cleanup_clients()
+            self.assertIs(caught.exception, primary)
+            self.assertIn("original journal refused", primary.__notes__[0])
+            release.assert_called_once_with()
+
+    def test_original_gate_without_prepared_samples_still_cleans_up(self):
+        from tooling.acceptance.gates.chat.device_search_runner import DeviceSearchGate, NativeTwoClientGate
+        gate = object.__new__(DeviceSearchGate)
+        cleanup = {"processesReleased": True}
+        with patch.object(NativeTwoClientGate, "cleanup_clients", return_value=cleanup) as release:
+            self.assertIs(gate.cleanup_clients(), cleanup)
+            release.assert_called_once_with()
+
     def function_recorder(self):
         owner = {"identity": "actor-activation", "functionNavigationSequence": 4}
         gate = SimpleNamespace(

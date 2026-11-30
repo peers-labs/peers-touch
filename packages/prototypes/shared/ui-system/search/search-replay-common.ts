@@ -12,7 +12,8 @@ import type { SocialProjection } from './search-replay-social.types';
 import { messagingCommonFingerprint, prepareMessagingCommonObjects } from './search-replay-chat-common';
 import { prepareRecordedActions } from './search-replay-actions';
 import { prepareRecordedFunctions, type CapturedFunctionTarget } from './search-replay-functions';
-import { decodeSearchTransport } from './search-replay-transport';
+import { artifactDigest, ReplayArtifacts } from './search-replay-artifacts';
+import { assembleOriginalReplay } from './search-replay-original';
 
 type JsonObject = Record<string, unknown>;
 type Digest = { sha256: string; byteLength: number };
@@ -46,11 +47,7 @@ async function digest(text: string): Promise<Digest> {
   const bytes = new TextEncoder().encode(text);
   ensure(new TextDecoder('utf-8', { fatal: true }).decode(bytes) === text,
     'INVALID_COMMON_TEXT', 'Unicode scalar input');
-  return { sha256: await bytesDigest(bytes), byteLength: bytes.byteLength };
-}
-async function bytesDigest(bytes: Uint8Array<ArrayBuffer>) {
-  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-    .map(value => value.toString(16).padStart(2, '0')).join('');
+  return { sha256: await artifactDigest(bytes), byteLength: bytes.byteLength };
 }
 function matchesDigest(value: unknown, expected: Digest) {
   const actual = object(value, 'text digest');
@@ -118,30 +115,24 @@ export async function prepareCommonFixture(
 ): Promise<PrototypeSearchReplay> {
   checkInputBudget(value);
   nativeEnvelopeSchema(value, 'replay');
+  const original = value as PrototypeSearchReplay;
+  return prepareWithArtifacts(value, new ReplayArtifacts(
+    original.identity.reportRef, readArtifact, original.integrity.verifiedArtifacts,
+  ));
+}
+/** The final report supplies identity; this path never accepts caller-built PASS. */
+export async function prepareOriginalReplay(
+  reportRef: ArtifactRef, readArtifact: (ref: ArtifactRef) => Promise<Uint8Array<ArrayBuffer>>,
+) {
+  const artifacts = new ReplayArtifacts(reportRef, readArtifact);
+  const replay = await assembleOriginalReplay(reportRef, artifacts);
+  nativeEnvelopeSchema(replay, 'original replay');
+  return prepareWithArtifacts(replay, artifacts);
+}
+async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts): Promise<PrototypeSearchReplay> {
   const replay = structuredClone(value) as PrototypeSearchReplay;
   const fixture = replay.commonFixture;
-  const cache = new Map<string, JsonObject>();
-  let totalBytes = 0;
-  const load = async (ref: ArtifactRef) => {
-    const key = refKey(ref);
-    if (cache.has(key)) return cache.get(key)!;
-    ensure(ref.workspaceId === replay.identity.reportRef.workspaceId
-      && ref.gateId === (fixture?.inputRef ?? replay.identity.reportRef).gateId
-      && ref.runId === (fixture?.inputRef ?? replay.identity.reportRef).runId
-      && ref.mediaType === 'application/json'
-      && replay.integrity.verifiedArtifacts.some(item => sameRef(item.ref, ref) && item.sha256 === ref.sha256),
-    'WRONG_COMMON_ARTIFACT_SCOPE', ref.path);
-    const bytes = (await readArtifact(ref)).slice();
-    totalBytes += bytes.byteLength;
-    ensure(bytes.byteLength <= 8 * 1024 * 1024 && totalBytes <= 32 * 1024 * 1024,
-      'OVER_BUDGET', 'common artifacts');
-    ensure(await bytesDigest(bytes) === ref.sha256, 'COMMON_ARTIFACT_DIGEST_MISMATCH', ref.path);
-    const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    checkInputBudget(parsed);
-    const data = decodeSearchTransport(parsed);
-    cache.set(key, data);
-    return data;
-  };
+  const load = artifacts.load;
   if (!fixture) {
     const actions = await prepareRecordedActions(replay, load);
     await prepareRecordedFunctions(replay, load);

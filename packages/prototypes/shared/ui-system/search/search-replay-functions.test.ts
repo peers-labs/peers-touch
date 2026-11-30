@@ -42,7 +42,7 @@ function fixture() {
   const replay: PrototypeSearchReplay = {
     version: 1, identity: {
       captureId: 'unit', nativeCommit: 'c'.repeat(40), nativeBuildDigest: 'd'.repeat(64),
-      sourceDigest: 'e'.repeat(64), reportRef: ownerRef, reportStatus: 'FAIL', actorId: 'actor',
+      sourceDigest: `sha256:${'e'.repeat(64)}`, reportRef: ownerRef, reportStatus: 'FAIL', actorId: 'actor',
       activationId: 'activation', readIdentity: 'actor:activation', fixtureEpoch: 'epoch',
       fixtureKind: 'synthetic-acceptance', scenarioId: 'unit', scriptId: 'unit', generation: 1,
       viewport: { width: 1024, height: 800 }, locale: 'en', theme: 'light',

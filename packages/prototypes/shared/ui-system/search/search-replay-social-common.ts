@@ -24,6 +24,26 @@ function canonical(value: unknown): unknown {
   return value;
 }
 const same = (left: unknown, right: unknown) => JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+/** One field mapping for original assembly and subsequent relationship checks. */
+export function originalSocialFields(observed: JsonObject, texts: Map<string, string>) {
+  const post = object(observed.post, 'Social original post');
+  const comments = list(observed.comments, 'Social original window').map(item => object(item, 'Social comment'));
+  const window = object(observed.window, 'Social original window state');
+  const fields = ['id', 'authorId', 'generation', 'createdAtMillis', 'reactions', 'display'];
+  ensure([post, ...comments].every(body => texts.has(String(body.id))),
+    'INCOMPLETE_SOCIAL_WINDOW', 'original body mapping');
+  return {
+    post: { ...pick(post, [...fields, 'contentKind', 'state', 'audienceKind', 'commentsCount', 'trust']),
+      text: texts.get(String(post.id))! },
+    comments: comments.map(comment => ({
+      ...pick(comment, [...fields, 'postId', 'replyToCommentId', 'likesCount', 'isLiked', 'repliesCount']),
+      text: texts.get(String(comment.id))!,
+    })),
+    authors: observed.authors, viewer: observed.viewer,
+    window: Object.fromEntries(['loaded', 'loading', 'hasMore', 'nextCursor', 'state', 'errorCode']
+      .map(key => [key, acquired(window[key])])),
+  };
+}
 /** Bind preparation to the consumed row, complete read vector and actual Open.
  * Public frames need this fence too; they have no private-row normalization.
  */
@@ -119,7 +139,6 @@ export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, 
     const destination = object(observed.destination, 'Social original destination');
     const originalPost = object(observed.post, 'Social original post');
     const originalComments = list(observed.comments, 'Social original window').map(item => object(item, 'Social comment'));
-    const originalWindow = object(observed.window, 'Social original window state');
     ensure(observed.accepted === true && observed.identity === replay.identity.readIdentity
       && observed.actorId === projection.actorId && String(observed.sessionEpoch) === projection.activationId
       && observed.originalRequestId === opened.originalRequestId && observed.generation === opened.originalGeneration
@@ -144,19 +163,10 @@ export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, 
       ensure(original.id === comment.id, 'WRONG_SOCIAL_WINDOW_ORDER', projection.objectKey);
       await body(original, comment.text);
     }
-    const fields = ['id', 'authorId', 'generation', 'createdAtMillis', 'reactions', 'display'];
     const expected = {
       ...projection,
-      post: { ...pick(originalPost, [...fields, 'contentKind', 'state', 'audienceKind', 'commentsCount', 'trust']),
-        text: projection.post.text },
-      comments: originalComments.map((original, index) => ({
-        ...pick(original, [...fields, 'postId', 'replyToCommentId', 'likesCount', 'isLiked', 'repliesCount']),
-        text: projection.comments[index].text,
-      })),
-      authors: observed.authors,
-      viewer: observed.viewer,
-      window: Object.fromEntries(['loaded', 'loading', 'hasMore', 'nextCursor', 'state', 'errorCode']
-        .map(key => [key, acquired(originalWindow[key])])),
+      ...originalSocialFields(observed, new Map([projection.post, ...projection.comments]
+        .map(body => [body.id, body.text]))),
     };
     nativeSocialSchema(expected, 'original Social projection');
     ensure(same(projection, expected), 'WRONG_SOCIAL_LOADED_FIELDS', projection.objectKey);

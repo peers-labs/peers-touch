@@ -73,6 +73,8 @@ export type CapturedTarget = {
 );
 export type CapturedFrame = {
   id: string; revision: number; mode: 'suggest' | 'submit' | 'functions'; filter: string;
+  /** Actual original viewport; assembled journals retain it on every frame. */
+  viewport?: { width: number; height: number };
   readObservation: CapturedReadObservation | null;
   presentation: SearchSurfaceCapture; nativeObservationRef: ArtifactRef;
   targets: CapturedTarget[];
@@ -110,6 +112,7 @@ export type RecordedTransition = {
   nativeActionRef: ArtifactRef; nativeObservationRefs: ArtifactRef[];
 };
 export type CaptureIdentity = {
+  /** sourceDigest is the original workspaceDigest: clean or sha256:<hex>. */
   captureId: string; nativeCommit: string; nativeBuildDigest: string; sourceDigest: string;
   reportRef: ArtifactRef; reportStatus: 'PASS' | 'FAIL' | 'BLOCKED';
   actorId: string; activationId: string; fixtureEpoch: string;
