@@ -2959,7 +2959,8 @@ impl MobileMessagingStore {
                 if event_hash.len() != 32 || event_hash.iter().all(|byte| *byte == 0)
                     || message.event_sequence <= 0 || message.event_sequence > sequence
                     || message.committed_at_unix_ms <= 0
-                    || authority_time != Some(message.committed_at_unix_ms)
+                    // Live authority rows record local consumption time, not Station commit time.
+                    || !authority_time.is_some_and(|time| time > 0)
                     || message.event_id.is_empty() || message.event_id.len() > 512
                     || message.sender_ptid.is_empty() || message.sender_ptid.len() > 512
                     || message.sender_device_id.is_empty() || message.sender_device_id.len() > 512
@@ -11889,6 +11890,13 @@ mod tests {
     }
 
     fn commit_public_message(store: &MobileMessagingStore) -> [u8; 32] {
+        commit_public_message_with_consumed_at(store, 20)
+    }
+
+    fn commit_public_message_with_consumed_at(
+        store: &MobileMessagingStore,
+        consumed_at_unix_ms: i64,
+    ) -> [u8; 32] {
         let hash = [13u8; 32];
         MessagingRepository::persist_claimed_item(
             store,
@@ -11922,7 +11930,7 @@ mod tests {
             committed_at_unix_ms: 20,
             receipt_id: "receipt-public",
             receipt_bytes: b"receipt",
-            consumed_at_unix_ms: 20,
+            consumed_at_unix_ms,
         };
         assert_eq!(
             store.commit_public_event(&commit).unwrap(),
@@ -15406,6 +15414,48 @@ mod tests {
 
     #[cfg(feature = "acceptance-harness")]
     #[test]
+    fn archive_observer_preserves_station_time_when_local_consumption_is_later() {
+        let store = store();
+        seed_pending_public_message(&store);
+        let hash = commit_public_message_with_consumed_at(&store, 30);
+        let selection = AcceptanceArchiveSelection {
+            conversation_id: "conversation-1".into(),
+            message_ids: vec!["message-public".into()],
+        };
+        let persisted_times: (i64, i64) = store.connection.lock().unwrap().query_row(
+            "SELECT message.committed_at_unix_ms, authority.committed_at_unix_ms
+             FROM messaging_message_projections message
+             JOIN messaging_authority_events authority
+               ON authority.conversation_id = message.conversation_id
+              AND authority.event_id = message.event_id
+             WHERE message.message_id = 'message-public'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).unwrap();
+        assert_eq!(persisted_times, (20, 30));
+        let rows = store.observe_selected_archive(&selection).unwrap();
+        assert_eq!(rows.authority_head.event_sequence, 1);
+        assert_eq!(rows.authority_head.event_hash, hex::encode(hash));
+        assert_eq!(rows.messages, vec![AcceptanceArchiveMessage {
+            event_id: "event-public".into(),
+            message_id: "message-public".into(),
+            event_sequence: 1,
+            event_hash: hex::encode(hash),
+            committed_at_unix_ms: 20,
+            sender_ptid: "ptid:alice".into(),
+            sender_device_id: "alice-device".into(),
+            original_plaintext_sha256: hex::encode(Sha256::digest(b"hello")),
+            edited_text_sha256: None,
+            edited_at_unix_ms: None,
+            reply_to_message_id: None,
+            thread_root_message_id: None,
+            retracted: false,
+            hidden_for_actor: false,
+        }]);
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
     fn archive_observer_preserves_original_edited_reply_and_authority_identity() {
         let (store, selection) = archive_observer_fixture(false);
         let rows = store.observe_selected_archive(&selection).unwrap();
@@ -15442,6 +15492,8 @@ mod tests {
             "UPDATE messaging_message_projections SET reply_to_message_id = NULL WHERE message_id = 'reply-message'",
             "UPDATE messaging_message_projections SET thread_root_message_id = NULL WHERE message_id = 'reply-message'",
             "UPDATE messaging_message_projections SET plaintext = 'edited-only body' WHERE message_id = 'reply-message'",
+            "UPDATE messaging_authority_events SET committed_at_unix_ms = 0 WHERE event_id = 'reply-event'",
+            "UPDATE messaging_authority_events SET committed_at_unix_ms = -1 WHERE event_id = 'reply-event'",
             "UPDATE messaging_authority_events SET event_hash = zeroblob(32) WHERE event_id = 'reply-event'",
             "UPDATE messaging_authority_heads SET event_hash = zeroblob(32)",
             "UPDATE messaging_message_projections SET committed_at_unix_ms = 2001 WHERE message_id = 'reply-message'",
