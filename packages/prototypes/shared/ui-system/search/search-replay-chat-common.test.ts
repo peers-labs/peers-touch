@@ -3,9 +3,58 @@ import { admitReplay } from './search-replay';
 import { prepareCommonFixture } from './search-replay-common';
 import { messagingReplayFixture } from './search-replay-chat.fixture';
 import type { MessagingProjection } from './search-replay.types';
+import { decodeSearchTransport } from './search-replay-transport';
 
 afterEach(() => vi.unstubAllGlobals());
 describe('original Messaging window/common-input admission (SOURCE_CHECK)', () => {
+  it('qualifies different windows of one conversation only against their separate original Opens', async () => {
+    const input = await messagingReplayFixture();
+    const projection = structuredClone(input.projection);
+    projection.objectKey = 'second-window';
+    projection.messages.reverse();
+    const observed = structuredClone(input.observed);
+    observed.originalRequestId = 'second-open';
+    observed.messages.reverse();
+    observed.presentation.messages.reverse();
+    const targetRef = await input.addArtifact('second-target.json', observed);
+    const operation = decodeSearchTransport(JSON.parse(new TextDecoder()
+      .decode(await input.readArtifact(input.originalOpenRef))));
+    (operation.observation as Record<string, unknown>).requestId = 'second-open';
+    const frame = structuredClone(input.replay.frames[0]);
+    frame.id = 'second-frame';
+    operation.frameRef = frame.nativeObservationRef;
+    const openRef = await input.addArtifact('second-open.json', operation);
+    const provenance = [openRef, targetRef];
+    projection.provenance = provenance;
+    projection.openedBy = [{ ...projection.openedBy[0], originalRequestId: 'second-open',
+      frameId: frame.id, provenance }];
+    frame.targets[0] = { ...frame.targets[0], frameId: frame.id, objectKey: projection.objectKey,
+      originalRequestId: 'second-open' };
+    const firstMapping = input.replay.commonFixture!.objects![0];
+    const bodies = await Promise.all(firstMapping.bodies.map(async body => {
+      const readback = decodeSearchTransport(JSON.parse(new TextDecoder().decode(await input.readArtifact(body.readbackRef))));
+      readback.originalRequestId = 'second-open'; readback.targetObservationRef = targetRef;
+      const readbackRef = await input.addArtifact(`second-${body.id}-readback.json`, readback);
+      return { ...body, readbackRef };
+    }));
+    input.replay.objects.push(projection); input.replay.frames.push(frame);
+    input.replay.opens.push({ ...input.replay.opens[0], frameId: frame.id, originalRequestId: 'second-open',
+      originalOpenRef: openRef, originalResolveRef: openRef, destinationRefs: [targetRef] });
+    input.replay.commonFixture!.objects!.push({ objectKey: projection.objectKey, originalRequestId: 'second-open',
+      targetObservationRef: targetRef, bodies });
+    for (const ref of [targetRef, openRef, ...bodies.map(body => body.readbackRef)]) {
+      input.replay.integrity.verifiedArtifacts.push({ ref, sha256: ref.sha256 });
+    }
+    const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+    expect(() => admitReplay(prepared)).not.toThrow();
+    const windows = prepared.objects as MessagingProjection[];
+    expect(windows.map(window => window.conversation.id)).toEqual(['conversation', 'conversation']);
+    expect(windows.map(window => window.messages.map(message => message.id))).toEqual([
+      ['root', 'filler-1'], ['filler-1', 'root'],
+    ]);
+    windows[1].messages.reverse();
+    expect(() => admitReplay(prepared)).toThrow('COMMON_MESSAGING_FIXTURE_REQUIRED');
+  });
   it.each([false, true])('installs the complete original thread=%s window only from pre-write bodies', async thread => {
     const input = await messagingReplayFixture(thread);
     expect(() => admitReplay(input.replay)).toThrow('COMMON_MESSAGING_FIXTURE_REQUIRED');

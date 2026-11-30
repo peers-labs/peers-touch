@@ -23,7 +23,7 @@ import {
 import { Avatar, Button, UIProvider, geometry, northStarVariables } from '@peers-touch/ui';
 import { SettingsFeature } from './settings/SettingsFeature';
 import type { SettingsNavigationRequest } from './settings/SettingsFeature';
-import { ChatFeature } from './chat/ChatFeature';
+import { ChatFeature, selectMessagingWindow } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
@@ -158,6 +158,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   }, []);
   const chatProjection = useMemo<ChatProjectionInput | undefined>(() => searchReplay ? {
     ...replayIdentity(searchReplay),
+    native: 'identity' in searchReplay,
     objects: searchReplay.objects.filter(object => object.kind === 'messaging'),
   } : undefined, [searchReplay]);
   const socialProjection = useMemo<SocialProjectionInput | undefined>(() =>
@@ -228,7 +229,16 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       if (!selectSocialWindow(socialProjection, navigation)) { settleOpen('unavailable'); return; }
       setMomentsNav(navigation); setRailTab('moments');
     } else {
-      setChatNav({ nonce: request.id, ...destination }); setRailTab('chat');
+      const target = request.target;
+      const navigation: ChatNavigationRequest = { nonce: request.id, ...destination, replay: {
+        captureId: request.captureId, generation: request.generation,
+        actorId: request.actorId, activationId: request.activationId, objectKey: target.objectKey,
+        frameId: request.frameId, rowKey: target.rowKey,
+        ...('readRequestId' in target ? { originalRequestId: target.originalRequestId,
+          readRequestId: target.readRequestId } : {}),
+      } };
+      if (!selectMessagingWindow(chatProjection, navigation)) { settleOpen('unavailable'); return; }
+      setChatNav(navigation); setRailTab('chat');
     }
   });
   useEffect(() => () => { settleOpen('cancelled'); }, [searchReplay, settleOpen]);

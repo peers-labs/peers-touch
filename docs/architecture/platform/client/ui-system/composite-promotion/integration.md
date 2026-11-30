@@ -118,8 +118,12 @@ Prototype host adapter                 Desktop host adapter
    动作绑定当前 frame/revision，响应帧保存实际完成读取和逐行读取集合；
    多页旧行沿用原调用，缓存命中不产生新 ID。内容打开同时核对 readRequestId、
    原 Open UUID、source 及完整 ResourceRef，功能目标不伪造内容读取。
-4. `ChatFeature` 原子安装会话和消息，原 workingSet 安装线程与 reading anchor；
-   `ConversationView/ThreadSheet` 只滚自己的 viewport 并回报目标接收。
+4. `ChatFeature` 按 capture/generation、actor/activation、objectKey 和原
+   Open/读取/行选择一个已准入的完整窗口。同一 conversationId 可保留多份原
+   操作观察，但会话轨只展示一个身份；选择窗口时一并替换该身份的已观察
+   元数据、完整消息顺序和线程，不按会话 ID 合并或取最后一份窗口。
+   原 workingSet 保留会话及线程草稿，`ConversationView/ThreadSheet` 只滚
+   自己的 viewport 并回报目标接收。错作用域、取消或缺锚点不安装窗口。
    Settings 在真实 section 布局后回报接收，不带虚构 resolve。
     Social 进入原 `MomentsFeature` 的同一有界容器及 `MomentCard`。
     `useMomentsReplay` 按 capture/generation、actor/activation、objectKey 和
@@ -229,8 +233,10 @@ Portal 核对操作前观察与完整结果帧的关系，只允许 `model.selec
 日志声明的缺操作、缺目标、缺 Return，或未声明但实际存在的缺行操作，均
 拒绝完整回放；不能转成 refusal。实际 Return 还核对原 Open、点击前基线和
 返回位置。当前源码检查可证明组装和拒绝路径，不证明原 Gate 已记录每行；
-多次 Chat Open 的完整窗口差异、未挂载时间、窗口外会话预览及人物入口仍须
-在原业务边界完成，不以删帧或制造默认值核销。
+多次 Chat Open 的完整窗口现在分别通过原操作准入，并在原 `ChatFeature`
+按操作绑定安装；此接线已通过源码反例，仍须原生和实际入口对照。
+未挂载时间、窗口外会话预览及人物入口仍须在原业务边界完成，
+不以删帧或制造默认值核销。
 
 原最终报告入口的源码检查还覆盖原本地功能导航与无内容调用的 functions
 查询转换。导航使用实际序号和已观察的 Settings 目标，查询使用原 action

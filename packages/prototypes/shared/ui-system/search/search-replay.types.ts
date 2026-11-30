@@ -189,6 +189,9 @@ export function replayIdentity(input: ReplayInput) {
 }
 export type ChatProjectionInput = {
   captureId: string; generation: number; actorId: string; activationId: string;
-  objects: Pick<MessagingProjection, 'objectKey' | 'conversation' | 'messages' | 'threads'>[];
+  native: boolean;
+  objects: (Pick<MessagingProjection,
+    'objectKey' | 'actorId' | 'activationId' | 'conversation' | 'messages' | 'threads'>
+    & { openedBy?: MessagingProjection['openedBy'] })[];
 };
 export type AnchorRequest = { requestId: number; messageId?: string; rootId?: string; replyId?: string };

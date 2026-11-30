@@ -103,6 +103,16 @@ Chat/Social assembly and verification use the same field mapping. Missing times
 and unbound preview bodies remain errors; no fabricated fields or shortened
 windows may qualify an original replay.
 
+Messaging objects represent complete per-Open windows. Different original
+operations on one conversation must each retain their own body/operation
+verification; never require identical windows, merge them, or let the last
+conversation ID overwrite the selected one. `ChatFeature` selects by capture,
+generation, actor, activation, object key, original Open/read/frame/row and exact
+destination. Replace the selected rail metadata, message order and threads
+together, preserving the existing working drafts. Cancelled, foreign or
+unanchored requests must not receive a window. Source reception tests do not
+prove native geometry, focus or actual original operation coverage.
+
 Original content clicks retain their own `search-original-operation-frame`.
 Reusing a result frame requires the complete same model except selected key,
 same actual read/source vector, content digests, actor scope and environment.
