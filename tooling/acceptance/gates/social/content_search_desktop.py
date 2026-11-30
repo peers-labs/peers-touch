@@ -351,7 +351,7 @@ return {
                 self.public_comment_text, self.private_comment_text,
             )))
         self.receiver.find_element(".pt-search-info").click()
-        self.wait_js("document.querySelector('.pt-search-popover')", "Search coverage popover")
+        self.wait_js("document.querySelector('.ptc-search-popover')", "Search coverage popover")
         self.visible("social_source_coverage", lambda: all(
             any(copy in self.receiver.find_element("body").text for copy in copies)
             for copies in (
@@ -505,11 +505,24 @@ return {
     def policy(self) -> None:
         self.select("all")
         def unavailable() -> None:
-            self.receiver.find_element(".pt-search-footer button", 20).click()
+            # Reapply the actual All filter to issue a fresh FIND. Coverage
+            # remains available through the existing explanation control.
+            self.receiver.find_element('[data-search-filter="all"]', 20).click()
             self.settled()
-            self.visible("social_source_partial", lambda: self.query + " 原始正文" in self.rows()
-                         and any(copy in self.receiver.find_element(".pt-search-footer").text.casefold()
-                                 for copy in ("暂不可用", "unavailable")))
+            self.receiver.find_element(".pt-search-info", 20).click()
+            try:
+                self.wait_js("document.querySelector('.ptc-search-popover')",
+                             "Search outage coverage explanation")
+                self.visible("social_source_partial", lambda: (
+                    self.query + " 原始正文" in self.rows()
+                    and any(copy in self.receiver.find_element(".ptc-search-popover").text.casefold()
+                            for copy in ("暂不可用", "unavailable"))
+                    and self.receiver.execute_script(search_capture.TARGET_VISIBILITY_JS + """
+return targetVisibility(document.querySelector('.ptc-search-popover')).visible;
+""")
+                ))
+            finally:
+                self.receiver.find_element(".pt-search-info", 20).click()
         self.report.runtime["search"]["stationOutage"] = (
             SimulatorSocialGate._restart_source_bound_station(
                 during_outage=unavailable, capability_client=self.capability_client,
