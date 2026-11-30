@@ -98,12 +98,16 @@ pub async fn messaging_acceptance_archive_observation<R: Runtime>(
     input: AcceptanceArchiveObservationInput,
 ) -> MobileResult<Option<super::lifecycle::AcceptanceArchiveReadback>> {
     let runtime = app.state::<MobileMessagingRuntime>();
+    let rejection = std::cell::Cell::new("oauth_read_admission");
     let admitted = app.state::<OAuthCoordinator>().with_read_admission(None, (), |_| {
+        rejection.set("native_visibility");
         with_visible_generation(None, (), |os_generation| {
+            rejection.set("native_session");
             let session = authenticated_native_session(
                 &app.state::<SecureStorage>(), &input.station_peer_id,
                 &input.actor_ptid, &input.session_id,
             ).map_err(|_| ())?;
+            rejection.set("session_generation");
             if input.lifecycle_generation == 0
                 || session.lifecycle_generation() != input.lifecycle_generation
             {
@@ -152,6 +156,7 @@ pub async fn messaging_acceptance_archive_observation<R: Runtime>(
             AcceptanceArchiveReply::Read(read) => read.wait(std::time::Duration::from_secs(30)).await,
         },
         Err(()) => {
+            log::warn!("archive observation admission rejected: reason={}", rejection.get());
             runtime.clear_acceptance_archive_observation()?;
             Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"))
         }
