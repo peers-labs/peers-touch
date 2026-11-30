@@ -80,6 +80,11 @@ Prototype host adapter                 Desktop host adapter
     acquired/unknown 不互相替代；正文只安装共同输入中的值。准备结果绑定
     当前对象、行、读取、目标和 Open，公开内容同样不能在准备后更换读取向量。
     每个窗口安装后重查原 Portal 总预算，重复窗口不能无限放大共同输入。
+    `searchTargetPresentation.ts` 只读当前原卡片的作者、头像色值及字形、
+    时间文案、时间元素属性和来源说明；卡片还须匹配当前账号与作者。
+    未呈现、重复或 bitmap 头像的相应字段保持 unknown，不取正文。
+    这些值与 viewer 身份一并进入原快照，摘要计算期间变化同样拒绝；
+    Portal 逐字段核对后使用原值，不重算相对时间或补 seed 资料。
 3. `GlobalSearchOverlay` 保留稳定 captureId/generation 的 adapter 生命周期，
    按记录响应一起更换 model、labels 和 targets。缺响应保留原帧并报告
    `UNRECORDED_ACTION`；每次草稿变化先使播放 generation 失效，输入法草稿不派发
@@ -90,6 +95,12 @@ Prototype host adapter                 Desktop host adapter
 4. `ChatFeature` 原子安装会话和消息，原 workingSet 安装线程与 reading anchor；
    `ConversationView/ThreadSheet` 只滚自己的 viewport 并回报目标接收。
    Settings 在真实 section 布局后回报接收，不带虚构 resolve。
+    Social 进入原 `MomentsFeature` 的同一有界容器及 `MomentCard`。
+    `useMomentsReplay` 按 capture/generation、actor/activation、objectKey 和
+    原 Open/读取/行选择一个完整窗口；同一 postId 的其他窗口不能替换它。
+    评论保留记录顺序和回复 ID，使用原 ReadingAnchor 接收指定 post/comment；
+    只滚自身容器，取消或错作用域不回报接收，隐藏恢复不重复定位。
+    记录未包含的写入和资料动作不接本地 seed 回调；未知计数不变成零。
 5. 原 host 关联请求 ID，在接收后关闭搜索，并等待共享退出相位释放焦点边界。
    焦点失败重开搜索；header 的 `data-search-return` 动作重开同一 adapter，
    保留查询、选择和滚位。当前 frame/revision 不匹配的旧回执不能交接焦点；
@@ -99,9 +110,9 @@ Prototype host adapter                 Desktop host adapter
 缺原生 owner 投影或矩阵 cell 时仍是未完成范围。目前步骤 2–5 的原型端口
 进入 drafting 验证。原读取／Open 的只读观察和 Portal 读取合同已接线；
 写入前共同输入及回执绑定已接入原 Gate，尚未取得该接线的当前源码原生证明。
-no-store 呈现映射和 Social 完整窗口字段校验已接入原加载入口；
-Social 目标的 MomentsFeature 导航、呈现与评论定位，以及实际同样本组装尚未完成。
-原 host 在导航接线完成前明确返回 unsupported，不会把 Social 目标送到 Chat。
+no-store 呈现映射、Social 完整窗口校验及原 Feature 接收已通过源码检查；
+实际同样本组装、完整入口互动对照和当前源码原生证明尚未完成。
+新可见未知态仍在原型审查范围，未获得当前源码确认，不能据此进入生产。
 完整准入、迟到回执、
 异常恢复和当前源码对照须复验，不以示例点击成功替代。
 

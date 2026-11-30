@@ -166,20 +166,23 @@ const socialReactions = acquired(array(object({
 const socialContentFields = {
   id, authorId: id, text, generation: acquired(id), createdAtMillis: acquired(number()),
   reactions: socialReactions,
+  display: object({ name: acquired(text), tone: acquired(passiveCss), glyph: acquired(text), time: acquired(text),
+    dateTime: acquired(text), timeTitle: acquired(text) }),
 };
+const socialAuthor = object({
+  actorId: id, isSelf: boolean, profileAcquired: boolean, name: acquired(text),
+  avatar: acquired(text), stationId: acquired(text), stationName: acquired(text),
+});
 export const nativeSocialSchema = object({
   kind: choices('social'), key: id, actorId: id, activationId: id,
   revision: id, authorityNamespace: choices('social'), sourceId: id, noStore: boolean,
   retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
   post: object({ ...socialContentFields, contentKind: choices('TEXT'), state: id,
     audienceKind: acquired((value, path) => typeof value === 'string' ? id(value, path) : number(0, true)(value, path)),
-    commentsCount: acquired(counter) }),
+    commentsCount: acquired(counter), trust: acquired(array(text, 16)) }),
   comments: array(object({ ...socialContentFields, postId: id, replyToCommentId: text,
     likesCount: acquired(counter), isLiked: acquired(boolean), repliesCount: acquired(counter) }), 1024),
-  authors: array(object({
-    actorId: id, isSelf: boolean, profileAcquired: boolean, name: acquired(text),
-    avatar: acquired(text), stationId: acquired(text), stationName: acquired(text),
-  }), 1025, 1),
+  authors: array(socialAuthor, 1025, 1), viewer: socialAuthor,
   window: object({
     loaded: acquired(boolean), loading: acquired(boolean), hasMore: acquired(boolean),
     nextCursor: acquired(text), state: acquired(id), errorCode: acquired(id),

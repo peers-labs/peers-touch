@@ -149,16 +149,17 @@ export async function prepareSocialCommonObjects(replay: PrototypeSearchReplay, 
       ensure(original.id === comment.id, 'WRONG_SOCIAL_WINDOW_ORDER', projection.key);
       await body(original, comment.text);
     }
-    const fields = ['id', 'authorId', 'generation', 'createdAtMillis', 'reactions'];
+    const fields = ['id', 'authorId', 'generation', 'createdAtMillis', 'reactions', 'display'];
     const expected = {
       ...projection,
-      post: { ...pick(originalPost, [...fields, 'contentKind', 'state', 'audienceKind', 'commentsCount']),
+      post: { ...pick(originalPost, [...fields, 'contentKind', 'state', 'audienceKind', 'commentsCount', 'trust']),
         text: projection.post.text },
       comments: originalComments.map((original, index) => ({
         ...pick(original, [...fields, 'postId', 'replyToCommentId', 'likesCount', 'isLiked', 'repliesCount']),
         text: projection.comments[index].text,
       })),
       authors: observed.authors,
+      viewer: observed.viewer,
       window: Object.fromEntries(['loaded', 'loading', 'hasMore', 'nextCursor', 'state', 'errorCode']
         .map(key => [key, acquired(originalWindow[key])])),
     };

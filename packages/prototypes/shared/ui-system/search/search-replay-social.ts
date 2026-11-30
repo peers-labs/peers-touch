@@ -10,6 +10,7 @@ export function admitSocialObject(projection: SocialProjection) {
   ensure(ids.size === projection.comments.length && !ids.has(projection.post.id),
     'DUPLICATE_SOCIAL_OBJECT', projection.key);
   ensure(authors.size === projection.authors.length
+    && projection.viewer.actorId === projection.actorId && projection.viewer.isSelf
     && projection.authors.every(author => author.isSelf === (author.actorId === projection.actorId))
     && authors.has(projection.post.authorId)
     && projection.comments.every(comment => comment.postId === projection.post.id && authors.has(comment.authorId)),

@@ -13,6 +13,7 @@ import type { useMomentsNavigationStore } from '../../store/momentsNavigation';
 import { captureSearchIdentity, searchRowKey } from '../../services/search';
 import { emptySearchState, useSearchStore } from '../../store/search';
 import { observeSearchSocialTarget } from './searchTargetObservation';
+import * as presentation from './searchTargetPresentation';
 
 // SOURCE_CHECK: original observer, explicit loaded owners; no Native proof.
 const owner = vi.hoisted(() => ({
@@ -148,6 +149,23 @@ describe('original loaded Social target observation', () => {
       commentsCount: { status: 'acquired', value: '0' }, reactions: { status: 'acquired', value: [] },
     }, comments: [{ id: 'reply', replyToCommentId: 'comment' }, { id: 'comment' }],
     window: { nextCursor: 'actual-private-cursor', hasMore: true } });
+  });
+  it('fences resolved presentation and viewer changes while hashing the original bodies', async () => {
+    fixture();
+    let label = 'original rendered time';
+    vi.spyOn(presentation, 'observeSocialPresentation').mockImplementation((_post, ids) => {
+      const display = { name: { status: 'unknown' as const }, tone: { status: 'unknown' as const },
+        glyph: { status: 'unknown' as const }, time: { status: 'acquired' as const, value: label },
+        dateTime: { status: 'unknown' as const }, timeTitle: { status: 'unknown' as const } };
+      return { post: { display, trust: { status: 'unknown' } }, comments: ids.map(id => ({ id, display })) };
+    });
+    const pending = observe();
+    label = 'changed rendered time';
+    await expect(pending).resolves.toEqual({ accepted: false, reason: 'scope-or-content-changed' });
+    const viewerPending = observe();
+    owner.social.currentUserProfile.displayName = 'changed viewer';
+    await expect(viewerPending).resolves.toEqual({ accepted: false, reason: 'scope-or-content-changed' });
+    expect(owner.acquire).not.toHaveBeenCalled();
   });
   it.each(['session', 'station', 'open', 'destination', 'activation', 'comment-activation', 'text', 'comment',
     'count', 'window', 'author', 'binding', 'resource'])('fences %s changes across hashing', async change => {
