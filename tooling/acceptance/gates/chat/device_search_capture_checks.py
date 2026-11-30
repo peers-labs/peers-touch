@@ -491,6 +491,8 @@ def verify_continuity() -> list[str]:
                 gate.report.runtime["search"] = {}
                 gate.wait_js = Mock()
                 gate.settled = Mock()
+                gate.counts = Mock(return_value={"sourceReads": 0, "hydrationReads": 0})
+                session.driver.execute_async_script.return_value = {"value": {}}
                 run = lambda: gate.reconcile_continuity(name)
             else:
                 gate = object.__new__(shared.MobileDeviceSearchGate)

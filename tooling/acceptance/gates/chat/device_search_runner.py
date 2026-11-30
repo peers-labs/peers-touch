@@ -318,7 +318,39 @@ class DeviceSearchGate(NativeTwoClientGate):
             return
         samples = self.report.runtime["search"].setdefault("geometry", [])
         samples.append({"name": name, **rendering.get("geometry", {})})
-        self.assert_condition("search_geometry_stability", stable_search_geometry(samples),
+        stable = stable_search_geometry(samples)
+        if not stable:
+            diagnostic = {"sample": samples[-1]}
+            self.report.runtime["search"]["geometryFailure"] = diagnostic
+            try:
+                diagnostic["painted"] = self.receiver.execute_async_script(
+                    search_capture.CAPTURE_PAINT_JS, 1000,
+                )
+                diagnostic["afterPaint"] = self.surface().get("geometry", {})
+                diagnostic["filterRail"] = self.receiver.execute_script("""
+                    const rail = document.querySelector('.ptc-search-intents');
+                    if (!rail) return null;
+                    const style = getComputedStyle(rail);
+                    return {
+                        bounds: rail.getBoundingClientRect().toJSON(),
+                        clientWidth: rail.clientWidth, clientHeight: rail.clientHeight,
+                        scrollWidth: rail.scrollWidth, scrollHeight: rail.scrollHeight,
+                        offsetWidth: rail.offsetWidth, offsetHeight: rail.offsetHeight,
+                        scrollLeft: rail.scrollLeft, scrollTop: rail.scrollTop,
+                        overflowX: style.overflowX, overflowY: style.overflowY,
+                        paddingTop: style.paddingTop, paddingBottom: style.paddingBottom,
+                        scrollbarWidth: style.scrollbarWidth,
+                        buttons: [...rail.querySelectorAll('button')].map(button => ({
+                            text: button.innerText,
+                            bounds: button.getBoundingClientRect().toJSON(),
+                        })),
+                    };
+                """)
+                diagnostic["screenshot"] = self.save_screenshot(self.receiver, "geometry-failure")
+                diagnostic["dom"] = self.save_dom(self.receiver, "geometry-failure")
+            except Exception as error:
+                diagnostic["diagnosticErrorType"] = type(error).__name__
+        self.assert_condition("search_geometry_stability", stable,
                               f"painted Search geometry across {len(samples)} observations")
 
     def capture_presentation(self, name: str) -> None:
