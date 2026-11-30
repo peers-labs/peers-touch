@@ -5434,8 +5434,9 @@ return ids.includes(arguments[0]) && ids.includes(arguments[1])
         native_ids = [self._text(row.get("messageId"), "Archive search message ID") for row in native]
         if (expected_id is None and native_ids) or (expected_id is not None and native_ids != [expected_id]):
             raise GateError("Archive search did not index only the current effective body")
-        self._open_chat_conversation(session, conversation_id)
-        self._click_ui(session, '[data-action-id="mobile-search-open"]', "Open visible message search")
+        session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:chat"})
+        self._click_ui(session, '[data-action-id="messages.new"]', "Open Messages menu before archive search")
+        self._click_ui(session, '[data-action-id="messages.global-search"]', "Open visible message search")
         self._click_ui(session, '[data-search-filter="messages"]', "Select visible message search")
         changed = session.execute_script("""
 const field = document.querySelector('#mobile-search-input');

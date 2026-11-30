@@ -4401,6 +4401,69 @@ process.stdout.write(JSON.stringify(result ?? null));
         self.assertTrue(result["draftRestartReadback"])
 
 
+class RecoveryArchiveSearchExecutionTests(unittest.TestCase):
+    def test_archive_search_uses_the_visible_messages_menu_and_preserves_its_oracle(self):
+        for expected_id in ("edited-message", None):
+            with self.subTest(expected_id=expected_id):
+                events = []
+                session, gate = Mock(), SimulatorSocialGate("recovery")
+                message_ids = [expected_id] if expected_id is not None else []
+                observed = {"query": "unique-token", "messageIds": message_ids, "coverage": ["1"]}
+
+                def call(action, payload):
+                    if action == "messaging.search":
+                        self.assertEqual(payload, {
+                            "conversationId": "conversation", "query": "unique-token", "limit": 100,
+                        })
+                        return [{"messageId": value} for value in message_ids]
+                    self.assertEqual((action, payload), (
+                        "navigation.apply", {"kind": "primary", "routeId": "tab:chat"},
+                    ))
+                    events.append("messages")
+
+                def click(_session, selector, _label):
+                    expected = [
+                        '[data-action-id="messages.new"]',
+                        '[data-action-id="messages.global-search"]',
+                        '[data-search-filter="messages"]',
+                        '[data-action-id="mobile-search-submit"]',
+                    ]
+                    # The retained chat detail has no global SearchEntry. The
+                    # Messages header exposes global search only inside its menu.
+                    self.assertEqual(selector, expected[len(events) - 1])
+                    events.append(selector)
+
+                def execute(script, *args):
+                    if "HTMLInputElement.prototype" in script:
+                        self.assertEqual(args, ("unique-token",))
+                        return True
+                    self.assertEqual(args, ("unique-token", expected_id))
+                    return observed
+
+                session.call_action.side_effect = call
+                session.execute_script.side_effect = execute
+                gate._click_ui = Mock(side_effect=click)
+                gate._wait_for_value = Mock(side_effect=lambda read, _label: read())
+                capture = Mock()
+                result = gate._archive_search(
+                    session, "conversation", "unique-token", expected_id, capture=capture,
+                )
+                self.assertEqual(result, {"nativeMessageIds": message_ids, "visible": observed})
+                self.assertEqual(len(events), 5)
+                capture.assert_called_once_with()
+
+    def test_archive_search_rejects_wrong_effective_body_before_opening_ui(self):
+        session, gate = Mock(), SimulatorSocialGate("recovery")
+        session.call_action.return_value = [{"messageId": "obsolete-original"}]
+        gate._click_ui = Mock()
+        capture = Mock()
+        with self.assertRaisesRegex(GateError, "current effective body"):
+            gate._archive_search(session, "conversation", "unique-token", None, capture=capture)
+        self.assertEqual(session.call_action.call_count, 1)
+        gate._click_ui.assert_not_called()
+        capture.assert_not_called()
+
+
 class RecoveryArchiveTailExecutionTests(unittest.TestCase):
     def exercise(self, *, fail: str | None = None):
         from tooling.acceptance.gates.mobile.recovery_parent_report_test import archive_tail_fixture
