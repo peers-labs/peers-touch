@@ -130,14 +130,18 @@ def ios_native_output_callbacks(
         """Inspect original raw streams before redaction, without exporting them."""
         if capture_guard is not None:
             capture_guard()
-        if not launches or not values or any(not value for value in values):
+        pending = range(captured_generation + 1, generation + 1)
+        if not pending or not values or any(not value for value in values):
             raise DriverError("Native input qualification has no original output scope")
         needles = [
             value.encode(encoding) for value in values
             for encoding in ("utf-8", "utf-16-le", "utf-16-be")
         ]
         observations = {}
-        for index, (native_directory, started, process_id) in launches.items():
+        for index in pending:
+            if index not in launches:
+                raise DriverError("Native input qualification launch identity is missing")
+            native_directory, started, process_id = launches[index]
             streams = {}
             for stream in ("stdout", "stderr"):
                 path = native_directory / f"{index}-{stream}.log"

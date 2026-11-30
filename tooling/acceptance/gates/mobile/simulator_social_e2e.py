@@ -6500,7 +6500,9 @@ return row?.getAttribute('data-unread') === 'false'
         }
 
     @staticmethod
-    def _recovery_audio_play_selector(markup: str, filename: str) -> str:
+    def _recovery_audio_play_target(
+        markup: str, filename: str,
+    ) -> tuple[str, dict[str, float]]:
         if re.fullmatch(r"recovery-[0-9a-f]{12}\.wav", filename) is None:
             raise GateError("Native Recovery playback requires the exact fixture filename")
         try:
@@ -6536,10 +6538,17 @@ return row?.getAttribute('data-unread') === 'false'
                 "Exact native Recovery fixture Play control is not unique: "
                 f"matched {len(controls)} visible enabled controls"
             )
-        return (
+        try:
+            width, height = (float(controls[0].get(key, "0")) for key in ("width", "height"))
+        except ValueError as error:
+            raise GateError("Native Recovery Play bounds are invalid") from error
+        if not (0 < width < 10000 and 0 < height < 10000):
+            raise GateError("Native Recovery Play bounds are invalid")
+        selector = (
             f'**/XCUIElementTypeOther[`name BEGINSWITH "{filename},"`]'
             '/**/XCUIElementTypeButton[`name == "Play" AND visible == true AND enabled == true`]'
         )
+        return selector, {"x": width / 2, "y": height / 2}
 
     def _play_recovery_audio_preview(
         self, session: Any, sources: list[dict[str, str]],
@@ -6595,8 +6604,12 @@ return {
         # Operate the fixture's real control before waiting for its metadata.
         try:
             session.switch_to_native()
-            selector = self._recovery_audio_play_selector(session.get_page_source(), filename)
-            session.click_element(session.find_element("-ios class chain", selector))
+            selector, point = self._recovery_audio_play_target(session.get_page_source(), filename)
+            # WebKit audio controls are virtual accessibility elements. Use
+            # their observed center, as with the native PhotoKit grid.
+            session.execute_script("mobile: tap", {
+                "elementId": session.find_element("-ios class chain", selector), **point,
+            })
         finally:
             session.switch_to_app_webview()
 

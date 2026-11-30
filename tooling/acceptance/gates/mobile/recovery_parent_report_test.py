@@ -162,6 +162,71 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
                 writer.write_json.assert_not_called()
                 writer.write_bytes.assert_not_called()
 
+    def test_raw_native_probe_inspects_current_launch_after_restart_capture(self):
+        for contaminated in (None, "stdout", "stderr", "unified", "missing"):
+            with self.subTest(stream=contaminated), tempfile.TemporaryDirectory() as raw:
+                device_root = Path(raw) / "device"
+                device_root.mkdir()
+                directory = Path(raw) / "native-output"
+                native_directory = device_root / directory.absolute().relative_to("/")
+                writer = Mock()
+                launch, capture = ios_native_output_callbacks(
+                    directory=directory, client_id="sim-ios", device="owned",
+                    application_id="app", writer=writer,
+                )
+                marker = "pt-native-test-00"
+                generation = 0
+                inspected = []
+
+                def native(command, **kwargs):
+                    nonlocal generation
+                    if command[2] == "getenv":
+                        return SimpleNamespace(returncode=0, stdout=str(device_root))
+                    if command[2] == "launch":
+                        generation += 1
+                        native_directory.mkdir(parents=True, exist_ok=True)
+                        for stream in ("stdout", "stderr"):
+                            (native_directory / f"{generation}-{stream}.log").write_bytes(
+                                marker.encode() if generation == 2 and contaminated == stream else b"clean",
+                            )
+                        return SimpleNamespace(returncode=0, stdout=f"app: {100 + generation}")
+                    if hasattr(kwargs.get("stdout"), "write"):
+                        kwargs["stdout"].write("clean")
+                        return SimpleNamespace(returncode=0, stderr="")
+                    inspected.append(command[-1])
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout=marker.encode() if contaminated == "unified" else b"clean",
+                    )
+
+                with patch(
+                    "tooling.acceptance.gates.mobile.simulator_native_output.subprocess.run",
+                    side_effect=native,
+                ):
+                    with self.assertRaises(DriverError):
+                        capture.inspect_native_input_output((marker,))
+                    launch()
+                    capture()
+                    self.assertFalse(native_directory.exists())
+                    with self.assertRaises(DriverError):
+                        capture.inspect_native_input_output((marker,))
+                    launch()
+                    if contaminated == "missing":
+                        (native_directory / "2-stdout.log").unlink()
+                    if contaminated:
+                        with self.assertRaises(DriverError):
+                            capture.inspect_native_input_output((marker,))
+                    else:
+                        result = capture.inspect_native_input_output((marker,))
+                        self.assertEqual(set(result["launches"]), {"2"})
+                        self.assertEqual(result["launches"]["2"]["processId"], 102)
+                        self.assertTrue(native_directory.exists())
+                        capture()
+                        self.assertFalse(native_directory.exists())
+                        self.assertEqual(writer.write_bytes.call_count, 6)
+                        self.assertEqual(writer.write_json.call_count, 2)
+                    self.assertNotIn("processID == 101", inspected)
+
     def test_allocation_reads_device_from_real_simulator_resource_projection(self):
         handler = self.handler()
         runtime = ClientRuntime(

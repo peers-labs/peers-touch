@@ -266,19 +266,20 @@ process.stdout.write(JSON.stringify(result ?? null));
         fixture = (
             '<Other type="XCUIElementTypeOther" name="recovery-aaaaaaaaaaaa.wav, 0 seconds">'
             '<Other type="XCUIElementTypeOther"><Other type="XCUIElementTypeOther" name="AudioControls">'
-            + ('<Button type="XCUIElementTypeButton" name="Play" visible="true" enabled="true"/>'
+            + ('<Button type="XCUIElementTypeButton" name="Play" visible="true" enabled="true" width="27" height="47"/>'
                * fixture_controls)
             + '</Other></Other></Other>'
         )
         return '<Application type="XCUIElementTypeApplication">' + other + fixture + '</Application>'
 
     def test_recovery_native_play_selects_only_the_exact_fixture_descendant(self) -> None:
-        selector = SimulatorSocialGate._recovery_audio_play_selector(
+        selector, point = SimulatorSocialGate._recovery_audio_play_target(
             self._recovery_audio_tree(), "recovery-aaaaaaaaaaaa.wav",
         )
         self.assertIn('name BEGINSWITH "recovery-aaaaaaaaaaaa.wav,"', selector)
         self.assertIn('/**/XCUIElementTypeButton', selector)
         self.assertNotIn("previous.wav", selector)
+        self.assertEqual(point, {"x": 13.5, "y": 23.5})
 
     def test_recovery_native_play_rejects_missing_duplicate_and_unavailable_controls(self) -> None:
         for markup in (
@@ -287,16 +288,19 @@ process.stdout.write(JSON.stringify(result ?? null));
             self._recovery_audio_tree().replace('visible="true"', 'visible="false"'),
             self._recovery_audio_tree().replace('enabled="true"', 'enabled="false"'),
             self._recovery_audio_tree().replace("aaaaaaaaaaaa", "bbbbbbbbbbbb"),
+            self._recovery_audio_tree().replace('width="27"', 'width="nan"'),
+            self._recovery_audio_tree().replace('height="47"', 'height="0"'),
+            self._recovery_audio_tree().replace('width="27"', 'width="missing"'),
             "<broken",
             "<Other/>",
         ):
             with self.subTest(markup=markup):
                 with self.assertRaises(GateError):
-                    SimulatorSocialGate._recovery_audio_play_selector(
+                    SimulatorSocialGate._recovery_audio_play_target(
                         markup, "recovery-aaaaaaaaaaaa.wav",
                     )
         with self.assertRaises(GateError):
-            SimulatorSocialGate._recovery_audio_play_selector(
+            SimulatorSocialGate._recovery_audio_play_target(
                 self._recovery_audio_tree(), 'recovery-"injected".wav',
             )
 
@@ -309,15 +313,22 @@ process.stdout.write(JSON.stringify(result ?? null));
         }
         after = dict(before, readyState=4, currentTimeSeconds=0.3, durationSeconds=1)
         session = Mock()
-        session.execute_script.side_effect = [before, after]
         session.get_page_source.return_value = self._recovery_audio_tree()
+        session.find_element.return_value = "fixture-play"
         events = []
-        session.click_element.side_effect = lambda _: events.append("native-play")
-        original_read = session.execute_script.side_effect
-        observations = iter(original_read)
-        session.execute_script.side_effect = lambda *_: (
-            events.append("observe"), next(observations)
-        )[1]
+        played = False
+
+        def execute(script, *args):
+            nonlocal played
+            if script == "mobile: tap":
+                self.assertEqual(args, ({"elementId": "fixture-play", "x": 13.5, "y": 23.5},))
+                played = True
+                events.append("native-play")
+                return None
+            events.append("observe")
+            return after if played else before
+
+        session.execute_script.side_effect = execute
         result = gate._play_recovery_audio_preview(session, [
             {"filename": "recovery-aaaaaaaaaaaa.txt", "mimeType": "text/plain"},
             {"filename": "recovery-aaaaaaaaaaaa.wav", "mimeType": "audio/wav"},
@@ -325,6 +336,7 @@ process.stdout.write(JSON.stringify(result ?? null));
         self.assertEqual(events, ["observe", "native-play", "observe"])
         self.assertTrue(result["nativeControlUsed"])
         self.assertTrue(result["playbackAdvanced"])
+        session.click_element.assert_not_called()
         session.switch_to_native.assert_called_once()
         session.switch_to_app_webview.assert_called_once()
 
@@ -336,12 +348,19 @@ process.stdout.write(JSON.stringify(result ?? null));
             "audioPresent": True, "errorCode": None, "currentTimeSeconds": 0,
         }
         session.get_page_source.return_value = self._recovery_audio_tree()
-        session.click_element.side_effect = DriverError("native playback click failed")
+        observation = session.execute_script.return_value
+        session.execute_script.side_effect = lambda script, *_: (
+            self._raise_native_tap_error() if script == "mobile: tap" else observation
+        )
         with self.assertRaises(DriverError):
             gate._play_recovery_audio_preview(session, [
                 {"filename": "recovery-aaaaaaaaaaaa.wav", "mimeType": "audio/wav"},
             ])
         session.switch_to_app_webview.assert_called_once()
+
+    @staticmethod
+    def _raise_native_tap_error():
+        raise DriverError("native playback tap failed")
 
     def test_recovery_native_play_cannot_pass_bad_metadata_stalled_or_changed_audio(self) -> None:
         sources = [{"filename": "recovery-aaaaaaaaaaaa.wav", "mimeType": "audio/wav"}]
@@ -360,10 +379,13 @@ process.stdout.write(JSON.stringify(result ?? null));
                 gate = object.__new__(SimulatorSocialGate)
                 session = Mock()
                 session.get_page_source.return_value = self._recovery_audio_tree()
-                session.execute_script.side_effect = [
+                observations = iter([
                     before, {**before, "readyState": 4, "currentTimeSeconds": 0.3,
                              "durationSeconds": 1, **change},
-                ]
+                ])
+                session.execute_script.side_effect = lambda script, *_: (
+                    None if script == "mobile: tap" else next(observations)
+                )
                 with patch(
                     "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
                     side_effect=[0, 0, 0, 0, 31],

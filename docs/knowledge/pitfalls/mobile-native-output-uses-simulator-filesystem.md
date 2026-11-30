@@ -90,6 +90,15 @@ checks UTF-8 and both UTF-16 encodings before redaction, and retains the files
 for the existing final capture owner. A leak outside an eight-megabyte tail
 must still fail qualification.
 
+Native restart exports and removes the preceding launch's output files.
+The raw-input inspector must inspect every unexported launch in the current
+capture generation. It must refuse an empty scope, missing launch identity or
+missing current stream, while leaving those files for the original final
+capture. Rereading the exported generation fails on deleted paths and cannot
+qualify the restarted process. The parent regression exercises
+launch → capture → launch → inspect → final capture, including a leak in each
+current stream.
+
 XCTest formats `_XCINFLog` arguments before invoking the debug delegate.
 Dropping delegate forwarding therefore does not establish suppression before
 formatting. The isolated policy instruments imported diagnostic functions and
