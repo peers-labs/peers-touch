@@ -189,6 +189,15 @@ authority event/head identity. Host observer tests do not prove native restore.
 The archive phase must qualify unlogged native input and a genuinely fresh
 Alice installation through Machine Dev, keep Bob unchanged, and complete the
 original Recovery checks before it can claim PASS.
+The parent recomputes the original eleven pair assertions and the eight archive
+assertions through the same Gate producer. Every original Journey observation
+and completed restart, draft and receiver step remains required. Missing, failed
+or duplicate assertions cannot be replaced by archive-only results.
+The original capture owner records twelve UI stages: Settings READY; restored
+edit and quote, quote target and thread; five search states; retraction; and both
+visibly decrypted continuation receipts. Each stage requires native PNG and DOM
+references from its declared client and original evidence run. The public report
+keeps these references explicit while digesting private native observations.
 The currently installed observer and parent-input seams are source-level
 dependencies. Until startup/output qualification, fresh-destination admission
 and the original archive tail run successfully, they are not Native archive

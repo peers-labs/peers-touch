@@ -200,6 +200,21 @@ ARCHIVE_ASSERTION_NAMES = (
     "encrypted-bidirectional-continuation-with-unchanged-bob",
 )
 
+ARCHIVE_CAPTURE_CLIENTS = {
+    "backup-ready": "sim-ios",
+    "history-edit-quote": "sim-ios-recovery",
+    "history-quote-target": "sim-ios-recovery",
+    "history-thread": "sim-ios-recovery",
+    "search-edited": "sim-ios-recovery",
+    "search-original": "sim-ios-recovery",
+    "search-redactedEdited": "sim-ios-recovery",
+    "search-redactedOriginal": "sim-ios-recovery",
+    "search-control": "sim-ios-recovery",
+    "retraction": "sim-ios-recovery",
+    "continuation-forward": "sim-ios-peer",
+    "continuation-reverse": "sim-ios-recovery",
+}
+
 
 def require_archive_tail(value: object) -> Mapping[str, Any]:
     """Recheck mandatory observations before a Recovery PASS is projected."""
@@ -208,7 +223,7 @@ def require_archive_tail(value: object) -> Mapping[str, Any]:
         "destinationScope", "destinationPreparation", "destinationAuthentication",
         "destinationBuildIdentity", "backupCompletion", "inventory", "visibleHistory",
         "search", "redaction", "redactionUi", "continuation",
-        "receiverScopeBefore", "receiverScopeAfter",
+        "receiverScopeBefore", "receiverScopeAfter", "captures",
     })
     selection = archive["selection"]
     ids = _archive_object(archive["messageIds"], {"root", "quote", "thread", "edited", "control"})
@@ -359,6 +374,23 @@ def require_archive_tail(value: object) -> Mapping[str, Any]:
             or direction["senderPtid"] != expected_sender
         ):
             raise GateError("Recovery encrypted continuation was not decrypted by its receiver")
+    captures = _archive_object(archive["captures"], set(ARCHIVE_CAPTURE_CLIENTS))
+    for stage, client_id in ARCHIVE_CAPTURE_CLIENTS.items():
+        capture_id = f"archive/{client_id}/{stage}"
+        capture = _archive_object(captures[stage], {"clientId", "screenshot", "dom"})
+        if capture["clientId"] != capture_id:
+            raise GateError("Recovery archive capture belongs to another UI stage")
+        for name, media_type, filename in (
+            ("screenshot", "image/png", "screenshot.png"),
+            ("dom", "text/html", "web-dom.html"),
+        ):
+            reference = ArtifactRef.from_dict(capture[name])
+            if (
+                reference.gate_id != "mobile-simulator-recovery-e2e"
+                or reference.media_type != media_type
+                or reference.path != f"mobile-simulator-social/recovery/{capture_id}/{filename}"
+            ):
+                raise GateError("Recovery archive capture is not from the original UI owner")
     return archive
 
 
@@ -367,7 +399,7 @@ def project_recovery_report(
     provisioning_run_id: str, evidence_run_id: str, evidence_workspace_id: str,
 ) -> dict[str, Any]:
     from tooling.acceptance.gates.mobile.simulator_social_e2e import (
-        OPTIONAL_DIAGNOSTIC_SCOPE, SCENARIO_METADATA,
+        OPTIONAL_DIAGNOSTIC_SCOPE, SCENARIO_METADATA, SimulatorSocialGate,
     )
 
     allowed = _BASE_FIELDS | {
@@ -391,18 +423,65 @@ def project_recovery_report(
         raise GateError("Recovery report terminal state is inconsistent")
     if report["status"] == "PASS":
         journey = report.get("journey")
-        if not isinstance(journey, Mapping):
-            raise GateError("Recovery PASS has no original Journey")
+        _archive_object(
+            journey, _JOURNEY_IDS | _JOURNEY_FLAGS | _JOURNEY_OBSERVATIONS | {"scenario"},
+        )
+        if journey["scenario"] != "recovery" or any(
+            journey[key] is not True for key in _JOURNEY_FLAGS
+        ):
+            raise GateError("Recovery PASS lost an original completed Journey step")
+        for key in _JOURNEY_OBSERVATIONS - {"commandRecoveryMode", "postRecoveryReceiverElapsedMs"}:
+            if not isinstance(journey[key], Mapping) or not journey[key]:
+                raise GateError("Recovery PASS lacks an original Journey observation")
+        elapsed = journey["postRecoveryReceiverElapsedMs"]
+        if (
+            journey["commandRecoveryMode"] not in {"automatic", "manual"}
+            or type(elapsed) not in {int, float} or not 0 <= elapsed < float("inf")
+        ):
+            raise GateError("Recovery PASS has an invalid original receiver observation")
         archive = require_archive_tail(journey.get("archiveRecovery"))
         if archive["destinationPreparation"]["source"].get("head") != source["commit"]:
             raise GateError("Recovery archive creation is not bound to the current source")
+        for capture in archive["captures"].values():
+            for name in ("screenshot", "dom"):
+                reference = ArtifactRef.from_dict(capture[name])
+                if (
+                    reference.workspace_id != evidence_workspace_id
+                    or reference.run_id != evidence_run_id
+                ):
+                    raise GateError("Recovery archive capture does not bind the original run")
+        reported_source = report.get("source")
+        if not isinstance(reported_source, Mapping) or any(
+            reported_source.get(key) != source[key] for key in ("commit", "workspaceDigest")
+        ):
+            raise GateError("Recovery PASS source does not match original admission")
+        runtime = report.get("runtime")
+        if not isinstance(runtime, Mapping) or not runtime:
+            raise GateError("Recovery PASS lacks its original runtime observation")
+        for field in ("authentication", "actorIdentityPreparation", "captures"):
+            pair = _archive_object(report.get(field), {"sim-ios", "sim-ios-peer"})
+            if any(not isinstance(value, Mapping) or not value for value in pair.values()):
+                raise GateError("Recovery PASS lacks its original pair observations")
+        # Recompute all original predicates at their existing producer. The
+        # archive tail adds obligations; it cannot replace the retained pair.
+        generated = SimulatorSocialGate._assertions_from_social_evidence(
+            report_base=report, source_identity=reported_source, runtime_identity=runtime,
+            authentication=report["authentication"],
+            actor_identity_preparation=report["actorIdentityPreparation"],
+            captures=report["captures"], journey_result=journey,
+        )
         assertions = report.get("assertions")
-        required = {f"recovery:archive:{name}" for name in ARCHIVE_ASSERTION_NAMES}
-        if not isinstance(assertions, list) or not required.issubset({
-            item.get("name") for item in assertions
-            if isinstance(item, Mapping) and item.get("passed") is True
-        }):
-            raise GateError("Recovery PASS lacks mandatory archive assertions")
+        if (
+            any(item["passed"] is not True for item in generated)
+            or not isinstance(assertions, list)
+            or len(assertions) != len(generated)
+            or any(
+                not isinstance(item, Mapping) or item.get("passed") is not True
+                or not isinstance(item.get("name"), str) for item in assertions
+            )
+            or {item.get("name") for item in assertions} != {item["name"] for item in generated}
+        ):
+            raise GateError("Recovery PASS lacks original and archive assertions")
     metadata = SCENARIO_METADATA["recovery"]
     expected = {
         "artifactKind": "acceptance-gate-evidence-report",
@@ -452,6 +531,14 @@ def project_recovery_report(
             public_journey[key] = journey[key]
         for key in _JOURNEY_OBSERVATIONS & journey.keys():
             public_journey[key] = observation(journey[key])
+            if key == "archiveRecovery" and report["status"] == "PASS":
+                public_journey[key]["captures"] = {
+                    stage: {
+                        "clientId": capture["clientId"],
+                        **{name: ArtifactRef.from_dict(capture[name]).to_dict()
+                           for name in ("screenshot", "dom")},
+                    } for stage, capture in journey[key]["captures"].items()
+                }
         result["journey"] = public_journey
     if "assertions" in report:
         assertions = report["assertions"]

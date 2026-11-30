@@ -4304,6 +4304,8 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
             fixture["redaction"]["rows"]["messages"][3]["originalPlaintextSha256"] = digest(texts["edited"])
         events = []
         parent, sender_session, receiver_session, target = Mock(), Mock(), Mock(), Mock()
+        sender_session.client_id = "sim-ios"
+        receiver_session.client_id = "sim-ios-peer"
         receiver_session.session_id = "bob-appium"
         receiver_session.device.identifier = "bob-simulator"
         target.client_id = "sim-ios-recovery"
@@ -4372,9 +4374,25 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         gate._verify_build_identity = Mock(return_value=fixture["destinationBuildIdentity"])
         gate._restart_ios_application = Mock(side_effect=lambda *args, **kwargs: events.append("target-restart"))
         gate._open_chat_conversation = Mock()
-        gate._archive_visible_history = Mock(side_effect=lambda *args: (events.append("visible-history"), fixture["visibleHistory"])[1])
+        def visible_history(*args, capture):
+            events.append("visible-history")
+            for stage in ("history-edit-quote", "history-quote-target", "history-thread"):
+                capture(stage)
+            return fixture["visibleHistory"]
+
+        gate._archive_visible_history = Mock(side_effect=visible_history)
         searches = iter(fixture["search"].values())
-        gate._archive_search = Mock(side_effect=lambda *args: next(searches))
+        def search(*args, capture):
+            capture()
+            return next(searches)
+
+        gate._archive_search = Mock(side_effect=search)
+        def capture_client(artifacts, session, capture_id):
+            stage = capture_id.rsplit("/", 1)[-1]
+            events.append(f"capture:{stage}:{session.client_id}")
+            return fixture["captures"][stage]
+
+        gate._capture_client = Mock(side_effect=capture_client)
         gate._wait_for_value = lambda check, label: check()
         try:
             result = gate._run_recovery_archive_tail(
@@ -4401,6 +4419,10 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         self.assertLess(events.index("target:recovery.archive.observation:read"), events.index("wait-active"))
         self.assertLess(events.index("wait-active"), events.index("visible-history"))
         self.assertNotIn("target:runtime.prepareActorIdentity:", events)
+        self.assertEqual(len(result["captures"]), 12)
+        self.assertLess(events.index("visible-history"), events.index("capture:history-edit-quote:sim-ios-recovery"))
+        self.assertLess(events.index("capture:continuation-reverse:sim-ios-recovery"),
+                        events.index("native_recovery_clear"))
         self.assertEqual(events[-1], "native_recovery_clear")
 
     def test_original_tail_refuses_drift_lost_edit_null_capture_and_plaintext_redaction(self):

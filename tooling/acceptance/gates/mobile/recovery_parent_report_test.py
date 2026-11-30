@@ -18,7 +18,8 @@ from tooling.acceptance.core import ArtifactRef, ClientRuntime, EphemeralCapabil
 from tooling.acceptance.gates.mobile.recovery_parent_report import (
     project_recovery_cleanup, project_recovery_report,
     require_archive_readback, require_archive_preserved, require_settings_backup_ready,
-    require_archive_tail, ARCHIVE_ASSERTION_NAMES,
+    require_archive_tail, ARCHIVE_ASSERTION_NAMES, ARCHIVE_CAPTURE_CLIENTS,
+    _JOURNEY_IDS, _JOURNEY_FLAGS, _JOURNEY_OBSERVATIONS,
 )
 from tooling.acceptance.gates.mobile.simulator_e2e import (
     SimulatorAppiumSession, SimulatorOperationCancelled, UrllibAppiumTransport,
@@ -688,25 +689,152 @@ def archive_tail_fixture():
         "receiverScopeAfter": {"appiumSessionId": "bob-appium", "providerId": "bob-simulator",
                               "scope": {"phase": "ACTIVE", "deviceId": "bob-device", "generation": 1,
                                         "activeActorPtid": "bob", "activeStationPeerId": "station"}},
+        "captures": {
+            stage: {
+                "clientId": f"archive/{client}/{stage}",
+                **{name: ArtifactRef(
+                    workspace_id="a" * 16, gate_id="mobile-simulator-recovery-e2e",
+                    run_id=RecoveryParentBoundaryTests.evidence_run_id,
+                    path=f"mobile-simulator-social/recovery/archive/{client}/{stage}/{filename}",
+                    sha256="b" * 64, media_type=media_type,
+                ).to_dict() for name, media_type, filename in (
+                    ("screenshot", "image/png", "screenshot.png"),
+                    ("dom", "text/html", "web-dom.html"),
+                )},
+            } for stage, client in ARCHIVE_CAPTURE_CLIENTS.items()
+        },
     }
 
 
 class RecoveryMandatoryArchiveTailTests(unittest.TestCase):
-    def test_complete_observations_validate_and_project_without_private_authority(self):
-        archive = archive_tail_fixture()
-        require_archive_tail(archive)
+    def complete_report(self):
+        """Use the original assertion producer; this fixture is not product proof."""
         boundary = RecoveryParentBoundaryTests()
         report = boundary.report()
         report.update(status="PASS", completionStatus="DONE", proofStatus="PROVEN")
-        report["journey"] = {"scenario": "recovery", "archiveRecovery": archive}
-        report["assertions"] = [
-            {"name": f"recovery:archive:{name}", "passed": True} for name in ARCHIVE_ASSERTION_NAMES
-        ]
+        report["journey"] = {
+            "scenario": "recovery",
+            **{key: f"synthetic-{key}" for key in _JOURNEY_IDS},
+            **{key: True for key in _JOURNEY_FLAGS},
+            **{key: {"syntheticObservation": True} for key in _JOURNEY_OBSERVATIONS},
+            "archiveRecovery": archive_tail_fixture(),
+            "commandRecoveryMode": "automatic", "postRecoveryReceiverElapsedMs": 1,
+        }
+        report["source"] = {"commit": "a" * 40, "workspaceDigest": "clean"}
+        report["runtime"] = {"runtimeIdentityVerified": True}
+        report["authentication"] = {
+            client: {"stationPeerId": "station", "actorPtid": actor}
+            for client, actor in (("sim-ios", "alice"), ("sim-ios-peer", "bob"))
+        }
+        report["actorIdentityPreparation"] = {
+            client: {"prepared": True} for client in report["authentication"]
+        }
+        report["captures"] = {}
+        for client in report["authentication"]:
+            report["captures"][client] = {"clientId": client}
+            for name, media_type, filename in (
+                ("screenshot", "image/png", "screenshot.png"),
+                ("dom", "text/html", "web-dom.html"),
+            ):
+                report["captures"][client][name] = ArtifactRef(
+                    workspace_id="a" * 16, gate_id=report["gateId"],
+                    run_id=boundary.evidence_run_id,
+                    path=f"mobile-simulator-social/recovery/{client}/{filename}",
+                    media_type=media_type, sha256="b" * 64,
+                ).to_dict()
+        report["assertions"] = SimulatorSocialGate._assertions_from_social_evidence(
+            report_base=report,
+            source_identity=report["source"], runtime_identity=report["runtime"],
+            authentication=report["authentication"],
+            actor_identity_preparation=report["actorIdentityPreparation"],
+            captures=report["captures"], journey_result=report["journey"],
+        )
+        return report
+
+    def test_complete_observations_validate_and_project_without_private_authority(self):
+        report = self.complete_report()
+        require_archive_tail(report["journey"]["archiveRecovery"])
+        boundary = RecoveryParentBoundaryTests()
         result = boundary.project(report)
         encoded = json.dumps(result)
         self.assertNotIn("fresh-device", encoded)
         self.assertNotIn("originaltoken", encoded)
         self.assertEqual(result["status"], "PASS")
+        self.assertEqual(
+            result["journey"]["archiveRecovery"]["captures"],
+            report["journey"]["archiveRecovery"]["captures"],
+        )
+
+    def test_archive_assertions_cannot_replace_the_original_pair_obligations(self):
+        boundary = RecoveryParentBoundaryTests()
+        report = self.complete_report()
+        original_names = [
+            item["name"] for item in report["assertions"]
+            if not item["name"].startswith("recovery:archive:")
+        ]
+        self.assertEqual(len(original_names), 11)
+        for name in original_names:
+            for mode in ("missing", "failed", "duplicate"):
+                with self.subTest(name=name, mode=mode):
+                    changed = copy.deepcopy(report)
+                    item = next(a for a in changed["assertions"] if a["name"] == name)
+                    if mode == "missing":
+                        changed["assertions"].remove(item)
+                    elif mode == "failed":
+                        item["passed"] = False
+                    else:
+                        changed["assertions"].append(dict(item))
+                    with self.assertRaises(GateError):
+                        boundary.project(changed)
+
+    def test_archive_cannot_replace_or_downgrade_an_original_journey_step(self):
+        boundary = RecoveryParentBoundaryTests()
+        for field in _JOURNEY_IDS | _JOURNEY_FLAGS | _JOURNEY_OBSERVATIONS:
+            for mode in ("missing", "null", "false"):
+                with self.subTest(field=field, mode=mode):
+                    report = self.complete_report()
+                    if mode == "missing":
+                        report["journey"].pop(field)
+                    else:
+                        report["journey"][field] = None if mode == "null" else False
+                    with self.assertRaises(GateError):
+                        boundary.project(report)
+
+    def test_original_pair_observations_and_captures_are_required_for_pass(self):
+        boundary = RecoveryParentBoundaryTests()
+        for field in ("runtime", "source", "authentication", "actorIdentityPreparation", "captures"):
+            with self.subTest(field=field):
+                report = self.complete_report()
+                report.pop(field)
+                with self.assertRaises(GateError):
+                    boundary.project(report)
+        for field in ("authentication", "actorIdentityPreparation", "captures"):
+            for client in ("sim-ios", "sim-ios-peer"):
+                with self.subTest(field=field, client=client):
+                    report = self.complete_report()
+                    report[field].pop(client)
+                    with self.assertRaises(GateError):
+                        boundary.project(report)
+
+    def test_every_archive_ui_stage_requires_current_run_native_and_dom_refs(self):
+        boundary = RecoveryParentBoundaryTests()
+        for stage in ARCHIVE_CAPTURE_CLIENTS:
+            for mutation in ("missing", "foreign-run", "wrong-client", "wrong-media", "wrong-stage"):
+                with self.subTest(stage=stage, mutation=mutation):
+                    report = self.complete_report()
+                    captures = report["journey"]["archiveRecovery"]["captures"]
+                    if mutation == "missing":
+                        captures.pop(stage)
+                    elif mutation == "foreign-run":
+                        captures[stage]["screenshot"]["runId"] = "20261129T194621784952Z-" + "2" * 32
+                    elif mutation == "wrong-client":
+                        captures[stage]["clientId"] = "archive/another-client/" + stage
+                    elif mutation == "wrong-media":
+                        captures[stage]["screenshot"]["mediaType"] = "text/plain"
+                    else:
+                        captures[stage]["dom"]["path"] = "mobile-simulator-social/recovery/unrelated/web-dom.html"
+                    with self.assertRaises((GateError, ValueError)):
+                        boundary.project(report)
 
     def test_every_missing_tail_observation_or_boolean_substitute_is_rejected(self):
         for field in archive_tail_fixture():

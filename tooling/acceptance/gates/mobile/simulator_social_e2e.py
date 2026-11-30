@@ -53,6 +53,7 @@ from tooling.acceptance.gates.mobile.moments_cutover import (
 from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 from tooling.acceptance.gates.mobile.recovery_parent_report import (
     ARCHIVE_ASSERTION_NAMES,
+    ARCHIVE_CAPTURE_CLIENTS,
     require_archive_tail,
     require_archive_readback,
     require_archive_preserved,
@@ -5067,6 +5068,14 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
         }
         ids: dict[str, str] = {}
         known: dict[str, dict[str, str | None]] = {}
+        captures: dict[str, dict[str, Any]] = {}
+
+        def capture(stage: str, session: Any) -> None:
+            if ARCHIVE_CAPTURE_CLIENTS.get(stage) != session.client_id or stage in captures:
+                raise GateError("Archive UI capture has a wrong or repeated client/stage")
+            captures[stage] = self._capture_client(
+                artifacts, session, f"archive/{session.client_id}/{stage}",
+            )
 
         def wait_consumed(
             session: Any, message_id: str, text: str, *,
@@ -5175,6 +5184,7 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             )
             if source != after_backup:
                 raise GateError("Archive source changed during the visible backup")
+            capture("backup-ready", sender_session)
 
             destination = self._start_social_session(artifacts, server_url, target_spec)
             destination_build = self._verify_build_identity(
@@ -5243,10 +5253,17 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             recovered_actor = dataclasses.replace(sender, client_id=destination.client_id)
             journey.wait_for_authenticated_runtime(destination, recovered_actor)
             self._open_chat_conversation(destination, conversation_id)
-            visible = self._archive_visible_history(destination, ids, texts, edited, original)
+            visible = self._archive_visible_history(
+                destination, ids, texts, edited, original,
+                capture=lambda stage: capture(stage, destination),
+            )
             searches = {
-                "edited": self._archive_search(destination, conversation_id, edited, ids["edited"]),
-                "original": self._archive_search(destination, conversation_id, original, None),
+                key: self._archive_search(
+                    destination, conversation_id, token, expected_id,
+                    capture=lambda stage=key: capture(f"search-{stage}", destination),
+                ) for key, token, expected_id in (
+                    ("edited", edited, ids["edited"]), ("original", original, None),
+                )
             }
             redaction_command = journey.call_write_action(
                 destination, destination.client_id, "messaging.interact",
@@ -5276,11 +5293,15 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
                 or redacted_row["editedAtUnixMs"] is not None
             ):
                 raise GateError("Restored retraction retained original or edited plaintext")
-            searches.update(
-                redactedEdited=self._archive_search(destination, conversation_id, edited, None),
-                redactedOriginal=self._archive_search(destination, conversation_id, original, None),
-                control=self._archive_search(destination, conversation_id, control, ids["control"]),
-            )
+            searches.update({
+                key: self._archive_search(
+                    destination, conversation_id, token, expected_id,
+                    capture=lambda stage=key: capture(f"search-{stage}", destination),
+                ) for key, token, expected_id in (
+                    ("redactedEdited", edited, None), ("redactedOriginal", original, None),
+                    ("control", control, ids["control"]),
+                )
+            })
             self._open_chat_conversation(destination, conversation_id)
             redaction_ui = self._wait_for_value(
                 lambda: destination.execute_script("""
@@ -5295,6 +5316,7 @@ return row?.dataset.messageRetracted === 'true' && !row.querySelector('.message-
 """, ids["edited"], ids["control"], control),
                 "Visible retracted placeholder and retained control",
             )
+            capture("retraction", destination)
             continuation: dict[str, Any] = {}
             for direction, outgoing, incoming, actor in (
                 ("forward", destination, receiver_session, recovered_actor),
@@ -5310,6 +5332,15 @@ return row?.dataset.messageRetracted === 'true' && !row.querySelector('.message-
                     raise GateError("Archive continuation was not adopted as a command")
                 message_id = self._text(command.get("messageId"), "Continuation message ID")
                 row = wait_consumed(incoming, message_id, text, sender_ptid=actor.ptid)
+                self._open_chat_conversation(incoming, conversation_id)
+                self._wait_for_value(
+                    lambda: incoming.execute_script("""
+return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
+  n.dataset.messageUlid === arguments[0] && !n.closest('[hidden],[inert]')
+  && n.getClientRects().length > 0 && n.querySelector('.message-text')?.textContent === arguments[1]) || null;
+""", message_id, text), "Visible decrypted archive continuation",
+                )
+                capture(f"continuation-{direction}", incoming)
                 continuation[direction] = {
                     "messageId": message_id, "expectedPlaintextSha256": hashlib.sha256(text.encode()).hexdigest(),
                     "plaintextSha256": hashlib.sha256(self._text(row.get("plaintext"), "Received text").encode()).hexdigest(),
@@ -5328,6 +5359,7 @@ return row?.dataset.messageRetracted === 'true' && !row.querySelector('.message-
                 "visibleHistory": visible, "search": searches, "redaction": redaction,
                 "redactionUi": redaction_ui, "continuation": continuation,
                 "receiverScopeBefore": receiver_scope, "receiverScopeAfter": receiver_after,
+                "captures": captures,
             }
         finally:
             parent.recovery_native_operation("native_recovery_clear", {"clientId": sender.client_id})
@@ -5338,7 +5370,7 @@ return row?.dataset.messageRetracted === 'true' && !row.querySelector('.message-
 
     def _archive_visible_history(
         self, session: Any, ids: Mapping[str, str], texts: Mapping[str, str],
-        edited: str, original: str,
+        edited: str, original: str, *, capture: Callable[[str], None],
     ) -> dict[str, Any]:
         history = self._wait_for_value(
             lambda: session.execute_script("""
@@ -5355,6 +5387,7 @@ return body === arguments[2] && !edit.textContent.includes(arguments[3]) && labe
 """, ids["edited"], ids["quote"], edited, original, texts["root"]),
             "Visible restored edit metadata and quote preview",
         )
+        capture("history-edit-quote")
         self._click_ui(session, f'[data-action-id="chat.quote.{ids["quote"]}"]', "Reveal restored quote target")
         self._wait_for_value(
             lambda: session.execute_script("""
@@ -5363,6 +5396,7 @@ return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
   && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0) || null;
 """, ids["root"], texts["root"]), "Visible restored quote target",
         )
+        capture("history-quote-target")
         self._click_ui(session, f'[data-message-thread-root="{ids["root"]}"]', "Open restored thread")
         thread = self._wait_for_value(
             lambda: session.execute_script("""
@@ -5374,6 +5408,7 @@ return ids.includes(arguments[0]) && ids.includes(arguments[1])
   ? {rootMessageId: arguments[0], replyMessageId: arguments[1], visibleMessageIds: ids} : null;
 """, ids["root"], ids["thread"]), "Visible restored root and thread reply",
         )
+        capture("history-thread")
         return {
             "editedMessageId": ids["edited"],
             "editedTextSha256": hashlib.sha256(history["editedText"].encode()).hexdigest(),
@@ -5384,6 +5419,7 @@ return ids.includes(arguments[0]) && ids.includes(arguments[1])
 
     def _archive_search(
         self, session: Any, conversation_id: str, token: str, expected_id: str | None,
+        *, capture: Callable[[], None],
     ) -> dict[str, Any]:
         native = session.call_action("messaging.search", {
             "conversationId": conversation_id, "query": token, "limit": 100,
@@ -5421,6 +5457,7 @@ if (arguments[1] === null) {
 return {query: arguments[0], messageIds: rows.map(n => n.dataset.resourceId), coverage};
 """, token, expected_id), "Ready visible archive search with current coverage",
         )
+        capture()
         return {"nativeMessageIds": native_ids, "visible": observed}
 
     def _restore_visible_recovery_drafts(self, session: Any) -> dict[str, Any] | None:
@@ -7957,8 +7994,8 @@ return {
             "stationMocksUsed": False,
         }
 
+    @staticmethod
     def _assertions_from_social_evidence(
-        self,
         *,
         report_base: Mapping[str, Any],
         source_identity: Mapping[str, Any],
@@ -7977,7 +8014,7 @@ return {
         missing or failed observation is surfaced as a ``passed: False``
         assertion and the caller fails closed before sealing the report.
         """
-        scenario = self.scenario
+        scenario = report_base["scenario"]
         source_commit = source_identity.get("commit")
         source_digest = source_identity.get("workspaceDigest")
         assertions: list[dict[str, Any]] = [
