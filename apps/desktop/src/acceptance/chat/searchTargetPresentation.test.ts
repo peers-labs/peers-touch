@@ -77,12 +77,16 @@ describe('original Chat display and formatter evidence (SOURCE_CHECK)', () => {
     const before = document.body.innerHTML, active = document.activeElement;
     const result = observe();
     if (!result.accepted) throw new Error(result.reason);
-    expect(result.conversation.name).toEqual({ status: 'unknown' });
-    expect(result.conversation.lastAt).toEqual({ status: 'unknown' });
-    expect(result.conversation.tone).toEqual({ status: 'unknown' });
-    expect(result.messages.every(message => message.timeEvidence.domState === 'not-on-surface')).toBe(true);
-    expect(result.messages[0]).toMatchObject({ at: { status: 'unknown' }, tone: { status: 'unknown' },
-      timeEvidence: { resolved: formatChatMessageTime(12, 'main'), domAt: { status: 'unknown' } } });
+    expect(result.conversation.name).toEqual({ status: 'acquired', value: 'Original Bob' });
+    expect(result.conversation.lastAt).toEqual({ status: 'acquired', value: 'Original time' });
+    expect(result.conversation.tone.status).toBe('acquired');
+    expect(result.inactiveTracks).toEqual({ owner: 'desktop.SocialChatPage', conversationId: 'conversation',
+      threadRootId: 'root', navigationProgress: 1, leafProgress: 1, main: 'inert', catalog: 'inert' });
+    expect(result.messages[0]).toMatchObject({ at: { status: 'acquired', value: formatChatMessageTime(12, 'main') },
+      tone: { status: 'acquired' }, timeEvidence: { domState: 'mounted',
+        resolved: formatChatMessageTime(12, 'main'), domAt: { status: 'acquired', value: formatChatMessageTime(12, 'main') } } });
+    expect(result.messages[1].timeEvidence.domState).toBe('not-mounted');
+    expect(result.messages[2].timeEvidence.domState).toBe('not-on-surface');
     expect(result.threadRoot!.timeEvidence.domState).toBe('mounted');
     expect(result.replies![0].timeEvidence.domState).toBe('mounted');
     expect(document.body.innerHTML).toBe(before);
