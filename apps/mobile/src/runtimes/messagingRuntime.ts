@@ -216,13 +216,20 @@ export function createMessagingRuntimeDescriptor(): MobileRuntimeDescriptor {
       unsubscribeNavigation = null;
       unlistenProjection?.();
       unlistenProjection = null;
-      await transition;
-      await projectionDelivery;
       const scope = activeScope;
       clearActiveProjectionScope();
-      if (scope) {
-        await messagingDeactivate(scope);
-      }
+      // Native stop cancels worker reconciliation; draining it first can
+      // consume the teardown deadline before cancellation is requested.
+      const [stopped] = await Promise.allSettled([
+        scope ? messagingDeactivate(scope) : Promise.resolve(),
+        transition,
+        projectionDelivery,
+      ]);
+      // An activation already in flight may return after the initial fence.
+      const lateScope = activeScope;
+      clearActiveProjectionScope();
+      if (lateScope) await messagingDeactivate(lateScope);
+      if (stopped.status === 'rejected') throw stopped.reason;
       return {
         runtimeId: 'messaging',
         success: true,
@@ -347,7 +354,8 @@ function enqueueSessionTransition(
   const task = runRuntimeSessionTransition({
     previous: transition,
     context,
-    isScopeCurrent: () => sessionKey(admittedSession(useAuthStore.getState())) === sessionKey(session),
+    isScopeCurrent: () => activeRuntimeReadinessPort === readinessPort
+      && sessionKey(admittedSession(useAuthStore.getState())) === sessionKey(session),
     run: async (isCurrent) => {
       await synchronizeSession(session, isCurrent);
       if (isCurrent()) readinessPort.observeReady();
@@ -387,7 +395,7 @@ async function synchronizeSession(
   activeGeneration = status.activationGeneration;
   lastDeliveredLaneSequence = status.laneSequence;
   await reconcileStartupMessagingSession();
-  publishProjectionScope();
+  if (isCurrent()) publishProjectionScope();
 }
 
 function enqueueProjectionDelivery(event: MessagingProjectionEvent): void {

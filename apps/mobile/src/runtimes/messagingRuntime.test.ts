@@ -355,4 +355,60 @@ describe('Messaging projection hydration', () => {
     expect(ports.beginReadinessUpdate).not.toHaveBeenCalled();
     expect(ports.readinessFail).not.toHaveBeenCalled();
   });
+
+  it('requests native stop before draining a pending startup reconciliation', async () => {
+    let resolve!: (value: {}) => void;
+    ports.reconcile.mockImplementationOnce(() => new Promise((accept) => { resolve = accept; }));
+    const starting = start();
+    await vi.waitFor(() => expect(ports.reconcile).toHaveBeenCalledOnce());
+    const stopping = descriptors[0].teardown({ reason: 'app-unmount' });
+    try {
+      expect(currentMessagingProjectionScope()).toBeNull();
+      expect(ports.deactivate).toHaveBeenCalledOnce();
+    } finally {
+      resolve({});
+      await starting;
+      await stopping;
+    }
+    expect(currentMessagingProjectionScope()).toBeNull();
+    expect(ports.social.refreshSessions).not.toHaveBeenCalled();
+    expect(ports.readinessReady).not.toHaveBeenCalled();
+  });
+
+  it('fences a queued projection before draining its native lookup', async () => {
+    await start();
+    let resolve!: (rows: Awaited<ReturnType<typeof ports.list>>) => void;
+    ports.list.mockImplementationOnce(() => new Promise((accept) => { resolve = accept; }));
+    deliver('group-a');
+    await vi.waitFor(() => expect(ports.list).toHaveBeenCalledOnce());
+    const stopping = descriptors[0].teardown({ reason: 'app-unmount' });
+    try {
+      expect(currentMessagingProjectionScope()).toBeNull();
+      expect(ports.deactivate).toHaveBeenCalledOnce();
+    } finally {
+      resolve([{ conversationId: 'group-a', kind: 2 }]);
+      await stopping;
+    }
+    expect(ports.social.refreshSessions).toHaveBeenCalledOnce();
+    expect(ports.social.loadMessages).not.toHaveBeenCalled();
+  });
+
+  it('stops an activation that returns after teardown began without publishing it', async () => {
+    let resolve!: (value: Awaited<ReturnType<typeof ports.activate>>) => void;
+    ports.activate.mockImplementationOnce(() => new Promise((accept) => { resolve = accept; }));
+    const starting = start();
+    await vi.waitFor(() => expect(ports.activate).toHaveBeenCalledOnce());
+    const stopping = descriptors[0].teardown({ reason: 'app-unmount' });
+    resolve({
+      profileId: 'profile-a', deviceId: 'device-a',
+      activationGeneration: 1, laneSequence: 0,
+    });
+    await starting;
+    await stopping;
+    expect(ports.deactivate).toHaveBeenCalledOnce();
+    expect(currentMessagingProjectionScope()).toBeNull();
+    expect(ports.reconcile).not.toHaveBeenCalled();
+    expect(ports.social.refreshSessions).not.toHaveBeenCalled();
+    expect(ports.readinessReady).not.toHaveBeenCalled();
+  });
 });
