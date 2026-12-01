@@ -8,6 +8,9 @@ from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import GateError
 from tooling.acceptance.gates.chat import device_search_replay as replay
+from tooling.acceptance.gates.chat.device_search_e2e import UI_ASSERTIONS, validate_ui_inventory
+from tooling.acceptance.core import ArtifactRef
+from tooling.acceptance.gates.chat.native_two_client_e2e import GateError as NativeGateError
 
 
 def search_owner():
@@ -81,6 +84,61 @@ def original_frame():
 
 
 class OriginalReplayTests(unittest.TestCase):
+    def ui_inventory_fixture(self):
+        def ref(path, kind="application/json"):
+            return {"artifactKind": "acceptance-artifact-ref", "workspaceId": "a" * 16,
+                    "gateId": "chat-device-search-native-e2e",
+                    "runId": "20261201T000000000000Z-" + "b" * 32,
+                    "path": path, "sha256": "a" * 64, "mediaType": kind}
+        source = ArtifactRef.from_dict(ref("reports/chat-device-search-native-e2e.json"))
+        name = "recorded_before_action"
+        image, dom = ref("evidence/capture.png", "image/png"), ref("evidence/capture.html", "text/html")
+        frame_ref, journal_ref, input_ref = ref("evidence/frame.json"), ref("evidence/journal.json"), ref("evidence/input.json")
+        frame = {"artifactKind": "search-original-frame", "inputRef": input_ref,
+                 "screenshot": image, "dom": dom}
+        journal = {"artifactKind": "search-original-journal", "fixture": {"inputRef": input_ref},
+                   "frames": [{"name": name, "frameRef": frame_ref}], "entries": [], "gaps": []}
+        artifacts = {frame_ref["path"]: frame, journal_ref["path"]: journal}
+        store = SimpleNamespace(read_json=lambda reference: {
+            "artifactKind": "search-replay-transport", "payload": artifacts[reference.path],
+        })
+        search = {"ui": {name: {"screenshot": image, "dom": dom},
+                         **{required: {} for required in UI_ASSERTIONS}},
+                  "originalReplay": {"kind": "original-operation-observations", "state": "recorded",
+                                     "journalRef": journal_ref, "inputRef": input_ref,
+                                     "frameCount": 1, "entryCount": 0, "gapCount": 0}}
+        return search, source, store, journal, frame
+
+    def test_final_inventory_keeps_every_original_obligation_and_qualifies_recorded_extras(self):
+        search, source, store, _, _ = self.ui_inventory_fixture()
+        self.assertIs(validate_ui_inventory(search, source, store), search["ui"])
+        search["ui"].pop(next(iter(UI_ASSERTIONS)))
+        with self.assertRaisesRegex(NativeGateError, "all Search UI obligations"):
+            validate_ui_inventory(search, source, store)
+
+    def test_final_inventory_refuses_unrecorded_or_rebound_capture(self):
+        for change in ("unknown", "missing", "screenshot", "foreign-run", "gaps"):
+            search, source, store, journal, frame = self.ui_inventory_fixture()
+            if change == "unknown":
+                search["ui"]["unrecorded"] = {}
+            elif change == "missing":
+                search["ui"].pop("recorded_before_action")
+            elif change == "screenshot":
+                frame["screenshot"] = {**frame["screenshot"], "path": "evidence/foreign.png"}
+            elif change == "foreign-run":
+                journal["frames"][0]["frameRef"]["runId"] = "20261201T000000000000Z-" + "c" * 32
+            else:
+                journal["gaps"].append({"reason": "missing-original-operation"})
+            with self.subTest(change=change), self.assertRaises(NativeGateError):
+                validate_ui_inventory(search, source, store)
+
+    def test_legacy_inventory_still_requires_the_exact_original_set(self):
+        search = {"ui": {name: {} for name in UI_ASSERTIONS}}
+        self.assertIs(validate_ui_inventory(search, None, None), search["ui"])
+        search["ui"]["unknown"] = {}
+        with self.assertRaisesRegex(NativeGateError, "unrecorded"):
+            validate_ui_inventory(search, None, None)
+
     def test_return_stores_the_full_existing_transaction_and_its_new_read_without_an_extra_capture(self):
         observed = original_frame()
         context = {
