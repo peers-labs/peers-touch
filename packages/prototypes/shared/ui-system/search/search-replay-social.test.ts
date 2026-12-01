@@ -4,10 +4,58 @@ import { prepareCommonFixture } from './search-replay-common';
 import { socialReplayFixture } from './search-replay-social.fixture';
 import { decodeSearchTransport } from './search-replay-transport';
 import type { SocialProjection } from './search-replay-social.types';
-import { admitSocialObject } from './search-replay-social';
+import { admitSocialObject, admitSocialTarget } from './search-replay-social';
+import { nativeSocialSchema } from './search-replay-schema';
 
 afterEach(() => vi.unstubAllGlobals());
 describe('original Social common-window admission (source checks only)', () => {
+  async function originalPublicTarget(comment: boolean) {
+    const input = await socialReplayFixture(false, comment);
+    const frame = input.replay.frames[0], target = frame.targets[0];
+    const sourceId = 'station.social.public', namespace = 'social:public:station.test';
+    for (const read of [...frame.readObservation!.reads, frame.readObservation!.responseRead!]) {
+      Object.assign(read.sources[0], { sourceId, bindingId: 'social.station.public.read', noStore: true });
+    }
+    const association = frame.readObservation!.rows[0];
+    association.sourceId = target.sourceId = sourceId;
+    frame.presentation.model.groups[0].rows[0].resource!.sourceId = sourceId;
+    frame.presentation.model.groups[0].rows[0].kind = 'content';
+    for (const resource of [association.resource, target.requested, target.resolved,
+      input.projection.openedBy[0].resolved]) {
+      resource.authorityNamespace = namespace;
+      if (comment) resource.parent!.authorityNamespace = namespace;
+      else delete resource.anchor;
+    }
+    Object.assign(input.projection, { sourceId, authorityNamespace: namespace, noStore: true });
+    return { ...input, frame, target };
+  }
+  it.each([false, true])('retains the original public no-store namespace and comment=%s target', async comment => {
+    const input = await originalPublicTarget(comment);
+    const before = JSON.stringify([input.frame, input.target, input.projection]);
+    expect(() => nativeSocialSchema(input.projection, 'original public object')).not.toThrow();
+    expect(() => admitSocialTarget(input.replay, input.frame, input.target, input.projection)).not.toThrow();
+    expect(input.projection.noStore).toBe(true);
+    expect(JSON.stringify([input.frame, input.target, input.projection])).toBe(before);
+  });
+  it.each(['foreign', 'social:public:', 'social:public: space'])(
+    'still refuses unsupported original Social namespace %s', async namespace => {
+      const input = await originalPublicTarget(false);
+      input.projection.authorityNamespace = namespace;
+      expect(() => nativeSocialSchema(input.projection, 'original public object')).toThrow('UNSUPPORTED_FIELD');
+    },
+  );
+  it('refuses a declared public namespace from a private resolver', async () => {
+    const input = await originalPublicTarget(false);
+    input.target.binding = 'social.device.open';
+    expect(() => admitSocialTarget(input.replay, input.frame, input.target, input.projection))
+      .toThrow('WRONG_SOCIAL_SOURCE');
+  });
+  it('keeps the explicit anchor mandatory for a private post', async () => {
+    const input = await socialReplayFixture(true, false);
+    const frame = input.replay.frames[0], target = frame.targets[0];
+    delete target.resolved.anchor;
+    expect(() => admitSocialTarget(input.replay, frame, target, input.projection)).toThrow('WRONG_RESOLVED_ANCHOR');
+  });
   it.each([[true, true], [true, false], [false, true], [false, false]])(
     'admits private=%s comment=%s only after binding the original opened window', async (privateOwner, comment) => {
       const input = await socialReplayFixture(privateOwner, comment);

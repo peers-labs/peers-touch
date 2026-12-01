@@ -7,7 +7,7 @@ import type { SocialProjection } from './search-replay-social.types';
 import { artifactDigest, artifactKey, ReplayArtifacts, type ReplayJson } from './search-replay-artifacts';
 import { artifactRefSchema, checkInputBudget, diagnosticPresentation, ensure,
   originalRequirementsSchema } from './search-replay-schema';
-import { capturedRows } from './search-replay-reads';
+import { capturedRows, requiresCommonRow } from './search-replay-reads';
 import { sameJson } from './search-replay-actions';
 import { originalMessagingFields } from './search-replay-chat-common';
 import { originalSocialFields } from './search-replay-social-common';
@@ -176,7 +176,7 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
   const readbacks = await Promise.all(readbackRefs.map(async ref => ({ ref, data: await artifacts.load(ref) })));
   for (const frame of frames) for (const association of frame.readObservation?.rows ?? []) {
     const read = frame.readObservation!.reads.find(read => read.requestId === association.requestId);
-    if (!read?.sources.find(source => source.sourceId === association.sourceId)?.noStore) continue;
+    if (!requiresCommonRow(read, association)) continue;
     const hash = await artifactDigest(new TextEncoder().encode(association.resource.id));
     const matches = receipts.filter(item => item.data.resourceIdSha256 === hash);
     ensure(matches.length === 1, 'WRONG_COMMON_RECEIPT', association.rowKey);

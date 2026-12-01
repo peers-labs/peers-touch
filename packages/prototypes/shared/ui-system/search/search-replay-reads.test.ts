@@ -3,6 +3,7 @@ import { admitReplay } from './search-replay';
 import { prepareCommonFixture } from './search-replay-common';
 import { messagingReplayFixture } from './search-replay-chat.fixture';
 import { encodeSearchTransport } from './search-replay-transport';
+import { admitFrameReads } from './search-replay-reads';
 import type {
   ArtifactRef, CapturedAction, CapturedFrame, CapturedReadOperation, CapturedResourceRef, PrototypeSearchReplay,
 } from './search-replay.types';
@@ -67,6 +68,56 @@ function fixture(): PrototypeSearchReplay {
   return JSON.parse(JSON.stringify(input));
 }
 describe('original read relationships at Portal admission (unit counterexamples)', () => {
+  function publicNoStoreFrame(kind: 'social-post' | 'social-comment') {
+    const replay = fixture(), frame = replay.frames[0];
+    const sourceId = 'station.social.public', namespace = 'social:public:station.test';
+    const observation = frame.readObservation!;
+    for (const read of [...observation.reads, observation.responseRead!]) {
+      Object.assign(read.sources[0], { sourceId, bindingId: 'social.station.public.read', noStore: true });
+    }
+    const association = observation.rows[0];
+    association.sourceId = sourceId;
+    association.resource = {
+      kind, id: 'public-body', authorityNamespace: namespace, contentRevision: '1',
+      ...(kind === 'social-comment'
+        ? { anchor: { kind: 'comment' as const, id: 'public-body' },
+          parent: { kind: 'social-post' as const, id: 'public-parent', authorityNamespace: namespace } } : {}),
+    };
+    const row = frame.presentation.model.groups[0].rows[0];
+    row.kind = 'content';
+    row.resource = { kind, id: association.resource.id, sourceId };
+    return { replay, frame, association, source: observation.reads[0].sources[0] };
+  }
+  it.each(['social-post', 'social-comment'] as const)(
+    'retains a declared public no-store %s without applying private presentation rules', kind => {
+      const { replay, frame, source } = publicNoStoreFrame(kind);
+      const before = JSON.stringify(frame);
+      expect(() => admitFrameReads(replay, frame, new Map())).not.toThrow();
+      expect(source.noStore).toBe(true);
+      expect(JSON.stringify(frame)).toBe(before);
+    },
+  );
+  it('refuses a public post reference with a foreign explicit anchor', () => {
+    const { replay, frame, association } = publicNoStoreFrame('social-post');
+    association.resource.anchor = { kind: 'post', id: 'foreign' };
+    expect(() => admitFrameReads(replay, frame, new Map())).toThrow('COMMON_FIXTURE_REQUIRED');
+  });
+  it.each(['source', 'binding', 'namespace', 'empty-namespace', 'anchor', 'parent'] as const)(
+    'does not exempt an unqualified no-store public row with wrong %s', field => {
+      const { replay, frame, association, source } = publicNoStoreFrame('social-comment');
+      if (field === 'source') {
+        source.sourceId = association.sourceId = 'foreign';
+        frame.presentation.model.groups[0].rows[0].resource!.sourceId = 'foreign';
+      }
+      if (field === 'binding') source.bindingId = 'social.device.read';
+      if (field === 'namespace') association.resource.authorityNamespace = 'social';
+      if (field === 'empty-namespace') association.resource.authorityNamespace = 'social:public:';
+      if (field === 'anchor') association.resource.anchor!.id = 'foreign';
+      if (field === 'parent') association.resource.parent!.authorityNamespace = 'social';
+      frame.readObservation!.responseRead = structuredClone(frame.readObservation!.reads[0]);
+      expect(() => admitFrameReads(replay, frame, new Map())).toThrow('COMMON_FIXTURE_REQUIRED');
+    },
+  );
   it('keeps two original calls in a merged page rather than relabelling old rows', async () => {
     const replay = admitReplay(await prepareFixture(fixture())) as PrototypeSearchReplay;
     expect(replay.frames[1].readObservation?.rows.map(row => row.requestId)).toEqual(['read-page-1', 'read-page-2']);
