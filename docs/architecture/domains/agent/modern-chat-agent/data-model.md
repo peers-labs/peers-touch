@@ -21,6 +21,118 @@
 
 ## 2. Canonical Entities
 
+### 2.0C Task browser handoff
+
+The original `ask_user` ToolCall may carry an explicit `browser` containing
+the existing session and tab IDs. Its original ToolBatch decision and
+continuation remain the only task wait authority. A browser wait has no
+execution timeout; explicit return starts a fresh execution budget.
+`BrowserSession` retains the matching request, Turn, attempt, tab, site origin,
+state and monotonic lease version. It stores no login inputs or credentials.
+
+The original BrowserSession update owner accepts explicit takeover, return,
+same-origin replacement and end actions using the pending request and lease
+CAS. Control actions lock the original Turn, ToolCall and BrowserSession in
+that order and reject another actor, device, Topic or attempt. Lifecycle
+reports cannot transfer a pending control lease. Closing or losing the host
+retains its original wait; explicit replacement must use an owned live tab on
+the original device and same site in that task.
+
+An exact return replay may read the already committed lease after the original
+decision settles. It still validates the actor, current attempt, request, tab
+and preceding lease version; it never advances that lease or changes page
+metadata. Every new control action requires the original pending wait.
+
+The device Browser worker owns one complete transaction lock. Agent actions
+hold it through page mutation, observation, artifact storage and Station
+acknowledgement. Takeover drains that transaction before confirming human
+control. A signed dispatch pins the current browser lease version; retired
+versions and human-held sessions cannot act. An uncertain control commit stays
+human-held locally until its exact original CAS is reconciled.
+
+Return invalidates tab observation generations. The worker requires a new
+original screenshot before another Agent mutation. The approved original
+question result carries the returned session, tab and lease version with
+that screenshot requirement; it carries no form input. Snapshot element names
+exclude password values. Image admission continues to use the original
+current-batch signed screenshot boundary in §2.0B.
+
+### 2.0B Original browser screenshots
+
+`TurnArtifact` uses `IMAGE` with `image/png` and a canonical
+`BrowserArtifactSource` for a real browser screenshot. Its source pins the
+Topic, Turn, attempt, tool call, device, capability session, browser session,
+tab and generation from the signed request and locked original page. The
+original receipt owner validates that tuple against the owned active browser
+session before persisting it. Screenshots carry no workspace change facts and
+require only the browser observation capability.
+
+The original `browser.observe` binding authorizes navigate, snapshot and
+screenshot; `browser.interact` authorizes click, fill and submit. Their single
+manifest source instance identifies the original group, while each registered
+tool retains its own schema. Runtime tool selection and dispatch consume the
+same group mapping only for a client-native, client-owned browser manifest.
+The binding never expands into another group, MCP source or Station executor.
+
+The existing device ResourceRegistry owns immutable private PNG bytes
+independently of the browser profile. The existing artifact upload and read
+owners validate source, bounded PNG decoding, size and SHA-256 before use.
+Scoped reads require the current selected Topic and canonical expected source.
+A missing or damaged local original may use the same actor's verified Station
+copy; absence of both copies returns explicit recovery without inventing bytes.
+
+The original ordered tool-result row contains the image entry once at its
+matching attempt and call. The artifact projection Store owns private preview
+state and discards it on Session teardown. Preview embeds verified PNG only,
+and Save reuses the existing native chooser and current-session checks.
+The conversation layout includes the device workbench and the artifact preview
+in its capacity calculation. When their shared width cannot retain the existing
+chat-column floor, the existing preview drawer overlays the right area rather
+than shrinking the conversation. Closing it retains the Browser and original PNG.
+After the signed receipt creates the original artifact row, the same device
+receipt reporter automatically uses the existing private upload owner for
+images. Receipt replay reuses the same linked Station copy. Workspace files
+retain their explicit upload action.
+
+The original tool continuation admits only successful screenshot receipts from
+its current batch, original Turn and attempt. It verifies the selected input's
+exact ToolResult message and ToolCall ID, current owned browser/tab generation,
+private OSS ownership, complete PNG decoding, MIME, size and SHA-256. Upload in
+progress releases the original continuation claim without consuming pending
+directions or provider budget. The original direction/dispatch transaction
+rechecks capture-source ownership and current tab generation before committing.
+
+For an image-capable OpenAI-compatible model, the original adapter appends an
+explicitly attributed browser-image observation after the complete matching
+assistant/tool receipt block. The initial user message and native call IDs stay
+unchanged. Image bytes exist only in memory and the actual provider request;
+history, events and runtime snapshots never contain them. Later batches do not
+reuse the old image, while retries of the same request retain its exact bytes.
+Unsupported capability/adapter, unavailable original, source drift and budget
+exhaustion retain the artifact/task context and return a specific recovery error.
+
+### 2.0A Same-attempt direction
+
+`AgentTurnDirection` is a Station-owned immutable text admission bound to the
+authenticated Topic, original Turn, current attempt, tool-batch ID and iteration.
+It has its own idempotency key and ordered sequence; it is neither a
+`TurnQueueEntry` nor a first-dispatch `AgentTurnAmendment`. Duplicate commands
+return the original direction and current state. Withdrawal retains the text.
+
+Direct execution accepts directions while that batch runs or after its receipts
+settle, until the next provider dispatch is committed. Admission, withdrawal,
+Turn cancellation, and consumption serialize on the original Turn lock. Unknown
+effects, a consumed boundary, a superseded attempt and external runtimes cannot
+receive new directions. Accepted but unconsumed text remains readable after
+interruption, cancellation or a failed authority/budget check.
+
+The original continuation owner validates the complete model input, reserves
+its budget, persists applied direction messages and events, and marks the exact
+leased continuation dispatched in one transaction. Original tools and receipts
+retain their identity and bytes. Provider retries reuse that committed input;
+later continuations read its persisted messages. These commands never modify
+FIFO identities, positions or pending drafts.
+
 ### 2.1 AgentDefinition
 
 Durable Station-owned Agent configuration.
@@ -140,6 +252,23 @@ Rules:
 | `queued_turn_count` | Projection of bounded pending work |
 | `version` | Mutation conflict protection |
 | `created_at`, `updated_at` | Audit timestamps |
+
+Pending Turn queue entries have a monotonic `revision`, initialized to 1.
+Text editing carries the entry ID, observed entry revision, observed
+Conversation version and a distinct edit idempotency key. The existing
+`RevisionCommand` ledger stores `edit_queued_turn` with the deterministic
+request hash and typed original response. Same-key replay returns that response
+even after promotion; changed same-key bytes conflict. Editing increments both
+revisions and changes only `RequestPayload.user_input` plus the pre-bound
+`AgentTurn.user_input`. Cancellation and promotion advance the entry revision.
+Original enqueue identity, attachments, lease and queue sequence stay unchanged.
+
+`TurnQueueEntry.capability_authority` stores the immutable device/signing-key/
+capability-set and opaque workspace-grant anchor captured at enqueue. Promotion
+may resolve a matching current signed lease without rewriting the original
+request. Historical rows without an anchor retain original-live-session-only
+behavior. A rejected promotion settles the original queued Turn without an
+attempt and retains its admission rejection reason.
 
 Conversation status:
 
@@ -272,6 +401,7 @@ One provider/runtime execution attempt within a turn.
 | `runtime_snapshot` | Immutable provider/model/runtime facts |
 | `context_ledger_id` | Exact context build used |
 | `started_at`, `ended_at` | Timing |
+| `unknown_receipt_abandoned_at` | Authenticated owner's explicit end of unknown-receipt handling; not a resolved physical outcome |
 | `status`, `error_code` | Outcome |
 | `usage` | Attempt token/cost facts |
 | `provider_request_ref` | Redacted diagnostic reference |
@@ -284,6 +414,14 @@ cannot close a reopened Turn. Immutable lineage readback may provide
 snapshot. Unbound legacy events remain available only through the default
 current-attempt compatibility fence and are never inferred into an explicitly
 selected historical Attempt.
+
+The selected replay snapshot carries `attempt_id`, `first_sequence`,
+`last_sequence` and `event_count` from the same authorized fence. Count includes
+all durable events, not only text/tools. A reader rebuilding from sequence zero
+verifies count and both boundaries before declaring completeness; a retried
+attempt need not start at sequence one. Snapshot text is retained for API
+compatibility and final-response identity, and has no authority to replace
+ordered reader content.
 
 ### 2.7 RuntimeSnapshot
 
@@ -392,6 +530,22 @@ schema, and current input.
 
 Content bodies follow their owning storage and access policy. The ledger stores
 hashes/references unless full content is explicitly safe and required.
+
+The internal `agent_context_windows` record belongs to Context Assembly.
+Its unique `(conversation_id, branch_id)` key identifies one published effective
+history, with stable ID, epoch, summary, ordered covered/retained original
+references, source Topic version/head, generating Turn and canonical checksum.
+References retain original row ID/sequence, Turn, role/status, branch/parent,
+owner-maintained update version and original-row/metadata hashes. Original
+history bodies are never modified by window publication.
+
+The internal Turn fields `context_input_head_id`, `context_input_branch_id` and
+`context_input_anchored` preserve the admitted input authority across recovery.
+These are persistence details and do not introduce a public request override.
+Retained pending rows may complete through their original owner; a completed
+retained source or covered source that changes invalidates execution input.
+Window checksums canonicalize JSONB references before hashing, excluding
+storage timestamps and the checksum field itself.
 
 The ordinary Chat projection is a separate redacted contract:
 
@@ -538,6 +692,206 @@ effect after `execution_deadline`.
 - Integrity hash and export policy.
 
 Neither may carry an arbitrary client filesystem path as shared truth.
+
+File selections and line comments enter the original Topic input staging owner;
+they retain a workspace-relative identity and exact captured source instead of
+opening a viewer as a substitute for input. Durable admitted input, queue and
+same-attempt direction remain owned by their original Station services.
+The original `AgentAttachmentRef.source` carries the canonical relative path,
+full-snapshot SHA-256, WORKTREE or BASE side, immutable Git revision for BASE,
+and optional one-based inclusive line range. It is captured material metadata;
+it never authorizes Station or a tool to reread a local path. The existing OSS
+object and attachment checksum remain the authority for model-consumed bytes.
+Station validates portable paths, digest, side/revision and selected line count,
+clones this source at admission and retains it in the original context summary.
+Whole-file source digest must equal the admitted object's digest.
+Tool file feedback uses BEFORE/AFTER and `source_artifact_id` for the immutable
+original, keeping these sides distinct from a Git BASE. The file owner retains
+predecessor bytes before replacement and exact written bytes after replacement
+through the dispatch's existing ExecutionControl/ResourceRegistry. Receipt
+materialization never rereads a mutable path. The Portal maps original diff hunk
+coordinates to the matching snapshot, uploads its original if needed, then stages
+selected bytes and optional comments in the existing composer. Ordinary Send,
+queue and direction retain submission ownership. Station revalidates the
+original ToolCall/dispatch/receipt, path, role, full digest and exact inclusive
+range against the original private OSS bytes; matching line counts alone cannot
+authenticate tool selections. Topic or account changes retire reads and uploads.
+Desktop's original read command captures at most 10 MiB through the authorized
+directory capability, rejects NUL/invalid UTF-8, and returns actual bytes' hash,
+side and root identity. Selection preserves CRLF, BOM and final terminators.
+Original Git hunk coordinates resolve deletion comments to BASE bytes and
+addition comments to WORKTREE bytes. Selection checks the displayed snapshot's
+hash and hunk content before staging; a changed file requires reopening.
+Deleted files retain their immutable BASE reader. Original draft storage and
+message cache preserve source metadata across reload and request history.
+The existing conversation message response returns the persisted `source` using
+protobuf field names and named side values, including zero line bounds for a
+whole file. It does not derive source from the current workspace or filename.
+Admitted attachment checksums use `sha256:<hex>`; `source_sha256` remains the
+bare full-snapshot digest, which can differ from a selected range's checksum.
+The existing Topic Runtime clears the file projection on teardown; Session,
+workspace and file-open generations reject retired reads and uploads.
+File paste/drop uses that same attachment staging. The Desktop webview disables
+Tauri's native drop interception so user-dropped `File` bytes reach the Composer's
+HTML file event; no renderer-supplied absolute path becomes filesystem authority.
+Request and unresolved-question drafts are local Station/Actor-scoped intents,
+not new conversation or wait authorities.
+Request history is derived from admitted user messages, retaining their actual
+text and admitted attachment references. Browsing history saves the unsent draft
+and restores it on return; detaching a historical reference cannot delete its
+previously consumed object. File search continuation retains unvisited entries
+and the original authorized workspace identity.
+Unresolved answers use the existing client draft storage domain, keyed by Topic,
+ToolCall, request revision and payload identity. The tool Runtime owns that draft
+projection and clears it when the original request settles. Station/Actor storage
+scope survives remounts; Session generation fences hydration and late decisions.
+Missing, queued or pending ToolCall projections during replay are not settlement
+and must retain that intent until the same Station question is hydrated.
+Only an accepted answer or a terminal ToolCall fact clears its draft.
+
+Tool resources retain their original call/attempt, actual content type, size,
+hash and opaque locator through receipt, authorized read, display and supported
+model consumption. Browser source requirements in §2.0B still apply to browser
+captures. Command output uses the device execution owner's retained logs,
+cursor reads and actual byte counts; a bounded display is not the complete log.
+Signed active execution reports use `ClientCapabilityExecutionState` from the
+original capability pull. Station stores monotonically increasing byte counts
+on the original ToolCall and appends one typed progress event per changed report.
+Repeated reports emit nothing, and retired dispatches or terminal Turns cannot
+publish progress. The progress transaction acquires Turn before updating ToolCall,
+after the pull's lease transaction has released its lock. Original Turn replay
+and the existing tool Runtime consume that same event; counts never settle a tool.
+MCP stdio execution shares the command owner's process tree. Its original
+transport module owns both pipe workers; the supervisor only observes the
+admitted stop signal and deadline. Initialization succeeds before the final
+request is written. Every return path stops/reaps the tree before joining both
+workers, including a server that never consumes stdin.
+The original HTTP MCP exchange owns one asynchronous runtime; cancellation drops
+the active request and response future before it returns. It does not leave a
+detached blocking transport.
+Unix commands and MCP stdio share the isolated process-group owner. Windows
+commands start suspended, enter one non-inherited kernel Job, then resume the
+initial thread of that exact child. A failed assignment/resume cannot run the
+command. Stop and handle closure terminate all Job members even after the leader
+exits; output pipes are joined only after this cleanup.
+Browser tools consume the same worker stop signal and signed execution deadline.
+Cancellation drops the current CDP future, then stops loading and running scripts
+on the exact owned tab while retaining the original agent control guard.
+Cleanup refreshes tab metadata, invalidates old observation refs and requires a
+fresh screenshot. It preserves the session, cookies and form data. An unconfirmed
+stop is an explicit failure and never implies no side effect or allows replay.
+The connector execution owner checks the same stop signal before reading its
+pinned connection projection and before publishing the result. Its currently
+advertised resources are local connection status/profile reads; this contract
+does not invent a provider request or another connector transport.
+MCP wire content is normalized into proto-defined `ToolResultContents`.
+Short text remains inline; complete embedded text, image, audio and binary
+bodies become `ToolResultResource` references with original size, MIME and digest.
+The original execution capture writes these bytes into the same L2 registry under
+`MCP_RESOURCE`; URI labels never authorize a path read or network fetch.
+Publishing the retained original uses that registry's validated MIME as the
+existing OSS multipart file-part `Content-Type`. OSS retains the declared type
+subject to its upload policy; the filename cannot replace resource MIME.
+The same multipart owner carries the MIME declared by a native file upload.
+Selected snapshot lines use `text/plain` even when their preserved filename
+ends in `.md`; the file-path builder must not substitute its generic default.
+Callers without a declared MIME retain `application/octet-stream` and Station's
+existing inference. Bucket, visibility, conversation scope, streamed progress,
+authentication and non-replayable submission remain in the original upload path.
+Completion still requires the actor-private object's exact MIME essence,
+size and SHA-256. A CAS hit with different original metadata stays rejected;
+publication cannot rewrite an existing object or weaken the receipt checks.
+Raw base64 bodies do not enter normalized continuation JSON. A server artifact
+array cannot introduce local references. MCP `isError` and transport failures
+use the original qualified `ToolExecutionFailure` adapter and FAILED receipt.
+Finalized captured resources remain in that receipt even when normalization
+fails later; reading their metadata cannot finalize a live partial writer.
+Configuration and policy stay in the original MCP owner. The stdio exchange,
+HTTP/SSE exchange, content normalization and transport checks are separate
+modules; none creates a second configuration or resource authority.
+`application/mcp/mod.rs` binds `stdio.rs`, `http.rs` and `contents.rs`; its
+`tests.rs` module exercises those same compiled owners, including original media
+bytes and text MIME normalization. Transport or content copies must not remain
+inline in `mod.rs`, where they would disconnect the extracted implementation
+and its regression coverage.
+Native MCP proof stages its original stdio fixture once into the bound actor
+filesystem. The same actor file owner observes actual calls and writes the
+release marker, including on remote Runtime Cells; orchestrator-local files
+cannot stand in for the Desktop receiver's call log or release state.
+Generic PNG, JPEG and WebP originals use `IMAGE` plus `tool_source`; only
+browser captures carry `browser_source`. Before media preview, the original
+reader verifies the full size and digest and decodes the declared format with
+a 20 MiB byte limit and a 20-million-pixel image limit. PCM WAV preview
+validates its RIFF length, format and data chunks. Unsupported formats retain
+their original download and do not enter a media renderer.
+The tool content view decodes the qualified `ToolResultContents` envelope.
+Each resource must match the original Task, Turn, ToolCall, size, MIME and digest
+in the existing artifact projection before it opens the original Portal.
+Inline text remains inert text. The Portal uses the shared Image and AudioPlayer
+primitives; a verified resource read never turns a registry reference into an
+OS path or a URI fetch.
+The original `TurnArtifact.tool_source` identifies Conversation, Turn, Attempt,
+ToolCall, Device, CapabilitySession, request, fence and content role.
+`ResourceRegistry` stores original bytes incrementally in its existing actor/device
+L2 database and publishes immutable metadata only after the digest is known.
+Pending writes keep that same typed source in the registry. Only the original
+receipt ledger's interrupted-request recovery may finalize their captured bytes;
+opening the registry or reading a page cannot finalize a live writer.
+Recovery selects the exact request and fence and retains `RECONCILED_UNKNOWN`.
+Its resources do not create success, model continuation or a new side effect.
+Identical resource replay preserves metadata; changed scope or bytes conflicts.
+Upload consumes a bounded registry reader through the original Station multipart
+owner. That reader verifies the complete digest before accepting EOF.
+Creating missing parent directories stays inside the original approved workspace
+and side-effect receipt boundary. Rust write/edit share `WorkspaceFile`: it opens
+the canonical granted root once and performs parent creation, original-byte reads,
+exclusive staging and atomic replacement relative to directory handles. Existing
+parent/target symlinks are rejected; a concurrent parent replacement cannot
+redirect mutation outside the opened directory. It does not broaden grants.
+Known device failures retain the proto-defined `ToolExecutionFailure` in the
+original bounded-result JSON. The qualified ToolCall receives a FAILED receipt
+with its original code, specific reason and recovery hint; it is not recorded
+as applied and cannot contribute successful file-version provenance. Captured
+stdout/stderr and other original resources remain readable with the FAILED
+receipt. The original durable
+ToolResult supplies those same bytes to model continuation, replay and UI.
+Child execution inspection reads the original task owner and returns to the
+parent; it does not create another task execution or expose Atelier.
+
+Logical file versions use the existing Task Workbench
+[original-source contract](../task-workbench/data-model.md#成果). A supported
+document's filename is presentation metadata, never a fixed example-name
+admission rule. Version readers, exports and later inputs consume the same
+immutable bytes and version content type.
+Desktop's common text reader consumes those bytes in File Dock, the original
+artifact detail and the selected logical version. It renders Markdown, inert
+CSV/TSV cells, JSON and highlighted source without executing HTML or formulas.
+Structured rendering and source pages are bounded independently of full-original
+copy/export. Original artifact preview reuses the authorized download owner:
+exact local registry identity and digest or the owned OSS copy, with an 8 MiB
+UTF-8 document limit for full document previews. Retained tool originals use
+continuous byte cursors on the producing device and through the same private
+OSS owner on other devices, at most 64 KiB and 500 lines per displayed page.
+Remote ranges require the receipt's exact size and SHA-256, a matching ETag,
+Content-Range and response length; a whole-file fallback is rejected.
+Ranges stop at complete UTF-8 characters and preserve CRLF; their response binds
+offset, next offset, total size, original digest and range digest. The existing
+artifact Store retains only the current page body and cursor history. Retired
+Session and superseded read callbacks cannot publish another page.
+The common original-text reader displays those pages without parsing a partial
+JSON/Markdown document. When the first bounded read contains the complete
+original, the Store also verifies its full digest and content type, then supplies
+the complete document to the common format reader without pagination metadata.
+CSV/JSON previews and the source switch therefore remain available for small
+tool resources. Copy means the displayed page; Download reads the verified
+complete original. ToolCall records link to their own retained resources in the
+original Portal. Registry locators never become OS file paths: retained-resource
+actions use that viewer or the original scoped save/download command. Full
+downloads stream through the original transport and verify size and digest at
+EOF before atomically publishing the selected destination. Session changes or
+integrity failures remove only the request-owned temporary output and preserve
+an existing destination.
+The browser PNG tuple and 20 MiB cap are unchanged.
 
 ### 2.13 TurnUsage And Feedback
 
@@ -709,9 +1063,16 @@ conversation remains when admission fails before acceptance.
 
 ### CancelTurn
 
-Idempotent. Returns current terminal status if already terminal. Cancellation
-propagates to current attempt, provider process, approval/tool waiter, and
-queued children.
+Cancellation uses the original Turn lock and authenticated Topic owner.
+Ordinary terminal mutations remain rejected. For an interrupted, failed or
+cancelled Turn with an unresolved `UNKNOWN_SIDE_EFFECT`, an explicit owner
+cancel records `unknown_receipt_abandoned_at` through ToolDispatch and returns
+the command acknowledgement `unknown_receipt_abandoned`. Repeating it retains
+the same timestamp. It closes receipt recovery, dispatch and continuation
+authority, without changing the original Turn, Attempt, message, receipt status,
+error or result. Diagnostic Tool facts expose this decision after reopening.
+Files and partial output remain retained; Retry still rejects the unknown
+physical outcome. Internal execution cancellation cannot make this decision.
 
 ### Revision Commands (`MCA-D08A`)
 
@@ -739,6 +1100,24 @@ Requires one failed, cancelled, or interrupted `source_turn_id`. It creates a ne
 Request carries conversation ID, source Turn ID, idempotency key, and expected
 conversation version. Retry is rejected for non-terminal, completed, or
 superseded Turns.
+
+An explicit credential repair may refresh a direct runtime binding only for
+the same original failed Turn with zero ToolCalls across all its attempts.
+Admission records a credential-free fingerprint of the effective Provider
+owner, record, HTTP endpoint, protocol, model source and execution behavior on
+each attempt. A repair requires that original fingerprint and unchanged
+Agent/profile, thinking mode, capabilities and budget; a later Turn refreshing
+the conversation binding cannot bypass this check. The conversation binding
+and new attempt commit atomically, retaining every previous snapshot. The
+candidate keeps current resolver provenance and must pass the ordinary strict
+authority check before dispatch. Historical attempts without a fingerprint
+cannot admit a credential repair.
+
+Bound snapshot reads select the newest integrity-checked attempt that matches
+the current binding. External session reset may use its prior snapshot only
+through the external-runtime owner's committed reset fence. Shared Provider
+retirement checks use effective owner and model-grant resolution, so a personal
+same-name record cannot replace a revoked Station-owned Provider.
 
 #### EditAndResend
 
@@ -869,6 +1248,22 @@ has been admitted.
 Tool invocation is not a `CapabilityOperation`. It remains a `ToolCall` inside
 the canonical Turn. Capability operations cover install/configure/test/connect/
 reconnect/uninstall and their local resource lifecycle.
+
+The existing device-signed `PullClientCapabilityRequests` also carries observed
+`ClientCapabilityExecutionState` entries for running ToolCalls. Station checks
+each entry against the actor/device/session and original request, ToolCall,
+fencing token, dispatch sequence and payload hash. It returns stop controls
+from the persisted Turn and ToolCall state. Counters are observations; they
+cannot grant execution, change its fence, or supply a terminal result.
+
+The Desktop worker owns and joins its admitted execution thread. PREPARED
+submission and lease renewal are serialized; after PREPARED, the original
+envelope remains immutable while the worker renews and polls. Renewal may
+replace an unacknowledged pending dispatch but must not invalidate or reissue
+an acknowledged PREPARED dispatch. A terminal receipt under an older lease
+revision uses that dispatch's original recovery credential. Terminal submission
+and renewal are serialized to avoid accepting a local authority check before
+a concurrent renewal retires it.
 
 Consequently, J03 `ERR-O06` applies to the ToolCall
 `ReceiptRecoveryCredential` expiry boundary. The similarly named J04 cell
@@ -1689,6 +2084,22 @@ Transactional invariants:
   `RECONCILED_UNKNOWN` becomes `blocked` and creates no automatic
   continuation. "Continue without tool" is a separate explicit recovery
   command and therefore cannot reuse or mutate the blocked continuation key.
+- `SubmitToolApprovalDecisionRequest.recovery` binds the owned Topic, Turn,
+  source attempt and expected Topic version. Its complete tuple participates in
+  the original decision hash. Accepted recovery returns a typed acknowledgement
+  containing the source/new attempts, continuation and committed Topic version.
+  Revision admission, denied feedback messages, the new integrity-checked
+  `RuntimeSnapshot.tool_approval_recovery`, Topic CAS and decision acknowledgement
+  share the same transaction. The queue key is
+  `(original_turn_id, new_attempt_id, original_tool_batch_id)`.
+  The snapshot retains denied call/name/capability identities and feedback
+  message IDs; those are policy feedback, never `ToolResult` or APPLIED receipts.
+  The runtime snapshot hash includes the entire recovery object when present:
+  source attempt, batch, decision, denied identities and feedback IDs. A changed
+  recovery object with the original committed hash cannot authorize reading or
+  dispatch. Snapshots without recovery retain their original hash representation.
+  Original pending directions move to the new attempt without changing their
+  text, sequence or command identity.
 - Duplicate result delivery returns the original acknowledgement. It cannot
   append a second ToolResult event or schedule another model step.
 - A Station continuation worker claims `ready` rows with a durable lease. An
@@ -2054,3 +2465,94 @@ Their transport projection follows the shared typed-error contract: exact
 stable code, locale key, retryability, terminality, and an allowlisted detail
 map. Rejected commands preserve the latest authority revision and have zero
 runtime execution count.
+
+### 8.14 Retained Tool Resources
+
+High-frequency file reads and directory listings render only original builtin
+receipt fields. Read content, byte counts, missing-file probes and truncation
+remain exact. Unknown payloads keep their original raw view. Search identifies
+the actual `find`/`grep`/`rg` shell command and retains stdout, stderr, exit,
+failure, truncation and original resource references; display does not invent
+structured search matches.
+
+A tool location is a reference, not filesystem authority. The original
+workspace owner verifies the current Topic and Session, original ToolCall,
+execution device and current authorized root before opening through the same
+root-bound reader or directory owner. Opening reads the current file, not a
+historical snapshot. It never adds another allowed root.
+
+`DelegationResult` retains the original `child_conversation_id` and optional
+`child_turn_id` alongside its task label. A failed executor retains an already
+persisted child. The original Tool Registry publishes `delegate_task` through
+the builtin Station capability manifest and normal Agent binding. Its schema
+matches `DelegationTask` (`TaskID`, `Description`, `RequestedTools`); the original
+Station Turn worker supplies parent identity and depth after committed dispatch.
+The registry handler rejects direct execution, so registration adds no alternate
+child executor or authorization path. Returning a child still waiting on tools records `RUNNING`,
+without a fabricated end time. A terminal delegation result remains the
+original call's observation; it is not rewritten by a later child read.
+The committed parent worker passes its selected client capability session to the
+child's normal Turn admission. The child establishes its own attempt and
+readiness snapshot, revalidates that session and its current grants, and
+intersects the authorized tools with the delegated toolset. It does not copy the
+parent's readiness snapshot or authorized capability set. Workspace access
+remains bound to that session's device grants; delegation adds no root.
+The original Portal owner reads the actor-authorized child Conversation and
+message pages, checks its actual parent, and shows original input/output and
+tool records. Pages retain at most 200 visible rows; original history remains
+in the Conversation owner. Turn evidence uses the existing diagnostics owner.
+The parent Topic, draft and execution stay selected, and Return closes the
+inspection or restores its preceding view. Session teardown clears child
+records; late reads cannot publish across Topic or account replacement.
+
+`TurnArtifact.tool_source` identifies one original admitted device dispatch by
+conversation, Turn, attempt, ToolCall, device, capability session, request and
+fencing token. Its role distinguishes complete output, stdout, stderr, file
+before/after snapshots and MCP resources. This provenance cannot authorize
+another execution or substitute another dispatch.
+
+The existing device `agent-client-resources` L2 registry retains original bytes
+in ordered chunks. A completed resource publishes immutable metadata with its
+full byte count, MIME type and SHA-256. The opaque locator resolves through that
+registry; no workspace path or plaintext log mirror reaches Station. Files
+captured after a mutation are independent of later workspace edits.
+
+The original signed terminal receipt carries these resource references even
+when a command fails, times out or is cancelled. Its bounded stdout/stderr
+preview is separate from the full retained streams. Oversized tool results
+retain the complete original and return its reference in the bounded result.
+Station validates the typed source against the stored original ToolCall before
+persisting metadata. Stream roles require a shell dispatch, snapshot roles
+require a file mutation and MCP roles require an MCP dispatch.
+
+The original artifact list, preview, download and private OSS upload owners
+continue to govern reads. Preview ranges use a byte offset and bounded limit in
+the same immutable version, and require the selected conversation and exact
+expected tool source. Scope and metadata are rechecked before reading. The
+response carries the original digest, range digest, total size and next offset.
+An account change retires the pending read before UI publication.
+
+The existing ToolRegistry exposes `tool_artifact_read` for model text reads.
+The model supplies an artifact ID and byte cursor, never a path or OSS key.
+TurnArtifact resolves the same actor, conversation, original dispatch and its
+applied/failed receipt before the original OSS reader opens a private byte
+range. Each UTF-8 page contains at most 2048 bytes and returns the original
+digest, range digest and next cursor. Missing uploads remain explicit
+recoverable tool results; unknown-side-effect receipts never become model input.
+
+The original Provider observation owner also consumes generic PNG/JPEG/WebP
+and PCM WAV from a successful receipt's qualified `ToolResultContents`.
+Each reference must match its original artifact metadata and dispatch; the
+selected continuation must contain the exact tool message. Original private
+bytes require matching length, digest, MIME and actual media decoding before
+dispatch. Model image/audio capability, adapter, count and byte budget apply
+to user attachments and tool observations together. The source is revalidated
+when committing the continuation. Browser screenshots retain their additional
+session/tab/generation check; generic media never claims that browser source.
+
+OpenAI-compatible requests append the ephemeral observation after the entire
+assistant/tool receipt block. Images use image input and WAV uses native
+`input_audio`; neither replaces the initial user request nor becomes a new
+history message. Unsupported models/adapters retain the original and return
+specific recovery guidance. Only the current successful batch supplies automatic
+media; failed and historical receipts remain explicit original reads.

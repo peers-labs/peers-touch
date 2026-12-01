@@ -1,5 +1,9 @@
-import { useRef, useEffect, useLayoutEffect } from 'react';
+import {
+  useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
+  type Ref,
+} from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { ConversationIndexTarget, geometry } from '@peers-touch/ui';
 import { useChatStore } from '../store/chat';
 import { MessageBubble } from './MessageBubble';
 import { FollowUpChips } from './chat/FollowUpChips';
@@ -7,9 +11,34 @@ import { FollowUpChips } from './chat/FollowUpChips';
 interface MessageListProps {
   scrollRef?: React.RefObject<HTMLDivElement | null>;
   highlightedMessageId?: string | null;
+  navigationRef?: Ref<MessageListHandle>;
+  onReadingMessageChange?: (id: string | null) => void;
+}
+export interface MessageListHandle {
+  locateMessage: (id: string) => void;
 }
 
-export function MessageList({ scrollRef, highlightedMessageId }: MessageListProps) {
+function scrollBounds(element: HTMLDivElement) {
+  return {
+    top: element.scrollTop,
+    end: Math.max(0, element.scrollHeight - element.clientHeight),
+  };
+}
+
+type ReadingScroll = {
+  top: number; end: number; following: boolean; clampedTop: number | null;
+};
+
+function retainClampedPosition(reading: ReadingScroll, next: { top: number; end: number }) {
+  if (!reading.following && next.end < reading.end
+    && next.top < reading.top && next.end - next.top <= 1) {
+    reading.clampedTop ??= reading.top;
+  }
+}
+
+export function MessageList({
+  scrollRef, highlightedMessageId, navigationRef, onReadingMessageChange,
+}: MessageListProps) {
   const messages = useChatStore((s) => s.messages);
   const appendComposer = useChatStore((s) => s.appendComposer);
   const sendMessage = useChatStore((s) => s.sendMessage);
@@ -22,17 +51,151 @@ export function MessageList({ scrollRef, highlightedMessageId }: MessageListProp
     && lastMessage.followUpSuggestions.length > 0;
 
   const totalCount = messages.length + (showFollowUp ? 1 : 0);
+  const getItemKey = useCallback(
+    (index: number) => messages[index]?.id ?? `follow-up:${lastMessage?.id}`,
+    [messages, lastMessage?.id],
+  );
 
   // TanStack Virtual owns imperative measurement state and is intentionally not compiler-memoized.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: totalCount,
     getScrollElement: () => scrollRef?.current ?? null,
-    estimateSize: () => 80,
+    getItemKey,
+    // Conservatively estimate an unmeasured multiline message so a cold jump
+    // does not first mount a viewport full of undersized rows.
+    estimateSize: () => 400,
     overscan: 5,
+    // Include the reading column's real gutters in the measured scroll range.
+    // External padding would make the estimated bottom and the real one differ.
+    paddingStart: 22,
+    paddingEnd: 18,
   });
   const totalSize = virtualizer.getTotalSize();
-  const previousScrollHeightRef = useRef<number | null>(null);
+  const readingScroll = useRef<ReadingScroll | null>(null);
+  const revealedSearchMatch = useRef<string | null>(null);
+  const [locatedMessageId, setLocatedMessageId] = useState<string | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingFocus = useRef(false);
+  const virtualItems = virtualizer.getVirtualItems();
+  const promptIndices = useMemo(() => messages.flatMap(
+    (message, index) => message.role === 'user' ? [index] : [],
+  ), [messages]);
+  const visibleIndex = virtualItems.find(item => (
+    item.end > (virtualizer.scrollOffset ?? 0) + 20
+  ))?.index ?? 0;
+  let lower = 0;
+  let upper = promptIndices.length;
+  while (lower < upper) {
+    const middle = (lower + upper) >>> 1;
+    if (promptIndices[middle] <= visibleIndex) lower = middle + 1;
+    else upper = middle;
+  }
+  const readingMessageId = messages[promptIndices[Math.max(0, lower - 1)]]?.id ?? null;
+  useEffect(() => {
+    onReadingMessageChange?.(readingMessageId);
+  }, [onReadingMessageChange, readingMessageId]);
+  const focusDestination = useCallback((index: number) => {
+    const scroll = scrollRef?.current;
+    if (!pendingFocus.current || !scroll || virtualizer.isScrolling) return;
+    const offset = virtualizer.getOffsetForIndex(index, 'start')?.[0];
+    if (offset === undefined || Math.abs(scroll.scrollTop - offset) > 1) return;
+    const destination = scroll.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    if (!destination) return;
+    destination.focus({ preventScroll: true });
+    pendingFocus.current = false;
+  }, [scrollRef, virtualizer]);
+  const locateMessage = useCallback((id: string, focus = false) => {
+    const index = messages.findIndex(message => message.id === id);
+    if (index < 0) return;
+    if (readingScroll.current) {
+      readingScroll.current.following = false;
+      readingScroll.current.clampedTop = null;
+    }
+    pendingFocus.current = focus;
+    setLocatedMessageId(id);
+    if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => {
+      setLocatedMessageId(null);
+      highlightTimer.current = null;
+    }, geometry.conversationIndex.highlightDuration);
+    // TanStack owns reconciliation after actual variable-height rows mount.
+    // A smooth long-distance animation cannot reliably target unmeasured rows.
+    virtualizer.scrollToIndex(index, { align: 'start', behavior: 'auto' });
+    if (focus) focusDestination(index);
+  }, [messages, virtualizer, focusDestination]);
+  useImperativeHandle(navigationRef, () => ({
+    locateMessage: id => locateMessage(id, true),
+  }), [locateMessage]);
+  useLayoutEffect(() => {
+    if (!pendingFocus.current || locatedMessageId === null) return;
+    // An estimated jump can mount, unmount and re-mount the same row while
+    // heights reconcile. Hand focus over only at the measured, idle landing.
+    const index = messages.findIndex(message => message.id === locatedMessageId);
+    if (index < 0) pendingFocus.current = false;
+    else focusDestination(index);
+  }, [locatedMessageId, virtualItems, messages, virtualizer.isScrolling, focusDestination]);
+  useEffect(() => {
+    const doc = scrollRef?.current?.ownerDocument;
+    const cancelFocus = () => { pendingFocus.current = false; };
+    doc?.addEventListener('pointerdown', cancelFocus, true);
+    doc?.addEventListener('keydown', cancelFocus, true);
+    return () => {
+      doc?.removeEventListener('pointerdown', cancelFocus, true);
+      doc?.removeEventListener('keydown', cancelFocus, true);
+      if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
+    };
+  }, [scrollRef]);
+
+  useLayoutEffect(() => {
+    const element = scrollRef?.current;
+    if (!element) return;
+    const initial = scrollBounds(element);
+    readingScroll.current = {
+      ...initial, following: initial.end - initial.top <= 1, clampedTop: null,
+    };
+    const observe = () => {
+      const previous = readingScroll.current;
+      if (!previous) return;
+      const next = scrollBounds(element);
+      retainClampedPosition(previous, next);
+      // A scroll event caused by clamping a shrinking card is not reader input.
+      if (next.end === previous.end && next.top !== previous.top) {
+        previous.following = next.end - next.top <= 1;
+        previous.clampedTop = null;
+      }
+      Object.assign(previous, next);
+    };
+    const detachOnWheel = (event: WheelEvent) => {
+      const reading = readingScroll.current;
+      if (!reading || !event.deltaY) return;
+      reading.clampedTop = null;
+      if (event.deltaY < 0) reading.following = false;
+    };
+    element.addEventListener('scroll', observe, { passive: true });
+    element.addEventListener('wheel', detachOnWheel, { passive: true });
+    return () => {
+      readingScroll.current = null;
+      element.removeEventListener('scroll', observe);
+      element.removeEventListener('wheel', detachOnWheel);
+    };
+  }, [scrollRef]);
+
+  useLayoutEffect(() => {
+    const element = scrollRef?.current;
+    const reading = readingScroll.current;
+    if (!element || !reading) return;
+    const next = scrollBounds(element);
+    retainClampedPosition(reading, next);
+    if (reading.following) element.scrollTop = scrollBounds(element).end;
+    else if (reading.clampedTop !== null) {
+      // A reversible card can temporarily shorten the range below the reader.
+      // Restore only that clamped position; a later reader scroll cancels it.
+      element.scrollTop = Math.min(reading.clampedTop, next.end);
+      if (next.end >= reading.clampedTop) reading.clampedTop = null;
+    }
+    Object.assign(reading, scrollBounds(element));
+  }, [scrollRef, totalSize]);
 
   // #region debug-point S-U:lease-expired-list-commit
   useEffect(() => {
@@ -82,26 +245,15 @@ export function MessageList({ scrollRef, highlightedMessageId }: MessageListProp
   }, [messages, virtualizer]);
   // #endregion
 
-  useLayoutEffect(() => {
-    const el = scrollRef?.current;
-    if (!el) return;
-    const previousScrollHeight = previousScrollHeightRef.current;
-    if (
-      previousScrollHeight !== null
-      && el.scrollHeight > previousScrollHeight
-      && previousScrollHeight - el.scrollTop - el.clientHeight < 60
-    ) {
-      el.scrollTop = el.scrollHeight;
-    }
-    previousScrollHeightRef.current = el.scrollHeight;
-  }, [scrollRef, totalSize]);
-
   useEffect(() => {
-    if (!highlightedMessageId) return;
-    const messageIndex = messages.findIndex((message) => message.id === highlightedMessageId);
-    if (messageIndex < 0) return;
-    virtualizer.scrollToIndex(messageIndex, { align: 'center', behavior: 'smooth' });
-  }, [highlightedMessageId, messages, virtualizer]);
+    if (!highlightedMessageId) {
+      revealedSearchMatch.current = null;
+      return;
+    }
+    if (revealedSearchMatch.current === highlightedMessageId) return;
+    revealedSearchMatch.current = highlightedMessageId;
+    locateMessage(highlightedMessageId);
+  }, [highlightedMessageId, locateMessage]);
 
   return (
     <div
@@ -111,11 +263,19 @@ export function MessageList({ scrollRef, highlightedMessageId }: MessageListProp
         position: 'relative',
       }}
     >
-      {virtualizer.getVirtualItems().map((virtualItem) => {
+      {virtualItems.map((virtualItem) => {
         const isFollowUp = virtualItem.index === messages.length;
         return (
-          <div
+          <ConversationIndexTarget
             key={virtualItem.key}
+            located={!isFollowUp && (
+              messages[virtualItem.index]?.id === locatedMessageId
+              || messages[virtualItem.index]?.id === highlightedMessageId
+            )}
+            tabIndex={-1}
+            data-pt-agent-locator-target={
+              !isFollowUp && messages[virtualItem.index]?.id === locatedMessageId ? '' : undefined
+            }
             data-index={virtualItem.index}
             data-pt-agent-search-match={
               !isFollowUp && messages[virtualItem.index]?.id === highlightedMessageId
@@ -129,12 +289,6 @@ export function MessageList({ scrollRef, highlightedMessageId }: MessageListProp
               left: 0,
               width: '100%',
               transform: `translateY(${virtualItem.start}px)`,
-              borderRadius: 8,
-              outline:
-                !isFollowUp && messages[virtualItem.index]?.id === highlightedMessageId
-                  ? '2px solid rgba(107, 91, 214, 0.22)'
-                  : 'none',
-              outlineOffset: 2,
             }}
           >
             {isFollowUp ? (
@@ -147,7 +301,7 @@ export function MessageList({ scrollRef, highlightedMessageId }: MessageListProp
             ) : (
               <MessageBubble message={messages[virtualItem.index]} />
             )}
-          </div>
+          </ConversationIndexTarget>
         );
       })}
     </div>

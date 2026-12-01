@@ -151,18 +151,7 @@ export function FileDropzone({children,label,disabled,...inputProps}:FilePickerP
     <span className="pt-file-button" aria-hidden="true"><Icon iconId="upload" size={15}/>{label}</span>
   </label>;
 }
-export interface ReorderableListProps<T> {items:readonly T[];itemKey:(item:T)=>string;renderItem:(item:T)=>ReactNode;onOrderChange:(items:T[])=>void;label:string;}
-export function ReorderableList<T>({items,itemKey,renderItem,onOrderChange,label}:ReorderableListProps<T>) {
-  const [dragged,setDragged]=useState<string|null>(null);
-  const move=(from:number,to:number)=>{if(to<0||to>=items.length||from===to)return;const next=[...items];next.splice(to,0,next.splice(from,1)[0]);onOrderChange(next);};
-  return <ol className="pt-list" aria-label={label}>{items.map((item,i)=><li key={itemKey(item)} draggable
-    onDragStart={()=>setDragged(itemKey(item))} onDragEnd={()=>setDragged(null)} onDragOver={e=>e.preventDefault()}
-    onDrop={e=>{e.preventDefault();move(items.findIndex(x=>itemKey(x)===dragged),i);setDragged(null);}}>
-    <div className="pt-list-item">{renderItem(item)}<ActionGroup label={`Reorder item ${i+1}`}>
-      <Button actionId={`reorder.${itemKey(item)}.up`} label="Move up" density="compact" availability={i===0?{kind:'disabled',reason:'First item'}:undefined} onActivate={()=>move(i,i-1)}/>
-      <Button actionId={`reorder.${itemKey(item)}.down`} label="Move down" density="compact" availability={i===items.length-1?{kind:'disabled',reason:'Last item'}:undefined} onActivate={()=>move(i,i+1)}/>
-    </ActionGroup></div></li>)}</ol>;
-}
+export { ReorderableList, type ReorderableListProps } from './reorderable';
 export interface CommandPickerProps {commands:readonly {id:string;label:string;description?:string;disabledReason?:string}[];onSelect:(id:string)=>void;label:string;}
 export function CommandPicker({commands,onSelect,label}:CommandPickerProps) {
   return <Select searchable label={label} options={commands.map(command=>({value:command.id,label:command.label,description:command.description,

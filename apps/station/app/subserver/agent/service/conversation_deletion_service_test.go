@@ -65,8 +65,10 @@ func TestConversationBatchExternalCleanupFailureRetainsAllTopicsAndRetries(t *te
 	seedExternalRuntimeConversation(t, db, "conversation-a", "session-a", 1, 3)
 	seedExternalRuntimeConversation(t, db, "conversation-b", "session-b", 1, 3)
 	failSecond := true
+	cleanupCounts := map[string]int{}
 	manager := &externalRuntimeManagerStub{available: true}
 	manager.cleanup = func(_ context.Context, request externalruntime.CleanupRequest) error {
+		cleanupCounts[request.SessionID]++
 		if request.SessionID == "session-b" && failSecond {
 			return errors.New("cleanup failed")
 		}
@@ -112,6 +114,18 @@ func TestConversationBatchExternalCleanupFailureRetainsAllTopicsAndRetries(t *te
 	}
 	if deleted != 2 {
 		t.Fatalf("retry deleted %d topics", deleted)
+	}
+	if cleanupCounts["session-a"] != 1 || cleanupCounts["session-b"] != 2 {
+		t.Fatalf("retry repeated completed cleanup: %v", cleanupCounts)
+	}
+	var commands []persistence.ExternalRuntimeResetCommand
+	if err := db.Find(&commands).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range commands {
+		if command.CleanupCompletedAt == nil || command.State != persistence.ExternalRuntimeResetCommitted {
+			t.Fatalf("cleanup completion was lost: %+v", command)
+		}
 	}
 }
 

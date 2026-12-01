@@ -6,6 +6,7 @@ import { useAgentStore } from './agent';
 import { log } from '../utils/logger';
 import { resolveI18nValue } from '../i18n/index';
 import { createAgentDraftKey, isAgentDraftKey } from './agentDraft';
+import { useSessionStore } from './session';
 
 export type TopicTitleState = 'untitled' | 'manual' | 'generating' | 'generated' | 'failed';
 
@@ -122,7 +123,7 @@ function findSelectedAgentId(): string {
 }
 
 const topicLoadsByAgentId = new Map<string, Promise<AgentTopic[]>>();
-const topicModelMutations = new Set<string>();
+const topicModelMutations = new Map<string, symbol>();
 
 export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopics', (set, get) => ({
   topicsByAgentId: {},
@@ -430,10 +431,15 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
     if (topicModelMutations.has(key)) {
       throw new Error('Topic model selection is already being saved');
     }
-    topicModelMutations.add(key);
+    const mutation = Symbol(key);
+    const epoch = useSessionStore.getState().sessionEpoch;
+    const isCurrent = () => topicModelMutations.get(key) === mutation
+      && useSessionStore.getState().sessionEpoch === epoch;
+    topicModelMutations.set(key, mutation);
     try {
       if (!isAgentDraftKey(key)) {
         const conversation = await api.getAgentConversation(key);
+        if (!isCurrent()) return;
         await api.updateAgentConversation({
           conversation_id: key,
           expected_version: conversation.version,
@@ -441,6 +447,7 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
           provider_id: provider,
         });
       }
+      if (!isCurrent()) return;
       set((state) => ({
         topicsByAgentId: replaceTopic(state.topicsByAgentId, key, (topic) => ({
           ...topic,
@@ -449,7 +456,7 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
         })),
       }));
     } finally {
-      topicModelMutations.delete(key);
+      if (topicModelMutations.get(key) === mutation) topicModelMutations.delete(key);
     }
   },
 

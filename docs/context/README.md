@@ -64,6 +64,10 @@ docs/context/
 
 Technical reports documenting completed feature implementations:
 
+- [**Agent 全生命周期：Peers-Touch 与 OpenCode 源码对比**](./implementation-reports/20261115-agent-opencode-lifecycle.md)
+  - 固定源码快照下的能力矩阵、执行调用链、根因、补齐优先级和同题实验方案
+  - 附精确行范围、源码摘录及文件 SHA-256；研究结论不代表当前产品已通过运行验收
+
 - [**Android / iOS / Desktop Alignment Audit**](./implementation-reports/20261016-android-ios-mobile-desktop-alignment-audit.md)
   - 基于 `a32dce8acac78794f8775dbad7bb7e6967b74104` 的 Infra、Chat、Social 当前源码快照审计
   - 结合 Native Acceptance、真实截图、确认原型和 Android/iOS 官方规范，对比用户结果、系统链路、架构不对称、证据边界和收敛优先级

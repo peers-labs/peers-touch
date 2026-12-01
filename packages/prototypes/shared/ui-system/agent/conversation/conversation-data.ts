@@ -64,8 +64,21 @@ const FLAGSHIP: readonly ConversationMessage[] = [
         diffAfter: '.pa-row { gap: var(--pt-space-sm); padding: var(--pt-space-xs) var(--pt-space-sm); }',
       },
     ],
-    content: '只读检查与一次样式令牌替换已完成：单测 1869 通过，文件改动保留前后 digest 与 unified diff，可在工作面文件工具中回读。',
-    followUps: ['生成变更摘要', '打开 diff 视图'],
+    content: `已完成本轮检查，并把样式间距统一到 Peers 设计令牌。
+
+### 变更内容
+
+- 将 \`agent.css\` 中的行间距与内边距替换为共享令牌。
+- 保留文件修改前后的内容，可以直接查看本轮差异。
+
+### 验证记录
+
+命令 \`pnpm --filter @peers-touch/app-desktop exec vitest run src/store\` 返回退出码 **0**，记录为 1869 项通过、1 项跳过。
+
+### 仍需确认
+
+这些是示例任务的执行记录；真实模型执行与打包后的操作手感还需要独立验证。`,
+    followUps: ['生成变更摘要'],
   },
   {
     id: 'm-user-2',
@@ -230,7 +243,38 @@ const SHORT: readonly ConversationMessage[] = [
     status: 'completed',
     timestamp: '昨天',
     model: 'Seed2.1-Pro',
-    content: '结论已按证据、决定、待办三段归档，可继续追问或要求导出。',
+    content: `本期周报草稿已整理，重点是 **Agent 与 Task 的职责、配置入口，以及任务结果的使用方式**。
+
+### 本期决定
+
+- **Agent 负责配置，Task 负责执行。** 先创建助手，再在任务中对话、介入与查看成果。
+- 模型、知识与记忆进入 \`Settings → AI\`；Skills、MCP、Plugins、Hooks 按需展开。
+- 保留原任务列表、工作区目录和右侧工具轨。
+
+### 用户如何使用结果
+
+1. 直接阅读结论、依据与待办。
+2. 在下方查看文件变更，点击文件打开差异。
+3. 复制、导出结果，或从当前结果建立新分支继续处理。
+
+### 待办与验证边界
+
+- 接入真实模型与工具执行，再验证中断、恢复和持久化。
+- 本页是周报示例；下方文件内容用于演示变更查看，尚未写入真实工作区。`,
+    tools: [
+      { id: 'short-result-report', kind: 'file-write', title: '周报草稿', status: 'completed',
+        path: 'docs/reports/agent-weekly.md', changeType: 'added', diffBefore: '',
+        diffAfter: '# Agent 周报\n\n## 本期决定\n- Agent 配置，Task 执行。\n- AI 能力统一进入 Settings → AI。\n\n## 待办\n- 接入真实模型与工具执行。\n' },
+      { id: 'short-result-design', kind: 'file-write', title: '结果使用方式', status: 'completed',
+        path: 'docs/architecture/domains/agent/next-agent/README.md', changeType: 'modified',
+        diffBefore: '# Agent\n\n任务结束后展示一句结论。\n',
+        diffAfter: '# Agent\n\n任务结束后展示结论、依据与待办。\n文件变更可以折叠、查看 diff。\n支持复制、导出与从结果创建分支。\n' },
+      { id: 'short-result-data', kind: 'file-write', title: '结果数据', status: 'completed',
+        path: 'docs/architecture/domains/agent/next-agent/data-model.md', changeType: 'modified',
+        diffBefore: '# Task result\n\ncontent: string\n',
+        diffAfter: '# Task result\n\ncontent: Markdown\nfiles: completed write receipts\nfeedback: optional\n' },
+    ],
+    followUps: ['展开下一期实施顺序'],
   },
 ];
 
@@ -241,6 +285,29 @@ export const SEED_CONVERSATIONS: Readonly<Record<string, readonly ConversationMe
 
 export function seedForTopic(topicId: string): readonly ConversationMessage[] {
   return SEED_CONVERSATIONS[topicId] ?? SHORT;
+}
+
+/** Only exact, untouched legacy demo messages are refreshed. User content stays intact. */
+export function refreshSeedMessage(topicId: string, message: ConversationMessage): ConversationMessage {
+  const seeds = seedForTopic(topicId);
+  if (message.id === 'm-short-2') {
+    const legacy: ConversationMessage = {
+      id: 'm-short-2', turnId: 'turn-s1', role: 'assistant', status: 'completed',
+      timestamp: '昨天', model: 'Seed2.1-Pro',
+      content: '结论已按证据、决定、待办三段归档，可继续追问或要求导出。',
+    };
+    const seed = seeds.find(item => item.id === message.id);
+    if (seed && JSON.stringify(message) === JSON.stringify(legacy)) return structuredClone(seed);
+  }
+  if (message.id === 'm-assistant-1') {
+    const seed = seeds.find(item => item.id === message.id);
+    const legacy = seed && { ...seed,
+      content: '只读检查与一次样式令牌替换已完成：单测 1869 通过，文件改动保留前后 digest 与 unified diff，可在工作面文件工具中回读。',
+      followUps: ['生成变更摘要', '打开 diff 视图'],
+    };
+    if (legacy && JSON.stringify(message) === JSON.stringify(legacy)) return structuredClone(seed!);
+  }
+  return message;
 }
 
 export const SLASH_COMMANDS: readonly { id: string; label: string; hint: string }[] = [

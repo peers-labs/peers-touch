@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import selectors
 import subprocess
+from contextlib import contextmanager
 from typing import Any
 
 from tooling.acceptance.gates.agent.native_agent_runner import REPO_ROOT, require
@@ -14,6 +16,8 @@ class ChatDashboardSession:
     def __init__(self, runner: Any) -> None:
         self.runner = runner
         self.process: subprocess.Popen[str] | None = None
+        self.model_access_fixtures: dict[str, dict[str, Any]] = {}
+        self.live_provider_fixtures: dict[str, dict[str, Any]] = {}
 
     def start(self) -> None:
         self.process = subprocess.Popen(
@@ -38,6 +42,10 @@ class ChatDashboardSession:
             selector.register(self.process.stdout, selectors.EVENT_READ)
             require(bool(selector.select(90)), f"Dashboard {action} timed out")
         response = json.loads(self.process.stdout.readline())
+        if response.get("ok") is not True and response.get("screenshot"):
+            self.runner.screenshots["dashboard-first-failure"] = base64.b64decode(
+                response["screenshot"], validate=True,
+            )
         require(response.get("ok") is True,
                 response.get("error") or f"Dashboard {action} failed")
         return response.get("value")
@@ -66,11 +74,182 @@ class ChatDashboardSession:
         provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
         self.api("provider/delete", {"provider_id": provider_id, "version": provider["version"]})
 
+    def prepare_existing_live_provider(self, provider_id: str, key: str, endpoint: str) -> None:
+        """Configure after reset and retain only non-secret restoration facts."""
+        require(provider_id not in self.live_provider_fixtures,
+                "This Suite already prepared the live Provider")
+        provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
+        credential = self.api("credential/status", {"provider_id": provider_id})["status"]
+        self.live_provider_fixtures[provider_id] = {
+            "original": provider, "credentialConfigured": bool(credential.get("configured")),
+            "endpoint": endpoint,
+        }
+        if not credential.get("configured"):
+            self.api("credential/set", {"provider_id": provider_id, "api_key": key})
+            credential = self.api("credential/status", {"provider_id": provider_id})["status"]
+            self.live_provider_fixtures[provider_id]["temporaryCredentialVersion"] = credential["version"]
+            provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
+        if not provider.get("enabled") or provider.get("base_url") != endpoint:
+            self.api("provider/update", {
+                "provider_id": provider_id, "version": provider["version"],
+                "enabled": True, "base_url": endpoint,
+            })
+
+    def restore_live_providers(self) -> None:
+        for provider_id, fixture in tuple(self.live_provider_fixtures.items()):
+            current = self.api("provider/get", {"provider_id": provider_id})["provider"]
+            original = fixture["original"]
+            require(current.get("models") == original.get("models"),
+                    "Live Provider models changed outside this Suite; restore refused")
+            if (current.get("enabled"), current.get("base_url")) != (
+                original.get("enabled"), original.get("base_url"),
+            ):
+                require(current.get("enabled") and current.get("base_url") == fixture["endpoint"],
+                        "Live Provider configuration changed outside this Suite; restore refused")
+                self.api("provider/update", {
+                    "provider_id": provider_id, "version": current["version"],
+                    "enabled": original["enabled"], "base_url": original["base_url"],
+                })
+            if not fixture["credentialConfigured"]:
+                credential = self.api("credential/status", {"provider_id": provider_id})["status"]
+                if credential.get("configured"):
+                    require(credential["version"] == fixture.get("temporaryCredentialVersion"),
+                            "Live credential changed outside this Suite; restore refused")
+                    self.api("credential/delete", {
+                        "provider_id": provider_id, "version": credential["version"],
+                    })
+            # Version zero is the unmaterialized catalog entry, as in the
+            # original CLI fixture cleanup. Retire only the Suite-created row.
+            if int(original["version"]) == 0:
+                current = self.api("provider/get", {"provider_id": provider_id})["provider"]
+                self.api("provider/delete", {
+                    "provider_id": provider_id, "version": current["version"],
+                })
+            restored = self.api("provider/get", {"provider_id": provider_id})["provider"]
+            credential = self.api("credential/status", {"provider_id": provider_id})["status"]
+            require(restored.get("enabled") == original.get("enabled")
+                    and restored.get("base_url") == original.get("base_url")
+                    and bool(credential.get("configured")) == fixture["credentialConfigured"],
+                    "The Suite's temporary live configuration was not restored")
+            del self.live_provider_fixtures[provider_id]
+
+    def grant_existing_model(self, provider_id: str, model_id: str) -> None:
+        """Temporarily grant the actual Suite actor without reading a vendor key."""
+        require(provider_id not in self.model_access_fixtures,
+                "This Suite already owns a grant on the Provider")
+        provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
+        credential = self.api("credential/status", {"provider_id": provider_id})["status"]
+        require(provider.get("enabled") and credential.get("configured"),
+                "The reviewed live Provider is not configured and enabled")
+        require(any(model["id"] == model_id and model.get("enabled", True)
+                    for model in provider.get("models", [])),
+                "The reviewed live model is unavailable")
+        original = self.api("access/get", {"provider_id": provider_id})["access"]
+        grant = {
+            "actor_ptid": self.runner.actor_ptid, "all_actors": False,
+            "model_id": model_id, "all_models": False,
+        }
+        if grant in original["grants"]:
+            return
+        # Record before mutation so cleanup owns a request with an uncertain response.
+        fixture = {"original": original, "grants": [*original["grants"], grant]}
+        self.model_access_fixtures[provider_id] = fixture
+        self.api("access/set", {**original, "grants": fixture["grants"]})
+
+    def restore_model_access(self) -> None:
+        def grants(value: dict[str, Any]) -> list[str]:
+            return sorted(json.dumps(row, sort_keys=True) for row in value["grants"])
+
+        for provider_id, fixture in tuple(self.model_access_fixtures.items()):
+            current = self.api("access/get", {"provider_id": provider_id})["access"]
+            original = fixture["original"]
+            if current != original:
+                require(grants(current) == grants(fixture)
+                        and int(current["revision"]) == int(original["revision"]) + 1,
+                        "Provider access changed outside this Suite; restore refused")
+                self.api("access/set", {**current, "grants": original["grants"]})
+            restored = self.api("access/get", {"provider_id": provider_id})["access"]
+            require(grants(restored) == grants(original),
+                    "The Suite's temporary live-model grant was not restored")
+            del self.model_access_fixtures[provider_id]
+
+    @contextmanager
+    def live_image_model_probe(self, provider_id: str, model_id: str, endpoint: str):
+        """Temporarily declare a candidate and route its unchanged vendor key."""
+        self.grant_existing_model(provider_id, model_id)
+        provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
+        models = self.api("model/list", {"provider_id": provider_id})["models"]
+        model, = [row for row in models if row.get("model_id") == model_id]
+        require(provider.get("runtime_kind") in {"http", ""} and model.get("enabled"),
+                "The candidate must be the original configured HTTP model")
+        original_caps = model.get("capabilities") or {"flags": {}}
+        candidate_caps = {**original_caps, "flags": {**original_caps.get("flags", {}), "image-input": True}}
+        model_version = int(model["version"]) + 1
+        restored_model_version = int(model["version"])
+        try:
+            self.api("provider/update", {
+                "provider_id": provider_id, "version": provider["version"], "base_url": endpoint,
+            })
+            self.api("model/update", {
+                "provider_id": provider_id, "model_id": model_id, "version": model["version"],
+                "capabilities": candidate_caps,
+            })
+            yield {
+                "providerId": provider_id, "modelId": model_id,
+                "displayName": model["display_name"], "originalEndpoint": provider["base_url"],
+                "candidateImageDeclaration": True,
+            }
+        finally:
+            failures = []
+            try:
+                current_models = self.api("model/list", {"provider_id": provider_id})["models"]
+                current, = [row for row in current_models if row.get("model_id") == model_id]
+                require(int(current["version"]) in {int(model["version"]), model_version},
+                        "The model revision changed outside this Suite; restore refused")
+                if current.get("capabilities") != original_caps:
+                    require(int(current["version"]) == model_version
+                            and current.get("capabilities") == candidate_caps,
+                            "The live model changed outside this Suite; restore refused")
+                    self.api("model/update", {
+                        "provider_id": provider_id, "model_id": model_id,
+                        "version": current["version"], "capabilities": original_caps,
+                    })
+                restored_models = self.api("model/list", {"provider_id": provider_id})["models"]
+                restored, = [row for row in restored_models if row.get("model_id") == model_id]
+                require(restored.get("capabilities") == original_caps,
+                        "The candidate's original capability declaration was not restored")
+                restored_model_version = int(restored["version"])
+            except Exception as error:
+                failures.append(f"model restore: {error}")
+            try:
+                current_provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
+                if current_provider["base_url"] != provider["base_url"]:
+                    # The original model owner increments its parent's version
+                    # for each model mutation, including our capability restore.
+                    endpoint_version = int(provider["version"]) + 1 + (
+                        restored_model_version - int(model["version"])
+                    )
+                    require(int(current_provider["version"]) == endpoint_version
+                            and current_provider["base_url"] == endpoint,
+                            "The live endpoint changed outside this Suite; restore refused")
+                    self.api("provider/update", {
+                        "provider_id": provider_id, "version": current_provider["version"],
+                        "base_url": provider["base_url"],
+                    })
+                restored_provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
+                require(restored_provider["base_url"] == provider["base_url"],
+                        "The original live endpoint was not restored")
+            except Exception as error:
+                failures.append(f"endpoint restore: {error}")
+            require(not failures, "; ".join(failures))
+
     def stop(self) -> None:
         if self.process is None:
             return
         try:
             if self.process.poll() is None:
+                self.restore_model_access()
+                self.restore_live_providers()
                 self.call("stop")
                 self.process.wait(timeout=15)
         finally:

@@ -2,17 +2,20 @@ use super::receipt_ledger::{ReceiptLedger, ReceiptRecord};
 use super::recovery_signer::sign_terminal_recovery;
 use super::resource_registry::{
     LocalArtifact, LocalResource, RegisterResource, ResourceRegistry, RESOURCE_KIND_CLAIM,
-    RESOURCE_KIND_GRANT,
+    RESOURCE_KIND_GRANT, RegistryOutputCapture,
 };
+use crate::application::tools::shell_process::ExecutionControl;
 use crate::model::agent::{
     ClientCapabilityReceipt, ClientCapabilityReceiptStatus, ClientCapabilityRequest,
     ClientExecutionReplayPolicy, ClientResourceRef, ReceiptRecoveryScopePayload, TurnArtifact,
-    TurnArtifactKind, TurnArtifactLocator,
+    TurnArtifactKind, TurnArtifactLocator, ToolArtifactRole, ToolArtifactSource,
 };
 use prost::Message;
 use sha2::{Digest, Sha256};
+#[cfg(test)]
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 
 const INVALID_RESOURCE_REFERENCE_ERROR: &str = "CLIENT_INVALID_RESOURCE_REFERENCE";
 pub(crate) const STATION_TAKEOVER_REQUIRED: &str = "CLIENT_CAPABILITY_STATION_TAKEOVER_REQUIRED";
@@ -35,6 +38,24 @@ pub struct ExecutionLease {
     pub revoked: bool,
 }
 
+pub(crate) fn receipt_recovery_lease(
+    station_peer_id: &str,
+    actor_ptid: &str,
+    device_id: &str,
+    envelope: &ClientCapabilityRequest,
+) -> ExecutionLease {
+    ExecutionLease {
+        station_peer_id: station_peer_id.to_string(),
+        actor_ptid: actor_ptid.to_string(),
+        device_id: device_id.to_string(),
+        capability_session_id: envelope.capability_session_id.clone(),
+        executor_lease_id: envelope.executor_lease_id.clone(),
+        lease_revision: envelope.capability_lease_revision,
+        expires_at_ms: 0,
+        revoked: true,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilityContract {
     pub capability_id: String,
@@ -54,6 +75,22 @@ pub trait CapabilityExecutor {
         external_idempotency_key: Option<&str>,
         record_side_effect_start: &mut dyn FnMut() -> Result<(), String>,
     ) -> Result<Vec<u8>, String>;
+
+    fn execute_with_control(
+        &self,
+        request: &ClientCapabilityRequest,
+        resources: &[LocalResource],
+        external_idempotency_key: Option<&str>,
+        record_side_effect_start: &mut dyn FnMut() -> Result<(), String>,
+        _control: Option<Arc<ExecutionControl>>,
+    ) -> Result<Vec<u8>, String> {
+        self.execute(
+            request,
+            resources,
+            external_idempotency_key,
+            record_side_effect_start,
+        )
+    }
 }
 
 pub trait ReceiptReporter {
@@ -86,6 +123,9 @@ pub struct FencedExecutor<'a> {
     signing_key: &'a ed25519_dalek::SigningKey,
     executor: &'a dyn CapabilityExecutor,
     reporter: &'a dyn ReceiptReporter,
+    control: Option<Arc<ExecutionControl>>,
+    live_revision: Option<&'a AtomicU64>,
+    live_revoked: Option<&'a AtomicBool>,
 }
 
 impl<'a> FencedExecutor<'a> {
@@ -106,11 +146,52 @@ impl<'a> FencedExecutor<'a> {
             signing_key,
             executor,
             reporter,
+            control: None,
+            live_revision: None,
+            live_revoked: None,
         }
+    }
+
+    pub(crate) fn with_live_execution(
+        mut self,
+        control: Arc<ExecutionControl>,
+        live_revision: &'a AtomicU64,
+        live_revoked: &'a AtomicBool,
+    ) -> Self {
+        self.control = Some(control);
+        self.live_revision = Some(live_revision);
+        self.live_revoked = Some(live_revoked);
+        self
     }
 
     pub fn consume(&self, envelope: ClientCapabilityRequest) -> Result<ConsumeOutcome, String> {
         self.consume_with_scenario_hook(envelope, &mut |_, _| Ok(false))
+    }
+
+    /// A durable terminal result can be reported under its original recovery
+    /// scope after renewal. This does not admit PREPARED or unknown work.
+    pub(crate) fn terminal_receipt_recovery_lease(
+        &self,
+        envelope: &ClientCapabilityRequest,
+    ) -> Result<Option<ExecutionLease>, String> {
+        let Some(record) = self.ledger.load(&envelope.tool_call_id, envelope.fencing_token)? else {
+            return Ok(None);
+        };
+        ensure_identical_envelope(&record, envelope, &self.lease.station_peer_id)?;
+        if !matches!(
+            ClientCapabilityReceiptStatus::try_from(record.receipt.status),
+            Ok(ClientCapabilityReceiptStatus::Applied
+                | ClientCapabilityReceiptStatus::Failed
+                | ClientCapabilityReceiptStatus::ReconciledUnknown)
+        ) {
+            return Ok(None);
+        }
+        Ok(Some(receipt_recovery_lease(
+            &self.lease.station_peer_id,
+            &self.lease.actor_ptid,
+            &self.lease.device_id,
+            envelope,
+        )))
     }
 
     pub fn consume_with_scenario_hook(
@@ -136,13 +217,17 @@ impl<'a> FencedExecutor<'a> {
         hook: &mut dyn FnMut(&str, &ClientCapabilityRequest) -> Result<bool, String>,
     ) -> Result<ConsumeOutcome, String> {
         let contract = self.validate_envelope(&envelope, now_ms)?;
+        let control = self.control.clone().unwrap_or_default();
+        control.bind_execution_deadline(timestamp_ms(required_timestamp(
+            envelope.execution_deadline.as_ref(), "execution_deadline",
+        )?)?, now_ms)?;
 
         if let Some(existing) = self
             .ledger
             .load(&envelope.tool_call_id, envelope.fencing_token)?
         {
             ensure_identical_envelope(&existing, &envelope, &self.lease.station_peer_id)?;
-            return self.resume_existing(&envelope, existing, now_ms, hook);
+            return self.resume_existing(&envelope, existing, now_ms, hook, control);
         }
 
         if self.lease.revoked || self.lease.expires_at_ms <= now_ms {
@@ -194,6 +279,7 @@ impl<'a> FencedExecutor<'a> {
             false,
             now_ms,
             hook,
+            control,
         )
     }
 
@@ -203,6 +289,7 @@ impl<'a> FencedExecutor<'a> {
         existing: ReceiptRecord,
         now_ms: i64,
         hook: &mut dyn FnMut(&str, &ClientCapabilityRequest) -> Result<bool, String>,
+        control: Arc<ExecutionControl>,
     ) -> Result<ConsumeOutcome, String> {
         if existing.receipt.status != ClientCapabilityReceiptStatus::Prepared as i32 {
             let outbound = self.receipt_for_submission(envelope, existing.receipt, now_ms)?;
@@ -232,27 +319,31 @@ impl<'a> FencedExecutor<'a> {
                         ResourceResolutionError::Internal(error) => error,
                     })?;
             return self
-                .execute_after_prepared(envelope, &resources, &contract, true, now_ms, hook);
+                .execute_after_prepared(envelope, &resources, &contract, true, now_ms, hook, control);
         }
 
         match ClientExecutionReplayPolicy::try_from(envelope.replay_policy)
             .unwrap_or(ClientExecutionReplayPolicy::Unspecified)
         {
-            ClientExecutionReplayPolicy::NoReplayAfterPrepared => self.commit_and_submit_terminal(
-                envelope,
-                terminal_receipt(
+            ClientExecutionReplayPolicy::NoReplayAfterPrepared => {
+                let recovered = self.resources.recover_tool_artifacts(&tool_source(envelope, ToolArtifactRole::Output))?;
+                let mut receipt = terminal_receipt(
                     envelope,
                     existing.receipt.side_effect_receipt_id,
                     ClientCapabilityReceiptStatus::ReconciledUnknown,
                     Vec::new(),
                     "CLIENT_CAPABILITY_SIDE_EFFECT_UNKNOWN",
                     now_ms,
-                ),
+                );
+                receipt.artifacts = recovered.iter().map(|local| turn_artifact(envelope, local, now_ms)).collect();
+                self.commit_and_submit_terminal(
+                envelope, receipt,
                 true,
                 false,
                 now_ms,
                 hook,
-            ),
+                )
+            },
             ClientExecutionReplayPolicy::WithExternalIdempotency => {
                 self.ensure_execution_authority(envelope, now_ms)?;
                 Err(STATION_TAKEOVER_REQUIRED.to_string())
@@ -289,6 +380,7 @@ impl<'a> FencedExecutor<'a> {
         duplicate: bool,
         prepared_at_ms: i64,
         hook: &mut dyn FnMut(&str, &ClientCapabilityRequest) -> Result<bool, String>,
+        control: Arc<ExecutionControl>,
     ) -> Result<ConsumeOutcome, String> {
         let idempotency_key = match ClientExecutionReplayPolicy::try_from(envelope.replay_policy)
             .unwrap_or(ClientExecutionReplayPolicy::Unspecified)
@@ -310,36 +402,83 @@ impl<'a> FencedExecutor<'a> {
             .ok_or_else(|| "CLIENT_CAPABILITY_PREPARED_RECEIPT_MISSING".to_string())?
             .receipt
             .side_effect_receipt_id;
-        let mut record_side_effect_start = || self.ledger.record_side_effect_start(envelope);
-        let executed = self.executor.execute(
+        control.retain_output(Arc::new(RegistryOutputCapture::new(
+            self.resources.clone(), tool_source(envelope, ToolArtifactRole::Output),
+        )))?;
+        let mut record_side_effect_start = || {
+            if control.cancelled.load(Ordering::Acquire) {
+                return Err("CLIENT_CAPABILITY_EXECUTION_STOPPED".to_string());
+            }
+            control.remaining_execution_budget()?;
+            self.ledger.record_side_effect_start(envelope)
+        };
+        let executed = self.executor.execute_with_control(
             envelope,
             resources,
             idempotency_key,
             &mut record_side_effect_start,
+            Some(control.clone()),
         );
         let mut artifacts = Vec::new();
         let executed = executed.and_then(|mut result| {
             artifacts =
-                self.materialize_turn_artifacts(envelope, resources, &mut result, now_unix_ms())?;
+                self.materialize_turn_artifacts(envelope, &mut result, now_unix_ms())?;
+            if result.len() > contract.max_result_bytes {
+                let local = self.resources.store_tool_artifact(
+                    &result, "tool-output.json", "application/json",
+                    tool_source(envelope, ToolArtifactRole::Output),
+                )?;
+                let original: serde_json::Value = serde_json::from_slice(&result)
+                    .map_err(|_| "CLIENT_CAPABILITY_RESULT_ENCODING_FAILED")?;
+                let retained = turn_artifact(envelope, &local, now_unix_ms());
+                result = serde_json::to_vec(&serde_json::json!({
+                    "ok": original.get("ok").cloned().unwrap_or(serde_json::Value::Bool(true)),
+                    "toolName": envelope.tool_name, "callId": envelope.tool_call_id,
+                    "failure": original.get("failure"),
+                    "output": { "summary": "Complete output retained as an immutable resource.",
+                        "resource_ref": local.artifact_ref, "mime_type": local.mime_type,
+                        "size": local.size, "sha256": local.sha256 },
+                })).map_err(|_| "CLIENT_CAPABILITY_RESULT_ENCODING_FAILED")?;
+                artifacts.push(retained);
+            }
             Ok(result)
         });
-        if self
+        for local in self.resources.retained_tool_artifacts(&tool_source(envelope, ToolArtifactRole::Output))? {
+            if !artifacts.iter().any(|artifact| artifact.artifact_id == local.artifact_ref) {
+                artifacts.push(turn_artifact(envelope, &local, now_unix_ms()));
+            }
+        }
+        let side_effect_executed = self
             .ledger
             .load(&envelope.tool_call_id, envelope.fencing_token)?
-            .is_some_and(|record| record.side_effect_count > 0)
-        {
+            .is_some_and(|record| record.side_effect_count > 0);
+        if side_effect_executed {
             interrupt_at(hook, ACCEPTANCE_BARRIER_EFFECT_BEFORE_APPLIED, envelope)?;
         }
         let terminal_at_ms = now_unix_ms().max(prepared_at_ms);
         let mut receipt = match executed {
-            Ok(result) if result.len() <= contract.max_result_bytes => terminal_receipt(
-                envelope,
-                side_effect_receipt_id,
-                ClientCapabilityReceiptStatus::Applied,
-                result,
-                "",
-                terminal_at_ms,
-            ),
+            Ok(result) if result.len() <= contract.max_result_bytes => {
+                let failure = crate::application::tools::result_failure::builtin_result_failure(
+                    &result,
+                    &envelope.tool_name,
+                    &envelope.tool_call_id,
+                );
+                terminal_receipt(
+                    envelope,
+                    side_effect_receipt_id,
+                    if failure.is_some() {
+                        ClientCapabilityReceiptStatus::Failed
+                    } else {
+                        ClientCapabilityReceiptStatus::Applied
+                    },
+                    result,
+                    failure
+                        .as_ref()
+                        .map(|failure| failure.code.as_str())
+                        .unwrap_or(""),
+                    terminal_at_ms,
+                )
+            }
             Ok(_) => terminal_receipt(
                 envelope,
                 side_effect_receipt_id,
@@ -358,30 +497,39 @@ impl<'a> FencedExecutor<'a> {
             ),
         };
         receipt.artifacts = artifacts;
-        self.commit_and_submit_terminal(envelope, receipt, duplicate, true, terminal_at_ms, hook)
+        self.commit_and_submit_terminal(
+            envelope,
+            receipt,
+            duplicate,
+            side_effect_executed,
+            terminal_at_ms,
+            hook,
+        )
     }
 
     fn materialize_turn_artifacts(
         &self,
         envelope: &ClientCapabilityRequest,
-        resources: &[LocalResource],
         result: &mut Vec<u8>,
         now_ms: i64,
     ) -> Result<Vec<TurnArtifact>, String> {
-        if !matches!(
-            envelope.capability_id.as_str(),
-            "filesystem.write" | "filesystem.edit"
-        ) {
-            return Ok(Vec::new());
+        if envelope.capability_id == "browser.observe" && envelope.tool_name == "browser_screenshot"
+        {
+            return self.materialize_browser_screenshot(envelope, result, now_ms);
         }
-        let mut payload: serde_json::Value = serde_json::from_slice(result)
-            .map_err(|_| "CLIENT_CAPABILITY_ARTIFACT_RESULT_INVALID".to_string())?;
+        let mut payload: serde_json::Value = match serde_json::from_slice(result) {
+            Ok(payload) => payload,
+            Err(_) if !matches!(envelope.capability_id.as_str(), "filesystem.write" | "filesystem.edit") => {
+                return Ok(Vec::new());
+            }
+            Err(_) => return Err("CLIENT_CAPABILITY_ARTIFACT_RESULT_INVALID".into()),
+        };
         // Builtin local tools wrap their payload under `output`; MCP tools
         // return the artifact array at the top level. Accept both.
         let candidates = match artifact_candidates_mut(&mut payload) {
             Some(candidates) => candidates,
             None => {
-                return Err("CLIENT_CAPABILITY_ARTIFACT_RESULT_MISSING".to_string());
+                return Ok(Vec::new());
             }
         };
         let mut artifacts = Vec::with_capacity(candidates.len());
@@ -396,22 +544,19 @@ impl<'a> FencedExecutor<'a> {
                 .get("size")
                 .and_then(serde_json::Value::as_u64)
                 .ok_or_else(|| "CLIENT_CAPABILITY_ARTIFACT_RESULT_INVALID".to_string())?;
-            let locator = resolve_artifact_locator(&claimed_ref, resources)?;
-            let bytes = fs::read(&locator)
-                .map_err(|_| "CLIENT_CAPABILITY_ARTIFACT_READ_FAILED".to_string())?;
-            let sha256 = hex::encode(Sha256::digest(&bytes));
-            if bytes.len() as u64 != claimed_size || sha256 != claimed_sha {
+            let local = self.resources.resolve_artifact(&claimed_ref)
+                .map_err(|_| "CLIENT_CAPABILITY_ARTIFACT_REFERENCE_INVALID")?;
+            let source = local.tool_source.as_ref().ok_or("CLIENT_TOOL_ARTIFACT_SOURCE_REQUIRED")?;
+            if *source != tool_source(envelope, ToolArtifactRole::try_from(source.role)
+                .map_err(|_| "CLIENT_TOOL_ARTIFACT_SOURCE_INVALID")?) {
+                return Err("CLIENT_TOOL_ARTIFACT_SOURCE_MISMATCH".into());
+            }
+            self.resources.verify_tool_artifact(&local)?;
+            if local.size != claimed_size || local.sha256 != claimed_sha || local.name != name {
                 return Err("CLIENT_CAPABILITY_ARTIFACT_INTEGRITY_MISMATCH".to_string());
             }
-            let artifact_id = format!("artifact_{}", ulid::Ulid::new());
-            let local = LocalArtifact {
-                artifact_ref: artifact_id.clone(),
-                locator: locator.to_string_lossy().to_string(),
-                name: name.clone(),
-                sha256: sha256.clone(),
-                size: claimed_size,
-            };
-            self.resources.register_artifact(&local)?;
+            let artifact_id = local.artifact_ref.clone();
+            let sha256 = local.sha256.clone();
             object.insert(
                 "client_local_ref".to_string(),
                 serde_json::Value::String(artifact_id.clone()),
@@ -443,7 +588,7 @@ impl<'a> FencedExecutor<'a> {
                 turn_id: envelope.turn_id.clone(),
                 agent_id: String::new(),
                 tool_call_id: envelope.tool_call_id.clone(),
-                kind: TurnArtifactKind::File as i32,
+                kind: retained_artifact_kind(&local),
                 name,
                 size: claimed_size,
                 sha256,
@@ -458,11 +603,75 @@ impl<'a> FencedExecutor<'a> {
                     station_object_ref: String::new(),
                 }),
                 created_at: Some(timestamp_from_ms(now_ms)),
+                conversation_id: envelope.conversation_id.clone(),
+                mime_type: local.mime_type,
+                browser_source: None,
+                tool_source: local.tool_source,
             });
         }
         *result = serde_json::to_vec(&payload)
             .map_err(|_| "CLIENT_CAPABILITY_ARTIFACT_RESULT_ENCODING_FAILED".to_string())?;
         Ok(artifacts)
+    }
+
+    fn materialize_browser_screenshot(
+        &self,
+        envelope: &ClientCapabilityRequest,
+        result: &mut Vec<u8>,
+        now_ms: i64,
+    ) -> Result<Vec<TurnArtifact>, String> {
+        let mut payload: serde_json::Value = serde_json::from_slice(result)
+            .map_err(|_| "CLIENT_BROWSER_ARTIFACT_RESULT_INVALID".to_string())?;
+        let Some(candidates) = artifact_candidates_mut(&mut payload) else {
+            return Ok(Vec::new());
+        };
+        if candidates.len() != 1 {
+            return Err("CLIENT_BROWSER_ARTIFACT_RESULT_INVALID".to_string());
+        }
+        let object = candidates[0]
+            .as_object()
+            .ok_or_else(|| "CLIENT_BROWSER_ARTIFACT_RESULT_INVALID".to_string())?;
+        let reference = artifact_string(object, "client_local_ref")?;
+        let local = self.resources.resolve_artifact(&reference)?;
+        let source = local
+            .browser_source
+            .as_ref()
+            .ok_or_else(|| "CLIENT_BROWSER_ARTIFACT_SOURCE_INVALID".to_string())?;
+        if source.conversation_id != envelope.conversation_id
+            || source.turn_id != envelope.turn_id
+            || source.attempt_id != envelope.attempt_id
+            || source.tool_call_id != envelope.tool_call_id
+            || source.device_id != envelope.target_device_id
+            || source.device_id != self.lease.device_id
+            || source.capability_session_id != envelope.capability_session_id
+            || local.mime_type != "image/png"
+            || artifact_string(object, "mime_type")? != local.mime_type
+            || artifact_string(object, "name")? != local.name
+            || artifact_string(object, "sha256")? != local.sha256
+            || object.get("size").and_then(serde_json::Value::as_u64) != Some(local.size)
+        {
+            return Err("CLIENT_BROWSER_ARTIFACT_SOURCE_MISMATCH".to_string());
+        }
+        self.resources.read_browser_artifact(&local)?;
+        Ok(vec![TurnArtifact {
+            artifact_id: local.artifact_ref.clone(),
+            conversation_id: envelope.conversation_id.clone(),
+            turn_id: envelope.turn_id.clone(),
+            tool_call_id: envelope.tool_call_id.clone(),
+            kind: TurnArtifactKind::Image as i32,
+            name: local.name,
+            size: local.size,
+            sha256: local.sha256,
+            mime_type: local.mime_type,
+            browser_source: local.browser_source,
+            locator: Some(TurnArtifactLocator {
+                client_local_ref: local.artifact_ref,
+                client_device_id: self.lease.device_id.clone(),
+                station_object_ref: String::new(),
+            }),
+            created_at: Some(timestamp_from_ms(now_ms)),
+            ..Default::default()
+        }])
     }
 
     fn commit_and_submit_terminal(
@@ -499,7 +708,15 @@ impl<'a> FencedExecutor<'a> {
             envelope.execution_deadline.as_ref(),
             "execution_deadline",
         )?)?;
-        if self.lease.revoked || self.lease.expires_at_ms <= now_ms || execution_deadline <= now_ms
+        let authority_retired = self.live_revision.is_some_and(|revision| {
+            revision.load(Ordering::Acquire) != envelope.capability_lease_revision
+        }) || self
+            .live_revoked
+            .is_some_and(|revoked| revoked.load(Ordering::Acquire));
+        if authority_retired
+            || self.lease.revoked
+            || self.lease.expires_at_ms <= now_ms
+            || execution_deadline <= now_ms
         {
             let reconciliation_deadline = timestamp_ms(required_timestamp(
                 envelope.reconciliation_deadline.as_ref(),
@@ -635,12 +852,44 @@ impl<'a> FencedExecutor<'a> {
     }
 }
 
+pub(crate) fn tool_source(envelope: &ClientCapabilityRequest, role: ToolArtifactRole) -> ToolArtifactSource {
+    ToolArtifactSource {
+        conversation_id: envelope.conversation_id.clone(),
+        turn_id: envelope.turn_id.clone(), attempt_id: envelope.attempt_id.clone(),
+        tool_call_id: envelope.tool_call_id.clone(), device_id: envelope.target_device_id.clone(),
+        capability_session_id: envelope.capability_session_id.clone(),
+        request_id: envelope.request_id.clone(), fencing_token: envelope.fencing_token,
+        role: role as i32,
+    }
+}
+
+fn turn_artifact(envelope: &ClientCapabilityRequest, local: &LocalArtifact, now_ms: i64) -> TurnArtifact {
+    TurnArtifact {
+        artifact_id: local.artifact_ref.clone(), conversation_id: envelope.conversation_id.clone(),
+        turn_id: envelope.turn_id.clone(), tool_call_id: envelope.tool_call_id.clone(),
+        kind: retained_artifact_kind(local), name: local.name.clone(), size: local.size,
+        sha256: local.sha256.clone(), mime_type: local.mime_type.clone(),
+        tool_source: local.tool_source.clone(),
+        locator: Some(TurnArtifactLocator {
+            client_local_ref: local.artifact_ref.clone(), client_device_id: envelope.target_device_id.clone(),
+            station_object_ref: String::new(),
+        }),
+        created_at: Some(timestamp_from_ms(now_ms)), ..Default::default()
+    }
+}
+
+fn retained_artifact_kind(local: &LocalArtifact) -> i32 {
+    if super::resource_registry::media::image_format(&local.mime_type).is_some() {
+        TurnArtifactKind::Image as i32
+    } else {
+        TurnArtifactKind::File as i32
+    }
+}
+
 /// Extracts the mutable artifact candidate array from a local-tool result.
 /// Builtin tools wrap their payload under `output`; MCP tools return the
 /// array at the document root.
-fn artifact_candidates_mut(
-    payload: &mut serde_json::Value,
-) -> Option<&mut Vec<serde_json::Value>> {
+fn artifact_candidates_mut(payload: &mut serde_json::Value) -> Option<&mut Vec<serde_json::Value>> {
     if payload
         .get("artifacts")
         .and_then(serde_json::Value::as_array)
@@ -666,43 +915,6 @@ fn artifact_string(
         .filter(|value| !value.is_empty())
         .map(str::to_string)
         .ok_or_else(|| "CLIENT_CAPABILITY_ARTIFACT_RESULT_INVALID".to_string())
-}
-
-fn resolve_artifact_locator(
-    claimed_ref: &str,
-    resources: &[LocalResource],
-) -> Result<PathBuf, String> {
-    for resource in resources {
-        if claimed_ref == resource.opaque_ref {
-            return Ok(PathBuf::from(&resource.locator));
-        }
-        let Some(suffix) = claimed_ref.strip_prefix(&resource.opaque_ref) else {
-            continue;
-        };
-        let relative = suffix.trim_start_matches(['/', '\\']);
-        if relative.is_empty() || relative.split(['/', '\\']).any(|part| part == "..") {
-            return Err("CLIENT_CAPABILITY_ARTIFACT_REF_INVALID".to_string());
-        }
-        return Ok(PathBuf::from(&resource.locator).join(relative));
-    }
-    // Local write/edit tools report the written file as a canonical absolute
-    // path. Accept it only when the resolved file lives inside a granted
-    // resource root; the claim is replaced by an opaque artifact id before
-    // the result leaves the device.
-    let claimed_path = Path::new(claimed_ref);
-    if claimed_path.is_absolute() {
-        let canonical_claim = fs::canonicalize(claimed_path)
-            .map_err(|_| "CLIENT_CAPABILITY_ARTIFACT_REF_INVALID".to_string())?;
-        for resource in resources {
-            let Ok(root) = fs::canonicalize(&resource.locator) else {
-                continue;
-            };
-            if canonical_claim != root && canonical_claim.starts_with(&root) {
-                return Ok(canonical_claim);
-            }
-        }
-    }
-    Err("CLIENT_CAPABILITY_ARTIFACT_REF_INVALID".to_string())
 }
 
 fn interrupt_at(
@@ -967,10 +1179,12 @@ fn now_unix_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::desktop_executor_worker::local_executor::LocalCapabilityExecutor;
+    use crate::application::tools::ShellMode;
     use crate::model::agent::ReceiptRecoveryCredential;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     const TEST_NOW_MS: i64 = 1_900_000_000_000;
     const ACTOR_PTID: &str = "ptid:test-actor";
@@ -1057,6 +1271,25 @@ mod tests {
         }
     }
 
+    struct FailingTerminalReporter {
+        recorded: RecordingReporter,
+        failures_remaining: AtomicUsize,
+    }
+
+    impl ReceiptReporter for FailingTerminalReporter {
+        fn submit(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
+            self.recorded.submit(receipt)?;
+            if receipt.status != ClientCapabilityReceiptStatus::Prepared as i32
+                && self.failures_remaining.fetch_update(
+                    Ordering::SeqCst, Ordering::SeqCst, |remaining| remaining.checked_sub(1),
+                ).is_ok()
+            {
+                return Err("agent.turnArtifactUploadFailed".to_string());
+            }
+            Ok(())
+        }
+    }
+
     struct TestStorage {
         root: PathBuf,
     }
@@ -1111,6 +1344,22 @@ mod tests {
         resource_refs: Vec<ClientResourceRef>,
         bounded_arguments: &[u8],
     ) -> ClientCapabilityRequest {
+        envelope_for(
+            CAPABILITY_ID,
+            "local_file_read",
+            tool_call_id,
+            resource_refs,
+            bounded_arguments,
+        )
+    }
+
+    fn envelope_for(
+        capability_id: &str,
+        tool_name: &str,
+        tool_call_id: &str,
+        resource_refs: Vec<ClientResourceRef>,
+        bounded_arguments: &[u8],
+    ) -> ClientCapabilityRequest {
         let execution_deadline = timestamp_from_ms(TEST_NOW_MS + 10_000);
         let reconciliation_deadline = timestamp_from_ms(TEST_NOW_MS + 20_000);
         let mut envelope = ClientCapabilityRequest {
@@ -1118,7 +1367,7 @@ mod tests {
             turn_id: "turn-1".to_string(),
             tool_call_id: tool_call_id.to_string(),
             capability_session_id: SESSION_ID.to_string(),
-            capability_id: CAPABILITY_ID.to_string(),
+            capability_id: capability_id.to_string(),
             schema_version: "1".to_string(),
             resource_refs,
             bounded_arguments: bounded_arguments.to_vec(),
@@ -1141,7 +1390,8 @@ mod tests {
             reconciliation_deadline: Some(reconciliation_deadline.clone()),
             capability_lease_revision: 1,
             conversation_id: "conv-test-1".to_string(),
-            tool_name: "local_file_read".to_string(),
+            tool_name: tool_name.to_string(),
+            browser_lease_version: 0,
         };
         envelope.payload_hash = hex::encode(Sha256::digest(envelope.encode_to_vec()));
 
@@ -1261,6 +1511,257 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(persisted.receipt, outcome.receipt);
+    }
+
+    #[test]
+    fn terminal_upload_failure_recovers_after_renewal_without_another_effect() {
+        let storage = TestStorage::new();
+        let (ledger, resources) = open_stores(&storage);
+        let reference = resource_reference("upload-recovery");
+        resources.register(RegisterResource {
+            opaque_ref: &reference.resource_ref,
+            capability_session_id: &reference.capability_session_id,
+            capability_id: &reference.capability_id,
+            permission_grant_id: &reference.permission_grant_id,
+            integrity_hash: &reference.integrity_hash,
+            locator: "/private/alice/workspace",
+            expires_at_ms: TEST_NOW_MS + 30_000,
+            resource_kind: RESOURCE_KIND_CLAIM,
+        }).unwrap();
+        let request = envelope("upload-recovery", vec![reference], br#"{"path":"safe.txt"}"#);
+        let original_lease = lease();
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+        let capability_executor = RecordingExecutor::default();
+        let reporter = FailingTerminalReporter {
+            recorded: RecordingReporter::default(),
+            failures_remaining: AtomicUsize::new(2),
+        };
+        let original = FencedExecutor::new(
+            &original_lease, &ledger, &resources, "signing-key-1",
+            &signing_key, &capability_executor, &reporter,
+        );
+        assert_eq!(
+            original.consume_at(request.clone(), TEST_NOW_MS).unwrap_err(),
+            "agent.turnArtifactUploadFailed",
+        );
+        let stored = ledger.load(&request.tool_call_id, request.fencing_token).unwrap().unwrap();
+        assert_eq!(stored.receipt.status, ClientCapabilityReceiptStatus::Applied as i32);
+        assert_eq!(stored.side_effect_count, 1);
+
+        let mut renewed = original_lease.clone();
+        renewed.lease_revision = 2;
+        let current = FencedExecutor::new(
+            &renewed, &ledger, &resources, "signing-key-1",
+            &signing_key, &capability_executor, &reporter,
+        );
+        assert_eq!(
+            current.consume_at(request.clone(), TEST_NOW_MS + 1).unwrap_err(),
+            "CLIENT_CAPABILITY_AUTHORITY_MISMATCH",
+        );
+        let recovery_lease = current.terminal_receipt_recovery_lease(&request).unwrap().unwrap();
+        assert!(recovery_lease.revoked);
+        assert_eq!(recovery_lease.expires_at_ms, 0);
+        let recovery = FencedExecutor::new(
+            &recovery_lease, &ledger, &resources, "signing-key-1",
+            &signing_key, &capability_executor, &reporter,
+        );
+        assert_eq!(
+            recovery.consume_at(request.clone(), TEST_NOW_MS + 2).unwrap_err(),
+            "agent.turnArtifactUploadFailed",
+        );
+        let result = recovery.consume_at(request.clone(), TEST_NOW_MS + 3).unwrap();
+        assert!(result.duplicate);
+        assert!(!result.side_effect_executed);
+        assert!(result.receipt.recovery_proof.is_some());
+        assert_eq!(result.receipt.result_id, stored.receipt.result_id);
+        assert_eq!(result.receipt.bounded_result, stored.receipt.bounded_result);
+        assert_eq!(result.receipt.artifacts, stored.receipt.artifacts);
+        assert_eq!(capability_executor.execution_count.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            ledger.load(&request.tool_call_id, request.fencing_token).unwrap().unwrap(),
+            stored,
+        );
+        let submitted = reporter.recorded.receipts();
+        assert_eq!(submitted.len(), 4);
+        assert_eq!(submitted[2], submitted[3]);
+        assert_eq!(
+            recovery.consume_at(request, TEST_NOW_MS + 20_001).unwrap_err(),
+            "CLIENT_CAPABILITY_DEADLINE_INVALID",
+        );
+        assert_eq!(reporter.recorded.receipts().len(), 4);
+    }
+
+    #[test]
+    fn live_terminal_recovery_refuses_missing_prepared_and_conflicting_records() {
+        let storage = TestStorage::new();
+        let (ledger, resources) = open_stores(&storage);
+        let lease = lease();
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+        let capability_executor = RecordingExecutor::default();
+        let reporter = RecordingReporter::default();
+        let fenced = executor(&lease, &ledger, &resources, &signing_key, &capability_executor, &reporter);
+        let request = envelope("recovery-scope", vec![], br#"{}"#);
+        assert!(fenced.terminal_receipt_recovery_lease(&request).unwrap().is_none());
+        ledger.prepare(&lease.station_peer_id, &request, &prepared_receipt(&request, TEST_NOW_MS)).unwrap();
+        assert!(fenced.terminal_receipt_recovery_lease(&request).unwrap().is_none());
+        ledger.commit_terminal(&request, &terminal_receipt(
+            &request, "receipt-recovery-scope".to_string(),
+            ClientCapabilityReceiptStatus::Failed, vec![], "test-terminal", TEST_NOW_MS,
+        )).unwrap();
+        let mut changed_decision = request.clone();
+        changed_decision.decision_revision += 1;
+        let mut changed_hash = request.clone();
+        changed_hash.payload_hash.push('0');
+        let mut changed_credential = request.clone();
+        changed_credential.recovery_credential.as_mut().unwrap().nonce[0] ^= 1;
+        for conflicting in [changed_decision, changed_hash, changed_credential] {
+            assert_eq!(
+                fenced.terminal_receipt_recovery_lease(&conflicting).unwrap_err(),
+                "CLIENT_CAPABILITY_ENVELOPE_CONFLICT",
+            );
+        }
+        for (station, actor, device) in [
+            ("station-b", ACTOR_PTID, DEVICE_ID),
+            ("station-a", "ptid:other-actor", DEVICE_ID),
+            ("station-a", ACTOR_PTID, "other-device"),
+        ] {
+            let mut foreign = lease.clone();
+            foreign.station_peer_id = station.to_string();
+            foreign.actor_ptid = actor.to_string();
+            foreign.device_id = device.to_string();
+            let foreign_executor = executor(
+                &foreign, &ledger, &resources, &signing_key, &capability_executor, &reporter,
+            );
+            if station != lease.station_peer_id {
+                assert_eq!(
+                    foreign_executor.terminal_receipt_recovery_lease(&request).unwrap_err(),
+                    "CLIENT_CAPABILITY_ENVELOPE_CONFLICT",
+                );
+            } else {
+                let recovery_lease = foreign_executor.terminal_receipt_recovery_lease(&request).unwrap().unwrap();
+                let recovery = executor(
+                    &recovery_lease, &ledger, &resources, &signing_key, &capability_executor, &reporter,
+                );
+                assert!(recovery.consume_at(request.clone(), TEST_NOW_MS + 1).is_err());
+            }
+        }
+        assert_eq!(reporter.receipts().len(), 0);
+        assert_eq!(capability_executor.execution_count.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn renewed_live_lease_signs_original_terminal_recovery_without_rewriting_dispatch() {
+        let storage = TestStorage::new();
+        let (ledger, resources) = open_stores(&storage);
+        let lease = lease();
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+        let capability_executor = RecordingExecutor::default();
+        let reporter = RecordingReporter::default();
+        let revision = AtomicU64::new(1);
+        let revoked = AtomicBool::new(false);
+        let control = Arc::new(ExecutionControl::default());
+        let fenced = executor(
+            &lease,
+            &ledger,
+            &resources,
+            &signing_key,
+            &capability_executor,
+            &reporter,
+        )
+        .with_live_execution(control, &revision, &revoked);
+        let request = envelope("renewed-original", vec![], br#"{}"#);
+        let original = request.clone();
+        let outcome = fenced
+            .consume_at_with_scenario_hook(request, TEST_NOW_MS, &mut |barrier, _| {
+                if barrier == ACCEPTANCE_BARRIER_PREPARED_BEFORE_EFFECT {
+                    revision.store(2, Ordering::Release);
+                }
+                Ok(false)
+            })
+            .unwrap();
+        assert!(outcome.receipt.recovery_proof.is_some());
+        assert!(!outcome.side_effect_executed);
+        assert_eq!(
+            ledger
+                .load(&original.tool_call_id, original.fencing_token)
+                .unwrap()
+                .unwrap()
+                .envelope,
+            original
+        );
+        assert_eq!(outcome.receipt.fencing_token, original.fencing_token);
+        assert_eq!(
+            outcome.receipt.dispatch_sequence,
+            original.dispatch_sequence
+        );
+    }
+
+    #[test]
+    fn stop_after_prepared_prevents_the_original_side_effect_latch() {
+        let storage = TestStorage::new();
+        let (ledger, resources) = open_stores(&storage);
+        resources
+            .register(RegisterResource {
+                opaque_ref: "file-ref",
+                capability_session_id: SESSION_ID,
+                capability_id: CAPABILITY_ID,
+                permission_grant_id: "grant-1",
+                integrity_hash: "sha256:content",
+                locator: storage.path("input").to_str().unwrap(),
+                expires_at_ms: TEST_NOW_MS + 30_000,
+                resource_kind: RESOURCE_KIND_CLAIM,
+            })
+            .unwrap();
+        let lease = lease();
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+        let capability_executor = RecordingExecutor::default();
+        let reporter = RecordingReporter::default();
+        let revision = AtomicU64::new(1);
+        let revoked = AtomicBool::new(false);
+        let control = Arc::new(ExecutionControl::default());
+        let fenced = executor(
+            &lease,
+            &ledger,
+            &resources,
+            &signing_key,
+            &capability_executor,
+            &reporter,
+        )
+        .with_live_execution(control.clone(), &revision, &revoked);
+        let request = envelope(
+            "stopped-original",
+            vec![resource_reference("file-ref")],
+            br#"{}"#,
+        );
+        let outcome = fenced
+            .consume_at_with_scenario_hook(request.clone(), TEST_NOW_MS, &mut |barrier, _| {
+                if barrier == ACCEPTANCE_BARRIER_PREPARED_BEFORE_EFFECT {
+                    control.cancelled.store(true, Ordering::Release);
+                }
+                Ok(false)
+            })
+            .unwrap();
+        assert_eq!(
+            outcome.receipt.status,
+            ClientCapabilityReceiptStatus::Failed as i32
+        );
+        assert_eq!(
+            outcome.receipt.error_code,
+            "CLIENT_CAPABILITY_EXECUTION_STOPPED"
+        );
+        assert!(!outcome.side_effect_executed);
+        assert_eq!(
+            capability_executor.execution_count.load(Ordering::Acquire),
+            0
+        );
+        assert_eq!(
+            ledger
+                .load(&request.tool_call_id, request.fencing_token)
+                .unwrap()
+                .unwrap()
+                .side_effect_count,
+            0
+        );
     }
 
     #[test]
@@ -1493,13 +1994,22 @@ mod tests {
             .unwrap();
         assert_eq!(prepared.side_effect_count, 1);
 
-        let recovered = fenced.consume_at(request, TEST_NOW_MS + 1).unwrap();
+        let original = resources.store_tool_artifact(
+            b"captured before interruption", "safe.txt", "text/plain",
+            tool_source(&request, ToolArtifactRole::After),
+        ).unwrap();
+        let recovered = fenced.consume_at(request.clone(), TEST_NOW_MS + 1).unwrap();
         assert!(recovered.duplicate);
         assert!(!recovered.side_effect_executed);
         assert_eq!(
             recovered.receipt.status,
             ClientCapabilityReceiptStatus::ReconciledUnknown as i32
         );
+        assert_eq!(recovered.receipt.artifacts.len(), 1);
+        assert_eq!(recovered.receipt.artifacts[0].artifact_id, original.artifact_ref);
+        assert_eq!(resources.read_tool_artifact(&original).unwrap(), b"captured before interruption");
+        let replay = fenced.consume_at(request, TEST_NOW_MS + 2).unwrap();
+        assert_eq!(replay.receipt.artifacts, recovered.receipt.artifacts);
         assert_eq!(
             capability_executor.execution_count.load(Ordering::SeqCst),
             1
@@ -1651,6 +2161,272 @@ mod tests {
         assert_eq!(reporter.receipts().len(), 2);
     }
 
+    fn write_then_reopen_at_receipt_boundary(
+        barrier: &str,
+        stored_status: ClientCapabilityReceiptStatus,
+        recovered_status: ClientCapabilityReceiptStatus,
+    ) {
+        const FILE_BYTES: &[u8] = b"# Completed workspace write\n";
+        const OWNER_EDIT: &[u8] = b"# Workspace owner's subsequent edit\n";
+        let storage = TestStorage::new();
+        let workspace = storage.path("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let path = workspace.join("summary.md");
+        let mut reference = resource_reference("workspace-write-interrupt");
+        reference.capability_id = "filesystem.write".into();
+        let new_executor = || {
+            LocalCapabilityExecutor::new(
+                ACTOR_PTID,
+                [CapabilityContract {
+                    capability_id: reference.capability_id.clone(),
+                    schema_version: "1".into(),
+                    max_argument_bytes: 1024,
+                    max_result_bytes: 16_384,
+                    supports_external_idempotency: false,
+                }],
+                None,
+                Arc::new(AtomicU8::new(ShellMode::Standard as u8)),
+            )
+            .unwrap()
+        };
+        let args = serde_json::to_vec(&serde_json::json!({
+            "path": "summary.md",
+            "content": std::str::from_utf8(FILE_BYTES).unwrap(),
+        }))
+        .unwrap();
+        let call = envelope_for(
+            "filesystem.write",
+            "local_file_write",
+            "interrupted-write",
+            vec![reference.clone()],
+            &args,
+        );
+        let lease = lease();
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
+
+        // Close both database connections and drop the original executor.
+        let (receipt_id, durable_artifacts) = {
+            let (ledger, resources) = open_stores(&storage);
+            resources
+                .register(RegisterResource {
+                    opaque_ref: &reference.resource_ref,
+                    capability_session_id: &reference.capability_session_id,
+                    capability_id: &reference.capability_id,
+                    permission_grant_id: &reference.permission_grant_id,
+                    integrity_hash: &reference.integrity_hash,
+                    locator: workspace.to_str().unwrap(),
+                    expires_at_ms: TEST_NOW_MS + 30_000,
+                    resource_kind: RESOURCE_KIND_CLAIM,
+                })
+                .unwrap();
+            let writer = new_executor();
+            let reporter = RecordingReporter::default();
+            let fenced = FencedExecutor::new(
+                &lease,
+                &ledger,
+                &resources,
+                "signing-key-1",
+                &signing_key,
+                &writer,
+                &reporter,
+            );
+            let error = fenced
+                .consume_at_with_scenario_hook(call.clone(), TEST_NOW_MS, &mut |point, _| {
+                    Ok(point == barrier)
+                })
+                .unwrap_err();
+            assert_eq!(error, ACCEPTANCE_WORKER_INTERRUPTED);
+            assert_eq!(writer.execution_attempt_count(), 1);
+            assert_eq!(fs::read(&path).unwrap(), FILE_BYTES);
+            let emitted = reporter.receipts();
+            assert_eq!(emitted.len(), 1, "no terminal receipt was sent");
+            assert_eq!(
+                emitted[0].status,
+                ClientCapabilityReceiptStatus::Prepared as i32
+            );
+            let stored = ledger
+                .load(&call.tool_call_id, call.fencing_token)
+                .unwrap()
+                .unwrap();
+            assert_eq!(stored.side_effect_count, 1);
+            assert_eq!(stored.receipt.status, stored_status as i32);
+            (
+                stored.receipt.side_effect_receipt_id,
+                stored.receipt.artifacts,
+            )
+        };
+
+        // A repeated write must not overwrite intervening user-owned bytes,
+        // even if the original tool call would write the same expected result.
+        fs::write(&path, OWNER_EDIT).unwrap();
+        let (ledger, resources) = open_stores(&storage);
+        let restarted = new_executor();
+        let reporter = RecordingReporter::default();
+        let closed_lease = ExecutionLease {
+            revoked: true,
+            ..lease
+        };
+        let fenced = FencedExecutor::new(
+            &closed_lease,
+            &ledger,
+            &resources,
+            "signing-key-1",
+            &signing_key,
+            &restarted,
+            &reporter,
+        );
+        let result = fenced.consume_at(call.clone(), TEST_NOW_MS + 1).unwrap();
+        assert!(result.duplicate && !result.side_effect_executed);
+        assert_eq!(restarted.execution_attempt_count(), 0);
+        assert_eq!(fs::read(&path).unwrap(), OWNER_EDIT);
+        assert_eq!(result.receipt.tool_call_id, call.tool_call_id);
+        assert_eq!(result.receipt.side_effect_receipt_id, receipt_id);
+        assert_eq!(result.receipt.status, recovered_status as i32);
+        assert!(result.receipt.recovery_proof.is_some());
+        assert_eq!(reporter.receipts(), vec![result.receipt.clone()]);
+        if recovered_status == ClientCapabilityReceiptStatus::Applied {
+            assert_eq!(durable_artifacts.len(), 1);
+            assert_eq!(
+                durable_artifacts[0].sha256,
+                hex::encode(Sha256::digest(FILE_BYTES))
+            );
+            assert_eq!(result.receipt.artifacts, durable_artifacts);
+        } else {
+            assert!(durable_artifacts.is_empty(), "interruption preceded terminal receipt persistence");
+            assert_eq!(result.receipt.artifacts.len(), 1);
+            let recovered = &result.receipt.artifacts[0];
+            assert_eq!(recovered.sha256, hex::encode(Sha256::digest(FILE_BYTES)));
+            assert_eq!(recovered.tool_source.as_ref().unwrap().attempt_id, call.attempt_id);
+            let original = resources.resolve_artifact(&recovered.artifact_id).unwrap();
+            assert_eq!(resources.read_tool_artifact(&original).unwrap(), FILE_BYTES);
+            assert!(result.receipt.bounded_result.is_empty());
+        }
+        assert_eq!(
+            ledger
+                .load(&call.tool_call_id, call.fencing_token)
+                .unwrap()
+                .unwrap()
+                .side_effect_count,
+            1,
+        );
+    }
+
+    #[test]
+    fn real_workspace_write_reopens_lost_ack_without_second_write() {
+        write_then_reopen_at_receipt_boundary(
+            ACCEPTANCE_BARRIER_APPLIED_BEFORE_RESULT,
+            ClientCapabilityReceiptStatus::Applied,
+            ClientCapabilityReceiptStatus::Applied,
+        );
+    }
+
+    #[test]
+    fn failed_write_retains_specific_reason_without_reexecuting_after_recovery() {
+        let storage = TestStorage::new();
+        let workspace = storage.path("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        fs::write(workspace.join("parent"), "a file blocks the directory").unwrap();
+        let mut reference = resource_reference("failed-write");
+        reference.capability_id = "filesystem.write".into();
+        let arguments = serde_json::to_vec(&serde_json::json!({
+            "path": "parent/result.md", "content": "# Result",
+        }))
+        .unwrap();
+        let request = envelope_for(
+            "filesystem.write",
+            "local_file_write",
+            "failed-write",
+            vec![reference.clone()],
+            &arguments,
+        );
+        let lease = lease();
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
+        let writer = LocalCapabilityExecutor::new(
+            ACTOR_PTID,
+            [CapabilityContract {
+                capability_id: "filesystem.write".into(),
+                schema_version: "1".into(),
+                max_argument_bytes: 1024,
+                max_result_bytes: 16_384,
+                supports_external_idempotency: false,
+            }],
+            None,
+            Arc::new(AtomicU8::new(0)),
+        )
+        .unwrap();
+        let (ledger, resources) = open_stores(&storage);
+        resources
+            .register(RegisterResource {
+                opaque_ref: &reference.resource_ref,
+                capability_session_id: &reference.capability_session_id,
+                capability_id: &reference.capability_id,
+                permission_grant_id: &reference.permission_grant_id,
+                integrity_hash: &reference.integrity_hash,
+                locator: workspace.to_str().unwrap(),
+                expires_at_ms: TEST_NOW_MS + 30_000,
+                resource_kind: RESOURCE_KIND_CLAIM,
+            })
+            .unwrap();
+        let reporter = RecordingReporter::default();
+        let fenced = FencedExecutor::new(
+            &lease,
+            &ledger,
+            &resources,
+            "signing-key-1",
+            &signing_key,
+            &writer,
+            &reporter,
+        );
+        let failed = fenced.consume_at(request.clone(), TEST_NOW_MS).unwrap();
+        assert_eq!(
+            failed.receipt.status,
+            ClientCapabilityReceiptStatus::Failed as i32
+        );
+        assert_eq!(
+            failed.receipt.error_code,
+            "CLIENT_CAPABILITY_EXECUTION_FAILED"
+        );
+        let failure = crate::application::tools::result_failure::builtin_result_failure(
+            &failed.receipt.bounded_result,
+            "local_file_write",
+            &request.tool_call_id,
+        )
+        .unwrap();
+        assert!(failure.message.contains("parent"));
+        assert!(failure.message.contains("is a file"));
+        assert!(!failure.recovery_hint.is_empty());
+        assert!(failed.receipt.artifacts.is_empty());
+        fs::remove_file(workspace.join("parent")).unwrap();
+        fs::create_dir(workspace.join("parent")).unwrap();
+        drop(fenced);
+        drop(ledger);
+        drop(resources);
+        let (ledger, resources) = open_stores(&storage);
+        let reopened = FencedExecutor::new(
+            &lease,
+            &ledger,
+            &resources,
+            "signing-key-1",
+            &signing_key,
+            &writer,
+            &reporter,
+        );
+        let replay = reopened.consume_at(request, TEST_NOW_MS + 1).unwrap();
+        assert!(replay.duplicate && !replay.side_effect_executed);
+        assert_eq!(replay.receipt.bounded_result, failed.receipt.bounded_result);
+        assert_eq!(writer.execution_attempt_count(), 1);
+        assert!(!workspace.join("parent/result.md").exists());
+    }
+
+    #[test]
+    fn real_workspace_write_reopens_unknown_receipt_without_second_write() {
+        write_then_reopen_at_receipt_boundary(
+            ACCEPTANCE_BARRIER_EFFECT_BEFORE_APPLIED,
+            ClientCapabilityReceiptStatus::Prepared,
+            ClientCapabilityReceiptStatus::ReconciledUnknown,
+        );
+    }
+
     #[test]
     fn artifact_candidates_support_wrapped_builtin_output() {
         let mut wrapped: serde_json::Value =
@@ -1683,26 +2459,4 @@ mod tests {
         assert!(artifact_candidates_mut(&mut missing).is_none());
     }
 
-    #[test]
-    fn artifact_locator_resolves_absolute_path_inside_granted_root() {
-        let root = std::env::temp_dir().join(format!(
-            "peers-artifact-locator-{}",
-            ulid::Ulid::new()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
-        let file = root.join("report.md");
-        std::fs::write(&file, b"# Report").unwrap();
-        let canonical_root = root.canonicalize().unwrap();
-        let resources = vec![LocalResource {
-            opaque_ref: "wks-test".to_string(),
-            locator: canonical_root.to_string_lossy().to_string(),
-            permission_grant_id: "grant-1".to_string(),
-            integrity_hash: "hash".to_string(),
-        }];
-        let resolved =
-            resolve_artifact_locator(&file.canonicalize().unwrap().to_string_lossy(), &resources)
-                .unwrap();
-        assert_eq!(resolved, file.canonicalize().unwrap());
-        let _ = std::fs::remove_dir_all(&root);
-    }
 }

@@ -1,5 +1,5 @@
 use super::fenced_executor::{
-    CapabilityContract, ExecutionLease, FencedExecutor, ACCEPTANCE_BARRIER_APPLIED_BEFORE_RESULT,
+    receipt_recovery_lease, CapabilityContract, ConsumeOutcome, ExecutionLease, FencedExecutor, ReceiptReporter, ACCEPTANCE_BARRIER_APPLIED_BEFORE_RESULT,
     ACCEPTANCE_BARRIER_CANCEL_RESULT_RACE, ACCEPTANCE_BARRIER_PREPARED_BEFORE_EFFECT,
     ACCEPTANCE_WORKER_INTERRUPTED, STATION_TAKEOVER_REQUIRED,
 };
@@ -18,13 +18,14 @@ use crate::model::agent::{
     CapabilityAcceptanceScenarioFamily, CapabilityConstraints, CapabilityPermissionKind,
     CapabilityPermissionState, ClientCapability, ClientCapabilityAdvertisement,
     ClientCapabilityLease, ClientCapabilityLeaseRevokeReason, ClientPlatform,
+    ClientCapabilityRequest, ClientCapabilityExecutionState, ClientCapabilityReceipt, ClientCapabilityReceiptStatus,
 };
 use crate::state::AppState;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -260,10 +261,13 @@ impl CapabilityWorkerSupervisor {
         root: Option<PathBuf>,
     ) -> Result<Option<PathBuf>, String> {
         let root = match root {
-            Some(path) => Some(workspace_choices::validate_directory(&path.to_string_lossy())?),
+            Some(path) => Some(workspace_choices::validate_directory(
+                &path.to_string_lossy(),
+            )?),
             None => None,
         };
         let key = workspace_scope_key(actor_ptid, device_id);
+        workspace_choices::save_active_root(actor_ptid, device_id, root.as_deref())?;
         {
             let mut roots = self
                 .desired_roots
@@ -278,7 +282,12 @@ impl CapabilityWorkerSupervisor {
                 }
             }
         }
-        if self.thread.lock().map_err(|_| "supervisor lock poisoned".to_string())?.is_none() {
+        if self
+            .thread
+            .lock()
+            .map_err(|_| "supervisor lock poisoned".to_string())?
+            .is_none()
+        {
             // Engine not running yet; the desired root is applied when the
             // worker registers. Report the effective root that will be used.
             return Ok(root);
@@ -303,12 +312,16 @@ impl CapabilityWorkerSupervisor {
         actor_ptid: &str,
         device_id: &str,
     ) -> Result<Option<PathBuf>, String> {
-        Ok(self
+        let selected = self
             .desired_roots
             .lock()
             .map_err(|_| "workspace roots lock poisoned".to_string())?
             .get(&workspace_scope_key(actor_ptid, device_id))
-            .cloned())
+            .cloned();
+        match selected {
+            Some(root) => Ok(Some(root)),
+            None => workspace_choices::load_active_root(actor_ptid, device_id),
+        }
     }
 
     /// Sets the machine-local shell authorization for the actor's session.
@@ -604,6 +617,7 @@ impl CapabilityWorkerSupervisor {
     }
 }
 
+#[derive(Clone)]
 struct WorkerContext {
     station_client: StationClient,
     station_scope: StationRequestScope,
@@ -634,13 +648,76 @@ struct ActiveWorker {
     lease: ClientCapabilityLease,
     ledger: Option<ReceiptLedger>,
     resources: Option<ResourceRegistry>,
-    executor: Option<LocalCapabilityExecutor>,
+    executor: Option<Arc<LocalCapabilityExecutor>>,
     workspace_root: Option<PathBuf>,
     pull_cursor: u64,
     surface: ClientSurface,
     paused: bool,
     connector_projection_epoch: u64,
     mcp_projection_epoch: u64,
+    execution: Option<WorkerExecution>,
+    lease_gate: Arc<Mutex<()>>,
+    live_revision: Arc<AtomicU64>,
+    live_revoked: Arc<AtomicBool>,
+}
+
+struct WorkerExecution {
+    envelope: ClientCapabilityRequest,
+    last_sequence: u64,
+    control: Arc<crate::application::tools::shell_process::ExecutionControl>,
+    thread: JoinHandle<Result<ConsumeOutcome, String>>,
+}
+
+struct LiveReceiptReporter<'a> {
+    context: &'a WorkerContext,
+    envelope: &'a ClientCapabilityRequest,
+    gate: &'a Mutex<()>,
+    revision: &'a AtomicU64,
+    revoked: &'a AtomicBool,
+}
+
+impl ReceiptReporter for LiveReceiptReporter<'_> {
+    fn submit(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
+        if receipt.status == ClientCapabilityReceiptStatus::Prepared as i32 {
+            return self.context.transport()?.submit(receipt);
+        }
+        let _submission = self.gate.lock().map_err(|_| "capability lease gate poisoned")?;
+        let mut outbound = receipt.clone();
+        if outbound.recovery_proof.is_none() && (self.revoked.load(Ordering::Acquire)
+            || self.revision.load(Ordering::Acquire) != self.envelope.capability_lease_revision)
+        {
+            super::recovery_signer::sign_terminal_recovery(
+                &self.context.signing_key_id, &self.context.signing_key, self.envelope, &mut outbound,
+            )?;
+        }
+        self.context.transport()?.submit(&outbound)
+    }
+}
+
+impl WorkerExecution {
+    fn state(&self) -> ClientCapabilityExecutionState {
+        ClientCapabilityExecutionState {
+            request_id: self.envelope.request_id.clone(),
+            tool_call_id: self.envelope.tool_call_id.clone(),
+            fencing_token: self.envelope.fencing_token,
+            dispatch_sequence: self.envelope.dispatch_sequence,
+            payload_hash: self.envelope.payload_hash.clone(),
+            stdout_total_bytes: self.control.stdout_bytes.load(Ordering::Acquire),
+            stderr_total_bytes: self.control.stderr_bytes.load(Ordering::Acquire),
+        }
+    }
+}
+
+impl Drop for ActiveWorker {
+    fn drop(&mut self) {
+        self.live_revoked.store(true, Ordering::Release);
+        if let Some(execution) = self.execution.take() {
+            execution.control.cancelled.store(true, Ordering::Release);
+            if execution.thread.join().is_err() {
+                tracing::error!("owned capability execution panicked during shutdown");
+            }
+        }
+    }
 }
 
 impl ActiveWorker {
@@ -653,18 +730,17 @@ impl ActiveWorker {
         let connector_projection_epoch = oauth2::connector_projection_epoch();
         let mcp_projection_epoch = crate::application::mcp::mcp_projection_epoch();
         let contracts = local_contracts(surface, &context.actor_ptid)?;
-        let browser_bridge = context
-            .app
-            .clone()
-            .map(|app| {
+        let (executor, ledger, resources) = if !contracts.is_empty() {
+            let resources = ResourceRegistry::open(&context.actor_ptid, &context.device_id)?;
+            let browser_bridge = context.app.clone().map(|app| {
                 Arc::new(crate::application::browser::AgentBrowserBridge::new(
                     app,
                     context.station_client.clone(),
                     context.token.clone(),
                     context.device_id.clone(),
+                    resources.clone(),
                 ))
             });
-        let (executor, ledger, resources) = if !contracts.is_empty() {
             let executor = LocalCapabilityExecutor::new(
                 &context.actor_ptid,
                 contracts.clone(),
@@ -672,9 +748,8 @@ impl ActiveWorker {
                 shell_handle,
             )?;
             let ledger = ReceiptLedger::open(&context.actor_ptid, &context.device_id)?;
-            let resources = ResourceRegistry::open(&context.actor_ptid, &context.device_id)?;
             recover_persisted_receipts(&context, &ledger, &resources, &executor)?;
-            (Some(executor), Some(ledger), Some(resources))
+            (Some(Arc::new(executor)), Some(ledger), Some(resources))
         } else {
             (None, None, None)
         };
@@ -713,6 +788,10 @@ impl ActiveWorker {
             None => None,
         };
         Ok(Self {
+            live_revision: Arc::new(AtomicU64::new(lease.lease_revision)),
+            live_revoked: Arc::new(AtomicBool::new(false)),
+            lease_gate: Arc::new(Mutex::new(())),
+            execution: None,
             ledger,
             resources,
             context,
@@ -800,77 +879,113 @@ impl ActiveWorker {
             LeaseTickDecision::Renew => self.renew()?,
             LeaseTickDecision::Pull => {}
         }
+        if self.execution.as_ref().is_some_and(|execution| execution.thread.is_finished()) {
+            let execution = self.execution.take().expect("observed owned execution");
+            let outcome = execution.thread.join()
+                .map_err(|_| "CLIENT_CAPABILITY_EXECUTION_THREAD_PANICKED".to_string())?;
+            outcome?;
+            self.pull_cursor = advance_pull_cursor(
+                self.pull_cursor, execution.envelope.dispatch_sequence, execution.last_sequence,
+            )?;
+        }
         if self.executor.is_none() {
             return Ok(());
         }
 
-        let transport = self.transport()?;
-        let ledger = self
-            .ledger
-            .as_ref()
-            .ok_or_else(|| "CLIENT_CAPABILITY_LEDGER_UNAVAILABLE".to_string())?;
-        let resources = self
-            .resources
-            .as_ref()
-            .ok_or_else(|| "CLIENT_CAPABILITY_RESOURCE_REGISTRY_UNAVAILABLE".to_string())?;
-        let executor = self
-            .executor
-            .as_ref()
-            .ok_or_else(|| "CLIENT_CAPABILITY_EXECUTOR_UNAVAILABLE".to_string())?;
-        let response = transport.pull(
+        let response = self.transport()?.pull_with_executions(
             &self.lease.capability_session_id,
             self.pull_cursor,
-            PULL_LIMIT,
+            1,
+            self.execution.as_ref().map(|execution| vec![execution.state()]).unwrap_or_default(),
         )?;
+        if let Some(execution) = self.execution.as_ref() {
+            for control in response.execution_controls {
+                let Some(state) = control.execution else {
+                    return Err("CLIENT_CAPABILITY_EXECUTION_CONTROL_INVALID".to_string());
+                };
+                if !same_execution_state(&state, &execution.state()) {
+                    return Err("CLIENT_CAPABILITY_EXECUTION_CONTROL_SCOPE_MISMATCH".to_string());
+                }
+                if control.stop_requested {
+                    execution.control.cancelled.store(true, Ordering::Release);
+                }
+            }
+            return Ok(());
+        }
         let response_last_sequence = response.last_sequence;
         let had_requests = !response.requests.is_empty();
-        let mut previous = self.pull_cursor;
-        for envelope in response.requests {
-            if envelope.dispatch_sequence <= previous {
+        if response.requests.len() > 1 {
+            return Err("CLIENT_CAPABILITY_PULL_LIMIT_EXCEEDED".to_string());
+        }
+        if let Some(envelope) = response.requests.into_iter().next() {
+            if envelope.dispatch_sequence <= self.pull_cursor {
                 return Err("CLIENT_CAPABILITY_PULL_SEQUENCE_REGRESSION".to_string());
             }
-            let consumed_sequence = envelope.dispatch_sequence;
+            advance_pull_cursor(self.pull_cursor, envelope.dispatch_sequence, response_last_sequence)?;
             let execution_lease = execution_lease(&self.context, &self.lease)?;
-            let fenced = FencedExecutor::new(
-                &execution_lease,
-                ledger,
-                resources,
-                &self.context.signing_key_id,
-                &self.context.signing_key,
-                executor,
-                &transport,
-            );
             let hook = acceptance_hooks
                 .lock()
                 .map_err(|_| "capability acceptance hook registry lock poisoned".to_string())?
                 .get(&self.context.actor_ptid)
                 .cloned();
-            let consume_result = fenced.consume_with_scenario_hook(envelope, &mut |barrier, _| {
-                let Some(hook) = hook.as_ref() else {
-                    return Ok(false);
-                };
-                if !executor_acceptance_hook_matches(hook.family, &hook.barrier, barrier) {
-                    return Ok(false);
-                }
-                let response = transport
-                    .reach_acceptance_scenario_barrier(&hook.scenario_handle, &hook.barrier)?;
-                if response.scenario_handle != hook.scenario_handle
-                    || response.barrier != hook.barrier
+            let context = self.context.clone();
+            let ledger = self.ledger.clone().ok_or("CLIENT_CAPABILITY_LEDGER_UNAVAILABLE")?;
+            let resources = self.resources.clone().ok_or("CLIENT_CAPABILITY_RESOURCE_REGISTRY_UNAVAILABLE")?;
+            let executor = self.executor.clone().ok_or("CLIENT_CAPABILITY_EXECUTOR_UNAVAILABLE")?;
+            let gate = self.lease_gate.clone();
+            let revision = self.live_revision.clone();
+            let revoked = self.live_revoked.clone();
+            let control = Arc::new(crate::application::tools::shell_process::ExecutionControl::default());
+            let running_control = control.clone();
+            let running_envelope = envelope.clone();
+            let thread = thread::Builder::new().name("capability-execution".into()).spawn(move || {
+                let mut preparation = Some(gate.lock().map_err(|_| "capability lease gate poisoned")?);
+                let transport = context.transport()?;
+                let recovery_candidate = FencedExecutor::new(
+                    &execution_lease, &ledger, &resources,
+                    &context.signing_key_id, &context.signing_key, executor.as_ref(), &transport,
+                );
+                let recovery_lease =
+                    recovery_candidate.terminal_receipt_recovery_lease(&running_envelope)?;
+                if recovery_lease.is_none()
+                    && (revision.load(Ordering::Acquire) != running_envelope.capability_lease_revision
+                        || revoked.load(Ordering::Acquire))
                 {
-                    return Err("CAPABILITY_ACCEPTANCE_EXECUTOR_HOOK_RESPONSE_MISMATCH".to_string());
+                    return Err("CLIENT_CAPABILITY_AUTHORITY_MISMATCH".to_string());
                 }
-                Ok(response.interrupted)
-            });
-            if let Err(error) = consume_result {
-                return Err(classify_worker_execution_error(error, hook.as_ref()));
-            }
-            previous = advance_pull_cursor(previous, consumed_sequence, response_last_sequence)?;
+                let reporter_envelope = running_envelope.clone();
+                let reporter = LiveReceiptReporter { context: &context, envelope: &reporter_envelope,
+                    gate: &gate, revision: &revision, revoked: &revoked };
+                let fenced = FencedExecutor::new(
+                    recovery_lease.as_ref().unwrap_or(&execution_lease), &ledger, &resources,
+                    &context.signing_key_id, &context.signing_key, executor.as_ref(), &reporter)
+                    .with_live_execution(running_control, &revision, &revoked);
+                fenced.consume_with_scenario_hook(running_envelope, &mut |barrier, _| {
+                    if barrier == ACCEPTANCE_BARRIER_PREPARED_BEFORE_EFFECT
+                        || barrier == ACCEPTANCE_BARRIER_APPLIED_BEFORE_RESULT {
+                        preparation.take();
+                    }
+                    let Some(hook) = hook.as_ref() else { return Ok(false); };
+                    if !executor_acceptance_hook_matches(hook.family, &hook.barrier, barrier) {
+                        return Ok(false);
+                    }
+                    let response = transport.reach_acceptance_scenario_barrier(&hook.scenario_handle, &hook.barrier)?;
+                    if response.scenario_handle != hook.scenario_handle || response.barrier != hook.barrier {
+                        return Err("CAPABILITY_ACCEPTANCE_EXECUTOR_HOOK_RESPONSE_MISMATCH".to_string());
+                    }
+                    Ok(response.interrupted)
+                }).map_err(|error| classify_worker_execution_error(error, hook.as_ref()))
+            }).map_err(|error| format!("spawn owned capability execution: {error}"))?;
+            self.execution = Some(WorkerExecution { envelope, last_sequence: response_last_sequence, control, thread });
+            return Ok(());
         }
-        self.pull_cursor = finalize_pull_cursor(previous, response_last_sequence, had_requests)?;
+        self.pull_cursor = finalize_pull_cursor(self.pull_cursor, response_last_sequence, had_requests)?;
         Ok(())
     }
 
     fn renew(&mut self) -> Result<(), String> {
+        let gate = self.lease_gate.clone();
+        let _preparation = gate.lock().map_err(|_| "capability lease gate poisoned")?;
         let renewed = self.transport()?.renew(&self.lease)?;
         if renewed.capability_session_id != self.lease.capability_session_id
             || renewed.lease_id != self.lease.lease_id
@@ -880,11 +995,16 @@ impl ActiveWorker {
         {
             return Err("CLIENT_CAPABILITY_RENEW_RESPONSE_MISMATCH".to_string());
         }
+        self.live_revision.store(renewed.lease_revision, Ordering::Release);
         self.lease = renewed;
         self.refresh_workspace_grants()
     }
 
     fn revoke(&mut self, reason: ClientCapabilityLeaseRevokeReason) -> Result<(), String> {
+        self.live_revoked.store(true, Ordering::Release);
+        if let Some(execution) = self.execution.as_ref() {
+            execution.control.cancelled.store(true, Ordering::Release);
+        }
         self.transport()?.revoke(&self.lease, reason)?;
         Ok(())
     }
@@ -901,6 +1021,11 @@ impl ActiveWorker {
     }
 }
 
+fn same_execution_state(left: &ClientCapabilityExecutionState, right: &ClientCapabilityExecutionState) -> bool {
+    left.request_id == right.request_id && left.tool_call_id == right.tool_call_id
+        && left.fencing_token == right.fencing_token
+        && left.dispatch_sequence == right.dispatch_sequence && left.payload_hash == right.payload_hash
+}
 fn executor_acceptance_hook_matches(
     family: CapabilityAcceptanceScenarioFamily,
     configured: &str,
@@ -1049,8 +1174,7 @@ fn process_workspace_requests(
         };
         let target_key = workspace_scope_key(&request.actor_ptid, &request.device_id);
         let worker = workers.values_mut().find(|worker| {
-            workspace_scope_key(&worker.context.actor_ptid, &worker.context.device_id)
-                == target_key
+            workspace_scope_key(&worker.context.actor_ptid, &worker.context.device_id) == target_key
         });
         match worker {
             Some(worker) => {
@@ -1379,7 +1503,7 @@ fn execution_counters(worker: &ActiveWorker) -> Result<CapabilityExecutionCounte
         local_execution_attempt_count: worker
             .executor
             .as_ref()
-            .map(LocalCapabilityExecutor::execution_attempt_count)
+            .map(|executor| executor.execution_attempt_count())
             .unwrap_or_default(),
         local_side_effect_count: side_effect_counts
             .iter()
@@ -1432,7 +1556,7 @@ fn publish_worker_snapshot(
                 local_execution_attempt_count: worker
                     .executor
                     .as_ref()
-                    .map(LocalCapabilityExecutor::execution_attempt_count)
+                    .map(|executor| executor.execution_attempt_count())
                     .unwrap_or_default(),
                 local_side_effect_count,
                 tool_call_side_effect_counts,
@@ -1561,6 +1685,19 @@ fn reconcile_workers(
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&scope_key)
             .cloned();
+        let desired_root = match desired_root {
+            Some(root) => Some(root),
+            None => {
+                match workspace_choices::load_active_root(&context.actor_ptid, &context.device_id) {
+                    Ok(root) => root,
+                    Err(error) => {
+                        tracing::warn!(account = %account_id, error = %error, "cannot restore workspace selection");
+                        enrollment_backoff.insert(account_id, std::time::Instant::now());
+                        continue;
+                    }
+                }
+            }
+        };
         let shell_handle = {
             let mut modes = shell_modes
                 .lock()
@@ -1620,8 +1757,7 @@ fn discard_worker(
         // Remove the reusable local lease grants so a stale session cannot be
         // resolved after teardown; expiry sweep remains the backstop.
         if let Some(resources) = worker.resources.as_ref() {
-            if let Err(error) =
-                resources.delete_session_grants(&worker.lease.capability_session_id)
+            if let Err(error) = resources.delete_session_grants(&worker.lease.capability_session_id)
             {
                 tracing::warn!(
                     actor = %worker.context.actor_ptid,
@@ -1878,16 +2014,9 @@ fn recover_persisted_receipts(
             continue;
         }
         let envelope = record.envelope;
-        let recovery_lease = ExecutionLease {
-            station_peer_id: record.station_peer_id.clone(),
-            actor_ptid: context.actor_ptid.clone(),
-            device_id: context.device_id.clone(),
-            capability_session_id: envelope.capability_session_id.clone(),
-            executor_lease_id: envelope.executor_lease_id.clone(),
-            lease_revision: envelope.capability_lease_revision,
-            expires_at_ms: 0,
-            revoked: true,
-        };
+        let recovery_lease = receipt_recovery_lease(
+            &record.station_peer_id, &context.actor_ptid, &context.device_id, &envelope,
+        );
         let transport = CapabilityStationTransport::new(
             &context.station_client,
             &context.actor_ptid,
@@ -2068,13 +2197,17 @@ mod tests {
             paused: false,
             connector_projection_epoch: 1,
             mcp_projection_epoch: 1,
+            execution: None,
+            lease_gate: Arc::new(Mutex::new(())),
+            live_revision: Arc::new(AtomicU64::new(0)),
+            live_revoked: Arc::new(AtomicBool::new(false)),
         }
     }
 
     #[test]
     fn worker_identity_survives_same_station_route_change() {
         let worker = test_worker("station-a", 7);
-        let candidate = test_worker("station-a", 7).context;
+        let candidate = test_worker("station-a", 7).context.clone();
 
         assert!(worker.same_identity(&candidate));
     }
@@ -2082,8 +2215,8 @@ mod tests {
     #[test]
     fn worker_identity_rejects_changed_logical_station_scope() {
         let worker = test_worker("station-a", 7);
-        let candidate = test_worker("station-b", 7).context;
-        let reselected = test_worker("station-a", 8).context;
+        let candidate = test_worker("station-b", 7).context.clone();
+        let reselected = test_worker("station-a", 8).context.clone();
 
         assert!(!worker.same_identity(&candidate));
         assert!(!worker.same_identity(&reselected));
@@ -2096,6 +2229,39 @@ mod tests {
         assert!(advance_pull_cursor(7, 11, 9).is_err());
         assert_eq!(finalize_pull_cursor(7, 0, false).unwrap(), 7);
         assert!(finalize_pull_cursor(7, 6, true).is_err());
+    }
+
+    #[test]
+    fn retired_worker_stops_and_joins_its_owned_execution() {
+        let mut worker = test_worker("station-a", 7);
+        let control = Arc::new(crate::application::tools::shell_process::ExecutionControl::default());
+        let running = control.clone();
+        let revoked = worker.live_revoked.clone();
+        let thread = thread::spawn(move || {
+            while !running.cancelled.load(Ordering::Acquire) {
+                thread::yield_now();
+            }
+            Err("stopped".to_string())
+        });
+        worker.execution = Some(WorkerExecution {
+            envelope: ClientCapabilityRequest::default(), last_sequence: 1, control: control.clone(), thread,
+        });
+        drop(worker);
+        assert!(revoked.load(Ordering::Acquire));
+        assert!(control.cancelled.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn control_identity_ignores_changing_counters_but_rejects_other_fence() {
+        let state = ClientCapabilityExecutionState {
+            request_id: "request".into(), tool_call_id: "tool".into(), fencing_token: 7,
+            dispatch_sequence: 8, payload_hash: "payload".into(), ..Default::default()
+        };
+        let mut latest = state.clone();
+        latest.stdout_total_bytes = 140_001;
+        assert!(same_execution_state(&state, &latest));
+        latest.fencing_token += 1;
+        assert!(!same_execution_state(&state, &latest));
     }
 
     #[test]

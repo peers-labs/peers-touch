@@ -163,6 +163,54 @@ func TestGrowthMetricsServiceRecordFeedback(t *testing.T) {
 	}
 }
 
+func TestTurnServiceExportUnstartedQueueDiagnostics(t *testing.T) {
+	for _, scenario := range []struct {
+		name           string
+		status         domain.TurnStatus
+		hasAttempt     bool
+		toolIterations int
+		wantError      bool
+	}{
+		{"pending", domain.TurnStatusQueued, false, 0, false},
+		{"cancelled", domain.TurnStatusCancelled, false, 0, false},
+		{"running-missing-snapshot", domain.TurnStatusRunning, false, 0, true},
+		{"cancelled-corrupt-attempt", domain.TurnStatusCancelled, true, 0, true},
+		{"cancelled-with-tool-work", domain.TurnStatusCancelled, false, 1, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			db := openTurnEvidenceDB(t, "queue_diagnostics_"+scenario.name)
+			now := time.Now().UTC()
+			seedTurnEvidence(t, db, now)
+			if !scenario.hasAttempt {
+				if err := db.Where("turn_id = ?", "turn-1").Delete(&persistence.TurnAttempt{}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := db.Model(&persistence.AgentTurn{}).Where("id = ?", "turn-1").
+				Updates(map[string]interface{}{
+					"status": string(scenario.status), "terminal_reason": "queued input cancelled",
+					"tool_iterations": scenario.toolIterations,
+				}).Error; err != nil {
+				t.Fatal(err)
+			}
+			replay, err := (&TurnService{}).ExportTurnDiagnostics(context.Background(), "actor-1", "turn-1")
+			if scenario.wantError {
+				if err == nil {
+					t.Fatal("missing runtime authority was hidden")
+				}
+				return
+			}
+			if err != nil || replay == nil || len(replay.GetAttempts()) != 0 ||
+				replay.GetTrace() != nil || len(replay.GetToolCalls()) != 0 || replay.GetToolIterationLimit() != 0 {
+				t.Fatalf("unstarted queue acquired invented execution evidence: %+v %v", replay, err)
+			}
+			if _, err := (&TurnService{}).ExportTurnDiagnostics(context.Background(), "another-actor", "turn-1"); err == nil {
+				t.Fatal("cross-actor queue diagnostics were readable")
+			}
+		})
+	}
+}
+
 func TestTurnServiceExportTurnDiagnostics(t *testing.T) {
 	db := openTurnEvidenceDB(t, "export_turn_diagnostics")
 	now := time.Now().UTC()
@@ -291,7 +339,8 @@ func TestTurnServiceExportTurnDiagnostics(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("seed diagnostic continuation: %v", err)
 	}
-	boundedResult := `{"exit_code":0,"stdout":"status=ok\n"}`
+	boundedResult := `{"output":{"diff_stats":{"added":1,"deleted":1},"unified_diff":"` +
+		strings.Repeat("中文", 6000) + `"}}`
 	if err := db.Create(&persistence.ToolResult{
 		ID:            "result-diagnostic",
 		ToolCallID:    "tool-call-diagnostic",
@@ -393,6 +442,42 @@ func TestTurnServiceExportTurnDiagnostics(t *testing.T) {
 	}
 	if _, err := (&TurnService{}).ExportTurnDiagnostics(context.Background(), "actor-2", "turn-1"); err == nil {
 		t.Fatal("cross-actor diagnostic export must fail")
+	}
+}
+
+func TestTurnServicePublishesCompleteBoundedClientToolResult(t *testing.T) {
+	db := openTurnEvidenceDB(t, "complete_client_tool_result")
+	now := time.Now().UTC()
+	seedTurnEvidence(t, db, now)
+	result := `{"output":{"diff_stats":{"added":1,"deleted":1},"unified_diff":"` +
+		strings.Repeat("中文", 6000) + `"}}`
+	if err := db.Create(&persistence.ToolCall{
+		ID: "call-row", ToolCallID: "call-complete", ToolName: "local_file_edit",
+		TurnID: "turn-1", AttemptID: "attempt-1", ToolBatchID: "batch-complete",
+		BoundedArguments: []byte(`{"path":"summary.md"}`), ResourceRefs: []byte{},
+		Status: persistence.ToolCallStatusSucceeded, CreatedAt: now, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&persistence.ToolResult{
+		ID: "result-complete", ToolCallID: "call-complete", ToolBatchID: "batch-complete",
+		TurnID: "turn-1", AttemptID: "attempt-1", Status: persistence.ToolCallStatusSucceeded,
+		BoundedResult: []byte(result), CreatedAt: now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var events []TurnEvent
+	config := &TurnConfig{
+		ConversationID: "conversation-1", AgentID: "agent-1", AttemptID: "attempt-1",
+		EventSink: func(_ context.Context, event TurnEvent) { events = append(events, event) },
+	}
+	service := &TurnService{convService: NewConversationService()}
+	if err := service.publishClientToolResultEvents(context.Background(), config, "turn-1", "batch-complete"); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].ToolCallID != "call-complete" ||
+		events[0].Result != result || !json.Valid([]byte(events[0].Result)) {
+		t.Fatal("live tool result did not retain the complete structured receipt")
 	}
 }
 

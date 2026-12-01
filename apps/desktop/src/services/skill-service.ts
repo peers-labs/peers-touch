@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 
-import { ReadSkillResourceRequestSchema } from '../gen/proto/domain/agent/skill_pb';
+import { ReadSkillResourceRequestSchema, SkillLibraryScope } from '../gen/proto/domain/agent/skill_pb';
 import {
   api,
   type SkillListItem,
@@ -22,6 +22,7 @@ const READABLE_RESOURCE_OWNERS = new Set([STATION_RESOURCE_OWNER, CLIENT_RESOURC
 
 export interface VersionedSkillResourceInput {
   agentId: string;
+  libraryScope?: SkillLibraryScope;
   skillId: string;
   version: number;
   path: string;
@@ -69,6 +70,7 @@ export class SkillService {
     if (input.owner === STATION_RESOURCE_OWNER) {
       const response = await api.readSkillResource(create(ReadSkillResourceRequestSchema, {
         agentId: input.agentId,
+        libraryScope: input.libraryScope,
         skillId: input.skillId,
         version: input.version,
         path: input.path,

@@ -338,7 +338,7 @@ func TestScheduledJobFailedAdmissionRecordedHonestly(t *testing.T) {
 		t.Fatalf("seed agent: %v", err)
 	}
 	admission := newTurnAdmissionServiceWithDB(db)
-	admission.SetRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
+	admission.setTestRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
 		return context.DeadlineExceeded
 	})
 	svc := NewScheduledJobServiceWithDB(admission, db)

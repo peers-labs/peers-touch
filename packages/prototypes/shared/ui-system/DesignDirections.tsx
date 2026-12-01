@@ -22,10 +22,12 @@ import {
 } from 'lucide-react';
 import { Avatar, Button, UIProvider, geometry, northStarVariables } from '@peers-touch/ui';
 import { SettingsFeature } from './settings/SettingsFeature';
+import { INITIAL_PROVIDERS, modelKey } from './ai-catalog';
 import type { SettingsNavigationRequest } from './settings/SettingsFeature';
 import { ChatFeature } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
+import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
 import { MOMENT_SEEDS } from './moments/moments-data';
 import { GlobalSearchOverlay } from './search/GlobalSearchOverlay';
@@ -51,8 +53,25 @@ const PT_BRIDGE = {
   '--pt-text-secondary': 'var(--sk-text-2)',
   '--pt-text-tertiary': 'var(--sk-text-3)',
   '--pt-surface': 'var(--sk-raised)',
+  // Raised layers (library .pt-overlay) must frost as glass under the glass
+  // skin; other skins leave --sk-glass-surface undefined and fall back to the
+  // opaque white library default, so popovers/dialogs never turn translucent
+  // there. The fallback must be a literal, never var(--pt-raised): that would
+  // be a self-reference cycle and resolve to the guaranteed-invalid value.
+  '--pt-raised': 'var(--sk-glass-surface, #ffffff)',
   '--pt-subtle': 'var(--sk-tile)',
   '--pt-focus-ring': 'var(--sk-focus-ring)',
+  // Bridge the north-star glass material roles. Non-glass skins leave the
+  // --sk-glass-* roles undefined, so each entry falls back to the opaque
+  // library default and keeps its prior flat appearance.
+  '--pt-glass-blur': 'var(--sk-glass-blur, 0px)',
+  '--pt-glass-surface': 'var(--sk-glass-surface, #ffffff)',
+  '--pt-glass-surface-modal': 'var(--sk-glass-surface-modal, #ffffff)',
+  '--pt-glass-surface-alt': 'var(--sk-glass-surface-alt, var(--pt-subtle))',
+  '--pt-glass-tile': 'var(--sk-glass-tile, var(--pt-subtle))',
+  '--pt-glass-border': 'var(--sk-glass-border, var(--pt-border))',
+  '--pt-glass-top-light': 'var(--sk-glass-top-light, rgba(255,255,255,0))',
+  '--pt-glass-shadow': 'var(--sk-glass-shadow, var(--pt-shadow-rest))',
 } as CSSProperties;
 
 /** Assembly study keeps the existing token owner, including dark roles. */
@@ -67,7 +86,9 @@ export function assemblyTheme(mode: 'light' | 'dark'): CSSProperties {
     overlay: 'reading', 'card-border': 'border', 'glass-border': 'border',
     'card-shadow': 'shadow-rest', 'focus-ring': 'focus',
   };
-  return { ...palette, ...PT_BRIDGE,
+  // The canonical palette wins over the legacy skin bridge's white fallbacks.
+  // Otherwise portaled dark Dialogs inherit light raised/modal planes.
+  return { ...PT_BRIDGE, ...palette,
     ...Object.fromEntries(Object.entries(roles).map(([local, shared]) => [`--sk-${local}`, palette[`--pt-${shared}`]])),
   } as CSSProperties;
 }
@@ -109,9 +130,18 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   });
   const [wallpaper, setWallpaper] = useState<string>('none');
   const [wallName, setWallName] = useState<string>('无背景');
-  const [railTab, setRailTab] = useState<RailTab>(() =>
-    assemblyStudy || new URLSearchParams(window.location.search).get('drawer') === 'assembly' ? 'chat' : 'moments');
+  const [railTab, setRailTab] = useState<RailTab>(() => {
+    const params = new URLSearchParams(window.location.search);
+    // Union of two independent deep links: the Agent state route pins the
+    // agent tab, while the assembly drawer study pins chat; otherwise moments.
+    if (['agent', 'next-agent'].includes(params.get('state') ?? '')) return 'agent';
+    if (assemblyStudy || params.get('drawer') === 'assembly') return 'chat';
+    return 'moments';
+  });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMode, setSearchMode] = useState<'search' | 'commands'>('search');
+  const [agentNav, setAgentNav] = useState<AgentNavigationRequest | null>(null);
+  const [commandCatalog, setCommandCatalog] = useState<AgentCommandCatalog>({ agents: [], topics: [] });
   const [chatNav, setChatNav] = useState<ChatNavigationRequest | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
@@ -135,7 +165,19 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     if (author) openMomentsProfile(author);
   };
   const prefs = usePrefs();
+  const [providers, setProviders] = useState(INITIAL_PROVIDERS);
+  const [defaultModel, setDefaultModel] = useState(modelKey('openai', 'gpt-5.4'));
+  const aiCatalog = { providers, defaultModel };
   const t = makeTranslate(prefs.locale);
+  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() =>
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const change = () => setSystemTheme(media.matches ? 'dark' : 'light');
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const resolvedTheme = prefs.theme === 'system' ? (assemblyStudy ? assemblyMode : systemTheme) : prefs.theme;
 
   const isChat = railTab === 'chat';
 
@@ -160,6 +202,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       if (!mod) return;
       if (event.key === 'k' || event.key === 'K' || event.key === 'f' || event.key === 'F') {
         event.preventDefault();
+        setSearchMode(event.shiftKey && event.key.toLowerCase() === 'k' ? 'commands' : 'search');
         setSearchOpen(open => !open);
       }
     };
@@ -210,8 +253,16 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         setRailTab('settings');
         break;
       case 'action':
-        if (target.action === 'new-chat') setRailTab('chat');
+        if (target.action === 'new-chat') { setRailTab('chat'); setNewChatSignal(value => value + 1); }
+        else if (target.action === 'create-agent') { setRailTab('agent'); setAgentNav({ nonce, kind: 'create' }); }
         else setRailTab('moments');
+        break;
+      case 'page':
+        setRailTab(target.page);
+        break;
+      case 'agent':
+        setRailTab('agent');
+        setAgentNav({ nonce, kind: target.topicId ? 'topic' : 'agent', agentId: target.agentId, topicId: target.topicId });
         break;
     }
   };
@@ -256,8 +307,8 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         <p className="sk-skin-desc">{skin.desc}</p>
       </div>
 
-      <UIProvider theme={assemblyStudy ? assemblyMode : 'light'} className={`sk-theme sk-skin-${skinId}`}
-        style={assemblyStudy ? assemblyTheme(assemblyMode) : PT_BRIDGE}>
+      <UIProvider theme={resolvedTheme} className={`sk-theme sk-skin-${skinId}`}
+        style={assemblyStudy || resolvedTheme === 'dark' ? assemblyTheme(resolvedTheme) : PT_BRIDGE}>
       <div className="sk-shell"
         data-wallpaper={noWallpaper ? 'none' : 'image'} style={shellStyle}>
         <div className="sk-shell-bg" aria-hidden="true">
@@ -282,7 +333,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               aria-haspopup="dialog"
               aria-expanded={searchOpen}
               data-global-search-trigger
-              onClick={() => setSearchOpen(true)}>
+              onClick={() => { setSearchMode('search'); setSearchOpen(true); }}>
               <Search size={19} strokeWidth={1.7} />
             </button>
             {RAIL_NAV.map(n => {
@@ -330,19 +381,34 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               onOpenMomentsProfile={openMomentsProfile} onOpenMoment={openMoment} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
-            <AgentFeature />
+            <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'moments' ? 'true' : 'false'}>
             <MomentsFeature navigation={momentsNav} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
-            <SettingsFeature navigation={settingsNav} />
+            <SettingsFeature navigation={settingsNav} catalog={aiCatalog}
+              setProviders={setProviders} onDefaultModel={setDefaultModel} onCommand={command => {
+              if (command === 'new-chat') { setRailTab('chat'); setNewChatSignal(value => value + 1); }
+              else if (command === 'search-messages' || command === 'open-command-menu') {
+                setSearchMode(command === 'open-command-menu' ? 'commands' : 'search'); setSearchOpen(true);
+              } else if (command === 'create-agent') {
+                setRailTab('agent'); setAgentNav({ nonce: Date.now(), kind: 'create' });
+              } else {
+                const group = command === 'help-federation' ? 'network' : command === 'help-storage' ? 'advanced' : 'general';
+                const section = command === 'help-security' ? 'privacy' : command === 'help-general' ? 'appearance'
+                  : command === 'help-federation' ? 'federation' : command === 'help-storage' ? 'storage' : 'account';
+                setSettingsNav({ nonce: Date.now(), group, section });
+              }
+            }} />
           </div>
         </main>
       </div>
 
       <GlobalSearchOverlay
         open={searchOpen}
+        mode={searchMode}
+        commandCatalog={commandCatalog}
         grammar={cmdGrammar}
         onClose={() => setSearchOpen(false)}
         onNavigate={handleSearchNavigate} />

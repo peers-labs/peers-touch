@@ -35,25 +35,27 @@ func (h *ProviderHandlers) HandleSetRuntimeDefault(
 	actorPTID := subjectActorID(ctx)
 	providerID := strings.TrimSpace(req.GetProviderId())
 	modelID := strings.TrimSpace(req.GetModelId())
-	if providerID == "" || modelID == "" {
+	if (providerID == "") != (modelID == "") {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
-			"provider_id and model_id are required", nil))
+			"provider_id and model_id must both be selected or both be cleared", nil))
 	}
 
-	available, err := h.admissionResolver.ListAvailableModels(ctx, actorPTID)
-	if err != nil {
-		return nil, toHandlerError(err)
-	}
-	matched := false
-	for _, candidate := range available {
-		if candidate.ID == modelID && candidate.ProviderID == providerID && candidate.Enabled {
-			matched = true
-			break
+	if providerID != "" {
+		available, err := h.admissionResolver.ListAvailableModels(ctx, actorPTID)
+		if err != nil {
+			return nil, toHandlerError(err)
 		}
-	}
-	if !matched {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
-			"selected model is not available for this actor", nil))
+		matched := false
+		for _, candidate := range available {
+			if candidate.ID == modelID && candidate.ProviderID == providerID && candidate.Enabled {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+				"selected model is not available for this actor", nil))
+		}
 	}
 
 	row, err := h.runtimeDefaults.SetRuntimeDefault(

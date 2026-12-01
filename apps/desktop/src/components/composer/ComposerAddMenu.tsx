@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Icon, IconButton, Popover, TextField } from '@peers-touch/ui';
+import { Alert, Button, Icon, IconButton, Popover, TextField } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
 import { resolveI18nValue } from '../../i18n';
 import { useChatStore } from '../../store/chat';
 import type { AgentTopic } from '../../store/agentTopics';
-import { useWorkbenchTabsStore } from '../../store/workbenchTabs';
-import { useWorkspaceFsStore } from '../../store/workspaceFs';
+import { useSessionStore } from '../../store/session';
 import { useActiveAgentSlice, useActiveAgentTopicSlice } from '../agent/useActiveAgentStores';
 import {
   buildWorkspaceFileIndex,
@@ -25,7 +24,10 @@ const FILE_RESULT_LIMIT = 50;
 // recent conversations in one popover. Every action is backed by a real
 // transport — no placeholder rows. File search requires an authorized working
 // directory and renders an explicit guidance state when none is active.
-export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => void }) {
+export function ComposerAddMenu({ onPickAttachment, onPickWorkspaceFile }: {
+  onPickAttachment: () => void;
+  onPickWorkspaceFile: (path: string, root: string) => Promise<void>;
+}) {
   const { t } = useTranslation('chat');
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>('root');
@@ -33,6 +35,8 @@ export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => 
   const [fileState, setFileState] = useState<FileState>('idle');
   const [fileQuery, setFileQuery] = useState('');
   const [index, setIndex] = useState<FileSearchIndex | null>(null);
+  const [resultLimit, setResultLimit] = useState(FILE_RESULT_LIMIT);
+  const [error, setError] = useState<string | null>(null);
   const loadSeq = useRef(0);
 
   const { currentAgent } = useActiveAgentSlice((state) => ({
@@ -40,8 +44,15 @@ export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => 
   }));
   const topicsByAgentId = useActiveAgentTopicSlice((state) => state.topicsByAgentId);
   const selectSession = useChatStore((state) => state.selectSession);
-  const openTool = useWorkbenchTabsStore((state) => state.openTool);
-  const openFile = useWorkspaceFsStore((state) => state.openFile);
+  const topic = useChatStore((state) => state.currentSessionKey);
+  const epoch = useSessionStore((state) => state.sessionEpoch);
+  useEffect(() => {
+    loadSeq.current += 1;
+    setFileState('idle');
+    setIndex(null);
+    setError(null);
+    setOpen(false);
+  }, [topic, epoch, currentAgent?.id]);
 
   const recentTopics = useMemo<AgentTopic[]>(() => {
     const topics = currentAgent ? topicsByAgentId[currentAgent.id] ?? [] : [];
@@ -54,8 +65,9 @@ export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => 
     if (!index) return [];
     return index.files
       .filter((entry) => matchesFileName(entry, fileQuery))
-      .slice(0, FILE_RESULT_LIMIT);
-  }, [index, fileQuery]);
+      .slice(0, resultLimit);
+  }, [index, fileQuery, resultLimit]);
+  useEffect(() => { setResultLimit(FILE_RESULT_LIMIT); }, [fileQuery]);
 
   useEffect(() => {
     if (!open) {
@@ -64,31 +76,41 @@ export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => 
     }
   }, [open]);
 
-  const enterFileSearch = useCallback(() => {
+  const enterFileSearch = useCallback((continuation = false) => {
     setView('files');
-    if (fileState === 'ready' || fileState === 'loading') return;
+    if ((!continuation && fileState === 'ready') || fileState === 'loading') return;
     const seq = ++loadSeq.current;
     setFileState('loading');
-    buildWorkspaceFileIndex()
+    setError(null);
+    buildWorkspaceFileIndex(continuation ? index ?? undefined : undefined, () => {
+      if (seq !== loadSeq.current) throw new Error('chat.input.workspaceChanged');
+    })
       .then((result) => {
         if (seq !== loadSeq.current) return;
         setIndex(result);
         setFileState('ready');
       })
-      .catch(() => {
+      .catch((cause) => {
         if (seq !== loadSeq.current) return;
         // Both the private-sandbox rejection and any transport failure leave
         // the user without a searchable tree; the guidance state tells them to
         // authorize a working directory instead of rendering fake results.
         setFileState('unavailable');
+        setError(cause instanceof Error ? cause.message : String(cause));
       });
-  }, [fileState]);
+  }, [fileState, index]);
 
   const handlePickFile = useCallback(async (path: string) => {
-    await openFile(path);
-    openTool('file');
-    setOpen(false);
-  }, [openFile, openTool]);
+    if (!index) return;
+    const seq = loadSeq.current;
+    try {
+      setError(null);
+      await onPickWorkspaceFile(path, index.root);
+      if (seq === loadSeq.current) setOpen(false);
+    } catch (cause) {
+      if (seq === loadSeq.current) setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [index, onPickWorkspaceFile]);
 
   const handlePickTopic = useCallback((topic: AgentTopic) => {
     void selectSession(topic.key, topic);
@@ -112,7 +134,7 @@ export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => 
             leading={<Icon iconId="search" size={15} />}
             label={t('chat.input.addMenu.fileSearch')}
             data-pt-composer-add="file-search"
-            onActivate={enterFileSearch}
+            onActivate={() => enterFileSearch()}
           />
           <Button
             actionId="composer.add.attachment"
@@ -139,6 +161,7 @@ export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => 
 
       {view === 'files' && (
         <>
+          {error && <Alert tone="danger" title={t(error, { defaultValue: error })} />}
           <div className="pa-addmenu__head">
             <IconButton
               actionId="composer.add.files.back"
@@ -191,10 +214,13 @@ export function ComposerAddMenu({ onPickAttachment }: { onPickAttachment: () => 
             {fileState === 'ready' && filteredFiles.length === 0 && (
               <span className="pa-addmenu__empty">{t('chat.input.addMenu.fileSearchEmpty')}</span>
             )}
-            {fileState === 'ready' && filteredFiles.length === FILE_RESULT_LIMIT && (
-              <span className="pa-addmenu__limit">
-                {t('chat.input.addMenu.fileSearchLimit', { count: FILE_RESULT_LIMIT })}
-              </span>
+            {fileState === 'ready' && index && index.files.filter((entry) => matchesFileName(entry, fileQuery)).length > resultLimit && (
+              <Button actionId="composer.add.files.more" label={t('chat.input.addMenu.moreResults')}
+                onActivate={() => setResultLimit((limit) => limit + FILE_RESULT_LIMIT)} />
+            )}
+            {fileState === 'ready' && index?.capped && (
+              <Button actionId="composer.add.files.continue" label={t('chat.input.addMenu.continueSearch')}
+                onActivate={() => enterFileSearch(true)} />
             )}
           </div>
         </>

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -151,6 +152,7 @@ type capabilityAcceptanceScenario struct {
 	targetDeviceID        string
 	capabilitySessionID   string
 	toolCallID            string
+	continuationBatchID   string
 	operationID           string
 	evaluationRunIDs      map[string]struct{}
 	resourceIDs           []string
@@ -844,6 +846,34 @@ func (s *CapabilityAcceptanceScenarioService) MatchesStationBarrier(
 	return scenario != nil &&
 		scenario.family == family &&
 		scenario.barrierName == strings.TrimSpace(barrier)
+}
+
+func (s *CapabilityAcceptanceScenarioService) ReachToolBatchContinuationBarrier(
+	ctx context.Context,
+	batch *persistence.ToolBatch,
+) (bool, error) {
+	if batch == nil || batch.ID == "" ||
+		batch.Status != persistence.ToolBatchStatusReadyForContinuation {
+		return false, nil
+	}
+	scenario := s.scenarioForActor(batch.ActorID)
+	if scenario == nil ||
+		scenario.family != model.CapabilityAcceptanceScenarioFamily_CAPABILITY_ACCEPTANCE_SCENARIO_FAMILY_GOVERNED_TOOL_J03 ||
+		scenario.barrierName != capabilityBarrierResultBeforeContinue ||
+		!batch.CreatedAt.After(scenario.createdAt) {
+		return false, nil
+	}
+	// Reconciliation scans historical batches too. They cannot reach a newly
+	// prepared scenario's barrier or block its actual in-flight tool.
+	s.mu.Lock()
+	if s.byHandle[scenario.handle] != scenario || scenario.cleanupStarted ||
+		(scenario.continuationBatchID != "" && scenario.continuationBatchID != batch.ID) {
+		s.mu.Unlock()
+		return false, nil
+	}
+	scenario.continuationBatchID = batch.ID
+	s.mu.Unlock()
+	return s.reachBarrier(ctx, scenario)
 }
 
 func (s *CapabilityAcceptanceScenarioService) ForcesExecutorUnavailable(

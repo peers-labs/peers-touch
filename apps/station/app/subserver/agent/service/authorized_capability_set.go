@@ -18,6 +18,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AuthorizedCapability struct {
@@ -40,7 +41,7 @@ func LoadAuthorizedCapabilitySet(
 	db *gorm.DB,
 	config *TurnConfig,
 ) (*AuthorizedCapabilitySet, error) {
-	return loadAuthorizedCapabilitySet(ctx, db, config, false)
+	return loadAuthorizedCapabilitySet(ctx, db, config, false, false)
 }
 
 func LoadAuthorizedCapabilitySetForContinuation(
@@ -48,13 +49,14 @@ func LoadAuthorizedCapabilitySetForContinuation(
 	db *gorm.DB,
 	config *TurnConfig,
 ) (*AuthorizedCapabilitySet, error) {
-	return loadAuthorizedCapabilitySet(ctx, db, config, true)
+	return loadAuthorizedCapabilitySet(ctx, db, config, true, true)
 }
 
 func loadAuthorizedCapabilitySet(
 	ctx context.Context,
 	db *gorm.DB,
 	config *TurnConfig,
+	allowEquivalentSession bool,
 	allowAuthorityContraction bool,
 ) (*AuthorizedCapabilitySet, error) {
 	if db == nil || config == nil ||
@@ -128,7 +130,20 @@ func loadAuthorizedCapabilitySet(
 		return nil, capabilityStateError("readiness snapshot expiry mismatch", nil)
 	}
 	selectedSessionID := strings.TrimSpace(snapshot.GetSelectedClientSessionId())
-	if selectedSessionID != strings.TrimSpace(config.ClientCapabilitySessionID) {
+	if allowEquivalentSession && selectedSessionID != "" {
+		currentSessionID, err := resolveContinuationCapabilitySession(
+			db.WithContext(ctx), config.ActorID, config.AgentID, config.TurnID,
+			config.AttemptID, selectedSessionID, now,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if configured := strings.TrimSpace(config.ClientCapabilitySessionID); configured != selectedSessionID &&
+			configured != currentSessionID {
+			return nil, capabilityStateError("continuation capability session lineage mismatch", nil)
+		}
+		selectedSessionID = currentSessionID
+	} else if selectedSessionID != strings.TrimSpace(config.ClientCapabilitySessionID) {
 		return nil, capabilityStateError("readiness snapshot client session mismatch", nil)
 	}
 
@@ -196,7 +211,13 @@ func loadAuthorizedCapability(
 		)
 	}
 	var binding persistence.AgentCapabilityBinding
-	if err := db.WithContext(ctx).Where(
+	query := db.WithContext(ctx)
+	if !allowAuthorityContraction {
+		// A direction dispatch holds these rows until its input and dispatch
+		// fence commit. Revocation cannot win between validation and consumption.
+		query = query.Clauses(clause.Locking{Strength: "SHARE"})
+	}
+	if err := query.Where(
 		"binding_id = ? AND ptid = ? AND agent_id = ?",
 		ready.GetBindingId(),
 		config.ActorID,
@@ -222,7 +243,11 @@ func loadAuthorizedCapability(
 	}
 
 	var manifest persistence.CapabilityManifest
-	if err := db.WithContext(ctx).Where(
+	query = db.WithContext(ctx)
+	if !allowAuthorityContraction {
+		query = query.Clauses(clause.Locking{Strength: "SHARE"})
+	}
+	if err := query.Where(
 		"capability_id = ? AND version = ?",
 		ready.GetCapabilityId(),
 		ready.GetCapabilityVersion(),
@@ -319,7 +344,44 @@ func (s *AuthorizedCapabilitySet) Tool(toolName string) (AuthorizedCapability, b
 			return capability, true
 		}
 	}
+	if s != nil {
+		for _, capability := range s.byCapability {
+			manifest := capability.Manifest
+			if manifest.GetSourceKind() != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE {
+				continue
+			}
+			for _, name := range capabilityManifestToolNames(
+				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+			) {
+				if name == toolName {
+					return capability, true
+				}
+			}
+		}
+	}
 	return AuthorizedCapability{}, false
+}
+
+// Browser bindings authorize the original observe/interact group. A manifest
+// has one source instance, while the registered tools retain separate schemas.
+func capabilityManifestToolNames(
+	kind model.CapabilitySourceKind,
+	owner model.ToolExecutionOwner,
+	capabilityID, sourceInstanceID string,
+) []string {
+	if kind == model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE &&
+		owner == model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY &&
+		strings.HasPrefix(sourceInstanceID, "browser_") &&
+		capabilityIDForTool(sourceInstanceID) == capabilityID {
+		switch capabilityID {
+		case "browser.observe":
+			return []string{"browser_navigate", "browser_snapshot", "browser_screenshot"}
+		case "browser.interact":
+			return []string{"browser_click", "browser_fill", "browser_submit"}
+		}
+	}
+	return []string{sourceInstanceID}
 }
 
 func (s *AuthorizedCapabilitySet) ResolveToolCall(
@@ -383,7 +445,13 @@ func (s *AuthorizedCapabilitySet) ToolNames() []string {
 			model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_MCP,
 			model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CONNECTOR,
 			model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE:
-			names[capability.Manifest.GetSourceInstanceId()] = struct{}{}
+			manifest := capability.Manifest
+			for _, name := range capabilityManifestToolNames(
+				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+			) {
+				names[name] = struct{}{}
+			}
 		case model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_SKILL:
 			hasAuthorizedSkill = true
 		}

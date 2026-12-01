@@ -193,11 +193,17 @@ Pick one based on intent:
 
 ### Pitfalls
 
+- [`pitfalls/native-key-target-focus-must-not-activate.md`](pitfalls/native-key-target-focus-must-not-activate.md) — native keyboard targeting focuses the verified element without a pointer click, preventing duplicate toggle activation.
+
+- [`pitfalls/continuation-recovery-locks-settled-history.md`](pitfalls/continuation-recovery-locks-settled-history.md) — continuation recovery excludes existing queue records and repairs missing work without locking historical batches.
+
 - [`pitfalls/private-outage-must-follow-source-commit.md`](pitfalls/private-outage-must-follow-source-commit.md) — private delivery outage starts after an online commit and an observed original undelivered frame.
 - [`pitfalls/standalone-federation-probe-scope-initialization.md`](pitfalls/standalone-federation-probe-scope-initialization.md) — standalone replay probes install canonical peer scopes before real HTTP token minting.
 - [`pitfalls/private-audience-fixture-must-exclude-author.md`](pitfalls/private-audience-fixture-must-exclude-author.md) — explicit recipient fixtures exclude the author while retaining its original implicit-grant readback.
 - [`pitfalls/private-followers-remote-subscription.md`](pitfalls/private-followers-remote-subscription.md) — private follower preparation and current reads consume the authenticated remote subscription with Home and revision fences.
 - [`pitfalls/comment-revalidation-must-preserve-ui-intent.md`](pitfalls/comment-revalidation-must-preserve-ui-intent.md) — acquired empty threads, collapse choices and confirmed comment mutations survive background reads and return to an alive page.
+- [`pitfalls/agent-terminal-upload-recovery-after-renewal.md`](pitfalls/agent-terminal-upload-recovery-after-renewal.md) — Live redelivery recovers the original durable terminal receipt after lease renewal without repeating the tool or replacing already-linked immutable originals.
+
 - [`pitfalls/desktop-header-drag-regions-fragmented.md`](pitfalls/desktop-header-drag-regions-fragmented.md) — Desktop pane headers consume one shell drag adapter; custom controls and forwarded composite roots require real hit testing.
 - [`pitfalls/private-comment-author-recovery-delivery.md`](pitfalls/private-comment-author-recovery-delivery.md) — complete resource delivery retains remote Comment authors' recovery envelopes and replacement-device root/reply readback.
 - [`pitfalls/private-endpoint-account-hint-equality.md`](pitfalls/private-endpoint-account-hint-equality.md) — verified private endpoints compare actor/device identity without treating account routing hints as authorization.

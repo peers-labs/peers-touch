@@ -34,9 +34,17 @@ _ADAPTER_OPERATIONS = frozenset(
         "post_mouse",
         "read_clipboard",
         "reveal_file_chooser_location",
+        "save_file_dialog_present",
+        "select_save_file_path_to_process",
+        "window_ids",
+        "copy_window_text",
+        "close_window",
+        "open_file_to_process",
         "verify_focused_text",
         "window_stack_at_point",
         "write_clipboard",
+        "write_clipboard_content",
+        "drop_files_to_process",
     }
 )
 _ADAPTER_SCRIPT = """
@@ -49,7 +57,7 @@ from tooling.acceptance.drivers.native.base import MouseAction, NativeKey, Nativ
 from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
 
 operation = sys.argv[1]
-payload = json.loads(base64.b64decode(sys.argv[2]).decode("utf-8"))
+payload = json.load(sys.stdin)
 adapter = LinuxX11NativeDesktopAdapter(payload["display"])
 if operation == "activate_process":
     adapter.activate_process(int(payload["processId"]))
@@ -70,6 +78,27 @@ elif operation == "post_key":
     result = {}
 elif operation == "reveal_file_chooser_location":
     adapter.reveal_file_chooser_location()
+    result = {}
+elif operation == "save_file_dialog_present":
+    result = {"present": adapter.save_file_dialog_present(int(payload["processId"]))}
+elif operation == "select_save_file_path_to_process":
+    adapter.select_save_file_path_to_process(int(payload["processId"]), str(payload["path"]))
+    result = {}
+elif operation == "window_ids":
+    process_id = payload.get("processId")
+    result = {"windowIds": list(adapter.window_ids(
+        process_id=int(process_id) if process_id is not None else None,
+        title=str(payload.get("title") or ""),
+    ))}
+elif operation == "copy_window_text":
+    result = {"content": base64.b64encode(
+        adapter.copy_window_text(str(payload["windowId"])),
+    ).decode("ascii")}
+elif operation == "close_window":
+    adapter.close_window(str(payload["windowId"]))
+    result = {}
+elif operation == "open_file_to_process":
+    adapter.open_file_to_process(int(payload["processId"]), str(payload["path"]))
     result = {}
 elif operation == "verify_focused_text":
     result = {
@@ -98,6 +127,18 @@ elif operation == "read_clipboard":
     result = {"content": base64.b64encode(adapter.read_clipboard()).decode("ascii")}
 elif operation == "write_clipboard":
     adapter.write_clipboard(base64.b64decode(payload["content"]))
+    result = {}
+elif operation == "write_clipboard_content":
+    adapter.write_clipboard_content(
+        base64.b64decode(payload["content"], validate=True),
+        mime_type=str(payload["mimeType"]),
+    )
+    result = {}
+elif operation == "drop_files_to_process":
+    adapter.drop_files_to_process(
+        int(payload["processId"]), tuple(str(path) for path in payload["paths"]),
+        tuple(float(value) for value in payload["point"]),
+    )
     result = {}
 else:
     raise ValueError(f"unsupported adapter operation: {operation}")
@@ -195,11 +236,14 @@ def _container_command(
     container_name: str,
     *arguments: str,
     timeout: float = 30,
+    input_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     completed = subprocess.run(
-        ("docker", "exec", container_name, *arguments),
+        ("docker", "exec", *(("-i",) if input_text is not None else ()),
+         container_name, *arguments),
         capture_output=True,
         text=True,
+        input=input_text,
         timeout=timeout,
         check=False,
     )
@@ -993,6 +1037,7 @@ def actor_start(args: argparse.Namespace) -> int:
                 "set -euo pipefail; "
                 "export DBUS_SESSION_BUS_ADDRESS="
                 "\"$(sed -n '1p' /workspace/run/dbus.state)\"; "
+                "cd \"$PT_ACTOR_ROOT\"; "
                 "setsid \"$PT_CELL_APP_BINARY\" "
                 ">\"$PT_ACTOR_ROOT/app.log\" 2>&1 & "
                 "actor_pid=$!; "
@@ -1138,13 +1183,9 @@ def adapter(args: argparse.Namespace) -> int:
     )
     if args.operation not in _ADAPTER_OPERATIONS:
         raise ValueError("unsupported remote Native adapter operation")
-    payload = base64.b64decode(args.payload).decode("utf-8")
-    parsed = json.loads(payload)
+    parsed = json.load(sys.stdin)
     if not isinstance(parsed, dict):
         raise ValueError("remote Native adapter payload must be an object")
-    encoded = base64.b64encode(
-        json.dumps(parsed, sort_keys=True).encode("utf-8")
-    ).decode("ascii")
     dbus = _container_command(
         container_name,
         "sed",
@@ -1167,7 +1208,7 @@ def adapter(args: argparse.Namespace) -> int:
         "-c",
         _ADAPTER_SCRIPT,
         args.operation,
-        encoded,
+        input_text=json.dumps(parsed, sort_keys=True),
         timeout=args.timeout,
     )
     sys.stdout.write(completed.stdout)
@@ -1282,7 +1323,6 @@ def parser() -> argparse.ArgumentParser:
     adapter_parser.add_argument("--run-id", required=True)
     adapter_parser.add_argument("--container-name", required=True)
     adapter_parser.add_argument("--operation", required=True)
-    adapter_parser.add_argument("--payload", required=True)
     adapter_parser.add_argument("--timeout", type=float, default=30)
 
     prune_parser = subparsers.add_parser("prune")

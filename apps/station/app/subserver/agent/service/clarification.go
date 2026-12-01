@@ -13,15 +13,21 @@ import (
 const clarificationToolName = "ask_user"
 
 type clarificationQuestion struct {
-	Prompt  string   `json:"prompt"`
-	Choices []string `json:"choices,omitempty"`
+	Prompt  string                `json:"prompt"`
+	Choices []string              `json:"choices,omitempty"`
+	Browser *clarificationBrowser `json:"browser,omitempty"`
+}
+
+type clarificationBrowser struct {
+	SessionID string `json:"session_id"`
+	TabID     string `json:"tab_id"`
 }
 
 func (r *ToolRegistryService) registerClarificationTool() {
 	r.Register(&domain.ToolDefinition{
 		Name:        clarificationToolName,
-		Description: "Ask the user a clarification question and wait for their answer before continuing. The user may choose an option or enter their own answer.",
-		JSONSchema:  json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":4000},"choices":{"type":"array","maxItems":12,"items":{"type":"string","minLength":1,"maxLength":500}}},"required":["prompt"],"additionalProperties":false}`),
+		Description: "Ask the user and wait for their answer. For login or other human browser work, supply browser with the existing session_id and tab_id. The user takes control of that same browser, then explicitly returns it. After return, take a new browser_screenshot before any page action; never request login credentials in the answer.",
+		JSONSchema:  json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":4000},"choices":{"type":"array","maxItems":12,"items":{"type":"string","minLength":1,"maxLength":500}},"browser":{"type":"object","properties":{"session_id":{"type":"string","minLength":1},"tab_id":{"type":"string","minLength":1}},"required":["session_id","tab_id"],"additionalProperties":false}},"required":["prompt"],"additionalProperties":false}`),
 		Handler: func(context.Context, *domain.ToolCallMeta, json.RawMessage) (*domain.ToolResult, error) {
 			return nil, invalidToolState("clarification requires a committed ToolBatch answer")
 		},
@@ -38,6 +44,14 @@ func validateClarificationAnswer(arguments []byte, answer string, approved bool)
 	}
 	if err := decoder.Decode(new(interface{})); err != io.EOF {
 		return invalidToolRequest("invalid clarification question suffix")
+	}
+	if question.Browser != nil && (!browserSessionIDPattern.MatchString(question.Browser.SessionID) ||
+		strings.TrimSpace(question.Browser.TabID) == "" || len(question.Browser.TabID) > 128 ||
+		len(question.Choices) != 0) {
+		return invalidToolRequest("browser handoff requires one existing session and tab, without answer choices")
+	}
+	if question.Browser != nil && approved && answer != "browser_returned" {
+		return invalidToolRequest("browser handoff accepts only the explicit browser return")
 	}
 	seen := make(map[string]bool, len(question.Choices))
 	for _, choice := range question.Choices {

@@ -13,7 +13,7 @@ interface OverlayHostPort {
   element: HTMLDivElement | null;
   register: (entry: OverlayRegistration) => () => void;
   isTop: (id: string) => boolean;
-  restoreFocus: (target: HTMLElement) => void;
+  restoreFocus: (target: HTMLElement | (() => HTMLElement | null)) => void;
   focusOrigin: () => HTMLElement | null;
 }
 const ThemeContext = createContext<UITokens>(getUITokens('light'));
@@ -56,19 +56,22 @@ export function UIProvider({ children, theme = 'system', className = '', style, 
   }, []);
   const isTop = useCallback((id: string) => entries.current[entries.current.length-1]?.id === id, []);
   const focusOrigin = useCallback(() => lastTrigger.current?.isConnected ? lastTrigger.current : null, []);
-  const restoreFocus = useCallback((target: HTMLElement) => {
-    const win = target.ownerDocument.defaultView;
+  const restoreFocus = useCallback((target: HTMLElement | (() => HTMLElement | null)) => {
+    const immediate = typeof target === 'function' ? null : target;
+    const win = immediate?.ownerDocument.defaultView ?? element?.ownerDocument.defaultView;
     if (!win) return;
     // A successor overlay cancels the scheduled focus frame on registration.
     // Retain the source immediately so it inherits the surviving trigger,
     // rather than the menu item that is about to unmount.
-    if (target.isConnected) lastTrigger.current = target;
+    if (immediate?.isConnected) lastTrigger.current = immediate;
     const frame = win.requestAnimationFrame(() => {
       focusFrames.current.delete(frame);
-      restoreNavigationFocus(target);
+      const destination = typeof target === 'function' ? target() : target;
+      if (destination?.isConnected) lastTrigger.current = destination;
+      restoreNavigationFocus(destination);
     });
     focusFrames.current.set(frame, win);
-  }, []);
+  }, [element]);
   useEffect(() => () => {
     for (const [frame, win] of focusFrames.current) win.cancelAnimationFrame(frame);
     focusFrames.current.clear();

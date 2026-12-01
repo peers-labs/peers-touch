@@ -1,0 +1,259 @@
+import { useEffect, useRef, useState } from 'react';
+import { makeTranslate, usePrefs } from '../../prefs';
+import { resolveModel, type AiCatalog } from '../../ai-catalog';
+import { draftId, emptyDraft, type ComposerDraft, type ConversationSession } from './composer-state';
+import { activeDraft, admitQueued, beginQueueEdit, changeActiveDraft, finishQueueEdit, reorderQueue } from './queue-state';
+import { extensionsForAgent } from '../profile/profile-data';
+import { requestForResult } from './result-state';
+import { OUTPUT_EXAMPLES, OUTPUT_EXAMPLE_TITLE } from './output-examples';
+import type { AttachmentView } from './types';
+import {
+  CONVERSATION_STORAGE_KEY, createTopic, discardTopics, forkTopic, relatedTopics,
+  restoreWorkspace, selectTopic, sessionKey,
+} from './workspace-state';
+
+/** Topics, selection, drafts and timers have one atomic workspace owner. */
+export function useConversations(agentId: string, extensionIds: string[], catalog: AiCatalog) {
+  const prefs = usePrefs();
+  const t = makeTranslate(prefs.locale);
+  const [workspace, setWorkspace] = useState(() => {
+    let stored: string | null = null;
+    try { stored = window.localStorage.getItem(CONVERSATION_STORAGE_KEY); } catch { /* memory remains usable */ }
+    const state = restoreWorkspace(stored);
+    if (!stored) for (const topic of state.topics) {
+      state.sessions[sessionKey(topic.agentId, topic.id)].draft.extensionIds =
+        extensionsForAgent(topic.agentId).filter(item => item.enabled).map(item => item.capabilityId);
+    }
+    return state;
+  });
+  const [storageUnavailable, setStorageUnavailable] = useState(false);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const sessions = workspace.sessions;
+  const timers = useRef(new Map<string, { id: string; timer: number }>());
+  const topicId = workspace.selectedByAgent[agentId] ?? null;
+  const key = sessionKey(agentId, topicId ?? '');
+  const session = sessions[key];
+  const admissionLabels = () => ({
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    thinking: (draft: ComposerDraft) => t(draft.fullAccess ? 'agent.reply.fullAccessThinking' : 'agent.reply.thinking'),
+    interrupted: t('agent.queue.interrupted'), restart: t('agent.stop.restart'),
+  });
+
+  const setSessions = (change: (previous: Record<string, ConversationSession>) => Record<string, ConversationSession>) =>
+    setWorkspace(previous => {
+      const next = change(previous.sessions);
+      if (next === previous.sessions) return previous;
+      return { ...previous, sessions: next, topics: previous.topics.map(topic => {
+        const item = next[sessionKey(topic.agentId, topic.id)];
+        const before = previous.sessions[sessionKey(topic.agentId, topic.id)];
+        if (!item || item === before) return topic;
+        return { ...topic, messageCount: item.messages.length, draft: item.draft.text,
+          updatedAt: item.messages !== before?.messages || item.queue.length > (before?.queue.length ?? 0)
+            ? new Date().toISOString() : topic.updatedAt };
+      }) };
+    });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CONVERSATION_STORAGE_KEY, JSON.stringify(workspace));
+      setStorageUnavailable(false);
+    } catch { setStorageUnavailable(true); }
+  }, [workspace]);
+
+  // Admit exactly one pending request per topic. Queue entries retain send-time settings.
+  useEffect(() => {
+    if (!Object.values(sessions).some(item => !item.running && !item.paused && !item.queueEdit && item.queue.length)) return;
+    setSessions(previous => {
+      const next = { ...previous };
+      let changed = false;
+      for (const [sessionKey, item] of Object.entries(previous)) {
+        if (item.running || item.paused || item.queueEdit || !item.queue.length) continue;
+        if (resolveModel(catalog, item.queue[0].draft.modelId).unavailable) continue;
+        next[sessionKey] = admitQueued(item, item.queue[0].id, admissionLabels());
+        changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [sessions, prefs.locale, catalog.providers, catalog.defaultModel]);
+
+  // Simulation only: each admitted request gets its own completion, never a bulk queue receipt.
+  useEffect(() => {
+    for (const [sessionKey, handle] of timers.current) {
+      if (sessions[sessionKey]?.running?.id !== handle.id) {
+        window.clearTimeout(handle.timer);
+        timers.current.delete(sessionKey);
+      }
+    }
+    for (const [sessionKey, item] of Object.entries(sessions)) {
+      if (!item.running || timers.current.has(sessionKey)) continue;
+      const running = item.running;
+      const timer = window.setTimeout(() => {
+        timers.current.delete(sessionKey);
+        setSessions(previous => {
+          const current = previous[sessionKey];
+          if (current?.running?.id !== running.id) return previous;
+          return { ...previous, [sessionKey]: {
+            ...current, running: null,
+            messages: current.messages.map(message => message.id === running.id
+              ? { ...message, status: 'completed', thinkingDone: true,
+                content: t('agent.reply.prototypeAck', {
+                  workspace: running.draft.workspaceId, model: running.draft.modelId,
+                }) }
+              : message),
+          } };
+        });
+      }, 4000);
+      timers.current.set(sessionKey, { id: running.id, timer });
+    }
+  }, [sessions, prefs.locale]);
+
+  useEffect(() => () => {
+    for (const handle of timers.current.values()) window.clearTimeout(handle.timer);
+  }, []);
+
+  const update = (change: (current: ConversationSession) => ConversationSession) => {
+    setSessions(previous => {
+      if (!previous[key]) return previous;
+      const next = change(previous[key]);
+      return next === previous[key] ? previous : { ...previous, [key]: next };
+    });
+  };
+  const changeDraft = (patch: Partial<ComposerDraft>) =>
+    update(current => changeActiveDraft(current, patch));
+  const send = () => {
+    update(current => {
+      const selection = resolveModel(catalog, activeDraft(current).modelId);
+      if (selection.unavailable) return current;
+      if (current.queueEdit) return finishQueueEdit({ ...current,
+        queueEdit: { ...current.queueEdit, draft: { ...current.queueEdit.draft, modelId: selection.id } },
+      }, true);
+      if (!current.draft.text.trim()) return current;
+      const draft = structuredClone({
+        ...current.draft, modelId: selection.id, text: current.draft.text.trim(),
+        extensionIds: current.draft.extensionIds.filter(id => extensionIds.includes(id)),
+      });
+      return {
+        ...current, queue: [...current.queue, { id: draftId(), draft }],
+        draft: { ...current.draft, text: '', attachments: [] },
+      };
+    });
+  };
+  const stop = () => update(current => ({
+    ...current, running: null, paused: true,
+    queueEdit: current.queueEdit ? { ...current.queueEdit, wasPaused: true } : undefined,
+    messages: current.messages.map(message => message.id === current.running?.id
+      ? { ...message, status: 'cancelled', thinkingDone: true,
+        typedError: { errorType: 'LIFECYCLE_CANCELLED',
+          text: t('agent.stop.cancelled'), resolutionLabel: t('agent.stop.restart') } }
+      : message),
+  }));
+  const answerClarification = (messageId: string, toolId: string, answer: string) =>
+    update(current => ({ ...current, messages: current.messages.map(message => message.id === messageId
+      ? { ...message, parts: message.parts?.map(part => part.kind === 'tool' && part.tool.id === toolId && part.tool.clarification
+        ? { ...part, tool: { ...part.tool, status: 'completed',
+          clarification: { ...part.tool.clarification, answer } } } : part),
+        tools: message.tools?.map(tool => tool.id === toolId && tool.clarification
+        ? { ...tool, status: 'completed', clarification: { ...tool.clarification, answer } }
+        : tool) }
+      : message) }));
+
+  return {
+    session, draft: session ? activeDraft(session) : undefined,
+    topicId, storageUnavailable, composerRef, changeDraft, send, stop, answerClarification,
+    topics: workspace.topics,
+    openOutputExamples: () => setWorkspace(previous => {
+      const id = `topic-output-examples-${agentId}`;
+      if (previous.topics.some(topic => topic.id === id)) return selectTopic(previous, agentId, id);
+      return selectTopic({ ...previous, topics: [{
+        id, agentId, title: OUTPUT_EXAMPLE_TITLE, updatedAt: new Date().toISOString(),
+        messageCount: OUTPUT_EXAMPLES.length, draft: '',
+      }, ...previous.topics], sessions: { ...previous.sessions, [sessionKey(agentId, id)]: {
+        messages: structuredClone(OUTPUT_EXAMPLES), draft: emptyDraft(extensionIds), queue: [], paused: false, running: null,
+      } } }, agentId, id);
+    }),
+    branches: relatedTopics(workspace, topicId),
+    select: (id: string, ownerId = agentId) => setWorkspace(previous => selectTopic(previous, ownerId, id)),
+    create: () => setWorkspace(previous =>
+      createTopic(previous, agentId, t('agent.topic.untitled'), emptyDraft(extensionIds))),
+    fork: (beforeMessageId?: string) => {
+      if (topicId) setWorkspace(previous => forkTopic(previous, agentId, topicId, beforeMessageId));
+    },
+    forkResult: (messageId: string) => {
+      if (topicId) setWorkspace(previous => forkTopic(previous, agentId, topicId, messageId, 'after'));
+    },
+    retryResult: (messageId: string) => update(current => {
+      const request = requestForResult(current.messages, messageId);
+      if (!request?.content?.trim()) return current;
+      const draft = structuredClone(request.requestDraft ?? {
+        ...emptyDraft(extensionIds), text: request.content, attachments: request.attachments ?? [],
+        modelId: current.messages.find(message => message.id === messageId)?.model ?? current.draft.modelId,
+      });
+      const selection = resolveModel(catalog, draft.modelId);
+      if (selection.unavailable) return current;
+      draft.modelId = selection.id;
+      return { ...current, queue: [...current.queue, { id: draftId(), draft }] };
+    }),
+    feedback: (messageId: string, value: 'up' | 'down' | undefined) => update(current => ({
+      ...current, messages: current.messages.map(message => message.id === messageId ? { ...message, feedback: value } : message),
+    })),
+    stageSourceFeedback: (attachment: AttachmentView, comment: string) => {
+      update(current => {
+        const draft = activeDraft(current);
+        return changeActiveDraft(current, {
+          attachments: [...draft.attachments, attachment],
+          text: [draft.text, comment.trim()].filter(Boolean).join('\n'),
+        });
+      });
+      window.requestAnimationFrame(() => composerRef.current?.focus());
+    },
+    followUp: (text: string) => {
+      update(current => {
+        const selection = resolveModel(catalog, activeDraft(current).modelId);
+        if (selection.unavailable) return current;
+        return { ...current, queue: [...current.queue, { id: draftId(),
+          draft: structuredClone({ ...activeDraft(current), modelId: selection.id, text, attachments: [] }) }] };
+      });
+    },
+    rename: (id: string, title: string) => {
+      const value = title.trim();
+      if (value) setWorkspace(previous => ({ ...previous,
+        topics: previous.topics.map(topic => topic.id === id ? { ...topic, title: value } : topic),
+      }));
+    },
+    pin: (id: string, pinned: boolean) => setWorkspace(previous => ({ ...previous,
+      topics: previous.topics.map(topic => topic.id === id ? { ...topic, pinned } : topic),
+    })),
+    setPaused: (paused: boolean) => update(current => current.queueEdit ? current : ({ ...current, paused })),
+    editQueued: (id: string) => {
+      update(current => beginQueueEdit(current, id));
+      window.requestAnimationFrame(() => composerRef.current?.focus());
+    },
+    cancelQueueEdit: () => {
+      update(current => finishQueueEdit(current, false));
+      window.requestAnimationFrame(() => composerRef.current?.focus());
+    },
+    reorderQueued: (ids: readonly string[]) => update(current => reorderQueue(current, ids)),
+    runQueuedNow: (id: string) => {
+      update(current => {
+        const entry = current.queue.find(item => item.id === id);
+        const draft = current.queueEdit?.id === id ? current.queueEdit.draft : entry?.draft;
+        if (!draft) return current;
+        const selection = resolveModel(catalog, draft.modelId);
+        if (selection.unavailable) return current;
+        const next = current.queueEdit?.id === id ? { ...current,
+          queueEdit: { ...current.queueEdit, draft: { ...draft, modelId: selection.id } },
+        } : current;
+        return admitQueued(next, id, admissionLabels(), true);
+      });
+      window.requestAnimationFrame(() => composerRef.current?.focus());
+    },
+    deleteQueued: (id: string) => update(current => current.queueEdit?.id === id ? current : ({
+      ...current, queue: current.queue.filter(item => item.id !== id),
+    })),
+    discard: (agentIds: readonly string[], topicIds: readonly string[]) => {
+      setWorkspace(previous => discardTopics(previous, agentIds, topicIds));
+    },
+  };
+}
+
+export type ConversationController = ReturnType<typeof useConversations>;

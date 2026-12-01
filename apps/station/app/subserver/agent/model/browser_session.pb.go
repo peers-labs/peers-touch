@@ -201,6 +201,93 @@ func (x *BrowserTab) GetTitle() string {
 	return ""
 }
 
+// Task-bound wait metadata only. Login inputs, cookies and page content never
+// belong to this record; the original ask_user ToolCall owns the decision.
+type BrowserHandoff struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	TurnId    string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId string                 `protobuf:"bytes,3,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	TabId     string                 `protobuf:"bytes,4,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
+	Origin    string                 `protobuf:"bytes,5,opt,name=origin,proto3" json:"origin,omitempty"`
+	// waiting | human | returned | ended
+	State         string `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BrowserHandoff) Reset() {
+	*x = BrowserHandoff{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserHandoff) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserHandoff) ProtoMessage() {}
+
+func (x *BrowserHandoff) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserHandoff.ProtoReflect.Descriptor instead.
+func (*BrowserHandoff) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *BrowserHandoff) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *BrowserHandoff) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *BrowserHandoff) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *BrowserHandoff) GetTabId() string {
+	if x != nil {
+		return x.TabId
+	}
+	return ""
+}
+
+func (x *BrowserHandoff) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
+}
+
+func (x *BrowserHandoff) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
 type BrowserSession struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	SessionId      string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -215,13 +302,15 @@ type BrowserSession struct {
 	Tabs          []*BrowserTab          `protobuf:"bytes,8,rep,name=tabs,proto3" json:"tabs,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	LeaseVersion  uint64                 `protobuf:"varint,11,opt,name=lease_version,json=leaseVersion,proto3" json:"lease_version,omitempty"`
+	Handoff       *BrowserHandoff        `protobuf:"bytes,12,opt,name=handoff,proto3" json:"handoff,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BrowserSession) Reset() {
 	*x = BrowserSession{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[1]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -233,7 +322,7 @@ func (x *BrowserSession) String() string {
 func (*BrowserSession) ProtoMessage() {}
 
 func (x *BrowserSession) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[1]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -246,7 +335,7 @@ func (x *BrowserSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserSession.ProtoReflect.Descriptor instead.
 func (*BrowserSession) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{1}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *BrowserSession) GetSessionId() string {
@@ -319,6 +408,20 @@ func (x *BrowserSession) GetEndedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *BrowserSession) GetLeaseVersion() uint64 {
+	if x != nil {
+		return x.LeaseVersion
+	}
+	return 0
+}
+
+func (x *BrowserSession) GetHandoff() *BrowserHandoff {
+	if x != nil {
+		return x.Handoff
+	}
+	return nil
+}
+
 type CreateBrowserSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Worker-generated resource id ("brows-<ULID>"); global identity across
@@ -334,7 +437,7 @@ type CreateBrowserSessionRequest struct {
 
 func (x *CreateBrowserSessionRequest) Reset() {
 	*x = CreateBrowserSessionRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -346,7 +449,7 @@ func (x *CreateBrowserSessionRequest) String() string {
 func (*CreateBrowserSessionRequest) ProtoMessage() {}
 
 func (x *CreateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -359,7 +462,7 @@ func (x *CreateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBrowserSessionRequest.ProtoReflect.Descriptor instead.
 func (*CreateBrowserSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{2}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CreateBrowserSessionRequest) GetSessionId() string {
@@ -406,7 +509,7 @@ type CreateBrowserSessionResponse struct {
 
 func (x *CreateBrowserSessionResponse) Reset() {
 	*x = CreateBrowserSessionResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -418,7 +521,7 @@ func (x *CreateBrowserSessionResponse) String() string {
 func (*CreateBrowserSessionResponse) ProtoMessage() {}
 
 func (x *CreateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -431,7 +534,7 @@ func (x *CreateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBrowserSessionResponse.ProtoReflect.Descriptor instead.
 func (*CreateBrowserSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{3}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateBrowserSessionResponse) GetSession() *BrowserSession {
@@ -442,18 +545,25 @@ func (x *CreateBrowserSessionResponse) GetSession() *BrowserSession {
 }
 
 type UpdateBrowserSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Status        BrowserSessionStatus   `protobuf:"varint,2,opt,name=status,proto3,enum=peers_touch.model.agent.v1.BrowserSessionStatus" json:"status,omitempty"`
-	Lease         BrowserControlLease    `protobuf:"varint,3,opt,name=lease,proto3,enum=peers_touch.model.agent.v1.BrowserControlLease" json:"lease,omitempty"`
-	Tabs          []*BrowserTab          `protobuf:"bytes,4,rep,name=tabs,proto3" json:"tabs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	SessionId            string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Status               BrowserSessionStatus   `protobuf:"varint,2,opt,name=status,proto3,enum=peers_touch.model.agent.v1.BrowserSessionStatus" json:"status,omitempty"`
+	Lease                BrowserControlLease    `protobuf:"varint,3,opt,name=lease,proto3,enum=peers_touch.model.agent.v1.BrowserControlLease" json:"lease,omitempty"`
+	Tabs                 []*BrowserTab          `protobuf:"bytes,4,rep,name=tabs,proto3" json:"tabs,omitempty"`
+	ExpectedLeaseVersion uint64                 `protobuf:"varint,5,opt,name=expected_lease_version,json=expectedLeaseVersion,proto3" json:"expected_lease_version,omitempty"`
+	// Empty is a lifecycle report. Explicit actions are takeover, return,
+	// replace and end; only the original durable question can authorize them.
+	ControlAction        string `protobuf:"bytes,6,opt,name=control_action,json=controlAction,proto3" json:"control_action,omitempty"`
+	HandoffRequestId     string `protobuf:"bytes,7,opt,name=handoff_request_id,json=handoffRequestId,proto3" json:"handoff_request_id,omitempty"`
+	TabId                string `protobuf:"bytes,8,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
+	ReplacementSessionId string `protobuf:"bytes,9,opt,name=replacement_session_id,json=replacementSessionId,proto3" json:"replacement_session_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *UpdateBrowserSessionRequest) Reset() {
 	*x = UpdateBrowserSessionRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -465,7 +575,7 @@ func (x *UpdateBrowserSessionRequest) String() string {
 func (*UpdateBrowserSessionRequest) ProtoMessage() {}
 
 func (x *UpdateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -478,7 +588,7 @@ func (x *UpdateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBrowserSessionRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBrowserSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{4}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *UpdateBrowserSessionRequest) GetSessionId() string {
@@ -509,6 +619,41 @@ func (x *UpdateBrowserSessionRequest) GetTabs() []*BrowserTab {
 	return nil
 }
 
+func (x *UpdateBrowserSessionRequest) GetExpectedLeaseVersion() uint64 {
+	if x != nil {
+		return x.ExpectedLeaseVersion
+	}
+	return 0
+}
+
+func (x *UpdateBrowserSessionRequest) GetControlAction() string {
+	if x != nil {
+		return x.ControlAction
+	}
+	return ""
+}
+
+func (x *UpdateBrowserSessionRequest) GetHandoffRequestId() string {
+	if x != nil {
+		return x.HandoffRequestId
+	}
+	return ""
+}
+
+func (x *UpdateBrowserSessionRequest) GetTabId() string {
+	if x != nil {
+		return x.TabId
+	}
+	return ""
+}
+
+func (x *UpdateBrowserSessionRequest) GetReplacementSessionId() string {
+	if x != nil {
+		return x.ReplacementSessionId
+	}
+	return ""
+}
+
 type UpdateBrowserSessionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Session       *BrowserSession        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
@@ -518,7 +663,7 @@ type UpdateBrowserSessionResponse struct {
 
 func (x *UpdateBrowserSessionResponse) Reset() {
 	*x = UpdateBrowserSessionResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -530,7 +675,7 @@ func (x *UpdateBrowserSessionResponse) String() string {
 func (*UpdateBrowserSessionResponse) ProtoMessage() {}
 
 func (x *UpdateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -543,7 +688,7 @@ func (x *UpdateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBrowserSessionResponse.ProtoReflect.Descriptor instead.
 func (*UpdateBrowserSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{5}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UpdateBrowserSessionResponse) GetSession() *BrowserSession {
@@ -562,7 +707,7 @@ type ListBrowserSessionsRequest struct {
 
 func (x *ListBrowserSessionsRequest) Reset() {
 	*x = ListBrowserSessionsRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +719,7 @@ func (x *ListBrowserSessionsRequest) String() string {
 func (*ListBrowserSessionsRequest) ProtoMessage() {}
 
 func (x *ListBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +732,7 @@ func (x *ListBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBrowserSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListBrowserSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{6}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListBrowserSessionsRequest) GetConversationId() string {
@@ -606,7 +751,7 @@ type ListBrowserSessionsResponse struct {
 
 func (x *ListBrowserSessionsResponse) Reset() {
 	*x = ListBrowserSessionsResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -618,7 +763,7 @@ func (x *ListBrowserSessionsResponse) String() string {
 func (*ListBrowserSessionsResponse) ProtoMessage() {}
 
 func (x *ListBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -631,7 +776,7 @@ func (x *ListBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBrowserSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListBrowserSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{7}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListBrowserSessionsResponse) GetSessions() []*BrowserSession {
@@ -653,7 +798,7 @@ type ReconcileBrowserSessionsRequest struct {
 
 func (x *ReconcileBrowserSessionsRequest) Reset() {
 	*x = ReconcileBrowserSessionsRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -665,7 +810,7 @@ func (x *ReconcileBrowserSessionsRequest) String() string {
 func (*ReconcileBrowserSessionsRequest) ProtoMessage() {}
 
 func (x *ReconcileBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -678,7 +823,7 @@ func (x *ReconcileBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileBrowserSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileBrowserSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{8}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReconcileBrowserSessionsRequest) GetDeviceId() string {
@@ -704,7 +849,7 @@ type ReconcileBrowserSessionsResponse struct {
 
 func (x *ReconcileBrowserSessionsResponse) Reset() {
 	*x = ReconcileBrowserSessionsResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -716,7 +861,7 @@ func (x *ReconcileBrowserSessionsResponse) String() string {
 func (*ReconcileBrowserSessionsResponse) ProtoMessage() {}
 
 func (x *ReconcileBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -729,7 +874,7 @@ func (x *ReconcileBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileBrowserSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileBrowserSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{9}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReconcileBrowserSessionsResponse) GetSessions() []*BrowserSession {
@@ -748,7 +893,7 @@ type RemoveBrowserSessionRequest struct {
 
 func (x *RemoveBrowserSessionRequest) Reset() {
 	*x = RemoveBrowserSessionRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -760,7 +905,7 @@ func (x *RemoveBrowserSessionRequest) String() string {
 func (*RemoveBrowserSessionRequest) ProtoMessage() {}
 
 func (x *RemoveBrowserSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,7 +918,7 @@ func (x *RemoveBrowserSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveBrowserSessionRequest.ProtoReflect.Descriptor instead.
 func (*RemoveBrowserSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{10}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RemoveBrowserSessionRequest) GetSessionId() string {
@@ -792,7 +937,7 @@ type RemoveBrowserSessionResponse struct {
 
 func (x *RemoveBrowserSessionResponse) Reset() {
 	*x = RemoveBrowserSessionResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +949,7 @@ func (x *RemoveBrowserSessionResponse) String() string {
 func (*RemoveBrowserSessionResponse) ProtoMessage() {}
 
 func (x *RemoveBrowserSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +962,7 @@ func (x *RemoveBrowserSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveBrowserSessionResponse.ProtoReflect.Descriptor instead.
 func (*RemoveBrowserSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{11}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RemoveBrowserSessionResponse) GetRemoved() bool {
@@ -839,7 +984,16 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"generation\x18\x02 \x01(\x04R\n" +
 	"generation\x12\x10\n" +
 	"\x03url\x18\x03 \x01(\tR\x03url\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\"\xe5\x03\n" +
+	"\x05title\x18\x04 \x01(\tR\x05title\"\xac\x01\n" +
+	"\x0eBrowserHandoff\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x03 \x01(\tR\tattemptId\x12\x15\n" +
+	"\x06tab_id\x18\x04 \x01(\tR\x05tabId\x12\x16\n" +
+	"\x06origin\x18\x05 \x01(\tR\x06origin\x12\x14\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\"\xd0\x04\n" +
 	"\x0eBrowserSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12'\n" +
@@ -853,7 +1007,9 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x125\n" +
 	"\bended_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\xb3\x01\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12#\n" +
+	"\rlease_version\x18\v \x01(\x04R\fleaseVersion\x12D\n" +
+	"\ahandoff\x18\f \x01(\v2*.peers_touch.model.agent.v1.BrowserHandoffR\ahandoff\"\xb3\x01\n" +
 	"\x1bCreateBrowserSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12'\n" +
@@ -862,13 +1018,18 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x16\n" +
 	"\x06engine\x18\x05 \x01(\tR\x06engine\"d\n" +
 	"\x1cCreateBrowserSessionResponse\x12D\n" +
-	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"\x89\x02\n" +
+	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"\xe1\x03\n" +
 	"\x1bUpdateBrowserSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12H\n" +
 	"\x06status\x18\x02 \x01(\x0e20.peers_touch.model.agent.v1.BrowserSessionStatusR\x06status\x12E\n" +
 	"\x05lease\x18\x03 \x01(\x0e2/.peers_touch.model.agent.v1.BrowserControlLeaseR\x05lease\x12:\n" +
-	"\x04tabs\x18\x04 \x03(\v2&.peers_touch.model.agent.v1.BrowserTabR\x04tabs\"d\n" +
+	"\x04tabs\x18\x04 \x03(\v2&.peers_touch.model.agent.v1.BrowserTabR\x04tabs\x124\n" +
+	"\x16expected_lease_version\x18\x05 \x01(\x04R\x14expectedLeaseVersion\x12%\n" +
+	"\x0econtrol_action\x18\x06 \x01(\tR\rcontrolAction\x12,\n" +
+	"\x12handoff_request_id\x18\a \x01(\tR\x10handoffRequestId\x12\x15\n" +
+	"\x06tab_id\x18\b \x01(\tR\x05tabId\x124\n" +
+	"\x16replacement_session_id\x18\t \x01(\tR\x14replacementSessionId\"d\n" +
 	"\x1cUpdateBrowserSessionResponse\x12D\n" +
 	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"E\n" +
 	"\x1aListBrowserSessionsRequest\x12'\n" +
@@ -908,42 +1069,44 @@ func file_domain_agent_browser_session_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_agent_browser_session_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_domain_agent_browser_session_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_domain_agent_browser_session_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_domain_agent_browser_session_proto_goTypes = []any{
 	(BrowserSessionStatus)(0),                // 0: peers_touch.model.agent.v1.BrowserSessionStatus
 	(BrowserControlLease)(0),                 // 1: peers_touch.model.agent.v1.BrowserControlLease
 	(*BrowserTab)(nil),                       // 2: peers_touch.model.agent.v1.BrowserTab
-	(*BrowserSession)(nil),                   // 3: peers_touch.model.agent.v1.BrowserSession
-	(*CreateBrowserSessionRequest)(nil),      // 4: peers_touch.model.agent.v1.CreateBrowserSessionRequest
-	(*CreateBrowserSessionResponse)(nil),     // 5: peers_touch.model.agent.v1.CreateBrowserSessionResponse
-	(*UpdateBrowserSessionRequest)(nil),      // 6: peers_touch.model.agent.v1.UpdateBrowserSessionRequest
-	(*UpdateBrowserSessionResponse)(nil),     // 7: peers_touch.model.agent.v1.UpdateBrowserSessionResponse
-	(*ListBrowserSessionsRequest)(nil),       // 8: peers_touch.model.agent.v1.ListBrowserSessionsRequest
-	(*ListBrowserSessionsResponse)(nil),      // 9: peers_touch.model.agent.v1.ListBrowserSessionsResponse
-	(*ReconcileBrowserSessionsRequest)(nil),  // 10: peers_touch.model.agent.v1.ReconcileBrowserSessionsRequest
-	(*ReconcileBrowserSessionsResponse)(nil), // 11: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse
-	(*RemoveBrowserSessionRequest)(nil),      // 12: peers_touch.model.agent.v1.RemoveBrowserSessionRequest
-	(*RemoveBrowserSessionResponse)(nil),     // 13: peers_touch.model.agent.v1.RemoveBrowserSessionResponse
-	(*timestamppb.Timestamp)(nil),            // 14: google.protobuf.Timestamp
+	(*BrowserHandoff)(nil),                   // 3: peers_touch.model.agent.v1.BrowserHandoff
+	(*BrowserSession)(nil),                   // 4: peers_touch.model.agent.v1.BrowserSession
+	(*CreateBrowserSessionRequest)(nil),      // 5: peers_touch.model.agent.v1.CreateBrowserSessionRequest
+	(*CreateBrowserSessionResponse)(nil),     // 6: peers_touch.model.agent.v1.CreateBrowserSessionResponse
+	(*UpdateBrowserSessionRequest)(nil),      // 7: peers_touch.model.agent.v1.UpdateBrowserSessionRequest
+	(*UpdateBrowserSessionResponse)(nil),     // 8: peers_touch.model.agent.v1.UpdateBrowserSessionResponse
+	(*ListBrowserSessionsRequest)(nil),       // 9: peers_touch.model.agent.v1.ListBrowserSessionsRequest
+	(*ListBrowserSessionsResponse)(nil),      // 10: peers_touch.model.agent.v1.ListBrowserSessionsResponse
+	(*ReconcileBrowserSessionsRequest)(nil),  // 11: peers_touch.model.agent.v1.ReconcileBrowserSessionsRequest
+	(*ReconcileBrowserSessionsResponse)(nil), // 12: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse
+	(*RemoveBrowserSessionRequest)(nil),      // 13: peers_touch.model.agent.v1.RemoveBrowserSessionRequest
+	(*RemoveBrowserSessionResponse)(nil),     // 14: peers_touch.model.agent.v1.RemoveBrowserSessionResponse
+	(*timestamppb.Timestamp)(nil),            // 15: google.protobuf.Timestamp
 }
 var file_domain_agent_browser_session_proto_depIdxs = []int32{
 	0,  // 0: peers_touch.model.agent.v1.BrowserSession.status:type_name -> peers_touch.model.agent.v1.BrowserSessionStatus
 	1,  // 1: peers_touch.model.agent.v1.BrowserSession.lease:type_name -> peers_touch.model.agent.v1.BrowserControlLease
 	2,  // 2: peers_touch.model.agent.v1.BrowserSession.tabs:type_name -> peers_touch.model.agent.v1.BrowserTab
-	14, // 3: peers_touch.model.agent.v1.BrowserSession.created_at:type_name -> google.protobuf.Timestamp
-	14, // 4: peers_touch.model.agent.v1.BrowserSession.ended_at:type_name -> google.protobuf.Timestamp
-	3,  // 5: peers_touch.model.agent.v1.CreateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
-	0,  // 6: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.status:type_name -> peers_touch.model.agent.v1.BrowserSessionStatus
-	1,  // 7: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.lease:type_name -> peers_touch.model.agent.v1.BrowserControlLease
-	2,  // 8: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.tabs:type_name -> peers_touch.model.agent.v1.BrowserTab
-	3,  // 9: peers_touch.model.agent.v1.UpdateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
-	3,  // 10: peers_touch.model.agent.v1.ListBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
-	3,  // 11: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	15, // 3: peers_touch.model.agent.v1.BrowserSession.created_at:type_name -> google.protobuf.Timestamp
+	15, // 4: peers_touch.model.agent.v1.BrowserSession.ended_at:type_name -> google.protobuf.Timestamp
+	3,  // 5: peers_touch.model.agent.v1.BrowserSession.handoff:type_name -> peers_touch.model.agent.v1.BrowserHandoff
+	4,  // 6: peers_touch.model.agent.v1.CreateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
+	0,  // 7: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.status:type_name -> peers_touch.model.agent.v1.BrowserSessionStatus
+	1,  // 8: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.lease:type_name -> peers_touch.model.agent.v1.BrowserControlLease
+	2,  // 9: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.tabs:type_name -> peers_touch.model.agent.v1.BrowserTab
+	4,  // 10: peers_touch.model.agent.v1.UpdateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
+	4,  // 11: peers_touch.model.agent.v1.ListBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
+	4,  // 12: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_browser_session_proto_init() }
@@ -957,7 +1120,7 @@ func file_domain_agent_browser_session_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_browser_session_proto_rawDesc), len(file_domain_agent_browser_session_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

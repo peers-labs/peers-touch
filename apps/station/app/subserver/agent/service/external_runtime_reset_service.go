@@ -123,10 +123,16 @@ func (s *ExternalRuntimeService) ResetConversationRuntime(
 	if err != nil || replay != nil {
 		return replay, err
 	}
-	cleanupErr := s.manager.Cleanup(ctx, externalruntime.CleanupRequest{
-		RuntimeHomeRef: command.OldRuntimeHomeRef,
-		SessionID:      command.OldSessionID,
-	})
+	var cleanupErr error
+	if command.CleanupCompletedAt == nil {
+		cleanupErr = s.manager.Cleanup(ctx, externalruntime.CleanupRequest{
+			RuntimeHomeRef: command.OldRuntimeHomeRef,
+			SessionID:      command.OldSessionID,
+		})
+		if cleanupErr == nil {
+			cleanupErr = s.persistCleanupCompleted(context.WithoutCancel(ctx), command)
+		}
+	}
 	if cleanupErr != nil {
 		if err := s.persistCleanupFailure(
 			context.WithoutCancel(ctx),
@@ -181,10 +187,16 @@ func (s *ExternalRuntimeService) RecoverPendingResets(ctx context.Context) error
 			recoveryErr = errors.Join(recoveryErr, err)
 			continue
 		}
-		err := s.manager.Cleanup(ctx, externalruntime.CleanupRequest{
-			RuntimeHomeRef: command.OldRuntimeHomeRef,
-			SessionID:      command.OldSessionID,
-		})
+		var err error
+		if command.CleanupCompletedAt == nil {
+			err = s.manager.Cleanup(ctx, externalruntime.CleanupRequest{
+				RuntimeHomeRef: command.OldRuntimeHomeRef,
+				SessionID:      command.OldSessionID,
+			})
+			if err == nil {
+				err = s.persistCleanupCompleted(context.WithoutCancel(ctx), command)
+			}
+		}
 		if err != nil {
 			recoveryErr = errors.Join(
 				recoveryErr,
@@ -407,20 +419,44 @@ func (s *ExternalRuntimeService) reprepareResetTx(
 		}).Error; err != nil {
 		return err
 	}
+	updates := map[string]interface{}{
+		"state":           persistence.ExternalRuntimeResetPrepared,
+		"safe_error_code": "",
+		"updated_at":      now,
+	}
+	if command.CleanupCompletedAt == nil {
+		updates["cleanup_attempt_count"] = gorm.Expr("cleanup_attempt_count + 1")
+	}
 	if err := tx.Model(&persistence.ExternalRuntimeResetCommand{}).
 		Where("id = ? AND reset_fence = ?", command.ID, command.ResetFence).
-		Updates(map[string]interface{}{
-			"state":                 persistence.ExternalRuntimeResetPrepared,
-			"safe_error_code":       "",
-			"cleanup_attempt_count": gorm.Expr("cleanup_attempt_count + 1"),
-			"updated_at":            now,
-		}).Error; err != nil {
+		Updates(updates).Error; err != nil {
 		return err
 	}
 	command.State = persistence.ExternalRuntimeResetPrepared
 	command.SafeErrorCode = ""
-	command.CleanupAttemptCount++
+	if command.CleanupCompletedAt == nil {
+		command.CleanupAttemptCount++
+	}
 	command.UpdatedAt = now
+	return nil
+}
+
+func (s *ExternalRuntimeService) persistCleanupCompleted(
+	ctx context.Context, command *persistence.ExternalRuntimeResetCommand,
+) error {
+	now := s.now()
+	result := s.db.WithContext(ctx).Model(&persistence.ExternalRuntimeResetCommand{}).
+		Where("id = ? AND reset_fence = ? AND state = ?", command.ID, command.ResetFence,
+			persistence.ExternalRuntimeResetPrepared).
+		Updates(map[string]interface{}{"cleanup_completed_at": now, "updated_at": now})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+			"external runtime cleanup fence changed", nil)
+	}
+	command.CleanupCompletedAt = &now
 	return nil
 }
 

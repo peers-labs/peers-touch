@@ -16,9 +16,9 @@
 /* Closed state: floating vertical icon rail. */
 .wb-shell-rail {
   position: absolute;
-  top: 50%;
+  /* Shared Agent contract: 10px below the 44px surface header. */
+  top: 54px;
   right: var(--pt-space-sm);
-  transform: translateY(-50%);
   z-index: 20;
   display: flex;
   flex-direction: column;

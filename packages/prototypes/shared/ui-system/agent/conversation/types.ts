@@ -1,3 +1,6 @@
+import type { ComposerDraft } from './composer-state';
+import type { ImageProps } from '@peers-touch/ui';
+
 /**
  * Conversation view models for the Agent prototype.
  *
@@ -20,7 +23,8 @@ export type ToolKind =
   | 'web-fetch'
   | 'todo'
   | 'clarification'
-  | 'delegation';
+  | 'delegation'
+  | 'mcp';
 
 export type ToolStatus =
   | 'running'
@@ -40,7 +44,19 @@ export interface AttachmentView {
   name: string;
   kind: 'image' | 'file';
   sizeLabel: string;
+  source?: 'upload' | 'workspace' | 'artifact';
+  path?: string;
+  sourceSelection?: {
+    sourceId: string;
+    side: 'before' | 'after' | 'base' | 'worktree';
+    startLine: number;
+    endLine: number;
+    body: string;
+    digest?: string;
+  };
 }
+
+export type SourceFeedbackAction = (attachment: AttachmentView, comment: string) => void;
 
 export interface ClarificationView {
   prompt: string;
@@ -69,14 +85,31 @@ export interface ToolCallView {
   diffBefore?: string;
   diffAfter?: string;
   diffTruncated?: boolean;
+  /** Immutable read receipt; current-location navigation resolves separately. */
+  readContent?: string;
+  bytesRead?: number;
+  readTruncated?: boolean;
+  readMissing?: boolean;
+  /** Generic text and bound resources share the existing output renderer. */
+  resultText?: string;
+  resources?: OutputView[];
   /** clarification */
   clarification?: ClarificationView;
   /** delegation */
   delegationSummary?: string;
+  childExecution?: {
+    conversationId: string;
+    turnId: string;
+    toolset: string[];
+    iterations: number;
+    messages: ConversationMessage[];
+  };
   /** failure / cancellation */
   errorType?: string;
+  errorTitle?: string;
   errorText?: string;
   resolutionLabel?: string;
+  recoveryPrompt?: string;
 }
 
 export type AttributionKind =
@@ -120,4 +153,33 @@ export interface ConversationMessage {
   typedError?: TypedErrorView;
   followUps?: string[];
   turnId: string;
+  /** Send-time context, retained for editable forks rather than current settings. */
+  requestDraft?: ComposerDraft;
+  /** Browser-local prototype feedback. */
+  feedback?: 'up' | 'down';
+  /** Only recorded order is shown as a timeline; legacy flat messages keep their old view. */
+  parts?: TurnPartView[];
+  outputs?: OutputView[];
+}
+
+export type TurnPartView =
+  | { id: string; kind: 'text'; text: string; phase: 'progress' | 'answer' }
+  | { id: string; kind: 'thought'; text: string; done: boolean }
+  | { id: string; kind: 'references'; entries: AttributionView[] }
+  | { id: string; kind: 'tool'; tool: ToolCallView }
+  | { id: string; kind: 'notice'; text: string; tone: 'info' | 'warning' };
+
+export interface OutputView {
+  id: string;
+  name: string;
+  path: string;
+  mime: string;
+  sizeLabel: string;
+  /** Resource state is independent of the enclosing Turn's completion. */
+  resource: ImageProps['resource'];
+  body?: string;
+  presentation: 'text' | 'markdown' | 'code' | 'diagram' | 'data'
+    | 'image' | 'audio' | 'video' | 'html' | 'download';
+  /** Prototype-only re-fetch fixture. No URL renewal or backend write is implied. */
+  recoveryBody?: string;
 }

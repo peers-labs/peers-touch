@@ -16,6 +16,7 @@
         "decorations": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
+        "dragDropEnabled": false,
         "maximizable": true,
         "width": 360,
         "height": 640,

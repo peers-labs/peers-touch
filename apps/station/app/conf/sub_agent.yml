@@ -6,3 +6,4 @@ peers:
           enabled: true
           path: /sub-agent
           rds-name: agent
+          context_windows_enabled: ${PT_AGENT_CONTEXT_WINDOWS}

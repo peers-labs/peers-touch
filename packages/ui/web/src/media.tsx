@@ -68,7 +68,15 @@ export interface MediaPlayerProps extends Omit<HTMLAttributes<HTMLDivElement>, '
 }
 function MediaPlayer({kind,resource,label,autoPlay,poster,loadingLabel,onPlaybackChange,...props}:MediaPlayerProps & {kind:'audio'|'video'}) {
   const ref=useRef<HTMLMediaElement>(null), [failed,setFailed]=useState<string|null>(null), identity=`${resource.resourceId}:${resource.source}`;
-  useEffect(() => {const media=ref.current; return()=>{if(media){media.pause();media.removeAttribute('src');media.load();}};},[identity]);
+  useEffect(() => {
+    const media=ref.current;
+    // StrictMode re-runs setup after cleanup on the same mounted element.
+    // Restore the source removed by cleanup instead of leaving an empty player.
+    if(media && resource.source && media.getAttribute('src')!==resource.source) {
+      media.setAttribute('src',resource.source); media.load();
+    }
+    return()=>{if(media){media.pause();media.removeAttribute('src');media.load();}};
+  },[identity,resource.state,failed]);
   if(resource.state==='loading') return <Spin label={loadingLabel ?? `Loading ${resource.name}`} />;
   if(resource.state!=='available'||!resource.source||failed===identity) return <Empty description={resource.failureReason??`${resource.name} unavailable`} />;
   const events={onPlay:()=>onPlaybackChange?.('playing'),onPause:()=>onPlaybackChange?.('paused'),

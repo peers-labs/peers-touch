@@ -21,6 +21,64 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestBrowserCapabilityToolGroupKeepsOriginalAuthority(t *testing.T) {
+	for _, group := range []struct {
+		id, source, tools, denied string
+	}{
+		{"browser.observe", "browser_navigate", "browser_navigate,browser_screenshot,browser_snapshot", "browser_click"},
+		{"browser.interact", "browser_click", "browser_click,browser_fill,browser_submit", "browser_screenshot"},
+	} {
+		t.Run(group.id, func(t *testing.T) {
+			manifest := &model.CapabilityManifest{
+				CapabilityId: group.id, Version: "1", SourceInstanceId: group.source,
+				SourceKind:     model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE,
+				ExecutionOwner: model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY,
+			}
+			capability := AuthorizedCapability{Manifest: manifest}
+			set := &AuthorizedCapabilitySet{
+				byCapability: map[string]AuthorizedCapability{authorizedCapabilityKey(group.id, "1"): capability},
+				bySource: map[string]AuthorizedCapability{
+					authorizedSourceKey(manifest.SourceKind, group.source): capability,
+				},
+			}
+			if names := strings.Join(set.ToolNames(), ","); names != group.tools {
+				t.Fatalf("offered tools=%q want=%q", names, group.tools)
+			}
+			stored := persistence.CapabilityManifest{
+				CapabilityID: group.id, Version: "1", SourceInstanceID: group.source,
+				SourceKind: int32(manifest.SourceKind), ExecutionOwner: int32(manifest.ExecutionOwner),
+			}
+			for _, name := range set.ToolNames() {
+				found, ok := set.ResolveToolCall(name, "{}")
+				if !ok || found.Manifest != manifest ||
+					!capabilityManifestMatchesToolCall(stored, AuthorizedToolProposal{ToolName: name}) {
+					t.Fatalf("tool %q lost its original manifest authority", name)
+				}
+			}
+			if _, ok := set.Tool(group.denied); ok ||
+				capabilityManifestMatchesToolCall(stored, AuthorizedToolProposal{ToolName: group.denied}) {
+				t.Fatalf("binding crossed into %q", group.denied)
+			}
+			for _, change := range []string{"source-kind", "owner", "source-instance"} {
+				foreign := stored
+				switch change {
+				case "source-kind":
+					foreign.SourceKind = int32(model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_MCP)
+				case "owner":
+					foreign.ExecutionOwner = int32(model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION)
+				case "source-instance":
+					foreign.SourceInstanceID = "foreign-browser"
+				}
+				for _, name := range set.ToolNames() {
+					if name != group.source && capabilityManifestMatchesToolCall(foreign, AuthorizedToolProposal{ToolName: name}) {
+						t.Fatalf("%s expanded unrelated source into %q", change, name)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestCapabilityManifestVersionIsImmutableAndRetirable(t *testing.T) {
 	service := newCapabilityAuthorityTestService(t, "manifest")
 	ctx := context.Background()

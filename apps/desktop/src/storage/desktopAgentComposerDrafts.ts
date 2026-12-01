@@ -12,19 +12,15 @@
  *   keeps their refs. Abandoned blobs are reclaimed by the Station OSS TTL
  *   sweeper, so a switch/close must not delete a still-drafted ref.
  *
- * Parsing/bounding are pure functions so node-environment tests can cover
- * them without a DOM; the sync helpers are the browser bridge and degrade
- * to in-memory behavior when no Storage is available.
+ * chatRuntime attaches the persistence owner after Session authentication.
+ * Station, Actor and Session epoch fence hydration; teardown clears the
+ * projection without removing the owning account's durable draft.
  */
 
 import type { AgentAttachmentRefInput } from '../services/desktop_api';
-import {
-  readDesktopDomainValueSync,
-  removeDesktopDomainValueSync,
-  writeDesktopDomainValueSync,
-} from './desktopClientStorage';
+import { parseAgentAttachmentSource } from '../services/agentAttachmentSource';
+import { createDesktopClientStorageRuntime } from './desktopClientStorage';
 
-const DRAFT_DOMAIN = 'agent.composer-draft';
 const DRAFT_DOCUMENT_KEY = 'task-composer';
 const DOCUMENT_SCHEMA = 1;
 const MAX_TEXT_BYTES = 16 * 1024;
@@ -89,6 +85,8 @@ export function parseAgentAttachmentRef(
     const expiresAtMs = Date.parse(expiresAt);
     if (Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs) return null;
   }
+  const source = record.source === undefined ? undefined : parseAgentAttachmentSource(record.source);
+  if (source === null) return null;
   return {
     attachment_id: String(record.attachment_id),
     object_ref: String(record.object_ref),
@@ -99,6 +97,7 @@ export function parseAgentAttachmentRef(
     authorization_scope: String(record.authorization_scope),
     expires_at: expiresAt,
     extracted_content_ref: String(record.extracted_content_ref),
+    ...(source ? { source } : {}),
   };
 }
 
@@ -198,9 +197,7 @@ export function buildAgentComposerDraftDocument(
     : { schema: DOCUMENT_SCHEMA, drafts };
 }
 
-export function readAgentComposerDraftsSync(): AgentComposerDraftTables {
-  const raw = readDesktopDomainValueSync(DRAFT_DOMAIN, DRAFT_DOCUMENT_KEY);
-  const document = parseAgentComposerDraftDocument(raw);
+function documentTables(document: AgentComposerDraftDocument | null): AgentComposerDraftTables {
   if (!document) return { texts: {}, attachments: {} };
   const texts: Record<string, string> = {};
   const attachments: Record<string, AgentAttachmentRefInput[]> = {};
@@ -211,18 +208,109 @@ export function readAgentComposerDraftsSync(): AgentComposerDraftTables {
   return { texts, attachments };
 }
 
-export function writeAgentComposerDraftsSync(tables: AgentComposerDraftTables): void {
-  const previous = parseAgentComposerDraftDocument(
-    readDesktopDomainValueSync(DRAFT_DOMAIN, DRAFT_DOCUMENT_KEY),
-  );
-  const document = buildAgentComposerDraftDocument(tables, previous);
-  if (!document) {
-    removeDesktopDomainValueSync(DRAFT_DOMAIN, DRAFT_DOCUMENT_KEY);
-    return;
-  }
-  writeDesktopDomainValueSync(DRAFT_DOMAIN, DRAFT_DOCUMENT_KEY, document);
+export interface AgentComposerDraftScope {
+  actorPtid: string;
+  stationPeerId: string;
+  epoch: number;
 }
 
-export function removeAgentComposerDraftsSync(): void {
-  removeDesktopDomainValueSync(DRAFT_DOMAIN, DRAFT_DOCUMENT_KEY);
+function sameScope(a: AgentComposerDraftScope | null, b: AgentComposerDraftScope | null): boolean {
+  return !!a && !!b && a.actorPtid === b.actorPtid
+    && a.stationPeerId === b.stationPeerId && a.epoch === b.epoch;
+}
+
+/**
+ * Persistence stays at the original composer storage boundary. The store
+ * supplies its tables, and chatRuntime supplies bootstrap/teardown. All writes
+ * capture their original repository before entering the serialized chain.
+ */
+export function createAgentComposerDraftOwner(projection: {
+  currentScope: () => AgentComposerDraftScope | null;
+  getTables: () => AgentComposerDraftTables;
+  setTables: (tables: AgentComposerDraftTables) => void;
+}) {
+  let scope: AgentComposerDraftScope | null = null;
+  let ready = false;
+  let previousDocument: AgentComposerDraftDocument | null = null;
+  let persistenceChain: Promise<unknown> = Promise.resolve();
+  let hydration: Promise<void> = Promise.resolve();
+  let hydrationFailed = false;
+  const touchedTexts = new Set<string>();
+  const touchedAttachments = new Set<string>();
+  const current = () => sameScope(scope, projection.currentScope());
+
+  const teardown = () => {
+    scope = null;
+    ready = false;
+    hydrationFailed = false;
+    previousDocument = null;
+    touchedTexts.clear();
+    touchedAttachments.clear();
+    projection.setTables({ texts: {}, attachments: {} });
+  };
+
+  return {
+    teardown,
+    bootstrap: (): Promise<void> => {
+      const next = projection.currentScope();
+      if (sameScope(scope, next) && !hydrationFailed) return hydration;
+      if (!sameScope(scope, next)) teardown();
+      if (!next) return Promise.resolve();
+      scope ??= next;
+      const activeScope = scope;
+      hydrationFailed = false;
+      const storage = createDesktopClientStorageRuntime({
+        ptid: next.actorPtid, stationPeerId: next.stationPeerId,
+      }).repositories.agentComposerDrafts;
+      hydration = (async () => {
+        await persistenceChain;
+        let saved: unknown;
+        try {
+          saved = await storage.readValue(DRAFT_DOCUMENT_KEY);
+        } catch {
+          // Unreadable storage is not an empty account. Keep the live draft
+          // and retry hydration before allowing a replacement durable write.
+          if (scope === activeScope && current()) hydrationFailed = true;
+          return;
+        }
+        if (scope !== activeScope || !current()) return;
+        previousDocument = parseAgentComposerDraftDocument(saved);
+        const restored = documentTables(previousDocument);
+        const live = projection.getTables();
+        // An edit or explicit clear during hydration outranks the saved value.
+        for (const key of touchedTexts) delete restored.texts[key];
+        for (const key of touchedAttachments) delete restored.attachments[key];
+        ready = true;
+        projection.setTables({
+          texts: { ...restored.texts, ...live.texts },
+          attachments: { ...restored.attachments, ...live.attachments },
+        });
+      })();
+      return hydration;
+    },
+    changed: (tables: AgentComposerDraftTables, before: AgentComposerDraftTables) => {
+      if (!scope || !current()) return;
+      if (!ready) {
+        for (const [table, previous, touched] of [
+          [tables.texts, before.texts, touchedTexts],
+          [tables.attachments, before.attachments, touchedAttachments],
+        ] as const) {
+          for (const key of new Set([...Object.keys(table), ...Object.keys(previous)])) {
+            if (table[key] !== previous[key]) touched.add(key);
+          }
+        }
+        return;
+      }
+      const document = buildAgentComposerDraftDocument(tables, previousDocument);
+      previousDocument = document;
+      const storage = createDesktopClientStorageRuntime({
+        ptid: scope.actorPtid, stationPeerId: scope.stationPeerId,
+      }).repositories.agentComposerDrafts;
+      persistenceChain = persistenceChain.catch(() => undefined).then(async () => {
+        if (document) await storage.write(DRAFT_DOCUMENT_KEY, document);
+        else await storage.remove(DRAFT_DOCUMENT_KEY);
+      }).catch(() => undefined);
+    },
+    flush: () => persistenceChain,
+  };
 }

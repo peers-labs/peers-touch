@@ -84,6 +84,25 @@ GATE_ROLES = {
     "agent-core-lifecycle-native-e2e": ("alice",),
     "agent-minimum-usable-chat-native-e2e": ("charlie",),
     "agent-native-turn-e2e": ("alice",),
+    "agent-first-turn-native-e2e": ("alice",),
+    "agent-workspace-read-native-e2e": ("charlie",),
+    "agent-workspace-artifact-native-e2e": ("charlie",),
+    "agent-workspace-diff-native-e2e": ("charlie",),
+    "agent-workspace-command-native-e2e": ("charlie",),
+    "agent-workspace-order-native-e2e": ("charlie", "alice"),
+    "agent-workspace-stop-native-e2e": ("charlie",),
+    "agent-window-close-restore-native-development": ("charlie",),
+    "agent-rate-limit-retry-native-development": ("charlie",),
+    "agent-topic-model-scope-native-development": ("charlie",),
+    "agent-queue-edit-native-development": ("charlie",),
+    "agent-delete-scope-native-development": ("charlie",),
+    "agent-context-compaction-native-development": ("charlie",),
+    "agent-skill-zip-scope-native-development": ("charlie", "alice"),
+    "agent-browser-screenshot-scope-native-development": ("charlie", "alice"),
+    "agent-browser-dock-input-native-development": ("charlie",),
+    "agent-topic-isolation-native-e2e": ("charlie", "alice"),
+    "agent-clarification-restore-native-e2e": ("charlie",),
+    "agent-mcp-binding-revocation-native-e2e": ("charlie",),
     "agent-stream-resilience-e2e": ("alice",),
     "agent-v2-capability-binding-e2e": ("alice", "bob"),
     "agent-v2-governed-tool-loop-e2e": ("bob",),
@@ -144,6 +163,25 @@ AGENT_NATIVE_GATES = frozenset(
         "agent-core-lifecycle-native-e2e",
         AGENT_MINIMUM_USABLE_CHAT_GATE,
         "agent-native-turn-e2e",
+        "agent-first-turn-native-e2e",
+        "agent-workspace-read-native-e2e",
+        "agent-workspace-artifact-native-e2e",
+        "agent-workspace-diff-native-e2e",
+        "agent-workspace-command-native-e2e",
+        "agent-workspace-order-native-e2e",
+        "agent-workspace-stop-native-e2e",
+        "agent-window-close-restore-native-development",
+        "agent-rate-limit-retry-native-development",
+        "agent-topic-model-scope-native-development",
+        "agent-queue-edit-native-development",
+        "agent-delete-scope-native-development",
+        "agent-context-compaction-native-development",
+        "agent-skill-zip-scope-native-development",
+        "agent-browser-screenshot-scope-native-development",
+        "agent-browser-dock-input-native-development",
+        "agent-topic-isolation-native-e2e",
+        "agent-clarification-restore-native-e2e",
+        "agent-mcp-binding-revocation-native-e2e",
         "agent-stream-resilience-e2e",
     }
 ) | AGENT_DEPTH_GATES
@@ -172,6 +210,7 @@ AGENT_V2_SCENARIO_CONTROL_GATES = frozenset(
         AGENT_V2_MCP_GATE,
     }
 )
+CONTEXT_WINDOW_DEVELOPMENT_GATE = "agent-context-compaction-native-development"
 AGENT_V2_CREDENTIAL_REFS = (
     "profile:CHAT_NATIVE_DEMO_PASSWORD",
     "profile:PT_AGENT_PROVIDER_API_KEY",
@@ -199,6 +238,15 @@ CLIENT_ROLES = {
 }
 
 
+def agent_native_uses_receipt_scenario_control(gate_id: str) -> bool:
+    return (
+        gate_id == "agent-rate-limit-retry-native-development"
+        and os.environ.get("PT_U13_SCENARIO") in {
+            "receipt-cold-restart", "turn-direction-boundary",
+        }
+    )
+
+
 def agent_profile_for_gate(gate_id: str) -> str:
     if gate_id.startswith("agent-chat-"):
         return os.environ.get("PT_ACCEPTANCE_APPROVED_PROFILE", "one-slave")
@@ -215,17 +263,38 @@ def agent_native_requires_runtime_binding(gate_id: str) -> bool:
         or gate_id in AGENT_DEPTH_GATES
         or gate_id == AGENT_CORE_LIFECYCLE_GATE
         or gate_id == "agent-native-turn-e2e"
+        or gate_id in {
+            "agent-workspace-read-native-e2e",
+            "agent-workspace-diff-native-e2e",
+            "agent-workspace-command-native-e2e",
+            "agent-workspace-stop-native-e2e",
+            "agent-clarification-restore-native-e2e",
+            "agent-mcp-binding-revocation-native-e2e",
+            "agent-workspace-order-native-e2e",
+            "agent-queue-edit-native-development",
+            "agent-window-close-restore-native-development",
+            "agent-rate-limit-retry-native-development",
+            "agent-context-compaction-native-development",
+            "agent-workspace-artifact-native-e2e",
+            "agent-topic-model-scope-native-development",
+            "agent-skill-zip-scope-native-development",
+            "agent-delete-scope-native-development",
+            "agent-browser-screenshot-scope-native-development",
+            "agent-browser-dock-input-native-development",
+        }
     )
 
 
 def agent_native_requires_disposable_fixture(gate_id: str) -> bool:
-    if gate_id.startswith("agent-chat-") or gate_id in AGENT_DEPTH_GATES:
+    if gate_id in AGENT_DEPTH_GATES:
         return False
     return gate_id not in {
         AGENT_CLI_PROVIDER_GATE,
         AGENT_CORE_LIFECYCLE_GATE,
         AGENT_MINIMUM_USABLE_CHAT_GATE,
         MESSAGE_PUBLISHING_GATE,
+        "agent-first-turn-native-e2e",
+        "agent-topic-isolation-native-e2e",
     }
 
 
@@ -237,6 +306,25 @@ def agent_native_requires_provider(gate_id: str) -> bool:
         AGENT_CORE_LIFECYCLE_GATE,
         AGENT_MINIMUM_USABLE_CHAT_GATE,
         MESSAGE_PUBLISHING_GATE,
+        "agent-first-turn-native-e2e",
+        "agent-workspace-read-native-e2e",
+        "agent-workspace-artifact-native-e2e",
+        "agent-workspace-diff-native-e2e",
+        "agent-workspace-command-native-e2e",
+        "agent-workspace-order-native-e2e",
+        "agent-workspace-stop-native-e2e",
+        "agent-window-close-restore-native-development",
+        "agent-rate-limit-retry-native-development",
+        "agent-topic-model-scope-native-development",
+        "agent-queue-edit-native-development",
+        "agent-delete-scope-native-development",
+        "agent-context-compaction-native-development",
+        "agent-skill-zip-scope-native-development",
+        "agent-browser-screenshot-scope-native-development",
+        "agent-browser-dock-input-native-development",
+        "agent-topic-isolation-native-e2e",
+        "agent-clarification-restore-native-e2e",
+        "agent-mcp-binding-revocation-native-e2e",
     }
 
 
@@ -1430,6 +1518,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
         deploy_env.update(runtime_env)
         deploy_env["PT_ACCEPTANCE_ENVIRONMENT"] = "home-station"
         deploy_env["PT_AGENT_CAPABILITY_SCENARIO_CONTROL"] = "1"
+        deploy_env["PT_STATION_RECREATE_RUNTIME"] = "true"
         completed = subprocess.run(
             ["make", "station"],
             cwd=REPO_ROOT,
@@ -1497,6 +1586,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     "PT_ACCEPTANCE_ENVIRONMENT": "",
                     "PT_AGENT_CAPABILITY_SCENARIO_CONTROL": "",
                     "PT_ACCEPTANCE_RUN_ID": "",
+                    "PT_STATION_RECREATE_RUNTIME": "true",
                 }
             )
             restored = subprocess.run(
@@ -1543,29 +1633,11 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                 "PT_ACCEPTANCE_ENVIRONMENT": "home-station",
                 "PT_AGENT_CAPABILITY_SCENARIO_CONTROL": "1",
                 "PT_ACCEPTANCE_RUN_ID": run_id,
+                "PT_STATION_RECREATE_RUNTIME": "true",
             }
         )
-        completed = subprocess.run(
-            ["make", "station"],
-            cwd=REPO_ROOT,
-            env=deploy_env,
-            capture_output=True,
-            text=True,
-            timeout=1_800,
-            check=False,
-        )
-        if completed.returncode != 0:
-            detail = (
-                completed.stderr.strip()
-                or completed.stdout.strip()
-                or "Station deployment failed"
-            )
-            raise BlockedError(
-                reason=f"{gate_id} scenario-control deployment failed: "
-                + detail[-4_000:],
-                resource="station:scenario-control-deploy",
-            )
-
+        if gate_id == CONTEXT_WINDOW_DEVELOPMENT_GATE:
+            deploy_env["PT_AGENT_CONTEXT_WINDOWS"] = "true"
         def cleanup_scenario_control() -> None:
             restore_env = os.environ.copy()
             restore_env.update(profile_env)
@@ -1574,8 +1646,13 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     "PT_ACCEPTANCE_ENVIRONMENT": "",
                     "PT_AGENT_CAPABILITY_SCENARIO_CONTROL": "",
                     "PT_ACCEPTANCE_RUN_ID": "",
+                    "PT_STATION_RECREATE_RUNTIME": "true",
                 }
             )
+            if gate_id == CONTEXT_WINDOW_DEVELOPMENT_GATE:
+                restore_env["PT_AGENT_CONTEXT_WINDOWS"] = profile_env.get(
+                    "PT_AGENT_CONTEXT_WINDOWS", "false",
+                )
             restored = subprocess.run(
                 ["make", "station"],
                 cwd=REPO_ROOT,
@@ -1600,6 +1677,26 @@ class HomeStationProvisioner(EnvironmentProvisioner):
             f"agent-v2-scenario-control:{run_id}",
             cleanup_scenario_control,
         )
+        completed = subprocess.run(
+            ["make", "station"],
+            cwd=REPO_ROOT,
+            env=deploy_env,
+            capture_output=True,
+            text=True,
+            timeout=1_800,
+            check=False,
+        )
+        if completed.returncode != 0:
+            detail = (
+                completed.stderr.strip()
+                or completed.stdout.strip()
+                or "Station deployment failed"
+            )
+            raise BlockedError(
+                reason=f"{gate_id} scenario-control deployment failed: "
+                + detail[-4_000:],
+                resource="station:scenario-control-deploy",
+            )
 
     def _agent_v2_external_runtime_manifest(
         self,
@@ -1731,6 +1828,14 @@ class HomeStationProvisioner(EnvironmentProvisioner):
             credential_refs = self._export_profile_credential_refs(profile_env)
         else:
             credential_refs = ("profile:CHAT_NATIVE_DEMO_PASSWORD",)
+            if profile_env.get("PT_AGENT_PROVIDER_API_KEY"):
+                credential_refs += ("profile:PT_AGENT_PROVIDER_API_KEY",)
+                self._remember_resolved_credentials(
+                    credential_refs,
+                    {
+                        "PT_AGENT_PROVIDER_API_KEY": profile_env["PT_AGENT_PROVIDER_API_KEY"],
+                    },
+                )
         roles = GATE_ROLES[gate_id]
         retained_fixtures = ()
         identity_resolution = None
@@ -1746,12 +1851,9 @@ class HomeStationProvisioner(EnvironmentProvisioner):
             )
         else:
             if gate_id == MESSAGE_PUBLISHING_GATE:
-                station_peer_id = manifest.services[
-                    "station"
-                ].runtime_identity
                 identity_resolution = resolve_existing_actor_identity(
                     station_url,
-                    station_peer_id,
+                    manifest.services["station"].runtime_identity,
                     roles[0],
                     profile_env["CHAT_NATIVE_DEMO_PASSWORD"],
                 )
@@ -1810,13 +1912,17 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                 profile_env,
                 profile_name=manifest.profile_resolved,
             )
-            if identity_resolution is None:
-                raise RuntimeError(
-                    "Message Publishing actor identity fixture was not resolved"
-                )
+        else:
+            client = self._agent_stream_client(
+                manifest.run_id,
+                manifest.profile_slot,
+                profile_env,
+                profile=agent_profile_for_gate(gate_id),
+            )
+        if identity_resolution is not None:
             runtime_root = Path(
                 tempfile.mkdtemp(
-                    prefix=f"pt-message-publishing-{manifest.run_id}-"
+                    prefix=f"pt-agent-identity-{manifest.run_id}-"
                 )
             )
             runtime_identity_root = runtime_root / "actor-identity"
@@ -1829,20 +1935,14 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                 shutil.rmtree(runtime_root, ignore_errors=True)
                 raise
             self.register_cleanup(
-                f"message-publishing-runtime:{runtime_root}",
+                f"agent-identity-runtime:{runtime_root}",
                 lambda: shutil.rmtree(runtime_root, ignore_errors=True),
             )
             client = dataclasses.replace(
                 client,
+                actor=roles[0],
                 storage_root=str(runtime_root / "storage"),
                 actor_identity_root=str(runtime_identity_root),
-            )
-        else:
-            client = self._agent_stream_client(
-                manifest.run_id,
-                manifest.profile_slot,
-                profile_env,
-                profile=agent_profile_for_gate(gate_id),
             )
         if agent_native_requires_runtime_binding(gate_id):
             client = dataclasses.replace(
@@ -1963,13 +2063,20 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                         observed={"profile": profile_name, "present": bool(station_url)},
                     ),
                 )
-            if gate_id in AGENT_V2_SCENARIO_CONTROL_GATES:
+            receipt_scenario = agent_native_uses_receipt_scenario_control(gate_id)
+            if receipt_scenario and profile_name != AGENT_V2_BINDING_PROFILE:
+                raise BlockedError(
+                    reason="Native receipt scenario control requires the reviewed two Profile",
+                    resource="profile:two",
+                )
+            if (gate_id in AGENT_V2_SCENARIO_CONTROL_GATES or receipt_scenario
+                    or gate_id == CONTEXT_WINDOW_DEVELOPMENT_GATE):
                 self._deploy_agent_v2_scenario_control(
                     gate_id=gate_id,
                     profile_env=profile_env,
                 )
-            if gate_id == AGENT_V2_EXTERNAL_RUNTIME_GATE:
-                if manifest.workspace_digest != "clean":
+            if gate_id in {AGENT_V2_EXTERNAL_RUNTIME_GATE, "agent-delete-scope-native-development"}:
+                if gate_id == AGENT_V2_EXTERNAL_RUNTIME_GATE and manifest.workspace_digest != "clean":
                     raise BlockedError(
                         reason=(
                             f"{gate_id} requires a clean candidate "

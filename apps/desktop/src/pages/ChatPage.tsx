@@ -12,9 +12,11 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Flexbox } from 'react-layout-kit';
+import { ConversationIndex } from '@peers-touch/ui';
 
 import { ChatInput } from '../components/ChatInput';
-import { MessageList } from '../components/MessageList';
+import { MessageList, type MessageListHandle } from '../components/MessageList';
+import { projectConversationIndex } from '../components/chat/conversationIndexProjection';
 import { TurnQueueTray } from '../components/chat/TurnQueueTray';
 import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArtifactPanel';
 import { conversationContentWidth, CONVERSATION_DOCK_WIDTH } from './conversationLayout';
@@ -44,6 +46,12 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const searchTriggerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const messageNavigationRef = useRef<MessageListHandle>(null);
+  const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
+  const conversationIndex = useMemo(
+    () => projectConversationIndex(messages, t('agent.chat.navigation.attachment')),
+    [messages, t],
+  );
 
   const selectedAgentData = agents.find((agent) => agent.name === selectedAgent);
   const currentSession = sessions.find((session) => session.key === currentSessionKey);
@@ -221,6 +229,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
               size={{ blockSize: 24, size: 13 }}
               disabled={searchResults.length === 0}
               title={t('agent.chat.search.previous')}
+              aria-label={t('agent.chat.search.previous')}
               onClick={() => moveSearch(-1)}
             />
             <ActionIcon
@@ -228,12 +237,14 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
               size={{ blockSize: 24, size: 13 }}
               disabled={searchResults.length === 0}
               title={t('agent.chat.search.next')}
+              aria-label={t('agent.chat.search.next')}
               onClick={() => moveSearch(1)}
             />
             <ActionIcon
               icon={X}
               size={{ blockSize: 24, size: 13 }}
               title={t('agent.chat.search.close')}
+              aria-label={t('agent.chat.search.close')}
               onClick={closeSearch}
             />
           </div></WindowDragRegion>
@@ -243,6 +254,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             icon={Search}
             size={{ blockSize: 32, size: 15 }}
             title={t('agent.chat.search.open')}
+            aria-label={t('agent.chat.search.open')}
             onClick={() => {
               setSearchOpen(true);
               requestAnimationFrame(() => searchInputRef.current?.focus());
@@ -251,6 +263,19 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         )}
       </header></WindowDragRegion>
 
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden' }}>
+      {conversationIndex.length > 0 && <div
+        style={{ width: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      >
+        <ConversationIndex key={currentSessionKey}
+          items={conversationIndex} activeId={readingMessageId}
+          label={t('agent.chat.navigation.label')}
+          listLabel={t('agent.chat.navigation.list')}
+          onNavigate={id => {
+            setSearchQuery('');
+            messageNavigationRef.current?.locateMessage(id);
+          }} />
+      </div>}
       <div
         ref={scrollRef}
         style={{
@@ -293,6 +318,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             <Flexbox horizontal justify="center" gap={8} wrap="wrap">
               {quickActions.map((action) => (
                 <button
+                  data-pt-agent-quick-action
                   key={action}
                   type="button"
                   onClick={() => handleQuickAction(action)}
@@ -322,16 +348,19 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
               width: contentWidth,
               minHeight: '100%',
               margin: '0 auto',
-              padding: '22px 0 18px',
               boxSizing: 'border-box',
             }}
           >
             <MessageList
+              key={currentSessionKey}
               scrollRef={scrollRef}
               highlightedMessageId={highlightedMessageId}
+              navigationRef={messageNavigationRef}
+              onReadingMessageChange={setReadingMessageId}
             />
           </div>
         )}
+      </div>
       </div>
 
       <div

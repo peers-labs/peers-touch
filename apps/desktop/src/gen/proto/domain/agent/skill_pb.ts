@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/agent/skill.proto.
  */
 export const file_domain_agent_skill: GenFile = /*@__PURE__*/
-  fileDesc("Chhkb21haW4vYWdlbnQvc2tpbGwucHJvdG8SGnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxIsgDCg1Ta2lsbE1hbmlmZXN0EhAKCHNraWxsX2lkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSEAoIY2F0ZWdvcnkYBSABKAkSEQoJcGxhdGZvcm1zGAYgAygJEj8KCmNvbmRpdGlvbnMYByABKAsyKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbENvbmRpdGlvbnMSDwoHY29udGVudBgIIAEoCRIOCgZzb3VyY2UYCSABKAkSEwoLdHJ1c3RfbGV2ZWwYCiABKAkSFAoMc2Nhbl92ZXJkaWN0GAsgASgJEg8KB3ZlcnNpb24YDCABKAUSLgoKY3JlYXRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZW5hYmxlZBgPIAEoCBI8CglyZXNvdXJjZXMYECADKAsyKS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlIkgKD1NraWxsQ29uZGl0aW9ucxIdChVmYWxsYmFja19mb3JfdG9vbHNldHMYASADKAkSFgoOcmVxdWlyZXNfdG9vbHMYAiADKAkixwEKDVNraWxsUmVzb3VyY2USDAoEcGF0aBgBIAEoCRIUCgxjb250ZW50X2hhc2gYAiABKAkSDAoEc2l6ZRgDIAEoBBI7CgRraW5kGAQgASgOMi0ucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxSZXNvdXJjZUtpbmQSRwoPZXhlY3V0aW9uX293bmVyGAUgASgOMi4ucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVG9vbEV4ZWN1dGlvbk93bmVyIrkBChJTa2lsbFJlc291cmNlSW5wdXQSDAoEcGF0aBgBIAEoCRIPCgdjb250ZW50GAIgASgMEjsKBGtpbmQYAyABKA4yLS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlS2luZBJHCg9leGVjdXRpb25fb3duZXIYBCABKA4yLi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ub29sRXhlY3V0aW9uT3duZXIihgEKDFNraWxsRmluZGluZxISCgpwYXR0ZXJuX2lkGAEgASgJEhAKCHNldmVyaXR5GAIgASgJEhAKCGNhdGVnb3J5GAMgASgJEgwKBGZpbGUYBCABKAkSDAoEbGluZRgFIAEoBRINCgVtYXRjaBgGIAEoCRITCgtkZXNjcmlwdGlvbhgHIAEoCSLYAQoPU2tpbGxTY2FuUmVzdWx0EhIKCnNraWxsX25hbWUYASABKAkSDgoGc291cmNlGAIgASgJEhMKC3RydXN0X2xldmVsGAMgASgJEg8KB3ZlcmRpY3QYBCABKAkSOgoIZmluZGluZ3MYBSADKAsyKC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbEZpbmRpbmcSLgoKc2Nhbm5lZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHc3VtbWFyeRgHIAEoCSI3ChFMaXN0U2tpbGxzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIQCghjYXRlZ29yeRgCIAEoCSJPChJMaXN0U2tpbGxzUmVzcG9uc2USOQoGc2tpbGxzGAEgAygLMikucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxNYW5pZmVzdCJICg9HZXRTa2lsbFJlcXVlc3QSEAoIc2tpbGxfaWQYASABKAkSEQoJZmlsZV9wYXRoGAIgASgJEhAKCGFnZW50X2lkGAMgASgJImIKEEdldFNraWxsUmVzcG9uc2USOAoFc2tpbGwYASABKAsyKS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbE1hbmlmZXN0EhQKDGZpbGVfY29udGVudBgCIAEoCSJdChhSZWFkU2tpbGxSZXNvdXJjZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEAoIc2tpbGxfaWQYAiABKAkSDwoHdmVyc2lvbhgDIAEoBRIMCgRwYXRoGAQgASgJImkKGVJlYWRTa2lsbFJlc291cmNlUmVzcG9uc2USOwoIcmVzb3VyY2UYASABKAsyKS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlEg8KB2NvbnRlbnQYAiABKAwirgEKE0luc3RhbGxTa2lsbFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDgoGc291cmNlGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHY29udGVudBgEIAEoCRITCgt0cnVzdF9sZXZlbBgFIAEoCRJBCglyZXNvdXJjZXMYBiADKAsyLi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlSW5wdXQijgEKFEluc3RhbGxTa2lsbFJlc3BvbnNlEhAKCHNraWxsX2lkGAEgASgJEg8KB3ZlcmRpY3QYAiABKAkSQAoLc2Nhbl9yZXN1bHQYAyABKAsyKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFNjYW5SZXN1bHQSEQoJaW5zdGFsbGVkGAQgASgIIvIBChJVcGRhdGVTa2lsbFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEAoIc2tpbGxfaWQYAiABKAkSEQoEbmFtZRgDIAEoCUgAiAEBEhgKC2Rlc2NyaXB0aW9uGAQgASgJSAGIAQESFAoHY29udGVudBgFIAEoCUgCiAEBEkEKCXJlc291cmNlcxgIIAMoCzIuLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsUmVzb3VyY2VJbnB1dEIHCgVfbmFtZUIOCgxfZGVzY3JpcHRpb25CCgoIX2NvbnRlbnRKBAgGEAdSB2VuYWJsZWQiogEKE1VwZGF0ZVNraWxsUmVzcG9uc2USOAoFc2tpbGwYASABKAsyKS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbE1hbmlmZXN0EkAKC3NjYW5fcmVzdWx0GAIgASgLMisucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxTY2FuUmVzdWx0Eg8KB3N1Y2Nlc3MYAyABKAgiOAoSRGVsZXRlU2tpbGxSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhAKCHNraWxsX2lkGAIgASgJIiYKE0RlbGV0ZVNraWxsUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCJNChFQYXRjaFNraWxsUmVxdWVzdBIQCghza2lsbF9pZBgBIAEoCRISCgpvbGRfc3RyaW5nGAIgASgJEhIKCm5ld19zdHJpbmcYAyABKAkiXwoSUGF0Y2hTa2lsbFJlc3BvbnNlEjgKBXNraWxsGAEgASgLMikucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxNYW5pZmVzdBIPCgdzdWNjZXNzGAIgASgIKt4BChFTa2lsbFJlc291cmNlS2luZBIjCh9TS0lMTF9SRVNPVVJDRV9LSU5EX1VOU1BFQ0lGSUVEEAASIAocU0tJTExfUkVTT1VSQ0VfS0lORF9ET0NVTUVOVBABEiEKHVNLSUxMX1JFU09VUkNFX0tJTkRfUkVGRVJFTkNFEAISIAocU0tJTExfUkVTT1VSQ0VfS0lORF9URU1QTEFURRADEh0KGVNLSUxMX1JFU09VUkNFX0tJTkRfQVNTRVQQBBIeChpTS0lMTF9SRVNPVVJDRV9LSU5EX1NDUklQVBAFQktaSWdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvYWdlbnQvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_google_protobuf_timestamp, file_domain_agent_agent]);
+  fileDesc("Chhkb21haW4vYWdlbnQvc2tpbGwucHJvdG8SGnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxIqIECg1Ta2lsbE1hbmlmZXN0EhAKCHNraWxsX2lkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSEAoIY2F0ZWdvcnkYBSABKAkSEQoJcGxhdGZvcm1zGAYgAygJEj8KCmNvbmRpdGlvbnMYByABKAsyKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbENvbmRpdGlvbnMSDwoHY29udGVudBgIIAEoCRIOCgZzb3VyY2UYCSABKAkSEwoLdHJ1c3RfbGV2ZWwYCiABKAkSFAoMc2Nhbl92ZXJkaWN0GAsgASgJEg8KB3ZlcnNpb24YDCABKAUSLgoKY3JlYXRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZW5hYmxlZBgPIAEoCBI8CglyZXNvdXJjZXMYECADKAsyKS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlEkQKDWxpYnJhcnlfc2NvcGUYESABKA4yLS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbExpYnJhcnlTY29wZRISCgpvd25lcl9wdGlkGBIgASgJIkgKD1NraWxsQ29uZGl0aW9ucxIdChVmYWxsYmFja19mb3JfdG9vbHNldHMYASADKAkSFgoOcmVxdWlyZXNfdG9vbHMYAiADKAkixwEKDVNraWxsUmVzb3VyY2USDAoEcGF0aBgBIAEoCRIUCgxjb250ZW50X2hhc2gYAiABKAkSDAoEc2l6ZRgDIAEoBBI7CgRraW5kGAQgASgOMi0ucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxSZXNvdXJjZUtpbmQSRwoPZXhlY3V0aW9uX293bmVyGAUgASgOMi4ucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVG9vbEV4ZWN1dGlvbk93bmVyIrkBChJTa2lsbFJlc291cmNlSW5wdXQSDAoEcGF0aBgBIAEoCRIPCgdjb250ZW50GAIgASgMEjsKBGtpbmQYAyABKA4yLS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlS2luZBJHCg9leGVjdXRpb25fb3duZXIYBCABKA4yLi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ub29sRXhlY3V0aW9uT3duZXIihgEKDFNraWxsRmluZGluZxISCgpwYXR0ZXJuX2lkGAEgASgJEhAKCHNldmVyaXR5GAIgASgJEhAKCGNhdGVnb3J5GAMgASgJEgwKBGZpbGUYBCABKAkSDAoEbGluZRgFIAEoBRINCgVtYXRjaBgGIAEoCRITCgtkZXNjcmlwdGlvbhgHIAEoCSLYAQoPU2tpbGxTY2FuUmVzdWx0EhIKCnNraWxsX25hbWUYASABKAkSDgoGc291cmNlGAIgASgJEhMKC3RydXN0X2xldmVsGAMgASgJEg8KB3ZlcmRpY3QYBCABKAkSOgoIZmluZGluZ3MYBSADKAsyKC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbEZpbmRpbmcSLgoKc2Nhbm5lZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHc3VtbWFyeRgHIAEoCSJ9ChFMaXN0U2tpbGxzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIQCghjYXRlZ29yeRgCIAEoCRJECg1saWJyYXJ5X3Njb3BlGAMgASgOMi0ucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxMaWJyYXJ5U2NvcGUiTwoSTGlzdFNraWxsc1Jlc3BvbnNlEjkKBnNraWxscxgBIAMoCzIpLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsTWFuaWZlc3QijgEKD0dldFNraWxsUmVxdWVzdBIQCghza2lsbF9pZBgBIAEoCRIRCglmaWxlX3BhdGgYAiABKAkSEAoIYWdlbnRfaWQYAyABKAkSRAoNbGlicmFyeV9zY29wZRgEIAEoDjItLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsTGlicmFyeVNjb3BlImIKEEdldFNraWxsUmVzcG9uc2USOAoFc2tpbGwYASABKAsyKS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbE1hbmlmZXN0EhQKDGZpbGVfY29udGVudBgCIAEoCSKjAQoYTGlzdFNraWxsVmVyc2lvbnNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEkQKDWxpYnJhcnlfc2NvcGUYAiABKA4yLS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbExpYnJhcnlTY29wZRIQCghza2lsbF9pZBgDIAEoCRINCgVsaW1pdBgEIAEoBRIOCgZvZmZzZXQYBSABKAUiowEKGFJlYWRTa2lsbFJlc291cmNlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIQCghza2lsbF9pZBgCIAEoCRIPCgd2ZXJzaW9uGAMgASgFEgwKBHBhdGgYBCABKAkSRAoNbGlicmFyeV9zY29wZRgFIAEoDjItLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsTGlicmFyeVNjb3BlImkKGVJlYWRTa2lsbFJlc291cmNlUmVzcG9uc2USOwoIcmVzb3VyY2UYASABKAsyKS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlEg8KB2NvbnRlbnQYAiABKAwi9AEKE0luc3RhbGxTa2lsbFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDgoGc291cmNlGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHY29udGVudBgEIAEoCRITCgt0cnVzdF9sZXZlbBgFIAEoCRJBCglyZXNvdXJjZXMYBiADKAsyLi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlSW5wdXQSRAoNbGlicmFyeV9zY29wZRgHIAEoDjItLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsTGlicmFyeVNjb3BlIo4BChRJbnN0YWxsU2tpbGxSZXNwb25zZRIQCghza2lsbF9pZBgBIAEoCRIPCgd2ZXJkaWN0GAIgASgJEkAKC3NjYW5fcmVzdWx0GAMgASgLMisucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxTY2FuUmVzdWx0EhEKCWluc3RhbGxlZBgEIAEoCCK4AgoSVXBkYXRlU2tpbGxSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhAKCHNraWxsX2lkGAIgASgJEhEKBG5hbWUYAyABKAlIAIgBARIYCgtkZXNjcmlwdGlvbhgEIAEoCUgBiAEBEhQKB2NvbnRlbnQYBSABKAlIAogBARJBCglyZXNvdXJjZXMYCCADKAsyLi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFJlc291cmNlSW5wdXQSRAoNbGlicmFyeV9zY29wZRgJIAEoDjItLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsTGlicmFyeVNjb3BlQgcKBV9uYW1lQg4KDF9kZXNjcmlwdGlvbkIKCghfY29udGVudEoECAYQB1IHZW5hYmxlZCKiAQoTVXBkYXRlU2tpbGxSZXNwb25zZRI4CgVza2lsbBgBIAEoCzIpLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsTWFuaWZlc3QSQAoLc2Nhbl9yZXN1bHQYAiABKAsyKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ta2lsbFNjYW5SZXN1bHQSDwoHc3VjY2VzcxgDIAEoCCJ+ChJEZWxldGVTa2lsbFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEAoIc2tpbGxfaWQYAiABKAkSRAoNbGlicmFyeV9zY29wZRgDIAEoDjItLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlNraWxsTGlicmFyeVNjb3BlIiYKE0RlbGV0ZVNraWxsUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCJNChFQYXRjaFNraWxsUmVxdWVzdBIQCghza2lsbF9pZBgBIAEoCRISCgpvbGRfc3RyaW5nGAIgASgJEhIKCm5ld19zdHJpbmcYAyABKAkiXwoSUGF0Y2hTa2lsbFJlc3BvbnNlEjgKBXNraWxsGAEgASgLMikucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuU2tpbGxNYW5pZmVzdBIPCgdzdWNjZXNzGAIgASgIKoEBChFTa2lsbExpYnJhcnlTY29wZRIjCh9TS0lMTF9MSUJSQVJZX1NDT1BFX1VOU1BFQ0lGSUVEEAASJQohU0tJTExfTElCUkFSWV9TQ09QRV9BR0VOVF9QUklWQVRFEAESIAocU0tJTExfTElCUkFSWV9TQ09QRV9QRVJTT05BTBACKt4BChFTa2lsbFJlc291cmNlS2luZBIjCh9TS0lMTF9SRVNPVVJDRV9LSU5EX1VOU1BFQ0lGSUVEEAASIAocU0tJTExfUkVTT1VSQ0VfS0lORF9ET0NVTUVOVBABEiEKHVNLSUxMX1JFU09VUkNFX0tJTkRfUkVGRVJFTkNFEAISIAocU0tJTExfUkVTT1VSQ0VfS0lORF9URU1QTEFURRADEh0KGVNLSUxMX1JFU09VUkNFX0tJTkRfQVNTRVQQBBIeChpTS0lMTF9SRVNPVVJDRV9LSU5EX1NDUklQVBAFQktaSWdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvYWdlbnQvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_google_protobuf_timestamp, file_domain_agent_agent]);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SkillManifest
@@ -99,6 +99,16 @@ export type SkillManifest = Message<"peers_touch.model.agent.v1.SkillManifest"> 
    * @generated from field: repeated peers_touch.model.agent.v1.SkillResource resources = 16;
    */
   resources: SkillResource[];
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 17;
+   */
+  libraryScope: SkillLibraryScope;
+
+  /**
+   * @generated from field: string owner_ptid = 18;
+   */
+  ownerPtid: string;
 };
 
 /**
@@ -306,6 +316,11 @@ export type ListSkillsRequest = Message<"peers_touch.model.agent.v1.ListSkillsRe
    * @generated from field: string category = 2;
    */
   category: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 3;
+   */
+  libraryScope: SkillLibraryScope;
 };
 
 /**
@@ -352,6 +367,11 @@ export type GetSkillRequest = Message<"peers_touch.model.agent.v1.GetSkillReques
    * @generated from field: string agent_id = 3;
    */
   agentId: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 4;
+   */
+  libraryScope: SkillLibraryScope;
 };
 
 /**
@@ -384,6 +404,43 @@ export const GetSkillResponseSchema: GenMessage<GetSkillResponse> = /*@__PURE__*
   messageDesc(file_domain_agent_skill, 9);
 
 /**
+ * @generated from message peers_touch.model.agent.v1.ListSkillVersionsRequest
+ */
+export type ListSkillVersionsRequest = Message<"peers_touch.model.agent.v1.ListSkillVersionsRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 2;
+   */
+  libraryScope: SkillLibraryScope;
+
+  /**
+   * @generated from field: string skill_id = 3;
+   */
+  skillId: string;
+
+  /**
+   * @generated from field: int32 limit = 4;
+   */
+  limit: number;
+
+  /**
+   * @generated from field: int32 offset = 5;
+   */
+  offset: number;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ListSkillVersionsRequest.
+ * Use `create(ListSkillVersionsRequestSchema)` to create a new message.
+ */
+export const ListSkillVersionsRequestSchema: GenMessage<ListSkillVersionsRequest> = /*@__PURE__*/
+  messageDesc(file_domain_agent_skill, 10);
+
+/**
  * @generated from message peers_touch.model.agent.v1.ReadSkillResourceRequest
  */
 export type ReadSkillResourceRequest = Message<"peers_touch.model.agent.v1.ReadSkillResourceRequest"> & {
@@ -406,6 +463,11 @@ export type ReadSkillResourceRequest = Message<"peers_touch.model.agent.v1.ReadS
    * @generated from field: string path = 4;
    */
   path: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 5;
+   */
+  libraryScope: SkillLibraryScope;
 };
 
 /**
@@ -413,7 +475,7 @@ export type ReadSkillResourceRequest = Message<"peers_touch.model.agent.v1.ReadS
  * Use `create(ReadSkillResourceRequestSchema)` to create a new message.
  */
 export const ReadSkillResourceRequestSchema: GenMessage<ReadSkillResourceRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 10);
+  messageDesc(file_domain_agent_skill, 11);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ReadSkillResourceResponse
@@ -435,7 +497,7 @@ export type ReadSkillResourceResponse = Message<"peers_touch.model.agent.v1.Read
  * Use `create(ReadSkillResourceResponseSchema)` to create a new message.
  */
 export const ReadSkillResourceResponseSchema: GenMessage<ReadSkillResourceResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 11);
+  messageDesc(file_domain_agent_skill, 12);
 
 /**
  * @generated from message peers_touch.model.agent.v1.InstallSkillRequest
@@ -470,6 +532,11 @@ export type InstallSkillRequest = Message<"peers_touch.model.agent.v1.InstallSki
    * @generated from field: repeated peers_touch.model.agent.v1.SkillResourceInput resources = 6;
    */
   resources: SkillResourceInput[];
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 7;
+   */
+  libraryScope: SkillLibraryScope;
 };
 
 /**
@@ -477,7 +544,7 @@ export type InstallSkillRequest = Message<"peers_touch.model.agent.v1.InstallSki
  * Use `create(InstallSkillRequestSchema)` to create a new message.
  */
 export const InstallSkillRequestSchema: GenMessage<InstallSkillRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 12);
+  messageDesc(file_domain_agent_skill, 13);
 
 /**
  * @generated from message peers_touch.model.agent.v1.InstallSkillResponse
@@ -509,7 +576,7 @@ export type InstallSkillResponse = Message<"peers_touch.model.agent.v1.InstallSk
  * Use `create(InstallSkillResponseSchema)` to create a new message.
  */
 export const InstallSkillResponseSchema: GenMessage<InstallSkillResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 13);
+  messageDesc(file_domain_agent_skill, 14);
 
 /**
  * @generated from message peers_touch.model.agent.v1.UpdateSkillRequest
@@ -544,6 +611,11 @@ export type UpdateSkillRequest = Message<"peers_touch.model.agent.v1.UpdateSkill
    * @generated from field: repeated peers_touch.model.agent.v1.SkillResourceInput resources = 8;
    */
   resources: SkillResourceInput[];
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 9;
+   */
+  libraryScope: SkillLibraryScope;
 };
 
 /**
@@ -551,7 +623,7 @@ export type UpdateSkillRequest = Message<"peers_touch.model.agent.v1.UpdateSkill
  * Use `create(UpdateSkillRequestSchema)` to create a new message.
  */
 export const UpdateSkillRequestSchema: GenMessage<UpdateSkillRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 14);
+  messageDesc(file_domain_agent_skill, 15);
 
 /**
  * @generated from message peers_touch.model.agent.v1.UpdateSkillResponse
@@ -578,7 +650,7 @@ export type UpdateSkillResponse = Message<"peers_touch.model.agent.v1.UpdateSkil
  * Use `create(UpdateSkillResponseSchema)` to create a new message.
  */
 export const UpdateSkillResponseSchema: GenMessage<UpdateSkillResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 15);
+  messageDesc(file_domain_agent_skill, 16);
 
 /**
  * @generated from message peers_touch.model.agent.v1.DeleteSkillRequest
@@ -593,6 +665,11 @@ export type DeleteSkillRequest = Message<"peers_touch.model.agent.v1.DeleteSkill
    * @generated from field: string skill_id = 2;
    */
   skillId: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.SkillLibraryScope library_scope = 3;
+   */
+  libraryScope: SkillLibraryScope;
 };
 
 /**
@@ -600,7 +677,7 @@ export type DeleteSkillRequest = Message<"peers_touch.model.agent.v1.DeleteSkill
  * Use `create(DeleteSkillRequestSchema)` to create a new message.
  */
 export const DeleteSkillRequestSchema: GenMessage<DeleteSkillRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 16);
+  messageDesc(file_domain_agent_skill, 17);
 
 /**
  * @generated from message peers_touch.model.agent.v1.DeleteSkillResponse
@@ -617,7 +694,7 @@ export type DeleteSkillResponse = Message<"peers_touch.model.agent.v1.DeleteSkil
  * Use `create(DeleteSkillResponseSchema)` to create a new message.
  */
 export const DeleteSkillResponseSchema: GenMessage<DeleteSkillResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 17);
+  messageDesc(file_domain_agent_skill, 18);
 
 /**
  * @generated from message peers_touch.model.agent.v1.PatchSkillRequest
@@ -644,7 +721,7 @@ export type PatchSkillRequest = Message<"peers_touch.model.agent.v1.PatchSkillRe
  * Use `create(PatchSkillRequestSchema)` to create a new message.
  */
 export const PatchSkillRequestSchema: GenMessage<PatchSkillRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 18);
+  messageDesc(file_domain_agent_skill, 19);
 
 /**
  * @generated from message peers_touch.model.agent.v1.PatchSkillResponse
@@ -666,7 +743,33 @@ export type PatchSkillResponse = Message<"peers_touch.model.agent.v1.PatchSkillR
  * Use `create(PatchSkillResponseSchema)` to create a new message.
  */
 export const PatchSkillResponseSchema: GenMessage<PatchSkillResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_skill, 19);
+  messageDesc(file_domain_agent_skill, 20);
+
+/**
+ * @generated from enum peers_touch.model.agent.v1.SkillLibraryScope
+ */
+export enum SkillLibraryScope {
+  /**
+   * @generated from enum value: SKILL_LIBRARY_SCOPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SKILL_LIBRARY_SCOPE_AGENT_PRIVATE = 1;
+   */
+  AGENT_PRIVATE = 1,
+
+  /**
+   * @generated from enum value: SKILL_LIBRARY_SCOPE_PERSONAL = 2;
+   */
+  PERSONAL = 2,
+}
+
+/**
+ * Describes the enum peers_touch.model.agent.v1.SkillLibraryScope.
+ */
+export const SkillLibraryScopeSchema: GenEnum<SkillLibraryScope> = /*@__PURE__*/
+  enumDesc(file_domain_agent_skill, 0);
 
 /**
  * @generated from enum peers_touch.model.agent.v1.SkillResourceKind
@@ -707,4 +810,4 @@ export enum SkillResourceKind {
  * Describes the enum peers_touch.model.agent.v1.SkillResourceKind.
  */
 export const SkillResourceKindSchema: GenEnum<SkillResourceKind> = /*@__PURE__*/
-  enumDesc(file_domain_agent_skill, 0);
+  enumDesc(file_domain_agent_skill, 1);

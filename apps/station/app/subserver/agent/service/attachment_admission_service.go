@@ -33,7 +33,13 @@ type AdmittedAttachment struct {
 
 type AttachmentAdmissionService struct {
 	objects attachmentObjectReader
+	turns   *TurnService
 	now     func() time.Time
+}
+
+func (s *AttachmentAdmissionService) WithTurnArtifactSources(turns *TurnService) *AttachmentAdmissionService {
+	s.turns = turns
+	return s
 }
 
 func NewAttachmentAdmissionService(objects attachmentObjectReader) *AttachmentAdmissionService {
@@ -153,6 +159,12 @@ func (s *AttachmentAdmissionService) Admit(
 		bodyChecksum := sha256.Sum256(body)
 		if checksum != hex.EncodeToString(bodyChecksum[:]) {
 			return nil, attachmentRejected(attachmentID, "attachment body checksum does not match stored object")
+		}
+		if err := validateAttachmentSource(candidate.GetSource(), mimeType, body, checksum); err != nil {
+			return nil, attachmentRejected(attachmentID, err.Error())
+		}
+		if err := s.validateToolSnapshotSelection(ctx, actorID, conversationID, candidate.GetSource(), body); err != nil {
+			return nil, attachmentRejected(attachmentID, err.Error())
 		}
 
 		normalized := proto.Clone(candidate).(*model.AgentAttachmentRef)
@@ -371,11 +383,15 @@ func attachmentContextSegments(attachments []AdmittedAttachment) []ContextSegmen
 }
 
 func attachmentProviderSummary(attachment *model.AgentAttachmentRef) string {
-	return fmt.Sprintf(
+	summary := fmt.Sprintf(
 		"User attachment %q: MIME %s, %d bytes, attachment ID %s.",
 		strings.TrimSpace(attachment.GetFilename()),
 		strings.TrimSpace(attachment.GetMimeType()),
 		attachment.GetSizeBytes(),
 		strings.TrimSpace(attachment.GetAttachmentId()),
 	)
+	if source := attachment.GetSource(); source != nil {
+		summary += attachmentSourceSummary(source)
+	}
+	return summary
 }

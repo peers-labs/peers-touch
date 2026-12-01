@@ -55,6 +55,7 @@
 
   "error.agent.notFound": "智能体未找到",
   "error.agent.storeAccessFailed": "智能体数据访问失败",
+  "error.agent.workspacePathNotFound": "此文件已不在当前工作目录中。恢复文件后再打开此位置。",
 
   "error.applets.capabilityDenied": "小程序权限不足",
   "error.applets.unsupportedCommand": "不支持的小程序命令",

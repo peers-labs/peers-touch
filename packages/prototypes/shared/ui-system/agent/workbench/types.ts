@@ -9,13 +9,17 @@
 import type { IconId } from '@peers-touch/ui-assets';
 import type { StringKey } from '../../prefs';
 import type { WorkbenchToolId } from '../types';
-import type { ConversationMessage, TerminalLineView } from '../conversation/types';
+import type { ConversationMessage } from '../conversation/types';
+
+export type WorkbenchToolGroup = 'workspace' | 'session';
 
 export interface WorkbenchToolMeta {
   id: WorkbenchToolId;
   iconId: IconId;
   labelKey: StringKey;
   descKey: StringKey;
+  /** Add-menu section; tools in the same group share one divider-bounded block. */
+  group: WorkbenchToolGroup;
 }
 
 /* ---- summary dock ---------------------------------------------------- */
@@ -62,33 +66,22 @@ export interface OpenedFile {
 
 /* ---- browser dock ---------------------------------------------------- */
 
-export interface BrowserTabSeed {
+export interface BrowserTabState {
   tabId: string;
   title: string;
   url: string;
   /** In-memory navigation history; back/forward walk this list. */
   history: string[];
   historyIndex: number;
+  /** Editable address text belongs to this tab, including an intentionally empty draft. */
+  address: string;
 }
 
-export interface BrowserSessionSeed {
+export interface BrowserSessionState {
   sessionId: string;
-  tabs: BrowserTabSeed[];
+  tabs: BrowserTabState[];
   activeTabId: string;
-}
-
-/* ---- terminal dock --------------------------------------------------- */
-
-export type TerminalSessionStatus = 'running' | 'exited' | 'killed';
-
-export interface TerminalSessionSeed {
-  sessionId: string;
-  command: string;
-  cwd: string;
-  placement: 'desktop' | 'remote';
-  status: TerminalSessionStatus;
-  exitCode?: number;
-  lines: TerminalLineView[];
+  closedTabs: BrowserTabState[];
 }
 
 /* ---- memory dock ----------------------------------------------------- */
@@ -97,18 +90,6 @@ export interface MemoryCandidate {
   memoryId: string;
   layer: string;
   content: string;
-}
-
-/* ---- branches dock --------------------------------------------------- */
-
-export type BranchKind = 'origin' | 'alternate';
-
-export interface BranchRowSeed {
-  id: string;
-  kind: BranchKind;
-  /** ISO timestamp; the dock renders a localized short form, never a raw label. */
-  at: string;
-  snippet: string;
 }
 
 /** Project the seeded conversation into the same task facts production derives. */

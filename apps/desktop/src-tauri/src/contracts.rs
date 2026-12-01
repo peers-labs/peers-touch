@@ -321,12 +321,14 @@ pub struct ProviderCreateInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillsListInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillsSearchInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub q: String,
     pub limit: Option<u32>,
 }
@@ -334,6 +336,7 @@ pub struct SkillsSearchInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillIdInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub id: String,
 }
 
@@ -345,6 +348,7 @@ pub struct BuiltinSkillIdInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillCreateInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub name: String,
     pub content: String,
 }
@@ -352,6 +356,7 @@ pub struct SkillCreateInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillUpdateInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub id: String,
     pub name: Option<String>,
     pub description: Option<String>,
@@ -361,6 +366,7 @@ pub struct SkillUpdateInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillToggleInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub id: String,
     pub enabled: bool,
 }
@@ -368,6 +374,7 @@ pub struct SkillToggleInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillVersionsInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub id: String,
     pub limit: Option<u32>,
     pub offset: Option<u32>,
@@ -376,6 +383,7 @@ pub struct SkillVersionsInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillRollbackInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub id: String,
     pub target_version: i32,
 }
@@ -796,6 +804,7 @@ pub struct AppletGatewaySkill {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillImportAddressInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub address: String,
     pub oauth_provider: Option<String>,
 }
@@ -803,6 +812,7 @@ pub struct SkillImportAddressInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillImportGitHubInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub owner: String,
     pub repo: String,
     pub branch: Option<String>,
@@ -812,6 +822,7 @@ pub struct SkillImportGitHubInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillImportZipInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub file_name: String,
     pub data_base64: String,
 }
@@ -836,11 +847,13 @@ pub struct SkillMarketAddInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillMarketSyncInput {
     pub market_id: String,
+    pub agent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillMarketListInput {
     pub market_id: String,
+    pub agent_id: Option<String>,
     pub q: Option<String>,
     pub cursor: Option<String>,
     pub limit: Option<u32>,
@@ -849,6 +862,7 @@ pub struct SkillMarketListInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillMarketDetailInput {
     pub agent_id: Option<String>,
+    pub library_scope: Option<i32>,
     pub market_id: String,
     pub file_path: String,
     pub risk_acknowledged: Option<bool>,
@@ -857,6 +871,12 @@ pub struct SkillMarketDetailInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentIdInput {
     pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentDeleteInput {
+    pub id: String,
+    pub expected_scope_hash: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -887,6 +907,21 @@ pub struct AgentSelectInput {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentAttachmentSourceInput {
+    pub workspace_relative_path: String,
+    pub source_sha256: String,
+    pub side: String,
+    #[serde(default)]
+    pub source_revision: String,
+    #[serde(default)]
+    pub start_line: u32,
+    #[serde(default)]
+    pub end_line: u32,
+    #[serde(default)]
+    pub source_artifact_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentAttachmentRefInput {
     pub attachment_id: String,
     pub object_ref: String,
@@ -898,6 +933,8 @@ pub struct AgentAttachmentRefInput {
     pub expires_at: String,
     #[serde(default)]
     pub extracted_content_ref: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AgentAttachmentSourceInput>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -945,6 +982,13 @@ pub struct AgentExecuteTurnInput {
     pub client_capability_session_id: Option<String>,
     pub available_tools: Option<Vec<Value>>,
     pub memory_disabled: Option<bool>,
+    pub admission_intent: Option<AgentTurnAdmissionIntent>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum AgentTurnAdmissionIntent {
+    #[serde(rename = "TURN_ADMISSION_INTENT_QUEUE_ONLY")]
+    QueueOnly,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -964,6 +1008,8 @@ pub struct AgentTurnReplayStreamInput {
     pub turn_id: String,
     pub after_seq: i64,
     pub attempt_id: Option<String>,
+    #[serde(default)]
+    pub replay_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -981,6 +1027,16 @@ pub struct AgentTurnQueueCancelInput {
     pub conversation_id: String,
     pub queue_entry_id: String,
     pub idempotency_key: String,
+    pub expected_conversation_version: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentTurnQueueEditInput {
+    pub conversation_id: String,
+    pub queue_entry_id: String,
+    pub user_input: String,
+    pub idempotency_key: String,
+    pub expected_entry_revision: u64,
     pub expected_conversation_version: u64,
 }
 
@@ -1018,6 +1074,16 @@ pub struct AgentTurnArtifactListInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTurnArtifactInput {
     pub artifact_id: String,
+    #[serde(default)]
+    pub conversation_id: String,
+    #[serde(default)]
+    pub expected_browser_source: Vec<u8>,
+    #[serde(default)]
+    pub expected_tool_source: Vec<u8>,
+    #[serde(default)]
+    pub byte_offset: Option<u64>,
+    #[serde(default)]
+    pub byte_limit: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1122,6 +1188,8 @@ pub struct AgentRetryTurnInput {
     pub client_idempotency_key: String,
     pub expected_conversation_version: u64,
     pub requested_budget: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_capability_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1375,6 +1443,16 @@ pub struct AgentToolDecisionIntentInput {
     pub idempotency_key: String,
     #[serde(default)]
     pub answer: String,
+    #[serde(default)]
+    pub recovery: Option<AgentToolApprovalRecoveryIntentInput>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentToolApprovalRecoveryIntentInput {
+    pub conversation_id: String,
+    pub turn_id: String,
+    pub source_attempt_id: String,
+    pub expected_conversation_version: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
