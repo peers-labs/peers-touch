@@ -1480,6 +1480,35 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
             ],
         )
 
+    def test_cleanup_retires_live_disposable_desktop_before_release(self):
+        from tooling.acceptance.gates.chat.native_support import NativeClientLifecycleLedger
+
+        for revoked, failed in ((False, False), (True, False), (False, True)):
+            with self.subTest(revoked=revoked, failed=failed):
+                runtime = self.search_runtime()
+                session = MagicMock()
+                runtime.desktop_sessions = {"desktop-author": session}
+                runtime.desktop_instances = [session]
+                runtime.desktop_lifecycles = NativeClientLifecycleLedger()
+                runtime.desktop_lifecycles.register(session, "ptid:eve")
+                runtime.desktop_lifecycles.mark_live(session)
+                runtime.desktop_lifecycles.mark_authenticated(session)
+                if revoked:
+                    runtime.desktop_lifecycles.mark_device_revoked(session)
+                events = []
+                def revoke(client_id):
+                    events.append("revoke")
+                    if failed:
+                        raise GateError("retirement failed")
+                    runtime.desktop_lifecycles.mark_device_revoked(session)
+                runtime.revoke_current_device = MagicMock(side_effect=revoke)
+                runtime.desktop_lifecycles.release = MagicMock(
+                    side_effect=lambda client: (events.append("release"), [])[1],
+                )
+                result = runtime.cleanup()
+                self.assertEqual(events, ["release"] if revoked else ["revoke", "release"])
+                self.assertEqual(len(result["cleanupErrors"]), int(failed))
+
     @patch(
         "tooling.acceptance.gates.chat.lifecycle_call_resolution.wait_until",
         side_effect=[

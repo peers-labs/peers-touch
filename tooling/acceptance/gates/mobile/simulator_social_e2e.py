@@ -70,6 +70,7 @@ from tooling.acceptance.gates.mobile.simulator_e2e import (
 )
 from tooling.acceptance.gates.mobile.surface_audit import audit_keyboard_tree
 from tooling.acceptance.gates.mobile.simulator_native_output import ios_native_output_callbacks
+from tooling.acceptance.provisioners.preset_actor import retire_preset_actor_device
 
 
 ENVIRONMENT_ID = "mobile-direct-simulator"
@@ -5144,6 +5145,7 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             raise GateError("Archive source lost its distinct quote and thread relationships")
 
         destination = None
+        destination_scope = None
         observer_armed = False
         try:
             sender_session.call_action(
@@ -5372,11 +5374,33 @@ return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
                 "captures": captures,
             }
         finally:
-            parent.recovery_native_operation("native_recovery_clear", {"clientId": sender.client_id})
-            if observer_armed and destination is not None:
-                destination.switch_to_app_webview()
-                if destination.call_action("recovery.archive.observation", {"action": "cancel"}) is not None:
-                    raise GateError("Archive observer cancellation failed")
+            try:
+                parent.recovery_native_operation("native_recovery_clear", {"clientId": sender.client_id})
+                if observer_armed and destination is not None:
+                    destination.switch_to_app_webview()
+                    if destination.call_action("recovery.archive.observation", {"action": "cancel"}) is not None:
+                        raise GateError("Archive observer cancellation failed")
+            finally:
+                if destination_scope is not None:
+                    try:
+                        retire_preset_actor_device(
+                            station_url=sender.station_url, station_peer_id=sender.station_peer_id,
+                            role=sender.role, account=journey._station_account_email(sender),
+                            password=ACTOR_PASSWORD, actor_ptid=sender.ptid,
+                            device_id=destination_scope["deviceId"],
+                            preserved_device_ids={
+                                source["deviceId"], receiver_scope["scope"]["deviceId"],
+                            },
+                        )
+                    except Exception as error:
+                        self.cleanup.append({
+                            "resource": "archive-destination-enrollment",
+                            "status": "failed", "errorType": type(error).__name__,
+                        })
+                    else:
+                        self.cleanup.append({
+                            "resource": "archive-destination-enrollment", "status": "passed",
+                        })
 
     def _wait_for_archive_pending_engine(
         self, session: Any, *, profile_id: str, station_peer_id: str,

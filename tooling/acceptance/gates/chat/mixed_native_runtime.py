@@ -1349,8 +1349,18 @@ class MixedNativeRuntime:
             self.call_action(client_id, "revokeCurrentDevice", {}),
             "Desktop device revoke",
         )
+        session = self.desktop_sessions[client_id]
+        record = self.desktop_lifecycles._record(session)
+        identity = self.identities.get(client_id)
+        if (
+            result.get("revoked") is not True
+            or result.get("actorPtid") != record.expected_actor_ptid
+            or not result.get("deviceId")
+            or (identity is not None and result["deviceId"] != identity.device_id)
+        ):
+            raise GateError("Desktop device revoke returned another endpoint")
         self.desktop_lifecycles.mark_device_revoked(
-            self.desktop_sessions[client_id]
+            session
         )
         return result
 
@@ -1385,6 +1395,18 @@ class MixedNativeRuntime:
         for client_id, session in reversed(
             tuple(self.desktop_sessions.items())
         ):
+            record = self.desktop_lifecycles._record(session)
+            if (
+                record.process_state == "live"
+                and record.auth_state == "authenticated"
+                and record.device_state == "active"
+            ):
+                try:
+                    self.revoke_current_device(client_id)
+                except Exception as error:
+                    errors.append({
+                        "resource": f"desktop-device:{client_id}", "error": str(error),
+                    })
             errors.extend(self.desktop_lifecycles.release(session))
             if save_desktop_log is not None and not save_desktop_log(
                 session,

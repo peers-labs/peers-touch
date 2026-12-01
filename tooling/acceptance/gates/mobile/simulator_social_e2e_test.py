@@ -5087,14 +5087,26 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
             raise GateError(f"{label} did not converge")
 
         gate._wait_for_value = wait_for_value
+        def retire(**kwargs):
+            self.assertEqual(kwargs["device_id"], "fresh-device")
+            self.assertEqual(kwargs["preserved_device_ids"], {"source-device", "bob-device"})
+            events.append("retire-destination")
+            if fail == "retire":
+                raise OSError("device retirement failed")
+            return {"status": "revoked", "otherDeviceStatusesPreserved": True}
         try:
-            result = gate._run_recovery_archive_tail(
-                artifacts=Mock(), sender_session=sender_session, receiver_session=receiver_session,
-                sender=sender, receiver=receiver, journey=journey, journey_id=journey_id,
-                conversation_id="conversation", source_spec=Mock(),
-                resources={"archivePreparation": fixture["destinationPreparation"]},
-                server_url="http://127.0.0.1:4723", expected_build_identity={},
-            )
+            with patch(
+                "tooling.acceptance.gates.mobile.simulator_social_e2e.retire_preset_actor_device",
+                side_effect=retire,
+            ):
+                result = gate._run_recovery_archive_tail(
+                    artifacts=Mock(), sender_session=sender_session, receiver_session=receiver_session,
+                    sender=sender, receiver=receiver, journey=journey, journey_id=journey_id,
+                    conversation_id="conversation", source_spec=Mock(),
+                    resources={"archivePreparation": fixture["destinationPreparation"]},
+                    server_url="http://127.0.0.1:4723", expected_build_identity={},
+                )
+            self.assertEqual(gate.cleanup[-1]["status"], "failed" if fail == "retire" else "passed")
             return result, events
         except GateError:
             if fail is None:
@@ -5122,7 +5134,19 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         self.assertLess(events.index("visible-history"), events.index("capture:history-edit-quote:sim-ios-recovery"))
         self.assertLess(events.index("capture:continuation-reverse:sim-ios-recovery"),
                         events.index("native_recovery_clear"))
-        self.assertEqual(events[-1], "native_recovery_clear")
+        self.assertEqual(events[-1], "retire-destination")
+
+    def test_disposable_enrollment_retires_after_all_receipts_and_on_failed_restore(self):
+        for failure in (None, "lost-edit", "read-null", "redaction-body"):
+            with self.subTest(failure=failure):
+                _, events = self.exercise(fail=failure)
+                self.assertEqual(events.count("retire-destination"), 1)
+                self.assertLess(events.index("native_recovery_clear"), events.index("retire-destination"))
+
+    def test_disposable_retirement_error_records_failed_cleanup(self):
+        result, events = self.exercise(fail="retire")
+        self.assertIsNotNone(result)
+        self.assertEqual(events[-1], "retire-destination")
 
     def test_original_tail_qualifies_native_cancel_before_backup(self):
         result, events = self.exercise()
@@ -5151,7 +5175,7 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
                 self.assertIsNone(result)
                 self.assertIn("reveal:sim-ios-recovery", events)
                 self.assertNotIn("capture:continuation-reverse:sim-ios-recovery", events)
-                self.assertEqual(events[-1], "native_recovery_clear")
+                self.assertEqual(events[-1], "retire-destination")
 
     def test_original_tail_refuses_failed_native_probe_before_backup(self):
         for failure in ("native-input-probe", "native-input-output"):

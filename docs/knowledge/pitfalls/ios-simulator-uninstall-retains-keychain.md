@@ -84,6 +84,14 @@ retained storage as fresh.
   the destination's committed one-shot observation before activation/live
   replay. A post-sync transcript or a freshness boolean cannot replace this
   storage and provider evidence.
+- Run-created archive devices and disposable mixed Desktop enrollments also
+  belong to their original Journey owner. After the final receiver capture,
+  revoke only that exact enrollment before releasing its session and deleting
+  its run storage or Simulator. A failed restore still retires its known
+  destination. A missing enrollment requires authoritative absence; it must
+  not select a retained device instead. Revocation failure remains failed
+  cleanup. Stopping the process or deleting a Simulator alone leaves an active
+  Station device that cannot replenish its exhausted MLS KeyPackages.
 
 ### What guards against regression
 
@@ -123,6 +131,12 @@ PATH="$PWD/.local/acceptance/python-venv/bin:$PATH" \
 Run the selected resource native Gate. Its provider/data oracle must distinguish
 retained sharing, explicit fresh creation/reset and physical deletion. A released
 lease or a missing app container does not prove Keychain erasure.
+
+The archive-tail and mixed-client regressions require exact-device retirement
+after receipt capture and before runtime release, including failed restore and
+failed retirement. Preset-actor release tests reject foreign actor/Station
+bindings and any changed retained device status. Run the original native
+Recovery and mixed Gates to prove actual Station enrollment release.
 
 ## Crosswalks
 
