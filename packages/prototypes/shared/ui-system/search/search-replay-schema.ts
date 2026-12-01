@@ -199,9 +199,14 @@ const socialAuthor = object({
   actorId: id, isSelf: boolean, profileAcquired: boolean, name: acquired(text),
   avatar: acquired(text), stationId: acquired(text), stationName: acquired(text),
 });
+export const isPublicSocialAuthority = (value: unknown): value is string =>
+  typeof value === 'string' && /^social:public:\S+$/.test(value);
 export const nativeSocialSchema = object({
   kind: choices('social'), objectKey: id, actorId: id, activationId: id,
-  revision: id, authorityNamespace: choices('social'), sourceId: id, noStore: boolean,
+  revision: id, authorityNamespace: (value, path) => {
+    id(value, path);
+    ensure(value === 'social' || isPublicSocialAuthority(value), 'UNSUPPORTED_FIELD', path);
+  }, sourceId: id, noStore: boolean,
   retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
   post: object({ ...socialContentFields, contentKind: choices('TEXT'), state: id,
     audienceKind: acquired((value, path) => typeof value === 'string' ? id(value, path) : number(0, true)(value, path)),

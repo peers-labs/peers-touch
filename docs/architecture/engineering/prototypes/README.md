@@ -272,23 +272,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-2bddac6c2866ddbe02cf76d4",
-        "revision": 58,
-        "request": "真实 Chat 本地功能导航保存的是同一运行的截图和 DOM ArtifactRef；回放 schema 错把它们声明为字符串，需在原有证据边界恢复引用类型并保留原始导航校验。",
-        "requestRef": "original-navigation-artifact-ref:667ddca5b45495c7fad6ab44e9bed4104334d202b84f0c37e66ca62dcd2c962e",
+        "id": "feedback-bb657197d806911fcc004f01",
+        "revision": 61,
+        "request": "真实原始 Social 公开来源也声明 noStore；回放错误地把 noStore 当作私密来源并要求公开评论提供私密回执。按原始公开来源身份修复唯一回放准入，保留全部禁止缓存、新读取、原始回执与私密拒绝规则。",
+        "requestRef": "original-social-no-store:16b652c177fb58be21ae1f216a581f5e63cae784a98bada15e78da5eb1540b5d",
         "review": {
           "sourceDigest": "bb0c5bd5a789074140ca955c47ddabdb06499c55501faede0efae3078deb1c92",
-          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/navigation-reference-admission-evidence.md",
-          "target": "Preserve the original local function navigation and same-run capture references"
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-no-store-admission-evidence.md",
+          "target": "Preserve original public Social presentation while retaining no-store policy and private common-input admission"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:integration",
-        "request": "Admit original navigation capture-reference repair",
-        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/navigation-reference-admission-evidence.md",
+        "request": "Admit the original public no-store source classification repair",
+        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-no-store-admission-evidence.md",
         "sourceDigest": "bb0c5bd5a789074140ca955c47ddabdb06499c55501faede0efae3078deb1c92",
-        "feedbackId": "feedback-2bddac6c2866ddbe02cf76d4",
+        "feedbackId": "feedback-bb657197d806911fcc004f01",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -296,7 +296,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/search-experience-contract.md"
           ],
           "sourceDigest": "14a88fb4bc323782aca00944bd3d1e6285572b7e49c55dd9dfed2b848771bfb9",
-          "judgment": "The actual original navigation and presentation remain unchanged. Restore the same-run capture-reference contract at its existing schema and owner; preserve every original navigation guard. The actual current consumer successfully retains the whole immutable36-frame trace. No UI ornament, duplicate owner or runtime operation is added. Current Native delivery remains required and is not claimed by this admission."
+          "judgment": "The original Native public/private UI and operations remain unchanged. The actual source vector and governing Search invariant establish that public Social also has no-store. Correct that classification at the existing row relationship owner using the declared public source, binding and resource namespace. Keep unknown/private no-store admission, complete public/private object receipts, original identities, byte budgets and fresh Return unchanged. Inspected original public card pixels support inherited presentation only; current source and Native delivery must be reproven."
         }
       }
     }

@@ -1,7 +1,7 @@
 /** Social owner/resource relationships at the existing Portal admission boundary. */
 import type { CapturedFrame, CapturedTarget, PrototypeSearchReplay } from './search-replay.types';
 import type { SocialProjection } from './search-replay-social.types';
-import { ensure } from './search-replay-schema';
+import { ensure, isPublicSocialAuthority } from './search-replay-schema';
 import { capturedResourceKey, capturedRowRead, capturedRows } from './search-replay-reads';
 
 export function admitSocialObject(projection: SocialProjection) {
@@ -64,15 +64,23 @@ export function admitSocialTarget(
   const destination = target.destination;
   const resource = target.resolved;
   const comment = destination.commentId !== undefined;
-  ensure(row.kind === 'moment' && row.resource?.sourceId === target.sourceId
+  ensure((row.kind === 'moment' || row.kind === 'content') && row.resource?.sourceId === target.sourceId
     && row.resource.id === resource.id && row.resource.kind === resource.kind
     && resource.authorityNamespace === projection.authorityNamespace
     && projection.sourceId === target.sourceId && projection.post.id === destination.postId
     && source && projection.noStore === (target.binding === 'social.device.open' || source.noStore === true),
   'WRONG_SOCIAL_SOURCE', target.rowKey);
+  if (isPublicSocialAuthority(resource.authorityNamespace)) {
+    ensure(target.binding === 'social.station.public.open'
+      && source.sourceId === 'station.social.public' && source.bindingId === 'social.station.public.read',
+    'WRONG_SOCIAL_SOURCE', target.rowKey);
+  }
+  const unanchoredPublicPost = !comment && !resource.anchor
+    && target.binding === 'social.station.public.open' && isPublicSocialAuthority(resource.authorityNamespace);
   ensure(resource.contentRevision && resource.kind === (comment ? 'social-comment' : 'social-post')
     && resource.id === (destination.commentId ?? destination.postId)
-    && resource.anchor?.kind === (comment ? 'comment' : 'post') && resource.anchor.id === resource.id
+    && (unanchoredPublicPost
+      || resource.anchor?.kind === (comment ? 'comment' : 'post') && resource.anchor.id === resource.id)
     && (comment ? resource.parent?.kind === 'social-post' && resource.parent.id === destination.postId
       && resource.parent.authorityNamespace === projection.authorityNamespace : resource.parent === undefined),
   'WRONG_RESOLVED_ANCHOR', target.rowKey);

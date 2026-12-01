@@ -81,7 +81,8 @@ export async function socialReplayFixture(privateOwner = true, commentTarget = t
   };
   const rowRead = { requestId: read.requestId, rowKey: 'opaque', sourceId: 'source', resource, stage: 'final' as const };
   const observation = { responseRead: read, reads: [read], rows: [rowRead] };
-  const formatted = commonSocialText(samples.find(sample => sample.sampleKey === resource.id)!.text);
+  const text = samples.find(sample => sample.sampleKey === resource.id)!.text;
+  const formatted = commonSocialText(text, privateOwner && commentTarget ? samples[0].text : text);
   const ownerObservationRef = await add('query-owner.json', { identity: actor.readIdentity,
     query: read.query, mode: read.mode, filter: read.filter, readObservation: { ...observation, missingRows: [] },
     textDigests: { accepted: true, identity: actor.readIdentity, rows: [{ rowRead,

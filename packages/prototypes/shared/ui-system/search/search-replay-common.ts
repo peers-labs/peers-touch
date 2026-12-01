@@ -55,11 +55,12 @@ function matchesDigest(value: unknown, expected: Digest) {
   return actual.sha256 === expected.sha256 && actual.byteLength === expected.byteLength;
 }
 /** Rust str::lines().next().chars().take(80), then snippet .chars().take(240).
+ * Private comment titles come from the verified parent post at read_document.
  * The original Desktop body-row adapter displays snippet and omits its subtitle.
  */
-export function commonSocialText(text: string) {
-  const end = text.indexOf('\n');
-  let first = end < 0 ? text : text.slice(0, end);
+export function commonSocialText(text: string, titleText = text) {
+  const end = titleText.indexOf('\n');
+  let first = end < 0 ? titleText : titleText.slice(0, end);
   if (end >= 0 && first.endsWith('\r')) first = first.slice(0, -1);
   const title = Array.from(first).slice(0, 80).join('');
   const snippet = Array.from(text).slice(0, 240).join('');
@@ -201,6 +202,7 @@ async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts):
       && ['social-post', 'social-comment'].includes(association.resource.kind),
     'WRONG_COMMON_ROW', mapping.rowKey);
     const text = sample.text as string;
+    let titleText = text;
     const bodyDigest = await digest(text);
     const idDigest = await digest(association.resource.id);
     const receipt = await load(mapping.receiptRef);
@@ -236,6 +238,7 @@ async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts):
         && receipt.parentId === parentId && write.postIdSha256 === parentHash
         && original.postIdSha256 === parentHash,
       'WRONG_COMMON_PARENT', mapping.rowKey);
+      titleText = parentSample.text as string;
     } else ensure(sample.parentKey === null && receipt.parentId === null && !mapping.parentReceiptRef
       && !association.resource.parent && association.resource.anchor?.kind === 'post'
       && association.resource.anchor.id === association.resource.id,
@@ -267,7 +270,7 @@ async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts):
         && item.stage === association.stage
         && capturedResourceKey(item.resource) === capturedResourceKey(association.resource)),
     'WRONG_COMMON_READ', mapping.rowKey);
-    const formatted = commonSocialText(text);
+    const formatted = commonSocialText(text, titleText);
     ensure(matchesDigest(observed[0].title, await digest(formatted.title))
       && matchesDigest(observed[0].snippet, await digest(formatted.snippet))
       && matchesDigest(observed[0].copyText, await digest(formatted.copyText)),

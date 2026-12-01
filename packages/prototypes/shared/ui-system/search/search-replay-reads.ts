@@ -4,7 +4,7 @@ import type {
   CapturedActionInterval, CapturedFrame, CapturedReadOperation, CapturedResourceRef, CapturedRowRead,
   PrototypeSearchReplay,
 } from './search-replay.types';
-import { ensure } from './search-replay-schema';
+import { ensure, isPublicSocialAuthority } from './search-replay-schema';
 
 export const capturedResourceKey = (resource: CapturedResourceRef): string => JSON.stringify([
   resource.kind, resource.id, resource.conversationId ?? null, resource.messageId ?? null,
@@ -25,6 +25,23 @@ export function capturedRows(frame: { presentation: CapturedFrame['presentation'
 }
 export function capturedRowRead(frame: CapturedFrame, rowKey: string): CapturedRowRead | undefined {
   return frame.readObservation?.rows.find(row => row.rowKey === rowKey);
+}
+
+/** No-store is a read policy; only the declared public Social owner supplies public rows. */
+export function requiresCommonRow(read: CapturedReadOperation | undefined, association: CapturedRowRead) {
+  const source = read?.sources.find(source => source.sourceId === association.sourceId);
+  if (!source?.noStore) return false;
+  const resource = association.resource;
+  const publicSocial = source.sourceId === 'station.social.public'
+    && source.bindingId === 'social.station.public.read'
+    && isPublicSocialAuthority(resource.authorityNamespace)
+    && (resource.kind === 'social-post' && !resource.parent
+        && (!resource.anchor || resource.anchor.kind === 'post' && resource.anchor.id === resource.id)
+      || resource.kind === 'social-comment' && resource.anchor?.kind === 'comment'
+        && resource.anchor.id === resource.id
+        && resource.parent?.kind === 'social-post'
+        && resource.parent.authorityNamespace === resource.authorityNamespace);
+  return !publicSocial;
 }
 
 export function admitFrameReads(
@@ -68,9 +85,8 @@ export function admitFrameReads(
     ensure(matchesDisplayResource(row, association) && !!association.resource.contentRevision,
       'WRONG_ROW_RESOURCE', association.rowKey);
     // The common pre-write fixture mapper must supply private presentation.
-    // Direct Native no-store strings are not an installable replay input.
-    ensure(!read.sources.find(source => source.sourceId === association.sourceId)?.noStore
-      || commonRows.has(association.rowKey),
+    // Unknown and private no-store strings are not an installable replay input.
+    ensure(!requiresCommonRow(read, association) || commonRows.has(association.rowKey),
       'COMMON_FIXTURE_REQUIRED', association.rowKey);
     associations.set(association.rowKey, association);
   }

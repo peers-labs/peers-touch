@@ -76,7 +76,7 @@ async function fixture(comment = false) {
     inputRef, sampleKey: 'parent', resourceId: 'actual-parent', resourceIdSha256: (await digest('actual-parent')).sha256,
     textDigest: await digest(parentText), receipt: { postIdSha256: (await digest('actual-parent')).sha256 },
   }) : undefined;
-  const formatted = commonSocialText(text);
+  const formatted = commonSocialText(text, comment ? parentText : text);
   const ownerObservationRef = await add('owner.json', {
     identity: actor.readIdentity, query: read.query, mode: read.mode, filter: read.filter,
     readObservation: { ...observation, missingRows: [] },
@@ -147,6 +147,24 @@ describe('common pre-write presentation admission', () => {
     expect(Array.from(commonSocialText(text).snippet)).toHaveLength(240);
     expect(commonSocialText('first\r\nsecond').title).toBe('first');
     expect(commonSocialText('first\r').title).toBe('first\r');
+  });
+  it('uses the parent post title and the comment snippet for private comment copy', () => {
+    const formatted = commonSocialText('comment\ncontinued', 'parent\r\ncontinued');
+    expect(formatted).toEqual({
+      title: 'parent', snippet: 'comment\ncontinued', copyText: 'parent\ncomment\ncontinued',
+    });
+  });
+  it('rejects a private comment formatted with its own title despite fresh artifact hashes', async () => {
+    const input = await fixture(true);
+    const wrong = commonSocialText(input.text);
+    const titleBytes = new TextEncoder().encode(wrong.title);
+    const copyBytes = new TextEncoder().encode(wrong.copyText);
+    const title = { sha256: await input.hash(titleBytes), byteLength: titleBytes.byteLength };
+    const copyText = { sha256: await input.hash(copyBytes), byteLength: copyBytes.byteLength };
+    await input.rewrite(input.replay.commonFixture!.rows[0].ownerObservationRef, data => {
+      Object.assign(data.textDigests.rows[0], { title, copyText });
+    });
+    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('WRONG_COMMON_FORMAT');
   });
   it.each(['row', 'read', 'sample', 'identity'])('invalidates normalization after its %s changes', async field => {
     const input = await fixture();
