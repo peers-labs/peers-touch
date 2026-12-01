@@ -113,7 +113,8 @@ export const searchActions = {
   },
   filter(contentFilter: SearchContentFilter): void {
     stopRequest();
-    useSearchStore.setState({ contentFilter, mode: 'submit', status: 'idle', errorKey: null });
+    const mode = useSearchStore.getState().query.trim() ? 'submit' as const : 'suggest' as const;
+    useSearchStore.setState({ contentFilter, mode, status: 'idle', errorKey: null });
     const action = beginSearchAction({ kind: 'filter', filterId: contentFilter });
     void runSearchQuery(locale, false, false, action);
   },

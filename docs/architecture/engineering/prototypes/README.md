@@ -249,23 +249,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-2f25325a5bfd445c24b40320",
-        "revision": 39,
-        "request": "准备UI-AC02的可还原同源实验及当前搜索基线送审：实际Portal glass样式宽窄行圆角均为11px；只将共享search.css的结果行圆角临时改为20px，宽窄亮暗实测后恢复原字节。保留44px行高、渐隐、单发送者与右侧元数据，生产构建及原生实验待本轮用户确认。",
-        "requestRef": ".local/pr193-search-review/current-portal-measurement；UI-PROMOTION-01/UI-AC02执行准备及same-source-experiment.md",
+        "id": "feedback-2c291af8d93b77ab8308506e",
+        "revision": 43,
+        "request": "原始Chat Native Journey复现：空查询点击消息筛选后按钮已选中messages，但searchActions.filter强制submit，runSearchQuery因空查询denied；旧all建议结果与当前筛选长期不一致，原始回放拒绝。核对现有原型的空查询筛选行为，展示并确认修复目标后才改生产运行时。",
+        "requestRef": "development-run:20261201T042238170364Z-fd2184a702cdb308f566200b0109415c:dbb228857b74fd26c59aac816976eac4fcefaff2cb14d0367249a755f1f3a274",
         "review": {
           "sourceDigest": "67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790",
-          "evidence": ".local/pr193-anchor-transport-review/review-target.png及evidence.json：宽窄亮暗4组Web原型、四类结果、Space回输入与Escape恢复焦点通过；source-delta.json：44项呈现依赖只有传输JSON变化；independent-review.json：独立有界复审PASS，非canonical ExperienceCase admission receipt；44项Python及112项TS检查、原型类型和hard-rules/primitive guard通过。原始Native上一轮在证据持久化失败；本轮修复后的Native及正式Acceptance均NOT_RUN。未冒用旧确认或扩大实验授权。",
-          "target": "沿用当前已展示的Search基线及容器内滚动；本轮只补齐原始证据传输中的anchorRowKey到anchorRowId映射。确认版本为67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790。44px行高、11px圆角、渐隐、右侧元数据、单发送者和四类结果按当前Web原型送审；临时圆角实验仍未批准。确认后继续原始Native Journey。"
+          "evidence": ".local/pr193-empty-filter-review/review-target.png及evidence.json：左为原始Native失败截图，右为现有Web原型样例数据；1280/520、亮/暗4组空查询All→Messages交互通过，输入保留为空、消息建议更新、44px行高、面板几何不变、焦点回输入框、无页面横向溢出与pageerror。已逐张打开8张截图。Native原运行65次rAF回调成功（66条观察含1条首次绘制前快照）、截图成功、原始Source/Cell资格通过、清理passed；产品Journey失败及Social/正式验收仍UNPROVEN。",
+          "target": "沿用现有Web原型的空查询消息筛选行为：点击消息后按当前消息筛选重新取得Device建议，提交并显示该建议的query/mode/filter；非空查询继续正常搜索。共享UI和原型源码保持当前67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790。本次生产修复归属searchRuntime.filter，不降低原始Native回放或呈现断言。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "user:shuxian",
-        "request": "同意",
-        "evidence": "当前会话用户在2026-12-01对上一条送审请求回复“同意”；该请求展示.local/pr193-anchor-transport-review/review-target.png并明确继续本轮原生复验。仅确认当前Search基线与锚点传输修复，未授权临时圆角实验。",
+        "request": "改完后，你把下面的本地git server上的这个分支合并到你的worktree里你的分支里。",
+        "evidence": "用户在revision42现有原型修复目标评审后要求改完后合入并反推；对应.local/pr193-empty-filter-review/review-target.png及evidence.json。",
         "sourceDigest": "67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790",
-        "feedbackId": "feedback-2f25325a5bfd445c24b40320",
+        "feedbackId": "feedback-2c291af8d93b77ab8308506e",
         "prototypeId": "ui-system"
       }
     }
