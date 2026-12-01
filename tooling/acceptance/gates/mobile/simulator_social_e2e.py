@@ -5400,9 +5400,31 @@ return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
             if observed is None:
                 return None
             runtime = self._mapping(observed, "Archive native pending engine scope")
+            route = self._mapping(
+                session.call_action("station.route.snapshot"), "Archive Station route",
+            )
+            binding = self._mapping(route.get("binding"), "Archive native route binding")
+            entries = route.get("entries")
+            stations = [
+                entry for entry in entries
+                if isinstance(entry, Mapping) and entry.get("stationPeerId") == station_peer_id
+            ] if isinstance(entries, list) else []
+            if (
+                route.get("activeStationPeerId") != station_peer_id
+                or binding.get("stationPeerId") != station_peer_id
+                or len(stations) != 1
+                or self._text(stations[0].get("url"), "Archive public Station origin").rstrip("/")
+                != station_origin
+            ):
+                raise GateError("Archive Station route belongs to another scope")
+            # The native session and engine use the route owner's transport
+            # origin; the selected Station URL remains its public identity.
+            transport_origin = self._text(
+                binding.get("transportOrigin"), "Archive native transport origin",
+            )
             if any(runtime.get(key) != expected for key, expected in (
                 ("profileId", profile_id), ("stationPeerId", station_peer_id),
-                ("stationOrigin", station_origin), ("actorPtid", actor_ptid),
+                ("stationOrigin", transport_origin), ("actorPtid", actor_ptid),
                 ("deviceId", device_id),
             )):
                 raise GateError("Archive native engine belongs to another scope")

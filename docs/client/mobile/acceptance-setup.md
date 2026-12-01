@@ -225,6 +225,13 @@ enrolled devices and native read failures stop the Journey. This read neither
 arms nor consumes the observer. The original arm, native restore and committed
 pre-activation capture each still execute once.
 
+The engine origin is the current native route's transport origin, which can
+differ from the public Station URL. The Gate reads `station.route.snapshot`,
+requires the selected Station and its unique public registry entry to match
+the approved Station, and compares the engine origin with that binding's
+`transportOrigin`. A missing or foreign binding, wrong public origin or failed
+route read stops before arming; it is not an absent engine.
+
 The parent recomputes the original eleven pair assertions and the eight archive
 assertions through the same Gate producer. Every original Journey observation
 and completed restart, draft and receiver step remains required. Missing, failed

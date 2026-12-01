@@ -4823,12 +4823,20 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
                 return {"session": fixture["destinationAuthentication"]}
             if action == "lifecycle.scope.read":
                 return {"activeStationPeerId": "station", "activeActorPtid": "alice", "deviceId": "fresh-device"}
+            if action == "station.route.snapshot":
+                return {
+                    "activeStationPeerId": "station",
+                    "entries": [{"stationPeerId": "station", "url": "https://station.example.test"}],
+                    "binding": {
+                        "stationPeerId": "station", "transportOrigin": "http://127.0.0.1:49152",
+                    },
+                }
             if action == "recovery.archive.observation":
                 if payload["action"] == "scope":
                     return {
                         "capturePhase": "pending_engine_before_restore",
                         "profileId": "profile", "stationPeerId": "station",
-                        "stationOrigin": "https://station.example.test", "actorPtid": "alice",
+                        "stationOrigin": "http://127.0.0.1:49152", "actorPtid": "alice",
                         "deviceId": "fresh-device", "deviceEnrolled": False,
                         "activationGeneration": 1,
                     }
@@ -4958,6 +4966,8 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         require_archive_tail(result)
         self.assertLess(events.index("target:recovery.archive.observation:scope"),
                         events.index("target:recovery.archive.observation:arm"))
+        self.assertLess(events.index("target:station.route.snapshot:"),
+                        events.index("target:recovery.archive.observation:arm"))
         self.assertEqual(events.count("target:recovery.archive.observation:arm"), 1)
         self.assertEqual(events.count("target:recovery.archive.observation:read"), 1)
         self.assertLess(events.index("target:recovery.archive.observation:arm"),
@@ -5022,15 +5032,22 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
                     self.assertIn("target:recovery.archive.observation:cancel", events)
 
 class RecoveryArchivePendingEngineTests(unittest.TestCase):
-    def read(self, snapshots, *, scope=None, timeout=False):
+    def read(self, snapshots, *, scope=None, route=None, timeout=False):
         gate = object.__new__(SimulatorSocialGate)
         session = Mock()
         values = iter(snapshots)
-        session.call_action.side_effect = lambda action, payload=None: (
-            scope if scope is not None else {
-                "activeStationPeerId": "station", "activeActorPtid": "alice", "deviceId": "fresh",
-            }
-        ) if action == "lifecycle.scope.read" else next(values)
+        def call(action, payload=None):
+            if action == "lifecycle.scope.read":
+                return scope if scope is not None else {
+                    "activeStationPeerId": "station", "activeActorPtid": "alice", "deviceId": "fresh",
+                }
+            if action == "station.route.snapshot":
+                if isinstance(route, Exception):
+                    raise route
+                return self.route_snapshot() if route is None else route
+            return next(values)
+
+        session.call_action.side_effect = call
         with patch(
             "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
             side_effect=[0, 0, 31] if timeout else [0, 0, 1, 2, 31],
@@ -5045,9 +5062,16 @@ class RecoveryArchivePendingEngineTests(unittest.TestCase):
         return {
             "capturePhase": "pending_engine_before_restore",
             "profileId": "profile", "stationPeerId": "station",
-            "stationOrigin": "https://station.test", "actorPtid": "alice",
+            "stationOrigin": "http://127.0.0.1:49152", "actorPtid": "alice",
             "deviceId": "fresh", "deviceEnrolled": False,
             "activationGeneration": 1, **changes,
+        }
+
+    def route_snapshot(self):
+        return {
+            "activeStationPeerId": "station",
+            "entries": [{"stationPeerId": "station", "url": "https://station.test"}],
+            "binding": {"stationPeerId": "station", "transportOrigin": "http://127.0.0.1:49152"},
         }
 
     def test_waits_for_actual_native_engine_without_waiting_for_frontend_active(self):
@@ -5061,11 +5085,43 @@ class RecoveryArchivePendingEngineTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in session.call_action.call_args_list], [
             "lifecycle.scope.read", "recovery.archive.observation",
             "lifecycle.scope.read", "recovery.archive.observation",
+            "station.route.snapshot",
         ])
         self.assertEqual(
             [call.args[1] for call in session.call_action.call_args_list if len(call.args) == 2],
             [{"action": "scope"}, {"action": "scope"}],
         )
+
+    def test_uses_the_route_owners_transport_origin_while_checking_public_station_identity(self):
+        result, session = self.read([self.snapshot()])
+        self.assertEqual(result["deviceId"], "fresh")
+        self.assertEqual(
+            [call.args[0] for call in session.call_action.call_args_list],
+            ["lifecycle.scope.read", "recovery.archive.observation", "station.route.snapshot"],
+        )
+        with self.assertRaises(GateError):
+            self.read([self.snapshot(stationOrigin="https://station.test")])
+
+    def test_missing_or_foreign_route_cannot_qualify_the_native_engine(self):
+        valid = self.route_snapshot()
+        invalid = [
+            {},
+            {**valid, "binding": None},
+            {**valid, "activeStationPeerId": "other"},
+            {**valid, "binding": {**valid["binding"], "stationPeerId": "other"}},
+            {**valid, "binding": {"stationPeerId": "station"}},
+            {**valid, "binding": {**valid["binding"], "transportOrigin": "http://127.0.0.1:49153"}},
+            {**valid, "entries": []},
+            {**valid, "entries": valid["entries"] * 2},
+            {**valid, "entries": [{"stationPeerId": "station", "url": "https://other.test"}]},
+        ]
+        for route in invalid:
+            with self.subTest(route=route), self.assertRaises(GateError):
+                self.read([self.snapshot()], route=route)
+
+    def test_route_read_failure_is_not_retried_or_treated_as_absence(self):
+        with self.assertRaisesRegex(DriverError, "route read failed"):
+            self.read([self.snapshot()], route=DriverError("route read failed"))
 
     def test_native_engine_absence_exhausts_original_deadline(self):
         with self.assertRaisesRegex(GateError, "did not converge"):
