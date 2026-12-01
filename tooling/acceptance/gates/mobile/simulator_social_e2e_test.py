@@ -4586,6 +4586,103 @@ process.stdout.write(JSON.stringify({result, state: s}));
 
 
 class RecoveryArchiveSearchExecutionTests(unittest.TestCase):
+    def _session_and_gate(self, responses, expected_id="edited-message"):
+        session, gate = Mock(), SimulatorSocialGate("recovery")
+        message_ids = [] if expected_id is None else [expected_id]
+        observed = {"query": "unique-token", "messageIds": message_ids, "coverage": ["1"]}
+        reads = iter(responses)
+
+        def call(action, payload):
+            if action == "messaging.search":
+                self.assertEqual(payload, {
+                    "conversationId": "conversation", "query": "unique-token", "limit": 100,
+                })
+                value = next(reads)
+                if isinstance(value, BaseException):
+                    raise value
+                return value
+            self.assertEqual((action, payload), (
+                "navigation.apply", {"kind": "primary", "routeId": "tab:chat"},
+            ))
+
+        session.call_action.side_effect = call
+        session.execute_script.side_effect = [True, observed]
+        gate._click_ui = Mock()
+        return session, gate, observed
+
+    def test_archive_search_reacquires_only_the_source_changed_read(self):
+        for message in (
+            "Mobile Acceptance action 'messaging.search' failed: SEARCH_SOURCE_CHANGED",
+            "Mobile Acceptance action 'messaging.search' transport failed: "
+            "Appium POST /session/native/execute/async failed with SEARCH_SOURCE_CHANGED",
+        ):
+            with self.subTest(message=message):
+                session, gate, observed = self._session_and_gate([
+                    DriverError(message), [{"messageId": "edited-message"}],
+                ])
+                capture = Mock()
+                with patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep") as sleep:
+                    result = gate._archive_search(
+                        session, "conversation", "unique-token", "edited-message", capture=capture,
+                    )
+                self.assertEqual(result, {"nativeMessageIds": ["edited-message"], "visible": observed})
+                self.assertEqual(session.call_action.call_count, 3)
+                sleep.assert_called_once_with(0.25)
+                self.assertEqual(gate._click_ui.call_count, 4)
+                capture.assert_called_once_with()
+
+    def test_archive_search_rejects_wrong_body_after_source_changed_read(self):
+        session, gate, _ = self._session_and_gate([
+            DriverError("Mobile Acceptance action 'messaging.search' failed: SEARCH_SOURCE_CHANGED"),
+            [{"messageId": "obsolete-original"}],
+        ], expected_id=None)
+        capture = Mock()
+        with patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            with self.assertRaisesRegex(GateError, "current effective body"):
+                gate._archive_search(session, "conversation", "unique-token", None, capture=capture)
+        self.assertEqual(session.call_action.call_count, 2)
+        gate._click_ui.assert_not_called()
+        capture.assert_not_called()
+
+    def test_archive_search_does_not_retry_other_errors_or_invalid_results(self):
+        for response in (
+            DriverError("Mobile Acceptance action 'messaging.search' failed: SEARCH_PROTOCOL"),
+            DriverError("Mobile Acceptance action 'messaging.search' transport failed: "
+                        "Appium POST /session/native/execute/async failed with HTTP 500: SEARCH_SOURCE_CHANGED"),
+            DriverError("Mobile Acceptance action 'messaging.search' failed: SEARCH_SOURCE_CHANGED extra"),
+            None, {}, [None],
+        ):
+            with self.subTest(response=response):
+                session, gate, _ = self._session_and_gate([response])
+                capture = Mock()
+                with patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep") as sleep:
+                    with self.assertRaises(DriverError if isinstance(response, DriverError) else GateError):
+                        gate._archive_search(
+                            session, "conversation", "unique-token", "edited-message", capture=capture,
+                        )
+                self.assertEqual(session.call_action.call_count, 1)
+                sleep.assert_not_called()
+                gate._click_ui.assert_not_called()
+                capture.assert_not_called()
+
+    def test_archive_search_source_change_exhausts_the_original_wait_budget(self):
+        session, gate, _ = self._session_and_gate([
+            DriverError("Mobile Acceptance action 'messaging.search' failed: SEARCH_SOURCE_CHANGED"),
+        ])
+        capture = Mock()
+        with patch(
+            "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+            side_effect=[0, 0, 30],
+        ), patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep") as sleep:
+            with self.assertRaisesRegex(GateError, "stable source revision did not converge"):
+                gate._archive_search(
+                    session, "conversation", "unique-token", "edited-message", capture=capture,
+                )
+        self.assertEqual(session.call_action.call_count, 1)
+        sleep.assert_called_once_with(0.25)
+        gate._click_ui.assert_not_called()
+        capture.assert_not_called()
+
     def test_archive_search_uses_the_visible_messages_menu_and_preserves_its_oracle(self):
         for expected_id in ("edited-message", None):
             with self.subTest(expected_id=expected_id):

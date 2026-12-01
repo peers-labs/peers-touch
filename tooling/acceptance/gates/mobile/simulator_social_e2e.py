@@ -5432,9 +5432,27 @@ return ids.includes(arguments[0]) && ids.includes(arguments[1])
         self, session: Any, conversation_id: str, token: str, expected_id: str | None,
         *, capture: Callable[[], None],
     ) -> dict[str, Any]:
-        native = session.call_action("messaging.search", {
-            "conversationId": conversation_id, "query": token, "limit": 100,
-        })
+        def read_native() -> tuple[Any] | None:
+            try:
+                return (session.call_action("messaging.search", {
+                    "conversationId": conversation_id, "query": token, "limit": 100,
+                }),)
+            except DriverError as error:
+                # The async result's error envelope can be interpreted by
+                # Appium before call_action sees it. Match only that exact
+                # source-change code, never a transport failure mentioning it.
+                if not re.fullmatch(
+                    r"Mobile Acceptance action 'messaging\.search' "
+                    r"(?:failed: |transport failed: Appium POST "
+                    r"/session/[^/]+/execute/async failed with )SEARCH_SOURCE_CHANGED",
+                    str(error),
+                ):
+                    raise
+                return None
+
+        native, = self._wait_for_value(
+            read_native, "Archive native search with a stable source revision",
+        )
         if not isinstance(native, list) or any(not isinstance(row, Mapping) for row in native):
             raise GateError("Archive search returned an invalid native result list")
         native_ids = [self._text(row.get("messageId"), "Archive search message ID") for row in native]
