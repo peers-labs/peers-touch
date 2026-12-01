@@ -291,7 +291,7 @@ export const originalFunctionNavigationSchema = object({
     destination: object({ page: choices('settings'), tab: id }), outcome: choices('executed'),
   }),
   target: object({ page: choices('settings'), tab: id, group: id }),
-  screenshot: id, dom: id,
+  screenshot: artifactRefSchema, dom: artifactRefSchema,
 });
 const transitionFields = {
   id, generation: number(1, true), fromFrameId: id, fromFrameRevision: number(0, true), intent,

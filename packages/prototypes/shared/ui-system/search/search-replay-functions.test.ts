@@ -37,7 +37,8 @@ function fixture() {
       sequence: 5, identity: 'actor:activation', rowKey: 'function:security', outcome: 'executed',
       destination: { page: 'settings', tab: 'security' },
     }, target: { page: 'settings', tab: 'security', group: 'general' },
-    screenshot: 'original.png', dom: 'original.html',
+    screenshot: { ...ownerRef, path: 'original.png', mediaType: 'image/png' },
+    dom: { ...ownerRef, path: 'original.html', mediaType: 'text/html' },
   });
   const replay: PrototypeSearchReplay = {
     version: 1, identity: {
@@ -117,5 +118,28 @@ describe('original local function replay admission', () => {
     (operation.navigation as Record<string, unknown>).destination = { tab: 'security', page: 'settings' };
     await input.seal();
     expect(admitReplay(await prepareCommonFixture(input.replay, input.read)).frames).toHaveLength(1);
+  });
+
+  it.each(['screenshot', 'dom'])('keeps the original %s reference unchanged', async field => {
+    const input = fixture(); await input.seal();
+    const before = JSON.stringify(input.artifacts.get('navigation.json')!.value);
+    expect(admitReplay(await prepareCommonFixture(input.replay, input.read)).frames).toHaveLength(1);
+    expect(JSON.stringify(input.artifacts.get('navigation.json')!.value)).toBe(before);
+    expect(input.artifacts.get('navigation.json')!.value[field]).toMatchObject({
+      workspaceId: input.replay.identity.reportRef.workspaceId,
+      gateId: input.replay.identity.reportRef.gateId, runId: input.replay.identity.reportRef.runId,
+    });
+  });
+
+  it.each(['screenshot', 'dom'])('refuses a path string or foreign %s reference', async field => {
+    for (const defect of ['path', 'workspaceId', 'gateId', 'runId', 'mediaType']) {
+      const input = fixture();
+      const operation = input.artifacts.get('navigation.json')!.value;
+      operation[field] = defect === 'path' ? 'original.png'
+        : { ...(operation[field] as ArtifactRef),
+          [defect]: defect === 'workspaceId' ? 'f'.repeat(16) : 'foreign' };
+      await input.seal();
+      await expect(prepareCommonFixture(input.replay, input.read)).rejects.toThrow();
+    }
   });
 });
