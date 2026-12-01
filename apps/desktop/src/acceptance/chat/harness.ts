@@ -962,9 +962,12 @@ export function installAcceptanceHarness(): void {
         },
       );
       await refreshConversation(kind, conversationId);
+      if (threadRootMessageId) {
+        await useSocialChatStore.getState().loadThreadMessages(conversationId, threadRootMessageId, kind);
+      }
       return {
         ...outcome,
-        projection: interactionProjection(kind, conversationId, outcome.messageId),
+        projection: interactionProjection(kind, conversationId, outcome.messageId, threadRootMessageId),
       };
     },
 

@@ -7,6 +7,28 @@ import { decodeSearchTransport } from './search-replay-transport';
 
 afterEach(() => vi.unstubAllGlobals());
 describe('original Messaging window/common-input admission (SOURCE_CHECK)', () => {
+  it.each([false, true])('retains original consumed peer messages without sender status, thread=%s', async thread => {
+    const input = await messagingReplayFixture(thread);
+    await input.rewrite(input.targetObservationRef, value => {
+      for (const message of [...value.messages, ...(value.thread?.replies ?? [])]) {
+        message.deliveryState = 'consumed';
+      }
+    });
+    const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+    expect(() => admitReplay(prepared)).not.toThrow();
+    const projection = prepared.objects[0] as MessagingProjection;
+    expect(projection.messages.every(message => message.from === 'peer' && message.status === undefined)).toBe(true);
+    if (thread) expect(projection.threads.root.every(message => message.from === 'peer')).toBe(true);
+    const original = decodeSearchTransport(JSON.parse(new TextDecoder()
+      .decode(await input.readArtifact(input.targetObservationRef))));
+    expect(original.messages.every((message: { deliveryState: string }) =>
+      message.deliveryState === 'consumed')).toBe(true);
+  });
+  it.each(['unknown', 'CONSUMED', 42])('still refuses an unsupported original delivery state %s', async state => {
+    const input = await messagingReplayFixture();
+    await input.rewrite(input.targetObservationRef, value => { value.messages[0].deliveryState = state; });
+    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('UNSUPPORTED_MESSAGING_FIELDS');
+  });
   it('qualifies different windows of one conversation only against their separate original Opens', async () => {
     const input = await messagingReplayFixture();
     const projection = structuredClone(input.projection);
