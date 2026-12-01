@@ -250,7 +250,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-2f25325a5bfd445c24b40320",
-        "revision": 38,
+        "revision": 39,
         "request": "准备UI-AC02的可还原同源实验及当前搜索基线送审：实际Portal glass样式宽窄行圆角均为11px；只将共享search.css的结果行圆角临时改为20px，宽窄亮暗实测后恢复原字节。保留44px行高、渐隐、单发送者与右侧元数据，生产构建及原生实验待本轮用户确认。",
         "requestRef": ".local/pr193-search-review/current-portal-measurement；UI-PROMOTION-01/UI-AC02执行准备及same-source-experiment.md",
         "review": {
@@ -259,8 +259,15 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "target": "沿用当前已展示的Search基线及容器内滚动；本轮只补齐原始证据传输中的anchorRowKey到anchorRowId映射。确认版本为67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790。44px行高、11px圆角、渐隐、右侧元数据、单发送者和四类结果按当前Web原型送审；临时圆角实验仍未批准。确认后继续原始Native Journey。"
         }
       },
-      "status": "pending-review",
-      "confirmation": null
+      "status": "confirmed",
+      "confirmation": {
+        "by": "user:shuxian",
+        "request": "同意",
+        "evidence": "当前会话用户在2026-12-01对上一条送审请求回复“同意”；该请求展示.local/pr193-anchor-transport-review/review-target.png并明确继续本轮原生复验。仅确认当前Search基线与锚点传输修复，未授权临时圆角实验。",
+        "sourceDigest": "67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790",
+        "feedbackId": "feedback-2f25325a5bfd445c24b40320",
+        "prototypeId": "ui-system"
+      }
     }
   ]
 }
