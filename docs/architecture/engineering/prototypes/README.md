@@ -272,23 +272,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-18e22e21e5e670ceafb334e2",
-        "revision": 55,
-        "request": "真实原始 Chat 回放中的接收消息状态是 consumed；按原消息 UI 的发送者状态边界保留接收事实，避免把 consumed 误映射成已读或拒绝完整原始窗口。",
-        "requestRef": "original-replay-consumed:aa94796c3d4d7e594fb12da81f811e7c33ca3468b7dbcf025dbc11f55b4bb44a",
+        "id": "feedback-2bddac6c2866ddbe02cf76d4",
+        "revision": 58,
+        "request": "真实 Chat 本地功能导航保存的是同一运行的截图和 DOM ArtifactRef；回放 schema 错把它们声明为字符串，需在原有证据边界恢复引用类型并保留原始导航校验。",
+        "requestRef": "original-navigation-artifact-ref:667ddca5b45495c7fad6ab44e9bed4104334d202b84f0c37e66ca62dcd2c962e",
         "review": {
-          "sourceDigest": "7774921eb74cb1f78b8a4eb888fa15146f8c8ef6a1de13fd674e3cb01479630c",
-          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-consumed-admission-evidence.md",
-          "target": "Preserve consumed incoming-message presentation and bind the original thread write receipt"
+          "sourceDigest": "bb0c5bd5a789074140ca955c47ddabdb06499c55501faede0efae3078deb1c92",
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/navigation-reference-admission-evidence.md",
+          "target": "Preserve the original local function navigation and same-run capture references"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:integration",
-        "request": "Admit the original receiver-state and thread receipt repair",
-        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-consumed-admission-evidence.md",
-        "sourceDigest": "7774921eb74cb1f78b8a4eb888fa15146f8c8ef6a1de13fd674e3cb01479630c",
-        "feedbackId": "feedback-18e22e21e5e670ceafb334e2",
+        "request": "Admit original navigation capture-reference repair",
+        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/navigation-reference-admission-evidence.md",
+        "sourceDigest": "bb0c5bd5a789074140ca955c47ddabdb06499c55501faede0efae3078deb1c92",
+        "feedbackId": "feedback-2bddac6c2866ddbe02cf76d4",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -296,7 +296,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/search-experience-contract.md"
           ],
           "sourceDigest": "14a88fb4bc323782aca00944bd3d1e6285572b7e49c55dd9dfed2b848771bfb9",
-          "judgment": "The original received-message UI has no sender status. Current mapping preserves consumed facts and all original identities without changing presentation; existing thread ownership supplies the missing original receipt. No primitive, style, state or parallel owner is added. Source regressions and exact-source Native remain mandatory; this admission is not user acceptance."
+          "judgment": "The actual original navigation and presentation remain unchanged. Restore the same-run capture-reference contract at its existing schema and owner; preserve every original navigation guard. The actual current consumer successfully retains the whole immutable36-frame trace. No UI ornament, duplicate owner or runtime operation is added. Current Native delivery remains required and is not claimed by this admission."
         }
       }
     }

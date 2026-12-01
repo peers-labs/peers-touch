@@ -178,7 +178,8 @@ async function originalFunctionFixture(withQuery = false) {
       navigation: { sequence: navigationSequence + 1, identity, rowKey: 'function:security',
         outcome: 'executed', destination: { page: 'settings', tab: 'security' } },
       target: { page: 'settings', tab: 'security', group: 'general' },
-      screenshot: `${name}-target.png`, dom: `${name}-target.html`,
+      screenshot: { ...inputRef, path: `${name}-target.png`, mediaType: 'image/png' },
+      dom: { ...inputRef, path: `${name}-target.html`, mediaType: 'text/html' },
     });
     return { frame: { name, frameRef, ownerObservationRef: ownerRef,
       viewport: { width: 1024, height: 800 } },

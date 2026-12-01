@@ -16,6 +16,13 @@ export async function prepareRecordedFunctions(
     if (target.binding !== 'prototype.settings') continue;
     const operation = await load(target.navigationRef);
     originalFunctionNavigationSchema(operation, 'original local navigation');
+    for (const [field, mediaType] of [['screenshot', 'image/png'], ['dom', 'text/html']] as const) {
+      const ref = operation[field] as ArtifactRef;
+      const report = replay.identity.reportRef;
+      ensure(ref.workspaceId === report.workspaceId && ref.gateId === report.gateId
+        && ref.runId === report.runId && ref.mediaType === mediaType,
+      'WRONG_ORIGINAL_FUNCTION_CAPTURE', field);
+    }
     const navigation = operation.navigation as JsonObject;
     const destination = operation.target as JsonObject;
     const before = await load(operation.beforeFrameRef as ArtifactRef);
