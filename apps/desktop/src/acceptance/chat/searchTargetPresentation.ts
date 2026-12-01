@@ -9,8 +9,8 @@ class PresentationFailure extends Error {}
 function requirePresentation(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new PresentationFailure(reason);
 }
-function visible(element: HTMLElement): boolean {
-  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+function visible(element: HTMLElement, inactiveBoundary?: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node && node !== inactiveBoundary; node = node.parentElement) {
     const style = getComputedStyle(node);
     if (node.hidden || node.getAttribute('aria-hidden') === 'true' || node.hasAttribute('inert')
       || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse'
@@ -19,12 +19,34 @@ function visible(element: HTMLElement): boolean {
   // Native own-message avatars use a display:contents identity wrapper.
   return element.getBoundingClientRect().height > 0
     || getComputedStyle(element).display === 'contents'
-      && [...element.children].some(child => child instanceof HTMLElement && visible(child));
+      && [...element.children].some(child => child instanceof HTMLElement && visible(child, inactiveBoundary));
 }
-function uniqueOwner(elements: HTMLElement[], detail: string) {
+function uniqueOwner(elements: HTMLElement[], detail: string, inactiveBoundary?: HTMLElement) {
   requirePresentation(elements.length === 1, `${detail}:missing-or-duplicate-owner`);
-  requirePresentation(visible(elements[0]), `${detail}:hidden-owner`);
+  requirePresentation(visible(elements[0], inactiveBoundary), `${detail}:hidden-owner`);
   return elements[0];
+}
+/** SocialChatPage owns the settled leaf and intentionally inerts both retained tracks. */
+function inactiveThreadTracks(pane: HTMLElement, conversation: HTMLElement, panel: HTMLElement) {
+  const layout = pane.closest<HTMLElement>('[data-social-chat-layout]');
+  const main = pane.closest<HTMLElement>('.sc-chat-work__body');
+  const catalog = conversation.closest<HTMLElement>('[data-drawer-catalog]');
+  const work = main?.parentElement;
+  const leaf = panel.closest<HTMLElement>('.sc-chat-leaf');
+  if (!layout || layout.dataset.drawerAssembly !== 'shared'
+    || layout.dataset.chatSidePanelOpen !== 'true'
+    || layout.dataset.navigationProgress !== '1' || layout.dataset.leafProgress !== '1'
+    || !main || !catalog || !leaf || !work
+    || work.dataset.drawerWork !== 'true' || work.dataset.visible !== 'true'
+    || work.getAttribute('aria-hidden') !== 'false' || work.hasAttribute('inert')
+    || catalog.dataset.drawerCatalog !== 'true'
+    || !catalog.classList.contains('sc-catalog-guide')
+    || leaf.dataset.visible !== 'true' || leaf.getAttribute('aria-hidden') !== 'false'
+    || leaf.hasAttribute('inert')
+    || [catalog, leaf].some(track => track.closest('[data-social-chat-layout]') !== layout)
+    || [main, catalog].some(track => track.getAttribute('aria-hidden') !== 'true'
+      || !track.hasAttribute('inert'))) return undefined;
+  return { main, catalog };
 }
 function tileTone(avatar: HTMLElement | undefined) {
   if (!avatar || avatar.querySelector('img')) return acquired<string>(undefined);
@@ -35,12 +57,13 @@ function tileTone(avatar: HTMLElement | undefined) {
   return acquired(paint.backgroundImage && paint.backgroundImage !== 'none'
     ? paint.backgroundImage : paint.backgroundColor);
 }
-function label(owner: HTMLElement, selector: string) {
+function label(owner: HTMLElement, selector: string, inactiveBoundary?: HTMLElement) {
   const candidates = [...owner.querySelectorAll<HTMLElement>(selector)];
-  return acquired(candidates.length === 1 && visible(candidates[0])
+  return acquired(!inactiveBoundary && candidates.length === 1 && visible(candidates[0])
     ? candidates[0].textContent?.trim() : undefined);
 }
-function messageDisplay(owner: HTMLElement, message: Message, surface: 'main' | 'thread') {
+function messageDisplay(owner: HTMLElement, message: Message, surface: 'main' | 'thread',
+  inactiveBoundary?: HTMLElement) {
   const { id, senderPtid, sentAtMs } = message;
   requirePresentation(typeof sentAtMs === 'number' && Number.isFinite(sentAtMs) && sentAtMs >= 0
     && !Number.isNaN(new Date(sentAtMs).getTime()), `${surface}:${id}:invalid-timestamp`);
@@ -55,7 +78,7 @@ function messageDisplay(owner: HTMLElement, message: Message, surface: 'main' | 
   let at = acquired<string>(undefined), tone = acquired<string>(undefined);
   if (rows.length) {
     const row = rows[0];
-    requirePresentation(visible(row), `${surface}:${id}:hidden-row`);
+    requirePresentation(visible(row, inactiveBoundary), `${surface}:${id}:hidden-row`);
     requirePresentation(row.closest(surface === 'main' ? '[data-chat-conversation-pane]'
       : '[data-chat-thread-panel]') === owner, `${surface}:${id}:wrong-row-owner`);
     const ownNodes = (nodeSelector: string) => [...row.querySelectorAll<HTMLElement>(nodeSelector)]
@@ -63,18 +86,21 @@ function messageDisplay(owner: HTMLElement, message: Message, surface: 'main' | 
     const avatars = ownNodes('[data-chat-avatar-ptid]');
     requirePresentation(avatars.length === 1 && avatars[0].dataset.chatAvatarPtid === senderPtid,
       `${surface}:${id}:missing-duplicate-or-wrong-sender`);
-    requirePresentation(visible(avatars[0]), `${surface}:${id}:hidden-sender`);
+    requirePresentation(visible(avatars[0], inactiveBoundary), `${surface}:${id}:hidden-sender`);
     const times = ownNodes(surface === 'main' ? '.sc-msg-time' : '.sc-thread__time');
     requirePresentation(times.length === 1, `${surface}:${id}:missing-or-duplicate-time`);
-    requirePresentation(visible(times[0]), `${surface}:${id}:hidden-time`);
-    at = acquired(times[0].textContent ?? undefined);
-    requirePresentation(at.status === 'acquired' && at.value === resolved, `${surface}:${id}:time-mismatch`);
-    tone = tileTone(avatars[0]);
+    requirePresentation(visible(times[0], inactiveBoundary), `${surface}:${id}:hidden-time`);
+    requirePresentation(times[0].textContent === resolved, `${surface}:${id}:time-mismatch`);
+    if (!inactiveBoundary) {
+      at = acquired(times[0].textContent ?? undefined);
+      tone = tileTone(avatars[0]);
+    }
   }
   return { id, at, tone, timeEvidence: {
     owner: 'desktop.chatMessageModel.formatChatMessageTime' as const,
     surface, messageId: id, senderPtid, sentAtMs, resolved,
-    domState: excluded ? 'not-on-surface' as const : rows.length ? 'mounted' as const : 'not-mounted' as const,
+    domState: excluded || inactiveBoundary ? 'not-on-surface' as const
+      : rows.length ? 'mounted' as const : 'not-mounted' as const,
     domAt: at,
   } };
 }
@@ -91,10 +117,8 @@ export function observeMessagingPresentation(
     const panes = elements('[data-chat-conversation-pane]').filter(element =>
       !(element.dataset.chatConversationPane === 'true' && element.classList.contains('sc-sessions')
         && element.hasAttribute('data-rail-tab')));
-    const pane = uniqueOwner(panes, 'conversation-pane');
-    requirePresentation(pane.dataset.chatConversationPane === conversationId, 'conversation-pane:wrong-owner');
-    const conversation = uniqueOwner(elements('[data-pt-conversation-item]')
-      .filter(element => element.dataset.ptConversationItem === conversationId), 'conversation-row');
+    const conversations = elements('[data-pt-conversation-item]')
+      .filter(element => element.dataset.ptConversationItem === conversationId);
     // ChatThreadPanel unmounts when closed; any mounted marker must be open.
     const panels = elements('[data-chat-thread-panel]');
     requirePresentation(panels.every(element => element.dataset.chatThreadPanel === 'open'),
@@ -102,6 +126,11 @@ export function observeMessagingPresentation(
     const panel = thread ? uniqueOwner(panels, 'thread-panel') : undefined;
     requirePresentation(thread ? panel?.dataset.chatThreadRoot === thread.rootId : panels.length === 0,
       'thread-panel:wrong-owner');
+    const inactive = thread && panel && panes.length === 1 && conversations.length === 1
+      ? inactiveThreadTracks(panes[0], conversations[0], panel) : undefined;
+    const pane = uniqueOwner(panes, 'conversation-pane', inactive?.main);
+    requirePresentation(pane.dataset.chatConversationPane === conversationId, 'conversation-pane:wrong-owner');
+    const conversation = uniqueOwner(conversations, 'conversation-row', inactive?.catalog);
     requirePresentation(!thread || thread.root.id === thread.rootId
       && messages.some(message => message.id === thread.rootId
         && message.senderPtid === thread.root.senderPtid && message.sentAtMs === thread.root.sentAtMs),
@@ -115,13 +144,14 @@ export function observeMessagingPresentation(
     return {
       accepted: true as const,
       conversation: {
-        name: label(conversation, '.sc-session-row__name-text'),
-        lastAt: label(conversation, '.sc-session-row__time'),
-        tone: tileTone(conversation.querySelector<HTMLElement>('.sc-session-avatar') ?? undefined),
+        name: label(conversation, '.sc-session-row__name-text', inactive?.catalog),
+        lastAt: label(conversation, '.sc-session-row__time', inactive?.catalog),
+        tone: inactive ? acquired<string>(undefined)
+          : tileTone(conversation.querySelector<HTMLElement>('.sc-session-avatar') ?? undefined),
         unread: acquired(unread !== undefined && Number.isSafeInteger(unread) ? unread : undefined),
         pinned: acquired(conversation.classList.contains('is-pinned-row')),
       },
-      messages: messages.map(message => messageDisplay(pane, message, 'main')),
+      messages: messages.map(message => messageDisplay(pane, message, 'main', inactive?.main)),
       ...(thread && panel ? { threadRoot,
         replies: thread.replies.map(message => messageDisplay(panel, message, 'thread')) } : {}),
     };

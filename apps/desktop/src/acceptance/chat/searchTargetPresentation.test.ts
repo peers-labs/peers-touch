@@ -25,6 +25,25 @@ function render() {
     <aside data-chat-thread-panel="open" data-chat-thread-root="root">${row(root, true)}${row(reply, true)}</aside>`;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 30 } as DOMRect);
 }
+function renderLeaf() {
+  render();
+  const pane = document.querySelector<HTMLElement>('section')!;
+  const conversation = document.querySelector<HTMLElement>('[data-pt-conversation-item]')!;
+  const panel = document.querySelector<HTMLElement>('aside')!;
+  const layout = document.createElement('div');
+  layout.setAttribute('data-social-chat-layout', 'true');
+  Object.assign(layout.dataset, { drawerAssembly: 'shared', chatSidePanelOpen: 'true',
+    navigationProgress: '1', leafProgress: '1' });
+  layout.innerHTML = `<div class="sc-catalog-guide" data-drawer-catalog="true" inert aria-hidden="true"></div>
+    <div data-drawer-work="true" data-visible="true" aria-hidden="false">
+      <div class="sc-chat-work__body" inert aria-hidden="true"></div></div>
+    <div class="sc-chat-leaf" data-visible="true" aria-hidden="false"></div>`;
+  document.body.append(layout);
+  layout.querySelector('[data-drawer-catalog]')!.append(conversation);
+  layout.querySelector('.sc-chat-work__body')!.append(pane);
+  layout.querySelector('.sc-chat-leaf')!.append(panel);
+  return layout;
+}
 afterEach(() => { root.sentAtMs = 12; document.body.replaceChildren(); vi.restoreAllMocks(); });
 describe('original Chat display and formatter evidence (SOURCE_CHECK)', () => {
   it.each(['', 'conversation', 'foreign', 'false'])('refuses a malformed or addressed rail marker %s', marker => {
@@ -52,6 +71,64 @@ describe('original Chat display and formatter evidence (SOURCE_CHECK)', () => {
     expect(result.replies![0].timeEvidence.surface).toBe('thread');
     expect(JSON.stringify(result)).not.toContain('must not');
     expect(document.body.innerHTML).toBe(before); expect(document.activeElement).toBe(active);
+  });
+  it('observes the settled original thread leaf without claiming its retained tracks are displayed', () => {
+    renderLeaf();
+    const before = document.body.innerHTML, active = document.activeElement;
+    const result = observe();
+    if (!result.accepted) throw new Error(result.reason);
+    expect(result.conversation.name).toEqual({ status: 'unknown' });
+    expect(result.conversation.lastAt).toEqual({ status: 'unknown' });
+    expect(result.conversation.tone).toEqual({ status: 'unknown' });
+    expect(result.messages.every(message => message.timeEvidence.domState === 'not-on-surface')).toBe(true);
+    expect(result.messages[0]).toMatchObject({ at: { status: 'unknown' }, tone: { status: 'unknown' },
+      timeEvidence: { resolved: formatChatMessageTime(12, 'main'), domAt: { status: 'unknown' } } });
+    expect(result.threadRoot!.timeEvidence.domState).toBe('mounted');
+    expect(result.replies![0].timeEvidence.domState).toBe('mounted');
+    expect(document.body.innerHTML).toBe(before);
+    expect(document.activeElement).toBe(active);
+  });
+  it.each(['moving-leaf', 'moving-work', 'no-side-panel', 'wrong-assembly', 'hidden-leaf',
+    'inert-leaf', 'wrong-leaf-layout', 'wrong-catalog-layout', 'no-main-inert', 'no-catalog-inert',
+    'no-main-hidden', 'no-catalog-hidden', 'hidden-pane', 'hidden-row', 'hidden-sender',
+    'hidden-time', 'wrong-time', 'wrong-sender', 'duplicate-row', 'duplicate-pane'])(
+    'refuses malformed or locally hidden retained thread content: %s', change => {
+      const layout = renderLeaf();
+      const pane = layout.querySelector<HTMLElement>('section')!;
+      const row = pane.firstElementChild as HTMLElement;
+      const leaf = layout.querySelector<HTMLElement>('.sc-chat-leaf')!;
+      const main = layout.querySelector<HTMLElement>('.sc-chat-work__body')!;
+      const catalog = layout.querySelector<HTMLElement>('[data-drawer-catalog]')!;
+      if (change === 'moving-leaf') layout.dataset.leafProgress = '0.5';
+      if (change === 'moving-work') layout.dataset.navigationProgress = '0.5';
+      if (change === 'no-side-panel') layout.dataset.chatSidePanelOpen = 'false';
+      if (change === 'wrong-assembly') layout.dataset.drawerAssembly = 'foreign';
+      if (change === 'hidden-leaf') leaf.setAttribute('aria-hidden', 'true');
+      if (change === 'inert-leaf') leaf.setAttribute('inert', '');
+      if (change === 'wrong-leaf-layout' || change === 'wrong-catalog-layout') {
+        const foreign = document.createElement('div');
+        foreign.setAttribute('data-social-chat-layout', 'true');
+        document.body.append(foreign);
+        foreign.append(change === 'wrong-leaf-layout' ? leaf : catalog);
+      }
+      if (change === 'no-main-inert') main.removeAttribute('inert');
+      if (change === 'no-catalog-inert') catalog.removeAttribute('inert');
+      if (change === 'no-main-hidden') main.setAttribute('aria-hidden', 'false');
+      if (change === 'no-catalog-hidden') catalog.setAttribute('aria-hidden', 'false');
+      if (change === 'hidden-pane') pane.hidden = true;
+      if (change === 'hidden-row') row.style.opacity = '0';
+      if (change === 'hidden-sender') row.querySelector<HTMLElement>('[data-chat-avatar-ptid]')!.hidden = true;
+      if (change === 'hidden-time') row.querySelector<HTMLElement>('.sc-msg-time')!.hidden = true;
+      if (change === 'wrong-time') row.querySelector('.sc-msg-time')!.textContent = 'wrong';
+      if (change === 'wrong-sender') row.querySelector<HTMLElement>('[data-chat-avatar-ptid]')!.dataset.chatAvatarPtid = 'foreign';
+      if (change === 'duplicate-row') pane.append(row.cloneNode(true));
+      if (change === 'duplicate-pane') main.append(pane.cloneNode(true));
+      expect(observe().accepted).toBe(false);
+    });
+  it('requires the ordinary main surface when there is no original thread target', () => {
+    renderLeaf();
+    document.querySelector('aside')!.remove();
+    expect(observeMessagingPresentation('conversation', [root]).accepted).toBe(false);
   });
   it.each(['hidden-pane', 'duplicate-pane', 'wrong-pane', 'hidden-panel', 'duplicate-panel',
     'wrong-panel', 'foreign-pane', 'foreign-panel', 'empty-panel-marker', 'invalid-panel-marker',
