@@ -42,8 +42,10 @@ The current contract is [D-22](../../architecture/engineering/acceptance/decisio
 The original Native Driver retains actual AX control/window references within
 one bounded observation scope and uses CFEqual. Every request supplies fresh
 reads; a changed object or original identity field fails immediately against
-the frozen baseline. Missing objects or role cannot become a stable empty
-identity. Title, value, counts and CFHash never substitute for object equality.
+the frozen baseline. Present controls require role and CF identity. Missing
+objects cannot become a stable empty identity; only explicit OS NoValue may
+qualify with a real focused window under the rule below. Title, value, counts
+and CFHash never substitute for object equality.
 All consumers explicitly close the scope, including construction, launch,
 staging, selection and cancellation failures. Cleanup failure stays failed.
 Cell qualification performs one probe against one frozen prelaunch baseline.
@@ -180,9 +182,19 @@ deadline, sticky baseline and CF ownership.
 An explicitly absent focus object retains the actual queried/frontmost PID,
 control/window presence, role presence and original window flags in the
 Driver's typed failure. Do not export object addresses, titles or values.
-A frontmost application with a main window but no focused UI element remains
-unqualified. Its absent object is an observed environment boundary; it cannot
-be replaced by the main window, an empty identity or a different application.
+`AXReadSession.copy_attribute_or_no_value` preserves only explicit
+`AXErrorNoValue` (-25212), with no returned object and an unexpired reply, as
+`AXAttributeNoValue`. Other optional attributes retain their original policy;
+unsupported focus attributes, read failures and null-success replies cannot
+supply this state. Absent-control qualification requires the application's
+actual `AXFocusedWindow`, readable boolean flags, a frontmost application and
+a focused window. Main-window fallback is unavailable for that qualification.
+The same window must compare equal across two fresh samples and to the frozen
+baseline. NoValue→present→NoValue, present→NoValue→present, a different same-title
+window or a changed flag fails at the first changed sample, including initial
+stabilization. Null controls never enter CFEqual. References, deadlines,
+sticky failures and child cleanup retain the original owners. This permitted
+state does not grant physical input or native-focus proof.
 
 Binding discovers and proves the reviewed canonical Station origin before a
 loopback fault proxy is switched in, and restores that origin before restart.
@@ -202,7 +214,9 @@ An early loopback origin cannot satisfy signed discovery.
 
 Require actual CFEqual discrimination between same-title windows and
 same-role controls, stable identity after content changes, unchanged strict
-Core comparison, fixed request/scope deadlines, protocol rejection and balanced
+Core comparison, explicit NoValue with the same focused window, absence/presence
+and window/flag drift rejection, unsupported/error/null/late replies, fixed
+request/scope deadlines, protocol rejection and balanced
 reference/process cleanup. The real AppKit test and synthetic protocol tests
 are Driver evidence only. Run the exact selected current-source Native
 qualification and product Journey separately, preserving every original phase,

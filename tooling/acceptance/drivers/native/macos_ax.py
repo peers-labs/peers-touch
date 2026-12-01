@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 
 _REF = ctypes.c_void_p
@@ -15,6 +16,14 @@ _CANNOT_COMPLETE = -25204
 _OPTIONAL_ABSENCE = frozenset((-25205, -25212))
 _READ_BUDGET_SECONDS = 1.5
 _MESSAGE_TIMEOUT_SECONDS = 0.5
+
+
+@dataclass(frozen=True)
+class AXAttributeNoValue:
+    """The OS explicitly reported no value, without returning a CF object."""
+
+    attribute: str
+    status: int = -25212
 
 
 class NativeAXReadUnavailable(RuntimeError):
@@ -145,6 +154,22 @@ class AXReadSession:
             self.cf.CFRelease(key)
             if value:
                 self.cf.CFRelease(value)
+
+    def copy_attribute_or_no_value(
+        self, element: _REF, name: str, *, deadline: float,
+    ) -> _REF | AXAttributeNoValue:
+        """Preserve exact NoValue; unsupported, null success and late replies fail."""
+        try:
+            return self.copy_attribute(element, name, required=True, deadline=deadline)
+        except NativeAXReadUnavailable as error:
+            facts = error.observed
+            if (
+                facts["axStatus"] == -25212
+                and not facts["valuePresent"]
+                and not facts["focusDeadlineExceeded"]
+            ):
+                return AXAttributeNoValue(name)
+            raise
 
     def _one_shot(
         self, element: _REF, operation: str, invoke: Callable[[], int],
