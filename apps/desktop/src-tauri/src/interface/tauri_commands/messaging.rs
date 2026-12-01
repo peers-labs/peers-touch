@@ -2863,39 +2863,7 @@ pub fn messaging_list_thread_messages(
             Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
         };
     AppResult::success(json!({
-        "messages": messages.into_iter().map(|message| json!({
-            "event_id": message.event_id,
-            "event_sequence": message.event_sequence,
-            "message_id": message.message_id,
-            "sender_ptid": message.sender_ptid,
-            "sender_device_id": message.sender_device_id,
-            "plaintext": message.plaintext,
-            "attachments": message.attachments.iter()
-                .map(attachment_projection_json)
-                .collect::<Vec<_>>(),
-            "state": message.state,
-            "timestamp_unix_ms": message.timestamp_unix_ms,
-            "reply_to_message_id": message.reply_to_message_id,
-            "thread_root_message_id": message.thread_root_message_id,
-            "edited_text": message.edited_text,
-            "edited_at_unix_ms": message.edited_at_unix_ms,
-            "retracted": message.retracted,
-            "reactions": message.reactions.into_iter().map(
-                |(actor_ptid, reaction, created_at_unix_ms)| json!({
-                    "actor_ptid": actor_ptid,
-                    "reaction": reaction,
-                    "created_at_unix_ms": created_at_unix_ms,
-                })
-            ).collect::<Vec<_>>(),
-            "pinned_by_ptid": message.pinned_by_ptid,
-            "pinned_at_unix_ms": message.pinned_at_unix_ms,
-            "read_by_ptids": message.read_by_ptids,
-            "attempt_count": message.attempt_count,
-            "next_attempt_at_unix_ms": message.next_attempt_at_unix_ms,
-            "last_error_code": message.last_error_code,
-            "required_device_count": message.required_device_count,
-            "delivered_device_count": message.delivered_device_count,
-        })).collect::<Vec<_>>()
+        "messages": messages.iter().map(message_projection_json).collect::<Vec<_>>()
     }))
 }
 
