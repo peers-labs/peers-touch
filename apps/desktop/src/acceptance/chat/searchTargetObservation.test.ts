@@ -83,6 +83,7 @@ beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto);
   useSearchStore.setState(emptySearchState());
   owner.session.sessionEpoch = 2; owner.current = true; owner.scope.activationGeneration = 7;
+  owner.scope.profileId = 'profile';
   owner.acquire.mockClear();
   owner.display = { accepted: true, label: 'actual' };
 });
@@ -94,7 +95,12 @@ describe('original Messaging loaded target observation', () => {
     const before = useSearchStore.getState(), social = owner.social;
     const result = await observe();
     expect(result).toMatchObject({ accepted: true, originalRequestId: 'actual-open',
-      readRequestId: 'actual-read', messagingScope: owner.scope,
+      readRequestId: 'actual-read', messagingScope: {
+        actorPtid: owner.scope.actorPtid, stationPeerId: owner.scope.stationPeerId,
+        endpointId: owner.scope.endpointId, activationGeneration: owner.scope.activationGeneration,
+        profileIdSha256: Buffer.from(await webcrypto.subtle.digest(
+          'SHA-256', new TextEncoder().encode(owner.scope.profileId))).toString('hex'),
+      },
       window: { loaded: true, hasMore: true, nextBeforeSequence: 12 } });
     if (!result.accepted) throw new Error(result.reason);
     expect(result.messages.map(item => item.id)).toEqual(thread ? ['root', 'filler', 'reply'] : ['root', 'filler']);
@@ -113,12 +119,26 @@ describe('original Messaging loaded target observation', () => {
     expect(owner.acquire).not.toHaveBeenCalled();
   });
 
-  it.each(['epoch', 'activation', 'open', 'content', 'order', 'cursor', 'reaction', 'destination', 'thread', 'display'])(
+  it.each(['station:local:password:alice', 'station:local:github:123'])(
+    'exports a one-way local profile identity for %s', async profileId => {
+      fixture();
+      owner.scope.profileId = profileId;
+      const result = await observe();
+      if (!result.accepted) throw new Error(result.reason);
+      expect(result.messagingScope).not.toHaveProperty('profileId');
+      expect(result.messagingScope.profileIdSha256).toBe(Buffer.from(
+        await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(profileId))).toString('hex'));
+      expect(JSON.stringify(result)).not.toContain(profileId);
+      expect(owner.acquire).not.toHaveBeenCalled();
+    });
+
+  it.each(['epoch', 'activation', 'profile', 'open', 'content', 'order', 'cursor', 'reaction', 'destination', 'thread', 'display'])(
     'rejects %s changing across the original digest await', async change => {
       fixture(true);
       const pending = observe();
       if (change === 'epoch') owner.session.sessionEpoch++;
       if (change === 'activation') owner.scope.activationGeneration++;
+      if (change === 'profile') owner.scope.profileId = 'replacement-profile';
       if (change === 'open') useSearchStore.setState({ openObservation: { ...useSearchStore.getState().openObservation! } });
       if (change === 'content') owner.social.messages.conversation[0].content = 'changed';
       if (change === 'order') owner.social.messages.conversation.reverse();
