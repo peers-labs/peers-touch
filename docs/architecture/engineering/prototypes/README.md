@@ -273,23 +273,32 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-2c291af8d93b77ab8308506e",
-        "revision": 45,
+        "revision": 47,
         "request": "原始Chat Native Journey复现：空查询点击消息筛选后按钮已选中messages，但searchActions.filter强制submit，runSearchQuery因空查询denied；旧all建议结果与当前筛选长期不一致，原始回放拒绝。核对现有原型的空查询筛选行为，展示并确认修复目标后才改生产运行时。",
         "requestRef": "development-run:20261201T042238170364Z-fd2184a702cdb308f566200b0109415c:dbb228857b74fd26c59aac816976eac4fcefaff2cb14d0367249a755f1f3a274",
         "review": {
-          "sourceDigest": "7f69a90dd21ad5dc19de59a95196038c8478c6fbbd22dff2fce853d28cfd2191",
-          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/prototype-confirmation.md；integrated-prototype-v2/evidence.json；integrated-settings-review-v2/evidence.json",
-          "target": "当前合并原型：搜索与命令共用唯一界面，保留Open/Return；接受确认包所列记忆、存储、统计和帮助预览调整；Skill空输入禁用保持。"
+          "sourceDigest": "f8827974c922d38f9f353372c676650cf7a6cea9e7550353f4b7ec07cc99fffa",
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/function-admission-evidence.md",
+          "target": "Retain the user-confirmed Search UI and qualify its local function draft without inventing a content read"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "user:shuxian",
-        "request": "你卡这里干啥？原型我通过了。",
-        "evidence": "用户当前消息明确确认原型；当前prototype-confirmation.md及两组实际渲染交互证据。",
-        "sourceDigest": "7f69a90dd21ad5dc19de59a95196038c8478c6fbbd22dff2fce853d28cfd2191",
+        "by": "agent:integration",
+        "request": "User authorized philosophy-based Agent admission; unchanged presentation may continue to original Native verification",
+        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/function-admission-evidence.md",
+        "sourceDigest": "f8827974c922d38f9f353372c676650cf7a6cea9e7550353f4b7ec07cc99fffa",
         "feedbackId": "feedback-2c291af8d93b77ab8308506e",
-        "prototypeId": "ui-system"
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/desktop/search-experience-contract.md",
+            "docs/knowledge/invariants/search-original-authority-and-source-bound-open.md"
+          ],
+          "sourceDigest": "e2acbbedbc482ebbcb28704629aace97961a4e94ea500efc40707ecd6f545fb3",
+          "judgment": "The user-confirmed Search presentation remains unchanged: one shared overlay, compact rows, original content identity, keyboard and Return behavior. Source review of the four files shows only original-observation qualification and synthetic fixtures changed; there is no DOM, CSS, token, navigation or production state change. The actual original Native Functions screenshot showed the retained local draft 隐私 and the Privacy row, painted and settled; the incorrect oracle expected the cleared content query. Qualifying the local display against draft follows the original local-function contract without granting content authority. Original user-reviewed prototype evidence is inherited and is not labeled a fresh rendering proof. The 31 Python and 62 shared replay regressions pass, including stale display/private row/actor refusal. Original full Native Chat/Social still must run before delivery."
+        }
       }
     }
   ]
