@@ -67,10 +67,16 @@ function captureLoadedTarget(originalRequestId: string) {
     || !replies.some(message => message.id === messageId))) return refused('missing-loaded-thread');
   // The renderer prefers a loaded root. Every overlapping raw row must agree
   // with the main projection, including body and exact timestamp, before capture.
-  if (loadedThreadMessages.some(message => {
+  for (const message of loadedThreadMessages) {
     const main = messages.find(item => item.id === message.id);
-    return main && signature(main) !== signature(message);
-  })) return refused('mixed-loaded-thread');
+    if (main && signature(main) !== signature(message)) {
+      const fields = [...new Set([...Object.keys(main), ...Object.keys(message)])];
+      const differingFields = fields.filter(field =>
+        signature(main[field as keyof DesktopIMMessageProjection])
+          !== signature(message[field as keyof DesktopIMMessageProjection]));
+      return { ...refused('mixed-loaded-thread'), differingFields };
+    }
+  }
   // Common Search samples are TEXT only. Do not discard media or service content.
   const validWindow = (window: DesktopIMMessageProjection[]) =>
     new Set(window.map(message => message.id)).size === window.length && window.every(message =>
