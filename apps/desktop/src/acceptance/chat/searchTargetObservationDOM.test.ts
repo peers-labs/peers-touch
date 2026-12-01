@@ -73,7 +73,7 @@ function fixture(thread = false) {
   const projected = owner.social.getIMMessages('friend', 'conversation');
   document.body.innerHTML = `<div data-pt-conversation-item="conversation">
       <span class="sc-session-row__name-text">Actual Bob</span><span class="sc-session-row__time">time</span>
-    </div><div class="sc-sessions" data-chat-conversation-pane data-rail-tab="friend"></div>
+    </div><div class="sc-sessions" data-chat-conversation-pane="true" data-rail-tab="chats"></div>
     <section class="sc-conversation" data-chat-conversation-pane="conversation">${projected.filter(m => !m.threadRootUlid)
       .map(m => row(m, false)).join('')}</section>${thread ? `<aside data-chat-thread-panel="open" data-chat-thread-root="root">${
       row(projected[0], true)}${row(projected[2], true)}</aside>` : ''}`;

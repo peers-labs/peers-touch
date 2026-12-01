@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { observeMessagingPresentation } from './searchTargetPresentation';
 import { formatChatMessageTime } from '../../components/chat/message/chatMessageModel';
 
@@ -16,13 +18,27 @@ function render() {
   document.body.innerHTML = `<div data-pt-conversation-item="conversation" data-chat-conversation-unread="3"
     class="is-pinned-row"><span class="sc-session-avatar"><span style="background:rgb(1,2,3)">B</span></span>
     <span class="sc-session-row__name-text">Original Bob</span><span class="sc-session-row__time">Original time</span></div>
-    <div class="sc-sessions" data-chat-conversation-pane data-rail-tab="friend"></div>
+    ${renderToStaticMarkup(createElement('div', {
+      className: 'sc-sessions', 'data-chat-conversation-pane': true, 'data-rail-tab': 'chats',
+    }))}
     <section class="sc-conversation" data-chat-conversation-pane="conversation">${row(root, false)}</section>
     <aside data-chat-thread-panel="open" data-chat-thread-root="root">${row(root, true)}${row(reply, true)}</aside>`;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 30 } as DOMRect);
 }
 afterEach(() => { root.sentAtMs = 12; document.body.replaceChildren(); vi.restoreAllMocks(); });
 describe('original Chat display and formatter evidence (SOURCE_CHECK)', () => {
+  it.each(['', 'conversation', 'foreign', 'false'])('refuses a malformed or addressed rail marker %s', marker => {
+    render();
+    document.querySelector<HTMLElement>('.sc-sessions')!.dataset.chatConversationPane = marker;
+    expect(observe()).toEqual({ accepted: false, reason: 'conversation-pane:missing-or-duplicate-owner' });
+  });
+  it.each(['class', 'tab'])('does not exempt a true marker without its rail %s', missing => {
+    render();
+    const rail = document.querySelector<HTMLElement>('.sc-sessions')!;
+    if (missing === 'class') rail.classList.remove('sc-sessions');
+    else rail.removeAttribute('data-rail-tab');
+    expect(observe()).toEqual({ accepted: false, reason: 'conversation-pane:missing-or-duplicate-owner' });
+  });
   it('retains both surfaces, a separate root, exclusions and truthful unmounted DOM without side effects', () => {
     render(); const before = document.body.innerHTML, active = document.activeElement;
     const result = observe();

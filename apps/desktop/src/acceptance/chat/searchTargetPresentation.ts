@@ -85,10 +85,11 @@ export function observeMessagingPresentation(
   try {
     requirePresentation(typeof document !== 'undefined', 'missing-document');
     const elements = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-    // The session rail's unvalued marker is not an addressed message pane.
+    // React serializes the session rail's boolean data marker as "true".
+    // Only that exact rail is unaddressed; all other panes remain qualified.
     // Establish the whole addressed owner set before checking the expected ID.
     const panes = elements('[data-chat-conversation-pane]').filter(element =>
-      !(element.dataset.chatConversationPane === '' && element.classList.contains('sc-sessions')
+      !(element.dataset.chatConversationPane === 'true' && element.classList.contains('sc-sessions')
         && element.hasAttribute('data-rail-tab')));
     const pane = uniqueOwner(panes, 'conversation-pane');
     requirePresentation(pane.dataset.chatConversationPane === conversationId, 'conversation-pane:wrong-owner');
