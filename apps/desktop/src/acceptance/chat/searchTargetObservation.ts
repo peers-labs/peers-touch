@@ -126,7 +126,7 @@ function captureLoadedTarget(originalRequestId: string) {
   return { accepted: true as const, snapshot, open };
 }
 
-async function bodyDigest(text: string) {
+async function textDigest(text: string) {
   const bytes = new TextEncoder().encode(text);
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return { sha256: [...new Uint8Array(hash)].map(byte => byte.toString(16).padStart(2, '0')).join(''),
@@ -141,22 +141,27 @@ export async function observeSearchMessagingTarget({ originalRequestId }: { orig
   const observeMessage = async (message: DesktopIMMessageProjection) => {
     const { content, ...metadata } = message;
     return { ...metadata, authorId: message.senderPtid, from: message.senderPtid === value.actorId ? 'me' : 'peer',
-      body: await bodyDigest(content) };
+      body: await textDigest(content) };
   };
   const messages = await Promise.all(value.messages.map(observeMessage));
   const replies = await Promise.all(value.replies.map(observeMessage));
   const { preview, ...conversationDisplay } = value.projection;
   const previewObservation = preview ? {
     id: value.previewId, type: preview.type, senderPtid: preview.senderPtid,
-    body: await bodyDigest(preview.content),
+    body: await textDigest(preview.content),
   } : undefined;
+  // Local account IDs embed the login method (for example "password:...").
+  // Export a one-way identity witness; retain the exact raw scope inside
+  // the original before/after fence without changing credential redaction.
+  const { profileId, ...messagingScope } = value.scope;
+  const profileIdSha256 = (await textDigest(profileId)).sha256;
   const current = captureLoadedTarget(originalRequestId);
   if (!current.accepted || current.open !== captured.open
     || signature(current.snapshot) !== signature(value)) return refused('scope-or-content-changed');
   return {
     accepted: true as const, identity: value.identity, originalRequestId,
     generation: value.originalOpen.generation, actorId: value.actorId, sessionEpoch: value.sessionEpoch,
-    messagingScope: value.scope, destination: value.destination,
+    messagingScope: { ...messagingScope, profileIdSha256 }, destination: value.destination,
     sourceId: value.originalOpen.sourceId, readRequestId: value.originalOpen.read!.requestId,
     rowKey: value.originalOpen.rowRead!.rowKey,
     read: { ...value.originalOpen.read!,
