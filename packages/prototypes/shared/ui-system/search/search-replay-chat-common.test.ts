@@ -12,6 +12,8 @@ describe('original Messaging window/common-input admission (SOURCE_CHECK)', () =
     const projection = structuredClone(input.projection);
     projection.objectKey = 'second-window';
     projection.messages.reverse();
+    projection.timeEvidence[0].originalRequestId = 'second-open';
+    projection.timeEvidence[0].main.reverse();
     const observed = structuredClone(input.observed);
     observed.originalRequestId = 'second-open';
     observed.messages.reverse();
@@ -144,8 +146,141 @@ describe('original Messaging window/common-input admission (SOURCE_CHECK)', () =
   it('does not fill an unmounted message time with a prototype seed', async () => {
     const input = await messagingReplayFixture();
     await input.rewrite(input.targetObservationRef, value => { value.presentation.messages[1].at = { status: 'unknown' }; });
-    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('MISSING_MESSAGING_DISPLAY');
+    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('WRONG_MESSAGING_TIME_EVIDENCE');
   });
+  it('retains unknown DOM for an unmounted row and takes its label only from original formatter evidence', async () => {
+    const input = await messagingReplayFixture();
+    await input.rewrite(input.targetObservationRef, value => {
+      const display = value.presentation.messages[1];
+      display.at = { status: 'unknown' };
+      display.timeEvidence.domAt = { status: 'unknown' };
+      display.timeEvidence.domState = 'not-mounted';
+    });
+    const evidence = input.projection.timeEvidence[0].main[1];
+    evidence.domAt = { status: 'unknown' }; evidence.domState = 'not-mounted';
+    const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+    const projection = prepared.objects[0] as MessagingProjection;
+    expect(projection.messages[1].at).toBe(evidence.resolved);
+    expect(projection.timeEvidence[0].main[1].domAt).toEqual({ status: 'unknown' });
+    expect(() => admitReplay(prepared)).not.toThrow();
+  });
+  it('keeps the root thread evidence separately from root body and main time', async () => {
+    const input = await messagingReplayFixture(true);
+    const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+    const projection = prepared.objects[0] as MessagingProjection;
+    expect(projection.timeEvidence[0].thread?.root.surface).toBe('thread');
+    expect(projection.timeEvidence[0].main[0].surface).toBe('main');
+    expect(projection.threads.root.map(reply => reply.id)).toEqual(['reply']);
+    expect(projection.timeEvidence[0].main[2].domState).toBe('not-on-surface');
+  });
+  it.each(['loaded-root', 'root-only', 'empty-loaded'])('preserves original root/reply selection: %s', async state => {
+    const input = await messagingReplayFixture(true);
+    await input.rewrite(input.targetObservationRef, value => {
+      value.thread.loadedMessageIds = state === 'loaded-root' ? ['root', 'reply']
+        : state === 'root-only' ? ['root'] : [];
+      value.thread.replySource = state === 'loaded-root' ? 'loaded-thread' : 'current-messages';
+    });
+    const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+    expect(() => admitReplay(prepared)).not.toThrow();
+    expect((prepared.objects[0] as MessagingProjection).threads.root.map(reply => reply.id)).toEqual(['reply']);
+  });
+  it.each(['root-not-mounted', 'root-as-reply', 'loaded-drop', 'loaded-extra', 'loaded-duplicate',
+    'wrong-source', 'fallback-metadata'])('rejects original %s despite a refreshed artifact chain', async field => {
+    const input = await messagingReplayFixture(true);
+    await input.rewrite(input.targetObservationRef, value => {
+      if (field === 'root-not-mounted') {
+        const root = value.presentation.threadRoot;
+        root.at = { status: 'unknown' }; root.timeEvidence.domAt = { status: 'unknown' };
+        root.timeEvidence.domState = 'not-mounted';
+      }
+      if (field === 'root-as-reply') {
+        value.thread.replies.unshift(value.messages[0]);
+        value.presentation.replies.unshift(value.presentation.threadRoot);
+        value.thread.loadedMessageIds.unshift('root');
+      }
+      if (field === 'loaded-drop') value.thread.loadedMessageIds = [];
+      if (field === 'loaded-extra') value.thread.loadedMessageIds.push('foreign');
+      if (field === 'loaded-duplicate') value.thread.loadedMessageIds.push('reply');
+      if (field === 'wrong-source') value.thread.replySource = 'current-messages';
+      if (field === 'fallback-metadata') {
+        value.thread.loadedMessageIds = ['root']; value.thread.replySource = 'current-messages';
+        value.thread.replies[0].sentAtMs++;
+        value.presentation.replies[0].timeEvidence.sentAtMs++;
+      }
+    });
+    if (field === 'root-not-mounted') {
+      const root = input.projection.timeEvidence[0].thread!.root;
+      root.domAt = { status: 'unknown' }; root.domState = 'not-mounted';
+    }
+    if (field === 'root-as-reply') {
+      input.projection.threads.root.unshift({ ...input.projection.threads.root[0], id: 'root' });
+      input.projection.timeEvidence[0].thread!.replies.unshift(input.projection.timeEvidence[0].thread!.root);
+    }
+    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow(
+      field === 'fallback-metadata' ? 'MIXED_MESSAGING_BODY'
+        : ['root-not-mounted', 'root-as-reply'].includes(field) ? 'WRONG_MESSAGING_TIME_EVIDENCE'
+        : 'WRONG_MESSAGING_THREAD_SELECTION');
+  });
+  it.each(['id', 'surface', 'not-mounted', 'root-as-reply'])('rejects root slot %s in closed native schema', async field => {
+    const input = await messagingReplayFixture(true);
+    const thread = input.projection.timeEvidence[0].thread!;
+    if (field === 'id') thread.root.messageId = 'foreign';
+    if (field === 'surface') thread.root.surface = 'main';
+    if (field === 'not-mounted') { thread.root.domState = 'not-mounted'; thread.root.domAt = { status: 'unknown' }; }
+    if (field === 'root-as-reply') thread.replies.unshift(thread.root);
+    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('WRONG_MESSAGING_TIME_EVIDENCE');
+  });
+  it.each(['missing', 'unknown-owner', 'unknown-field', 'surface', 'id', 'sender', 'timestamp',
+    'overflow', 'resolved', 'dom-at', 'dom-state', 'excluded', 'root', 'duplicate-display'])(
+    'rejects malformed original %s time evidence with a current artifact chain', async field => {
+      const input = await messagingReplayFixture(true);
+      await input.rewrite(input.targetObservationRef, value => {
+        const display = value.presentation.messages[0], evidence = display.timeEvidence;
+        if (field === 'missing') delete display.timeEvidence;
+        if (field === 'unknown-owner') evidence.owner = 'prototype.time';
+        if (field === 'unknown-field') evidence.extra = 'forged';
+        if (field === 'surface') evidence.surface = 'thread';
+        if (field === 'id') evidence.messageId = 'foreign';
+        if (field === 'sender') evidence.senderPtid = 'foreign';
+        if (field === 'timestamp') evidence.sentAtMs++;
+        if (field === 'overflow') {
+          value.messages[0].sentAtMs = 8.64e15 + 1; evidence.sentAtMs = 8.64e15 + 1;
+        }
+        if (field === 'resolved') evidence.resolved = 'forged';
+        if (field === 'dom-at') evidence.domAt.value = 'forged';
+        if (field === 'dom-state') evidence.domState = 'not-mounted';
+        if (field === 'excluded') value.presentation.messages[2].timeEvidence.domState = 'not-mounted';
+        if (field === 'root') value.presentation.threadRoot.timeEvidence.surface = 'main';
+        if (field === 'duplicate-display') value.presentation.messages.push(display);
+      });
+      const code = field === 'missing' ? 'INVALID_SHAPE'
+        : ['unknown-owner', 'unknown-field'].includes(field) ? 'UNSUPPORTED_FIELD'
+        : field === 'duplicate-display' ? 'WRONG_MESSAGING_DISPLAY_WINDOW' : 'WRONG_MESSAGING_TIME_EVIDENCE';
+      await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow(code);
+    });
+  it('accepts an observed zero as an empty label without treating a missing node as empty', async () => {
+    const input = await messagingReplayFixture();
+    await input.rewrite(input.targetObservationRef, value => {
+      const display = value.presentation.messages[0], evidence = display.timeEvidence;
+      value.messages[0].sentAtMs = 0;
+      evidence.sentAtMs = 0; evidence.resolved = ''; evidence.domAt.value = '';
+      display.at.value = '';
+    });
+    input.projection.messages[0].ts = 0; input.projection.messages[0].at = '';
+    Object.assign(input.projection.timeEvidence[0].main[0], { sentAtMs: 0, resolved: '', domAt: { status: 'acquired', value: '' } });
+    const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+    expect(() => admitReplay(prepared)).not.toThrow();
+  });
+  it.each(['owner', 'surface', 'messageId', 'senderPtid', 'sentAtMs', 'resolved', 'domState', 'domAt', 'originalRequestId'])(
+    'invalidates prepared admission after changing %s evidence', async field => {
+      const input = await messagingReplayFixture();
+      const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+      const window = (prepared.objects[0] as MessagingProjection).timeEvidence[0];
+      if (field === 'originalRequestId') window.originalRequestId = 'changed';
+      else Object.assign(window.main[0], { [field]: field === 'sentAtMs' ? 13
+        : field === 'domAt' ? { status: 'unknown' } : 'changed' });
+      expect(() => admitReplay(prepared)).toThrow();
+    });
   it.each(['body', 'preview', 'time', 'reaction', 'row', 'read', 'Open', 'clone'])(
     'invalidates prepared admission when the consumed %s changes', async field => {
       const input = await messagingReplayFixture();

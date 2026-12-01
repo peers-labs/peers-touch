@@ -471,6 +471,6 @@ describe('original final report and frozen journal assembly', () => {
       value.entries[0].bodies = fixture.input.replay.commonFixture!.objects![0].bodies;
       value.fixture.readbackRefs = value.entries[0].bodies.map((body: { readbackRef: ArtifactRef }) => body.readbackRef);
     });
-    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('MISSING_MESSAGING_DISPLAY');
+    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('WRONG_MESSAGING_TIME_EVIDENCE');
   });
 });

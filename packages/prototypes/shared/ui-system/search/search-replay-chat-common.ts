@@ -1,10 +1,12 @@
 /** Messaging branch of the existing original-operation/common-input boundary. */
 import type { CommonFixtureContext } from './search-replay-common';
-import type { CommonContentObject, MessagingProjection, PrototypeSearchReplay } from './search-replay.types';
+import type { CommonContentObject, MessagingProjection, MessagingTimeEvidence,
+  MessagingWindowTimeEvidence, PrototypeSearchReplay } from './search-replay.types';
 import type { ChatMessage, ThreadReply } from '../chat/chat-data';
 import { kindForEmoji } from '../../chat-domain/reactions';
 import { capturedReadKey, capturedResourceKey, capturedRowRead, capturedRows } from './search-replay-reads';
-import { capturedResourceSchema, checkInputBudget, ensure, nativeMessagingSchema, readObservationSchema } from './search-replay-schema';
+import { capturedResourceSchema, checkInputBudget, ensure, messagingTimeEvidenceSchema,
+  nativeMessagingSchema, readObservationSchema } from './search-replay-schema';
 
 type JsonObject = Record<string, unknown>;
 const object = (value: unknown, detail: string): JsonObject => {
@@ -117,9 +119,34 @@ async function verifyBodies(
   return { messages, replies, thread, texts };
 }
 
+function originalTime(body: JsonObject, display: JsonObject, surface: 'main' | 'thread') {
+  messagingTimeEvidenceSchema(display.timeEvidence, `original ${surface} time: ${body.id}`);
+  const evidence = display.timeEvidence as MessagingTimeEvidence;
+  const excluded = surface === 'main' && !!body.threadRootUlid;
+  ensure(evidence.surface === surface && evidence.messageId === body.id
+    && evidence.senderPtid === body.senderPtid && evidence.senderPtid === body.authorId
+    && typeof body.sentAtMs === 'number' && Number.isFinite(body.sentAtMs) && body.sentAtMs >= 0
+    && !Number.isNaN(new Date(body.sentAtMs).getTime()) && evidence.sentAtMs === body.sentAtMs
+    && (body.sentAtMs !== 0 || evidence.resolved === '')
+    && same(display.at, evidence.domAt)
+    && (excluded ? evidence.domState === 'not-on-surface'
+      : evidence.domState !== 'not-on-surface')
+    && (evidence.domState === 'mounted'
+      ? evidence.domAt.status === 'acquired' && evidence.domAt.value === evidence.resolved
+      : evidence.domAt.status === 'unknown'),
+  'WRONG_MESSAGING_TIME_EVIDENCE', String(body.id));
+  // No Portal formatter or seed: resolved is bound to the original artifact.
+  return evidence;
+}
+function windowDisplays(bodies: JsonObject[], value: unknown, detail: string) {
+  const displays = list(value, detail);
+  ensure(same(displays.map(display => display.id), bodies.map(body => body.id)),
+    'WRONG_MESSAGING_DISPLAY_WINDOW', detail);
+  return displays;
+}
 function messageFields(
   body: JsonObject, displays: JsonObject[], senders: JsonObject[], texts: Map<string, string>,
-  observed: JsonObject,
+  observed: JsonObject, surface: 'main' | 'thread',
 ): ChatMessage {
   const sender = senders.find(sender => sender.id === body.authorId);
   const display = displays.find(display => display.id === body.id);
@@ -130,8 +157,7 @@ function messageFields(
     && typeof body.recalled === 'boolean' && typeof body.sentAtMs === 'number'
     && Number.isFinite(body.sentAtMs) && body.sentAtMs >= 0,
   'UNSUPPORTED_MESSAGING_FIELDS', String(body.id));
-  const at = known(display.at, String(body.id));
-  ensure(typeof at === 'string', 'INVALID_MESSAGING_OBSERVATION', 'original time label');
+  const at = originalTime(body, display, surface).resolved;
   const result: ChatMessage = { id: body.id as string, from: 'peer', senderName: sender.name,
     text: texts.get(body.id as string)!, at, ts: body.sentAtMs, kind: 'text', recalled: body.recalled };
   const tone = object(display.tone, 'message avatar');
@@ -184,6 +210,39 @@ export function originalMessagingFields(observed: JsonObject, texts: Map<string,
   const display = object(presentation.conversation, 'original conversation display');
   const nativeConversation = object(observed.conversationDisplay, 'original conversation projection');
   const senders = list(observed.senders, 'original senders');
+  const mainDisplays = windowDisplays(messages, presentation.messages, 'original message display');
+  const replyDisplays = thread
+    ? windowDisplays(replies, presentation.replies, 'original reply display') : [];
+  ensure(typeof observed.originalRequestId === 'string' && !!observed.originalRequestId,
+    'WRONG_MESSAGING_TIME_EVIDENCE', 'original Open identity');
+  const timeEvidence: MessagingWindowTimeEvidence = {
+    originalRequestId: observed.originalRequestId,
+    main: messages.map((body, index) => originalTime(body, mainDisplays[index], 'main')),
+  };
+  if (thread) {
+    const root = messages.find(body => body.id === thread.rootId);
+    const rootDisplay = object(presentation.threadRoot, 'original thread root display');
+    ensure(root && !root.threadRootUlid && rootDisplay.id === root.id
+      && !replies.some(body => body.id === root.id),
+    'WRONG_MESSAGING_TIME_EVIDENCE', 'thread root');
+    const loadedIds = thread.loadedMessageIds;
+    ensure(Array.isArray(loadedIds) && loadedIds.every(id => typeof id === 'string' && !!id)
+      && new Set(loadedIds).size === loadedIds.length
+      && loadedIds.every(id => id === root.id || replies.some(body => body.id === id)),
+    'WRONG_MESSAGING_THREAD_SELECTION', 'complete loaded thread');
+    const loadedReplyIds = loadedIds.filter(id => id !== root.id);
+    ensure(loadedReplyIds.length ? thread.replySource === 'loaded-thread'
+      && same(loadedReplyIds, replies.map(body => body.id))
+      : thread.replySource === 'current-messages'
+        && same(replies, messages.filter(body => body.id !== root.id && body.threadRootUlid === root.id)),
+    'WRONG_MESSAGING_THREAD_SELECTION', 'original root/reply selection');
+    const rootTime = originalTime(root, rootDisplay, 'thread');
+    ensure(rootTime.domState === 'mounted', 'WRONG_MESSAGING_TIME_EVIDENCE', 'mounted thread root');
+    timeEvidence.thread = { rootId: String(thread.rootId),
+      root: rootTime,
+      replies: replies.map((body, index) => originalTime(body, replyDisplays[index], 'thread')) };
+  } else ensure(presentation.threadRoot === undefined && presentation.replies === undefined,
+    'WRONG_MESSAGING_TIME_EVIDENCE', 'unexpected thread display');
   const preview = object(observed.preview, 'original preview');
   const previewMessage = messages.filter(body => !body.threadRootUlid).at(-1);
   ensure(preview.type === 1 && previewMessage && preview.id === previewMessage.id
@@ -204,11 +263,10 @@ export function originalMessagingFields(observed: JsonObject, texts: Map<string,
       pinned: known(display.pinned, 'conversation pinned'), muted: nativeConversation.muted,
       ...(nativeConversation.selfDirect !== undefined ? { selfDirect: nativeConversation.selfDirect } : {}),
     },
-    messages: messages.map(body => messageFields(body,
-      list(presentation.messages, 'original message display'), senders, texts, observed)),
+    timeEvidence: [timeEvidence],
+    messages: messages.map(body => messageFields(body, mainDisplays, senders, texts, observed, 'main')),
     threads: thread ? { [String(thread.rootId)]: replies.map(body => {
-      const message = messageFields(body, list(presentation.replies, 'original reply display'),
-        senders, texts, observed);
+      const message = messageFields(body, replyDisplays, senders, texts, observed, 'thread');
       return { id: message.id, from: message.from, senderName: message.senderName,
         text: message.text, at: message.at } satisfies ThreadReply;
     }) } : {},
@@ -223,7 +281,11 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
     ensure(mappings.length === projection.openedBy.length
       && new Set(mappings.map(mapping => mapping.originalRequestId)).size === mappings.length,
     'INCOMPLETE_MESSAGING_PROJECTION', projection.objectKey);
-    for (const opened of projection.openedBy) {
+    ensure(Array.isArray(projection.timeEvidence) && same(
+      projection.timeEvidence.map(window => window.originalRequestId),
+      projection.openedBy.map(opened => opened.originalRequestId)),
+    'WRONG_MESSAGING_TIME_EVIDENCE', 'original Open windows');
+    for (const [windowIndex, opened] of projection.openedBy.entries()) {
       const mapping = mappings.find(mapping => mapping.originalRequestId === opened.originalRequestId);
       const frame = replay.frames.find(frame => frame.id === opened.frameId);
       const target = frame?.targets.find(target => target.originalRequestId === opened.originalRequestId
@@ -279,9 +341,12 @@ export async function prepareMessagingCommonObjects(replay: PrototypeSearchRepla
         && `station:${conversation.authorityStationPeerId}` === target.resolved.authorityNamespace
         && conversation.kind === (nativeConversation.kind === 'group' ? 'CONVERSATION_KIND_GROUP' : 'CONVERSATION_KIND_DIRECT'),
       'INVALID_MESSAGING_OBSERVATION', 'original conversation projection');
+      const fields = originalMessagingFields(observed, loaded.texts);
+      ensure(same(projection.timeEvidence[windowIndex], fields.timeEvidence[0]),
+        'WRONG_MESSAGING_TIME_EVIDENCE', opened.originalRequestId);
       const expected = {
         ...projection,
-        ...originalMessagingFields(observed, loaded.texts),
+        ...fields, timeEvidence: projection.timeEvidence,
       };
       // Plaintext enters only from verified pre-write samples; every other
       // caller-supplied field must exactly match the original loaded owner.

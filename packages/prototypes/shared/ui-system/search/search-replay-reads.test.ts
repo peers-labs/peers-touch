@@ -251,6 +251,11 @@ function openedFixture() {
     conversation: { id: 'conversation', name: 'unit', last: 'unit m1', lastAt: '12:00',
       unread: 0, tone: '#000', kind: 'person' },
     messages: [{ id: 'm1', from: 'peer', text: 'unit m1', at: '12:00' }], threads: {},
+    timeEvidence: [{ originalRequestId: 'original-open', main: [{
+      owner: 'desktop.chatMessageModel.formatChatMessageTime', surface: 'main',
+      messageId: 'm1', senderPtid: 'unit-sender', sentAtMs: 12, resolved: '12:00',
+      domState: 'mounted', domAt: { status: 'acquired', value: '12:00' },
+    }] }],
     openedBy: [{
       originalRequestId: 'original-open', frameId: frame.id, readRequestId: rowRead.requestId,
       rowKey: rowRead.rowKey, destination: frame.targets[0].destination,

@@ -232,7 +232,8 @@ export function craftBatterySource(rootSelector) {
       const ownRadius = parseFloat(cs(el).borderTopLeftRadius) || 0;
       const hostRadius = parseFloat(cs(host).borderTopLeftRadius) || 0;
       const previouslyFocused = document.activeElement;
-      el.focus({ focusVisible: true });
+      // Inspect focus paint without scrolling the specimen or its ancestors.
+      el.focus({ focusVisible: true, preventScroll: true });
       const focused = cs(el);
       const outlineWidth = parseFloat(focused.outlineWidth) || 0;
       // outline-style none means the width is a non-painted residue; only a

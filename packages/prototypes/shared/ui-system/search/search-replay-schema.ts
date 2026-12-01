@@ -150,18 +150,38 @@ const messagingFields = {
   kind: choices('messaging'), objectKey: id, actorId: id, activationId: id, conversation,
   messages: array(message, 1024), threads: record(array(reply, 256), 1024),
 };
+const acquired = (schema: Schema) => discriminated('status', {
+  acquired: object({ status: choices('acquired'), value: schema }),
+  unknown: object({ status: choices('unknown') }),
+});
+export const messagingTimeEvidenceSchema = object({
+  owner: choices('desktop.chatMessageModel.formatChatMessageTime'),
+  surface: choices('main', 'thread'), messageId: id, senderPtid: id,
+  sentAtMs: number(), resolved: text,
+  domState: choices('mounted', 'not-mounted', 'not-on-surface'), domAt: acquired(text),
+});
+const messagingThreadTimeEvidence: Schema = (value, path) => {
+  object({ rootId: id, root: messagingTimeEvidenceSchema,
+    replies: array(messagingTimeEvidenceSchema, 256) })(value, path);
+  const thread = value as { rootId: string; root: { messageId: string; surface: string;
+    domState: string; domAt: { status: string } }; replies: { messageId: string; surface: string }[] };
+  ensure(thread.root.messageId === thread.rootId && thread.root.surface === 'thread'
+    && thread.root.domState === 'mounted' && thread.root.domAt.status === 'acquired'
+    && thread.replies.every(reply => reply.messageId !== thread.rootId && reply.surface === 'thread'),
+  'WRONG_MESSAGING_TIME_EVIDENCE', `${path}: mounted root and separate replies`);
+};
+const messagingWindowTimeEvidence = object({
+  originalRequestId: id, main: array(messagingTimeEvidenceSchema, 1024),
+  thread: opt(messagingThreadTimeEvidence),
+});
 export const nativeMessagingSchema = object({
   ...messagingFields, revision: id, authorityNamespace: id, sourceId: id,
   retention: choices('fixture-presentation-only'), completeness: choices('opened-context-complete'),
-  provenance: refs,
+  provenance: refs, timeEvidence: array(messagingWindowTimeEvidence, 512, 1),
   openedBy: array(object({
     originalRequestId: id, frameId: id, readRequestId: id, rowKey: id,
     destination: messagingDestination, resolved: resource, provenance: refs,
   }), 512, 1),
-});
-const acquired = (schema: Schema) => discriminated('status', {
-  acquired: object({ status: choices('acquired'), value: schema }),
-  unknown: object({ status: choices('unknown') }),
 });
 const counter = pattern(/^(0|[1-9]\d*)$/);
 const socialDestination = object({ kind: choices('social'), postId: id, commentId: opt(id) });

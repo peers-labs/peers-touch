@@ -66,7 +66,16 @@ export async function messagingReplayFixture(threaded = false, requirements?: Or
   const destination = threaded
     ? { kind: 'thread' as const, conversationId: 'conversation', rootId: 'root', replyId: 'reply' }
     : { kind: 'conversation' as const, conversationId: 'conversation', messageId: 'root' };
-  const display = (id: string) => ({ id, at: known(`actual-${id}-time`), tone: known('rgb(1, 2, 3)') });
+  const resolvedTime = new Date(12).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const display = (id: string, surface: 'main' | 'thread' = 'main') => {
+    const excluded = surface === 'main' && id === 'reply';
+    const at = excluded ? { status: 'unknown' as const } : known(resolvedTime);
+    return { id, at, tone: known('rgb(1, 2, 3)'), timeEvidence: {
+      owner: 'desktop.chatMessageModel.formatChatMessageTime' as const,
+      surface, messageId: id, senderPtid: author.actorId, sentAtMs: 12, resolved: resolvedTime,
+      domState: excluded ? 'not-on-surface' as const : 'mounted' as const, domAt: at,
+    } };
+  };
   const observed = { accepted: true, identity: actor.readIdentity, originalRequestId: 'original-open',
     generation: 7, actorId: actor.actorId, sessionEpoch: 1, destination, sourceId: read.sources[0].sourceId,
     readRequestId: read.requestId, rowKey: rowRead.rowKey, read, requested: resource, resolved: resource,
@@ -76,11 +85,13 @@ export async function messagingReplayFixture(threaded = false, requirements?: Or
     preview: { id: ids[1], type: 1, senderPtid: author.actorId, body: samples[1].textDigest },
     window: { loaded: true, hasMore: true, nextBeforeSequence: 10 },
     senders: [{ id: author.actorId, name: 'Original Author', avatar: '', isSelf: false }],
-    messages, ...(threaded ? { thread: { rootId: 'root', replies: [messages[2]], window: { loaded: true } } } : {}),
+    messages, ...(threaded ? { thread: { rootId: 'root', replies: [messages[2]], window: { loaded: true },
+      loadedMessageIds: ['reply'], replySource: 'loaded-thread' } } : {}),
     reactions: { root: [{ actorPtid: actor.actorId, emoji: '👍' }] }, pins: {},
     presentation: { conversation: { name: known('Original Author'), lastAt: known('actual-conversation-time'),
       unread: known(3), tone: known('rgb(1, 2, 3)'), pinned: known(false) },
-      messages: ids.map(display), ...(threaded ? { replies: [display('reply')] } : {}) },
+      messages: ids.map(id => display(id)),
+      ...(threaded ? { threadRoot: display('root', 'thread'), replies: [display('reply', 'thread')] } : {}) },
   };
   const targetObservationRef = await add('target.json', observed);
   const bodies: CommonContentObject['bodies'] = [];
@@ -109,15 +120,19 @@ export async function messagingReplayFixture(threaded = false, requirements?: Or
     sourceId: read.sources[0].sourceId, retention: 'fixture-presentation-only', completeness: 'opened-context-complete',
     provenance, openedBy: [{ originalRequestId: 'original-open', frameId: 'frame',
       readRequestId: read.requestId, rowKey: rowRead.rowKey, destination, resolved: resource, provenance }],
+    timeEvidence: [{ originalRequestId: 'original-open',
+      main: observed.presentation.messages.map(item => item.timeEvidence),
+      ...(threaded ? { thread: { rootId: 'root', root: display('root', 'thread').timeEvidence,
+        replies: [display('reply', 'thread').timeEvidence] } } : {}) }],
     conversation: { id: 'conversation', name: 'Original Author', last: 'Native diagnostic preview',
       lastAt: 'actual-conversation-time', lastTs: 12, unread: 3, tone: 'rgb(1, 2, 3)', kind: 'person',
       pinned: false, muted: false },
     messages: ids.map(id => ({ id, from: 'peer', senderName: 'Original Author', senderTone: 'rgb(1, 2, 3)',
-      text: 'Native diagnostic body', at: `actual-${id}-time`, ts: 12, kind: 'text', recalled: false,
+      text: 'Native diagnostic body', at: resolvedTime, ts: 12, kind: 'text', recalled: false,
       ...(id === 'root' ? { reactions: { counts: { like: 1 }, viewer: ['like' as const] } } : {}),
       ...(id === 'reply' ? { replyTo: { who: 'Original Author', text: samples[0].text } } : {}) })),
     threads: threaded ? { root: [{ id: 'reply', from: 'peer', senderName: 'Original Author',
-      text: 'Native diagnostic reply', at: 'actual-reply-time' }] } : {},
+      text: 'Native diagnostic reply', at: resolvedTime }] } : {},
   };
   const replay: PrototypeSearchReplay = { version: 1, identity: {
     captureId: 'unit', nativeCommit: 'b'.repeat(40), nativeBuildDigest: 'd'.repeat(64), sourceDigest: `sha256:${'c'.repeat(64)}`,
