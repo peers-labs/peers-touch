@@ -249,8 +249,15 @@ describe('real original presentation inside the digest fence (candidate SOURCE_C
       owner.social.threadMessages['friend:conversation:root'].unshift(root);
       if (change === 'duplicate') owner.social.threadMessages['friend:conversation:root'].push(root);
       const hash = vi.spyOn(crypto.subtle, 'digest');
-      expect(await observe()).toEqual({ accepted: false, reason: change === 'duplicate'
-        ? 'unsupported-loaded-window' : 'mixed-loaded-thread' });
+       const result = await observe();
+       if (change === 'duplicate') {
+         expect(result).toEqual({ accepted: false, reason: 'unsupported-loaded-window' });
+       } else {
+         const differingFields = change === 'timestamp' ? ['sentAtMs']
+           : change === 'body' ? ['content']
+           : change === 'sender' ? ['senderPtid'] : ['attachments'];
+         expect(result).toEqual({ accepted: false, reason: 'mixed-loaded-thread', differingFields });
+       }
       expect(hash).not.toHaveBeenCalled(); expect(owner.acquire).not.toHaveBeenCalled();
     });
   it.each([false, true])('keeps all 55 rows and 53 absent DOM rows; same-minute drift=%s', async drift => {
