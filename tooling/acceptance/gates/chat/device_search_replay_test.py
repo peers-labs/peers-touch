@@ -343,12 +343,17 @@ class OriginalReplayTests(unittest.TestCase):
                           "status": status, "page": None, "readObservation": None})
             observed["dom"]["rows"] = []
             model = observed["presentation"]["model"]
-            model.update({"query": query, "displayedQuery": "", "status": status,
+            model.update({"query": query, "displayedQuery": query if mode == "functions" else "", "status": status,
                           "functionsMode": mode == "functions", "groups": [],
                           "filters": [{"id": "functions" if mode == "functions" else "social", "active": True}]})
             result = replay.original_frame_transport(observed)
             self.assertEqual(result["model"]["status"], status)
             self.assertEqual(result["model"]["query"], query)
+            self.assertEqual(owner["query"], "")
+            model["displayedQuery"] = "stale"
+            with self.assertRaises(GateError):
+                replay.original_frame_transport(observed)
+            model["displayedQuery"] = query if mode == "functions" else ""
             model["groups"] = [{"key": "content", "rows": [{
                 "kind": "moment", "rowKey": "unqualified", "title": "retained private body",
             }]}]
@@ -649,6 +654,38 @@ class OriginalReplayTests(unittest.TestCase):
             self.assertTrue(recorder.observe_search(time.monotonic() + 30)["accepted"])
             dom["rows"][0]["id"] = "old-object"
             self.assertFalse(recorder.observe_search(time.monotonic() + 30)["accepted"])
+
+    def test_local_function_dom_uses_actual_draft_and_refuses_stale_or_retained_content(self):
+        owner = search_owner()
+        owner.update({"query": "", "status": "idle", "currentIntent": False,
+                      "draft": {"query": "隐私", "mode": "functions", "filter": "social"},
+                      "page": None, "readObservation": None})
+        original = copy.deepcopy(owner)
+        dom = {"query": "隐私", "displayedQuery": "隐私", "rows": []}
+        receiver = SimpleNamespace(execute_script=lambda script: copy.deepcopy(dom))
+        gate = SimpleNamespace(receiver=receiver, common_fixture=SimpleNamespace(
+            input_ref={}, actor_scope={"alice": {"readIdentity": owner["identity"]}},
+        ), report=SimpleNamespace(runtime={"search": {}}))
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        with patch.object(replay, "async_harness", return_value=owner):
+            observed = recorder.observe_search(time.monotonic() + 30)
+            self.assertTrue(observed["accepted"])
+            self.assertEqual(observed["owner"], original)
+            self.assertEqual(owner, original)
+            for stale in ("", "previous content query"):
+                dom["displayedQuery"] = stale
+                self.assertFalse(recorder.observe_search(time.monotonic() + 30)["accepted"])
+            dom["displayedQuery"] = "隐私"
+            dom["rows"] = [{"rowKey": "private", "id": "post-1", "kind": "social-post",
+                            "sourceId": "private-source"}]
+            self.assertFalse(recorder.observe_search(time.monotonic() + 30)["accepted"])
+            dom["rows"] = []
+            owner["page"] = {"items": [{"title": "retained private body"}]}
+            self.assertFalse(recorder.observe_search(time.monotonic() + 30)["accepted"])
+            owner["page"] = None
+            owner["identity"] = "another activation"
+            with self.assertRaisesRegex(GateError, "actor activation changed"):
+                recorder.observe_search(time.monotonic() + 30)
 
     def test_exhausted_original_deadline_never_calls_a_port(self):
         gate = SimpleNamespace(receiver=object(), report=SimpleNamespace(runtime={"search": {}}),

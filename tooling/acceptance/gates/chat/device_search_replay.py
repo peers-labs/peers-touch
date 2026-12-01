@@ -38,7 +38,7 @@ def original_frame_transport(observation: dict[str, Any]) -> dict[str, Any]:
             or [row.get("rowKey") for row in content_rows]
             != [row.get("rowKey") for row in displayed]
             or model.get("query", "").strip() != draft["query"].strip()
-            or model.get("displayedQuery") != owner["query"]
+            or model.get("displayedQuery") != (draft["query"] if functions else owner["query"])
             or model.get("status") != owner["status"] or model.get("isProgressive")
             or model.get("opening") or bool(model.get("functionsMode")) != functions
             or owner["status"] not in ("ready", "error", "idle")
@@ -369,8 +369,9 @@ class DeviceSearchReplayRecorder:
         same_rows = sorted(dom.get("rows", []), key=lambda row: row.get("rowKey", "")) \
             == sorted(expected_rows, key=lambda row: row["rowKey"])
         draft = qualified.get("draft") or {"query": qualified["query"]}
+        displayed_query = draft["query"] if draft.get("mode") == "functions" else qualified["query"]
         return {"accepted": dom.get("query") == draft["query"].strip()
-                and dom.get("displayedQuery") == qualified["query"] and same_rows,
+                and dom.get("displayedQuery") == displayed_query and same_rows,
                 "owner": qualified, "dom": dom}
 
     def observe_frame(self, deadline: float) -> dict[str, Any]:
