@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto';
 import { create } from '@bufbuild/protobuf';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResourceRefSchema, ResolvedResourceSchema, SourceReadStateSchema } from '../../gen/proto/domain/search/search_pb';
-import { Audience_Kind, PostSchema, TextPostSchema } from '../../gen/proto/domain/social/post_pb';
+import { Audience_Kind, FeedObjectExplanationSchema, PostSchema, TextPostSchema } from '../../gen/proto/domain/social/post_pb';
 import { CommentSchema } from '../../gen/proto/domain/social/comment_pb';
 import type { PrivateMomentProjection } from '../../services/privateMomentsNative';
 import type { PrivateCommentProjection } from '../../services/privateCommentsNative';
@@ -113,6 +113,27 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('original loaded Social target observation', () => {
+  it.each([true, false])('exports the complete original private=%s feed explanation in the replay model', async privateContent => {
+    fixture(privateContent, false);
+    const explanation = create(FeedObjectExplanationSchema, {
+      objectId: 'post',
+      source: { kind: 1, stationDomain: 'station.test', stationPeerId: 'source-station' },
+      relationshipReason: { kind: 2, actorPtid: 'author', circleId: 'circle', stationDomain: 'station.test' },
+      audienceExplanation: { kind: privateContent ? Audience_Kind.FRIENDS : Audience_Kind.PUBLIC,
+        targetId: 'original-audience', viewerIsMember: true },
+      blockExplanation: { kind: 1, actorPtid: 'author' },
+    });
+    owner.moments.feedExplanations.post = explanation;
+    const before = structuredClone(explanation);
+    const result = await observe();
+    const { objectId: objectKey, ...fields } = before;
+    expect(result).toMatchObject({ accepted: true, post: { explanation: { ...fields, objectKey } } });
+    expect(result).toHaveProperty('post.explanation.objectKey', 'post');
+    expect(result).not.toHaveProperty('post.explanation.objectId');
+    expect(owner.moments.feedExplanations.post).toEqual(before);
+    expect(owner.acquire).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])('observes private=%s without plaintext, acquisition or mutation', async privateContent => {
     fixture(privateContent);
     const state = useSearchStore.getState();

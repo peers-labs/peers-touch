@@ -1,7 +1,7 @@
 /** Observes the original opened Social owners. Never acquires or opens content. */
 import { toJson } from '@bufbuild/protobuf';
 import { ResourceRefSchema, SourceReadStateSchema } from '../../gen/proto/domain/search/search_pb';
-import { Audience_Kind } from '../../gen/proto/domain/social/post_pb';
+import { Audience_Kind, type FeedObjectExplanation } from '../../gen/proto/domain/social/post_pb';
 import { captureSearchIdentity } from '../../services/search';
 import { isReadablePrivateMomentProjection } from '../../services/privateMomentsNative';
 import { useMomentsStore } from '../../store/moments';
@@ -167,6 +167,13 @@ async function bodyDigest(text: string) {
 const timestampMillis = (time: { seconds: bigint; nanos: number } | undefined) =>
   time === undefined ? undefined : Number(time.seconds) * 1000 + time.nanos / 1_000_000;
 
+function originalFeedExplanation(value: FeedObjectExplanation | undefined) {
+  if (!value) return undefined;
+  // The replay model owns objectKey; its transport encodes that as objectId.
+  const { objectId: objectKey, ...fields } = value;
+  return { ...fields, objectKey };
+}
+
 export async function observeSearchSocialTarget({ originalRequestId }: { originalRequestId: string }) {
   if (!originalRequestId?.trim()) return refused('missing-open-id');
   const captured = captureLoadedTarget(originalRequestId);
@@ -215,7 +222,7 @@ export async function observeSearchSocialTarget({ originalRequestId }: { origina
       generation: acquired(value.privatePost?.generation),
       createdAtMillis: acquired(value.privatePost?.createdAtMillis ?? timestampMillis(value.post.createdAt)),
       audienceKind: acquired(value.privatePost?.audienceKind ?? value.post.audience?.kind),
-      explanation: value.explanation ? JSON.parse(signature(value.explanation)) : undefined,
+      explanation: originalFeedExplanation(value.explanation),
       commentsCount: acquired(value.isPrivate ? value.privatePost?.commentsCount
         : value.post.stats ? String(value.post.stats.commentsCount) : undefined),
       reactions: acquired(value.isPrivate && !value.privatePost?.reactionsHydrated ? undefined
