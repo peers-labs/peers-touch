@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { invoke } from '@tauri-apps/api/core';
@@ -1054,6 +1055,27 @@ describe('Moments acceptance harness', () => {
       expect.anything(),
     );
   });
+
+  it.each(['PUBLISHED', 'REMOTE_DELIVERY_PENDING', 'REMOTE_DELIVERY_RETRYING'])(
+    'retains the original private write receipt when publication is %s', async state => {
+      const postId = 'post-original-private';
+      momentsState.createPost.mockImplementation(async () => {
+        privateState.publish = { state };
+        return postId;
+      });
+
+      const result = await harness().probeTypedPrivateMomentRejection({
+        draftId: 'original-private-draft', revision: 1, text: 'original private text',
+        audienceKind: 'FRIENDS', momentKind: 'TEXT',
+      });
+
+      expect(result).toMatchObject({
+        rejected: false, state, transientPostId: postId,
+        postIdSha256: createHash('sha256').update(postId).digest('hex'),
+      });
+      expect(momentsState.createPost).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('reports typed private Moment rejection without fabricating a post', async () => {
     privateState.platform = 'native';

@@ -1349,6 +1349,9 @@ export function installAcceptanceHarness(): void {
           state: result.state,
           errorCode: result.errorCode,
           transientPostId: result.transientPostId,
+          ...(result.postIdSha256
+            ? { postIdSha256: result.postIdSha256 }
+            : {}),
         };
       } catch {
         const publish = usePrivateMomentsStore.getState().publish;
