@@ -312,7 +312,11 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
                 self.mobile.write(text)
                 self.mobile.send()
                 message_id = self.wait_desktop_message(conversation_id, text, own=False)
-            self.mobile.wait_message(message_id, text, own=sender == self.mobile_id)
+            try:
+                self.mobile.wait_message(message_id, text, own=sender == self.mobile_id)
+            except GateError:
+                self._capture_failed_message(conversation_id, message_id, kind, direction, sample)
+                raise
             # Semantic observation checks visible text; exact persisted content is a separate check.
             for client_id in (sender, receiver):
                 self.runtime.wait_for_message(
@@ -348,6 +352,42 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
                 **({"senderReceipt": "read"} if kind == "direct" else {}),
             }
         return directions
+
+    def _capture_failed_message(
+        self, conversation_id: str, message_id: str, kind: str, direction: str, sample: str,
+    ) -> None:
+        capture_id = f"{sample}-{kind}-{direction}-failed-message"
+        diagnostic: dict[str, Any] = {
+            "conversationId": conversation_id, "messageId": message_id,
+            "direction": direction, "supportingDiagnosticOnly": True,
+        }
+        # Capture the failed UI before reading state. Never reconcile or retry
+        # the Journey here: its original receiver-visible failure stays failed.
+        operations = (
+            ("mobileDom", lambda: self.mobile.binding.capture_web_dom(
+                self.mobile_id, capture_id,
+            ).to_dict()),
+            ("mobileScreenshot", lambda: self.mobile.binding.capture_screenshot(
+                self.mobile_id, capture_id,
+            ).to_dict()),
+            ("desktopDom", lambda: self.gate.save_dom(self.desktop, capture_id)),
+            ("desktopScreenshot", lambda: self.gate.save_screenshot(self.desktop, capture_id)),
+            ("mobileProjection", lambda: self.runtime.call_action(
+                self.mobile_id, "messaging.projection.read",
+                {"conversationId": conversation_id, "messageId": message_id},
+            )),
+            ("desktopProjection", lambda: self.runtime.call_action(
+                self.desktop_id, "interactionProjection",
+                {"conversationId": conversation_id,
+                 "kind": "friend" if kind == "direct" else "group", "messageId": message_id},
+            )),
+        )
+        for name, capture in operations:
+            try:
+                diagnostic[name] = capture()
+            except Exception as error:
+                diagnostic[name] = {"captureError": f"{type(error).__name__}: {error}"}
+        self.gate.report.runtime.setdefault("failedMessageDiagnostics", []).append(diagnostic)
 
 
 def _projected_mobile_message_id(

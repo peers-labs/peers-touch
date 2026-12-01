@@ -193,6 +193,66 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
         runtime.call_action.assert_not_called()
         gate.save_screenshot.assert_not_called()
 
+    def test_failed_receiver_capture_preserves_failure_and_does_not_reconcile(self) -> None:
+        for broken_capture in (False, True):
+            with self.subTest(broken_capture=broken_capture):
+                runtime = self._native_text_test_runtime()
+                gate = MagicMock()
+                gate.report.runtime = {}
+                journey = MixedNativeText(
+                    runtime, gate, desktop_id="d", mobile_id="m", timeout_seconds=1,
+                )
+                events = []
+                failure = GateError("original receiver-visible failure")
+
+                def wait_message(*_args, **_kwargs):
+                    self.assertEqual(events, [])
+                    events.append("failed-assertion")
+                    raise failure
+
+                def capture_dom(*_args):
+                    events.append("mobile-dom")
+                    if broken_capture:
+                        raise RuntimeError("capture unavailable")
+                    return MagicMock()
+
+                def read(client_id, action, payload):
+                    self.assertEqual(events, ["failed-assertion", "mobile-dom"])
+                    self.assertEqual(payload["messageId"], "message-id")
+                    return {"clientId": client_id, "action": action}
+
+                runtime.mobile_binding.capture_web_dom.side_effect = capture_dom
+                runtime.call_action.side_effect = read
+                with patch.object(journey, "open"), patch.object(
+                    journey, "send_desktop", return_value="message-id",
+                ), patch.object(
+                    journey.mobile, "wait_message", side_effect=wait_message,
+                ), patch(
+                    "tooling.acceptance.gates.chat.mixed_native_text._exercise_typing",
+                ):
+                    with self.assertRaises(GateError) as caught:
+                        journey.exchange("conversation-id", "direct", sample="proof")
+                self.assertIs(caught.exception, failure)
+                runtime.wait_for_message.assert_not_called()
+                self.assertEqual(runtime.call_action.call_args_list, [
+                    call("m", "messaging.projection.read", {
+                        "conversationId": "conversation-id", "messageId": "message-id",
+                    }),
+                    call("d", "interactionProjection", {
+                        "conversationId": "conversation-id", "messageId": "message-id",
+                        "kind": "friend",
+                    }),
+                ])
+                diagnostic, = gate.report.runtime["failedMessageDiagnostics"]
+                self.assertTrue(diagnostic["supportingDiagnosticOnly"])
+                if broken_capture:
+                    self.assertEqual(
+                        diagnostic["mobileDom"]["captureError"],
+                        "RuntimeError: capture unavailable",
+                    )
+                gate.save_screenshot.assert_called_once()
+                runtime.mobile_binding.capture_screenshot.assert_called_once()
+
     def test_conversation_draft_proof_rejects_cross_talk_and_restores_originals(self) -> None:
         for cross_talk in (False, True):
             with self.subTest(cross_talk=cross_talk):
