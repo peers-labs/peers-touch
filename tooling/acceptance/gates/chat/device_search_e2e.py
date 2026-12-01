@@ -111,6 +111,55 @@ def validate_geometry(search: dict) -> None:
         require(compact_search_rows(observation["results"].get("presentation", {}).get("rows")),
                 f"{name} must preserve 44px rows, proportional metadata and complete text")
 
+def validate_ui_inventory(search: dict, source_ref: ArtifactRef, store: EvidenceStore) -> dict:
+    """Keep original obligations and bind additional captures to the frozen journal."""
+    ui = search.get("ui", {})
+    require(isinstance(ui, dict) and UI_ASSERTIONS <= set(ui),
+            "all Search UI obligations require evidence")
+    record = search.get("originalReplay")
+    if record is None:
+        require(set(ui) == UI_ASSERTIONS, "unrecorded Search UI evidence")
+        return ui
+
+    def load(value: dict, kind: str) -> dict:
+        ref = ArtifactRef.from_dict(value)
+        require((ref.workspace_id, ref.gate_id, ref.run_id) ==
+                (source_ref.workspace_id, source_ref.gate_id, source_ref.run_id),
+                "Search replay capture requires the original current run")
+        envelope = store.read_json(ref)
+        require(envelope.get("artifactKind") == "search-replay-transport"
+                and isinstance(envelope.get("payload"), dict)
+                and envelope["payload"].get("artifactKind") == kind,
+                "Search replay capture requires its original transport kind")
+        return envelope["payload"]
+
+    require(isinstance(record, dict) and record.get("kind") == "original-operation-observations"
+            and record.get("state") == "recorded", "Search replay journal must be frozen")
+    journal = load(record.get("journalRef"), "search-original-journal")
+    frames, entries = journal.get("frames"), journal.get("entries")
+    require(isinstance(frames, list) and 0 < len(frames) <= 64
+            and isinstance(entries, list) and len(entries) <= 64
+            and record.get("frameCount") == len(frames) and record.get("entryCount") == len(entries)
+            and journal.get("gaps") == [] and record.get("gapCount") == 0
+            and journal.get("fixture", {}).get("inputRef") == record.get("inputRef"),
+            "Search replay capture inventory must be complete")
+    captures = [(frame.get("name"), frame.get("frameRef"), "search-original-frame")
+                for frame in frames]
+    require(len({name for name, _, _ in captures}) == len(frames),
+            "Search replay capture names must be unique")
+    captures.extend((entry.get("name", "") + "_before_open", entry["beforeObservationRef"],
+                     "search-original-operation-frame")
+                    for entry in entries if entry.get("beforeObservationRef"))
+    expected = UI_ASSERTIONS | {name for name, _, _ in captures}
+    require(set(ui) == expected, "Search UI evidence must match the original capture inventory")
+    for name, ref, kind in captures:
+        require(isinstance(name, str) and bool(name), "Search replay capture requires its original name")
+        frame = load(ref, kind)
+        require(frame.get("inputRef") == record.get("inputRef")
+                and all(frame.get(field) == ui[name].get(field) for field in ("screenshot", "dom")),
+                f"{name} must retain its original screenshot and DOM")
+    return ui
+
 
 def validate_search_report(report: dict, source_ref: ArtifactRef, store: EvidenceStore) -> None:
     validate_report(
@@ -120,9 +169,8 @@ def validate_search_report(report: dict, source_ref: ArtifactRef, store: Evidenc
     )
     search = report["runtime"].get("search")
     require(isinstance(search, dict), "Search evidence is required")
-    ui = search.get("ui", {})
-    require(set(ui) == UI_ASSERTIONS, "all Search UI obligations require evidence")
-    for name in UI_ASSERTIONS:
+    ui = validate_ui_inventory(search, source_ref, store)
+    for name in ui:
         require(ui[name].get("actor") == "alice", f"{name} must use the receiving native window")
         rendering = ui[name].get("rendering", {})
         require(rendering.get("painted") is True, f"{name} requires a painted native surface")
