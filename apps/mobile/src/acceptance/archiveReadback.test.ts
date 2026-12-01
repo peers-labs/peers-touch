@@ -5,6 +5,7 @@ import { sanitizeArchiveReadback } from './projection';
 import {
   messagingAcceptanceArchiveObservation,
   type MessagingArchiveReadback,
+  type MessagingArchivePendingEngine,
 } from '../services/mobileCommands';
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -30,6 +31,18 @@ function readback(): MessagingArchiveReadback {
 }
 
 describe('bounded native archive readback', () => {
+  it('exports only the native pending scope without session, secrets or live-worker status', () => {
+    const native: MessagingArchivePendingEngine = {
+      profileId: 'profile', stationPeerId: 'station', stationOrigin: 'https://station.test',
+      actorPtid: 'actor', deviceId: 'replacement',
+      capturePhase: 'pending_engine_before_restore', activationGeneration: 1,
+      deviceEnrolled: false,
+    };
+    const polluted = { ...native, sessionId: 'never-export', phrase: 'never-export', active: false };
+    expect(sanitizeArchiveReadback(polluted)).toEqual(native);
+    expect(JSON.stringify(sanitizeArchiveReadback(polluted))).not.toContain('never-export');
+  });
+
   it('preserves independent hashes, identity and links without exporting extra native fields', () => {
     const native = readback();
     const polluted = { ...native, storageKey: 'never-export', phrase: 'never-export' };

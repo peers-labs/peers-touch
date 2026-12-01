@@ -213,6 +213,18 @@ authority event/head identity. Host observer tests do not prove native restore.
 The archive phase must qualify unlogged native input and a genuinely fresh
 Alice installation through Machine Dev, keep Bob unchanged, and complete the
 original Recovery checks before it can claim PASS.
+
+Before arming that observation, read `recovery.archive.observation` with action
+`scope`. The native command authenticates the current session and OS generation,
+then reads the retained engine's profile, Station, origin, Actor, device,
+positive activation generation and pending enrollment. Identity continuity
+failure can stop the worker while retaining this engine for restore, so a
+live-worker status is not a valid prerequisite. Only an absent engine returns
+null and permits another read within the original deadline; foreign scope,
+enrolled devices and native read failures stop the Journey. This read neither
+arms nor consumes the observer. The original arm, native restore and committed
+pre-activation capture each still execute once.
+
 The parent recomputes the original eleven pair assertions and the eight archive
 assertions through the same Gate producer. Every original Journey observation
 and completed restart, draft and receiver step remains required. Missing, failed

@@ -67,6 +67,7 @@ pub struct MessagingIdentityRecoveryInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AcceptanceArchiveAction {
+    Scope,
     Source,
     Arm,
     Read,
@@ -87,7 +88,7 @@ pub struct AcceptanceArchiveObservationInput {
 
 #[cfg(feature = "acceptance-harness")]
 enum AcceptanceArchiveReply<'a> {
-    Immediate(Option<super::lifecycle::AcceptanceArchiveReadback>),
+    Immediate(Option<super::lifecycle::AcceptanceArchiveOutput>),
     Read(super::lifecycle::AcceptanceArchiveRead<'a>),
 }
 
@@ -96,7 +97,7 @@ enum AcceptanceArchiveReply<'a> {
 pub async fn messaging_acceptance_archive_observation<R: Runtime>(
     app: AppHandle<R>,
     input: AcceptanceArchiveObservationInput,
-) -> MobileResult<Option<super::lifecycle::AcceptanceArchiveReadback>> {
+) -> MobileResult<Option<super::lifecycle::AcceptanceArchiveOutput>> {
     let runtime = app.state::<MobileMessagingRuntime>();
     let rejection = std::cell::Cell::new("oauth_read_admission");
     let admitted = app.state::<OAuthCoordinator>().with_read_admission(None, (), |_| {
@@ -126,25 +127,38 @@ pub async fn messaging_acceptance_archive_observation<R: Runtime>(
                 os_generation,
             };
             Ok(match input.action {
+                AcceptanceArchiveAction::Scope if input.selection.is_none() => {
+                    runtime.acceptance_archive_pending_engine(scope)
+                        .map(|value| AcceptanceArchiveReply::Immediate(
+                            value.map(super::lifecycle::AcceptanceArchiveOutput::PendingEngine),
+                        ))
+                }
                 AcceptanceArchiveAction::Source => {
                     let selection = input.selection.clone().ok_or_else(|| {
                         MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")
                     });
                     selection.and_then(|selection| runtime.acceptance_archive_source(scope, selection))
-                        .map(AcceptanceArchiveReply::Immediate)
+                        .map(|value| AcceptanceArchiveReply::Immediate(
+                            value.map(super::lifecycle::AcceptanceArchiveOutput::Rows),
+                        ))
                 }
                 AcceptanceArchiveAction::Arm => {
                     let selection = input.selection.clone().ok_or_else(|| {
                         MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")
                     });
                     selection.and_then(|selection| runtime.arm_acceptance_archive_observation(scope, selection))
-                        .map(AcceptanceArchiveReply::Immediate)
+                        .map(|value| AcceptanceArchiveReply::Immediate(
+                            value.map(super::lifecycle::AcceptanceArchiveOutput::Rows),
+                        ))
                 }
                 AcceptanceArchiveAction::Read if input.selection.is_none() => {
                     runtime.begin_acceptance_archive_read(scope).map(AcceptanceArchiveReply::Read)
                 }
                 AcceptanceArchiveAction::Cancel if input.selection.is_none() => {
-                    runtime.cancel_acceptance_archive_observation(&scope).map(AcceptanceArchiveReply::Immediate)
+                    runtime.cancel_acceptance_archive_observation(&scope)
+                        .map(|value| AcceptanceArchiveReply::Immediate(
+                            value.map(super::lifecycle::AcceptanceArchiveOutput::Rows),
+                        ))
                 }
                 _ => Err(MobileError::messaging("ARCHIVE_OBSERVATION_SELECTION_INVALID")),
             })
@@ -153,7 +167,8 @@ pub async fn messaging_acceptance_archive_observation<R: Runtime>(
     match admitted {
         Ok(result) => match result? {
             AcceptanceArchiveReply::Immediate(value) => Ok(value),
-            AcceptanceArchiveReply::Read(read) => read.wait(std::time::Duration::from_secs(30)).await,
+            AcceptanceArchiveReply::Read(read) => read.wait(std::time::Duration::from_secs(30)).await
+                .map(|value| value.map(super::lifecycle::AcceptanceArchiveOutput::Rows)),
         },
         Err(()) => {
             log::warn!(

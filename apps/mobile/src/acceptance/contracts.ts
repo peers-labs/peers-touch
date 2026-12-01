@@ -12,7 +12,7 @@ import type {
 import type {
   MessagingVoiceNoteMetadata,
   MessagingArchiveObservationInput,
-  MessagingArchiveReadback,
+  MessagingArchiveObservationOutput,
   MobileOAuthProvider,
   OAuthPublicPhase,
   PrivateCommentIntent,
@@ -1502,7 +1502,7 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
   };
   'recovery.archive.observation': {
     input: Pick<MessagingArchiveObservationInput, 'action' | 'selection'>;
-    output: MessagingArchiveReadback | null;
+    output: MessagingArchiveObservationOutput | null;
   };
   'recovery.backup.completion': {
     input: undefined;

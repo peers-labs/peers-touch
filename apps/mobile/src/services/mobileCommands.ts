@@ -618,7 +618,7 @@ export interface MessagingRecoveryPreflightResult {
 }
 
 export interface MessagingArchiveObservationInput extends Omit<MessagingIdentityRecoveryInput, 'deviceId'> {
-  action: 'source' | 'arm' | 'read' | 'cancel';
+  action: 'scope' | 'source' | 'arm' | 'read' | 'cancel';
   selection?: { conversationId: string; messageIds: string[] };
 }
 
@@ -650,10 +650,23 @@ export interface MessagingArchiveReadback {
   };
 }
 
+export interface MessagingArchivePendingEngine {
+  profileId: string;
+  stationPeerId: string;
+  stationOrigin: string;
+  actorPtid: string;
+  deviceId: string;
+  capturePhase: 'pending_engine_before_restore';
+  activationGeneration: number;
+  deviceEnrolled: false;
+}
+
+export type MessagingArchiveObservationOutput = MessagingArchiveReadback | MessagingArchivePendingEngine;
+
 // Registered only by the native acceptance-harness build.
 export function messagingAcceptanceArchiveObservation(
   input: MessagingArchiveObservationInput,
-): Promise<MessagingArchiveReadback | null> {
+): Promise<MessagingArchiveObservationOutput | null> {
   return invoke('messaging_acceptance_archive_observation', { input });
 }
 

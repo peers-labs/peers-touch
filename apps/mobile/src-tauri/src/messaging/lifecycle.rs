@@ -321,6 +321,28 @@ pub struct AcceptanceArchiveReadback {
 }
 
 #[cfg(feature = "acceptance-harness")]
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceArchivePendingEngine {
+    pub profile_id: String,
+    pub station_peer_id: String,
+    pub station_origin: String,
+    pub actor_ptid: String,
+    pub device_id: String,
+    pub capture_phase: &'static str,
+    pub activation_generation: u64,
+    pub device_enrolled: bool,
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum AcceptanceArchiveOutput {
+    Rows(AcceptanceArchiveReadback),
+    PendingEngine(AcceptanceArchivePendingEngine),
+}
+
+#[cfg(feature = "acceptance-harness")]
 struct AcceptanceArchiveObservation {
     scope: AcceptanceArchiveScope,
     selection: super::adapter::AcceptanceArchiveSelection,
@@ -401,6 +423,41 @@ pub struct MobileMessagingRuntime {
 }
 
 impl MobileMessagingRuntime {
+    #[cfg(feature = "acceptance-harness")]
+    pub(crate) fn acceptance_archive_pending_engine(
+        &self,
+        scope: AcceptanceArchiveScope,
+    ) -> MobileResult<Option<AcceptanceArchivePendingEngine>> {
+        let active = self.active.lock()
+            .map_err(|_| MobileError::messaging("ARCHIVE_OBSERVATION_LOCK_FAILED"))?;
+        let Some(current) = active.as_ref() else { return Ok(None) };
+        if !scope.matches_engine(&current.engine) {
+            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"));
+        }
+        if DeviceEnrollmentRepository::pending_device_enrollment(current.engine.store())
+            .map_err(MobileError::messaging)?.is_none()
+        {
+            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_FRESH_DEVICE_REQUIRED"));
+        }
+        // Identity continuity failure parks the engine and ends its worker.
+        // Read the retained generation without requiring that worker to be live.
+        let activation_generation = current.worker.lifecycle_generation()
+            .map_err(MobileError::messaging)?;
+        if activation_generation == 0 {
+            return Err(MobileError::messaging("ARCHIVE_OBSERVATION_SCOPE_STALE"));
+        }
+        Ok(Some(AcceptanceArchivePendingEngine {
+            profile_id: scope.profile_id,
+            station_peer_id: scope.station_peer_id,
+            station_origin: scope.station_origin,
+            actor_ptid: scope.actor_ptid,
+            device_id: scope.device_id,
+            capture_phase: "pending_engine_before_restore",
+            activation_generation,
+            device_enrolled: false,
+        }))
+    }
+
     #[cfg(feature = "acceptance-harness")]
     pub(crate) fn acceptance_archive_source(
         &self,
@@ -1908,6 +1965,62 @@ mod tests {
             lifecycle_generation: 1,
             os_generation: 1,
         }
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_pending_scope_reads_a_failed_retained_engine_without_arming() {
+        let path = temp_database("archive-pending-scope");
+        let engine = Arc::new(MobileMessagingEngine::open(
+            &path, "profile-1".into(), "station-1".into(), "https://station.example".into(),
+            "ptid:alice".into(), "mobile-device-1".into(), &[7; 32], [8; 32], 1,
+            "unit-token".into(), &crate::messaging::engine::NoopSeedBackup,
+            crate::messaging::engine::noop_prekey_backup(),
+        ).unwrap());
+        let runtime = MobileMessagingRuntime::default();
+        let scope = archive_observer_scope();
+        assert_eq!(runtime.acceptance_archive_pending_engine(scope.clone()).unwrap(), None);
+        let worker = idle_worker();
+        {
+            let mut state = worker.state.0.lock().unwrap();
+            state.lifecycle = fail_engine(&state.lifecycle, worker.fence, 4).unwrap();
+        }
+        assert!(!worker.is_active().unwrap());
+        *runtime.active.lock().unwrap() = Some(ActiveMessagingRuntime {
+            engine: engine.clone(), worker,
+        });
+        assert!(runtime.status().is_err());
+        let observed = runtime.acceptance_archive_pending_engine(scope.clone()).unwrap().unwrap();
+        assert_eq!(observed.capture_phase, "pending_engine_before_restore");
+        assert_eq!(observed.activation_generation, 1);
+        assert!(!observed.device_enrolled);
+        assert_eq!(observed.device_id, engine.scope().device_id);
+        assert_eq!(observed.station_origin, engine.scope().station_origin);
+        assert!(runtime.archive_observation.lock().unwrap().is_none());
+        let json = serde_json::to_value(AcceptanceArchiveOutput::PendingEngine(observed)).unwrap();
+        assert_eq!(json["capturePhase"], "pending_engine_before_restore");
+        assert!(json.get("sessionId").is_none());
+        assert!(json.get("rows").is_none());
+        for field in ["profile", "station", "origin", "actor", "device"] {
+            let mut wrong = scope.clone();
+            match field {
+                "profile" => wrong.profile_id.push('x'),
+                "station" => wrong.station_peer_id.push('x'),
+                "origin" => wrong.station_origin.push('x'),
+                "actor" => wrong.actor_ptid.push('x'),
+                _ => wrong.device_id.push('x'),
+            }
+            assert!(runtime.acceptance_archive_pending_engine(wrong).is_err(), "{field}");
+        }
+        {
+            let active = runtime.active.lock().unwrap();
+            active.as_ref().unwrap().worker.state.0.lock().unwrap()
+                .lifecycle.lifecycle_generation = 0;
+        }
+        assert!(runtime.acceptance_archive_pending_engine(scope.clone()).is_err());
+        engine.store().complete_device_enrollment("mobile-device-1").unwrap();
+        assert!(runtime.acceptance_archive_pending_engine(scope).is_err());
+        assert!(runtime.archive_observation.lock().unwrap().is_none());
     }
 
     #[cfg(feature = "acceptance-harness")]

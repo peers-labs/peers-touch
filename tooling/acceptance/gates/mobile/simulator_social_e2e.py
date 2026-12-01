@@ -5396,17 +5396,10 @@ return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
             if scope.get("deviceId") is None or scope.get("deviceId") == "":
                 return None
             device_id = self._text(scope["deviceId"], "Archive destination device")
-            snapshot = self._mapping(
-                session.call_action("debug.snapshot.read"), "Archive native snapshot",
-            )
-            messaging = self._mapping(snapshot.get("messaging"), "Archive native messaging section")
-            if messaging.get("status") != "ok" or messaging.get("error") is not None:
-                raise GateError("Archive native messaging observation failed")
-            runtime = self._mapping(messaging.get("data"), "Archive native engine status")
-            if not isinstance(runtime.get("active"), bool):
-                raise GateError("Archive native engine status is invalid")
-            if not runtime["active"]:
+            observed = session.call_action("recovery.archive.observation", {"action": "scope"})
+            if observed is None:
                 return None
+            runtime = self._mapping(observed, "Archive native pending engine scope")
             if any(runtime.get(key) != expected for key, expected in (
                 ("profileId", profile_id), ("stationPeerId", station_peer_id),
                 ("stationOrigin", station_origin), ("actorPtid", actor_ptid),
@@ -5415,15 +5408,15 @@ return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
                 raise GateError("Archive native engine belongs to another scope")
             generation = runtime.get("activationGeneration")
             if (
-                runtime.get("deviceEnrolled") is not False
+                runtime.get("capturePhase") != "pending_engine_before_restore"
+                or runtime.get("deviceEnrolled") is not False
                 or type(generation) is not int or generation <= 0
-                or runtime.get("workerPhase") not in {"running", "suspended"}
             ):
                 raise GateError("Archive native engine is not pending identity recovery")
             return scope
 
-        # Native active means the worker exists, including a parked recovery
-        # engine. It does not require the frontend lifecycle to become ACTIVE.
+        # The native archive owner observes a retained pending engine even when
+        # identity continuity failure has ended its worker.
         return self._wait_for_value(read, "Archive pending authenticated native engine")
 
     def _archive_visible_history(
