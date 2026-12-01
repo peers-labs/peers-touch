@@ -4823,6 +4823,13 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
                 return {"session": fixture["destinationAuthentication"]}
             if action == "lifecycle.scope.read":
                 return {"activeStationPeerId": "station", "activeActorPtid": "alice", "deviceId": "fresh-device"}
+            if action == "debug.snapshot.read":
+                return {"messaging": {"status": "ok", "error": None, "data": {
+                    "active": True, "profileId": "profile", "stationPeerId": "station",
+                    "stationOrigin": "https://station.example.test", "actorPtid": "alice",
+                    "deviceId": "fresh-device", "deviceEnrolled": False,
+                    "activationGeneration": 1, "workerPhase": "running",
+                }}}
             if action == "recovery.archive.observation":
                 return (fixture["restored"] if payload["action"] == "read" else
                         fixture["redaction"] if payload["action"] == "source" else None)
@@ -4948,6 +4955,10 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
         result, events = self.exercise()
         self.assertIsNotNone(result)
         require_archive_tail(result)
+        self.assertLess(events.index("target:debug.snapshot.read:"),
+                        events.index("target:recovery.archive.observation:arm"))
+        self.assertEqual(events.count("target:recovery.archive.observation:arm"), 1)
+        self.assertEqual(events.count("target:recovery.archive.observation:read"), 1)
         self.assertLess(events.index("target:recovery.archive.observation:arm"),
                         events.index("native_recovery_begin_restore"))
         self.assertLess(events.index("target:recovery.archive.observation:read"), events.index("wait-active"))
@@ -5008,6 +5019,78 @@ class RecoveryArchiveTailExecutionTests(unittest.TestCase):
                 if failure in {"lost-edit", "read-null"}:
                     self.assertNotIn("wait-active", events)
                     self.assertIn("target:recovery.archive.observation:cancel", events)
+
+class RecoveryArchivePendingEngineTests(unittest.TestCase):
+    def read(self, snapshots, *, scope=None, timeout=False):
+        gate = object.__new__(SimulatorSocialGate)
+        session = Mock()
+        values = iter(snapshots)
+        session.call_action.side_effect = lambda action: (
+            scope if scope is not None else {
+                "activeStationPeerId": "station", "activeActorPtid": "alice", "deviceId": "fresh",
+            }
+        ) if action == "lifecycle.scope.read" else next(values)
+        with patch(
+            "tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+            side_effect=[0, 0, 31] if timeout else [0, 0, 1, 2, 31],
+        ), patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            result = gate._wait_for_archive_pending_engine(
+                session, profile_id="profile", station_peer_id="station",
+                station_origin="https://station.test", actor_ptid="alice",
+            )
+        return result, session
+
+    def snapshot(self, **changes):
+        return {"messaging": {"status": "ok", "error": None, "data": {
+            "active": True, "profileId": "profile", "stationPeerId": "station",
+            "stationOrigin": "https://station.test", "actorPtid": "alice",
+            "deviceId": "fresh", "deviceEnrolled": False,
+            "activationGeneration": 1, "workerPhase": "suspended", **changes,
+        }}}
+
+    def test_waits_for_actual_native_engine_without_waiting_for_frontend_active(self):
+        result, session = self.read([
+            self.snapshot(active=False), self.snapshot(),
+        ], scope={
+            "activeStationPeerId": "station", "activeActorPtid": "alice",
+            "deviceId": "fresh", "phase": "BOOTSTRAPPING",
+        })
+        self.assertEqual(result["phase"], "BOOTSTRAPPING")
+        self.assertEqual([call.args[0] for call in session.call_action.call_args_list], [
+            "lifecycle.scope.read", "debug.snapshot.read",
+            "lifecycle.scope.read", "debug.snapshot.read",
+        ])
+
+    def test_native_engine_absence_exhausts_original_deadline(self):
+        with self.assertRaisesRegex(GateError, "did not converge"):
+            self.read([self.snapshot(active=False)], timeout=True)
+
+    def test_foreign_native_scope_and_non_pending_status_fail_immediately(self):
+        for key, value in (
+            ("profileId", "foreign"), ("stationPeerId", "foreign"),
+            ("stationOrigin", "https://foreign.test"), ("actorPtid", "bob"),
+            ("deviceId", "old"), ("active", None), ("active", 1),
+            ("deviceEnrolled", True), ("deviceEnrolled", None),
+            ("activationGeneration", 0), ("activationGeneration", True),
+            ("workerPhase", "stopping"),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(GateError):
+                self.read([self.snapshot(**{key: value})])
+
+    def test_invalid_or_failed_native_read_is_not_retried(self):
+        for snapshot in (
+            None, {}, {"messaging": None}, {"messaging": {"status": "empty", "data": None}},
+            {"messaging": {"status": "error", "error": "native read failed", "data": None}},
+            {"messaging": {"status": "ok", "error": None, "data": None}},
+        ):
+            with self.subTest(snapshot=snapshot), self.assertRaises(GateError):
+                self.read([snapshot])
+
+    def test_foreign_authenticated_scope_fails_before_native_read(self):
+        with self.assertRaisesRegex(GateError, "another account"):
+            self.read([], scope={
+                "activeStationPeerId": "station", "activeActorPtid": "bob", "deviceId": "fresh",
+            })
 
 
 if __name__ == "__main__":

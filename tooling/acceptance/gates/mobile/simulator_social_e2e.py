@@ -193,6 +193,7 @@ RECOVERY_RELAUNCH_ACTIONS = (
     "build.identity",
     "lifecycle.waitReady",
     "lifecycle.scope.read",
+    "debug.snapshot.read",
     "messaging.projection.read",
     "reliability.draft.read",
     "station.route.snapshot",
@@ -5218,12 +5219,10 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             ):
                 raise GateError("Archive login does not bind original Alice")
             self._restart_ios_application(destination, force_kill=False)
-            pending_scope = self._wait_for_value(
-                lambda: (value if (value := destination.call_action("lifecycle.scope.read"))
-                         and value.get("activeStationPeerId") == sender.station_peer_id
-                         and value.get("activeActorPtid") == sender.ptid
-                         and value.get("deviceId") else None),
-                "Archive pending authenticated engine",
+            pending_scope = self._wait_for_archive_pending_engine(
+                destination, profile_id=source["profileId"],
+                station_peer_id=sender.station_peer_id,
+                station_origin=sender.station_url.rstrip("/"), actor_ptid=sender.ptid,
             )
             destination_scope = {
                 "profileId": source["profileId"], "stationPeerId": sender.station_peer_id,
@@ -5378,6 +5377,54 @@ return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
                 destination.switch_to_app_webview()
                 if destination.call_action("recovery.archive.observation", {"action": "cancel"}) is not None:
                     raise GateError("Archive observer cancellation failed")
+
+    def _wait_for_archive_pending_engine(
+        self, session: Any, *, profile_id: str, station_peer_id: str,
+        station_origin: str, actor_ptid: str,
+    ) -> dict[str, Any]:
+        def read() -> dict[str, Any] | None:
+            scope = self._mapping(
+                session.call_action("lifecycle.scope.read"), "Archive authenticated scope",
+            )
+            for key, expected in (
+                ("activeStationPeerId", station_peer_id), ("activeActorPtid", actor_ptid),
+            ):
+                if scope.get(key) is None or scope.get(key) == "":
+                    return None
+                if scope[key] != expected:
+                    raise GateError("Archive authenticated scope belongs to another account")
+            if scope.get("deviceId") is None or scope.get("deviceId") == "":
+                return None
+            device_id = self._text(scope["deviceId"], "Archive destination device")
+            snapshot = self._mapping(
+                session.call_action("debug.snapshot.read"), "Archive native snapshot",
+            )
+            messaging = self._mapping(snapshot.get("messaging"), "Archive native messaging section")
+            if messaging.get("status") != "ok" or messaging.get("error") is not None:
+                raise GateError("Archive native messaging observation failed")
+            runtime = self._mapping(messaging.get("data"), "Archive native engine status")
+            if not isinstance(runtime.get("active"), bool):
+                raise GateError("Archive native engine status is invalid")
+            if not runtime["active"]:
+                return None
+            if any(runtime.get(key) != expected for key, expected in (
+                ("profileId", profile_id), ("stationPeerId", station_peer_id),
+                ("stationOrigin", station_origin), ("actorPtid", actor_ptid),
+                ("deviceId", device_id),
+            )):
+                raise GateError("Archive native engine belongs to another scope")
+            generation = runtime.get("activationGeneration")
+            if (
+                runtime.get("deviceEnrolled") is not False
+                or type(generation) is not int or generation <= 0
+                or runtime.get("workerPhase") not in {"running", "suspended"}
+            ):
+                raise GateError("Archive native engine is not pending identity recovery")
+            return scope
+
+        # Native active means the worker exists, including a parked recovery
+        # engine. It does not require the frontend lifecycle to become ACTIVE.
+        return self._wait_for_value(read, "Archive pending authenticated native engine")
 
     def _archive_visible_history(
         self, session: Any, ids: Mapping[str, str], texts: Mapping[str, str],
