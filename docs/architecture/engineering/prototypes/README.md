@@ -273,21 +273,21 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-bb657197d806911fcc004f01",
-        "revision": 61,
+        "revision": 63,
         "request": "真实原始 Social 公开来源也声明 noStore；回放错误地把 noStore 当作私密来源并要求公开评论提供私密回执。按原始公开来源身份修复唯一回放准入，保留全部禁止缓存、新读取、原始回执与私密拒绝规则。",
         "requestRef": "original-social-no-store:16b652c177fb58be21ae1f216a581f5e63cae784a98bada15e78da5eb1540b5d",
         "review": {
-          "sourceDigest": "bb0c5bd5a789074140ca955c47ddabdb06499c55501faede0efae3078deb1c92",
-          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-no-store-admission-evidence.md",
-          "target": "Preserve original public Social presentation while retaining no-store policy and private common-input admission"
+          "sourceDigest": "b33eab02fa5c2436f1bd191fd0cee42aa667039b287a1488429dfa01864f7ab6",
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
+          "target": "Preserve original public Social authority and private parent-title formatting"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:integration",
-        "request": "Admit the original public no-store source classification repair",
-        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-no-store-admission-evidence.md",
-        "sourceDigest": "bb0c5bd5a789074140ca955c47ddabdb06499c55501faede0efae3078deb1c92",
+        "request": "Admit the original Social authority and verified parent-title mapping",
+        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
+        "sourceDigest": "b33eab02fa5c2436f1bd191fd0cee42aa667039b287a1488429dfa01864f7ab6",
         "feedbackId": "feedback-bb657197d806911fcc004f01",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -296,7 +296,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/search-experience-contract.md"
           ],
           "sourceDigest": "14a88fb4bc323782aca00944bd3d1e6285572b7e49c55dd9dfed2b848771bfb9",
-          "judgment": "The original Native public/private UI and operations remain unchanged. The actual source vector and governing Search invariant establish that public Social also has no-store. Correct that classification at the existing row relationship owner using the declared public source, binding and resource namespace. Keep unknown/private no-store admission, complete public/private object receipts, original identities, byte budgets and fresh Return unchanged. Inspected original public card pixels support inherited presentation only; current source and Native delivery must be reproven."
+          "judgment": "Preserve the original public/private controls, rendering, reads and Return. Public no-store authority remains explicitly declared. SecureContent read_document assigns the verified parent-post title to a private comment; the existing replay mapper now mirrors that fact while retaining the comment snippet and exact title/copy digests. All original author, hash, parent, source, actor and freshness checks remain. No fallback, duplicate owner, write, image, capture, navigation, layout or lifecycle is introduced. Current production replay consumed all8 frames/168 original artifacts of the immutable failed bdd Social wrapper. Inherited Native presentation and183 current source tests do not prove new Native delivery; exact committed Native remains required."
         }
       }
     }
