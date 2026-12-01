@@ -14,6 +14,11 @@ import {
 } from '../services/desktop_api';
 import type { DelegationTaskInfo, ToolCallInfo, ToolCallStatus } from '../store/chat';
 import { log } from '../utils/logger';
+import { AgentQuestionDraftOwner } from '../storage/desktopAgentQuestionDrafts';
+import { readToolExecutionFailure } from '../services/toolExecutionFailure';
+import { readToolExecutionProgress } from '../services/toolExecutionProgress';
+import { eventBus } from '../kernel/events/bus';
+import { EVENT } from '../kernel/events/catalog';
 
 export interface ToolProjection {
   toolCallId: string;
@@ -28,6 +33,7 @@ export interface ToolProjection {
   error?: string;
   progress?: string;
   progressPct?: number;
+  executionProgress?: string;
   approvalId?: string;
   decisionId?: string;
   decisionRevision: number;
@@ -46,6 +52,7 @@ export interface ToolProjection {
   decisionErrorCode?: string;
   decisionOutcome?: AgentTypedErrorPayload;
   delegationResults?: DelegationTaskInfo[];
+  unknownReceiptAbandoned?: boolean;
 }
 
 export type ToolProjectionState = Readonly<Record<string, ToolProjection>>;
@@ -247,6 +254,23 @@ export function reduceToolProjection(
   const data = event.data;
   const { toolCallId, turnId } = projectionIdentity(data);
   if (event.event === 'progress') {
+    if (toolCallId) {
+      const current = state[toolCallId];
+      if (!current?.pending || current.turnId !== turnId) return state;
+      const executionProgress = JSON.stringify(data.execution_progress ?? data.executionProgress);
+      const next = readToolExecutionProgress(executionProgress, toolCallId);
+      if (!next) return state;
+      const previous = readToolExecutionProgress(current.executionProgress, toolCallId);
+      if (previous && (
+        next.requestId !== previous.requestId
+        || next.fencingToken !== previous.fencingToken
+        || next.dispatchSequence !== previous.dispatchSequence
+        || next.payloadHash !== previous.payloadHash
+        || next.stdoutTotalBytes < previous.stdoutTotalBytes
+        || next.stderrTotalBytes < previous.stderrTotalBytes
+      )) return state;
+      return { ...state, [toolCallId]: { ...current, executionProgress } };
+    }
     const progress = stringValue(data, 'message', 'stage');
     const progressPct = numberValue(data, 'pct');
     return updateTurnProjections(state, turnId, (projection) => (
@@ -353,8 +377,9 @@ export function reduceToolProjection(
   if (event.event === 'tool_result') {
     if (!current) return state;
     const error = stringValue(data, 'error', 'errorCode', 'error_code');
-    const localizedError = connectorErrorLocaleKey(error) || error;
     const result = stringValue(data, 'content', 'result');
+    const failure = readToolExecutionFailure(result, current.toolName, toolCallId);
+    const localizedError = connectorErrorLocaleKey(error) || error || failure?.code;
     const delegationResults = current.toolName === 'delegate_task'
       ? parseDelegationResults(result)
       : [];
@@ -386,6 +411,7 @@ function toToolCallInfo(projection: ToolProjection): ToolCallInfo {
     status: projection.status,
     progress: projection.progress,
     progressPct: projection.progressPct,
+    executionProgress: projection.executionProgress,
     approvalId: projection.approvalId,
     serverName: projection.serverName,
     source: projection.source,
@@ -488,7 +514,7 @@ function toolStatusRank(status: ToolCallStatus): number {
   return 4;
 }
 
-function isTerminalToolStatus(
+export function isTerminalToolStatus(
   status: ToolCallStatus | undefined,
 ): boolean {
   return status === 'success'
@@ -550,6 +576,7 @@ function sameToolProjection(
     && left.error === right.error
     && left.progress === right.progress
     && left.progressPct === right.progressPct
+    && left.executionProgress === right.executionProgress
     && left.approvalId === right.approvalId
     && left.decisionId === right.decisionId
     && left.decisionRevision === right.decisionRevision
@@ -567,6 +594,7 @@ function sameToolProjection(
     && left.targetDeviceId === right.targetDeviceId
     && left.decisionErrorCode === right.decisionErrorCode
     && left.decisionOutcome === right.decisionOutcome
+    && left.unknownReceiptAbandoned === right.unknownReceiptAbandoned
     && left.delegationResults === right.delegationResults;
 }
 
@@ -611,6 +639,7 @@ export function reconcileToolProjectionState(
           error: projection.error ?? current.error,
           progress: projection.progress ?? current.progress,
           progressPct: projection.progressPct ?? current.progressPct,
+          executionProgress: projection.executionProgress ?? current.executionProgress,
           payloadHash: projection.payloadHash ?? current.payloadHash,
           expiresAt: projection.expiresAt ?? current.expiresAt,
           approvalActor: projection.approvalActor ?? current.approvalActor,
@@ -635,6 +664,8 @@ export function reconcileToolProjectionState(
             projection.decisionOutcome ?? current.decisionOutcome,
           delegationResults:
             projection.delegationResults ?? current.delegationResults,
+          unknownReceiptAbandoned:
+            current.unknownReceiptAbandoned || projection.unknownReceiptAbandoned,
         }
       : projection;
     if (current && sameToolProjection(current, reconciled)) continue;
@@ -688,21 +719,25 @@ function projectionFromDiagnostic(
     readinessSnapshotId:
       fact.readinessSnapshotId || source.readinessSnapshotId,
     targetDeviceId: fact.targetDeviceId || source.targetDeviceId,
+    unknownReceiptAbandoned: Boolean(fact.unknownReceiptAbandonedAt),
   };
 }
 
 class ToolRuntime implements RuntimeDescriptor {
   readonly id = 'agent-tool';
   readonly scope = 'session' as const;
+  readonly questionDrafts = new AgentQuestionDraftOwner();
 
   private state: ToolProjectionState = {};
   private listeners = new Set<Listener>();
   private actorId: string | null = null;
+  private generation = 0;
   private installed = false;
   private reconcileTimer: ReturnType<typeof setInterval> | null = null;
   private pendingDecisions = new Map<string, Promise<AgentToolDecisionIntentResponse>>();
   private pendingExecutorReconnects = new Map<string, Promise<void>>();
   private decisionIntentIds = new Map<string, string>();
+  private decisionIntentInputs = new Map<string, AgentToolDecisionIntentInput>();
   private decisionAttempts = new Map<string, ToolDecisionAttempt>();
 
   install(): void {
@@ -725,9 +760,12 @@ class ToolRuntime implements RuntimeDescriptor {
       this.reconcileTimer = null;
     }
     this.actorId = null;
+    this.questionDrafts.reset();
+    this.generation += 1;
     this.pendingDecisions.clear();
     this.pendingExecutorReconnects.clear();
     this.decisionIntentIds.clear();
+    this.decisionIntentInputs.clear();
     this.decisionAttempts.clear();
     this.replaceState({});
   }
@@ -735,9 +773,12 @@ class ToolRuntime implements RuntimeDescriptor {
   async bootstrap(actorId: string | null): Promise<void> {
     if (this.actorId === actorId) return;
     this.actorId = actorId;
+    this.questionDrafts.reset();
+    this.generation += 1;
     this.pendingDecisions.clear();
     this.pendingExecutorReconnects.clear();
     this.decisionIntentIds.clear();
+    this.decisionIntentInputs.clear();
     this.decisionAttempts.clear();
     this.replaceState({});
   }
@@ -775,6 +816,19 @@ class ToolRuntime implements RuntimeDescriptor {
     return this.decisionAttempts.get(toolCallId);
   }
 
+  async abandonUnknownReceipts(turnId: string): Promise<void> {
+    const generation = this.generation;
+    const acknowledgement = await api.cancelAgentTurn(turnId);
+    if (generation !== this.generation) throw new Error('Receipt owner session changed');
+    if (acknowledgement.turn_id !== turnId || acknowledgement.status !== 'unknown_receipt_abandoned') {
+      throw new Error('Station did not confirm ending unknown receipt handling');
+    }
+    const tracked = Object.values(this.state).filter((tool) => tool.turnId === turnId);
+    await this.reconcileMessages([{
+      turnId, toolCalls: tracked.map(toToolCallInfo),
+    }]);
+  }
+
   consume(event: StreamEvent): boolean {
     const next = reduceToolProjection(this.state, event);
     if (next === this.state) return false;
@@ -801,6 +855,7 @@ class ToolRuntime implements RuntimeDescriptor {
   async reconcileMessages(
     messages: readonly ToolProjectionMessage[],
   ): Promise<boolean> {
+    const generation = this.generation;
     const toolCallsByTurn = new Map<string, Map<string, ToolCallInfo>>();
     for (const message of messages) {
       if (!message.turnId || !message.toolCalls?.length) continue;
@@ -826,6 +881,20 @@ class ToolRuntime implements RuntimeDescriptor {
           async ([turnId, visibleToolCalls]) => {
             try {
               const diagnostics = await api.exportAgentTurnDiagnostics(turnId);
+              const browserWait = Array.from(visibleToolCalls.values()).some((tool) => {
+                if (tool.name !== 'ask_user') return false;
+                try {
+                  const question: unknown = JSON.parse(tool.args ?? '{}');
+                  return Boolean(question && typeof question === 'object' && 'browser' in question);
+                } catch { return false; }
+              });
+              if (browserWait && diagnostics.replay?.conversationId && generation === this.generation) {
+                const { useBrowserSessionsStore, resolveBrowserDeviceId } = await import('../store/browserSessions');
+                const deviceId = await resolveBrowserDeviceId();
+                if (generation !== this.generation) return [];
+                await useBrowserSessionsStore.getState().probeHost();
+                await useBrowserSessionsStore.getState().initConversation(diagnostics.replay.conversationId, deviceId);
+              }
               return (diagnostics.replay?.toolCalls ?? [])
                 .map((fact) => {
                   const source = visibleToolCalls.get(fact.toolCallId);
@@ -850,6 +919,7 @@ class ToolRuntime implements RuntimeDescriptor {
       )
     ).flat();
 
+    if (generation !== this.generation) return false;
     const next = reconcileToolProjectionState(this.state, reconciled);
     if (next === this.state) return false;
     this.replaceState(next);
@@ -870,12 +940,13 @@ class ToolRuntime implements RuntimeDescriptor {
             arguments: persisted.args || '',
             serverName: persisted.serverName,
             source: persisted.source,
-            status: persisted.status || (persisted.pending ? 'pending' : 'success'),
-            pending: persisted.pending ?? false,
+            status: persisted.status ?? 'queued',
+            pending: !isTerminalToolStatus(persisted.status ?? 'queued'),
             result: persisted.result,
             error: persisted.error,
             progress: persisted.progress,
             progressPct: persisted.progressPct,
+            executionProgress: persisted.executionProgress,
             approvalId: persisted.approvalId,
             decisionId: persisted.decisionId,
             decisionRevision: persisted.decisionRevision ?? 0,
@@ -920,7 +991,8 @@ class ToolRuntime implements RuntimeDescriptor {
     return next;
   }
 
-  submitDecision(toolCallId: string, approved: boolean, answer?: string): Promise<AgentToolDecisionIntentResponse> {
+  submitDecision(toolCallId: string, approved: boolean, answer?: string, continueWithoutTool = false): Promise<AgentToolDecisionIntentResponse> {
+    const generation = this.generation;
     const projection = this.state[toolCallId];
     if (!projection?.approvalId ||
       projection.status !== 'approval_required') {
@@ -930,7 +1002,10 @@ class ToolRuntime implements RuntimeDescriptor {
       return Promise.reject(new Error(EXECUTOR_UNAVAILABLE_LOCALE_KEY));
     }
 
-    const actionKey = JSON.stringify([toolCallId, projection.decisionRevision, approved, answer ?? '']);
+    if (continueWithoutTool && (approved || answer !== undefined)) {
+      return Promise.reject(new Error('agent.toolDecisionInvalid'));
+    }
+    const actionKey = JSON.stringify([toolCallId, projection.decisionRevision, approved, answer ?? '', continueWithoutTool]);
     const decisionId = projection.decisionId ||
       this.decisionIntentIds.get(actionKey) ||
       crypto.randomUUID();
@@ -938,7 +1013,7 @@ class ToolRuntime implements RuntimeDescriptor {
     const pending = this.pendingDecisions.get(actionKey);
     if (pending) return pending;
 
-    const input: AgentToolDecisionIntentInput = {
+    let input: AgentToolDecisionIntentInput = this.decisionIntentInputs.get(actionKey) ?? {
       approval_id: projection.approvalId,
       tool_call_id: projection.toolCallId,
       decision_id: decisionId,
@@ -947,8 +1022,48 @@ class ToolRuntime implements RuntimeDescriptor {
       idempotency_key: decisionId,
       ...(answer !== undefined ? { answer } : {}),
     };
-    const request = api.submitAgentToolDecision(input)
+    const request = (continueWithoutTool ? Promise.resolve().then(async () => {
+      if (continueWithoutTool && !input.recovery) {
+        const diagnostics = await api.exportAgentTurnDiagnostics(projection.turnId);
+        const replay = diagnostics.replay;
+        const source = replay?.toolCalls.find((call) => call.toolCallId === toolCallId);
+        if (!replay?.conversationId || replay.turnId !== projection.turnId || !source?.attemptId ||
+          source.approvalId !== projection.approvalId || source.status !== AgentToolCallStatus.WAITING_APPROVAL ||
+          source.decisionRevision !== BigInt(projection.decisionRevision)) {
+          throw new Error('agent.toolDecisionUnavailable');
+        }
+        const conversation = await api.getAgentConversation(replay.conversationId);
+        if (!conversation.version || generation !== this.generation) {
+          throw new Error('agent.toolDecisionUnavailable');
+        }
+        input = { ...input, recovery: {
+          conversation_id: replay.conversationId,
+          turn_id: projection.turnId,
+          source_attempt_id: source.attemptId,
+          expected_conversation_version: conversation.version,
+        } };
+      }
+      if (generation !== this.generation ||
+        this.state[toolCallId]?.decisionRevision !== projection.decisionRevision) {
+        throw new Error('agent.toolDecisionUnavailable');
+      }
+      this.decisionIntentInputs.set(actionKey, input);
+      return api.submitAgentToolDecision(input);
+    }) : api.submitAgentToolDecision(input))
       .then((response) => {
+        if (generation !== this.generation) throw new Error('agent.toolDecisionUnavailable');
+        if (response.accepted && !input.recovery && response.recovery) {
+          throw new Error('agent.toolDecisionResponseMismatch');
+        }
+        if (response.accepted && input.recovery &&
+          (!response.recovery || response.recovery.conversation_id !== input.recovery.conversation_id ||
+            response.recovery.turn_id !== input.recovery.turn_id ||
+            response.recovery.source_attempt_id !== input.recovery.source_attempt_id ||
+            !response.recovery.attempt_id || response.recovery.attempt_id === input.recovery.source_attempt_id ||
+            !response.recovery.continuation_id || !response.recovery.agent_id ||
+            response.recovery.conversation_version !== input.recovery.expected_conversation_version + 1)) {
+          throw new Error('agent.toolDecisionResponseMismatch');
+        }
         this.decisionAttempts.set(toolCallId, { input, response });
         const outcomeError = decisionOutcomeError(response.outcome_error);
         if (!response.accepted) {
@@ -983,16 +1098,24 @@ class ToolRuntime implements RuntimeDescriptor {
             decisionOutcome: response.outcome_error,
           });
         }
+        if (response.recovery) {
+          eventBus.publish(EVENT.AGENT_TURN_ADMITTED, {
+            conversationId: response.recovery.conversation_id,
+            agentId: response.recovery.agent_id,
+            turnId: response.recovery.turn_id,
+            attemptId: response.recovery.attempt_id,
+          });
+        }
         return response;
       })
       .catch((error: unknown) => {
-        this.patch(toolCallId, {
+        if (generation === this.generation) this.patch(toolCallId, {
           decisionErrorCode: error instanceof Error ? error.message : 'agent.toolDecisionFailed',
         });
         throw error;
       })
       .finally(() => {
-        this.pendingDecisions.delete(actionKey);
+        if (this.pendingDecisions.get(actionKey) === request) this.pendingDecisions.delete(actionKey);
       });
     this.pendingDecisions.set(actionKey, request);
     return request;
@@ -1054,9 +1177,12 @@ class ToolRuntime implements RuntimeDescriptor {
   }
 
   reset(): void {
+    this.generation += 1;
+    this.questionDrafts.reset();
     this.pendingDecisions.clear();
     this.pendingExecutorReconnects.clear();
     this.decisionIntentIds.clear();
+    this.decisionIntentInputs.clear();
     this.decisionAttempts.clear();
     this.replaceState({});
   }
@@ -1072,6 +1198,9 @@ class ToolRuntime implements RuntimeDescriptor {
 
   private replaceState(next: ToolProjectionState): void {
     if (next === this.state) return;
+    for (const projection of Object.values(next)) {
+      if (isTerminalToolStatus(projection.status)) this.questionDrafts.settle(projection.toolCallId);
+    }
     this.state = next;
     for (const listener of this.listeners) listener();
   }
@@ -1082,6 +1211,8 @@ export const submitAgentToolDecision = (
   toolCallId: string,
   approved: boolean,
 ): Promise<AgentToolDecisionIntentResponse> => toolRuntime.submitDecision(toolCallId, approved);
+export const continueAgentWithoutTool = (toolCallId: string): Promise<AgentToolDecisionIntentResponse> =>
+  toolRuntime.submitDecision(toolCallId, false, undefined, true);
 export const reconnectAgentToolExecutor = (toolCallId: string): Promise<void> =>
   toolRuntime.reconnectExecutor(toolCallId);
 

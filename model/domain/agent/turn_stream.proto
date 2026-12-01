@@ -60,6 +60,9 @@ message StreamTurnEventsRequest {
   string turn_id = 2;
   uint64 after_sequence = 3;
   string attempt_id = 4;
+  // Read the original events and snapshot through the captured fence, then
+  // close after catchup_done. This does not terminate Turn execution.
+  bool replay_only = 5;
 }
 
 message TurnSnapshot {
@@ -71,6 +74,11 @@ message TurnSnapshot {
   uint64 last_sequence = 6;
   string terminal_reason = 7;
   google.protobuf.Timestamp updated_at = 8;
+  // Boundary of the selected attempt, including non-reader events.
+  // Turn sequence numbers need not begin at 1 for a retried attempt.
+  string attempt_id = 9;
+  uint64 first_sequence = 10;
+  uint64 event_count = 11;
 }
 
 message CancelledPayload {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, Iterator
 
 from .errors import GateError
 
@@ -30,20 +31,37 @@ harness[method](payload)
 """
 
 
-def _set_script_timeout(driver: Any, timeout: float) -> None:
+@contextmanager
+def _script_timeout_scope(driver: Any, timeout: float) -> Iterator[Any]:
     target = driver.driver if hasattr(driver, "driver") else driver
     setter = getattr(target, "set_script_timeout", None)
-    if callable(setter):
-        setter(timeout)
+    original_script_timeout = target.timeouts.script if callable(setter) else None
     command_executor = getattr(target, "command_executor", None)
     client_config = getattr(command_executor, "_client_config", None)
-    transport_timeout = timeout + 5
     if client_config is not None and hasattr(client_config, "timeout"):
-        client_config.timeout = transport_timeout
-        return
-    transport_setter = getattr(command_executor, "set_timeout", None)
-    if callable(transport_setter):
-        transport_setter(transport_timeout)
+        original_transport_timeout = client_config.timeout
+        transport_setter = lambda value: setattr(client_config, "timeout", value)
+    else:
+        transport_setter = getattr(command_executor, "set_timeout", None)
+        transport_getter = getattr(command_executor, "get_timeout", None)
+        if callable(transport_setter) and callable(transport_getter):
+            original_transport_timeout = transport_getter()
+        else:
+            transport_setter = None
+            original_transport_timeout = None
+    try:
+        if callable(setter):
+            setter(timeout)
+        if callable(transport_setter):
+            transport_setter(timeout + 5)
+        yield target
+    finally:
+        try:
+            if callable(setter):
+                setter(original_script_timeout)
+        finally:
+            if callable(transport_setter):
+                transport_setter(original_transport_timeout)
 
 
 def call_async_harness(
@@ -53,14 +71,13 @@ def call_async_harness(
     namespace: str | None = None,
     script_timeout: float = 45.0,
 ) -> Any:
-    _set_script_timeout(driver, script_timeout)
-    raw_driver = driver.driver if hasattr(driver, "driver") else driver
-    result = raw_driver.execute_async_script(
-        ASYNC_HARNESS_SCRIPT,
-        method,
-        payload or {},
-        namespace,
-    )
+    with _script_timeout_scope(driver, script_timeout) as raw_driver:
+        result = raw_driver.execute_async_script(
+            ASYNC_HARNESS_SCRIPT,
+            method,
+            payload or {},
+            namespace,
+        )
     if not isinstance(result, dict):
         raise GateError(f"harness {method} returned non-dict: {result!r}")
     if result.get("error"):
@@ -77,17 +94,16 @@ def harness_ready(driver: Any, namespace: str | None = None, timeout: float = 30
       (ns ? window.__PT_ACCEPTANCE__[ns] : true)
     );
     """
-    raw_driver = driver.driver if hasattr(driver, "driver") else driver
-    _set_script_timeout(driver, 5)
-    end_time = _time() + timeout
-    while _time() < end_time:
-        try:
-            ready = raw_driver.execute_script(script, namespace)
-            if ready:
-                return True
-        except Exception:
-            pass
-        _sleep(0.3)
+    with _script_timeout_scope(driver, 5) as raw_driver:
+        end_time = _time() + timeout
+        while _time() < end_time:
+            try:
+                ready = raw_driver.execute_script(script, namespace)
+                if ready:
+                    return True
+            except Exception:
+                pass
+            _sleep(0.3)
     return False
 
 

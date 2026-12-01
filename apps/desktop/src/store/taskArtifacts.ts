@@ -1,4 +1,7 @@
+import { create } from '@bufbuild/protobuf';
 import {
+  ArtifactFeedbackKind,
+  ClaimArtifactVersionResponseSchema,
   type AcceptArtifactVersionResponse,
   type ArtifactAcceptance,
   type ArtifactCheck,
@@ -16,8 +19,13 @@ import {
   type SubmitArtifactFeedbackResponse,
 } from '../gen/proto/domain/agent/agent_pb';
 import { api } from '../services/desktop_api';
+import { uploadAgentAttachmentFile } from '../services/agentAttachments';
+import { isArtifactDocument } from '../services/artifactDocument';
 import { log } from '../utils/logger';
 import { createDesktopStore } from './createDesktopStore';
+import { useSessionStore } from './session';
+import { useChatStore } from './chat';
+import type { ChatFileArtifact } from './chatArtifacts';
 
 export interface PendingFeedbackRef {
   feedbackId: string;
@@ -94,6 +102,12 @@ interface TaskArtifactsState {
     // not adoption.
     adoptedAttachmentRefs?: string[];
   }) => Promise<ClaimArtifactVersionResponse>;
+  claimFromFile: (input: {
+    source: ChatFileArtifact;
+    artifactId?: string;
+    expectedBaseVersionId?: string;
+  }) => Promise<ClaimArtifactVersionResponse>;
+  attachVersionToTopic: (versionId: string, conversationId: string) => Promise<void>;
   saveHumanEdit: (input: {
     conversationId: string;
     artifactId: string;
@@ -134,19 +148,49 @@ function tempId(): string {
 // panel's render guarantee can otherwise issue duplicate RPCs).
 const detailRequests = new Map<string, Promise<void>>();
 const bodyRequests = new Map<string, Promise<void>>();
+const detailRevisions = new Map<string, number>();
+const listRevisions = new Map<string, number>();
+let requestGeneration = 0;
+let panelGeneration = 0;
+
+function invalidateArtifactDetail(artifactId: string) {
+  detailRevisions.set(artifactId, (detailRevisions.get(artifactId) ?? 0) + 1);
+  detailRequests.delete(artifactId);
+}
+
+function captureArtifactSession() {
+  const generation = requestGeneration;
+  const epoch = useSessionStore.getState().sessionEpoch;
+  const current = () => generation === requestGeneration
+    && epoch === useSessionStore.getState().sessionEpoch;
+  return {
+    current,
+    assert: () => {
+      if (!current()) throw new Error('artifact request belongs to a retired session');
+    },
+  };
+}
+
+async function fileClaimKey(source: ChatFileArtifact, artifactId?: string, base?: string, feedbackId?: string) {
+  const identity = JSON.stringify([source.conversationId, source.id, source.sha256, artifactId ?? '', base ?? '', feedbackId ?? '']);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+  return `file-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
 
 function fetchVersionBody(versionId: string): Promise<void> {
   const existing = bodyRequests.get(versionId);
   if (existing) return existing;
+  const scope = captureArtifactSession();
   const request = api
     .getTaskArtifactVersionBody(versionId)
     .then((response: GetArtifactVersionBodyResponse) => {
+      scope.assert();
       useTaskArtifactStore.setState((state) => ({
         bodyByVersion: { ...state.bodyByVersion, [versionId]: response.body },
       }));
     })
     .finally(() => {
-      bodyRequests.delete(versionId);
+      if (bodyRequests.get(versionId) === request) bodyRequests.delete(versionId);
     });
   bodyRequests.set(versionId, request);
   return request;
@@ -180,6 +224,8 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
     error: null,
 
     openPanel: async (conversationId, artifactId, versionId) => {
+      const scope = captureArtifactSession();
+      const generation = ++panelGeneration;
       set({
         openConversationId: conversationId,
         openArtifactId: artifactId,
@@ -187,6 +233,8 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
         error: null,
       });
       await get().loadDetail(artifactId);
+      scope.assert();
+      if (generation !== panelGeneration) return;
       if (!versionId) {
         const versions = get().versionsByArtifact[artifactId] ?? [];
         const head = versions[versions.length - 1];
@@ -196,11 +244,14 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       }
     },
 
-    closePanel: () => set({
-      openArtifactId: null,
-      openConversationId: null,
-      selectedVersionId: null,
-    }),
+    closePanel: () => {
+      panelGeneration += 1;
+      set({
+        openArtifactId: null,
+        openConversationId: null,
+        selectedVersionId: null,
+      });
+    },
 
     selectVersion: async (versionId) => {
       set({ selectedVersionId: versionId });
@@ -209,7 +260,12 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
     },
 
     loadArtifacts: async (conversationId) => {
+      const scope = captureArtifactSession();
+      const revision = (listRevisions.get(conversationId) ?? 0) + 1;
+      listRevisions.set(conversationId, revision);
       const response: ListTaskArtifactsResponse = await api.listTaskArtifacts(conversationId);
+      scope.assert();
+      if (revision !== listRevisions.get(conversationId)) return response.artifacts;
       set((state) => ({
         artifactsByConversation: {
           ...state.artifactsByConversation,
@@ -220,11 +276,14 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
     },
 
     claimedMessageIds: async (conversationId) => {
+      const scope = captureArtifactSession();
       const artifacts = await get().loadArtifacts(conversationId);
+      scope.assert();
       const perArtifact = await Promise.all(
         artifacts.map(async (artifact) => {
           const response: ListArtifactVersionsResponse =
             await api.listTaskArtifactVersions(artifact.artifactId);
+          scope.assert();
           set((state) => ({
             versionsByArtifact: {
               ...state.versionsByArtifact,
@@ -236,6 +295,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
             .filter((id) => Boolean(id));
         }),
       );
+      scope.assert();
       const ids = new Set(perArtifact.flat());
       set((state) => ({
         claimedMessageIdsByConversation: {
@@ -249,6 +309,8 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
     loadDetail: async (artifactId) => {
       const inFlight = detailRequests.get(artifactId);
       if (inFlight) return inFlight;
+      const scope = captureArtifactSession();
+      const revision = detailRevisions.get(artifactId) ?? 0;
       const request = (async () => {
       set({ loading: true, error: null });
       try {
@@ -258,8 +320,28 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
           api.listTaskArtifactChecks(artifactId) as Promise<ListArtifactChecksResponse>,
           api.listTaskArtifactAcceptances(artifactId) as Promise<ListArtifactAcceptancesResponse>,
         ]);
-        set((state) => ({
+        scope.assert();
+        if (revision !== (detailRevisions.get(artifactId) ?? 0)) return;
+        set((state) => {
+          // Station lists feedback in creation order. Recover the latest
+          // unresolved intent with its original base, even if that base is
+          // now stale; silently rebasing would lose the user's feedback.
+          const unresolved = feedback.feedback.filter((item) => !item.resultingVersionId);
+          const pending = unresolved[unresolved.length - 1];
+          const pendingFeedback = { ...state.pendingFeedbackByArtifact };
+          if (pending) {
+            pendingFeedback[artifactId] = {
+              feedbackId: pending.feedbackId,
+              baseVersionId: pending.baseVersionId,
+              anchorText: pending.anchorText,
+              kind: pending.kind === ArtifactFeedbackKind.SELECTION ? 'selection' : 'comment',
+            };
+          } else {
+            delete pendingFeedback[artifactId];
+          }
+          return {
           loading: false,
+          pendingFeedbackByArtifact: pendingFeedback,
           versionsByArtifact: { ...state.versionsByArtifact, [artifactId]: versions.versions },
           feedbackByArtifact: { ...state.feedbackByArtifact, [artifactId]: feedback.feedback },
           checksByArtifact: { ...state.checksByArtifact, [artifactId]: checks.checks },
@@ -267,16 +349,19 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
             ...state.acceptancesByArtifact,
             [artifactId]: acceptances.acceptances,
           },
-        }));
+          };
+        });
         // Guarantee a body for the selected version or the head. Doing the
         // fetch here (instead of relying on openPanel sequencing) means the
         // panel can never render open without its bytes during bootstrap.
-        const wantedId = get().selectedVersionId
+        const wantedId = (get().openArtifactId === artifactId ? get().selectedVersionId : null)
           ?? versions.versions[versions.versions.length - 1]?.versionId;
         if (wantedId && get().bodyByVersion[wantedId] === undefined) {
           await fetchVersionBody(wantedId);
         }
       } catch (error) {
+        if (!scope.current()) throw error;
+        if (revision !== (detailRevisions.get(artifactId) ?? 0)) return;
         const message = error instanceof Error ? error.message : String(error);
         log.warn('taskArtifacts', 'loadDetail failed', { artifactId, error: message });
         set({ loading: false, error: message });
@@ -284,10 +369,10 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       }
       })();
       const guarded = request.finally(() => {
-        detailRequests.delete(artifactId);
+        if (detailRequests.get(artifactId) === guarded) detailRequests.delete(artifactId);
       });
       detailRequests.set(artifactId, guarded);
-      return request;
+      return guarded;
     },
 
     claimFromMessage: async ({
@@ -299,6 +384,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       expectedBaseVersionId,
       adoptedAttachmentRefs,
     }) => {
+      const scope = captureArtifactSession();
       const pending = artifactId
         ? get().pendingFeedbackByArtifact[artifactId]
         : undefined;
@@ -306,7 +392,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
         conversationId,
         artifactId,
         name,
-        expectedBaseVersionId,
+        expectedBaseVersionId: pending?.baseVersionId ?? expectedBaseVersionId,
         origin: pending
           ? 'ARTIFACT_VERSION_ORIGIN_FEEDBACK_REVISION'
           : 'ARTIFACT_VERSION_ORIGIN_AGENT_OUTPUT',
@@ -316,10 +402,12 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
         adoptedAttachmentRefs,
         clientIdempotencyKey: tempId(),
       });
-      if (pending && artifactId) {
+      scope.assert();
+      invalidateArtifactDetail(response.artifact!.artifactId);
+      if (pending && artifactId && response.version?.feedbackId === pending.feedbackId) {
         set((state) => {
           const next = { ...state.pendingFeedbackByArtifact };
-          delete next[artifactId];
+          if (next[artifactId]?.feedbackId === pending.feedbackId) delete next[artifactId];
           return { pendingFeedbackByArtifact: next };
         });
       }
@@ -330,7 +418,91 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       return response;
     },
 
+    claimFromFile: async ({ source, artifactId, expectedBaseVersionId }) => {
+      const scope = captureArtifactSession();
+      if (!source.conversationId || !isArtifactDocument(source.name) || !source.id || source.kind === 'image') {
+        throw new Error('the original supported document source Topic is unavailable');
+      }
+      // Reopening the same original file opens its actual version. Do not
+      // infer ownership from its display name or manufacture a fresh command.
+      const artifacts = await get().loadArtifacts(source.conversationId);
+      scope.assert();
+      for (const artifact of artifacts) {
+        const versions = await api.listTaskArtifactVersions(artifact.artifactId);
+        scope.assert();
+        const original = versions.versions.find((version) => version.sourceTurnArtifactId === source.id);
+        if (original) {
+          if (artifactId && artifactId !== artifact.artifactId) {
+            throw new Error('the original file already supplies another artifact version');
+          }
+          await get().loadDetail(artifact.artifactId);
+          scope.assert();
+          return create(ClaimArtifactVersionResponseSchema, { artifact, version: original });
+        }
+      }
+      if (artifactId) {
+        await get().loadDetail(artifactId);
+        scope.assert();
+      }
+      const pending = artifactId ? get().pendingFeedbackByArtifact[artifactId] : undefined;
+      const base = pending?.baseVersionId ?? expectedBaseVersionId;
+      const key = await fileClaimKey(source, artifactId, base, pending?.feedbackId);
+      scope.assert();
+      if (!source.stationObjectRef) {
+        await api.uploadAgentTurnArtifact(source.id);
+        scope.assert();
+      }
+      const response = await api.claimTaskArtifactVersion({
+        conversationId: source.conversationId,
+        artifactId, expectedBaseVersionId: base,
+        origin: pending ? 'ARTIFACT_VERSION_ORIGIN_FEEDBACK_REVISION' : 'ARTIFACT_VERSION_ORIGIN_AGENT_OUTPUT',
+        sourceTurnArtifactId: source.id,
+        feedbackId: pending?.feedbackId,
+        clientIdempotencyKey: key,
+      });
+      scope.assert();
+      invalidateArtifactDetail(response.artifact!.artifactId);
+      if (pending && artifactId && response.version?.feedbackId === pending.feedbackId) {
+        set((state) => {
+          const next = { ...state.pendingFeedbackByArtifact };
+          if (next[artifactId]?.feedbackId === pending.feedbackId) delete next[artifactId];
+          return { pendingFeedbackByArtifact: next };
+        });
+      }
+      await Promise.all([get().loadArtifacts(source.conversationId), get().loadDetail(response.artifact!.artifactId)]);
+      scope.assert();
+      return response;
+    },
+
+    attachVersionToTopic: async (versionId, conversationId) => {
+      const scope = captureArtifactSession();
+      const { version, body } = await api.getTaskArtifactVersionBody(versionId);
+      scope.assert();
+      if (!version || version.versionId !== versionId) throw new Error('the selected original version is unavailable');
+      const bytes = new TextEncoder().encode(body);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      scope.assert();
+      const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      if (hash !== version.sha256 || BigInt(bytes.byteLength) !== version.size) {
+        throw new Error('the selected version bytes do not match their original hash');
+      }
+      const sourceArtifact = Object.values(get().artifactsByConversation)
+        .flat().find((artifact) => artifact.artifactId === version.artifactId);
+      const sourceName = sourceArtifact?.name ?? version.artifactId;
+      const attachment = await uploadAgentAttachmentFile(
+        { conversationId, assertCurrent: scope.assert },
+        // The existing attachment contract consumes plain UTF-8 text. OSS
+        // derives its stored MIME from the extension, so the exported name
+        // must agree with that contract while the original bytes stay exact.
+        new File([bytes], `${sourceName}-v${version.seq}-${version.versionId}.txt`, { type: 'text/plain' }),
+      );
+      scope.assert();
+      const chat = useChatStore.getState();
+      chat.setComposerAttachments(conversationId, [...(chat.composerAttachments[conversationId] ?? []), attachment]);
+    },
+
     saveHumanEdit: async ({ conversationId, artifactId, expectedBaseVersionId, body }) => {
+      const scope = captureArtifactSession();
       try {
         const response: ClaimArtifactVersionResponse = await api.claimTaskArtifactVersion({
           conversationId,
@@ -338,15 +510,17 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
           expectedBaseVersionId,
           origin: 'ARTIFACT_VERSION_ORIGIN_HUMAN_EDIT',
           body,
-          contentType: 'text/markdown',
           clientIdempotencyKey: tempId(),
         });
+        scope.assert();
+        invalidateArtifactDetail(artifactId);
         await Promise.all([
           get().loadArtifacts(conversationId),
           get().loadDetail(artifactId),
         ]);
         return response;
       } catch (error) {
+        if (!scope.current()) throw error;
         // Optimistic concurrency loss: another revision is current. Re-read
         // the artifact + current version body so the UI shows the winning
         // state, then surface a typed conflict WITHOUT fabricating a version
@@ -382,6 +556,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       kind,
       composerSeed,
     }) => {
+      const scope = captureArtifactSession();
       const response: SubmitArtifactFeedbackResponse = await api.submitTaskArtifactFeedback({
         artifactId,
         baseVersionId,
@@ -394,6 +569,8 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
           : 'Revision requested',
         clientIdempotencyKey: tempId(),
       });
+      scope.assert();
+      invalidateArtifactDetail(artifactId);
       set((state) => ({
         pendingFeedbackByArtifact: {
           ...state.pendingFeedbackByArtifact,
@@ -418,6 +595,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
     },
 
     recordStructuralCheck: async (artifactId, versionId, body) => {
+      const scope = captureArtifactSession();
       const { passed, detail } = structuralCheckResult(body);
       const response: RecordArtifactCheckResponse = await api.recordTaskArtifactCheck({
         artifactId,
@@ -428,11 +606,14 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
         environment: 'desktop-native',
         clientIdempotencyKey: tempId(),
       });
+      scope.assert();
+      invalidateArtifactDetail(artifactId);
       await get().loadDetail(artifactId);
       return response.check!;
     },
 
     recordHumanReview: async (artifactId, versionId, passed) => {
+      const scope = captureArtifactSession();
       const response: RecordArtifactCheckResponse = await api.recordTaskArtifactCheck({
         artifactId,
         versionId,
@@ -442,11 +623,14 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
         environment: 'desktop-native',
         clientIdempotencyKey: tempId(),
       });
+      scope.assert();
+      invalidateArtifactDetail(artifactId);
       await get().loadDetail(artifactId);
       return response.check!;
     },
 
     recordCommandCheck: async (artifactId, versionId, evidence) => {
+      const scope = captureArtifactSession();
       const response: RecordArtifactCheckResponse = await api.recordTaskArtifactCheck({
         artifactId,
         versionId,
@@ -463,21 +647,33 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
         commandOutputSha256: evidence.outputSha256,
         command: evidence.command,
       });
+      scope.assert();
+      invalidateArtifactDetail(artifactId);
       await get().loadDetail(artifactId);
       return response.check!;
     },
 
     acceptCurrent: async (artifactId, versionId) => {
-      const response = await api.acceptTaskArtifactVersion(artifactId, versionId, tempId());
-      await get().loadDetail(artifactId);
+      const scope = captureArtifactSession();
       const conversationId = get().openConversationId;
+      const response = await api.acceptTaskArtifactVersion(artifactId, versionId, tempId());
+      scope.assert();
+      invalidateArtifactDetail(artifactId);
+      await get().loadDetail(artifactId);
       if (conversationId) {
         await get().loadArtifacts(conversationId);
       }
       return response;
     },
 
-    reset: () => set({
+    reset: () => {
+      requestGeneration += 1;
+      panelGeneration += 1;
+      detailRequests.clear();
+      bodyRequests.clear();
+      detailRevisions.clear();
+      listRevisions.clear();
+      set({
       artifactsByConversation: {},
       claimedMessageIdsByConversation: {},
       versionsByArtifact: {},
@@ -491,6 +687,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       pendingFeedbackByArtifact: {},
       loading: false,
       error: null,
-    }),
+      });
+    },
   }),
 );

@@ -200,7 +200,7 @@
     },
     {
       "id": "ui.prototype.eles.elements-tokens-and-registry",
-      "title": "增量26：基础元素板只渲染真实令牌与能力登记——22 已验收、5 缺口，无虚构组件演示",
+      "title": "基础元素板渲染真实令牌与能力登记——23 已验收、4 缺口，无虚构组件演示",
       "level": "L3_DYNAMIC",
       "operations": [
         { "op": "click", "target": "[data-action-id='view.elements']" },
@@ -211,8 +211,8 @@
         { "id": "candidate-theme-named", "type": "textContains", "scope": "global", "target": "[data-nb='elements']", "contains": "north-star-pine-glass" },
         { "id": "token-section", "type": "exists", "scope": "global", "target": ".nb-token-grid" },
         { "id": "registry-present", "type": "exists", "scope": "global", "target": "[data-nb-registry]" },
-        { "id": "vetted-count", "type": "count", "scope": "global", "target": "[data-cap-status='vetted']", "equals": 22 },
-        { "id": "gap-count", "type": "count", "scope": "global", "target": "[data-cap-status='gap']", "equals": 5 },
+        { "id": "vetted-count", "type": "count", "scope": "global", "target": "[data-cap-status='vetted']", "equals": 23 },
+        { "id": "gap-count", "type": "count", "scope": "global", "target": "[data-cap-status='gap']", "equals": 4 },
         { "id": "gap-command-surface", "type": "exists", "scope": "global", "target": "[data-cap='CommandSurface']" },
         { "id": "no-fabricated-demo", "type": "missing", "scope": "global", "target": "[data-specimen]" }
       ],
@@ -367,7 +367,7 @@
         { "id": "no-bottom-sheet", "type": "missing", "scope": "global", "target": "[data-phone-body] .pt-bottom-sheet" },
         { "id": "not-search-morph", "type": "missing", "scope": "global", "target": "[data-phone-body] .ma-rail-search .pt-field-frame" },
         { "id": "search-disabled-empty", "type": "disabled", "scope": "global", "target": "[data-action-id='contact.search']" },
-        { "id": "tabbar-suppressed", "type": "missing", "scope": "global", "target": "[data-phone-body] .pt-mobile-tabbar" }
+        { "id": "tabbar-suppressed", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] .ma-tabbar-host", "prop": "display", "equals": "none" }
       ],
       "finalizers": [
         { "op": "clickGlobal", "target": "[data-phone-body] [data-find-people-page] [aria-label='返回']" },
@@ -547,7 +547,7 @@
         { "id": "no-caller-accept-tile", "type": "missing", "scope": "global", "target": "[data-phone-body] [data-action-id='ma.call.phone']" }
       ],
       "finalizers": [
-        { "op": "clickGlobal", "target": "[data-action-id='ma.call.phone-off']" },
+        { "op": "clickGlobal", "target": "[data-action-id='ma.call.end']" },
         { "op": "wait", "ms": 200 }
       ]
     },
@@ -676,7 +676,7 @@
         { "id": "username-row", "type": "textContains", "scope": "global", "target": "[data-phone-body] [data-credential='username']", "contains": "@linye" },
         { "id": "ptid-row", "type": "textContains", "scope": "global", "target": "[data-phone-body] [data-credential='ptid']", "contains": "ptid:3f9a7c21" },
         { "id": "copy-ptid", "type": "exists", "scope": "global", "target": "[data-phone-body] [data-action-id='me.copy-ptid']" },
-        { "id": "me-home-unmounted", "type": "missing", "scope": "global", "target": "[data-phone-body] .ma-me" },
+        { "id": "me-home-retained-hidden", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] [data-ma-page='settings']", "prop": "display", "equals": "none" },
         { "id": "detail-statusbar-in-flow", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] .pt-mobile-statusbar", "prop": "position", "equals": "relative" },
         { "id": "no-immersive-on-detail", "type": "attrAbsent", "scope": "global", "target": "[data-phone-body] .ma-root", "attr": "data-immersive" }
       ],

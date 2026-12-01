@@ -4,9 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useWorkbenchTabsStore } from '../../../store/workbenchTabs';
 import { WORKBENCH_TOOLS } from './workbenchTools';
 
-// Floating vertical quick-entry rail pinned to the vertical center of the
-// conversation's right edge while the work area is hidden (Trae activity-bar
-// behavior). Plain icons, no labels; each click opens the panel with that
+// Floating vertical quick-entry rail starts below the conversation header
+// while the work area is hidden. Plain icons, no labels; each click opens the panel with that
 // tool active. peers-ui IconButton owns the quiet hover treatment; geometry
 // and the data-pt-workbench-rail contract live in workbench.css.
 export function WorkbenchRail() {

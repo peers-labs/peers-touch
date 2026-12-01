@@ -4,6 +4,71 @@ Platform adapters own native input, screenshots and OS observations. Runtime
 bindings authorize and isolate a target process before a business Gate uses
 these adapters.
 
+Native clipboard content and file drops require exclusive input in the bound
+isolated GUI session. `write_clipboard_content` keeps the existing text owner;
+the Linux adapter additionally publishes verified PNG bytes with the actual
+`image/png` X selection target. Unsupported platform/type pairs fail explicitly.
+It never converts an image to text or substitutes a DOM clipboard event.
+
+Linux `drop_files_to_process` checks the original process's actor root and
+rejects foreign files, symlinks, duplicate paths and foreign drop points.
+`linux_xdnd.py` owns one bounded Xdnd version 5 copy transfer through the native
+X server. It offers `text/uri-list`, supplies the selection only to the native
+receiver, requires accepted copy and completion responses, and releases the
+source window and selection on every exit. No product selector or attachment
+assertion belongs to this protocol owner.
+
+The original Linux remote-control entry transports the same MIME bytes, staged
+paths, process and point to those adapters. The business Journey owns visible
+staging, upload, removal, committed message and model-consumption checks.
+`test_native_file_input_x11` opts into an isolated X11/GTK framework receiver
+with `PT_NATIVE_X11_SELF_TEST=1`. Its raw selection, real keyboard paste and
+native drop round trips are framework evidence; they cannot replace the
+current-source product Runtime Cell or formal Suite.
+
+Linux Save selection uses the one observed native dialog on the Cell's
+isolated display. It includes the target's process-owned dialogs, descendant
+Zenity dialogs and the GTK portal backend. A descendant dialog remains
+discoverable when the main application covers it; unrelated Zenity windows
+are rejected. Selection verifies a live target window, rejects ambiguity,
+and activates the exact dialog. The Gate triggers Save, observes closure and
+checks the actual saved bytes.
+
+Actor file observations and temporary absence faults stay in that same Cell.
+The binding reads the launched session's storage root, verifies transported
+bytes, and restores an original file by rename on every exit. The Cell rejects
+unowned actors, foreign paths, symlinks, unbounded reads/searches and restoration
+over an existing file. A fault never manufactures replacement product bytes.
+
+Directory fixtures are staged below the bound actor root with their nested
+files and empty directories intact. Binding checks every transported file
+against its input. Actual outputs are read and enumerated in the Cell; a local
+fixture cannot stand in for a remote tool output. Fixture creation requires an
+absent target, and replacement requires the exact original digest.
+
+A successful `preserve_state` stop receipt retains file ownership until the
+Cell's final cleanup. This permits a Journey to inspect or edit its real file
+while Desktop is stopped without inventing a live process. A normal stop or
+an unverified retention receipt grants no file access. Linux actor startup
+sets the process working directory to its own root, keeping Anchor downloads
+inside the same resource and cleanup boundary.
+
+Native WebDriver listener observations probe the actual actor port inside the
+Cell network namespace. A listening orchestration SSH forward supplies no
+listener evidence. Unsupported observation, unowned actors, missing ports and
+transport errors fail closed; only a verified retained stop can report absence
+after its actor is released. The business Journey observes native close and
+listener absence before invoking its owned stop.
+
+Linux document actions enumerate windows on the bound isolated display,
+copy from an exact observed window after clearing stale clipboard content,
+and close that window through EWMH. Opening a saved file uses the original
+Desktop process's actor environment and rejects foreign paths. The business
+Journey retains the pre-action window set, selects the new editor, checks
+the exact displayed bytes and releases only those newly opened windows.
+These physical actions require exclusive input; Driver checks do not supply
+product proof or replace the Journey's visible actions.
+
 `macos_documents.py` owns bounded document scripting, process-scoped window and
 content observations, and operations on an exact disposable document path.
 The calling Gate owns the file/action identity, verified byte expectations,

@@ -1,15 +1,17 @@
 /**
  * Channels-group sections (desktop Settings.tsx parity):
- * Bots (compressed registry manager) and Lark (provisioning wizard +
- * connected channel cards). All state is local and real.
+ * Bots registry and Lark provisioning compose the same ListSection/ListRow
+ * as the other settings. State is local; credentials and authorization are
+ * explicit prototype previews.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft, Bot, Check, CheckCircle2, Clock3, Link2, Loader2, Plus, Radio, RefreshCw,
-  ScanLine, ShieldCheck, Trash2, Upload,
+  ArrowLeft, Check, CheckCircle2, Clock3, Loader2, Plus, RefreshCw,
+  ScanLine, ShieldCheck, Upload,
 } from 'lucide-react';
 import {
-  Alert, Button, Dialog, FilePickButton, IconButton, Segmented, Select, Switch, Tag, TextField,
+  AgentAvatar, Button, CopyButton, Dialog, Field, FilePickButton, Flex, IconButton,
+  ListRow, QrCode, Segmented, Select, Switch, Tag, Text, TextField,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs, type StringKey, type Translate } from '../../prefs';
 import { SettingsRow, SettingsSection } from '../SettingsPrimitives';
@@ -61,8 +63,12 @@ function loadBots(): RegistryBot[] {
   }
 }
 
+let botFixtureSequence = 0;
+const nextBotFixtureId = () => `${Date.now().toString(36)}-${++botFixtureSequence}`;
 function createSecret(): string {
-  return `ptb_${crypto.randomUUID().replace(/-/g, '').slice(0, 28)}`;
+  // Preview credentials never authorize a real Station. Keep fixture creation
+  // available on the explicitly supported remote HTTP preview origin.
+  return `ptb_preview_${nextBotFixtureId()}`;
 }
 
 function createPublishingId(name: string, bots: RegistryBot[]): string {
@@ -88,6 +94,7 @@ export function BotsSection() {
   const [secretRevealed, setSecretRevealed] = useState(false);
   const [rotating, setRotating] = useState<RegistryBot | null>(null);
   const [revoking, setRevoking] = useState<RegistryBot | null>(null);
+  const [copyError, setCopyError] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(BOT_STORAGE_KEY, JSON.stringify(bots));
@@ -95,6 +102,7 @@ export function BotsSection() {
 
   useEffect(() => {
     setSecretRevealed(false);
+    setCopyError(false);
   }, [credentials]);
 
   const patch = (id: string, p: Partial<RegistryBot>) =>
@@ -108,7 +116,7 @@ export function BotsSection() {
     if (!trimmedName) return;
     const publishingId = createPublishingId(trimmedName, bots);
     setBots(list => [...list, {
-      id: `bot-${crypto.randomUUID()}`,
+      id: `bot-${nextBotFixtureId()}`,
       name: trimmedName,
       publishingId,
       state: 'active',
@@ -138,50 +146,35 @@ export function BotsSection() {
   --data '{"content":{"text":{"text":"Build passed"}},"source_context":{"program":"ci"}}'`;
   }, [credentials]);
 
-  const copy = (value: string) => { void navigator.clipboard?.writeText(value); };
-
   return (
-    <SettingsSection icon={Bot} title={t('bots.title')} subtitle={t('bots.subtitle')}
-      extra={<Button actionId="bot.create-open" emphasis="quiet" density="compact" leading={<Plus size={13} />}
+    <SettingsSection title={t('bots.title')} showHeading={false}
+      extra={<Button actionId="bot.create-open" emphasis="secondary" density="compact" leading={<Plus size={13} />}
         label={t('bots.add')} onActivate={() => setCreateOpen(true)} />}>
-      <div className="sk-bot-list">
-        {bots.map(bot => (
-          <div className="sk-bot-row" key={bot.id} data-bot={bot.id} data-bot-state={bot.state}>
-            <div className={`sk-bot-icon${bot.avatarName ? ' is-initials' : ''}`}>
-              {bot.avatarName ? <strong>{botInitials(bot.name)}</strong> : <Bot size={16} />}
-            </div>
-            <div className="sk-bot-id">
-              <div className="sk-bot-title">
-                <strong>{bot.name}</strong>
-                <Tag tone={bot.state === 'active' ? 'success' : 'neutral'}>{t(stateKey(bot.state))}</Tag>
-              </div>
-              <div className="sk-bot-meta">
-                <code className="sk-mono">{bot.publishingId}</code>
-                <span>{bot.rateLimitPerMinute} {t('bots.perMinute')}</span>
-              </div>
-            </div>
-            {/* Actions are one trailing icon cluster, same grammar as the
-                real registry: enable switch, rotate secret, revoke. */}
-            <div className="sk-bot-actions">
-              {bot.state === 'revoked' ? null : (
-                <Switch checked={bot.state === 'active'} aria-label={bot.name}
-                  onCheckedChange={checked => patch(bot.id, { state: checked ? 'active' : 'disabled' })} />
-              )}
-              {bot.state === 'revoked' ? null : (
-                <IconButton actionId={`bot.${bot.id}.rotate`} iconId="key-round" iconSize={14}
-                  emphasis="quiet" density="compact" label={t('bots.rotate')}
-                  onActivate={() => setRotating(bot)} />
-              )}
-              {bot.state === 'revoked' ? null : (
-                <IconButton actionId={`bot.${bot.id}.revoke`} iconId="delete" iconSize={14}
-                  emphasis="quiet" density="compact" tone="danger" label={t('bots.revoke')}
-                  onActivate={() => setRevoking(bot)} />
-              )}
-            </div>
-          </div>
-        ))}
-        {bots.length === 0 && <p className="sk-field-hint">{t('bots.empty')}</p>}
-      </div>
+      {bots.map(bot => (
+        <ListRow className="sk-bot-row" key={bot.id} data-bot={bot.id} data-bot-state={bot.state}
+          label={<Flex direction="row" align="center" gap={8} className="sk-bot-title">
+            {bot.avatarName && <AgentAvatar name={bot.name} size={28}>{botInitials(bot.name)}</AgentAvatar>}
+            <Text strong truncate title={bot.name}>{bot.name}</Text>
+            <Tag tone={bot.state === 'active' ? 'success' : 'neutral'}>{t(stateKey(bot.state))}</Tag>
+          </Flex>}
+          description={<Flex direction="row" align="center" gap={8} className="sk-bot-meta">
+            <Text as="code" tone="muted" truncate title={bot.publishingId}>{bot.publishingId}</Text>
+            <span>{bot.rateLimitPerMinute} {t('bots.perMinute')}</span>
+          </Flex>}
+          control={bot.state === 'revoked' ? undefined : (
+            <Flex direction="row" align="center" gap={8} className="sk-bot-actions">
+              <Switch checked={bot.state === 'active'} aria-label={bot.name}
+                onCheckedChange={checked => patch(bot.id, { state: checked ? 'active' : 'disabled' })} />
+              <IconButton actionId={`bot.${bot.id}.rotate`} iconId="key-round" iconSize={14}
+                emphasis="quiet" density="compact" label={t('bots.rotate')}
+                onActivate={() => setRotating(bot)} />
+              <IconButton actionId={`bot.${bot.id}.revoke`} iconId="delete" iconSize={14}
+                emphasis="quiet" density="compact" tone="danger" label={t('bots.revoke')}
+                onActivate={() => setRevoking(bot)} />
+            </Flex>
+          )} />
+      ))}
+      {bots.length === 0 && <SettingsRow label={t('bots.empty')} />}
 
       {/* Create: name + optional avatar only; rate limit is a registry
           property fixed at creation, never a native number spinner here. */}
@@ -190,26 +183,25 @@ export function BotsSection() {
         footer={
           <>
             <Button actionId="bot.create-cancel" emphasis="quiet" label={t('common.cancel')}
-              onActivate={() => setCreateOpen(false)} />
+              onActivate={() => { setCreateOpen(false); setName(''); setAvatarName(null); }} />
             <Button actionId="bot.create-confirm" emphasis="primary" leading={<Check size={14} />}
               label={t('bots.createConfirm')}
               availability={!name.trim() ? { kind: 'disabled', reason: t('bots.field.name') } : undefined}
               onActivate={createBot} />
           </>
         }>
-        <div className="sk-bot-create">
-          <label className="sk-wiz-field">
-            <span>{t('bots.field.name')}</span>
+        <div className="sk-resource-form">
+          <Field label={t('bots.field.name')} required>
             <TextField autoFocus aria-label={t('bots.field.name')} placeholder={t('bots.namePlaceholder')}
               value={name} data-bot-name onValueChange={setName}
               onEnter={event => { event.preventDefault(); createBot(); }} />
-          </label>
-          <div className="sk-bot-avatar-field">
+          </Field>
+          <Field label={t('bots.field.avatar')}>
             <FilePickButton actionId="bot.avatar-pick" accept="image/*"
               emphasis="quiet" density="compact" leading={<Upload size={13} />}
               label={avatarName ?? t('bots.field.avatar')}
               onFiles={files => setAvatarName(files[0]?.name ?? null)} />
-          </div>
+          </Field>
         </div>
       </Dialog>
 
@@ -222,29 +214,29 @@ export function BotsSection() {
             onActivate={() => setCredentials(null)} />
         }>
         <div className="sk-bot-cred" data-bot-credential>
+          <p className="sk-field-hint">{t('bots.previewOnly')}</p>
           <p className="sk-field-hint" data-bot-cred-once>{t('bots.credOnce')}</p>
           {credentials?.ingressUrl ? (
-            <label className="sk-wiz-field">
-              <span>{t('bots.credIngress')}</span>
-              <TextField readOnly value={credentials.ingressUrl} data-bot-cred-ingress
-                trailing={<IconButton actionId="bot.cred-copy-ingress" iconId="copy" iconSize={13}
-                  emphasis="quiet" density="compact" label={t('bots.credCopyIngress')}
-                  onActivate={() => copy(credentials.ingressUrl ?? '')} />} />
-            </label>
+            <Field label={t('bots.credIngress')}>
+              <TextField readOnly aria-label={t('bots.credIngress')} value={credentials.ingressUrl} data-bot-cred-ingress
+                trailing={<CopyButton actionId="bot.cred-copy-ingress" text={credentials.ingressUrl}
+                  emphasis="quiet" density="compact" label="" copiedLabel="" aria-label={t('bots.credCopyIngress')}
+                  title={t('bots.credCopyIngress')} onCopyError={() => setCopyError(true)} />} />
+            </Field>
           ) : null}
-          <label className="sk-wiz-field">
-            <span>{t('bots.credSecret')}</span>
-            <TextField readOnly type={secretRevealed ? 'text' : 'password'} value={credentials?.secret ?? ''}
+          <Field label={t('bots.credSecret')}>
+            <TextField readOnly aria-label={t('bots.credSecret')} type={secretRevealed ? 'text' : 'password'} value={credentials?.secret ?? ''}
               data-bot-cred-secret
               trailing={<span className="sk-bot-cred-actions">
                 <IconButton actionId="bot.cred-reveal" iconId={secretRevealed ? 'eye-off' : 'eye'} iconSize={14}
                   emphasis="quiet" density="compact" label={t('bots.credSecret')}
                   onActivate={() => setSecretRevealed(v => !v)} />
-                <IconButton actionId="bot.cred-copy-secret" iconId="copy" iconSize={13}
-                  emphasis="quiet" density="compact" label={t('bots.credCopySecret')}
-                  onActivate={() => copy(credentials?.secret ?? '')} />
+                <CopyButton actionId="bot.cred-copy-secret" text={credentials?.secret ?? ''}
+                  emphasis="quiet" density="compact" label="" copiedLabel="" aria-label={t('bots.credCopySecret')}
+                  title={t('bots.credCopySecret')} onCopyError={() => setCopyError(true)} />
               </span>} />
-          </label>
+          </Field>
+          {copyError && <p role="alert" className="sk-error-text">{t('account.copyFailed')}</p>}
           {curlSnippet ? (
             <div className="sk-bot-curl">
               <span>{t('bots.credCurl')}</span>
@@ -298,44 +290,6 @@ type WizMode = 'managed' | 'existing';
 type WizStep = 'form' | 'qr';
 type QrPhase = 'waiting' | 'scanned' | 'done';
 
-/* Deterministic decorative QR — prototype-only placeholder for the real
-   provisioning code. It renders the three finder squares and a seeded module
-   matrix so the layout is reviewable without a network round-trip. */
-function QrArtwork({ seed = 'peers-lark' }: { seed?: string }) {
-  const N = 25;
-  const cells = useMemo(() => {
-    let h = 2166136261;
-    for (const ch of seed) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
-    const inFinder = (r: number, c: number) =>
-      (r < 7 && c < 7) || (r < 7 && c > N - 8) || (r > N - 8 && c < 7);
-    const matrix: boolean[] = [];
-    for (let r = 0; r < N; r += 1) {
-      for (let c = 0; c < N; c += 1) {
-        h = Math.imul(h ^ (r * 31 + c * 17), 16777619) >>> 0;
-        matrix.push(!inFinder(r, c) && (h % 100) / 100 > .52);
-      }
-    }
-    return matrix;
-  }, [seed]);
-  const finder = (x: number, y: number) => (
-    <g key={`${x}-${y}`}>
-      <rect x={x} y={y} width={7} height={7} rx={1.5} fill="currentColor" />
-      <rect x={x + 1} y={y + 1} width={5} height={5} rx={1} fill="#fff" />
-      <rect x={x + 2} y={y + 2} width={3} height={3} rx={.5} fill="currentColor" />
-    </g>
-  );
-  return (
-    <svg className="sk-wiz-qr-art" viewBox={`0 0 ${N} ${N}`} role="img" aria-label="QR">
-      {cells.map((on, i) => on
-        ? <rect key={i} x={i % N} y={Math.floor(i / N)} width={1.04} height={1.04} fill="currentColor" />
-        : null)}
-      {finder(0, 0)}
-      {finder(N - 7, 0)}
-      {finder(0, N - 7)}
-    </svg>
-  );
-}
-
 export function LarkSection() {
   const { t } = useT();
   const [channels, setChannels] = useState<Channel[]>(INITIAL_CHANNELS);
@@ -347,10 +301,6 @@ export function LarkSection() {
   const [appId, setAppId] = useState('');
   const [appSecret, setAppSecret] = useState('');
   const [qrPhase, setQrPhase] = useState<QrPhase>('waiting');
-  // Bumped by the QR refresh action so the staged scan timers re-run with a
-  // clean waiting state instead of the previous no-op button.
-  const [qrNonce, setQrNonce] = useState(0);
-  const [checking, setChecking] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
 
   const patch = (id: string, p: Partial<Channel>) =>
@@ -366,38 +316,19 @@ export function LarkSection() {
   };
 
   const openWizard = () => {
-    setMode('managed'); setStep('form'); setAppName(''); setPlatform('feishu');
-    setAppId(''); setAppSecret(''); setQrPhase('waiting'); setQrNonce(0); setChecking(false);
     setWizard(true);
   };
-
-  // Managed-app provisioning is a staged scan: waiting → phone-confirmed →
-  // Station-side enable. The QR phase auto-advances so the prototype shows
-  // real sequencing without a backend.
-  useEffect(() => {
-    if (!(wizard && step === 'qr' && mode === 'managed')) return;
-    setQrPhase('waiting');
-    const timers = [
-      window.setTimeout(() => setQrPhase('scanned'), 800),
-      window.setTimeout(() => setQrPhase('done'), 1600),
-      window.setTimeout(() => {
-        const host = platform === 'feishu' ? 'feishu.cn' : 'larksuite.com';
-        finishManaged(appName.trim(), host);
-      }, 2150),
-    ];
-    return () => timers.forEach(window.clearTimeout);
-    // qrNonce re-arms the staged scan when the user requests a QR refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wizard, step, mode, qrNonce]);
+  const cancelWizard = () => {
+    setWizard(false); setStep('form'); setMode('managed'); setAppName('');
+    setAppId(''); setAppSecret(''); setQrPhase('waiting');
+  };
 
   const existingReady = appId.trim().length > 0 && appSecret.trim().length > 0;
   const checkExisting = () => {
-    if (!existingReady || checking) return;
-    setChecking(true);
-    window.setTimeout(() => {
-      const host = platform === 'feishu' ? 'feishu.cn' : 'larksuite.com';
-      finishManaged(appId.trim(), host);
-    }, 900);
+    if (!existingReady) return;
+    const host = platform === 'feishu' ? 'feishu.cn' : 'larksuite.com';
+    finishManaged(appId.trim(), host);
+    setAppId(''); setAppSecret('');
   };
 
   const platformOptions = [
@@ -406,60 +337,68 @@ export function LarkSection() {
   ] as const;
 
   return (
-    <SettingsSection icon={Radio} title={t('channels.title')} subtitle={t('channels.subtitle')}
+    <SettingsSection title={t('channels.title')} showHeading={false}
       extra={
-        /* Add is a section-level operation: it belongs in the header action
-           zone, right-aligned beside the title — never interleaved with the
-           data rows below. */
-        <Button actionId="channel.add-open" emphasis="quiet" density="compact"
-          leading={<Plus size={14} />} label={t('channels.add')} onActivate={openWizard} />
+        <Button actionId="channel.add-open" emphasis="secondary" density="compact"
+          leading={<Plus size={13} />} label={t('channels.add')} onActivate={openWizard} />
       }>
-      <div className="sk-channel-list">
-        {channels.map(channel => (
-          <div className="sk-channel-card" key={channel.id} data-channel-id={channel.id}>
-            <div className="sk-channel-id">
-              <div className="sk-channel-title">
-                <strong>{channel.name}</strong>
-                <Tag tone={channel.connected ? 'success' : 'neutral'}>
-                  {channel.connected ? t('channels.connected') : t('channels.disconnected')}
-                </Tag>
-              </div>
-              <span className="sk-channel-domain"><Link2 size={12} /> {channel.domain}</span>
-            </div>
-            <div className="sk-channel-switches">
-              <Switch checked={channel.delivery} aria-label={t('channels.deliveryAria')}
-                label={t('channels.delivery')}
-                onCheckedChange={checked => patch(channel.id, { delivery: checked })} />
-              <Switch checked={channel.inbound} aria-label={t('channels.inboundAria')}
-                label={t('channels.inbound')}
-                onCheckedChange={checked => patch(channel.id, { inbound: checked })} />
-              <Button actionId={`channel.remove-${channel.id}`} emphasis="quiet" density="compact" tone="danger"
-                leading={<Trash2 size={13} />} label={t('common.remove')}
-                onActivate={() => setRemoving(channel.id)} />
-            </div>
-          </div>
-        ))}
-      </div>
-      <Alert tone="info" title={t('channels.botsTitle')} description={t('channels.botsDesc')} />
+      {channels.map(channel => (
+        <Fragment key={channel.id}>
+          <ListRow data-channel-id={channel.id}
+            label={<Flex direction="row" align="center" gap={8} className="sk-channel-title">
+              <Text strong truncate title={channel.name}>{channel.name}</Text>
+              <Tag tone={channel.connected ? 'success' : 'neutral'}>
+                {channel.connected ? t('channels.connected') : t('channels.disconnected')}
+              </Tag>
+            </Flex>}
+            description={<Text tone="muted" truncate title={channel.domain}>{channel.domain}</Text>}
+            control={<IconButton actionId={`channel.remove-${channel.id}`} iconId="delete" iconSize={14}
+              emphasis="quiet" density="compact" tone="danger" label={t('common.remove')}
+              onActivate={() => setRemoving(channel.id)} />} />
+          <ListRow label={t('channels.delivery')} data-channel-setting={`${channel.id}.delivery`}
+            control={<Switch checked={channel.delivery} aria-label={t('channels.deliveryAria')}
+              onCheckedChange={checked => patch(channel.id, { delivery: checked })} />} />
+          <ListRow label={t('channels.inbound')} data-channel-setting={`${channel.id}.inbound`}
+            control={<Switch checked={channel.inbound} aria-label={t('channels.inboundAria')}
+              onCheckedChange={checked => patch(channel.id, { inbound: checked })} />} />
+        </Fragment>
+      ))}
+      <SettingsRow label={t('channels.botsTitle')} description={t('channels.botsDesc')} />
 
       <Dialog open={wizard} onDismiss={() => setWizard(false)} title={t('channels.dialogTitle')}
-        width={680} closeLabel={t('common.cancel')}
-        footer={step === 'qr'
-          ? <Button actionId="channel.qr-back" emphasis="quiet" leading={<ArrowLeft size={14} />}
-              label={t('channels.back')} onActivate={() => setStep('form')} />
+        width={560} style={{ height: 560 }} contentStyle={{ flex: 1 }} closeLabel={t('common.close')}
+        footer={<>
+          <Button actionId="channel.cancel" emphasis="quiet" label={t('common.cancel')} onActivate={cancelWizard} />
+          {step === 'qr'
+          ? <>
+              <Button actionId="channel.qr-back" emphasis="quiet" leading={<ArrowLeft size={14} />}
+                label={t('channels.back')} onActivate={() => setStep('form')} />
+              <Button actionId="channel.qr-simulate" emphasis="primary"
+                label={t(qrPhase === 'waiting' ? 'account.simulateScan'
+                  : qrPhase === 'scanned' ? 'channels.previewConfirm' : 'channels.previewFinish')}
+                onActivate={() => {
+                  if (qrPhase === 'waiting') setQrPhase('scanned');
+                  else if (qrPhase === 'scanned') setQrPhase('done');
+                  else {
+                    finishManaged(appName.trim(), platform === 'feishu' ? 'feishu.cn' : 'larksuite.com');
+                    setStep('form'); setAppName(''); setQrPhase('waiting');
+                  }
+                }} />
+            </>
           : mode === 'managed'
             ? <Button actionId="channel.authorize" emphasis="primary" leading={<ScanLine size={14} />}
                 label={t('channels.next')}
                 availability={!appName.trim() ? { kind: 'disabled', reason: t('channels.appName') } : undefined}
                 onActivate={() => setStep('qr')} />
             : <Button actionId="channel.check-app" emphasis="primary"
-                leading={checking ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} />}
-                label={t('channels.checkApp')}
+                leading={<Check size={14} />}
+                label={t('channels.previewFinish')}
                 availability={!existingReady
-                  ? { kind: 'disabled', reason: t('channels.appId') }
-                  : checking ? { kind: 'disabled', reason: t('channels.checkApp') } : undefined}
-                onActivate={checkExisting} />}>
+                  ? { kind: 'disabled', reason: t('channels.credentialsRequired') } : undefined}
+                onActivate={checkExisting} />}
+        </>}>
         <div className="sk-wizard" data-wizard-step={step} data-wiz-mode={mode}>
+          <p className="sk-field-hint">{t('channels.previewOnly')}</p>
           {step === 'form' && (
             <>
               {/* Provisioning method: managed app via Lark scan, or bind an
@@ -475,19 +414,17 @@ export function LarkSection() {
 
               {mode === 'managed' ? (
                 <div className="sk-wiz-form">
-                  <div className="sk-wiz-grid">
-                    <label className="sk-wiz-field">
-                      <span>{t('channels.appName')}</span>
+                  <div className="sk-resource-form">
+                    <Field label={t('channels.appName')} required>
                       <TextField aria-label={t('channels.appName')}
                         placeholder={t('channels.appNamePlaceholder')}
                         value={appName} data-channel-app-name
                         onValueChange={setAppName} />
-                    </label>
-                    <label className="sk-wiz-field">
-                      <span>{t('channels.platform')}</span>
-                      <Select value={platform} options={platformOptions}
+                    </Field>
+                    <Field label={t('channels.platform')}>
+                      <Select label={t('channels.platform')} value={platform} options={platformOptions}
                         onValueChange={value => setPlatform((value as 'feishu' | 'lark') ?? 'feishu')} />
-                    </label>
+                    </Field>
                   </div>
                   <div className="sk-wiz-scancard">
                     <span className="sk-wiz-scancard-icon"><ScanLine size={17} /></span>
@@ -503,22 +440,19 @@ export function LarkSection() {
                 </div>
               ) : (
                 <div className="sk-wiz-form">
-                  <div className="sk-wiz-grid sk-wiz-grid-3">
-                    <label className="sk-wiz-field">
-                      <span>{t('channels.platform')}</span>
-                      <Select value={platform} options={platformOptions}
+                  <div className="sk-resource-form">
+                    <Field label={t('channels.platform')}>
+                      <Select label={t('channels.platform')} value={platform} options={platformOptions}
                         onValueChange={value => setPlatform((value as 'feishu' | 'lark') ?? 'feishu')} />
-                    </label>
-                    <label className="sk-wiz-field">
-                      <span>{t('channels.appId')}</span>
+                    </Field>
+                    <Field label={t('channels.appId')} required>
                       <TextField aria-label={t('channels.appId')} placeholder={t('channels.appIdPlaceholder')}
                         value={appId} data-channel-app-id onValueChange={setAppId} />
-                    </label>
-                    <label className="sk-wiz-field">
-                      <span>{t('channels.appSecret')}</span>
+                    </Field>
+                    <Field label={t('channels.appSecret')} required>
                       <TextField aria-label={t('channels.appSecret')} placeholder={t('channels.appSecretPlaceholder')}
                         type="password" value={appSecret} data-channel-app-secret onValueChange={setAppSecret} />
-                    </label>
+                    </Field>
                   </div>
                   <p className="sk-wiz-note"><ShieldCheck size={13} /> {t('channels.existing.note')}</p>
                 </div>
@@ -531,13 +465,13 @@ export function LarkSection() {
               {/* Left: the code is the hero — everything explanatory moves right. */}
               <div className="sk-wiz-qr-main">
                 <div className="sk-wiz-qr-frame">
-                  <QrArtwork seed={appName || 'peers-lark'} />
+                  <QrCode value={`peers-touch://prototype/lark/${encodeURIComponent(appName)}`} size={180} label={t('channels.previewOnly')} />
                 </div>
                 <span className="sk-wiz-qr-scan"><ScanLine size={14} /> {t('channels.qr.scanHint')}</span>
                 <Button actionId="channel.qr.refresh" emphasis="quiet" density="compact"
                   className="sk-wiz-qr-refresh"
                   leading={<RefreshCw size={12} />} label={t('channels.qr.refresh')}
-                  onActivate={() => { setQrPhase('waiting'); setQrNonce(n => n + 1); }} />
+                  onActivate={() => setQrPhase('waiting')} />
               </div>
               <div className="sk-wiz-qr-side">
                 <span className="sk-wiz-qr-eyebrow">{t('channels.qr.eyebrow')}</span>

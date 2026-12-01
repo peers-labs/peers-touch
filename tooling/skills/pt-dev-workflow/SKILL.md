@@ -96,12 +96,18 @@ collect equivalent evidence before fixing.
 For any UI feedback or visible adjustment, including "UI 不对", invoke
 `pt-prototype-sync-guardian` before production edits. Resolve the surface from
 pre-edit `uiSurfaces`, review/show the prototype, adjust it when needed, and
-obtain user confirmation of this repair target before production integration.
+record user confirmation or philosophy-based Agent admission before production integration.
 Follow ledger §4.2 even for implementation defects or small fixes. A correct
 existing prototype can be confirmed unchanged; prior status cannot waive this
 feedback's review and confirmation. Use this workflow's `ui-review` to bind the
-rendered target and source digest, then `ui-confirm` only after the user actually
-confirms that round. These actions delegate to the prototype ledger owner;
+rendered target and source digest. Use `ui-admit` when current design philosophy,
+product contracts and rendered evidence support proceeding; record the Agent's
+judgment and rule snapshot without claiming user acceptance. Use `ui-confirm`
+only for actual user confirmation, and never request that confirmation twice.
+Explicitly required user review remains required; register it at Intake with
+`--require-user-confirmation true`. User rejection returns to Intake, revokes
+admission, and updates the owning philosophy from concrete feedback before
+repair and re-verification. These actions delegate to the prototype ledger owner;
 they do not create another workflow or store.
 
 Choose the owning layer, behavior, data/contracts, failure semantics, and

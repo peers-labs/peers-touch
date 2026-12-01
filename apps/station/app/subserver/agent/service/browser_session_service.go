@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -148,6 +150,19 @@ func (s *BrowserSessionService) Update(
 		if ownedErr != nil {
 			return ownedErr
 		}
+		if req.GetControlAction() != "" {
+			return s.updateControlTx(tx, actorID, row, req, &saved)
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(row, "id = ?", row.ID).Error; err != nil {
+			return err
+		}
+		if row.HandoffRequestID != "" {
+			if req.GetExpectedLeaseVersion() != row.LeaseVersion {
+				return invalidToolState("browser lease changed; reload the original browser session")
+			}
+			// A lifecycle report cannot transfer authority or revive a lost host.
+			lease = row.Lease
+		}
 		tabsJSON, marshalErr := json.Marshal(browserTabsFromProto(req.GetTabs()))
 		if marshalErr != nil {
 			return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "invalid tabs", nil)
@@ -274,6 +289,10 @@ func (s *BrowserSessionService) Remove(
 		if ownedErr != nil {
 			return ownedErr
 		}
+		if handoff := browserHandoff(row); handoff != nil &&
+			(handoff.State == "waiting" || handoff.State == "human") {
+			return tx.Model(row).Update("status", browserStatusClosed).Error
+		}
 		if deleteErr := tx.Delete(&persistence.BrowserSession{}, "id = ?", row.ID).Error; deleteErr != nil {
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "remove browser session", nil)
 		}
@@ -361,11 +380,284 @@ func BrowserSessionProto(row *persistence.BrowserSession) *model.BrowserSession 
 		Lease:          browserLeaseToProto(row.Lease),
 		Tabs:           browserTabsProto(row.TabsJSON),
 		CreatedAt:      timestamppb.New(row.CreatedAt),
+		LeaseVersion:   row.LeaseVersion,
+		Handoff:        browserHandoff(row),
 	}
 	if row.EndedAt != nil {
 		protoRow.EndedAt = timestamppb.New(*row.EndedAt)
 	}
 	return protoRow
+}
+
+func browserHandoff(row *persistence.BrowserSession) *model.BrowserHandoff {
+	if row.HandoffJSON == "" {
+		return nil
+	}
+	var handoff model.BrowserHandoff
+	if protojson.Unmarshal([]byte(row.HandoffJSON), &handoff) != nil {
+		return nil
+	}
+	return &handoff
+}
+
+func browserOrigin(raw string) (string, error) {
+	location, err := url.Parse(raw)
+	if err != nil || (location.Scheme != "http" && location.Scheme != "https") ||
+		location.Host == "" || location.User != nil {
+		return "", invalidToolRequest("browser handoff requires an HTTP site without embedded credentials")
+	}
+	return strings.ToLower(location.Scheme + "://" + location.Host), nil
+}
+
+func browserTabByID(row *persistence.BrowserSession, tabID string) *model.BrowserTab {
+	for _, tab := range browserTabsProto(row.TabsJSON) {
+		if tab.TabId == tabID {
+			return tab
+		}
+	}
+	return nil
+}
+
+func persistBrowserHandoffTx(tx *gorm.DB, row *persistence.BrowserSession, handoff *model.BrowserHandoff) error {
+	data, err := protojson.Marshal(handoff)
+	if err != nil {
+		return internalToolError("encode browser handoff", err)
+	}
+	row.HandoffJSON = string(data)
+	row.HandoffRequestID = handoff.RequestId
+	return tx.Model(row).Updates(map[string]interface{}{
+		"handoff_json": row.HandoffJSON, "handoff_request_id": row.HandoffRequestID,
+		"lease": row.Lease, "lease_version": row.LeaseVersion,
+	}).Error
+}
+
+// Called by the original ToolBatch proposal transaction after it locks the
+// Turn. The ToolCall remains the durable decision and continuation authority.
+func prepareBrowserHandoffTx(tx *gorm.DB, call *persistence.ToolCall) error {
+	var question clarificationQuestion
+	if call.ToolName != clarificationToolName || json.Unmarshal(call.BoundedArguments, &question) != nil ||
+		question.Browser == nil || call.Status != persistence.ToolCallStatusWaitingApproval {
+		return nil
+	}
+	var row persistence.BrowserSession
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND actor_ptid = ? AND conversation_id = ?",
+			question.Browser.SessionID, call.ActorID, call.ConversationID).First(&row).Error; err != nil {
+		return unauthorizedToolRequest("browser handoff must use this task's owned session")
+	}
+	if row.Status != browserStatusActive || row.Lease != browserLeaseAgent {
+		return invalidToolState("browser is unavailable or already held by the user")
+	}
+	if old := browserHandoff(&row); old != nil {
+		var pending int64
+		if err := tx.Model(&persistence.ToolCall{}).
+			Where("actor_id = ? AND tool_call_id = ? AND status = ?",
+				call.ActorID, old.RequestId, persistence.ToolCallStatusWaitingApproval).
+			Count(&pending).Error; err != nil {
+			return err
+		}
+		if pending != 0 || (old.State != "returned" && old.State != "ended") {
+			return invalidToolState("this browser already has a pending handoff")
+		}
+	}
+	tab := browserTabByID(&row, question.Browser.TabID)
+	if tab == nil {
+		return invalidToolRequest("browser handoff tab is not registered in this task")
+	}
+	origin, err := browserOrigin(tab.Url)
+	if err != nil {
+		return err
+	}
+	return persistBrowserHandoffTx(tx, &row, &model.BrowserHandoff{
+		RequestId: call.ToolCallID, TurnId: call.TurnID, AttemptId: call.AttemptID,
+		TabId: tab.TabId, Origin: origin, State: "waiting",
+	})
+}
+
+func lockBrowserHandoffSourceTx(tx *gorm.DB, actorID string, handoff *model.BrowserHandoff) (*persistence.ToolCall, *persistence.AgentTurn, error) {
+	if handoff == nil {
+		return nil, nil, invalidToolState("browser has no pending task handoff")
+	}
+	var turn persistence.AgentTurn
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&turn, "id = ?", handoff.TurnId).Error; err != nil {
+		return nil, nil, notFoundToolError("original browser turn", err)
+	}
+	attempt, err := currentTurnAttemptIDTx(tx, turn.ID)
+	if err != nil || attempt != handoff.AttemptId {
+		return nil, nil, invalidToolState("browser handoff belongs to an older task attempt")
+	}
+	var call persistence.ToolCall
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("actor_id = ? AND tool_call_id = ? AND turn_id = ? AND attempt_id = ?",
+			actorID, handoff.RequestId, handoff.TurnId, handoff.AttemptId).First(&call).Error; err != nil {
+		return nil, nil, unauthorizedToolRequest("original browser handoff request is unavailable")
+	}
+	if call.ToolName != clarificationToolName || call.ConversationID != turn.ConversationID {
+		return nil, nil, invalidToolState("original browser handoff decision has a different source")
+	}
+	return &call, &turn, nil
+}
+
+func validateBrowserHandoffPending(call *persistence.ToolCall, turn *persistence.AgentTurn) error {
+	if turn.Status != string(domain.TurnStatusRunning) && turn.Status != string(domain.TurnStatusWaitingLocalTool) {
+		return invalidToolState("original browser task is no longer waiting")
+	}
+	if call.Status != persistence.ToolCallStatusWaitingApproval {
+		return invalidToolState("original browser handoff decision is no longer pending")
+	}
+	return nil
+}
+
+func lockBrowserHandoffCallTx(tx *gorm.DB, actorID string, handoff *model.BrowserHandoff) (*persistence.ToolCall, error) {
+	call, turn, err := lockBrowserHandoffSourceTx(tx, actorID, handoff)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateBrowserHandoffPending(call, turn); err != nil {
+		return nil, err
+	}
+	return call, nil
+}
+
+func (s *BrowserSessionService) updateControlTx(
+	tx *gorm.DB, actorID string, original *persistence.BrowserSession,
+	req *model.UpdateBrowserSessionRequest, saved *persistence.BrowserSession,
+) error {
+	handoff := browserHandoff(original)
+	if handoff == nil || handoff.RequestId != req.GetHandoffRequestId() {
+		return invalidToolRequest("browser handoff request does not match this session")
+	}
+	call, turn, err := lockBrowserHandoffSourceTx(tx, actorID, handoff)
+	if err != nil {
+		return err
+	}
+	var row persistence.BrowserSession
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, "id = ?", original.ID).Error; err != nil {
+		return err
+	}
+	handoff = browserHandoff(&row)
+	if handoff == nil || handoff.RequestId != req.GetHandoffRequestId() {
+		return invalidToolState("browser handoff changed; reload its original task")
+	}
+	action := req.GetControlAction()
+	pendingErr := validateBrowserHandoffPending(call, turn)
+	// An exact replay does not advance the lease or re-enable page actions.
+	if row.LeaseVersion == req.GetExpectedLeaseVersion()+1 && handoff.TabId == req.GetTabId() &&
+		((action == "takeover" && pendingErr == nil && handoff.State == "human" && row.Lease == browserLeaseHuman) ||
+			(action == "return" && handoff.State == "returned" && row.Lease == browserLeaseAgent)) {
+		*saved = row
+		return nil
+	}
+	if pendingErr != nil {
+		return pendingErr
+	}
+	if row.LeaseVersion != req.GetExpectedLeaseVersion() {
+		return invalidToolState("browser lease version is stale; reload this task")
+	}
+	switch action {
+	case "takeover":
+		if handoff.State != "waiting" || row.Status != browserStatusActive ||
+			browserTabByID(&row, handoff.TabId) == nil || req.GetTabId() != handoff.TabId {
+			return invalidToolState("original browser tab is unavailable; select a same-site replacement in this task")
+		}
+		row.Lease, handoff.State = browserLeaseHuman, "human"
+	case "return":
+		if handoff.State != "human" || row.Status != browserStatusActive ||
+			req.GetTabId() != handoff.TabId {
+			return invalidToolState("return the same owned tab or explicitly select a same-site replacement")
+		}
+		// Use the worker's fresh report; the old persisted tab observation may
+		// precede login navigation.
+		reported := browserTabsFromProto(req.GetTabs())
+		data, _ := json.Marshal(reported)
+		row.TabsJSON = string(data)
+		if browserTabByID(&row, handoff.TabId) == nil {
+			return invalidToolState("the returned browser tab is no longer alive")
+		}
+		row.Lease, handoff.State = browserLeaseAgent, "returned"
+	case "replace":
+		if handoff.State != "human" && handoff.State != "waiting" {
+			return invalidToolState("only a pending browser wait accepts a replacement")
+		}
+		var replacement persistence.BrowserSession
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND actor_ptid = ? AND conversation_id = ? AND device_id = ?",
+				req.GetReplacementSessionId(), actorID, row.ConversationID, row.DeviceID).
+			First(&replacement).Error; err != nil {
+			return unauthorizedToolRequest("replacement must be this task's browser on the original device")
+		}
+		tab := browserTabByID(&replacement, req.GetTabId())
+		if tab == nil || replacement.Status != browserStatusActive ||
+			(replacement.HandoffRequestID != "" && replacement.ID != row.ID) {
+			return invalidToolState("replacement browser tab is unavailable or belongs to another wait")
+		}
+		origin, err := browserOrigin(tab.Url)
+		if err != nil || origin != handoff.Origin {
+			return invalidToolRequest("replacement must have the same site origin as the original tab")
+		}
+		if replacement.ID != row.ID {
+			if err := tx.Model(&row).Updates(map[string]interface{}{
+				"handoff_request_id": "", "handoff_json": "", "lease_version": row.LeaseVersion + 1,
+			}).Error; err != nil {
+				return err
+			}
+			if row.Status == browserStatusClosed {
+				if err := tx.Delete(&row).Error; err != nil {
+					return err
+				}
+			}
+			replacement.LeaseVersion = row.LeaseVersion
+			row = replacement
+		}
+		handoff.TabId, handoff.State = tab.TabId, "human"
+		row.Lease = browserLeaseHuman
+	case "end":
+		handoff.State = "ended"
+		row.Lease = browserLeaseHuman
+	default:
+		return invalidToolRequest("unknown browser control action")
+	}
+	row.LeaseVersion++
+	if err := persistBrowserHandoffTx(tx, &row, handoff); err != nil {
+		return err
+	}
+	if action == "return" {
+		if err := tx.Model(&row).Update("tabs_json", row.TabsJSON).Error; err != nil {
+			return err
+		}
+	}
+	*saved = row
+	return nil
+}
+
+func browserHandoffAnswerTx(tx *gorm.DB, call *persistence.ToolCall, approved bool) (string, error) {
+	var question clarificationQuestion
+	if json.Unmarshal(call.BoundedArguments, &question) != nil || question.Browser == nil {
+		return "", nil
+	}
+	var row persistence.BrowserSession
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("actor_ptid = ? AND handoff_request_id = ?", call.ActorID, call.ToolCallID).First(&row).Error; err != nil {
+		return "", invalidToolState("original browser wait is unavailable")
+	}
+	handoff := browserHandoff(&row)
+	if handoff == nil || handoff.TurnId != call.TurnID || handoff.AttemptId != call.AttemptID ||
+		row.ConversationID != call.ConversationID {
+		return "", invalidToolState("browser wait does not match the original task attempt")
+	}
+	if !approved {
+		handoff.State = "ended"
+		return "", persistBrowserHandoffTx(tx, &row, handoff)
+	}
+	if handoff.State != "returned" || row.Lease != browserLeaseAgent || row.Status != browserStatusActive {
+		return "", invalidToolState("return browser control before resuming this task")
+	}
+	data, err := json.Marshal(map[string]interface{}{
+		"browser_returned": true, "session_id": row.ID, "tab_id": handoff.TabId,
+		"lease_version": row.LeaseVersion, "screenshot_required": true,
+		"instruction": "Take a new browser_screenshot from this exact tab before any page action. Old page refs and images are invalid.",
+	})
+	return string(data), err
 }
 
 func browserSessionStatusToProto(status string) model.BrowserSessionStatus {

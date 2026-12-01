@@ -204,7 +204,10 @@ func TestTurnEventReplayFencesReopenedTurnToCurrentAttempt(t *testing.T) {
 	}
 	if snapshot.Status != string(domain.TurnStatusRunning) ||
 		snapshot.Text != "new" ||
-		snapshot.LastSequence != replayed[1].EventSeq {
+		snapshot.LastSequence != replayed[1].EventSeq ||
+		snapshot.AttemptID != "attempt-2" ||
+		snapshot.FirstSequence != replayed[0].EventSeq ||
+		snapshot.EventCount != int64(len(replayed)) {
 		t.Fatalf("snapshot crossed attempt fence: %+v", snapshot)
 	}
 	_, sourceBoundary, sourceFence, unsubscribe, err := service.SubscribeTurnAttemptEvents(
@@ -250,7 +253,10 @@ func TestTurnEventReplayFencesReopenedTurnToCurrentAttempt(t *testing.T) {
 	if sourceSnapshot.Status != string(domain.TurnStatusFailed) ||
 		sourceSnapshot.Text != "old" ||
 		sourceSnapshot.TerminalReason != "old failure" ||
-		sourceSnapshot.LastSequence != sourceReplay[1].EventSeq {
+		sourceSnapshot.LastSequence != sourceReplay[1].EventSeq ||
+		sourceSnapshot.AttemptID != "attempt-1" ||
+		sourceSnapshot.FirstSequence != sourceReplay[0].EventSeq ||
+		sourceSnapshot.EventCount != int64(len(sourceReplay)) {
 		t.Fatalf("source snapshot crossed attempt fence: %+v", sourceSnapshot)
 	}
 	if _, _, _, _, err := service.SubscribeTurnAttemptEvents(

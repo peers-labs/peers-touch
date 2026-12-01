@@ -7,18 +7,26 @@
  * the surface, it never fakes the backend.
  */
 import type {
-  BranchRowSeed, FileChange, FileNode, MemoryCandidate, OpenedFile,
-  TerminalSessionSeed, WorkbenchToolMeta,
+  FileChange, FileNode, MemoryCandidate, OpenedFile,
+  WorkbenchToolGroup, WorkbenchToolMeta,
 } from './types';
+
+/**
+ * Tool groups rendered as divider-separated sections in the add menu.
+ * `workspace` covers task information views, `session` covers execution and
+ * conversation-state views; the order below is also the menu order.
+ */
+export const WORKBENCH_TOOL_GROUPS: readonly WorkbenchToolGroup[] = ['workspace', 'session'];
 
 /** Single registry consumed by the floating rail, launcher, tab strip and add menu. */
 export const WORKBENCH_TOOLS: readonly WorkbenchToolMeta[] = [
-  { id: 'summary', iconId: 'list-checks', labelKey: 'agent.wb.tool.summary', descKey: 'agent.wb.desc.summary' },
-  { id: 'file', iconId: 'folder-tree', labelKey: 'agent.wb.tool.file', descKey: 'agent.wb.desc.file' },
-  { id: 'browser', iconId: 'globe', labelKey: 'agent.wb.tool.browser', descKey: 'agent.wb.desc.browser' },
-  { id: 'terminal', iconId: 'terminal', labelKey: 'agent.wb.tool.terminal', descKey: 'agent.wb.desc.terminal' },
-  { id: 'memory', iconId: 'brain', labelKey: 'agent.wb.tool.memory', descKey: 'agent.wb.desc.memory' },
-  { id: 'branches', iconId: 'git-branch', labelKey: 'agent.wb.tool.branches', descKey: 'agent.wb.desc.branches' },
+  { id: 'summary', iconId: 'list-checks', labelKey: 'agent.wb.tool.summary', descKey: 'agent.wb.desc.summary', group: 'workspace' },
+  { id: 'file', iconId: 'folder-tree', labelKey: 'agent.wb.tool.file', descKey: 'agent.wb.desc.file', group: 'workspace' },
+  { id: 'browser', iconId: 'globe', labelKey: 'agent.wb.tool.browser', descKey: 'agent.wb.desc.browser', group: 'workspace' },
+  { id: 'terminal', iconId: 'terminal', labelKey: 'agent.wb.tool.terminal', descKey: 'agent.wb.desc.terminal', group: 'session' },
+  { id: 'memory', iconId: 'brain', labelKey: 'agent.wb.tool.memory', descKey: 'agent.wb.desc.memory', group: 'session' },
+  { id: 'branches', iconId: 'git-branch', labelKey: 'agent.wb.tool.branches', descKey: 'agent.wb.desc.branches', group: 'session' },
+  { id: 'schedule', iconId: 'clock', labelKey: 'agent.wb.tool.schedule', descKey: 'agent.wb.desc.schedule', group: 'session' },
 ];
 
 export const WORKBENCH_ROOT_NAME = 'agent-task-workbench-20261102';
@@ -149,41 +157,6 @@ export function findNode(nodes: readonly FileNode[], path: string): FileNode | n
   return null;
 }
 
-/* ---- terminal dock --------------------------------------------------- */
-
-export const SEED_TERMINAL_SESSIONS: readonly TerminalSessionSeed[] = [
-  {
-    sessionId: 'term-auto-shell',
-    command: 'zsh',
-    cwd: '~/peers/agent-task-workbench-20261102',
-    placement: 'desktop',
-    status: 'running',
-    lines: [
-      { id: 'l1', stream: 'system', text: 'auto shell · workspace project grant resolved' },
-      { id: 'l2', stream: 'stdin', text: 'pnpm --filter @peers-touch/prototype-ui-system peer-only-gate' },
-      { id: 'l3', stream: 'stdout', text: 'peer-only-gate OK: agents prototype is peers-ui only.' },
-      { id: 'l4', stream: 'stdin', text: 'pnpm --filter @peers-touch/prototype-portal build' },
-      { id: 'l5', stream: 'stdout', text: 'vite v6 · building for production...' },
-      { id: 'l6', stream: 'stdout', text: '✓ built in 32.82s' },
-    ],
-  },
-  {
-    sessionId: 'term-migration',
-    command: 'pnpm',
-    cwd: '~/peers/agent-task-workbench-20261102',
-    placement: 'desktop',
-    status: 'exited',
-    exitCode: 0,
-    lines: [
-      { id: 'm1', stream: 'stdin', text: 'pnpm run long-migration' },
-      { id: 'm2', stream: 'stdout', text: 'migration 20261107_workbench · applied' },
-      { id: 'm3', stream: 'system', text: 'process exited cleanly' },
-    ],
-  },
-];
-
-export const TERMINAL_PLACEMENT_ROOT = '~/peers/agent-task-workbench-20261102';
-
 /* ---- memory dock ----------------------------------------------------- */
 
 export const SEED_MEMORY_CANDIDATES: readonly MemoryCandidate[] = [
@@ -201,36 +174,5 @@ export const SEED_MEMORY_CANDIDATES: readonly MemoryCandidate[] = [
     memoryId: 'mem-cand-3',
     layer: 'session',
     content: 'streaming 中发送进入 FIFO 队列而非硬禁用，Stop 按钮始终可达。',
-  },
-];
-
-/* ---- branches dock --------------------------------------------------- */
-
-const DAY = 86_400_000;
-const daysAgo = (days: number, hour: number): string => {
-  const date = new Date();
-  date.setDate(date.getDate() - days);
-  date.setHours(hour, 5, 0, 0);
-  return date.toISOString();
-};
-
-export const SEED_BRANCH_ROWS: readonly BranchRowSeed[] = [
-  {
-    id: 'branch-origin-1',
-    kind: 'origin',
-    at: daysAgo(0, 10),
-    snippet: '先导出备份再删除归档话题 — 该延续已被新的澄清决定取代。',
-  },
-  {
-    id: 'branch-alt-1',
-    kind: 'alternate',
-    at: daysAgo(0, 10),
-    snippet: '仅删除当前 Agent 可见记录，保留其他 Agent 的归档证据。',
-  },
-  {
-    id: 'branch-origin-2',
-    kind: 'origin',
-    at: daysAgo(1, 16),
-    snippet: '沙箱网络默认全放行，再用 provisioner 收敛 — 已被最小权限方案取代。',
   },
 ];

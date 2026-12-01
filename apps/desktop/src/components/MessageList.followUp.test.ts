@@ -10,16 +10,9 @@ const chipsSource = readFileSync(
 describe('MessageList follow-up ownership', () => {
   it('keeps a newly projected follow-up row visible at the live tail', () => {
     expect(listSource).toContain('const totalSize = virtualizer.getTotalSize()');
-    expect(listSource).toContain(
-      'const previousScrollHeightRef = useRef<number | null>(null)',
-    );
-    expect(listSource).toContain(
-      'previousScrollHeight - el.scrollTop - el.clientHeight < 60',
-    );
-    expect(listSource).toContain('el.scrollTop = el.scrollHeight');
-    expect(listSource).toContain('previousScrollHeightRef.current = el.scrollHeight');
-    expect(listSource).not.toContain('prevCountRef');
-    expect(listSource).not.toContain('isAtBottomRef');
+    expect(listSource).toContain('if (reading.following) element.scrollTop = scrollBounds(element).end');
+    expect(listSource).toContain('next.end === previous.end && next.top !== previous.top');
+    expect(listSource).not.toContain('previousScrollHeight - el.scrollTop');
   });
 
   it('exposes each suggestion through a stable product selector', () => {

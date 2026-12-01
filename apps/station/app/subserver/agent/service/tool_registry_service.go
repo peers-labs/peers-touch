@@ -51,8 +51,32 @@ func NewToolRegistryService(
 	r.registerSkillManageTool(skillSvc)
 	r.registerDesktopLocalBuiltinTools()
 	r.registerClarificationTool()
+	r.registerDelegationTool()
 
 	return r
+}
+
+func (r *ToolRegistryService) registerDelegationTool() {
+	r.Register(&domain.ToolDefinition{
+		Name:        "delegate_task",
+		Description: "Delegate one bounded task using only a subset of this turn's authorized tools. The child inherits the parent actor, agent, model and runtime budget. Return its original child execution identity and result.",
+		// Match the original DelegationTask decoder. ParentTurnID and Depth
+		// are set by TurnService; model arguments cannot choose either.
+		JSONSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "TaskID": {"type": "string", "minLength": 1},
+    "Description": {"type": "string", "minLength": 1},
+    "RequestedTools": {"type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}}
+  },
+  "required": ["Description", "RequestedTools"],
+  "additionalProperties": false
+}`),
+		Handler: func(context.Context, *domain.ToolCallMeta, json.RawMessage) (*domain.ToolResult, error) {
+			return nil, invalidToolState("delegation requires a committed Station ToolBatch")
+		},
+	})
 }
 
 func (r *ToolRegistryService) registerDesktopLocalBuiltinTools() {
@@ -457,8 +481,9 @@ func (r *ToolRegistryService) registerSkillsListTool(svc *SkillService) {
 		sb.WriteString(fmt.Sprintf("Found %d skill(s):\n\n", len(names)))
 		for _, name := range names {
 			ref := meta.AuthorizedSkills[name]
-			manifest, err := svc.GetSkillAtVersion(
+			manifest, err := svc.GetSkillAtVersionForActor(
 				ctx,
+				meta.ActorID,
 				meta.AgentID,
 				ref.SkillID,
 				ref.Version,
@@ -515,8 +540,9 @@ func (r *ToolRegistryService) registerSkillViewTool(svc *SkillService) {
 		if !ok {
 			return &domain.ToolResult{Content: "skill_view rejected: Skill is not authorized for this Turn", IsError: true}, nil
 		}
-		manifest, err := svc.GetSkillAtVersion(
+		manifest, err := svc.GetSkillAtVersionForActor(
 			ctx,
+			meta.ActorID,
 			meta.AgentID,
 			ref.SkillID,
 			ref.Version,
@@ -681,8 +707,8 @@ scripts can only be invoked by the fenced Desktop executor through its allowlist
 			if !ok {
 				return nil, fmt.Errorf("skill_resource_read rejected: Skill is not authorized for this Turn")
 			}
-			resource, content, err := svc.ReadSkillResource(
-				ctx, meta.AgentID, ref.SkillID, ref.Version, input.Path,
+			resource, content, err := svc.ReadSkillResourceForActor(
+				ctx, meta.ActorID, meta.AgentID, ref.SkillID, ref.Version, input.Path,
 			)
 			if err != nil {
 				return nil, err

@@ -112,11 +112,17 @@ export const searchActions = {
     useSearchStore.setState({ scrollTop });
   },
   filter(contentFilter: SearchContentFilter): void {
+    const previous = useSearchStore.getState();
+    const refresh = previous.mode === 'submit' && !!previous.query.trim()
+      && previous.contentFilter === contentFilter;
     stopRequest();
     const mode = useSearchStore.getState().query.trim() ? 'submit' as const : 'suggest' as const;
     useSearchStore.setState({ contentFilter, mode, status: 'idle', errorKey: null });
     const action = beginSearchAction({ kind: 'filter', filterId: contentFilter });
-    void runSearchQuery(locale, false, false, action);
+    // Re-selecting the active filter is the compact UI's explicit fresh FIND.
+    // Preserve the original refresh/cache-bypass owner rather than adding a
+    // second query path or treating a cached frame as a source request.
+    void runSearchQuery(locale, refresh, false, action);
   },
   submit(refresh = false): void {
     const retry = refresh && !!useSearchStore.getState().errorKey;

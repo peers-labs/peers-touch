@@ -25,6 +25,14 @@
 
 浮层只产出 `GlobalSearchTarget`，由宿主 `DesignDirections` 执行路由并关闭浮层：
 
+2026-11-17 高级设置核对：设置中的命令入口也使用这个全局浮层的 renderer，
+以 `mode=commands` 展示页面/助手/话题/操作。搜索仍使用 Cmd/Ctrl+K，
+命令使用 Desktop 既有的 Cmd/Ctrl+Shift+K；两者保留不同语义和索引。
+命令目录由 AgentFeature 提供只读身份与 Topic 投影，Topic 按更新时间取最近
+20 条；没有复制可写 Agent/Topic store。选择通过 nonce 导航回现有 Owner，
+创建助手仍打开原 Profile 创建流程，关闭设置与往返不清除 Agent 草稿。
+该复用仅属于网页原型，不重写原生 Desktop 的搜索和命令 store。
+
 | target | 宿主动作 |
 |---|---|
 | `conversation {conversationId, messageId?}` | 切消息轨，下发 `ChatNavigationRequest`（nonce 去重）打开会话；messageId 当前只定位会话，消息滚动定位 UNPROVEN |
@@ -32,6 +40,9 @@
 | `moment {momentId}` | 切动态轨（动态详情路由 UNPROVEN，先落 feed） |
 | `settings {group, section}` | 切设置轨，下发 `SettingsNavigationRequest` 直达分区 |
 | `action new-chat / new-moment` | 切消息轨 / 动态轨 |
+| `page {page}` | 切当前原型已有的消息/Agent/动态/设置面 |
+| `agent {agentId, topicId?}` | 下发显式 Agent/Topic 导航，Topic 选择使用目标 Agent 的作用域 |
+| `action create-agent` | 打开现有 Agent Profile 创建流程并保留未提交草稿 |
 
 ## 3. 六维定义
 

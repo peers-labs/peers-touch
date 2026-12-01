@@ -36,7 +36,11 @@ UI feedback is a subflow of the existing dev Intake/Design/Implement/Verify/
 Deliver owners. Its feedback round, review and confirmation live only in the
 prototype ledger. Dev delegates mutations there; optional Task progress may
 reference the ledger but cannot copy its status. A correct unchanged prototype
-still requires confirmation of the current feedback round. No UI task engine,
+still requires review of the current feedback round. The same ledger records
+either actual user confirmation or philosophy-based Agent admission, identifying
+the decision maker. Explicit user-review requirements cannot be replaced.
+User rejection revokes admission through the same Intake and calibrates the
+owning design philosophy from concrete feedback. No UI task engine,
 mandatory Plan/Task, second status store or workspace-wide occupancy is created.
 
 ## Why this is non-negotiable

@@ -1327,6 +1327,72 @@ func TestCapabilityAcceptanceScenarioRejectsCrossActorCleanup(t *testing.T) {
 	}
 }
 
+func TestCapabilityAcceptanceScenarioContinuationIgnoresHistoricalBatches(t *testing.T) {
+	authority := newCapabilityAuthorityTestService(t, "scenario-continuation-batch")
+	scenarios := NewCapabilityAcceptanceScenarioService(authority, "run-1")
+	request := capabilityAcceptanceRequest("run-1", "CR-06", "execution-continuation")
+	request.Family = model.CapabilityAcceptanceScenarioFamily_CAPABILITY_ACCEPTANCE_SCENARIO_FAMILY_GOVERNED_TOOL_J03
+	request.RuntimeAttestationProfile = model.CapabilityAcceptanceRuntimeProfile_CAPABILITY_ACCEPTANCE_RUNTIME_PROFILE_CLIENT_CAPABILITY_TURN
+	request.Locale = "neutral"
+	prepared, err := scenarios.Prepare(context.Background(), capabilityAcceptanceTestActor, request)
+	if err != nil {
+		t.Fatalf("prepare continuation scenario: %v", err)
+	}
+	scenario := scenarios.scenarioForActor(capabilityAcceptanceTestActor)
+	batch := persistence.ToolBatch{
+		ID: "old-batch", ActorID: capabilityAcceptanceTestActor,
+		Status:    persistence.ToolBatchStatusReadyForContinuation,
+		CreatedAt: scenario.createdAt.Add(-time.Hour),
+		UpdatedAt: scenario.createdAt.Add(time.Second),
+	}
+	if interrupted, err := scenarios.ReachToolBatchContinuationBarrier(context.Background(), &batch); interrupted || err != nil {
+		t.Fatalf("historical batch affected the new scenario: interrupted=%v err=%v", interrupted, err)
+	}
+	select {
+	case <-scenario.barrierReached:
+		t.Fatal("historical batch reported the in-flight tool settled")
+	default:
+	}
+	batch.ID = "current-batch"
+	batch.CreatedAt = scenario.createdAt.Add(time.Second)
+	otherActor := batch
+	otherActor.ActorID = "ptid:person:other"
+	if interrupted, err := scenarios.ReachToolBatchContinuationBarrier(context.Background(), &otherActor); interrupted || err != nil {
+		t.Fatalf("other actor affected the scenario: interrupted=%v err=%v", interrupted, err)
+	}
+	finished := make(chan error, 1)
+	go func() {
+		_, err := scenarios.ReachToolBatchContinuationBarrier(context.Background(), &batch)
+		finished <- err
+	}()
+	select {
+	case <-scenario.barrierReached:
+	case <-time.After(time.Second):
+		t.Fatal("current settled batch did not reach its boundary")
+	}
+	otherBatch := batch
+	otherBatch.ID = "another-new-batch"
+	if interrupted, err := scenarios.ReachToolBatchContinuationBarrier(context.Background(), &otherBatch); interrupted || err != nil {
+		t.Fatalf("another batch entered the original boundary: interrupted=%v err=%v", interrupted, err)
+	}
+	if _, err := scenarios.ReleaseBarrier(context.Background(), capabilityAcceptanceTestActor, &model.ReleaseCapabilityAcceptanceBarrierRequest{
+		ScenarioHandle: prepared.GetScenarioHandle(), Barrier: capabilityBarrierResultBeforeContinue,
+	}); err != nil {
+		t.Fatalf("release original batch: %v", err)
+	}
+	select {
+	case err := <-finished:
+		if err != nil {
+			t.Fatalf("original batch did not resume: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("original batch remained blocked after release")
+	}
+	if scenario.continuationBatchID != batch.ID {
+		t.Fatalf("scenario batch identity changed: %q", scenario.continuationBatchID)
+	}
+}
+
 func capabilityAcceptanceRequest(
 	runID string,
 	cell string,

@@ -27,25 +27,27 @@ const (
 )
 
 type SkillManifest struct {
-	SkillID     string
-	AgentID     string
-	Name        string
-	Description string
-	Category    string
-	Platforms   []string
-	Conditions  *SkillConditions
-	Content     string
-	Source      string
-	TrustLevel  TrustLevel
-	ScanVerdict ScanVerdict
-	Enabled     bool
-	Version     int
-	ViewCount   int
-	ApplyCount  int
-	PatchCount  int
-	LastUsedAt  *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	SkillID      string
+	AgentID      string
+	LibraryScope string
+	OwnerPtid    string
+	Name         string
+	Description  string
+	Category     string
+	Platforms    []string
+	Conditions   *SkillConditions
+	Content      string
+	Source       string
+	TrustLevel   TrustLevel
+	ScanVerdict  ScanVerdict
+	Enabled      bool
+	Version      int
+	ViewCount    int
+	ApplyCount   int
+	PatchCount   int
+	LastUsedAt   *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type SkillConditions struct {

@@ -140,6 +140,9 @@ func (s *ConversationService) deleteConversations(
 		return err
 	}
 	for _, command := range commands {
+		if command.CleanupCompletedAt != nil {
+			continue
+		}
 		if err := runtime.manager.Cleanup(ctx, externalruntime.CleanupRequest{
 			RuntimeHomeRef: command.OldRuntimeHomeRef,
 			SessionID:      command.OldSessionID,
@@ -153,6 +156,9 @@ func (s *ConversationService) deleteConversations(
 				}
 			}
 			return errcode.NewRuntimeUnavailable("external_agent", "cleanup_failed")
+		}
+		if err := runtime.persistCleanupCompleted(context.WithoutCancel(ctx), command); err != nil {
+			return err
 		}
 	}
 	return db.WithContext(context.WithoutCancel(ctx)).Transaction(func(tx *gorm.DB) error {

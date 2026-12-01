@@ -77,4 +77,51 @@ describe('filter admission and committed Search presentation', () => {
       actionObservation: { outcome: 'settled' },
     });
   });
+
+  it('reselects the active filter through a fresh source FIND after cache admission', async () => {
+    const stored = { ...source, noStore: false };
+    const response = create(SearchResponseSchema, {
+      partition: 'filter-test-actor', sources: [stored],
+      coverage: [{ sourceId: stored.sourceId, state: SourceState.READY }],
+      expiresAtUnixMs: BigInt(Date.now() + 60_000),
+    });
+    vi.mocked(searchService.readState).mockResolvedValue(create(SearchReadStateSchema, {
+      partition: response.partition, sources: [stored],
+    }));
+    vi.mocked(searchService.submit).mockResolvedValue(response);
+    useSearchStore.setState({ query: 'original source', contentFilter: 'all' });
+    searchActions.filter('all');
+    await vi.waitFor(() => expect(useSearchStore.getState().status).toBe('ready'));
+    expect(searchService.submit).toHaveBeenCalledTimes(1);
+    searchActions.filter('all');
+    await vi.waitFor(() => expect(searchService.submit).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(useSearchStore.getState().status).toBe('ready'));
+    expect(vi.mocked(searchService.submit).mock.calls[1][4]).toBe(true);
+    expect(useSearchStore.getState()).toMatchObject({
+      query: 'original source', displayedQuery: 'original source',
+      contentFilter: 'all', displayedFilter: 'all',
+    });
+  });
+
+  it('reports a fresh source failure instead of silently reusing the active-filter cache', async () => {
+    const stored = { ...source, noStore: false };
+    const response = create(SearchResponseSchema, {
+      partition: 'filter-test-actor', sources: [stored],
+      coverage: [{ sourceId: stored.sourceId, state: SourceState.READY }],
+      expiresAtUnixMs: BigInt(Date.now() + 60_000),
+    });
+    vi.mocked(searchService.readState).mockResolvedValue(create(SearchReadStateSchema, {
+      partition: response.partition, sources: [stored],
+    }));
+    vi.mocked(searchService.submit).mockResolvedValueOnce(response)
+      .mockRejectedValueOnce(new Error('original source unavailable'));
+    useSearchStore.setState({ query: 'original source', contentFilter: 'all' });
+    searchActions.filter('all');
+    await vi.waitFor(() => expect(useSearchStore.getState().status).toBe('ready'));
+    searchActions.filter('all');
+    await vi.waitFor(() => expect(useSearchStore.getState().status).toBe('error'));
+    expect(searchService.submit).toHaveBeenCalledTimes(2);
+    expect(useSearchStore.getState().errorKey).toBeTruthy();
+    expect(useSearchStore.getState().query).toBe('original source');
+  });
 });

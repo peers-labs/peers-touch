@@ -122,17 +122,24 @@ pub fn skills_market_sync(
     window: Window,
 ) -> AppResult<StubPayload> {
     let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
-    application_skills_market::skills_market_sync(state.station.client(), input, &token)
+    let actor = session_resolver::ptid_for_window(state.inner(), &window).unwrap_or_default();
+    application_skills_market::skills_market_sync(state.station.client(), &actor, input, &token)
 }
 
 #[tauri::command]
-pub fn skills_market_list_skills(input: SkillMarketListInput) -> AppResult<StubPayload> {
-    application_skills_market::skills_market_list_skills(input)
+pub fn skills_market_list_skills(
+    input: SkillMarketListInput, state: State<'_, Arc<AppState>>, window: Window,
+) -> AppResult<StubPayload> {
+    let actor = session_resolver::ptid_for_window(state.inner(), &window).unwrap_or_default();
+    application_skills_market::skills_market_list_skills(&actor, input)
 }
 
 #[tauri::command]
-pub fn skills_market_detail(input: SkillMarketDetailInput) -> AppResult<StubPayload> {
-    application_skills_market::skills_market_detail(input)
+pub fn skills_market_detail(
+    input: SkillMarketDetailInput, state: State<'_, Arc<AppState>>, window: Window,
+) -> AppResult<StubPayload> {
+    let actor = session_resolver::ptid_for_window(state.inner(), &window).unwrap_or_default();
+    application_skills_market::skills_market_detail(&actor, input)
 }
 
 #[tauri::command]

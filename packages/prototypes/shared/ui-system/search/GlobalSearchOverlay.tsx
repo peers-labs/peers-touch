@@ -21,7 +21,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, Bell, Bot as BotIcon, Brain, ChevronRight, Clock3, Command as CommandIcon,
-  Database, Globe, Hash, Lock, MessageCircle, MonitorSmartphone, Network, Newspaper, Plug,
+  Database, Globe, Hash, Info, Lock, MessageCircle, MonitorSmartphone, Network, Newspaper, Plug,
   Radio, Server, SlidersHorizontal, Sparkles, User, Users, Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -42,6 +42,7 @@ import type {
 // time. Type-only import — erased at build, adds no runtime dependency.
 import type { SearchSurfaceData, SearchResultRowData } from '@peers-touch/ui-composite';
 
+import type { AgentCommandCatalog } from '../agent/types';
 import './global-search.css';
 import type { OpenOutcome, OpenRequest, ReplayInput, RecordedIntent } from './search-replay.types';
 import { replayIdentity } from './search-replay.types';
@@ -55,9 +56,13 @@ export type GlobalSearchTarget =
   | { kind: 'person'; personId: string }
   | { kind: 'moment'; momentId: string }
   | { kind: 'settings'; group: SettingsGroup; section: SettingsSectionKey }
-  | { kind: 'action'; action: 'new-chat' | 'new-moment' };
+  | { kind: 'action'; action: 'new-chat' | 'new-moment' | 'create-agent' }
+  | { kind: 'page'; page: 'chat' | 'agent' | 'moments' | 'settings' }
+  | { kind: 'agent'; agentId: string; topicId?: string };
 
 export type CommandGrammar = 'glass' | 'linear-light' | 'linear-dark';
+type CommandGroup = 'page' | 'agent' | 'topic' | 'action';
+const COMMAND_ORDER: CommandGroup[] = ['page', 'agent', 'topic', 'action'];
 
 // ── Host-owned seed index (never leaks into composite) ────────────────────
 
@@ -82,6 +87,7 @@ interface HostRow {
   meta: string;
   target: GlobalSearchTarget;
   icon?: LucideIcon;
+  commandGroup?: CommandGroup;
 }
 
 /* Settings function index — owned by host; composite receives already-shaped rows. */
@@ -102,11 +108,12 @@ const SETTINGS_FUNCTIONS: { titleKey: StringKey; group: SettingsGroup; section: 
   { titleKey: 'sec.bots', group: 'channels', section: 'bots', icon: BotIcon, keywords: '机器人 bots' },
   { titleKey: 'sec.lark', group: 'channels', section: 'lark', icon: Radio, keywords: '飞书 lark 通道' },
   { titleKey: 'sec.dataStorage', group: 'advanced', section: 'storage', icon: Database, keywords: '存储 缓存 导出 storage cache' },
-  { titleKey: 'sec.statistics', group: 'advanced', section: 'statistics', icon: MonitorSmartphone, keywords: '统计 热力图 statistics' },
+  { titleKey: 'sec.files', group: 'advanced', section: 'files', icon: Database, keywords: '文件 上传 有效期 files upload expiry' },
+  { titleKey: 'sec.tools', group: 'advanced', section: 'tools', icon: Wrench, keywords: '工具 审批 tools approval' },
   { titleKey: 'sec.logs', group: 'advanced', section: 'logs', icon: Clock3, keywords: '日志 logs 诊断' },
   { titleKey: 'sec.cron', group: 'ai', section: 'cron', icon: Clock3, keywords: '定时任务 scheduled tasks agent 调度' },
   { titleKey: 'sec.commandMenu', group: 'advanced', section: 'command-menu', icon: CommandIcon, keywords: '命令面板 command palette' },
-  { titleKey: 'sec.about', group: 'advanced', section: 'about', icon: CommandIcon, keywords: '关于 about 版本' },
+  { titleKey: 'help.title', group: 'advanced', section: 'about', icon: Info, keywords: '帮助 关于 about help 版本' },
 ];
 
 const RECENT_IDS = ['recent-1', 'recent-2', 'recent-3', 'recent-5'];
@@ -183,8 +190,12 @@ function toRowData(row: HostRow): SearchResultRowData {
   };
 }
 
-function kindLabelKey(kind: RowKind): string {
+function kindLabelKey(kind: RowKind | CommandGroup): string {
   switch (kind) {
+    case 'page': return 'commands.pages';
+    case 'agent': return 'commands.agents';
+    case 'topic': return 'commands.topics';
+    case 'action': return 'commands.actions';
     case 'person': return 'search.kind.people';
     case 'conversation': return 'search.kind.conversations';
     case 'message': return 'search.kind.messages';
@@ -194,11 +205,39 @@ function kindLabelKey(kind: RowKind): string {
   }
 }
 
+function buildCommands(t: (key: StringKey) => string, catalog?: AgentCommandCatalog): HostRow[] {
+  const rows: HostRow[] = [
+    { id: 'page-chat', kind: 'function', commandGroup: 'page', icon: Globe, title: t('tab.chats'), meta: '', target: { kind: 'page', page: 'chat' } },
+    { id: 'page-agent', kind: 'function', commandGroup: 'page', icon: Globe, title: t('nav.agent'), meta: '', target: { kind: 'page', page: 'agent' } },
+    { id: 'page-moments', kind: 'function', commandGroup: 'page', icon: Globe, title: t('nav.moments'), meta: '', target: { kind: 'page', page: 'moments' } },
+    { id: 'page-settings', kind: 'function', commandGroup: 'page', icon: Globe, title: t('palette.cmd.openSettings.title'), meta: '', target: { kind: 'page', page: 'settings' } },
+  ];
+  for (const agent of catalog?.agents ?? []) rows.push({
+    id: `agent-${agent.id}`, kind: 'function', commandGroup: 'agent', icon: BotIcon, title: agent.name, snippet: agent.description, meta: '',
+    target: { kind: 'agent', agentId: agent.id },
+  });
+  for (const topic of [...(catalog?.topics ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 20)) rows.push({
+    id: `topic-${topic.id}`, kind: 'function', commandGroup: 'topic', icon: MessageCircle, title: topic.title,
+    snippet: catalog?.agents.find(agent => agent.id === topic.agentId)?.name, meta: '',
+    target: { kind: 'agent', agentId: topic.agentId, topicId: topic.id },
+  });
+  rows.push(
+    { id: 'action-chat', kind: 'function', commandGroup: 'action', icon: CommandIcon, title: t('palette.cmd.newChat.title'), meta: '', target: { kind: 'action', action: 'new-chat' } },
+    { id: 'action-create', kind: 'function', commandGroup: 'action', icon: CommandIcon, title: t('commands.createAgent'), meta: '', target: { kind: 'action', action: 'create-agent' } },
+    { id: 'action-settings', kind: 'function', commandGroup: 'action', icon: CommandIcon, title: t('palette.cmd.openSettings.title'), meta: '', target: { kind: 'settings', group: 'general', section: 'account' } },
+    { id: 'action-discover', kind: 'function', commandGroup: 'action', icon: CommandIcon, title: t('commands.discover'), meta: '', target: { kind: 'settings', group: 'ai', section: 'discover' } },
+  );
+  return rows;
+}
+
 // ── Component ────────────────────────────────────────────────────────────
 
-export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNavigate, sample, sampleLabels,
-  replay, returnRequest, nextOpenId, onRequestOpen, onCancelOpen, onDiagnostic }: {
+export function GlobalSearchOverlay({ open, grammar = 'glass', mode = 'search', commandCatalog,
+  onClose, onNavigate, sample, sampleLabels, replay, returnRequest, nextOpenId,
+  onRequestOpen, onCancelOpen, onDiagnostic }: {
   open: boolean;
+  mode?: 'search' | 'commands';
+  commandCatalog?: AgentCommandCatalog;
   /** Prototype-only line-grammar experiment; 'glass' keeps the shipped look. */
   grammar?: CommandGrammar;
   onClose: () => void;
@@ -222,8 +261,10 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
   const t = useMemo<CompositeTranslate>(() => {
     const protoT = makeTranslate(locale);
     return (key, options) => replayFrame?.presentation.labels[key] ?? sampleLabels?.[key]
-      ?? protoT(key as StringKey, options as Record<string, string | number> | undefined);
-  }, [locale, sampleLabels, replayFrame]);
+      ?? protoT((mode === 'commands' && key === 'search.label' ? 'palette.dialogTitle'
+        : mode === 'commands' && key === 'search.input.placeholder' ? 'palette.placeholder'
+        : key) as StringKey, options as Record<string, string | number> | undefined);
+  }, [locale, sampleLabels, replayFrame, mode]);
   const scenario = new URLSearchParams(window.location.search).get('searchScenario');
   const allKindsDemo = new URLSearchParams(window.location.search).get('searchDemo') === 'all-kinds';
   const initialSample: SearchSurfaceData | undefined = sample
@@ -309,23 +350,24 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
   };
 
   // Host owns the seed index; t is consumed during construction only.
-  const index = useMemo(() => buildIndex(t), [t]);
+  const index = useMemo(() => mode === 'commands' ? buildCommands(t, commandCatalog) : buildIndex(t), [t, mode, commandCatalog]);
 
   // ── Query → filtered grouped results ─────────────────────────────────────
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q && !allKindsDemo) return [];
+    if (!q && !allKindsDemo && mode !== 'commands') return [];
     const matched = index.filter(row =>
       `${row.title} ${row.snippet ?? ''} ${row.meta}`.toLowerCase().includes(q)
-      && (filter === 'all' || (filter === 'messages' ? row.kind === 'message'
+      && (mode === 'commands' || filter === 'all' || (filter === 'messages' ? row.kind === 'message'
         : filter === 'social' ? row.kind === 'moment' : row.kind === 'function')));
-    const kinds = allKindsDemo ? ['message', 'function', 'moment'] as RowKind[] : KIND_ORDER;
+    const kinds = mode === 'commands' ? COMMAND_ORDER
+      : allKindsDemo ? ['message', 'function', 'moment'] as RowKind[] : KIND_ORDER;
     return kinds
-      .map(kind => ({ kind, items: matched.filter(r => r.kind === kind) }))
-      .map(group => ({ ...group, items: !q && filter === 'all' && allKindsDemo ? group.items.slice(0, 2) : group.items }))
+      .map(kind => ({ kind, items: matched.filter(r => (r.commandGroup ?? r.kind) === kind) }))
+      .map(group => ({ ...group, items: mode === 'search' && !q && filter === 'all' && allKindsDemo ? group.items.slice(0, 2) : group.items }))
       .filter(g => g.items.length > 0);
-  }, [query, index, filter, allKindsDemo]);
+  }, [query, index, filter, allKindsDemo, mode]);
 
   const recents = useMemo<HostRow[]>(() => {
     const picks: HostRow[] = [];
@@ -355,6 +397,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
     const hasQuery = !!query.trim();
     return {
       query,
+      functionsMode: mode === 'commands',
       activateFirstOnSubmit: true,
       status: 'ready',
       isProgressive: false,
@@ -363,15 +406,15 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         labelKey: kindLabelKey(g.kind),
         rows: g.items.map(toRowData),
       })),
-      quickFunctions: !hasQuery && !allKindsDemo ? quickFunctions.map(row => ({
+      quickFunctions: mode === 'search' && !hasQuery && !allKindsDemo ? quickFunctions.map(row => ({
         ...toRowData(row), zoneKey: undefined, metaText: row.meta,
       })) : undefined,
-      recentItems: !hasQuery && !allKindsDemo ? recents.map(row => ({
+      recentItems: mode === 'search' && !hasQuery && !allKindsDemo ? recents.map(row => ({
         ...toRowData(row), zoneKey: undefined, snippet: undefined,
         metaText: row.snippet ?? row.meta, iconId: 'clock-3',
       })) : undefined,
       showEmpty: hasQuery && filteredGroups.length === 0,
-      filters: [
+      filters: mode === 'commands' ? [] : [
         { id: 'all', labelKey: 'search.tab.all', active: filter === 'all' },
         { id: 'messages', labelKey: 'search.tab.messages', active: filter === 'messages' },
         { id: 'social', labelKey: 'search.tab.social', active: filter === 'social' },
@@ -383,7 +426,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
       opening: false,
       groupTitleKey: 'search.results',
     } satisfies SearchSurfaceData;
-  }, [query, filteredGroups, quickFunctions, recents, allKindsDemo, filter]);
+  }, [query, filteredGroups, quickFunctions, recents, allKindsDemo, filter, mode]);
 
   // ── Step 2: assemble the full model by attaching host-only icon nodes ──
 
@@ -541,10 +584,11 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
       emptyBoundary: 'sk-search-boundary-inline',
     },
     dataAttributes: {
-      overlay: { 'data-grammar': grammar, 'data-search-open': 'true' },
+      overlay: { 'data-grammar': grammar, 'data-search-open': 'true',
+        'data-command-palette': mode === 'commands' ? 'true' : undefined },
       input: { 'data-global-search': 'true' },
     },
-  }), [grammar]);
+  }), [grammar, mode]);
 
   return (
     <GlobalSearchSurface

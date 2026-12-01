@@ -1,6 +1,6 @@
 ---
 name: pt-prototype-sync-guardian
-description: Require prototype review and user confirmation before UI changes or UI bug fixes. Use when users report UI problems or request visible adjustments.
+description: Require current prototype review and philosophy-based admission before UI changes or fixes. Use when users report UI problems or request visible adjustments.
 ---
 
 # Prototype Sync Guardian
@@ -37,12 +37,14 @@ For every UI feedback or visible adjustment, return to the existing
 `pt-dev-workflow` Intake and use `dev-work.mjs intake --kind ui-feedback`.
 Follow prototype ledger §4.2 before product edits: registration marks that
 same ledger drafting; inspect and show the prototype,
-adjust it when needed, and obtain user confirmation of this repair target.
-If the existing prototype is correct, ask the user to confirm using it unchanged.
+adjust it when needed, and record user confirmation or philosophy-based Agent
+admission of this repair target. A correct prototype can be admitted unchanged.
+Follow ledger §4.2 for the judgment, current rule snapshot, explicitly required
+user review, and philosophy updates after user rejection. Never invent user approval.
 An implementation-bug classification, a small fix, or prior confirmed status
 cannot bypass this step. After confirmation, restore the target at its actual
 owner; do not redesign the prototype to excuse an implementation defect.
-Use dev's `ui-review`, `ui-confirm`, and `before-implement` for the same feedback
+Use dev's `ui-review`, `ui-confirm` or `ui-admit`, and `before-implement` for the same feedback
 round. This specialist reviews alignment; it does not own another lifecycle,
 Task or confirmation store.
 
@@ -79,12 +81,14 @@ Surface mapping:
 If no prototype exists for a clearly user-facing surface, create or register
 one. Ask only when ownership, site, or product intent is ambiguous.
 
-### 2. Review And Confirm The Prototype
+### 2. Review And Admit The Prototype
 
 Follow ledger §4.2 for this UI feedback before any production mutation.
 Show the relevant prototype state and proposed repair target. Adjust incorrect
 prototype/shared presentation first; retain correct prototype source.
-Obtain explicit confirmation for either target before proceeding.
+Record current philosophy-based Agent admission or actual user confirmation
+for either target before proceeding. Require user confirmation only when the
+current feedback round explicitly requires user review.
 
 ### 3. Classify Drift
 
@@ -100,9 +104,9 @@ Use one of:
 ### 4. Apply Action
 
 - `Prototype bug` or `Product decision`: integrate the shared presentation
-  and contract confirmed in Step 2. Keep the recorded current digest and
-  confirmation; do not create another adjustment after that approval.
-- `Implementation bug`: only after Step 2 confirmation, restore the confirmed
+  and contract admitted in Step 2. Keep the recorded current digest and
+  admission; do not create another adjustment after that approval.
+- `Implementation bug`: only after Step 2 admission, restore the admitted
   target in product implementation; keep correct prototype source unchanged.
 - `Runtime-only detail`: do not change prototype; state why it is not visible.
 - `No prototype coverage`: create/register prototype or mark explicitly
@@ -140,7 +144,7 @@ Report:
 - `Product surface`
 - `Prototype`
 - `Drift type`
-- `Prototype repair target and current user confirmation`
+- `Prototype repair target and current admission, identifying user or Agent`
 - `Action`
 - `Updated files`
 - `Verification`
@@ -152,7 +156,7 @@ Never:
 
 - Change product UX and leave the prototype silently stale.
 - Treat "UI 不对" as permission to fix production before prototype review and
-  confirmation, including when classified as an implementation defect.
+  current admission, including when classified as an implementation defect.
 - Change the prototype just to justify an accidental implementation shortcut.
 - Treat mock prototype behavior as runtime proof.
 - Treat product implementation as the new design source without updating docs.

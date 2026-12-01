@@ -8,18 +8,22 @@ import { Popover } from './overlays';
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {
   indeterminate?: boolean; label?: ReactNode;
+  /** The library owns the full selectable row; className still targets the input. */
+  presentation?: 'inline' | 'row';
+  labelClassName?: string;
   // Semantic checked channel used by FormField; destructured so it never
   // leaks as an unknown on* property onto the native input.
   onCheckedChange?: (checked: boolean) => void;
 }
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox({
-  indeterminate, label, children, onChange, onCheckedChange, ...props
+  indeterminate, label, children, onChange, onCheckedChange, presentation = 'inline', labelClassName = '', ...props
 }, ref) {
-  return <label className="pt-check-label"><input {...props} type="checkbox" ref={node => {
+  return <label className={`pt-check-label ${labelClassName}`} data-presentation={presentation}><input {...props} type="checkbox" ref={node => {
     if (node) node.indeterminate = !!indeterminate;
     if (typeof ref === 'function') ref(node); else if (ref) ref.current = node;
   }} aria-checked={indeterminate ? 'mixed' : props.checked}
-    onChange={event => { onChange?.(event); onCheckedChange?.(event.target.checked); }} />{label ?? children}</label>;
+    onChange={event => { onChange?.(event); onCheckedChange?.(event.target.checked); }} />
+    {presentation === 'row' ? <span className="pt-check-row-content">{label ?? children}</span> : label ?? children}</label>;
 });
 export interface SelectionOption<T extends string | number = string> extends Omit<ChoiceOption<T>, 'label'> {
   label: ReactNode; searchText?: string; leading?:ReactNode;
@@ -41,7 +45,7 @@ export function CheckboxGroup<T extends string | number>({ label, options, value
       onChange={event => onValueChange?.(event.target.checked ? [...value, option.value] : value.filter(v => v !== option.value))} />; })}
   </div>;
 }
-export interface RadioProps extends Omit<CheckboxProps, 'indeterminate'> { name?: string }
+export interface RadioProps extends Omit<CheckboxProps, 'indeterminate' | 'presentation' | 'labelClassName'> { name?: string }
 export const Radio = forwardRef<HTMLInputElement, RadioProps>(function Radio({ label, children, ...props }, ref) {
   return <label className="pt-check-label"><input {...props} ref={ref} type="radio" />{label ?? children}</label>;
 });
@@ -64,6 +68,7 @@ export function Switch({ checked: controlled, defaultChecked = false, onCheckedC
   availability, className = '', ...props }: SwitchProps) {
   const [local, setLocal] = useState(defaultChecked), checked = controlled ?? local;
   const isDisabled = disabled || availability?.kind === 'disabled';
+  const disabledReason = availability?.kind === 'disabled' ? availability.reason : undefined;
   // The track is a fixed intrinsic control; its state text belongs beside it,
   // never inside it (an in-track label stretches the track to container width).
   const stateText = checked ? checkedLabel : uncheckedLabel;
@@ -72,8 +77,9 @@ export function Switch({ checked: controlled, defaultChecked = false, onCheckedC
     ?? (typeof stateText === 'string' ? stateText : undefined)
     ?? props['aria-label'];
   const track = <button {...props} className={`pt-switch ${className}`} type="button" role="switch" aria-checked={checked}
-    aria-label={accessibleName} disabled={isDisabled}
-    onClick={event => { props.onClick?.(event); if (!event.defaultPrevented) { setLocal(!checked); onCheckedChange?.(!checked); } }}>
+    aria-label={accessibleName} disabled={isDisabled} title={disabledReason ?? props.title}
+    aria-description={disabledReason}
+    onClick={event => { if (isDisabled) return; props.onClick?.(event); if (!event.defaultPrevented) { setLocal(!checked); onCheckedChange?.(!checked); } }}>
     <span className="pt-switch-track">
       <span className="pt-switch-thumb" />
     </span>
@@ -97,9 +103,10 @@ export interface SelectProps<T extends string | number = string> extends Omit<HT
 export function Select<T extends string | number>({
   options, value: controlled, defaultValue, onValueChange, multiple, searchable, placeholder = 'Select',
   label, disabled, density, clearable, appearance = 'field', onQueryChange, pending, createValue, emptyLabel = 'No options', pendingLabel, className = '', style,
-  id: controlId, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...props
+  id: controlId, 'aria-label': ariaLabel, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...props
 }: SelectProps<T>) {
   const [local, setLocal] = useState<T | readonly T[] | undefined>(defaultValue), value = controlled ?? local;
+  const accessibleName = label ?? ariaLabel;
   const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [active, setActive] = useState(0);
   const [menuMinWidth, setMenuMinWidth] = useState<number>();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -123,7 +130,7 @@ export function Select<T extends string | number>({
   const captions = allOptions.filter(option => selected(option.value));
   const caption = captions.length ? captions.map((option,index) => <span key={option.value}>{index ? ', ' : ''}{option.label}</span>) : placeholder;
   return <div {...props} ref={rootRef} className={`pt-select ${className}`} data-appearance={appearance} style={style}>
-    <Popover open={open} onOpenChange={handleOpenChange} label={label} className="pt-select-popover"
+    <Popover open={open} onOpenChange={handleOpenChange} label={accessibleName} className="pt-select-popover"
       content={<div className="pt-select-panel" style={menuMinWidth ? { minWidth: menuMinWidth } : undefined} onKeyDown={event => {
         const fromInput = event.target instanceof HTMLInputElement;
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)
@@ -135,7 +142,7 @@ export function Select<T extends string | number>({
             : nextEnabledIndex(current, event.key === 'ArrowDown' ? 1 : -1, filtered.length, i => filtered[i].availability?.kind === 'disabled');
         setActive(next); list.current?.querySelectorAll<HTMLButtonElement>('[role=option]')[next]?.focus();
       }}>
-        {searchable && <TextField aria-label={label ? `${label}: search` : 'Search options'} value={query} onEnter={event=>{
+        {searchable && <TextField aria-label={accessibleName ? `${accessibleName}: search` : 'Search options'} value={query} onEnter={event=>{
           if(!createValue||!query.trim())return;event.preventDefault();
           const next=createValue(query.trim());setCreated(old=>old.some(entry=>entry.value===next)?old:[...old,{value:next,label:query.trim()}]);
           const values=Array.isArray(value)?value:[];
@@ -143,7 +150,7 @@ export function Select<T extends string | number>({
         }}
           onChange={event => { setQuery(event.target.value); onQueryChange?.(event.target.value); setActive(0); }} />}
         {pending && <div role="status" aria-live="polite">{pendingLabel}</div>}
-        <div ref={list} id={id} className="pt-select-options" role="listbox" aria-label={label}
+        <div ref={list} id={id} className="pt-select-options" role="listbox" aria-label={accessibleName}
           aria-multiselectable={multiple || undefined}>
           {filtered.map((option, index) => <div key={option.value} role="presentation">
             {option.groupLabel && filtered[index-1]?.groupLabel !== option.groupLabel && <div className="pt-select-group">{option.groupLabel}</div>}
@@ -162,9 +169,10 @@ export function Select<T extends string | number>({
       </div>}>
       <Button actionId="select.open" className="pt-select-trigger" density={density ?? (appearance === 'ghost' ? 'compact' : undefined)}
         availability={disabled ? { kind: 'disabled', reason: 'Selection is unavailable' } : undefined}
-        id={controlId} role="combobox" aria-haspopup="listbox" aria-controls={id} aria-label={label}
-        aria-describedby={describedBy} aria-invalid={invalid} trailing={<Icon iconId="chevron-down" />}>
-        <span className="pt-select-label">{caption}</span>
+        id={controlId} role="combobox" aria-haspopup="listbox" aria-controls={id} aria-label={accessibleName}
+        aria-describedby={describedBy} aria-invalid={invalid} trailing={<Icon iconId="chevron-down" className="pt-select-indicator" />}>
+        <span className="pt-select-label" title={captions.length
+          ? captions.map(option => readableText(option.label)).join(', ') : placeholder}>{caption}</span>
       </Button>
     </Popover>
   </div>;

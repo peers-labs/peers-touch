@@ -22,10 +22,12 @@ import {
 } from 'lucide-react';
 import { Avatar, Button, UIProvider, geometry, northStarVariables } from '@peers-touch/ui';
 import { SettingsFeature } from './settings/SettingsFeature';
+import { INITIAL_PROVIDERS, modelKey } from './ai-catalog';
 import type { SettingsNavigationRequest } from './settings/SettingsFeature';
 import { ChatFeature, selectMessagingWindow } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
+import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
 import { MOMENT_SEEDS } from './moments/moments-data';
 import { GlobalSearchOverlay } from './search/GlobalSearchOverlay';
@@ -60,8 +62,25 @@ const PT_BRIDGE = {
   '--pt-text-secondary': 'var(--sk-text-2)',
   '--pt-text-tertiary': 'var(--sk-text-3)',
   '--pt-surface': 'var(--sk-raised)',
+  // Raised layers (library .pt-overlay) must frost as glass under the glass
+  // skin; other skins leave --sk-glass-surface undefined and fall back to the
+  // opaque white library default, so popovers/dialogs never turn translucent
+  // there. The fallback must be a literal, never var(--pt-raised): that would
+  // be a self-reference cycle and resolve to the guaranteed-invalid value.
+  '--pt-raised': 'var(--sk-glass-surface, #ffffff)',
   '--pt-subtle': 'var(--sk-tile)',
   '--pt-focus-ring': 'var(--sk-focus-ring)',
+  // Bridge the north-star glass material roles. Non-glass skins leave the
+  // --sk-glass-* roles undefined, so each entry falls back to the opaque
+  // library default and keeps its prior flat appearance.
+  '--pt-glass-blur': 'var(--sk-glass-blur, 0px)',
+  '--pt-glass-surface': 'var(--sk-glass-surface, #ffffff)',
+  '--pt-glass-surface-modal': 'var(--sk-glass-surface-modal, #ffffff)',
+  '--pt-glass-surface-alt': 'var(--sk-glass-surface-alt, var(--pt-subtle))',
+  '--pt-glass-tile': 'var(--sk-glass-tile, var(--pt-subtle))',
+  '--pt-glass-border': 'var(--sk-glass-border, var(--pt-border))',
+  '--pt-glass-top-light': 'var(--sk-glass-top-light, rgba(255,255,255,0))',
+  '--pt-glass-shadow': 'var(--sk-glass-shadow, var(--pt-shadow-rest))',
 } as CSSProperties;
 
 /** Assembly study keeps the existing token owner, including dark roles. */
@@ -76,7 +95,9 @@ export function assemblyTheme(mode: 'light' | 'dark'): CSSProperties {
     overlay: 'reading', 'card-border': 'border', 'glass-border': 'border',
     'card-shadow': 'shadow-rest', 'focus-ring': 'focus',
   };
-  return { ...palette, ...PT_BRIDGE,
+  // The canonical palette wins over the legacy skin bridge's white fallbacks.
+  // Otherwise portaled dark Dialogs inherit light raised/modal planes.
+  return { ...PT_BRIDGE, ...palette,
     ...Object.fromEntries(Object.entries(roles).map(([local, shared]) => [`--sk-${local}`, palette[`--pt-${shared}`]])),
   } as CSSProperties;
 }
@@ -118,8 +139,14 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   });
   const [wallpaper, setWallpaper] = useState<string>('none');
   const [wallName, setWallName] = useState<string>('无背景');
-  const [railTab, setRailTab] = useState<RailTab>(() =>
-    assemblyStudy || new URLSearchParams(window.location.search).get('drawer') === 'assembly' ? 'chat' : 'moments');
+  const [railTab, setRailTab] = useState<RailTab>(() => {
+    const params = new URLSearchParams(window.location.search);
+    // Union of two independent deep links: the Agent state route pins the
+    // agent tab, while the assembly drawer study pins chat; otherwise moments.
+    if (['agent', 'next-agent'].includes(params.get('state') ?? '')) return 'agent';
+    if (assemblyStudy || params.get('drawer') === 'assembly') return 'chat';
+    return 'moments';
+  });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchCapture, setSearchCapture] = useState<SearchSurfaceCapture | null>(null);
   const captureRequested = new URLSearchParams(window.location.search).has('searchCapture')
@@ -261,6 +288,20 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       setSearchOpen(true);
     } catch (error) { setReplayDiagnostic(String(error)); }
   };
+  const [searchMode, setSearchMode] = useState<'search' | 'commands'>('search');
+  const [agentNav, setAgentNav] = useState<AgentNavigationRequest | null>(null);
+  const [commandCatalog, setCommandCatalog] = useState<AgentCommandCatalog>({ agents: [], topics: [] });
+  const clearReplayNavigation = useCallback(() => {
+    const pending = pendingReplayOpen.current;
+    if (pending) cancelReplayOpen(pending.request.id);
+    setSearchReturnRequest(null);
+    setReplayReturnRequest(null);
+  }, [cancelReplayOpen]);
+  const summonSearch = useCallback((mode: 'search' | 'commands') => {
+    if (mode !== searchMode) clearReplayNavigation();
+    setSearchMode(mode);
+    setSearchOpen(true);
+  }, [searchMode, clearReplayNavigation]);
   const [chatNav, setChatNav] = useState<ChatNavigationRequest | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
@@ -269,6 +310,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   // navigation); its manage action routes into Settings › Account.
   const [selfCardOpen, setSelfCardOpen] = useState(false);
   const openManageAccount = () => {
+    clearReplayNavigation();
     setRailTab('settings');
     setSettingsNav({ nonce: Date.now(), group: 'general', section: 'account' });
   };
@@ -276,6 +318,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   // into the moments profile (or the profile of a specific moment's author).
   const [momentsNav, setMomentsNav] = useState<MomentsNavigationRequest | null>(null);
   const openMomentsProfile = (name: string) => {
+    clearReplayNavigation();
     setRailTab('moments');
     setMomentsNav({ nonce: Date.now(), kind: 'profile', name });
   };
@@ -284,7 +327,19 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     if (author) openMomentsProfile(author);
   };
   const prefs = usePrefs();
+  const [providers, setProviders] = useState(INITIAL_PROVIDERS);
+  const [defaultModel, setDefaultModel] = useState(modelKey('openai', 'gpt-5.4'));
+  const aiCatalog = { providers, defaultModel };
   const t = makeTranslate(prefs.locale);
+  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() =>
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const change = () => setSystemTheme(media.matches ? 'dark' : 'light');
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const resolvedTheme = prefs.theme === 'system' ? (assemblyStudy ? assemblyMode : systemTheme) : prefs.theme;
 
   const isChat = railTab === 'chat';
 
@@ -309,12 +364,14 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       if (!mod) return;
       if (event.key === 'k' || event.key === 'K' || event.key === 'f' || event.key === 'F') {
         event.preventDefault();
-        setSearchOpen(open => !open);
+        const mode = event.shiftKey && event.key.toLowerCase() === 'k' ? 'commands' : 'search';
+        if (mode === 'commands' || mode !== searchMode) summonSearch(mode);
+        else setSearchOpen(open => !open);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [searchMode, summonSearch]);
 
   // Desktop parity shortcuts: ⌘/Ctrl+, opens settings; ⌘/Ctrl+N starts a new
   // chat. Ignored while typing in a field (the field owns the chord).
@@ -328,19 +385,22 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       if (!(event.metaKey || event.ctrlKey) || isEditable(event.target)) return;
       if (event.key === ',') {
         event.preventDefault();
+        clearReplayNavigation();
         setRailTab('settings');
       } else if (event.key === 'n' || event.key === 'N') {
         event.preventDefault();
+        clearReplayNavigation();
         setRailTab('chat');
         setNewChatSignal(n => n + 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [clearReplayNavigation]);
 
   // Route a search result back to its owning object surface.
   const handleSearchNavigate = (target: GlobalSearchTarget) => {
+    clearReplayNavigation();
     const nonce = Date.now();
     switch (target.kind) {
       case 'conversation':
@@ -359,8 +419,16 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         setRailTab('settings');
         break;
       case 'action':
-        if (target.action === 'new-chat') setRailTab('chat');
+        if (target.action === 'new-chat') { setRailTab('chat'); setNewChatSignal(value => value + 1); }
+        else if (target.action === 'create-agent') { setRailTab('agent'); setAgentNav({ nonce, kind: 'create' }); }
         else setRailTab('moments');
+        break;
+      case 'page':
+        setRailTab(target.page);
+        break;
+      case 'agent':
+        setRailTab('agent');
+        setAgentNav({ nonce, kind: target.topicId ? 'topic' : 'agent', agentId: target.agentId, topicId: target.topicId });
         break;
     }
   };
@@ -405,9 +473,10 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         <p className="sk-skin-desc">{skin.desc}</p>
       </div>
 
-      <UIProvider theme={assemblyStudy ? assemblyMode : 'light'} className={`sk-theme sk-skin-${skinId}`}
+      <UIProvider theme={resolvedTheme} className={`sk-theme sk-skin-${skinId}`}
         style={searchCapture ? searchCapture.theme : searchReplay && 'identity' in searchReplay
-          ? searchReplay.frames[0].presentation.theme : assemblyStudy ? assemblyTheme(assemblyMode) : PT_BRIDGE}>
+          ? searchReplay.frames[0].presentation.theme
+          : assemblyStudy || resolvedTheme === 'dark' ? assemblyTheme(resolvedTheme) : PT_BRIDGE}>
       <div className="sk-shell"
         data-wallpaper={noWallpaper ? 'none' : 'image'} style={shellStyle}>
         <div className="sk-shell-bg" aria-hidden="true">
@@ -432,7 +501,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               aria-haspopup="dialog"
               aria-expanded={searchOpen}
               data-global-search-trigger
-              onClick={() => setSearchOpen(true)}>
+              onClick={() => summonSearch('search')}>
               <Search size={19} strokeWidth={1.7} />
             </button>
             {RAIL_NAV.map(n => {
@@ -442,7 +511,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
                   <button type="button" className={`sk-rail-icon${railTab === n.key ? ' is-active' : ''}`}
                     aria-label={t(n.labelKey)} aria-current={railTab === n.key ? 'page' : undefined}
                     data-rail-target={n.key}
-                    onClick={() => setRailTab(n.key)}>
+                    onClick={() => { clearReplayNavigation(); setRailTab(n.key); }}>
                     <Icon size={19} strokeWidth={1.7} />
                   </button>
                   {n.key === 'chat' && chatUnread > 0 && (
@@ -461,7 +530,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               className={`sk-rail-icon${railTab === 'settings' ? ' is-active' : ''}`}
               data-rail-target="settings"
               aria-label={t('nav.settings')} aria-current={railTab === 'settings' ? 'page' : undefined}
-              onClick={() => setRailTab('settings')}>
+              onClick={() => { clearReplayNavigation(); setRailTab('settings'); }}>
               <Settings size={19} strokeWidth={1.7} />
             </button>
           </div>
@@ -484,7 +553,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               onOpenMomentsProfile={openMomentsProfile} onOpenMoment={openMoment} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
-            <AgentFeature />
+            <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'moments' ? 'true' : 'false'}>
             <MomentsFeature navigation={momentsNav} projection={socialProjection}
@@ -493,21 +562,39 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
             <SettingsFeature navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
-              onSearchReturn={searchReturnRequest?.target.destination.kind === 'settings' ? returnToSearch : undefined} />
+              onSearchReturn={searchReturnRequest?.target.destination.kind === 'settings' ? returnToSearch : undefined}
+              catalog={aiCatalog}
+              setProviders={setProviders} onDefaultModel={setDefaultModel} onCommand={command => {
+              clearReplayNavigation();
+              if (command === 'new-chat') { setRailTab('chat'); setNewChatSignal(value => value + 1); }
+              else if (command === 'search-messages' || command === 'open-command-menu') {
+                summonSearch(command === 'open-command-menu' ? 'commands' : 'search');
+              } else if (command === 'create-agent') {
+                setRailTab('agent'); setAgentNav({ nonce: Date.now(), kind: 'create' });
+              } else {
+                const group = command === 'help-federation' ? 'network' : command === 'help-storage' ? 'advanced' : 'general';
+                const section = command === 'help-security' ? 'privacy' : command === 'help-general' ? 'appearance'
+                  : command === 'help-federation' ? 'federation' : command === 'help-storage' ? 'storage' : 'account';
+                setSettingsNav({ nonce: Date.now(), group, section });
+              }
+            }} />
           </div>
         </main>
       </div>
 
       {(!captureRequested || searchCapture || searchReplay) && <GlobalSearchOverlay
-        key={searchReplay ? `${replayIdentity(searchReplay).captureId}:${replayIdentity(searchReplay).generation}`
+        key={searchMode === 'commands' ? 'commands' : searchReplay
+          ? `${replayIdentity(searchReplay).captureId}:${replayIdentity(searchReplay).generation}`
           : searchCapture ? 'static-capture' : 'seed'}
         open={searchOpen}
+        mode={searchMode}
+        commandCatalog={commandCatalog}
         grammar={cmdGrammar}
         onClose={() => setSearchOpen(false)}
-        sample={searchCapture?.model}
-        sampleLabels={searchCapture?.labels}
-        replay={searchReplay}
-        returnRequest={replayReturnRequest}
+        sample={searchMode === 'search' ? searchCapture?.model : undefined}
+        sampleLabels={searchMode === 'search' ? searchCapture?.labels : undefined}
+        replay={searchMode === 'search' ? searchReplay : undefined}
+        returnRequest={searchMode === 'search' ? replayReturnRequest : undefined}
         nextOpenId={() => ++openId.current}
         onRequestOpen={requestReplayOpen}
         onCancelOpen={cancelReplayOpen}

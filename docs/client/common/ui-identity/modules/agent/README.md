@@ -1,14 +1,22 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-01
+updated: 2026-11-29
 review-cadence: semiannual
-next-review: 2027-05-01
+next-review: 2027-05-29
 ---
 
 # Agent UI Identity
 
 ## Product Identity
+
+工具调用属于回答的连续内容。单工具使用一个可展开的记录，多工具才显示汇总入口；汇总、各工具标题和结果保持同一阅读起边，不叠画卡片边框。成功与运行状态使用中性文字和小图标，危险及需要处理的状态保留语义色。诊断入口沿同一轴，标题使用统一行高；不要重复增加上下 margin 或给每层详情再套一块有色底板。
+
+普通澄清记录的标题使用“回答问题”，正文先显示原问题、选项、其他回答和提交。
+期限与失败原因保持可见；来源、执行方、审批策略、决策标识和就绪快照放在
+“技术详情”内按需展开。折叠仅影响展示，不改变原 ToolCall、权限、决策或答案。
+工具无法继续时，消息提示使用可理解的文案，引导查看该工具记录中的具体原因和
+下一步操作，不能把内部批次原因码作为用户提示。
 
 Agent is one Desktop product module with two sibling task surfaces:
 
@@ -46,17 +54,44 @@ Desktop Shell
 - Expanding or collapsing a panel must not move its toggle anchor.
 - Canonical anchors are `left: 10px; bottom: 14px` and `right: 10px; top: 14px`.
 - Closed desktop panels may retain a compact rail only when it contains meaningful navigation.
-- In a narrow container, secondary panels remain layout columns when expanded and collapse into canonical slim rails; they must never cover the content rail.
-- Narrow left and right panels are mutually exclusive: opening one collapses the other before the layout transition.
+- Left navigation panels remain layout columns and yield to the conversation's
+  400px reading floor: Topic rail 238→48, then Agent roster 230→48. Below the
+  ultra-narrow breakpoint both move to transient drawers. Workbench size never
+  enters this budget and opening/resizing it never changes left-rail choices.
+- The right Workbench is an anchored overlay over the complete conversation
+  region, including its header and composer. Its left boundary is the shared
+  `ResizablePanel.resizeEdge=start` handle: dragging left grows the overlay,
+  dragging right shrinks it. Default width is 420px, ordinary minimum 260px,
+  maximum is the current conversation width, with no fixed 560px cap. It may
+  fully cover the conversation but never cover the Agent or Topic rails.
+  The conversation retains exactly the same width, message wrapping, scroll,
+  draft and execution state underneath. Full coverage makes only the underlying
+  conversation inert; reducing or folding the overlay restores its interaction.
+  No dimming backdrop or modal is introduced, and the left-edge handle and
+  upper-right Fold remain reachable at full width. Container changes temporarily
+  clamp the visible size while retaining the user's preferred width.
 - Collapsed rails keep only the shared toggle and meaningful rail navigation; no backdrop or drawer overlay is used.
 - The Agent roster is module-owned and remains mounted beside both chat and Profile editing. Selecting, creating, editing, searching, or deleting an Agent must not remove the roster.
 - Expanded and collapsed roster states share the same creation header, search slot, group spacing, row heights, and scroll container. Every Agent avatar keeps the same vertical center; the `+` creation entry remains visible in both states.
 - Agent operations preserve the user's expanded/collapsed choice. Width changes are owned by the shared toggle or a genuine viewport breakpoint crossing, not a content-route change.
 - Selecting an Agent row opens that Agent's Chat. Agent Profile is entered only through the explicit identity/Profile action; the row overflow menu contains Agent Profile and, when allowed, Delete, and stays anchored to its source row.
-- The expanded Topic rail owns one selected-Agent name projection without an avatar. The conversation header must not repeat Agent avatar/name/description; it shows the current Topic title on the left and conversation-content Search on the right.
+- The Topic rail does not repeat the selected Agent name or mount an eyebrow action header. Agent identity and Profile remain reachable in the Agent roster; the conversation header shows the current Topic title.
+- Agent roster, Topic, conversation and Workbench headers share one 44px
+  top baseline and vertically centered title/action tracks. Rail headers use
+  balanced 4px top/bottom insets around the 36px search field; collapsed creation
+  controls retain the same center. Both left-rail collapse/expand buttons consume
+  compact 28px density and the same absolute dock owner, with matching rendered
+  top/bottom edges. A default 36px control inside a nominal 28px dock is invalid.
+  With no
+  selected Topic, the conversation header offers New topic instead of repeating
+  Agent identity. Workbench tabs occupy this same top line; there is no blank
+  reservation above them or repeated tool title in the body. The working body
+  uses the opaque `--pt-reading` paper surface so covered content cannot ghost
+  through it. Launcher rows contain only a tool icon and name.
 - Agent Chat owns a sibling Topic rail between the persistent Agent roster and the dominant conversation rail. It is present only in Chat; Profile keeps the Agent roster and uses the remaining work surface without mounting Topic history.
-- The expanded Topic rail is 238px. Start new topic, Agent Profile, and Search use three equal icon slots. `Topics <count>` sits immediately above the grouped rows; batch selection and destructive delete stay on that label's right edge.
-  Search replaces those three slots in place with one full-width query field and Cancel action; closing search clears the query and restores the actions without adding height or shifting the Topic list.
+- The expanded Topic rail is 238px. `Topics <count>`, Search, selection/organization and Start new topic occupy the fixed top toolbar above the grouped list. Only Collapse stays in the bottom dock. Moving these list actions to the bottom was rejected by the user; the top position is restored. The grouped list fills the remaining space, without the roster's absolute-dock padding.
+- Batch mode exposes a Select-all checkbox beside the selected count. It acts on the currently visible (search-filtered) topics, including rows inside collapsed groups; the control is unchecked with none selected, fully checked when every visible topic is selected, and indeterminate for a partial selection. Unchecking removes only the in-scope ids and preserves selections outside the filtered set; an empty result disables the control.
+  Search replaces the same fixed top toolbar with the compact field, scoped batch-selection entry and Cancel; batch mode replaces it with Select-all, selected count, Delete and Cancel. The header reservation and list position stay constant. Its `.pa-rail__head` and field frame reuse the roster geometry; the trailing controls consume their actual space. Escape clears and closes only the owning search, without escaping to the prototype shell. Batch mode retains the filtered query and Cancel returns to that search.
   Grouped rows retain status, Pin/Unpin, Edit, single Delete, and explicit selection checkboxes in batch mode.
   Its 48px compact form keeps Start new topic and a
   count-bearing Topics entry; selecting a Topic does not unmount the rail.
@@ -67,22 +102,193 @@ Desktop Shell
   opens a transient left-side full-height drawer. Mobile/ultra-narrow must not preserve a
   48px desktop rail beside the reading path.
 - Each Agent restores its last selected topic, composer draft, and pending attachments after Agent/Profile navigation.
+- Conversation branches are independent Topics, not superseded replies or
+  sub-agent tasks. A user-message fork copies history strictly before the
+  selected prompt and restores that prompt, attachments and send-time context
+  to a new composer; full-history copy creates an idle Topic. Source history,
+  unsent draft, pending inputs and execution remain unchanged. Branch creation
+  focuses the new composer; switching changes the actual history and draft.
+  The workbench lists only real related Topics and exposes searchable history
+  selection, source return, rename, pin and confirmed single-topic removal.
+  Nested branches retain their family when an ancestor is removed.
+  The UI-system prototype persists this workspace in browser-local storage;
+  refresh cancels interrupted simulated turns and pauses pending inputs instead
+  of replaying them. Production persistence and execution remain unproven.
+- Workbench tools stay reachable through the floating rail even at ultra-narrow
+  widths. The closed tool rail starts 10px below the shared 44px header,
+  retaining that top anchor across widths and after folding the workbench.
+  Opening one reveals the bounded overlay directly; it does not
+  collapse navigation or shrink the conversation.
 - Every actionable element is verified as a causal chain: trigger → emitted menu/dialog/state → decision or mutation → return/focus/draft consequence. Rendering an affordance alone is not completion evidence.
+- Production pending-input editing uses Station's original queue entry, not
+  cancellation and resubmission. While running, `Add to queue` explicitly sends
+  `QUEUE_ONLY`; Enter, ordinary Send and Stop retain their separate duties.
+  An entry editor uses the public TextArea and keeps local text separate from
+  the unsent composer. It saves with the observed entry/Conversation revisions,
+  preserving Turn identity, order, attachments and lease. Stale or already
+  promoted entries retain unsubmitted text and explain the conflict. Transport
+  retries reuse the exact command key; an unconfirmed response remains
+  unconfirmed. `chatRuntime` hydrates and clears Station/Actor-scoped local
+  queue drafts. Reopening never submits them automatically.
 - A running turn may block sends elsewhere, but the blocked composer must explain why and provide a direct return to the running topic. Silent global locks are forbidden.
 - A running turn keeps Stop reachable and preserves any text entered in its
-  composer. Queue is outside the current Agent Chat scope: a second Enter must
-  not create parallel execution, a hidden queue, or discard the draft.
+  composer. Later sends enter a visible serial queue outside and immediately
+  above the composer. The compact first row shows the count, request text,
+  Edit, Pause/Start, Delete and, when needed, Expand. Editing pauses admission
+  and never borrows the unsent draft. Pause retains requests; Stop cancels only
+  the current turn and pauses later requests. Each request retains its own
+  attachments, workspace, permissions, model and capability selection.
+- The composer puts writing above its controls. Its inside bottom-left owns
+  Add, Access and the selected plugin set; bottom-right owns the model list and
+  Stop while running (Send when idle). The Add picker progressively reveals
+  Upload, Workspace files, My artifacts, Commands, Plugins, Skills, Lark
+  documents and Lark contacts. Configuration stays in Settings/Profile;
+  the picker selects context and bound capabilities for the current task.
+  Unconnected sources explain their prerequisite without claiming a real
+  result. Narrow layouts wrap the footer inside the composer.
 - Structured user input and tool approval remain in the conversation reading
   path. A decision produces a terminal card, a system receipt, and Agent
   continuation; cancellation must not be presented as success.
+  Once the original ToolCall exposes a waiting decision, that card owns the
+  progress surface. Generic connecting/thinking feedback must not appear above
+  it while waiting or disappear later and move its controls. Streaming progress
+  resumes when the original decision settles.
+- Reasoning is a quiet, borderless projection that never competes with the
+  reading column. While a turn is thinking it shows only a spinning
+  "Thinking" label and the single latest reasoning line on a one-line
+  ellipsis row (the last non-empty line of the stream), with no panel,
+  disclosure control or duplicate "generating" text. When the turn completes
+  it collapses to one lightweight `Reasoning` disclosure entry; the full
+  reasoning renders only after the user explicitly expands it, and the
+  chevron rotates to signal state. Narrow containers keep the live line at
+  one row height rather than wrapping into a tall block.
+- The pending queue is a stack of independent bordered single-line cards, not
+  a grey panel with repeated text. Each card shows one waiting glyph, the
+  message summary on a single ellipsis line, and hover/focus-revealed edit,
+  pause-start (first entry) and delete actions; a compact `Queue · N` header
+  with the expand chevron appears only for multiple entries and the collapsed
+  default shows the first card. Actions stay visible on touch pointers and
+  while the queue is paused. The workbench add menu stays compact (≤220px),
+  narrower than its host panel and clamped inside the viewport by the overlay
+  positioning owner.
 - Attachments remain bound to the owning Agent/topic before send and become readable message metadata after send; they must not disappear merely because the file chooser closed.
-- Profile follows the measured reference identity grid: a 64px left track, 12px column gap, and one right content track. The 36px Back button and 64px avatar share the same left edge; the avatar has no nested button frame and shares its top edge with the 64px description field. Name and description share the same left edge. SOUL/AGENTS editors fill the remaining desktop height and stack on narrow containers.
+  A selected source shows its actual working-file, Git-base, tool-before or
+  tool-after label alongside the path and line range. A turn's produced-file
+  list excludes tool-before inspection snapshots; those originals remain
+  available to the snapshot feedback reader.
+  Tool-after workspace files and historical files/images appear once at the
+  final assistant node. Command output and Browser/MCP originals appear once
+  in their corresponding tool record; ordered result rows do not add another
+  image list. The original artifact presenter owns this placement rule.
+- Opening Terminal enters the current task workspace directly and presents an
+  interactive shell prompt; that is the whole surface. There is no shell-start
+  form, custom-command launcher, status tag, cwd header, kill button or
+  placement footer. The always-visible zsh tab strip (`zsh 1`, `zsh 2`, …) is
+  the only chrome, and `+` opens another shell in the same workspace with no
+  intermediate menu; the working directory basename is expressed by the prompt
+  itself (e.g. `peers@agent <dir> %`). Each shell keeps its own output and
+  pending input across tab switches, and folding or changing workbench tools
+  retains the workspace's shells. Prototype sessions remain explicitly
+  simulated; production launch and PTY lifetime belong to the runtime.
+  An empty output log reserves no blank line; the shared terminal input owns
+  one inset. Long prompt basenames truncate at 60% of the row, keeping the
+  command input usable at the minimum overlay width.
+- The Browser workbench follows conventional browser anatomy from first open:
+  horizontal page tabs and `+` on the top track; Back, Forward, Reload, one
+  flexible omnibox on the second track; the viewport fills
+  all remaining height. Tabs shrink within the horizontal strip before overflow
+  scrolling; the active tab stays visible, and titles truncate inside their own
+  tab. There is no centered session-start form or separate “Go” submission
+  button. Enter commits the address; hostnames navigate and
+  ordinary text searches. Per-tab address drafts, history and current selection
+  survive workbench tool switches and folding. Closing the last page leaves a
+  blank tab, and a closed tab can be reopened with its history through
+  Ctrl/Cmd+Shift+T. The tab-strip `+` is the only visible new-page entry;
+  the omnibox track has no three-dot menu.
+  Ctrl/Cmd+L/T/W/R, Ctrl/Cmd+Shift+T, Ctrl+Tab and Alt+Left/Right operate only
+  while focus belongs to this browser surface. The prototype displays no
+  fabricated webpage or verified-host claim; live CDP rendering remains unproven.
+- A production task requesting human browser work shows its original waiting
+  question with Take browser control and Return to Agent. The same Dock renders
+  the original page; login input belongs to that page. The task ToolCall runtime
+  recovers the browser wait from Station diagnostics and reconciles its session.
+  A lost tab explains the missing transient page state and offers explicit
+  same-site replacement within that task, or ending it while retaining history.
+  Return confirmation preserves the original Turn/attempt and requires a fresh
+  screenshot before Agent page actions. No answer textarea collects credentials.
+- The workspace file tree is the public peers-ui `Tree`, not a hand-rolled
+  list. Root entries share one left edge regardless of name or badge width;
+  each depth owns one indent track and nested groups render guide lines, so
+  leaf and folder labels align on fixed chevron/icon/label tracks. Folders
+  toggle on activation and files open the preview; both expose
+  `role=tree/treeitem`, `aria-level` and arrow-key navigation. Directory
+  change counts and file git status are trailing badges; the Changes tab uses
+  the same start-aligned row track. Root, Tree/Changes selector and Refresh
+  share one compact toolbar. At a Workbench width of at least 620px, the
+  preview stays left and the 260px explorer stays right; selecting a file never
+  replaces the directory. Below that width the explorer opens first, file
+  selection shows the preview and Back returns to the same explorer.
+  The narrow preview replaces the explorer toolbar with its path/Back row;
+  Tree/Changes controls reappear when returning to the directory.
+  Per-workspace selection, expansion and Tree/Changes mode are owned by
+  Workbench and survive width changes, tool switches and folding; heavy
+  preview views are not kept alive.
+- Workbench tool selection uses one left-aligned track language. The compact
+  launcher and the header `+` add menu both consume the public
+  start-aligned button variant; icons and labels share fixed tracks and never
+  center with content width. The add menu splits tools into divider-separated
+  workspace (summary/file/browser) and session (terminal/memory/branches)
+  groups; search keeps the surviving group's divider logic, so a single
+  matched group never renders a stray top hairline.
+- Profile uses one compact two-column identity grid: a 64px left track, 12px column gap, 8px row gap, and one flexible right content track. The 36px Back button centers on the avatar's left-column axis; the name occupies the same 38px first row. Name and description share the same text start within 1 CSS pixel. The 64px avatar and embedded description share both top and bottom edges; long descriptions scroll inside that fixed field, preserving the Tab position. The title inherits the existing 23px/750 page-title typography through its context, rather than setting a font only on the input. Tabs follow the grid with one 12px gap. SOUL/AGENTS editors fill the remaining desktop height and stack on narrow containers.
+- Profile title is limited to 30 characters and description to 120, for
+  both creation and editing. Both consume the shared `framing="inline-edit"`
+  field: focus reveals the rounded border and a right-aligned live
+  current/maximum counter. Rest is quiet; border and counter space remain
+  reserved so focusing never moves the identity grid or Tabs. IME candidates
+  remain intact until composition ends, then the input limit applies.
+- New Agent opens directly in this same Profile editor from one roster `+`
+  activation, including the compact rail and ultra-narrow drawer entry. No
+  intermediate creation menu or Dialog exists. A blank name, description,
+  avatar, instruction documents and bound extensions form one module-owned
+  draft; only the page's Create action commits a named Agent into the roster.
+  That action occupies the trailing name-row track; description still spans
+  the full right content track. Before a valid name it explains the prerequisite.
+  Returning to Chat or selecting another Agent preserves the pending creation
+  draft and original conversation. Successful creation stays in the configured
+  Profile and retains its instruction documents and bindings; model selection
+  continues to belong to Settings/Topic rather than this editor.
+- SOUL/AGENTS editor columns are chosen through the public Grid API from the
+  actual editor container width: below 680px they stack, preserving readable
+  full-width fields. Viewport CSS must not compete with the Grid's inline
+  column definition. Resizing changes columns without remounting editor drafts.
+- Agent Profile is the single owner of Agent name, description, avatar,
+  instruction documents and per-Agent capability bindings. General Settings
+  has no separate Agent management list, editor or fixture registry.
+  Settings → AI prepares personal capabilities; Profile binds them to the
+  selected Agent. Switching Agents must preserve each Agent's identity,
+  documents and bindings independently, and returning to the conversation
+  must retain its Topic and composer draft.
+- Profile has no “effort” setting. Sharing scope stays absent until actual
+  sharing and authorization exist; only then may it enter Profile's advanced
+  configuration under the same Agent identity.
+- Profile does not display the internal Agent ID. Identity and Extensions tabs follow the name/avatar/description area directly, without an identifier row or reserved gap.
+- The Profile content and its prototype page/frame ancestors keep a `min-width: 0` shrink chain. Changing the active section must not widen the preview canvas or move the header; content is bounded by the available window width.
 - Autosave feedback is transient Shell toast feedback, never a persistent line that changes the identity row height. Successful and failed identity, document, avatar, extension, and Provider saves use the same LobeUI notification owner at the Chat-standard bottom-right placement.
 - Agent avatar is one persisted identity value (`initial | emoji | image`) projected consistently into roster and Profile. Upload validates image type and 2 MB size, previews before Save, and preserves the old value on Cancel. An immediate preview with progress on production media uploads follows [../../patterns/optimistic-commit.md](../../patterns/optimistic-commit.md).
-- Profile does not own model configuration. Provider→Models is the model directory source of truth; Settings owns the global default and a new Topic inherits it. The composer exposes the same searchable, collapsible Provider tree for an optional Topic-local override.
-- Provider Settings keeps Direct and CLI profiles in one mixed list. Type is chosen only inside Add Provider; there are no persistent Direct/CLI tabs. `Show usable only` defaults on, persists the user's choice, and limits the list to enabled, configured providers. Selecting a row mounts exactly one schema: Direct owns API key/base URL/models, while CLI owns a Station-registered adapter, default model, startup args, environment, check/restore/save, and an on-demand Advanced subtree. Both kinds can be disabled. Provider and model availability has one shared owner consumed by Settings and the composer, so disabled entries leave the composer tree immediately and an invalid current selection projects to an available model. AI / Models owns only the default-model selector and does not duplicate the Provider model tree. Registered commands and isolated workspace policy are read-only, and arbitrary binary paths or shell templates are not client inputs.
+- The avatar picker Dialog owns one fixed viewport height shared by all three tabs (initial / emoji / upload). Each tab panel flexes into the same remaining space and scrolls internally, so switching tabs never resizes or recenters the Dialog (no-shift layout principle). The short initial-mode content centers vertically; emoji and upload panels stay top-aligned.
+- Profile does not own model configuration. Provider→Models is the model directory source of truth; Settings owns the global default and a new Topic inherits it. The composer exposes a searchable list of usable models for an optional Topic-local override. Model names stay on the primary track, Provider identity stays on the secondary track, and non-chat entries do not occupy this picker.
+- Model recovery guidance uses the shared inline Alert and keeps the whole sentence readable when Topics expands in a compact window. A status Tag cannot carry this recovery sentence. The active UI-system north-star frame (`DesignDirections` → `AgentFeature` → `Composer`) uses the same Alert and localized copy when a saved selection is unavailable; Send stays disabled until a usable selection returns. Empty-chat quick actions must remain fully visible and clickable beside the closed Workbench tool rail; the original Native layout Journey checks text bounds and hit targets at compact and ultra-narrow widths, plus the resulting composer draft. Drawer screenshots wait for the actual open position and completed transitions.
+- Provider Settings is an end-user view, not a connection admin surface. Provider connection administration — API keys, base URLs/commands, reachability checks, Direct/CLI typing, provider/model provisioning (add provider / add model), adapter args and environment — is owned by the Station dashboard and must never render in the Agent client. The client receives the catalog and only exposes: the provider list (name + availability dot, no type tag or add action), one provider enable/disable switch, and per-model enable/disable switches with the model-kind tag. Model switches are honestly disabled while their provider is disabled. Provider and model availability has one shared owner consumed by Settings and the composer. Disabled entries leave the usable picker immediately; the saved pair and unsent draft remain intact, with explicit recovery guidance rather than silent model replacement. AI / Models owns only the default-model selector and does not duplicate the Provider model tree. The full connection-management schema (Direct key/URL, CLI adapter/advanced subtree, check/restore) remains valid only inside the Station/dashboard administration prototype, not the Agent end-user surface.
 - Profile Extensions shows only capabilities already bound to that Agent. Each Skills/MCP group exposes one icon-only `+` action with tooltip/ARIA; the Settings-owned catalog opens only after that action, selection adds one bound row, and that row owns enable/disable and remove.
+- A bound Skill row displays its pinned version. A newer personal-library version offers an explicit upgrade on that same row; publishing does not change the binding. Upgrade uses the existing binding ID and revision check. The picker offers the numeric latest version only for Skills without a live binding.
+- Extensions compose the same flat `ListSection` / `ListRow` primitives used by Settings. Name and description share the left text track; the public control slot aligns each Switch and Remove on one center line. Section Add and row Remove share the trailing edge. Switch instructions are accessibility names (`aria-label`), not visible row copy. Long names/descriptions truncate with full-text titles; an empty group retains its Add action.
+- Skill and MCP pickers consume the public start-aligned full-width Button
+  track: semantic icon/name/description stay left, with the Add glyph in the
+  trailing slot at the row's right edge. Mixed-length labels, filtering and
+  narrow layouts cannot move this shared action axis.
 - Conversation Search matches message text and attached content labels within the current Topic, provides previous/next navigation, scrolls the active match into view, and restores focus to its right-aligned trigger on close. Agent/Skill AI shortcuts do not occupy the header.
+- Conversation task navigation derives one destination from each submitted user message, in original conversation order. A quiet left-side tick rail enlarges nearby ticks under the pointer and previews the original prompt with its reply summary. The list opens through a visible keyboard-reachable control, keeps long titles inside bounded rows, and virtualizes long histories. Selecting a destination reveals and briefly highlights the real message; repeated selection works. Search and task navigation share the message list's measured jump owner. Tool events do not become tasks, streaming never pulls a reader away from a selected earlier message, and Topic changes discard the previous index's hover, selection, timers and measurements.
 - A large capability catalog is a lazy picker, not Profile content. It must provide search and bounded/incremental results; 100 available skills must not mount or display as 100 Profile rows.
 
 Canonical widths:
@@ -100,9 +306,14 @@ Canonical widths:
 ## Continuous Workspace Contract
 
 - Chat and Atelier use the same continuous split-workspace anatomy: left rail, dominant center rail, and optional right rail.
-- Adjacent rails are separated by `border.hairline`; they are not arranged as independent rounded cards with page gutters between them.
+- Chrome zones separate by MATERIAL, not hairlines (north-star grammar 2). The roster rail paints `--pt-glass-surface-alt` with the shared backdrop blur; Workbench paints its header glass over its own opaque paper plane so the covered conversation cannot show through either header or body. The topic rail stays transparent. They are never independent rounded cards with page gutters. Hairlines remain legal only for in-zone content grouping (count bars, tab strips, list separators).
 - Surface-local headers are compact rows inside their owning rail. They must not duplicate the Desktop Shell module navigation.
 - The center work surface owns its own scroll boundary. Its composer or prompt input remains fixed at the bottom of that center rail.
+- Reversing a tool disclosure restores the reader's position even when the
+  temporarily shorter message range clamps scrolling. The message list retains
+  that position until it becomes reachable; a new reader scroll, wheel gesture
+  or task destination replaces it. Tail following stays with the existing
+  message-list owner.
 - Left and right rail content scroll independently from the center work surface.
 - Empty states use compact item-title and helper-text typography; browser-default heading margins and sizes are forbidden.
 
@@ -144,7 +355,21 @@ Canonical widths:
 - Agent identity uses square rounded tiles, never circular avatars.
 - One purple action role is used for selection and the primary action; metadata remains neutral.
 - Tabs, segmented controls, panel toggles, cards, and composers must reuse shared anatomy across Agent surfaces.
-- Borders are hairline boundaries; shadows are reserved for drawers and floating layers.
+- Borders are hairline boundaries; shadows follow the three-level elevation contract below rather than being reserved only for floating layers.
+
+## Material Elevation Contract
+
+The Agent surface consumes the north-star glass material roles (`--pt-glass-*`), never raw color values. The frame bridges these roles from its skin variables; non-glass skins leave them undefined and every role falls back to its opaque library default, so the same markup stays flat outside the glass skin.
+
+- **Paper floor**: the shell paints `--pt-surface` over the neutral canvas; it never adds its own blur.
+- **Chrome zones** (roster rail, conversation top bar, open workbench): `--pt-glass-surface-alt` plus `backdrop-filter: blur(--pt-glass-blur)`, with no separating hairline against neighboring chrome.
+- **Content cards** (assistant message bubble, composer, floating workbench rail): `--pt-glass-surface` + blur + `--pt-glass-border` hairline + `--pt-glass-shadow` (top inner light plus soft outer lift). Focused/hovered cards keep the top light and exchange the outer shadow for `--pt-shadow-soft`. Pending queue rows are explicitly excluded: they stay borderless list rows inside the composer card.
+- **Nested wells** (attachments, clarification card, extension rows, metrics, memory/branch/provider/cron cards): `--pt-glass-tile` fill with the glass hairline; wells do not stack a second backdrop blur.
+- **Pending queue rows**: the queue is a borderless, fill-less list inside the composer card, never a stack of boxes. Rows carry no border, fill, blur or shadow at rest; hover paints only a quiet `--pt-subtle` wash with `--pt-radius-md`. Row actions (edit / pause-start / delete) are always-visible uniform 16px line icons on one shared baseline with relaxed spacing, not hover-revealed controls.
+- **Raised layers** (library Popover/Menu/Dialog/Drawer): the primitive owns frosted glass via `.pt-overlay` consuming `--pt-raised`/`--pt-glass-*`; page panels inside it stay transparent and only set padding and corner radius.
+- **Pressed selection** (capability toggles): neutral `--pt-primarySubtle` wash, `--pt-borderStrong` hairline, and an inset top light from `--pt-glass-top-light`. Pine never fills a selection; the top-light token adapts per theme, so no hand-written dark override exists.
+- Hover washes and transient tab selections keep `--pt-subtle` without blur; only persistent chrome and cards frost.
+- Corner geometry follows the radius family; content cards use `--pt-radius-lg`, wells and toggles use `--pt-radius-md`.
 
 ## State Matrix
 
@@ -153,8 +378,8 @@ Each Agent surface must verify:
 | State | Required behavior |
 | --- | --- |
 | Default desktop | Parallel rails remain readable without excess gutters |
-| Narrow container | Collapsed secondary rails remain addressable; expanding one makes it the active rail surface without overlay or horizontal overflow |
-| Panel open | Shared toggle at the stable anchor; layout column; no backdrop or content overlap |
+| Narrow container | Left rails remain addressable; Workbench opens as a bounded overlay without changing the conversation width |
+| Panel open | Shared leading-edge resize and trailing Fold; covers up to the full conversation; no backdrop or navigation overlap |
 | Empty | Explains the surface and next available action |
 | Awaiting human | Blocking stage, evidence, impact, recommendation, and recoverable choices remain in one reading path |
 | Replan / Resume | Retained work and accepted checkpoint are explicit; accepted nodes do not appear to rerun |

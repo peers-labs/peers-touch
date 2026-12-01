@@ -8,10 +8,10 @@
  */
 import { useState } from 'react';
 import {
-  Copy, Globe, LogOut, Network as NetworkIcon,
-  Plus, Server, Shield, Wifi,
+  Globe, LogOut, Network as NetworkIcon,
+  Plus, Shield, Wifi,
 } from 'lucide-react';
-import { Button, Segmented, Switch, Tag, TextField } from '@peers-touch/ui';
+import { Button, CopyButton, Dialog, Field, Segmented, Switch, Tag, TextField } from '@peers-touch/ui';
 import { makeTranslate, setPrefs, usePrefs, type Translate } from '../../prefs';
 import { SettingsItemCard, SettingsRow, SettingsSection } from '../SettingsPrimitives';
 import { LinkedDevices } from './LinkedDevices';
@@ -50,43 +50,36 @@ export function StationSection() {
   const [confirmSwitch, setConfirmSwitch] = useState(false);
   return (
     <>
-      <SettingsSection icon={Wifi} title={t('station.title')} subtitle={t('station.subtitle')}>
+      <SettingsSection icon={Wifi} title={t('station.title')} showHeading={false}>
         <div className="sk-station-binding" data-station-binding>
-          <div className="sk-station-tile"><Server size={22} /></div>
-          <div className="sk-station-meta">
-            <strong>{STATION.name}</strong>
+          <SettingsRow label={STATION.name} description={t('station.relayNote')}>
             <span className="sk-station-status">
               <i data-online={ONLINE ? '1' : '0'} />
               {ONLINE ? t('station.connected') : t('station.offline')}
             </span>
-          </div>
+          </SettingsRow>
         </div>
-        <p className="sk-field-hint" style={{ marginTop: 10 }}>{t('station.relayNote')}</p>
       </SettingsSection>
 
       <LinkedDevices />
 
-      <section className="sk-settings-section sk-danger-zone" data-danger="switch-station">
-        <header>
-          <h3>{t('station.switchTitle')}</h3>
-          <p>{t('station.switchDesc')}</p>
-        </header>
-        {confirmSwitch ? (
-          <div className="sk-inline-confirm" data-switch-confirm>
-            <span>{t('station.switchConfirmText')}</span>
-            <div className="sk-inline-actions">
-              <Button actionId="switch-station-cancel" emphasis="quiet" density="compact" label={t('common.cancel')} onActivate={() => setConfirmSwitch(false)} />
-              <Button actionId="switch-station-confirm" emphasis="primary" density="compact" tone="danger"
-                label={t('station.signoutSwitch')} onActivate={() => setConfirmSwitch(false)} />
-            </div>
-          </div>
-        ) : (
-          <button type="button" className="sk-danger-link" data-switch-station
-            onClick={() => setConfirmSwitch(true)}>
-            <LogOut size={14} /> {t('station.switchTitle')}
-          </button>
-        )}
-      </section>
+      <SettingsSection title={t('station.switchTitle')} showHeading={false}>
+        <SettingsRow label={t('station.switchTitle')} description={t('station.switchDesc')}>
+          <Button actionId="station.switch-open" emphasis="quiet" density="compact" tone="danger"
+            data-switch-station leading={<LogOut size={14} />} label={t('station.switchTitle')}
+            onActivate={() => setConfirmSwitch(true)} />
+        </SettingsRow>
+        <Dialog open={confirmSwitch} title={t('station.switchTitle')} width={440}
+          closeLabel={t('common.close')} onDismiss={() => setConfirmSwitch(false)}
+          footer={<>
+            <Button actionId="switch-station-cancel" emphasis="quiet" label={t('common.cancel')} onActivate={() => setConfirmSwitch(false)} />
+            <Button actionId="switch-station-confirm" emphasis="primary" tone="danger"
+              label={t('station.signoutSwitch')} availability={{ kind: 'disabled', reason: t('station.switchUnavailable') }} />
+          </>}>
+          <p className="sk-field-hint" data-switch-confirm>{t('station.switchConfirmText')}</p>
+          <p className="sk-field-hint">{t('station.switchUnavailable')}</p>
+        </Dialog>
+      </SettingsSection>
     </>
   );
 }
@@ -95,6 +88,7 @@ export function StationSection() {
 
 export function DiscoverySection() {
   const { t } = useT();
+  const [copyError, setCopyError] = useState(false);
   const prefs = usePrefs();
   const [perFed, setPerFed] = useState<Record<string, boolean>>({
     'fed-1': true, 'fed-2': false, 'fed-3': true,
@@ -104,7 +98,7 @@ export function DiscoverySection() {
   const [reach, setReach] = useState<ReachPolicy>('federations');
   return (
     <>
-      <SettingsSection icon={Globe} title={t('discovery.title')}>
+      <SettingsSection icon={Globe} title={t('discovery.title')} showHeading={false}>
         <SettingsRow label={t('discoverable')}
           description={prefs.privacy.onlineVisible ? t('discovery.discoverableOn') : t('discovery.discoverableOff')}>
           <Switch checked={prefs.privacy.onlineVisible} aria-label={t('discoverable')}
@@ -127,15 +121,15 @@ export function DiscoverySection() {
         <SettingsRow label={t('discovery.handle')} description={t('discovery.handleDesc')}>
           <span className="sk-handle">
             @linye@alpha.peers.social
-            <button type="button" className="sk-quiet-icon" aria-label={t('account.copy')}
-              onClick={() => { void navigator.clipboard?.writeText('@linye@alpha.peers.social'); }}>
-              <Copy size={14} />
-            </button>
+            <CopyButton actionId="discovery.copy-handle" density="compact" emphasis="quiet"
+              text="@linye@alpha.peers.social" label="" copiedLabel="" aria-label={t('account.copy')}
+              title={t('account.copy')} onCopyError={() => setCopyError(true)} />
           </span>
         </SettingsRow>
+        {copyError && <p role="alert" className="sk-error-text">{t('account.copyFailed')}</p>}
       </SettingsSection>
 
-      <SettingsSection icon={NetworkIcon} title={t('discovery.whoCanContact')}>
+      <SettingsSection icon={NetworkIcon} title={t('discovery.whoCanContact')} showHeading={false}>
         <SettingsRow label={t('discovery.whoCanContact')}>
           <Segmented<ReachPolicy>
             label={t('discovery.whoCanContact')}
@@ -165,13 +159,19 @@ export function FederationSection() {
 
   const join = () => {
     const url = endpoint.trim();
-    if (!url) { setError(t('federation.invalidEndpoint')); return; }
-    if (!/^(https?:\/\/|[\w-]+(\.[\w-]+)+)/.test(url)) { setError(t('federation.invalidEndpoint')); return; }
-    const host = url.replace(/^https?:\/\//, '').split('/')[0];
+    let parsed: URL;
+    try {
+      parsed = new URL(url.includes('://') ? url : `https://${url}`);
+      if (!url || !['https:', 'http:'].includes(parsed.protocol) || !parsed.hostname.includes('.')) throw new Error('invalid endpoint');
+    } catch { setError(t('federation.invalidEndpoint')); return; }
+    if (federations.some(fed => fed.endpoint.replace(/\/$/, '') === parsed.href.replace(/\/$/, ''))) {
+      setError(t('federation.duplicateEndpoint')); return;
+    }
+    const host = parsed.host;
     setFederations(list => [...list, {
       id: `fed-${Date.now()}`, name: host, description: t('federation.joinedSuffix'),
       role: 'member', stationCount: 1, joinedAt: new Date().toISOString().slice(0, 10),
-      endpoint: url.startsWith('http') ? url : `https://${url}`,
+      endpoint: parsed.href,
     }]);
     setEndpoint(''); setError(''); setAddOpen(false);
   };
@@ -185,23 +185,25 @@ export function FederationSection() {
     <SettingsSection icon={NetworkIcon} title={t('federation.title')} subtitle={t('federation.subtitle')}
       extra={
         <Button actionId="federation.add-open" emphasis="secondary" density="compact" leading={<Plus size={13} />}
-          label={t('federation.join')} onActivate={() => setAddOpen(open => !open)} />
+          label={t('federation.join')} onActivate={() => setAddOpen(true)} />
       }>
-      {addOpen && (
-        <div className="sk-federation-add" data-federation-add>
-          <TextField aria-label={t('federation.endpoint')} data-fed-endpoint
-            placeholder="https://federation.example.com"
-            value={endpoint} onValueChange={value => { setEndpoint(value); setError(''); }}
-            onEnter={event => { event.preventDefault(); join(); }} />
-          {error && <p className="sk-error-text">{error}</p>}
-          <div className="sk-inline-actions" style={{ justifyContent: 'flex-end' }}>
-            <Button actionId="federation.join-cancel" emphasis="quiet" density="compact" label={t('common.cancel')}
-              onActivate={() => { setAddOpen(false); setEndpoint(''); setError(''); }} />
-            <Button actionId="federation.join-confirm" emphasis="primary" density="compact"
-              label={t('federation.join')} onActivate={join} />
-          </div>
+      <Dialog open={addOpen} title={t('federation.join')} width={440}
+        closeLabel={t('common.close')} onDismiss={() => setAddOpen(false)}
+        footer={<>
+          <Button actionId="federation.join-cancel" emphasis="quiet" label={t('common.cancel')}
+            onActivate={() => { setAddOpen(false); setEndpoint(''); setError(''); }} />
+          <Button actionId="federation.join-confirm" emphasis="primary" label={t('federation.join')} onActivate={join} />
+        </>}>
+        <div className="sk-resource-form" data-federation-add>
+          <Field label={t('federation.endpoint')} required
+            validation={error ? { state: 'invalid', message: error } : undefined}>
+            <TextField aria-label={t('federation.endpoint')} data-fed-endpoint autoFocus
+              placeholder="https://federation.example.com"
+              value={endpoint} onValueChange={value => { setEndpoint(value); setError(''); }}
+              onEnter={event => { event.preventDefault(); join(); }} />
+          </Field>
         </div>
-      )}
+      </Dialog>
       <div className="sk-federation-list">
         {federations.map(fed => {
           const expanded = expandedId === fed.id;
@@ -234,25 +236,9 @@ export function FederationSection() {
                         availability={{ kind: 'disabled', reason: t('data.pendingReason') }} />
                     </div>
                   )}
-                  {confirmLeaveId === fed.id ? (
-                    <div className="sk-inline-confirm sk-inline-confirm-danger" data-leave-confirm>
-                      <span>{t('federation.leaveConfirm')}</span>
-                      <div className="sk-inline-actions">
-                        <Button actionId="federation.leave-confirm" emphasis="quiet" density="compact" tone="danger"
-                          label={t('federation.leaveOk')}
-                          onClick={event => event.stopPropagation()}
-                          onActivate={() => leave(fed.id)} />
-                        <Button actionId="federation.leave-cancel" emphasis="quiet" density="compact" label={t('common.cancel')}
-                          onClick={event => event.stopPropagation()}
-                          onActivate={() => setConfirmLeaveId(null)} />
-                      </div>
-                    </div>
-                  ) : (
-                    <button type="button" className="sk-danger-link" data-leave-federation
-                      onClick={event => { event.stopPropagation(); setConfirmLeaveId(fed.id); }}>
-                      <LogOut size={13} /> {t('federation.leave')}
-                    </button>
-                  )}
+                    <Button actionId={`federation.${fed.id}.leave-open`} emphasis="quiet" density="compact" tone="danger"
+                      data-leave-federation leading={<LogOut size={13} />} label={t('federation.leave')}
+                      onActivate={event => { event.stopPropagation(); setConfirmLeaveId(fed.id); }} />
                 </div>
               )}
             </SettingsItemCard>
@@ -260,6 +246,16 @@ export function FederationSection() {
         })}
         {federations.length === 0 && <p className="sk-field-hint">{t('federation.empty')}</p>}
       </div>
+      <Dialog open={confirmLeaveId !== null} title={t('federation.leave')} width={440}
+        closeLabel={t('common.close')} onDismiss={() => setConfirmLeaveId(null)}
+        footer={<>
+          <Button actionId="federation.leave-cancel" emphasis="quiet" label={t('common.cancel')}
+            onActivate={() => setConfirmLeaveId(null)} />
+          <Button actionId="federation.leave-confirm" emphasis="primary" tone="danger"
+            label={t('federation.leaveOk')} onActivate={() => { if (confirmLeaveId) leave(confirmLeaveId); }} />
+        </>}>
+        <p className="sk-field-hint" data-leave-confirm>{t('federation.leaveConfirm')}</p>
+      </Dialog>
     </SettingsSection>
   );
 }

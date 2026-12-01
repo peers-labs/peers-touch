@@ -20,6 +20,8 @@ export function uiSurfaceAuthorityPlugin(repoRoot) {
       server.watcher.add(surfaces.flatMap(surface => surfaceSourceFiles(root, surface))
         .map(relative => path.join(root, relative)));
       server.watcher.add(path.join(root, 'docs/architecture/engineering/prototypes/README.md'));
+      server.watcher.add(surfaces.flatMap(surface => surface.confirmation?.philosophyReview?.refs ?? [])
+        .map(relative => path.join(root, relative)));
       server.middlewares.use((request, response, next) => {
         if (!request.url?.includes('/src/') && !request.url?.includes('/@fs/')) return next();
         try { verify(); next(); }

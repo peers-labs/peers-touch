@@ -14,7 +14,17 @@
         "agent-depth-linux-native-e2e",
         "agent-chat-profile-native", "agent-chat-models-native",
         "agent-chat-topics-native", "agent-chat-conversation-native",
-        "agent-chat-layout-native", "agent-chat-workspace-native"
+        "agent-chat-layout-native", "agent-chat-workspace-native",
+        "agent-first-turn-native-e2e", "agent-workspace-read-native-e2e",
+        "agent-workspace-artifact-native-e2e", "agent-workspace-diff-native-e2e",
+        "agent-workspace-command-native-e2e", "agent-workspace-order-native-e2e",
+        "agent-topic-isolation-native-e2e", "agent-clarification-restore-native-e2e",
+        "agent-mcp-binding-revocation-native-e2e", "agent-rate-limit-retry-native-development",
+        "agent-queue-edit-native-development", "agent-topic-model-scope-native-development",
+        "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
+        "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
+        "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
+        "agent-workspace-stop-native-e2e"
       ],
       "synthetic_paths": [
         "tooling/acceptance/gates/agent/chat_operation_contract.py",
@@ -30,7 +40,17 @@
           "agent-depth-linux-native-e2e",
           "agent-chat-profile-native", "agent-chat-models-native",
           "agent-chat-topics-native", "agent-chat-conversation-native",
-          "agent-chat-layout-native", "agent-chat-workspace-native"
+          "agent-chat-layout-native", "agent-chat-workspace-native",
+          "agent-first-turn-native-e2e", "agent-workspace-read-native-e2e",
+          "agent-workspace-artifact-native-e2e", "agent-workspace-diff-native-e2e",
+          "agent-workspace-command-native-e2e", "agent-workspace-order-native-e2e",
+          "agent-topic-isolation-native-e2e", "agent-clarification-restore-native-e2e",
+          "agent-mcp-binding-revocation-native-e2e", "agent-rate-limit-retry-native-development",
+          "agent-queue-edit-native-development", "agent-topic-model-scope-native-development",
+          "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
+          "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
+          "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
+          "agent-workspace-stop-native-e2e"
         ],
         "proven_scope": [
           "Only operations with current-source Native action, receiver assertion and immutable artifact references",
@@ -38,6 +58,8 @@
           "Versioned Station command projection and immutable historical Turn attribution from Profile-two Native Desktop"
         ],
         "unproven_scope": [
+          "Bounded native journeys until their original scenarios execute on qualified current-source runtimes; default retry does not prove receipt or Turn-direction scenarios",
+          "Live Browser vision, image failures and retained handoff fixtures until their explicit scenario inputs and triggers are exercised",
           "Active prototype, Dashboard management and production assertions until their owning Gates execute; retired Desktop Provider actions are historical baseline only",
           "Successful vendor CLI authorization and real reply remain unproven until configured vendor credentials are exercised",
           "Mobile, macOS and Windows platform-specific behavior",

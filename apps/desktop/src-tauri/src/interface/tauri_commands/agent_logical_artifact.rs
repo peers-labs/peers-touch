@@ -41,6 +41,8 @@ pub struct ClaimVersionInput {
     pub client_idempotency_key: String,
     #[serde(default)]
     pub source_tool_call_id: String,
+    #[serde(default)]
+    pub source_turn_artifact_id: String,
 }
 
 #[derive(Deserialize)]
@@ -135,6 +137,7 @@ pub fn agent_task_artifact_claim_version(
         adopted_attachment_refs: input.adopted_attachment_refs,
         client_idempotency_key: input.client_idempotency_key,
         source_tool_call_id: input.source_tool_call_id,
+        source_turn_artifact_id: input.source_turn_artifact_id,
     };
     app::claim_version(state.station.client(), &token, &request)
 }

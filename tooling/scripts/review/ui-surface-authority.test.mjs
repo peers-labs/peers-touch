@@ -13,6 +13,7 @@ import {
 } from './ui-surface-authority.mjs';
 import { uiSurfaceAuthorityPlugin } from './ui-surface-vite.mjs';
 import { scan } from './primitive-layer-guard.mjs';
+import { DESIGN_PHILOSOPHY, philosophySourceDigest } from './ui-surface-philosophy.mjs';
 
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 const { build, createServer } = await import(pathToFileURL(require.resolve('vite')));
@@ -45,6 +46,7 @@ function fixture(t) {
     },
   };
   write('docs/example.md', '# Example');
+  write(DESIGN_PHILOSOPHY, '# Synthetic philosophy\nUse shared presentation and concrete recovery feedback.');
   write('packages/ui/example/index.ts', "export { Surface } from './surface/Surface';");
   write('packages/ui/example/surface/Surface.tsx', "import './surface.css'; const React = { createElement: (...args) => args }; export function Surface() { return <span className=\"ptc-example\">approved</span>; }");
   write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 18px; }');
@@ -88,7 +90,7 @@ test('pre-edit maps production/shared/prototype paths and binds current confirma
     const [context] = surfaceContext(f.root, [target]);
     assert.ok(context.roles.includes(role));
     assert.equal(context.productionAdmitted, true);
-    assert.match(context.nextAction, /prototype.*user confirmation/);
+    assert.match(context.nextAction, /prototype.*user confirmation or Agent admission/);
   }
   f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 30px; }');
   assert.equal(surfaceContext(f.root, [f.surface.production.adapter])[0].productionAdmitted, false);
@@ -146,7 +148,7 @@ test('UI implementation feedback blocks production until the unchanged prototype
   assert.equal(context.currentDigest, approvedDigest);
   assert.equal(context.productionAdmitted, false);
   assert.match(context.nextAction, /UI feedback.*prototype.*user confirmation/);
-  assert.match(context.nextAction, /Implementation defects and small fixes cannot bypass/);
+  assert.match(context.nextAction, /Explicitly required user review cannot be replaced/);
   await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
   f.surface.status = 'pending-review';
   f.save();
@@ -408,6 +410,71 @@ test('dev refuses stale review, old feedback approval, invalid selection and age
   assert.throws(() => dev(f, 'ui-confirm', approval), /UI_SURFACE_CONFIRMATION_STALE/);
   assert.throws(() => intake(f, { surface: 'unknown' }), error => error.code === 'UI_SURFACE_SELECTION_REQUIRED');
   assert.equal(fs.existsSync(path.join(f.root, `${SURFACE_LEDGER}.lock`)), false);
+});
+
+function agentAdmission(f, options = {}, intakeOptions = {}) {
+  const draft = intake(f, intakeOptions);
+  const reviewed = dev(f, 'ui-review', {
+    surface: draft.id, feedback: draft.feedback.id, 'expected-revision': draft.feedback.revision,
+    target: 'Keep the reviewed shared presentation', evidence: 'fixture://rendered-target',
+  });
+  const refs = [DESIGN_PHILOSOPHY, f.surface.contract];
+  return dev(f, 'ui-admit', {
+    surface: draft.id, feedback: draft.feedback.id, 'expected-revision': reviewed.feedback.revision,
+    'source-digest': reviewed.feedback.review.sourceDigest,
+    by: 'agent:synthetic', request: 'Proceed to production verification', evidence: 'fixture://agent-review',
+    'philosophy-review': JSON.stringify({
+      refs, sourceDigest: philosophySourceDigest(f.root, refs),
+      judgment: 'Synthetic review: one shared presentation, compact layout, explicit recovery; native behavior still needs verification.',
+    }),
+    ...options,
+  });
+}
+
+test('Agent philosophy admission uses the same ledger and permits real Vite build and module load', async t => {
+  const f = fixture(t);
+  const admitted = agentAdmission(f);
+  assert.equal(admitted.confirmation.by, 'agent:synthetic');
+  assert.equal(admitted.status, 'confirmed');
+  assert.equal(surfaceContext(f.root, [f.surface.production.adapter])[0].productionAdmitted, true);
+  const production = await createServer(f.vite());
+  t.after(() => production.close());
+  await production.listen();
+  const response = await fetch(`http://127.0.0.1:${production.httpServer.address().port}/apps/desktop/src/entry.ts`);
+  assert.equal(response.status, 200);
+  await build(f.vite());
+  assert.equal(fs.existsSync(path.join(f.root, '.dev-workflow')), false);
+});
+
+test('Agent admission rejects missing judgment, stale philosophy and impersonated user confirmation', t => {
+  for (const overrides of [
+    { 'philosophy-review': '{}' },
+    { by: 'user:synthetic' },
+  ]) {
+    const f = fixture(t);
+    assert.throws(() => agentAdmission(f, overrides), /UI_SURFACE_(?:PHILOSOPHY_INVALID|CONFIRMATION_INVALID)/);
+  }
+  const f = fixture(t);
+  agentAdmission(f);
+  f.write(DESIGN_PHILOSOPHY, '# Changed philosophy');
+  assert.equal(surfaceContext(f.root, [f.surface.production.adapter])[0].productionAdmitted, false);
+  assert.throws(() => dev(f, 'before-implement', { surface: f.surface.id }), /UI_SURFACE_PHILOSOPHY_STALE/);
+  assert.throws(() => uiSurfaceAuthorityPlugin(f.root).handleHotUpdate(), /UI_SURFACE_PHILOSOPHY_STALE/);
+});
+
+test('user rejection revokes Agent admission; explicitly requested user review remains required', async t => {
+  const f = fixture(t);
+  const admitted = agentAdmission(f);
+  const rejected = intake(f, {
+    feedback: 'user-rejection', 'expected-revision': admitted.feedback.revision,
+    request: 'Actual target fails the synthetic user expectation', 'request-ref': 'fixture://rejection',
+  });
+  assert.equal(rejected.confirmation, null);
+  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  const userOnly = fixture(t);
+  assert.throws(() => agentAdmission(userOnly, {}, { 'require-user-confirmation': 'true' }),
+    /UI_SURFACE_USER_CONFIRMATION_REQUIRED/);
+  assert.equal(readSurfaceLedger(userOnly.root)[0].confirmation, null);
 });
 
 test('dev path-based intake resolves a surface and derives stable feedback identity from the request', t => {

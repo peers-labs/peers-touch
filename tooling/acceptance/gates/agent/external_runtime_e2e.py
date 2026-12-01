@@ -236,7 +236,8 @@ def _audit_external_runtime(
             "test -f \"$file\"; "
             "success=\"$(grep -c '^success$' \"$file\" || true)\"; "
             "failed=\"$(grep -c '^failed$' \"$file\" || true)\"; "
-            "printf '%s %s\\n' \"$success\" \"$failed\""
+            "attempts=\"$(grep -c '^attempt$' \"$file\" || true)\"; "
+            "printf '%s %s %s\\n' \"$success\" \"$failed\" \"$attempts\""
         )
         completed = transport.run_argv(
             [
@@ -258,12 +259,13 @@ def _audit_external_runtime(
             "P12 adapter audit file is missing",
         )
         parts = completed.stdout.strip().split()
-        require(len(parts) == 2, "P12 adapter audit output is invalid")
+        require(len(parts) == 3, "P12 adapter audit output is invalid")
         entries.append(
             {
                 "runtimeHomeRefHash": _hash(home_ref),
                 "successCount": int(parts[0]),
                 "failureCount": int(parts[1]),
+                "attemptCount": int(parts[2]),
             }
         )
     inventory = transport.run_argv(

@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use base64::Engine;
+use prost::Message;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, Window};
 
@@ -56,6 +57,9 @@ pub struct BrowserTabOpenInput {
 
 #[tauri::command]
 pub async fn browser_tab_open(input: BrowserTabOpenInput) -> AppResult<TabMeta> {
+    let _control = match browser::acquire_human_control(&input.session_id).await {
+        Ok(guard) => guard, Err(error) => return browser_fail(error),
+    };
     match browser::open_tab(&input.session_id, input.url).await {
         Ok(meta) => AppResult::success(meta),
         Err(error) => browser_fail(error),
@@ -71,6 +75,9 @@ pub struct BrowserTabCloseInput {
 
 #[tauri::command]
 pub async fn browser_tab_close(input: BrowserTabCloseInput) -> AppResult<bool> {
+    let _control = match browser::acquire_lifecycle_control(&input.session_id).await {
+        Ok(guard) => guard, Err(error) => return browser_fail(error),
+    };
     match browser::close_tab(&input.session_id, input.tab_id).await {
         Ok(()) => AppResult::success(true),
         Err(error) => browser_fail(error),
@@ -95,6 +102,9 @@ pub struct BrowserNavigateInput {
 
 #[tauri::command]
 pub async fn browser_navigate(app: AppHandle, input: BrowserNavigateInput) -> AppResult<TabMeta> {
+    let _control = match browser::acquire_human_control(&input.session_id).await {
+        Ok(guard) => guard, Err(error) => return browser_fail(error),
+    };
     match browser::navigate(app, &input.session_id, input.tab_id, input.url).await {
         Ok(meta) => AppResult::success(meta),
         Err(error) => browser_fail(error),
@@ -112,6 +122,9 @@ pub struct BrowserHistoryInput {
 
 #[tauri::command]
 pub async fn browser_history(app: AppHandle, input: BrowserHistoryInput) -> AppResult<TabMeta> {
+    let _control = match browser::acquire_human_control(&input.session_id).await {
+        Ok(guard) => guard, Err(error) => return browser_fail(error),
+    };
     let direction = match input.direction.as_str() {
         "back" => HistoryDirection::Back,
         "forward" => HistoryDirection::Forward,
@@ -151,10 +164,15 @@ pub struct BrowserElementInput {
     session_id: String,
     tab_id: String,
     element_ref: String,
+    #[serde(default)]
+    expected_lease_version: u64,
 }
 
 #[tauri::command]
 pub async fn browser_click(app: AppHandle, input: BrowserElementInput) -> AppResult<TabMeta> {
+    let _control = match browser::acquire_agent_control(&input.session_id, input.expected_lease_version, true).await {
+        Ok(guard) => guard, Err(error) => return browser_fail(error),
+    };
     match browser::click(app, &input.session_id, input.tab_id, input.element_ref).await {
         Ok(meta) => AppResult::success(meta),
         Err(error) => browser_fail(error),
@@ -168,10 +186,15 @@ pub struct BrowserFillInput {
     tab_id: String,
     element_ref: String,
     value: String,
+    #[serde(default)]
+    expected_lease_version: u64,
 }
 
 #[tauri::command]
 pub async fn browser_fill(app: AppHandle, input: BrowserFillInput) -> AppResult<TabMeta> {
+    let _control = match browser::acquire_agent_control(&input.session_id, input.expected_lease_version, true).await {
+        Ok(guard) => guard, Err(error) => return browser_fail(error),
+    };
     match browser::fill(
         app,
         &input.session_id,
@@ -188,6 +211,9 @@ pub async fn browser_fill(app: AppHandle, input: BrowserFillInput) -> AppResult<
 
 #[tauri::command]
 pub async fn browser_submit(app: AppHandle, input: BrowserElementInput) -> AppResult<TabMeta> {
+    let _control = match browser::acquire_agent_control(&input.session_id, input.expected_lease_version, true).await {
+        Ok(guard) => guard, Err(error) => return browser_fail(error),
+    };
     match browser::submit(app, &input.session_id, input.tab_id, input.element_ref).await {
         Ok(meta) => AppResult::success(meta),
         Err(error) => browser_fail(error),
@@ -372,6 +398,123 @@ pub fn browser_session_list() -> AppResult<Vec<BrowserMeta>> {
     AppResult::success(browser::list_sessions())
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserControlInput {
+    session_id: String,
+    conversation_id: String,
+    request_id: String,
+    tab_id: String,
+    expected_lease_version: u64,
+    action: String,
+    #[serde(default)]
+    replacement_session_id: String,
+}
+
+#[tauri::command]
+pub async fn browser_control(
+    app: AppHandle, input: BrowserControlInput,
+    state: State<'_, Arc<AppState>>, window: Window,
+) -> Result<AppResult<BrowserMeta>, String> {
+    let token = match station_token(&state, &window) {
+        Ok(token) => token,
+        Err(error) => return Ok(AppResult { ok: false, data: None, error: error.error }),
+    };
+    let station = state.station.client().clone();
+    Ok(browser_control_with_station(app, input, station, token).await)
+}
+
+pub(crate) async fn browser_control_with_station(
+    app: AppHandle, input: BrowserControlInput,
+    station: crate::application::station_runtime::client::StationClient, token: String,
+) -> AppResult<BrowserMeta> {
+    let list_station = station.clone();
+    let list_token = token.clone();
+    let list_request = agent::ListBrowserSessionsRequest { conversation_id: input.conversation_id.clone() };
+    let listed = match tauri::async_runtime::spawn_blocking(move ||
+        session_rpc::list(&list_station, &list_token, &list_request)
+    ).await {
+        Ok(result) => result,
+        Err(error) => return AppResult::fail(ErrorCode::InternalError, format!("read browser control inventory: {error}"), None),
+    };
+    if !listed.ok {
+        return AppResult { ok: false, data: None, error: listed.error };
+    }
+    let sessions = match agent::ListBrowserSessionsResponse::decode(listed.data.unwrap_or_default().as_slice()) {
+        Ok(response) => response.sessions,
+        Err(error) => return AppResult::fail(ErrorCode::InvalidArgument, format!("decode browser inventory: {error}"), None),
+    };
+    let Some(original) = sessions.iter().find(|row| row.session_id == input.session_id &&
+        row.handoff.as_ref().is_some_and(|handoff| handoff.request_id == input.request_id)) else {
+        return AppResult::fail(ErrorCode::InvalidArgument, "The original task browser handoff is unavailable.", None);
+    };
+    let handoff = original.handoff.as_ref().expect("matched handoff");
+    let repeated = original.lease_version == input.expected_lease_version.saturating_add(1) &&
+        ((input.action == "takeover" && handoff.state == "human") ||
+         (input.action == "return" && handoff.state == "returned" && handoff.tab_id == input.tab_id));
+    if !repeated && (original.lease_version != input.expected_lease_version ||
+        match input.action.as_str() {
+            "takeover" => handoff.state != "waiting" || handoff.tab_id != input.tab_id,
+            "return" => handoff.state != "human" || handoff.tab_id != input.tab_id,
+            "replace" => handoff.state != "waiting" && handoff.state != "human",
+            _ => true,
+        }) {
+        return AppResult::fail(ErrorCode::InvalidArgument, "Browser control changed; reload its original pending task.", None);
+    }
+    let target_id = if input.action == "replace" { input.replacement_session_id.clone() } else { input.session_id.clone() };
+    if !sessions.iter().any(|row| row.session_id == target_id && row.device_id == original.device_id) {
+        return AppResult::fail(ErrorCode::InvalidArgument, "Use this task's browser on the original device.", None);
+    }
+    let worker = match browser::inspect(&target_id).await {
+        Ok(meta) => meta,
+        Err(error) => return browser_fail(error),
+    };
+    if !worker.tabs.iter().any(|tab| tab.tab_id == input.tab_id) {
+        return AppResult::fail(ErrorCode::InvalidArgument, "The selected browser tab is no longer alive.", None);
+    }
+    if input.action == "replace" {
+        let selected = sessions.iter().find(|row| row.session_id == target_id).expect("matched target");
+        let origin = worker.tabs.iter().find(|tab| tab.tab_id == input.tab_id)
+            .and_then(|tab| reqwest::Url::parse(&tab.url).ok()).map(|url| url.origin().ascii_serialization());
+        if origin.as_deref() != Some(handoff.origin.as_str()) ||
+            (selected.session_id != original.session_id && selected.handoff.is_some()) {
+            return AppResult::fail(ErrorCode::InvalidArgument, "Select an available tab from the original site.", None);
+        }
+    }
+    let expected_worker_version = if input.action == "replace" { worker.lease_version } else { input.expected_lease_version };
+    let request_id = input.request_id.clone();
+    let return_to_agent = input.action == "return";
+    let result = browser::transfer_control(app, &target_id, expected_worker_version, &request_id, return_to_agent,
+        move |tabs| async move {
+            let request = agent::UpdateBrowserSessionRequest {
+                session_id: input.session_id,
+                expected_lease_version: input.expected_lease_version,
+                handoff_request_id: input.request_id,
+                control_action: input.action,
+                tab_id: input.tab_id,
+                replacement_session_id: input.replacement_session_id,
+                tabs,
+                ..Default::default()
+            };
+            let result = tauri::async_runtime::spawn_blocking(move ||
+                session_rpc::update(&station, &token, &request)
+            ).await.map_err(|error| browser::BrowserError { code: "BROWSER_CONTROL_COMMIT_FAILED",
+                message: format!("Browser control receipt is unknown: {error}") })?;
+            if !result.ok {
+                return Err(browser::BrowserError { code: "BROWSER_CONTROL_COMMIT_FAILED",
+                    message: format!("The original browser handoff could not be confirmed: {:?}", result.error) });
+            }
+            let response = agent::UpdateBrowserSessionResponse::decode(result.data.unwrap_or_default().as_slice())
+                .map_err(|error| browser::BrowserError { code: "BROWSER_CONTROL_COMMIT_FAILED", message: error.to_string() })?;
+            response.session.ok_or_else(|| browser::BrowserError { code: "BROWSER_CONTROL_COMMIT_FAILED",
+                message: "Station did not return the original browser control receipt".to_string() })
+        }).await;
+    match result {
+        Ok(meta) => AppResult::success(meta),
+        Err(error) => browser_fail(error),
+    }
+}
+
 // ── Station metadata proxies (authenticated proto) ──────────────────────
 
 fn station_token(
@@ -435,6 +578,8 @@ pub struct AgentBrowserUpdateInput {
     lease: i32,
     #[serde(default)]
     tabs: Vec<AgentBrowserTabInput>,
+    #[serde(default)]
+    expected_lease_version: u64,
 }
 
 #[tauri::command]
@@ -459,6 +604,8 @@ pub fn agent_browser_session_update(
         status: input.status,
         lease: input.lease,
         tabs,
+        expected_lease_version: input.expected_lease_version,
+        ..Default::default()
     };
     session_rpc::update(state.station.client(), &token, &request)
 }
@@ -527,8 +674,9 @@ fn browser_fail<T: Serialize>(error: browser::BrowserError) -> AppResult<T> {
     let code = match error.code {
         "BROWSER_INVALID_ARGUMENT" => ErrorCode::InvalidArgument,
         "BROWSER_HOST_UNAVAILABLE" => ErrorCode::Unavailable,
-        "BROWSER_SNAPSHOT_REF_STALE" => ErrorCode::Conflict,
+        "BROWSER_SNAPSHOT_REF_STALE" | "BROWSER_HUMAN_TAKEOVER_HELD" |
+        "BROWSER_CONTROL_LEASE_STALE" | "BROWSER_FRESH_SCREENSHOT_REQUIRED" => ErrorCode::Conflict,
         _ => ErrorCode::InternalError,
     };
-    AppResult::fail(code, error.message, None)
+    AppResult::fail(code, error.message, Some(serde_json::json!({ "code": error.code })))
 }

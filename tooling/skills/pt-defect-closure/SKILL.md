@@ -60,7 +60,7 @@ Before anything else, classify the bug. This determines which path to follow.
    Capability Request, and Dev Workflow invokes the detected
    `pt-*-host-adapter` only after Guardian admission.
 4. **Fix** — surgical, at the correct layer. For UI feedback, complete Phase 1b
-   and obtain user confirmation of the prototype repair target before this step.
+   and record current admission of the prototype repair target before this step.
 
 ---
 
@@ -68,8 +68,10 @@ Before anything else, classify the bug. This determines which path to follow.
 
 For UI / interaction feedback, before any production fix, invoke
 `pt-prototype-sync-guardian` and follow prototype ledger §4.2. Show the relevant
-prototype state, adjust incorrect presentation, and obtain user confirmation
-of this repair target. A correct prototype may be confirmed unchanged.
+prototype state, adjust incorrect presentation, and record user confirmation
+or philosophy-based Agent admission of this repair target under ledger §4.2.
+A correct prototype may be admitted unchanged. Explicitly required user review
+remains required; user rejection revokes admission and updates the philosophy.
 Neither implementation-bug classification nor previous confirmation bypasses
 this step. Then define "correct" in the interaction contract.
 

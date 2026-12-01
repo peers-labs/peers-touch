@@ -12,7 +12,7 @@ use crate::contracts::{
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
     AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput,
-    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueListInput,
+    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueEditInput, AgentTurnQueueListInput,
     AgentTurnReplayStreamCancelInput, AgentTurnReplayStreamInput, AgentTurnStreamCancelInput,
     AgentTurnTraceGetInput, AgentTurnTraceListInput, AgentTurnTransportCancelInput, StubPayload,
     TopicCommentCreateInput, TopicCommentDeleteInput, TopicCommentListInput,
@@ -167,6 +167,7 @@ pub fn agent_replay_turn_stream(
             input.turn_id,
             input.attempt_id.unwrap_or_default(),
             input.after_seq,
+            input.replay_only,
             cancellation,
         )
         .await;
@@ -204,6 +205,36 @@ pub fn agent_turn_queue_list(
 }
 
 #[tauri::command]
+pub fn agent_turn_direction_submit(
+    input: application_agent_turn::EncodedTurnDirectionRequest,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<Vec<u8>> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_turn_direction_submit(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_turn_direction_list(
+    input: application_agent_turn::EncodedTurnDirectionRequest,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<Vec<u8>> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_turn_direction_list(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_turn_direction_cancel(
+    input: application_agent_turn::EncodedTurnDirectionRequest,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<Vec<u8>> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_turn_direction_cancel(state.station.client(), input, &token)
+}
+
+#[tauri::command]
 pub fn agent_turn_queue_cancel(
     input: AgentTurnQueueCancelInput,
     state: State<'_, Arc<AppState>>,
@@ -211,6 +242,16 @@ pub fn agent_turn_queue_cancel(
 ) -> AppResult<StubPayload> {
     let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
     application_agent_turn::agent_turn_queue_cancel(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_turn_queue_edit(
+    input: AgentTurnQueueEditInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_turn_queue_edit(state.station.client(), input, &token)
 }
 
 #[tauri::command]
@@ -315,49 +356,131 @@ pub fn agent_turn_artifact_open_local(
 }
 
 #[tauri::command]
-pub fn agent_turn_artifact_download(
+pub async fn agent_turn_artifact_download(
     input: AgentTurnArtifactInput,
-    state: State<'_, Arc<AppState>>,
+    app: tauri::AppHandle,
     window: Window,
 ) -> AppResult<StubPayload> {
-    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    let token = session_resolver::token_for_window(&state, &window).unwrap_or_default();
+    let actor_ptid = session_resolver::ptid_for_window(&state, &window).unwrap_or_default();
     if token.trim().is_empty() {
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
-    let download = match application_agent_turn::agent_turn_artifact_download(
-        state.station.client(),
-        input,
-        &token,
-    ) {
-        Ok(download) => download,
-        Err(failure) => {
+    let station = state.station.client().clone();
+    let download_token = token.clone();
+    let download = match tauri::async_runtime::spawn_blocking(move || {
+        application_agent_turn::agent_turn_artifact_download(&station, &actor_ptid, input, &download_token)
+    })
+    .await
+    {
+        Ok(Ok(download)) => download,
+        Ok(Err(failure)) => {
             return AppResult {
                 ok: false,
                 data: None,
                 error: failure.error,
             }
         }
+        Err(_) => {
+            return AppResult::fail(ErrorCode::InternalError, "Could not download the file.", None)
+        }
     };
-    let Some(path) = rfd::FileDialog::new()
+    let session_is_current = || {
+        session_resolver::token_for_window(&state, &window).as_deref() == Some(token.as_str())
+    };
+    let session_changed = || {
+        AppResult::fail(
+            ErrorCode::Unauthorized,
+            "The session changed. Start the download again.",
+            None,
+        )
+    };
+    if !session_is_current() {
+        return session_changed();
+    }
+    #[cfg(target_os = "macos")]
+    let destination =
+        crate::infrastructure::native_file_dialog::save_single_file(download.name.clone()).await;
+    #[cfg(not(target_os = "macos"))]
+    let destination = rfd::AsyncFileDialog::new()
         .set_file_name(&download.name)
         .save_file()
-    else {
+        .await
+        .map(|handle| handle.path().to_path_buf());
+
+    let Some(path) = destination else {
         return AppResult::success(StubPayload {
             command: "agent_turn_artifact_download".to_string(),
             status: serde_json::json!({"downloaded": false}).to_string(),
         });
     };
-    if let Err(error) = std::fs::write(&path, download.bytes) {
-        return AppResult::fail(
-            ErrorCode::InternalError,
-            format!("failed to save artifact: {error}"),
-            None,
-        );
+    if !session_is_current() {
+        return session_changed();
     }
-    AppResult::success(StubPayload {
-        command: "agent_turn_artifact_download".to_string(),
-        status: serde_json::json!({"downloaded": true}).to_string(),
-    })
+    let save_state = state.clone();
+    let save_window = window.clone();
+    let save_token = token.clone();
+    run_blocking_agent_command(
+        "agent_turn_artifact_download",
+        "Could not save the downloaded file.",
+        move || match download.save(&path, || {
+            if session_resolver::token_for_window(&save_state, &save_window).as_deref() == Some(save_token.as_str()) {
+                Ok(())
+            } else {
+                Err("The session changed. Start the download again.".into())
+            }
+        }) {
+            Ok(()) => AppResult::success(StubPayload {
+                command: "agent_turn_artifact_download".to_string(),
+                status: serde_json::json!({"downloaded": true}).to_string(),
+            }),
+            Err(error) => AppResult::fail(
+                ErrorCode::InternalError,
+                format!("failed to save artifact: {error}"),
+                None,
+            ),
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn agent_turn_artifact_preview(
+    input: AgentTurnArtifactInput,
+    app: tauri::AppHandle,
+    window: Window,
+) -> AppResult<StubPayload> {
+    use base64::Engine;
+    use sha2::Digest;
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    let token = session_resolver::token_for_window(&state, &window).unwrap_or_default();
+    let actor = session_resolver::ptid_for_window(&state, &window).unwrap_or_default();
+    if token.is_empty() || actor.is_empty() || input.conversation_id.is_empty() {
+        return AppResult::fail(ErrorCode::InvalidArgument, "A signed-in task is required.", None);
+    }
+    let station = state.station.client().clone();
+    let read_token = token.clone();
+    let read = tauri::async_runtime::spawn_blocking(move || {
+        application_agent_turn::agent_turn_artifact_preview(&station, &actor, input, &read_token)
+    }).await;
+    if session_resolver::token_for_window(&state, &window).as_deref() != Some(token.as_str()) {
+        return AppResult::fail(ErrorCode::Unauthorized, "The session changed. Open the preview again.", None);
+    }
+    match read {
+        Ok(Ok(preview)) => AppResult::success(StubPayload {
+            command: "agent_turn_artifact_preview".to_string(),
+            status: serde_json::json!({
+                "mime_type": preview.download.mime_type,
+                "base64": base64::engine::general_purpose::STANDARD.encode(&preview.download.bytes),
+                "byte_offset": preview.byte_offset, "next_byte_offset": preview.next_byte_offset,
+                "total_size": preview.total_size, "sha256": preview.sha256,
+                "range_sha256": hex::encode(sha2::Sha256::digest(&preview.download.bytes)),
+            }).to_string(),
+        }),
+        Ok(Err(failure)) => AppResult { ok: false, data: None, error: failure.error },
+        Err(_) => AppResult::fail(ErrorCode::InternalError, "Could not read the original artifact.", None),
+    }
 }
 
 #[tauri::command]

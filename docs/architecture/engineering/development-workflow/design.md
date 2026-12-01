@@ -65,9 +65,13 @@ UI 反馈从现有 Intake 进入。`dev-work.mjs intake --kind ui-feedback` 按�
 普通 Intake 只读取上下文，不建 Task 或 UI 工作文件。
 
 Design 使用该轮次核对或调整原型。`ui-review` 保存目标、渲染证据和当前源码
-摘要；用户确认后，`ui-confirm` 将原话与证据绑定到该轮次、原型 ID 和送审摘要。
-源码变动或新反馈使原确认失效；原型不变也必须完成这轮确认。
-`before-implement --surface <id>` 只核验所选界面的确认与消费关系。
+摘要。Agent 依据现行设计哲学、产品合同和实际证据判断可接受时，`ui-admit`
+绑定判断理由、规则快照、原型 ID 和送审摘要，先放行生产验证；真实用户确认
+由 `ui-confirm` 记录原话与证据，不重复索要。用户明确要求亲审时，Intake
+标记 `--require-user-confirmation true`，拒绝 Agent 代替确认。
+源码变动或新反馈使原放行失效，Agent 所依赖的规则变动也使其放行失效。
+用户否决后回到同一 Intake，依据具体反馈更新设计哲学、修复并复验。
+`before-implement --surface <id>` 只核验所选界面的当前放行与消费关系。
 验证仍运行原始 Native Journey，交付仍走现有审查入口，不另建 UI 生命周期。
 
 原型总账是这些字段的唯一事实源；Task 可引用它，不能复制或覆写其状态。

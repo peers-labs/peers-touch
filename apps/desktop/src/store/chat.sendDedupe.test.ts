@@ -22,6 +22,9 @@ describe('sendMessage in-flight submission dedupe (D1)', () => {
     useChatStore.setState({ currentSessionKey: conversationId });
     useAgentStore.setState({
       selectedAgent: 'assistant',
+      defaultProviderId: 'provider-1',
+      defaultModel: 'model-1',
+      availableModels: [{ id: 'model-1', provider_id: 'provider-1', enabled: true } as never],
       agents: [{ id: 'agent-1', name: 'assistant', provider: 'provider-1', model: 'model-1' } as never],
     });
   });
@@ -83,5 +86,21 @@ describe('sendMessage in-flight submission dedupe (D1)', () => {
 
     expect(useChatStore.getState().sendMessage('retry me')).toBe(true);
     expect(stream).toHaveBeenCalledTimes(2);
+  });
+
+  it('distinguishes explicit queue admission from an ordinary send of identical text', () => {
+    const stream = mockStreamTransport();
+    expect(useChatStore.getState().sendMessage('same text')).toBe(true);
+    expect(useChatStore.getState().sendMessage('same text', [], {
+      admissionIntent: 'TURN_ADMISSION_INTENT_QUEUE_ONLY',
+    })).toBe(true);
+    expect(useChatStore.getState().sendMessage('same text', [], {
+      admissionIntent: 'TURN_ADMISSION_INTENT_QUEUE_ONLY',
+    })).toBe(false);
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(stream.mock.calls[0][0].admission_intent).toBeUndefined();
+    expect(stream.mock.calls[1][0].admission_intent).toBe('TURN_ADMISSION_INTENT_QUEUE_ONLY');
+    expect(stream.mock.calls[1][0].client_idempotency_key)
+      .not.toBe(stream.mock.calls[0][0].client_idempotency_key);
   });
 });

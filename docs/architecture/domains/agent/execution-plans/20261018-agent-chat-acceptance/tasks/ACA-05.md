@@ -18,7 +18,7 @@
     {"id": "workspace-proof", "command": "python3 tooling/scripts/acceptance-run.py --gate agent-chat-workspace-native", "verificationClass": "ACCEPTANCE_PROOF"}
   ],
   "runtimeReuse": {
-    "scope": "suite", "entryCheckId": "workspace-native", "scenarioIds": ["workspace-wide", "workspace-compact", "workspace-narrow", "workspace-operation-coverage"],
+    "scope": "suite", "entryCheckId": "workspace-native", "scenarioIds": ["workspace-wide", "workspace-compact", "workspace-narrow", "workspace-reduced-motion", "workspace-task-index"],
     "maxProvisioningRuns": 1, "maxClientLaunches": 1, "minWarmReuseRate": 0.75,
     "requireAttachOnlyScenarios": true, "requireReceiverVisibleProof": true, "allowClientReplacement": true
   },
@@ -46,3 +46,17 @@ launch, document-restart verification and waiting-clarification restart.
 Individual Gate contracts remain projections for focused runs. Operation
 children retain their owning Gate IDs and cannot become PROVEN until the
 entire Suite, all required operations and terminal cleanup pass.
+
+The focused layout Suite records wide, compact, narrow navigation, then actual
+OS reduced-motion Send/Stop as four separate scenarios. Each captures its own
+real action, receiver outcome and screenshot in the same runtime. Operation
+coverage is derived from these observations after cleanup; it is not an
+additional product scenario. The combined workspace Suite uses these same
+four scenario identities.
+
+The task-index scenario reuses that same client and prepares only a new
+run-owned Topic with 1000 prompts and variable-height replies. Station and the
+production cache load the history. Real pointer and keyboard actions prove
+the task list, magnified prompt/reply preview, first/middle/last alignment,
+destination focus, bounded mounted rows and narrow-window containment.
+The Suite captures its screenshots before deleting the exact fixture Topic.

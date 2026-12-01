@@ -37,9 +37,9 @@ export function WorkbenchPanel() {
 
   // Re-clamp the persisted width when the window or surrounding layout
   // changes, so the chat column (with its composer toolbar) never collapses
-  // below its usable minimum. The container is the conversation rail: it
-  // holds only the chat wrapper plus this panel, so its width is exactly the
-  // space shared by both; the store clamp reserves the chat-column floor.
+  // below its usable minimum. The panel's parent shares space with the chat
+  // frame and excludes the sibling Portal. The same parent owns the closed
+  // tool rail's position and the resize handle's available width.
   useEffect(() => {
     // The aside only exists while the panel is open. Re-running on panelOpen
     // guarantees asideRef is populated when the observer is attached; running

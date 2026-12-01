@@ -1,6 +1,184 @@
 # Desktop Runtime Projections
 
+The original Portal Store owns child-execution inspection. Opening a parent
+delegation updates the visible view before its authorized child read. It checks
+the original parent ToolCall, real child Conversation parent, page owner and
+advancing cursor. The read-only view uses original history/tool projections and
+the existing Turn diagnostics entry. A folded assistant row keeps its first-leg
+key; its visible body exposes the existing `contentMessageId` of the original
+content leg. Native inspection locates that original content identity before
+comparing its bytes. Diagnostics only expose receipt recovery
+when the Portal explicitly supplies the original current-Topic message/Turn
+action; child diagnostics receive no action. The Portal rechecks that identity
+and Session before invoking `toolRuntime`. Inspection never switches the parent's Chat or
+creates an Atelier surface. At most 200 message rows remain in the inspection.
+Topic/Session/read generations fence late responses, and `agentTopicRuntime`
+teardown clears the Portal along with other Agent projections.
+
+The original workspace Store also owns tool-location opening. It resolves the
+original message's ToolCall through the same `toolRuntime` projection as its
+card, including after Provider-only history is restored. A projection must
+match that message's Turn, ToolCall and tool name. It resolves only the actual
+receipt's file or directory on the current device, checks the
+authorized root and opens through its root-bound native reader. A result from
+another device or root cannot expand workspace authorization. Read/list
+presentations stay in tool details; shell searches retain their original
+command/output/exit/error and artifact readers.
+The native directory listing projects each tool's original current-root
+resource ID from `workspace_grants`. The workspace opener translates only that
+ID's relative suffix, preserving the original root-bound native read.
+It never hashes grant IDs in the frontend or treats a foreign opaque locator
+as a filesystem permission.
+
+The existing `toolRuntime` consumes original typed `execution_progress` from
+Turn events. Progress addresses one ToolCall and retains the dispatch request,
+fence, sequence and payload identity; stale counts and retired dispatches cannot
+replace it. Its JSON projection keeps uint64 precision in the existing chat
+cache. Tool cards decode those same bytes to display actual output counts.
+Replay restores progress; terminal tool facts remain the settlement authority.
+
+The existing `chatArtifacts` Store owns original resource page state and read
+generations. It consumes Station's typed `ToolArtifactSource`, checks each byte
+range's identity, size, offset and digest, and replaces only the current body.
+The shared `ArtifactTextReader` renders the authorized page; it cannot infer
+resource authority or parse partial structured documents as complete ones.
+ToolCall cards use the original `TurnArtifactBar` and Portal opener, with the
+exact Turn/ToolCall scope. That presenter owns placement: AFTER workspace files
+and untyped historical files/images appear only at the final assistant node;
+OUTPUT, STDOUT, STDERR, MCP and Browser originals appear only at their ToolCall.
+BEFORE snapshots remain stored for inspection but are not produced-file entries.
+Ordered reading retains the result timeline row without a second image list.
+Validated typed resource IDs remain in the ToolCall's typed contents alone;
+both general lists exclude them across the same Turn's assistant nodes.
+Their exclusion consumes the same
+resolved `toolRuntime` result as the ToolCall, including when its terminal
+receipt arrives before message-cache catchup. The ID subscription keeps equal
+selections stable rather than repainting on unrelated tool updates. Unknown
+results retain their tool originals. Session teardown clears original bytes and cursors.
+Retained local resource download uses the original scoped save command, never
+an OS open operation on a `registry:` locator.
+
+Workspace file inputs use the original `workspaceFs` and composer owners.
+The read command returns captured UTF-8 bytes, full-snapshot hash, root identity,
+Git side and immutable base revision. The selected inclusive range is staged
+with `AgentAttachmentRef.source`; original Send, queue and current-task direction
+consume that same ref. The original draft storage and message cache retain the
+source metadata. `agentTopicRuntime` teardown clears the workspace projection,
+and Session/workspace/file-open generations reject late reads. A late upload
+cannot append into a replacement Topic or delete through another account.
+Diff selection consumes original Git hunk coordinates and compares the displayed
+rows to the captured side. A changed worktree fails before upload.
+
+Topic model selection renders the original complete override or the exact
+account default, preserving inheritance and unavailable selections. Catalog
+suggestions cannot replace either choice. The original Turn Admission owner
+freezes the effective tuple; later account/Topic changes affect later Turns.
+`agentTopics` model mutations retain their Conversation CAS and account/reset
+fence. The chat Store clears accepted composer content only at its submitted
+Topic and draft revision; newly selected Topics, later edits and new attachment
+references survive. Draft promotion carries the revision with the original
+text/references, and old session/reset callbacks cannot update the new scope.
+
+Actual file versions remain owned by Station's original LogicalArtifactService.
+`taskArtifacts` restores unresolved feedback with its exact original base;
+an advanced head never silently rebases that feedback. `agentTopicRuntime`
+reconciles the current Topic's file/version list and open version detail on
+cold entry, events and periodic recovery. Session/reset generations reject
+retired reads, claims and uploads; newer detail revisions outrank older
+readbacks. File and version views clear transient busy/error/target state
+when their actual identity changes. Explicit selected-version attachment
+checks the immutable body's hash and UTF-8 size before using the existing
+Topic attachment upload and composer owner.
+
+History reads explicitly select `replay_only` on the original Turn replay
+protocol. Station emits the captured original events, snapshot and
+`catchup_done`, then releases the subscription without waiting for client
+disconnect. Native and reading consumers finish that bounded read at catchup;
+this does not make a running Turn terminal. Execution recovery keeps the
+default replay-and-live-tail behavior.
+
+Current-task directions use the original Station ToolDispatch boundary and
+generated protobuf contract. `chatRuntime` owns their Station/Actor/Session
+projection, immediate event invalidation, foreground and periodic readback,
+and the durable idempotency request in the existing composer storage domain.
+The selected conversation's unique admitted running operation identifies the
+target; queued operations cannot become a task-adjustment target. Components
+render the boundary and issue explicit submit/withdraw actions. They cannot
+infer eligibility from streaming state. Failed or late submission preserves
+the original composer; successful submission clears only the unchanged draft
+in the same current scope. Reopen reads Station's retained directions and
+restores the original command identity without automatically submitting it.
+Late lists cannot overwrite a newer submit/withdraw receipt, and retired
+Session callbacks cannot update another account.
+
+Unknown tool receipt handling is owned by Station ToolDispatch. The existing
+`toolRuntime` projects its explicit abandoned timestamp through authorized
+diagnostics, immediately after the original cancel command and through periodic
+reconciliation. A stale read cannot clear an accepted disposition; Session
+generation fences late commands and reads. Receipt details render the original
+unknown outcome and dispatch the user's end-handling action. They never invent
+a cancelled Attempt or a successful receipt, and retained output stays readable.
+
+The original artifact Store consumes exact-source byte pages from the producing
+device or its authorized Station copy. It retains one body and cursor history;
+old page reads cannot replace a newer selection. Full downloads preserve the
+original response reader through native Save, check Session identity while
+copying, and publish only after EOF size/digest verification.
+
+Unsent Agent composer text and Station attachment references use the original
+`desktopAgentComposerDrafts` owner, attached by `chatRuntime` after Session
+authentication. The existing storage domain is scoped to both Station and Actor.
+Session epoch fences late hydration; edits and explicit clears during hydration
+outrank saved values. Teardown and account reset clear only the projection.
+Already captured writes retain their original repository, and returning to an
+account waits for those writes before restoring its drafts. The unscoped legacy
+document cannot be attributed to an account and is never hydrated or deleted.
+
+Pending Agent queue editors are local intents owned by `chatRuntime` through
+`chatQueueEdits`. Hydration and teardown use the authenticated Station, Actor
+and Session epoch, and persistence uses the existing actor-scoped composer
+storage domain. Topic/entry keys keep edits separate from the unsent composer.
+Views only render the draft and dispatch explicit save/read-latest/discard.
+Reopen restores unsubmitted text without submitting it. Late commands cannot
+commit into another account; stale queue reads cannot replace a newer observed
+Conversation version. Station's original Turn Admission Service owns all queue
+state and mutations.
+
+Queued Turn terminal projection uses the original replay snapshot as well as
+execution events. A cancelled queue binding with no attempt, event, dispatch,
+Provider call or ToolCall remains an eventless cancellation. Receiving its
+terminal snapshot clears the assistant's waiting state and queue marker;
+component mounting or a queue-tray refresh does not settle execution.
+
+Queue synchronization binds each pending operation to its original Turn through
+the accepted input's idempotency key before opening the FIFO head's replay tail.
+The original replay transport assigns its stream ID and monotonic generation;
+`chatRuntime` registers that identity before delivery. Native send callbacks
+retain their own operation key across draft promotion and validate the original
+idempotency key before updates or completion. Empty transport control fields
+cannot erase an admitted Turn identity or claim a sibling operation.
+Enqueue cannot replace a different active Turn's recovery slot. Its original
+tail remains attached through terminal settlement; terminal-triggered queue
+sync then follows the next original FIFO head from its own replay cursor.
+Cancelling a waiting sibling cannot detach the running predecessor.
+If a pre-bound waiting Turn disappears from the pending queue, synchronization
+keeps that operation pending and follows its original replay before the next
+FIFO head. Absence from the list is not completion. The original terminal
+snapshot settles the operation and removes its waiting marker; periodic sync
+can retry attachment while the running predecessor still owns the recovery slot.
+
 ## 1. Purpose
+
+Native file input is a view-bound adapter. Linux enables Tauri's native
+drag-drop handler because WebKitGTK can expose dropped file URIs without DOM
+Files. Tauri grants its existing asset protocol access to the actual dropped
+paths before emitting the event. The shared composer adapter checks the visible
+hit target in CSS coordinates and reads those bytes into Files; Agent and Chat
+continue staging through their existing attachment draft owners. Other platforms
+retain DOM file drops. No new upload API or general filesystem grant is added.
+Pending reads block Send. The draft owner's Topic/conversation, Session and
+clear/reset generation fences discard stale files and errors, including A → B → A;
+unmount removes the view-bound listener and retires its pending reads.
 
 Desktop UI state is a set of runtime projections over Station truth, local Rust state, and local UI interaction state. A projection is not allowed to stay correct only because a page mounted, a tab was clicked, or a component called a one-off refresh.
 
@@ -306,7 +484,28 @@ interface RuntimeDescriptor {
   pass the outgoing scope explicitly to the same cleanup pipeline.
 - `search` is session-scoped and boots after Messaging. Its `searchQueries` owner uses one headless TanStack Query Client/Observer for bounded result storage, subscriptions and cancellation, with native original-owner read-state checks and expiry timers. Input and displayed query/mode are separate semantic projections; only readable prior data survives a pending query. The Shell owns one on-demand overlay; no Search page is registered. Identity/session/Station scope transitions clear its projection and query partition; closing and page navigation preserve same-session query, order, selection and scroll. Interaction rules: [Desktop Search continuity](./search-experience-contract.md).
 - `session`-scope runtimes are created by registering a descriptor with `scope: 'session'`; the BootPipeline calls their `bootstrap`/`teardown` on the authenticated-actor edge.
+- `agent-tool` bootstraps in the authenticated-critical lane before `agent-chat`.
+  Chat recovery and Topic history can already restore ToolCall projections during
+  startup. A later idle ToolRuntime bootstrap would clear those original facts;
+  its critical registration excludes that second initialization. Session teardown
+  and actor replacement still clear its projections and fence retired reads.
 - `agent-chat` is an authenticated-critical session runtime. Its stream consumer and actor-bound recovery projection MUST finish install/bootstrap before Agent turn commands are exposed; otherwise early sequenced events can be observed by the transport but dropped by the recovery owner.
+  Its ordered reading owner (`runtimes/chatTurnReading.ts`) uses the completed
+  Station PeerID, actor and Session epoch. It consumes original live/recovery
+  facts, coalesces visible-history replay with concurrency two, and validates
+  attempt/count/first/last boundaries. Components read `chatTurnReading` only.
+  Snapshot status can reconcile execution; snapshot text cannot replace ordered
+  reading. Cache eviction retains active/in-flight records. Account/Station
+  teardown aborts replay and discards the entire scoped reading cache.
+  A ready nonterminal fence remains eligible for periodic reconciliation. FIFO
+  promotion can move the Topic's live tail to another Turn; the prior Turn's
+  visible settlement also triggers a coalesced full event read. Only a verified
+  terminal fence retires this backstop, and folded message bytes never substitute
+  for the missing original events.
+  A successful same-Turn retry publishes its returned attempt through the
+  original admission event. The runtime refreshes the verified reading and
+  reattaches the original replay tail from sequence zero; a prior terminal
+  reading or retired transport cannot own the retried answer.
 - `messaging-recovery` is authenticated-critical and bootstraps before
   `messaging`. Backup reads require the authenticated Session, not an active
   Engine. Typed profile readiness validates Actor binding and may project a
@@ -358,6 +557,13 @@ interface PageDescriptor {
 | `steady` | runtimes own their own reconcile timers | each runtime |
 
 Each phase is observable via `kernel/boot.ts → markPhaseStart/End` (logged through the unified `log.info('boot', ...)` channel) so cold-start cost is measurable in dev console.
+
+Initial module loading is owned by this boot pipeline. Native resume recovery
+must wait until the renderer has registered its wake listener and acknowledged
+through `desktop_wake_ack`. Before the shell has painted once, resume confirms
+JS liveness without starting a paint-recovery reload. A native initial resume
+must not cancel cold-start module or stylesheet requests. After first paint,
+the existing native liveness and renderer paint-recovery budgets still apply.
 
 The five-second bootstrap boundary marks a runtime as degraded and releases
 first-paint ownership; it does not authorize the idle pipeline to enqueue the

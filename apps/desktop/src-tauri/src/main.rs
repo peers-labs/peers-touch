@@ -571,6 +571,9 @@ fn main() {
     #[cfg(feature = "acceptance-webdriver")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
 
+    #[cfg(all(feature = "acceptance-webdriver", target_os = "linux"))]
+    let builder = builder.plugin(acceptance::clipboard::init());
+
     #[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
     let builder = if exclusive_native_input {
         builder
@@ -591,6 +594,16 @@ fn main() {
     };
 
     let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    let context = {
+        let mut context = context;
+        for window in &mut context.config_mut().app.windows {
+            // WebKitGTK exposes dropped URIs without DOM Files. Use Tauri's
+            // native event and its existing per-file asset grant on Linux.
+            window.drag_drop_enabled = true;
+        }
+        context
+    };
     #[cfg(feature = "acceptance-webdriver")]
     let context = {
         let mut context = context;
@@ -956,6 +969,7 @@ fn main() {
             agents::agents_create,
             agents::agents_update,
             agents::agents_delete,
+            agents::agents_delete_preview,
             agents::agents_duplicate,
             agents::agents_search,
             home::agent_home_projection_get,
@@ -990,6 +1004,10 @@ fn main() {
             agent_turn::agent_cancel_turn_replay_stream,
             agent_turn::agent_turn_queue_list,
             agent_turn::agent_turn_queue_cancel,
+            agent_turn::agent_turn_queue_edit,
+            agent_turn::agent_turn_direction_submit,
+            agent_turn::agent_turn_direction_list,
+            agent_turn::agent_turn_direction_cancel,
             agent_turn::agent_turn_trace_list,
             agent_turn::agent_turn_trace_get,
             agent_turn::agent_turn_diagnostics_export,
@@ -998,6 +1016,7 @@ fn main() {
             agent_turn::agent_turn_artifact_upload,
             agent_turn::agent_turn_artifact_open_local,
             agent_turn::agent_turn_artifact_download,
+            agent_turn::agent_turn_artifact_preview,
             agent_logical_artifact::agent_task_artifact_claim_version,
             agent_logical_artifact::agent_task_artifact_list,
             agent_logical_artifact::agent_task_artifact_versions,
@@ -1202,6 +1221,7 @@ fn main() {
             browser::browser_send_key,
             browser::browser_insert_text,
             browser::browser_inspect,
+            browser::browser_control,
             browser::browser_remove,
             browser::browser_session_list,
             browser::agent_browser_session_create,

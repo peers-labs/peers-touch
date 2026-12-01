@@ -30,6 +30,65 @@ message Turn {
 enum TurnArtifactKind {
   TURN_ARTIFACT_KIND_UNSPECIFIED = 0;
   TURN_ARTIFACT_KIND_FILE = 1;
+  TURN_ARTIFACT_KIND_IMAGE = 2;
+}
+
+// Captured from one original signed device call and live browser tab.
+message BrowserArtifactSource {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string attempt_id = 3;
+  string tool_call_id = 4;
+  string device_id = 5;
+  string capability_session_id = 6;
+  string browser_session_id = 7;
+  string tab_id = 8;
+  uint64 generation = 9;
+}
+
+enum ToolArtifactRole {
+  TOOL_ARTIFACT_ROLE_UNSPECIFIED = 0;
+  TOOL_ARTIFACT_ROLE_OUTPUT = 1;
+  TOOL_ARTIFACT_ROLE_STDOUT = 2;
+  TOOL_ARTIFACT_ROLE_STDERR = 3;
+  TOOL_ARTIFACT_ROLE_BEFORE = 4;
+  TOOL_ARTIFACT_ROLE_AFTER = 5;
+  TOOL_ARTIFACT_ROLE_MCP_RESOURCE = 6;
+}
+
+// Immutable bytes retained by the device for one original admitted dispatch.
+// A resource reference is a read handle, never execution authority.
+message ToolArtifactSource {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string attempt_id = 3;
+  string tool_call_id = 4;
+  string device_id = 5;
+  string capability_session_id = 6;
+  string request_id = 7;
+  uint64 fencing_token = 8;
+  ToolArtifactRole role = 9;
+}
+
+// Display/model content from the original tool result. A resource reference
+// resolves only through its matching TurnArtifact and authorized byte reader.
+message ToolResultResource {
+  string artifact_id = 1;
+  string name = 2;
+  string mime_type = 3;
+  uint64 size = 4;
+  string sha256 = 5;
+}
+
+message ToolResultContent {
+  oneof content {
+    string text = 1;
+    ToolResultResource resource = 2;
+  }
+}
+
+message ToolResultContents {
+  repeated ToolResultContent items = 1;
 }
 
 message TurnArtifactLocator {
@@ -60,6 +119,10 @@ message TurnArtifact {
   // bytes. Never derived from message text or code-block parsing.
   string unified_diff = 14;
   bool diff_truncated = 15;
+  string mime_type = 16;
+  BrowserArtifactSource browser_source = 17;
+  string conversation_id = 18;
+  ToolArtifactSource tool_source = 19;
 }
 
 message ListTurnArtifactsRequest {
@@ -118,7 +181,7 @@ enum LogicalArtifactKind {
 
 enum ArtifactVersionOrigin {
   ARTIFACT_VERSION_ORIGIN_UNSPECIFIED = 0;
-  // Bytes claimed from a Turn's persisted assistant output.
+  // Bytes claimed from a Turn's persisted assistant output or original file.
   ARTIFACT_VERSION_ORIGIN_AGENT_OUTPUT = 1;
   // Bytes written by a manual human edit with optimistic concurrency.
   ARTIFACT_VERSION_ORIGIN_HUMAN_EDIT = 2;
@@ -194,6 +257,8 @@ message ArtifactVersion {
   // TW-D4: tool call that produced the version bytes through a device
   // capability, when applicable. Reachable key to the bound diff/checks.
   string source_tool_call_id = 16;
+  // Original settled file whose authorized bytes supplied this version.
+  string source_turn_artifact_id = 17;
 }
 
 message ArtifactFeedback {
@@ -269,6 +334,9 @@ message ClaimArtifactVersionRequest {
   string client_idempotency_key = 14;
   // TW-D4: device tool call that produced the claimed bytes, when known.
   string source_tool_call_id = 15;
+  // Claim authorized original file bytes. Station derives Turn/tool provenance;
+  // body and source_message_id cannot be combined with this source.
+  string source_turn_artifact_id = 16;
 }
 
 message ClaimArtifactVersionResponse {
@@ -446,6 +514,7 @@ enum DelegationStatus {
   DELEGATION_STATUS_COMPLETED = 1;
   DELEGATION_STATUS_FAILED = 2;
   DELEGATION_STATUS_TIMEOUT = 3;
+  DELEGATION_STATUS_RUNNING = 4;
 }
 
 message DelegationResult {
@@ -458,6 +527,9 @@ message DelegationResult {
   int32 tool_iterations = 7;
   google.protobuf.Timestamp started_at = 8;
   google.protobuf.Timestamp ended_at = 9;
+  // Original persisted child execution; task_id is only the delegation label.
+  string child_conversation_id = 10;
+  string child_turn_id = 11;
 }
 
 message Conversation {
@@ -612,6 +684,31 @@ message UpdateAgentResponse {
 
 message DeleteAgentRequest {
   string agent_id = 1;
+  string expected_scope_hash = 2;
+}
+
+message PreviewAgentDeletionRequest {
+  string agent_id = 1;
+}
+
+// Read projection of the original owners; no deletion state is stored here.
+message AgentDeletionImpact {
+  string kind = 1;
+  string id = 2;
+  string name = 3;
+  string conversation_id = 4;
+  uint64 revision = 5;
+  string detail = 6;
+}
+
+message PreviewAgentDeletionResponse {
+  string agent_id = 1;
+  string scope_hash = 2;
+  repeated AgentDeletionImpact blockers = 3;
+  repeated AgentDeletionImpact removed = 4;
+  repeated AgentDeletionImpact retained = 5;
+  repeated string cleaned_session_ids = 6;
+  repeated string pending_session_ids = 7;
 }
 
 message DeleteAgentResponse {
@@ -706,6 +803,13 @@ message AgentMessage {
   optional string tombstone_reason = 22;
 }
 
+enum TurnAdmissionIntent {
+  TURN_ADMISSION_INTENT_UNSPECIFIED = 0;
+  // With active work, enqueue without amending the current Turn.
+  // An idle conversation still returns its actual STARTED admission.
+  TURN_ADMISSION_INTENT_QUEUE_ONLY = 1;
+}
+
 message ExecuteTurnRequest {
   // Fields removed from caller authority during portability and AgentDefinition cutovers.
   reserved 7, 8, 9, 10, 13, 15, 16, 17;
@@ -735,6 +839,7 @@ message ExecuteTurnRequest {
   string thinking_mode = 22;
   repeated AgentAttachmentRef attachments = 23;
   RuntimeBudget requested_budget = 24;
+  TurnAdmissionIntent admission_intent = 25;
 }
 
 message ExecuteTurnResponse {
@@ -746,6 +851,59 @@ message ExecuteTurnResponse {
   string task_id = 4;
   TurnAdmission admission = 5;
 }
+
+// A direction is an explicit same-attempt command for one original tool batch.
+// The batch identity and iteration fence the next provider dispatch.
+message TurnDirection {
+  string direction_id = 1;
+  string conversation_id = 2;
+  string turn_id = 3;
+  string attempt_id = 4;
+  string tool_batch_id = 5;
+  uint32 boundary_iteration = 6;
+  uint32 seq = 7;
+  string text = 8;
+  string status = 9;
+  string consumed_continuation_id = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp applied_at = 12;
+  google.protobuf.Timestamp cancelled_at = 13;
+}
+
+message SubmitTurnDirectionRequest {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string attempt_id = 3;
+  string tool_batch_id = 4;
+  uint32 boundary_iteration = 5;
+  string client_idempotency_key = 6;
+  string text = 7;
+}
+
+message SubmitTurnDirectionResponse { TurnDirection direction = 1; }
+
+message ListTurnDirectionsRequest {
+  string conversation_id = 1;
+  string turn_id = 2;
+}
+
+message ListTurnDirectionsResponse {
+  repeated TurnDirection directions = 1;
+  string attempt_id = 2;
+  string tool_batch_id = 3;
+  uint32 boundary_iteration = 4;
+  // running_tool / settled / unavailable. These are Station facts, not
+  // permission inferred by the client from its streaming connection.
+  string boundary_state = 5;
+}
+
+message CancelTurnDirectionRequest {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string direction_id = 3;
+}
+
+message CancelTurnDirectionResponse { TurnDirection direction = 1; }
 
 message TurnTraceEntry {
   Turn turn = 1;
@@ -1166,6 +1324,23 @@ message RuntimeSnapshot {
   uint64 external_session_epoch = 9;
   string thinking_mode = 10;
   RuntimeBudget budget = 11;
+  ToolApprovalRecoverySnapshot tool_approval_recovery = 12;
+}
+
+// Original decision lineage and attempt-scoped restrictions, never an execution
+// receipt. Denied calls retain their original provider tool-call identities.
+message ToolApprovalRecoverySnapshot {
+  string source_attempt_id = 1;
+  string tool_batch_id = 2;
+  string decision_id = 3;
+  repeated DeniedToolIdentity denied_tools = 4;
+  repeated string feedback_message_ids = 5;
+}
+
+message DeniedToolIdentity {
+  string tool_call_id = 1;
+  string tool_name = 2;
+  string capability_id = 3;
 }
 
 message RuntimeBudget {
@@ -1181,6 +1356,30 @@ message RuntimeBudget {
   optional double max_cost = 10;
 }
 
+enum AgentAttachmentSourceSide {
+  AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED = 0;
+  AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE = 1;
+  AGENT_ATTACHMENT_SOURCE_SIDE_BASE = 2;
+  AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE = 3;
+  AGENT_ATTACHMENT_SOURCE_SIDE_AFTER = 4;
+}
+
+// Captured input provenance, never filesystem authority. Attachment checksum
+// authenticates the uploaded bytes; source_sha256 identifies the full snapshot
+// from which an optional inclusive line range was captured.
+message AgentAttachmentSource {
+  string workspace_relative_path = 1;
+  string source_sha256 = 2;
+  AgentAttachmentSourceSide side = 3;
+  // Immutable Git commit for BASE; empty for other sides.
+  string source_revision = 4;
+  // Both zero means the whole file; otherwise one-based, inclusive.
+  uint32 start_line = 5;
+  uint32 end_line = 6;
+  // Original immutable TurnArtifact for BEFORE/AFTER; empty for workspace input.
+  string source_artifact_id = 7;
+}
+
 message AgentAttachmentRef {
   string attachment_id = 1;
   string object_ref = 2;
@@ -1191,6 +1390,7 @@ message AgentAttachmentRef {
   string authorization_scope = 7;
   google.protobuf.Timestamp expires_at = 8;
   string extracted_content_ref = 9;
+  AgentAttachmentSource source = 10;
 }
 
 message CanonicalAgentMessage {
@@ -1241,6 +1441,7 @@ message TurnQueueEntry {
   string user_input = 11;
   // Pinned client capability lease/snapshot authorized for this exact queued Turn.
   string client_capability_session_id = 12;
+  uint64 revision = 13;
 }
 
 message TurnAdmission {
@@ -1427,6 +1628,9 @@ message ClientCapabilityRequest {
   // tools share one capability id (browser.observe backs navigate/snapshot/
   // screenshot; browser.interact backs click/fill/submit).
   string tool_name = 28;
+  // Station binds this before signing a browser dispatch. A command admitted
+  // before a takeover cannot execute after that control generation retires.
+  uint64 browser_lease_version = 29;
 }
 
 enum ClientCapabilityReceiptStatus {
@@ -1453,6 +1657,15 @@ message ReceiptRecoverySigningPayload {
   bytes receipt_digest = 6;
 }
 
+// Specific failure from the device execution owner. Serialized as the
+// `failure` member of the original bounded tool-result JSON envelope; retained
+// with a FAILED receipt so the model and UI consume the same reason.
+message ToolExecutionFailure {
+  string code = 1;
+  string message = 2;
+  string recovery_hint = 3;
+}
+
 message ClientCapabilityReceipt {
   string request_id = 1;
   string turn_id = 2;
@@ -1468,6 +1681,7 @@ message ClientCapabilityReceipt {
   string payload_hash = 12;
   string side_effect_receipt_id = 13;
   ClientCapabilityReceiptStatus status = 14;
+  // Original result JSON, including ToolExecutionFailure on known failures.
   bytes bounded_result = 15;
   string error_code = 16;
   uint64 sequence = 17;
@@ -1588,12 +1802,32 @@ message PullClientCapabilityRequestsRequest {
   uint64 after_sequence = 3;
   uint32 limit = 4;
   ClientCapabilityCommandProof command_proof = 5;
+  // Observed execution facts from this worker, signed with the original pull.
+  // They do not renew or replace the dispatch envelope's authority.
+  repeated ClientCapabilityExecutionState executions = 6;
+}
+
+message ClientCapabilityExecutionState {
+  string request_id = 1;
+  string tool_call_id = 2;
+  uint64 fencing_token = 3;
+  uint64 dispatch_sequence = 4;
+  string payload_hash = 5;
+  uint64 stdout_total_bytes = 6;
+  uint64 stderr_total_bytes = 7;
+}
+
+message ClientCapabilityExecutionControl {
+  ClientCapabilityExecutionState execution = 1;
+  bool stop_requested = 2;
+  string reason = 3;
 }
 
 message PullClientCapabilityRequestsResponse {
   repeated ClientCapabilityRequest requests = 1;
   uint64 last_sequence = 2;
   ClientCapabilityCommandErrorCode error_code = 3;
+  repeated ClientCapabilityExecutionControl execution_controls = 4;
 }
 
 // Declares the opaque workspace resource grants the local capability worker
@@ -1787,6 +2021,9 @@ message TurnDiagnosticToolFact {
   // auditable tool output (exit codes, stdout/stderr, change facts) even
   // when a live/replayed turn event was missed.
   string result = 38;
+  // Explicit owner decision to end handling without resolving the unknown
+  // physical outcome. Original ToolCall/Attempt terminal facts remain intact.
+  google.protobuf.Timestamp unknown_receipt_abandoned_at = 39;
 }
 
 message TurnDiagnosticReplay {
@@ -1864,6 +2101,21 @@ message CancelQueuedTurnResponse {
   bool replayed = 3;
 }
 
+message EditQueuedTurnRequest {
+  string conversation_id = 1;
+  string queue_entry_id = 2;
+  string user_input = 3;
+  string idempotency_key = 4;
+  uint64 expected_entry_revision = 5;
+  uint64 expected_conversation_version = 6;
+}
+
+message EditQueuedTurnResponse {
+  TurnQueueEntry entry = 1;
+  uint64 conversation_version = 2;
+  bool replayed = 3;
+}
+
 message CancelTurnRequest {
   string turn_id = 1;
   string idempotency_key = 2;
@@ -1879,6 +2131,9 @@ message RetryTurnRequest {
   string client_idempotency_key = 3;
   uint64 expected_conversation_version = 4;
   RuntimeBudget requested_budget = 5;
+  // Current actor/device capability session. Runtime admission revalidates it;
+  // retry must not infer a device from a historical attempt or Topic default.
+  string client_capability_session_id = 6;
 }
 
 message RetryTurnResponse {

@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { NARROW_WIDTH, ULTRA_NARROW_WIDTH, type WorkbenchLayout } from './types';
+import {
+  CONVERSATION_FLOOR_WIDTH, NARROW_WIDTH, ROSTER_COLLAPSED_WIDTH, ROSTER_WIDTH,
+  TOPIC_COLLAPSED_WIDTH, TOPIC_WIDTH, ULTRA_NARROW_WIDTH,
+  type RailState, type WorkbenchLayout,
+} from './types';
 
 /**
  * Observe an element's content-box width. Browser ResizeObserver only —
@@ -25,10 +29,9 @@ export function useContainerWidth<T extends HTMLElement>() {
 }
 
 /**
- * Prototype mirror of deriveAgentWorkbenchLayout. Narrow rails are mutually
- * exclusive: opening the roster collapses the topic rail before the layout
- * transition; below the ultra-narrow breakpoint both leave the reading path
- * and move into transient drawers.
+ * Left-rail layout only. The workbench overlays the unchanged conversation,
+ * so opening/resizing it never changes this width budget. Topic then roster
+ * yields to the 400px reading floor; ultra-narrow moves both to drawers.
  */
 export function deriveLayout(
   width: number,
@@ -37,15 +40,43 @@ export function deriveLayout(
 ): WorkbenchLayout {
   const narrow = width > 0 && width < NARROW_WIDTH;
   const ultraNarrow = width > 0 && width < ULTRA_NARROW_WIDTH;
+
+  if (ultraNarrow) {
+    return {
+      narrow,
+      ultraNarrow,
+      agentRail: 'hidden',
+      topicRail: 'hidden',
+      workbenchVisible: true,
+    };
+  }
+
+  // Preferred rail geometry, honoring the narrow mutual-exclusion rule.
+  let agentRail: RailState = agentRailOpen ? 'expanded' : 'collapsed';
+  let topicRail: RailState = topicRailOpen && !(narrow && agentRailOpen)
+    ? 'expanded'
+    : 'collapsed';
+
+  const railWidth = (state: RailState, expanded: number, collapsed: number) =>
+    state === 'expanded' ? expanded : state === 'collapsed' ? collapsed : 0;
+
+  // Fold fixed chrome in priority order until the conversation floor holds.
+  const fits = () => {
+    const fixed = railWidth(agentRail, ROSTER_WIDTH, ROSTER_COLLAPSED_WIDTH)
+      + railWidth(topicRail, TOPIC_WIDTH, TOPIC_COLLAPSED_WIDTH);
+    return width - fixed >= CONVERSATION_FLOOR_WIDTH;
+  };
+
+  if (width > 0) {
+    if (topicRail === 'expanded' && !fits()) topicRail = 'collapsed';
+    if (agentRail === 'expanded' && !fits()) agentRail = 'collapsed';
+  }
+
   return {
     narrow,
     ultraNarrow,
-    agentRail: ultraNarrow ? 'hidden' : agentRailOpen ? 'expanded' : 'collapsed',
-    topicRail: ultraNarrow
-      ? 'hidden'
-      : topicRailOpen && !(narrow && agentRailOpen)
-        ? 'expanded'
-        : 'collapsed',
-    workbenchVisible: !narrow,
+    agentRail,
+    topicRail,
+    workbenchVisible: true,
   };
 }

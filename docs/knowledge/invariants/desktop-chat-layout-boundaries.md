@@ -8,6 +8,7 @@ owns:
   - apps/desktop/src/pages/ChatPage.tsx
   - apps/desktop/src/components/MessageBubble.tsx
   - apps/desktop/src/components/ChatInput.tsx
+  - apps/desktop/src/components/agent/workbench/
 referenced-by:
   - docs/knowledge/invariants/chat-message-boundaries.md
 related:
@@ -30,11 +31,20 @@ Desktop also has hover and right-click affordances that Mobile does not. These a
 
 The invariant also protects accessibility. If actions only appear on hover and have no keyboard-reachable anchor, the message operation model becomes mouse-only and inconsistent with the shared Chat contract.
 
+Agent's closed Workbench rail must anchor to the Chat + Workbench container,
+with Portal as an outer sibling. The open panel's observer, pointer resize and
+double-click reset use the same parent width. Measuring the whole conversation
+rail also counts Portal and allows the Workbench to consume its space.
+
 ## How to verify
 
 - `rg "ContextMenu|Dropdown|Popover|hover|onMouseEnter|onContextMenu|right-click|rightClick" apps/desktop/src/components/chat apps/desktop/src/pages/SocialChatPage.tsx apps/desktop/src/pages/ChatPage.tsx apps/desktop/src/components/MessageBubble.tsx apps/desktop/src/components/ChatInput.tsx` — review every action surface for pane-aware collision handling and keyboard access.
 - `rg "window\\.innerWidth|innerWidth|clientWidth|getBoundingClientRect|ResizeObserver" apps/desktop/src/components/chat apps/desktop/src/pages/SocialChatPage.tsx apps/desktop/src/pages/ChatPage.tsx apps/desktop/src/components/MessageBubble.tsx apps/desktop/src/components/ChatInput.tsx` — confirm measurements use the owning pane where needed.
 - Manual acceptance: verify hover actions, right-click menu, selected text, image messages, failed sends, detail panel open, narrow window, and virtualized history loading.
+- In the original `agent-mcp-binding-revocation-native-e2e`, inspect the actual
+  audio and Workbench rail rectangles. No part of the rail may overlap the
+  original audio host, even when Play itself remains clickable. Keep the
+  source-bound screenshot and geometry; the Journey refuses input on overlap.
 
 ## Crosswalks
 

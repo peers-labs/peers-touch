@@ -33,6 +33,8 @@ export interface CachedAgentAttachment {
   readonly authorizationScope: string;
   readonly expiresAt: string;
   readonly extractedContentRef: string;
+  /** Exact original AgentAttachmentSource protobuf JSON, absent for ordinary uploads. */
+  readonly sourceJson?: string;
 }
 
 export interface CachedAgentConversation {

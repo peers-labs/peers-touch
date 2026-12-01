@@ -51,15 +51,15 @@ const LAWS: { title: string; body: string }[] = [
   },
   {
     title: '缺口先晋升，原型后消费',
-    body: '缺口组件必须在基础层先走完「定义 → 实现 → 样本（状态矩阵）→ 探针门禁 → 人审 → 晋升」，然后原型才允许消费。顺序不可颠倒，不能为了赶原型在功能目录里写一次性控件。',
+    body: '缺口组件必须在基础层先走完「定义 → 实现 → 样本（状态矩阵）→ 探针门禁 → 设计评审 → 晋升」，然后原型才允许消费。顺序不可颠倒，不能为了赶原型在功能目录里写一次性控件。',
   },
   {
-    title: '人审是唯一晋升权',
-    body: '探针 OBSERVED 只证明结构、几何与零 console error；视觉签名、产品语义与品味由用户逐项 review 决定。作者不自判通过，不把候选说成已确认。',
+    title: '按设计哲学评审，用户验收校准',
+    body: 'Agent 依据现行设计哲学、产品合同和实际渲染判断可接受时，在既有门禁记录依据并先放行，继续生产验证。明确要求用户亲审时仍需其确认；Agent 放行不能写成用户已验收。用户否决后从具体反馈修订哲学、修复并复验。',
   },
   {
     title: '语法回流，删除私有实现',
-    body: '人审通过的语法晋升进令牌包（当前为 north-star-pine-glass 候选主题），原型中的私有变量与私写控件随增量回迁并删除。库里是唯一真值，原型只是训练场。',
+    body: '设计评审通过的语法晋升进令牌包（当前为 north-star-pine-glass 候选主题），原型中的私有变量与私写控件随增量回迁并删除。库里是唯一真值，原型只是训练场。',
   },
   {
     title: '双向可追溯，存量债显式登记',
@@ -99,7 +99,7 @@ export function PhilosophyView() {
           <h1 style={{ fontSize: 24, margin: '0 0 12px', letterSpacing: '-.01em' }}>自训练的 UI/UX：方法论与产物一起长大</h1>
           <p>
             Frontend Eles 不是组件陈列室，而是一台训练机：<strong>桌面/手机原型提出真实需求，
-            基础层补齐能力，样本与套件沉淀可复用产物，人审决定晋升</strong>。原型负责暴露问题，
+            基础层补齐能力，样本与套件沉淀可复用产物，设计评审决定晋升，用户验收校准判断</strong>。原型负责暴露问题，
             peers-ui 库负责沉淀答案；两者通过本理念互相约束、双向回流。
           </p>
 
@@ -113,7 +113,7 @@ export function PhilosophyView() {
           </ul>
 
           <h2>六维评审</h2>
-          <p>每个元素晋升前都要回答这六个问题，探针能检验其中的几何与结构，品味留给人审。</p>
+          <p>每个元素晋升前都要回答这六个问题。探针检验几何与结构，Agent 结合设计哲学和实际证据评审，用户验收继续校准判断。</p>
           <ol>
             {DIMENSIONS.map(([title, body]) => <li key={title}><strong>{title}：</strong>{body}</li>)}
           </ol>
@@ -174,7 +174,7 @@ export function PhilosophyView() {
                 父层到位才允许开内叶。多股力按同一快照合成，不追赶旧尺寸。
                 菜单、内叶、主抽屉依深度消费返回，焦点等入口重新可见再恢复。</li>
               <li><strong>全集证明：</strong>连续缩放、子抽屉、反向、取消、短高度、长内容、
-                键盘与 reduced motion 一起验证。当前数值和表达仍待整体人审。</li>
+                键盘与 reduced motion 一起验证。当前数值和表达按设计哲学评审，用户验收继续校准。</li>
             </ul>
             <p>正式候选：<code>docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md</code>。
               <a href="?site=frontend-eles&amp;eles=desktop&amp;drawer=assembly">进入同一窗框体验</a>。</p>
@@ -193,7 +193,7 @@ export function PhilosophyView() {
           <h2>证据规则</h2>
           <ul>
             <li>机器：探针套件覆盖结构计数、焦点归属、无横向溢出（1360/390）、craft battery、0 console error。</li>
-            <li>人：截图逐项过目；候选/草稿/已验收状态必须显式标注，不得把候选说成结论。</li>
+            <li>评审：结合实际截图和交互；候选/草稿/Agent 已放行/用户已验收分别记录。用户否决后撤销放行，从具体反馈修订设计哲学并复验。</li>
             <li>来源：样本只用真实种子数据（邻居、会话、动态、设置 IA），不引入外部业务与品牌素材。</li>
           </ul>
 

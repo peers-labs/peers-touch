@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Select, Tag, theme } from 'antd';
 import { Flexbox } from 'react-layout-kit';
 import { useTranslation } from 'react-i18next';
-import { LazyMarkdown as Markdown } from '../../LazyMarkdown';
+import { ArtifactTextReader } from '../ArtifactTextReader';
 import { useChatStore } from '../../../store/chat';
 import { useTaskArtifactStore, ArtifactStaleBaseError } from '../../../store/taskArtifacts';
+import { useSessionStore } from '../../../store/session';
+import { artifactVersionExportName } from '../../../services/artifactDocument';
 import type {
   ArtifactAcceptance,
   ArtifactCheck,
@@ -59,7 +61,7 @@ function parseToolEnvelope(raw: string | undefined): { command?: string; exitCod
 export function DocumentArtifactPanel() {
   const { token } = theme.useToken();
   const { t } = useTranslation('chat');
-  const conversationKey = useChatStore((s) => s.currentSessionKey);
+  const currentConversation = useChatStore((s) => s.currentSessionKey);
   const setComposerDraft = useChatStore((s) => s.setComposerDraft);
 
   const openArtifactId = useTaskArtifactStore((s) => s.openArtifactId);
@@ -74,6 +76,10 @@ export function DocumentArtifactPanel() {
   const recordCommandCheck = useTaskArtifactStore((s) => s.recordCommandCheck);
   const acceptCurrent = useTaskArtifactStore((s) => s.acceptCurrent);
   const openConversationId = useTaskArtifactStore((s) => s.openConversationId);
+  const conversationKey = openConversationId ?? currentConversation;
+  const sessions = useChatStore((s) => s.sessions);
+  const attachVersionToTopic = useTaskArtifactStore((s) => s.attachVersionToTopic);
+  const epoch = useSessionStore((s) => s.sessionEpoch);
   // Prefer the per-session buffer (covers backgrounded conversations);
   // fall back to the live flat message list for the current session.
   const sessionBuffers = useChatStore((s) => s.sessionBuffers);
@@ -119,12 +125,45 @@ export function DocumentArtifactPanel() {
   const [error, setError] = useState<string | null>(null);
   const [staleCurrentVersionId, setStaleCurrentVersionId] = useState<string | null>(null);
   const [selection, setSelection] = useState('');
+  const [targetTopic, setTargetTopic] = useState<string | undefined>();
+  const [attachedTopic, setAttachedTopic] = useState<string | null>(null);
+  const viewKey = `${epoch}:${openConversationId}:${openArtifactId}:${selectedVersionId}`;
+  const viewRef = useRef({ key: viewKey, generation: 0 });
+  if (viewRef.current.key !== viewKey) {
+    viewRef.current = { key: viewKey, generation: viewRef.current.generation + 1 };
+  }
 
   useEffect(() => {
     setEditing(false);
+    setDraft('');
+    setBusy(false);
+    setSelection('');
+    setTargetTopic(undefined);
+    setAttachedTopic(null);
     setError(null);
     setStaleCurrentVersionId(null);
-  }, [selectedVersionId, openArtifactId]);
+    return () => { viewRef.current.generation += 1; };
+  }, [viewKey]);
+
+  const runAction = useCallback(async (
+    action: (current: () => boolean) => Promise<void>,
+    onError?: (cause: unknown) => void,
+  ) => {
+    const generation = viewRef.current.generation;
+    const current = () => generation === viewRef.current.generation
+      && epoch === useSessionStore.getState().sessionEpoch;
+    setBusy(true);
+    setError(null);
+    try {
+      await action(current);
+    } catch (cause) {
+      if (!current()) return;
+      if (onError) onError(cause);
+      else setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (current()) setBusy(false);
+    }
+  }, [epoch]);
 
   // Render-layer convergence independent of any single openPanel async chain:
   // after a renderer reload the panel can mount with detail/body state still
@@ -193,9 +232,7 @@ export function DocumentArtifactPanel() {
     // (the quoted anchor is inserted into the composer and editable).
     const anchor = selection.trim() || body.trim().slice(0, 2_000);
     if (!anchor) return;
-    setBusy(true);
-    setError(null);
-    try {
+    await runAction(async () => {
       await quoteSelectionToComposer({
         conversationId: conversationKey,
         artifactId: openArtifactId,
@@ -204,11 +241,7 @@ export function DocumentArtifactPanel() {
         kind: 'selection',
         composerSeed: (text) => setComposerDraft(conversationKey, text),
       });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
+    });
   }, [
     openArtifactId,
     selectedVersionId,
@@ -217,6 +250,7 @@ export function DocumentArtifactPanel() {
     quoteSelectionToComposer,
     conversationKey,
     setComposerDraft,
+    runAction,
   ]);
 
   const handleViewLatest = useCallback(async () => {
@@ -228,19 +262,18 @@ export function DocumentArtifactPanel() {
 
   const handleSaveEdit = useCallback(async () => {
     if (!openArtifactId || !selectedVersionId || !draft.trim()) return;
-    setBusy(true);
-    setError(null);
     setStaleCurrentVersionId(null);
-    try {
+    await runAction(async (current) => {
       const response = await saveHumanEdit({
         conversationId: conversationKey,
         artifactId: openArtifactId,
         expectedBaseVersionId: selectedVersionId,
         body: draft,
       });
+      if (!current()) return;
       setEditing(false);
       await selectVersion(response.version!.versionId);
-    } catch (cause) {
+    }, (cause) => {
       if (cause instanceof ArtifactStaleBaseError) {
         // Keep the editor and the user's draft open; the store has re-read
         // the winning current version. Surface it and offer to view latest.
@@ -253,47 +286,32 @@ export function DocumentArtifactPanel() {
       } else {
         setError(cause instanceof Error ? cause.message : String(cause));
       }
-    } finally {
-      setBusy(false);
-    }
-  }, [openArtifactId, selectedVersionId, draft, conversationKey, saveHumanEdit, selectVersion, t]);
+    });
+  }, [openArtifactId, selectedVersionId, draft, conversationKey, saveHumanEdit, selectVersion, t, runAction]);
 
   const handleStructuralCheck = useCallback(async () => {
     if (!openArtifactId || !selectedVersionId) return;
-    setBusy(true);
-    setError(null);
-    try {
+    await runAction(async () => {
       await recordStructuralCheck(openArtifactId, selectedVersionId, body);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }, [openArtifactId, selectedVersionId, body, recordStructuralCheck]);
+    });
+  }, [openArtifactId, selectedVersionId, body, recordStructuralCheck, runAction]);
 
   const handleHumanReview = useCallback(
     async (passed: boolean) => {
       if (!openArtifactId || !selectedVersionId) return;
-      setBusy(true);
-      setError(null);
-      try {
+      await runAction(async () => {
         await recordHumanReview(openArtifactId, selectedVersionId, passed);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setBusy(false);
-      }
+      });
     },
-    [openArtifactId, selectedVersionId, recordHumanReview],
+    [openArtifactId, selectedVersionId, recordHumanReview, runAction],
   );
 
   const handleCommandCheck = useCallback(
     async (evidence: CommandEvidence, passed: boolean) => {
       if (!openArtifactId || !selectedVersionId) return;
-      setBusy(true);
-      setError(null);
-      try {
+      await runAction(async (current) => {
         const outputSha256 = await sha256Hex(evidence.outputRaw);
+        if (!current()) return;
         await recordCommandCheck(openArtifactId, selectedVersionId, {
           sourceToolCallId: evidence.toolCallId,
           passed,
@@ -301,40 +319,43 @@ export function DocumentArtifactPanel() {
           outputSha256,
           command: evidence.command,
         });
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setBusy(false);
-      }
+      });
     },
-    [openArtifactId, selectedVersionId, recordCommandCheck],
+    [openArtifactId, selectedVersionId, recordCommandCheck, runAction],
   );
 
   const handleAccept = useCallback(async () => {
     if (!openArtifactId || !selectedVersionId) return;
-    setBusy(true);
-    setError(null);
-    try {
+    await runAction(async () => {
       await acceptCurrent(openArtifactId, selectedVersionId);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }, [openArtifactId, selectedVersionId, acceptCurrent]);
+    });
+  }, [openArtifactId, selectedVersionId, acceptCurrent, runAction]);
 
   const handleExport = useCallback(() => {
     if (!selectedVersion || !body) return;
-    const blob = new Blob([body], { type: 'text/markdown;charset=utf-8' });
+    const blob = new Blob([body], { type: `${selectedVersion.contentType || 'text/plain'};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `${artifact?.name ?? 'artifact'}-v${selectedVersion.seq}.md`;
+    anchor.download = artifactVersionExportName(
+      artifact?.name ?? 'artifact', selectedVersion.seq, selectedVersion.contentType,
+    );
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
   }, [artifact, selectedVersion, body]);
+
+  const handleAttachVersion = async () => {
+    if (!selectedVersionId || !targetTopic) return;
+    const originalVersion = selectedVersionId;
+    await runAction(async (current) => {
+      await attachVersionToTopic(originalVersion, targetTopic);
+      if (current()) {
+        setAttachedTopic(sessions.find((session) => session.key === targetTopic)?.title ?? targetTopic);
+      }
+    });
+  };
 
   if (!openArtifactId || !artifact) return null;
 
@@ -372,7 +393,7 @@ export function DocumentArtifactPanel() {
           onChange={(value) => void selectVersion(value)}
           options={versions.map((version) => ({
             value: version.versionId,
-            label: `v${version.seq}`,
+            label: <span data-pt-artifact-version-option={version.versionId}>v{version.seq}</span>,
           }))}
         />
         <Button size="small" onClick={handleExport} data-pt-artifact-export>
@@ -464,7 +485,9 @@ export function DocumentArtifactPanel() {
             fontSize: 14,
           }}
         >
-          <Markdown content={body} style={{ fontSize: 14 }} />
+          <ArtifactTextReader
+            key={viewKey} body={body} name={artifact.name} contentType={selectedVersion?.contentType}
+          />
         </div>
       )}
 
@@ -499,6 +522,27 @@ export function DocumentArtifactPanel() {
           {error}
         </div>
       )}
+
+      <Flexbox gap={8}>
+        <Select
+          aria-label={t('chat.artifact.attachTopic')}
+          data-pt-artifact-target-topic
+          placeholder={t('chat.artifact.attachTopic')}
+          value={targetTopic}
+          onChange={(value) => { setTargetTopic(value); setAttachedTopic(null); }}
+          options={sessions.filter((session) => session.key !== conversationKey && !session.key.startsWith('draft:')).map((session) => ({
+            value: session.key, label: <span data-pt-artifact-topic-option={session.key}>{session.title}</span>,
+          }))}
+        />
+        <Button
+          disabled={busy || !targetTopic || !selectedBodyLoaded}
+          onClick={() => void handleAttachVersion()}
+          data-pt-artifact-attach-version
+        >
+          {t('chat.artifact.attachVersion')}
+        </Button>
+        {attachedTopic && <span data-pt-artifact-attached-topic>{t('chat.artifact.attachedTopic', { topic: attachedTopic })}</span>}
+      </Flexbox>
 
       {/* Review area: checks are distinct facts; acceptance binds a version. */}
       <Flexbox

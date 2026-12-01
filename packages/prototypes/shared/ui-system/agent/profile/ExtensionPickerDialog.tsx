@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from 'react';
 import {
-  Button, Dialog, Empty, Flex, Icon, ScrollArea, TextField,
+  Button, Dialog, Empty, Flex, Icon, ScrollArea, Text, TextField,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
 import type { CatalogEntry, ExtensionKind } from './types';
@@ -65,18 +65,19 @@ export function ExtensionPickerDialog({ kind, catalog, onBind, onClose }: Extens
                   key={entry.capabilityId}
                   actionId={`extension.bind.${entry.capabilityId}`}
                   emphasis="quiet"
+                  contentAlign="start"
                   fullWidth
+                  leading={<Icon iconId={entry.kind === 'skill' ? 'book-open' : 'plug'} size={15}
+                    className="pa-extension-picker__icon" />}
+                  trailing={<Icon iconId="plus" size={14} className="pa-extension-picker__add" />}
                   className="pa-extension-picker__row"
                   data-pt-extension-catalog={entry.capabilityId}
                   onActivate={() => { onBind(entry); onClose(); }}
                 >
-                  <Icon iconId={entry.kind === 'skill' ? 'book-open' : 'plug'} size={15}
-                    className="pa-extension-picker__icon" />
                   <span className="pa-extension-picker__text">
-                    <span className="pa-extension-picker__name">{entry.name}</span>
-                    <span className="pa-extension-picker__desc">{entry.description}</span>
+                    <Text truncate title={entry.name} className="pa-extension-picker__name">{entry.name}</Text>
+                    <Text truncate title={entry.description} className="pa-extension-picker__desc">{entry.description}</Text>
                   </span>
-                  <Icon iconId="plus" size={14} className="pa-extension-picker__add" />
                 </Button>
               ))}
             </Flex>

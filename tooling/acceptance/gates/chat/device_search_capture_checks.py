@@ -553,9 +553,11 @@ console.log(JSON.stringify(['elapsed-control', 'same-node-control', 'node-replac
 def verify_return() -> list[str]:
     before = {
         "query": "original query", "filter": "social", "selected": "historical",
+        "selectedRowKey": "device.social::historical",
         "activeDescendant": "pt-search-option-3",
         "items": [{"id": "historical", "sourceId": "device.social"}],
         "scrollTop": 200, "anchor": "historical", "anchorTop": 110,
+        "anchorRowKey": "device.social::historical",
     }
     checks = []
     for name, change in (
@@ -581,12 +583,14 @@ def verify_return() -> list[str]:
         gate.reconcile_continuity = Mock()
         gate.surface = Mock(return_value={"query": before["query"]})
         gate.rows = Mock(return_value="original target text")
+        gate.replay = Mock()
         session.find_element.return_value.get_attribute.return_value = "true"
         session.execute_script.return_value = {**before, **change}
         if name == "broken-back":
             session.find_element.return_value.click.side_effect = shared.GateError("Back unavailable")
 
-        def visible(_name, predicate):
+        def visible(_name, predicate, *, observation=None):
+            assert observation is gate.replay.observe_frame
             shared.require(predicate(), "captured Return context changed")
 
         gate.visible = visible
@@ -643,7 +647,8 @@ def verify_desktop_capture() -> list[str]:
         session.get_page_source.return_value = "controlled DOM"
 
         def wait(action, _label, timeout):
-            assert timeout == 30
+            # Capture shares one deadline with its pre-paint observation.
+            assert 0 < timeout <= 30
             for _attempt in range(2):
                 result = action()
                 if result:

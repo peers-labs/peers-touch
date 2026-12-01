@@ -987,13 +987,15 @@ func domainFailoverReasonToProto(reason domain.FailoverReason) model.FailoverRea
 
 func domainDelegationResultToProto(result *domain.DelegationResult) *model.DelegationResult {
 	out := &model.DelegationResult{
-		TaskId:          result.TaskID,
-		ParentTurnId:    result.ParentTurnID,
-		TaskDescription: result.TaskDescription,
-		ChildToolset:    append([]string(nil), result.ChildToolset...),
-		Status:          domainDelegationStatusToProto(result.Status),
-		ResultSummary:   result.ResultSummary,
-		ToolIterations:  int32(result.ToolIterations),
+		TaskId:              result.TaskID,
+		ParentTurnId:        result.ParentTurnID,
+		ChildConversationId: result.ChildConversationID,
+		ChildTurnId:         result.ChildTurnID,
+		TaskDescription:     result.TaskDescription,
+		ChildToolset:        append([]string(nil), result.ChildToolset...),
+		Status:              domainDelegationStatusToProto(result.Status),
+		ResultSummary:       result.ResultSummary,
+		ToolIterations:      int32(result.ToolIterations),
 	}
 	if !result.StartedAt.IsZero() {
 		out.StartedAt = timestamppb.New(result.StartedAt)
@@ -1012,6 +1014,8 @@ func domainDelegationStatusToProto(status domain.DelegationStatus) model.Delegat
 		return model.DelegationStatus_DELEGATION_STATUS_FAILED
 	case domain.DelegationStatusTimeout:
 		return model.DelegationStatus_DELEGATION_STATUS_TIMEOUT
+	case domain.DelegationStatusRunning:
+		return model.DelegationStatus_DELEGATION_STATUS_RUNNING
 	default:
 		return model.DelegationStatus_DELEGATION_STATUS_UNSPECIFIED
 	}

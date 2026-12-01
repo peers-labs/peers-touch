@@ -9,6 +9,7 @@ import { imServiceV1 } from '../../../services/im-service';
 import type { MessagingLocalAttachmentIntent } from '../../../services/im-service-contract';
 import { log } from '../../../utils/logger';
 import type { LocalAttachmentDraft } from '../../../messaging/optimisticOutbound';
+import { useSessionStore } from '../../../store/session';
 
 export type ChatDraftStatus = Exclude<ChatMediaTransferStatus, 'queued'>;
 
@@ -124,6 +125,14 @@ export function useChatAttachmentDrafts({
 }: UseChatAttachmentDraftsOptions) {
   const draftsRef = useRef<ChatDraftAttachment[]>([]);
   const [drafts, setDrafts] = useState<ChatDraftAttachment[]>([]);
+  const epoch = useSessionStore(state => state.sessionEpoch);
+  const scopeRef = useRef({ key: `${epoch}:${conversationId}`, generation: 0 });
+  if (scopeRef.current.key !== `${epoch}:${conversationId}`) {
+    scopeRef.current = { key: `${epoch}:${conversationId}`, generation: scopeRef.current.generation + 1 };
+  }
+  const getInputScope = useCallback(() => (
+    `${useSessionStore.getState().sessionEpoch}:${scopeRef.current.key}:${scopeRef.current.generation}`
+  ), []);
 
   const patchDraft = useCallback((id: string, patch: Partial<ChatDraftAttachment>) => {
     setDrafts((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -137,6 +146,7 @@ export function useChatAttachmentDrafts({
   }, []);
 
   const clearDrafts = useCallback((discardSources = true) => {
+    scopeRef.current.generation += 1;
     setDrafts((prev) => {
       prev.forEach((item) => {
         revokeChatAttachmentPreview(item);
@@ -275,6 +285,7 @@ export function useChatAttachmentDrafts({
   }, [drafts]);
 
   useEffect(() => () => {
+    scopeRef.current.generation += 1;
     draftsRef.current.forEach((item) => {
       revokeChatAttachmentPreview(item);
       discardManagedSource(item);
@@ -297,6 +308,7 @@ export function useChatAttachmentDrafts({
     uploading,
     failed,
     addFiles,
+    getInputScope,
     appendPickedAttachment,
     appendReadyAttachment,
     clearDrafts,

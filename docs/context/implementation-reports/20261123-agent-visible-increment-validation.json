@@ -1,0 +1,633 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "24 distinct proposed user increments",
+      "passed": true
+    },
+    {
+      "name": "85 audit nodes retained once",
+      "passed": true
+    },
+    {
+      "name": "Every increment has user action, effect, proof and relevant failure",
+      "passed": true
+    },
+    {
+      "name": "All producer dependencies precede their consumers",
+      "passed": true
+    },
+    {
+      "name": "Steering follows settlement/reconnect/receipt recovery",
+      "passed": true
+    },
+    {
+      "name": "Every audit mapping resolves to a declared increment",
+      "passed": true
+    },
+    {
+      "name": "Plan remains proposed without production or frozen execution claim",
+      "passed": true
+    },
+    {
+      "name": "Cost remains shared rather than adding increment estimates",
+      "passed": true
+    },
+    {
+      "name": "Every candidate has bounded alignment, exclusions and useful outcome",
+      "passed": true
+    },
+    {
+      "name": "Stable unique candidate subclauses remain unproven",
+      "passed": true
+    },
+    {
+      "name": "Each subclause has binary oracle and evidence grounded in original scope",
+      "passed": true
+    },
+    {
+      "name": "No fabricated entry, write set, accepted contract or Task Gate identity",
+      "passed": true
+    },
+    {
+      "name": "U01 cannot close all ten associated governance nodes",
+      "passed": true
+    },
+    {
+      "name": "U06 requires actual user readability or becomes preparation",
+      "passed": true
+    },
+    {
+      "name": "U13 requires three individually observed failure outcomes",
+      "passed": true
+    },
+    {
+      "name": "U21 bounds settlement retention without full purge",
+      "passed": true
+    },
+    {
+      "name": "Scope change, current evidence and usefulness rules use existing workflow",
+      "passed": true
+    },
+    {
+      "name": "Five explicit false completion examples retained",
+      "passed": true
+    },
+    {
+      "name": "Increment route is served",
+      "passed": true
+    },
+    {
+      "name": "Every candidate is rendered with a user result",
+      "passed": true
+    },
+    {
+      "name": "All bounded criteria and missing bindings are rendered",
+      "passed": true
+    },
+    {
+      "name": "Unique anchors and working internal navigation",
+      "passed": true,
+      "detail": {
+        "duplicate": false,
+        "broken": [],
+        "local": [
+          "incremental-development-plan.md",
+          "incremental-development-plan.json",
+          "agent-lifecycle-review.html#cost-review",
+          "turn-output-detail.html",
+          "experience-fixture/brief.md",
+          "experience-fixture/items.csv",
+          "increment-control-findings.md",
+          "agent-lifecycle-review.html#decision-A02",
+          "agent-lifecycle-review.html#decision-A03",
+          "agent-lifecycle-review.html#decision-B01",
+          "agent-lifecycle-review.html#decision-B02",
+          "agent-lifecycle-review.html#decision-B03",
+          "agent-lifecycle-review.html#decision-B06",
+          "agent-lifecycle-review.html#decision-D01",
+          "agent-lifecycle-review.html#decision-E02",
+          "agent-lifecycle-review.html#decision-F01",
+          "agent-lifecycle-review.html#decision-G01",
+          "agent-lifecycle-review.html#decision-A04",
+          "agent-lifecycle-review.html#decision-E01",
+          "agent-lifecycle-review.html#decision-F03",
+          "agent-lifecycle-review.html#decision-G03",
+          "agent-lifecycle-review.html#decision-I02",
+          "agent-lifecycle-review.html#decision-I06",
+          "agent-lifecycle-review.html#decision-J01",
+          "agent-lifecycle-review.html#decision-I01",
+          "agent-lifecycle-review.html#decision-G04",
+          "agent-lifecycle-review.html#decision-G08",
+          "agent-lifecycle-review.html#decision-H01",
+          "agent-lifecycle-review.html#decision-F05",
+          "agent-lifecycle-review.html#decision-A01",
+          "agent-lifecycle-review.html#decision-E04",
+          "agent-lifecycle-review.html#decision-E06",
+          "agent-lifecycle-review.html#decision-D03",
+          "agent-lifecycle-review.html#decision-F04",
+          "agent-lifecycle-review.html#decision-E03",
+          "agent-lifecycle-review.html#decision-K05",
+          "agent-lifecycle-review.html#decision-H02",
+          "agent-lifecycle-review.html#decision-H04",
+          "agent-lifecycle-review.html#decision-H06",
+          "agent-lifecycle-review.html#decision-H05",
+          "agent-lifecycle-review.html#decision-H07",
+          "agent-lifecycle-review.html#decision-L02",
+          "agent-lifecycle-review.html#decision-H03",
+          "agent-lifecycle-review.html#decision-L03",
+          "agent-lifecycle-review.html#decision-F06",
+          "agent-lifecycle-review.html#decision-I07",
+          "agent-lifecycle-review.html#decision-I08",
+          "agent-lifecycle-review.html#decision-J02",
+          "agent-lifecycle-review.html#decision-B04",
+          "agent-lifecycle-review.html#decision-B05",
+          "agent-lifecycle-review.html#decision-B07",
+          "agent-lifecycle-review.html#decision-L01",
+          "agent-lifecycle-review.html#decision-C01",
+          "agent-lifecycle-review.html#decision-C02",
+          "agent-lifecycle-review.html#decision-C08",
+          "agent-lifecycle-review.html#decision-C03",
+          "agent-lifecycle-review.html#decision-C04",
+          "agent-lifecycle-review.html#decision-D06",
+          "agent-lifecycle-review.html#decision-M01",
+          "agent-lifecycle-review.html#decision-M02",
+          "agent-lifecycle-review.html#decision-M03",
+          "agent-lifecycle-review.html#decision-M04",
+          "agent-lifecycle-review.html#decision-M05",
+          "agent-lifecycle-review.html#decision-M06",
+          "agent-lifecycle-review.html#decision-M07",
+          "agent-lifecycle-review.html#decision-M08",
+          "agent-lifecycle-review.html#decision-L04",
+          "agent-lifecycle-review.html#decision-L05",
+          "agent-lifecycle-review.html#decision-F02",
+          "agent-lifecycle-review.html#decision-I03",
+          "agent-lifecycle-review.html#decision-I05",
+          "agent-lifecycle-review.html#decision-G05"
+        ]
+      }
+    },
+    {
+      "name": "Desktop route has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "User can inspect execution constraints through navigation",
+      "passed": true
+    },
+    {
+      "name": "First wave exposes five small outcomes",
+      "passed": true
+    },
+    {
+      "name": "File increment has independent byte-level proof",
+      "passed": true
+    },
+    {
+      "name": "Download proof also requires correct content and truthful result",
+      "passed": true
+    },
+    {
+      "name": "Intersected filters show an honest empty result",
+      "passed": true
+    },
+    {
+      "name": "Visual scope is separately selectable",
+      "passed": true
+    },
+    {
+      "name": "Search finds actual steer outcomes",
+      "passed": true
+    },
+    {
+      "name": "Contract details can be opened by keyboard",
+      "passed": true
+    },
+    {
+      "name": "Dependency link opens the concrete producer",
+      "passed": true
+    },
+    {
+      "name": "Long-context atomic exception is visible by direct link",
+      "passed": true
+    },
+    {
+      "name": "Local deliverable incremental-development-plan.md",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable incremental-development-plan.json",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#cost-review",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable turn-output-detail.html",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable experience-fixture/brief.md",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable experience-fixture/items.csv",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable increment-control-findings.md",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-A02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-A03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-B01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-B02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-B03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-B06",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-D01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-E02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-F01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-G01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-A04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-E01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-F03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-G03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-I02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-I06",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-J01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-I01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-G04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-G08",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-H01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-F05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-A01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-E04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-E06",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-D03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-F04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-E03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-K05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-H02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-H04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-H06",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-H05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-H07",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-L02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-H03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-L03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-F06",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-I07",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-I08",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-J02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-B04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-B05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-B07",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-L01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-C01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-C02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-C08",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-C03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-C04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-D06",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M01",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M06",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M07",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-M08",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-L04",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-L05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-F02",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-I03",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-I05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Local deliverable agent-lifecycle-review.html#decision-G05",
+      "passed": true,
+      "detail": 200
+    },
+    {
+      "name": "Mobile route has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "Mobile tables stay inside bounded scroll regions",
+      "passed": true
+    },
+    {
+      "name": "Atomic and preview exceptions can be filtered on mobile",
+      "passed": true
+    },
+    {
+      "name": "Expanded atomic exception has no mobile clipping",
+      "passed": true
+    },
+    {
+      "name": "Main review links to incremental route",
+      "passed": true
+    },
+    {
+      "name": "Turn review links to exact execution controls",
+      "passed": true
+    },
+    {
+      "name": "Turn review links to incremental route",
+      "passed": true
+    },
+    {
+      "name": "No JavaScript errors",
+      "passed": true,
+      "detail": []
+    }
+  ],
+  "classification": "REPORT_UI_AND_PROPOSAL_CONSISTENCY_ONLY",
+  "productionAcceptance": "UNPROVEN",
+  "screenshots": [
+    "/tmp/agent-increment-desktop.png",
+    "/tmp/agent-increment-first-delivery.png",
+    "/tmp/agent-increment-mobile.png",
+    "/tmp/agent-increment-mobile-atomic.png",
+    "/tmp/agent-increment-controls.png"
+  ],
+  "delivered_screenshots": [
+    "report-evidence/agent-increment-desktop.png",
+    "report-evidence/agent-increment-first-delivery.png",
+    "report-evidence/agent-increment-mobile.png",
+    "report-evidence/agent-increment-mobile-atomic.png",
+    "report-evidence/agent-increment-controls.png"
+  ],
+  "source_identity": "133 current source hashes checked; all 160 original archived ranges remain valid",
+  "files": {
+    "incremental-development-plan.html": "d476c6b73d3c0bb04b4df0a41af645f8700d901816265d6e7a878480967df9f2",
+    "incremental-development-plan.md": "27b20837a05549a84a850fc3ece5bc619620baeb063825a8b3e822a4fa44ced7",
+    "incremental-development-plan.json": "36c52cab4a92b046d629cf92b90f3479e65f9096f69736d40132cbe6cb020d87",
+    "increment-control-findings.md": "91b23613c1304b1a812293379093cbd0247fe5f14bfd57c2668c983b74731d0f",
+    "experience-fixture/brief.md": "1dd83833f576f16bd105aca7f71adad758082ca6dfab837fd0db38897376b8d9",
+    "experience-fixture/items.csv": "643b93a6cf7fcf567258830baa1551e1b81778a90dbbbc7c3eb8dedf3dfa96e0"
+  }
+}

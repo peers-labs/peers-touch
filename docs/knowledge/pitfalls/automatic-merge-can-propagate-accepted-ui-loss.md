@@ -47,3 +47,10 @@ including original assertions and actual rendered UI interactions.
   source-bound plan, original results and independent review.
 - Inspect active server required checks and update policy. A workflow file or
   keyword-only skill test does not prove the gate runs or prevents a merge.
+
+Remote source transport requires a commit. For an integration checkpoint, use
+the same verifier's explicit `checkpoint` phase after local build, behavior and
+rendered UI checks; retain committed-source Journeys in the full manifest.
+Never label this checkpoint as delivery. Reverse-sync, evidence publication
+and GitHub merge must reject checkpoint results and require the complete
+`delivery` run after exact-source deployment.

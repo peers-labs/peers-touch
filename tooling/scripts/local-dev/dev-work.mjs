@@ -50,6 +50,8 @@ const OPTION_NAMES = {
   evidence: 'evidence',
   by: 'by',
   'source-digest': 'sourceDigest',
+  'philosophy-review': 'philosophyReviewJson',
+  'require-user-confirmation': 'requireUserConfirmation',
 };
 
 function parseJson(value, field) {
@@ -107,6 +109,7 @@ function parseArguments(argv) {
     ['evidenceRefsJson', 'evidenceRefs'],
     ['resourceRefsJson', 'resourceRefs'],
     ['blockerJson', 'blocker'],
+    ['philosophyReviewJson', 'philosophyReview'],
   ]) {
     if (options[source] !== undefined) {
       options[target] = parseJson(options[source], source);
@@ -143,6 +146,7 @@ export function runCli(argv, io = {}) {
     }
     case 'ui-review':
     case 'ui-confirm':
+    case 'ui-admit':
       result = updateSurfaceFeedback(options.workspaceRoot ?? sourceRoot, action.slice(3), options);
       break;
     case 'before-implement':
@@ -164,7 +168,7 @@ export function runCli(argv, io = {}) {
     default:
       throw new TaskProgressError(
         'TASK_PROGRESS_INVALID',
-        'action must be intake, ui-review, ui-confirm, before-implement, start, update, status, or status-all',
+        'action must be intake, ui-review, ui-confirm, ui-admit, before-implement, start, update, status, or status-all',
       );
   }
   write(result);
