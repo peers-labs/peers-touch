@@ -153,7 +153,7 @@ async function originalFunctionFixture(withQuery = false) {
     const ownerRef = await add(`${name}-owner.json`, {
       open: true, identity, functionNavigationSequence: navigationSequence,
       draft: { query, mode: 'functions', filter: 'messages' },
-      query, mode: 'functions', filter: 'messages', status: 'idle', readObservation: null, page: null,
+      query: '', mode: 'suggest', filter: 'messages', status: 'idle', readObservation: null, page: null,
       actionObservation, actionHistory: [], actionHistoryFloor: 0,
     });
     const frameRef = await add(`${name}-frame.json`, {
@@ -344,8 +344,25 @@ describe('original final report and frozen journal assembly', () => {
       destination: { kind: 'settings', group: 'general', section: 'privacy' },
     });
     expect(replay.opens).toEqual([]);
+    expect(replay.frames[0].presentation.model.displayedQuery).toBe('隐私');
     expect(() => admitReplay(replay)).not.toThrow();
   });
+  it.each(['stale-display', 'retained-content'])(
+    'refuses original local function %s with an empty content owner', async defect => {
+      const fixture = await originalFunctionFixture();
+      await fixture.input.rewrite(fixture.before.frame.frameRef, value => {
+        if (defect === 'stale-display') value.presentation.model.displayedQuery = '';
+        if (defect === 'retained-content') {
+          value.presentation.model.groups[0].rows.push({
+            rowKey: 'private', kind: 'moment', title: 'retained private body',
+            resource: { id: 'post-1', kind: 'social-post', sourceId: 'private-source' },
+          });
+        }
+      });
+      await fixture.mutateJournal(value => { value.frames[0].frameRef = fixture.before.frame.frameRef; });
+      await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('WRONG_ORIGINAL_FRAME');
+    },
+  );
   it.each(['failed', 'scope', 'sequence', 'destination'])(
     'rejects original function %s through the report loader', async defect => {
       const fixture = await originalFunctionFixture();

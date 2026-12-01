@@ -142,7 +142,8 @@ export async function assembleOriginalReplay(reportRef: ArtifactRef, artifacts: 
       ...(page?.nextCursor ? { continuation: id(page.nextCursor, 'original continuation') } : {}),
     };
     const content = capturedRows(frame).filter(row => row.kind !== 'function');
-    ensure(presentation.model.query === draft.query && presentation.model.displayedQuery === owner.query
+    const displayedQuery = draft.mode === 'functions' ? draft.query : owner.query;
+    ensure(presentation.model.query === draft.query && presentation.model.displayedQuery === displayedQuery
       && presentation.model.status === owner.status
       && sameJson(content.map(row => ({
         rowKey: row.rowKey, sourceId: row.resource?.sourceId, id: row.resource?.id, kind: row.resource?.kind,
