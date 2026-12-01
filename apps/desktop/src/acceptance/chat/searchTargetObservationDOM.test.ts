@@ -117,6 +117,46 @@ describe('real original presentation inside the digest fence (candidate SOURCE_C
     expect(document.body.innerHTML).toBe(before); expect(document.activeElement).toBe(focused);
     expect(owner.acquire).not.toHaveBeenCalled();
   });
+  it('feeds retained original thread DOM into the unchanged common replay mapper', async () => {
+    // Load the prototype's own compilation boundary at runtime; Desktop's
+    // ES2020 typecheck does not compile the Portal's ES2022 source graph.
+    const mapperPath = new URL('../../../../../packages/prototypes/shared/ui-system/search/search-replay-chat-common.ts',
+      import.meta.url).pathname;
+    const { originalMessagingFields } = await import(/* @vite-ignore */ mapperPath);
+    fixture(true);
+    const pane = document.querySelector<HTMLElement>('section')!;
+    const conversation = document.querySelector<HTMLElement>('[data-pt-conversation-item]')!;
+    const panel = document.querySelector<HTMLElement>('aside')!;
+    conversation.dataset.chatConversationUnread = '0';
+    conversation.insertAdjacentHTML('afterbegin',
+      '<span class="sc-session-avatar"><span style="background:rgb(1,2,3)">B</span></span>');
+    const layout = document.createElement('div');
+    layout.setAttribute('data-social-chat-layout', 'true');
+    Object.assign(layout.dataset, { drawerAssembly: 'shared', chatSidePanelOpen: 'true',
+      navigationProgress: '1', leafProgress: '1' });
+    layout.innerHTML = `<div class="sc-catalog-guide" data-drawer-catalog="true" inert aria-hidden="true"></div>
+      <div data-drawer-work="true" data-visible="true" aria-hidden="false">
+        <div class="sc-chat-work__body" inert aria-hidden="true"></div></div>
+      <div class="sc-chat-leaf" data-visible="true" aria-hidden="false"></div>`;
+    document.body.append(layout);
+    layout.querySelector('[data-drawer-catalog]')!.append(conversation);
+    layout.querySelector('.sc-chat-work__body')!.append(pane);
+    layout.querySelector('.sc-chat-leaf')!.append(panel);
+    const before = document.body.innerHTML, active = document.activeElement;
+    const observed = await observe();
+    if (!observed.accepted) throw new Error(observed.reason);
+    const fields = originalMessagingFields(JSON.parse(JSON.stringify(observed)),
+      new Map(owner.social.messages.conversation.map(message => [message.ulid, message.content])));
+    expect(fields.conversation.name).toBe('Actual Bob');
+    expect(fields.messages.map((message: { id: string }) => message.id)).toEqual(['root', 'filler', 'reply']);
+    expect(fields.threads?.root.map((reply: { id: string }) => reply.id)).toEqual(['reply']);
+    expect(fields.timeEvidence[0].main.map((time: { domState: string }) => time.domState))
+      .toEqual(['mounted', 'mounted', 'not-on-surface']);
+    expect(fields.timeEvidence[0].thread?.root.domState).toBe('mounted');
+    expect(document.body.innerHTML).toBe(before);
+    expect(document.activeElement).toBe(active);
+    expect(owner.acquire).not.toHaveBeenCalled();
+  });
   it.each(['same-minute-timestamp', 'sender', 'unmount', 'hidden', 'duplicate', 'time-text',
     'time-whitespace', 'time-node', 'pane-owner', 'root-owner', 'foreign-pane', 'foreign-panel',
     'empty-panel-marker', 'invalid-panel-marker', 'closed-panel-marker',

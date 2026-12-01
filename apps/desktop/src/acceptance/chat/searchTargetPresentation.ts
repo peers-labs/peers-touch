@@ -59,7 +59,7 @@ function tileTone(avatar: HTMLElement | undefined) {
 }
 function label(owner: HTMLElement, selector: string, inactiveBoundary?: HTMLElement) {
   const candidates = [...owner.querySelectorAll<HTMLElement>(selector)];
-  return acquired(!inactiveBoundary && candidates.length === 1 && visible(candidates[0])
+  return acquired(candidates.length === 1 && visible(candidates[0], inactiveBoundary)
     ? candidates[0].textContent?.trim() : undefined);
 }
 function messageDisplay(owner: HTMLElement, message: Message, surface: 'main' | 'thread',
@@ -91,15 +91,15 @@ function messageDisplay(owner: HTMLElement, message: Message, surface: 'main' | 
     requirePresentation(times.length === 1, `${surface}:${id}:missing-or-duplicate-time`);
     requirePresentation(visible(times[0], inactiveBoundary), `${surface}:${id}:hidden-time`);
     requirePresentation(times[0].textContent === resolved, `${surface}:${id}:time-mismatch`);
-    if (!inactiveBoundary) {
-      at = acquired(times[0].textContent ?? undefined);
-      tone = tileTone(avatars[0]);
-    }
+    // DOM presence and an acquired time node do not assert screen visibility.
+    // The separate settled-track witness marks the retained inactive surface.
+    at = acquired(times[0].textContent ?? undefined);
+    tone = tileTone(avatars[0]);
   }
   return { id, at, tone, timeEvidence: {
     owner: 'desktop.chatMessageModel.formatChatMessageTime' as const,
     surface, messageId: id, senderPtid, sentAtMs, resolved,
-    domState: excluded || inactiveBoundary ? 'not-on-surface' as const
+    domState: excluded ? 'not-on-surface' as const
       : rows.length ? 'mounted' as const : 'not-mounted' as const,
     domAt: at,
   } };
@@ -143,11 +143,14 @@ export function observeMessagingPresentation(
     requirePresentation(!threadRoot || threadRoot.timeEvidence.domState === 'mounted', 'thread-root:missing-row');
     return {
       accepted: true as const,
+      ...(inactive && thread ? { inactiveTracks: {
+        owner: 'desktop.SocialChatPage' as const, conversationId, threadRootId: thread.rootId,
+        navigationProgress: 1, leafProgress: 1, main: 'inert' as const, catalog: 'inert' as const,
+      } } : {}),
       conversation: {
         name: label(conversation, '.sc-session-row__name-text', inactive?.catalog),
         lastAt: label(conversation, '.sc-session-row__time', inactive?.catalog),
-        tone: inactive ? acquired<string>(undefined)
-          : tileTone(conversation.querySelector<HTMLElement>('.sc-session-avatar') ?? undefined),
+        tone: tileTone(conversation.querySelector<HTMLElement>('.sc-session-avatar') ?? undefined),
         unread: acquired(unread !== undefined && Number.isSafeInteger(unread) ? unread : undefined),
         pinned: acquired(conversation.classList.contains('is-pinned-row')),
       },
