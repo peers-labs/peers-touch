@@ -304,6 +304,12 @@ macOS 的 operator-only/operator+panel 在一次 observation scope 中复用原 
 的一个私有只读子进程。每个请求重新读取两次实际 AX 控件和窗口，通过 CFEqual
 验证稳定性及 frozen baseline；title/value/counts 不定义身份。Core 保留原四字段、
 phase、distinct target PID 和 sticky mismatch；没有第二个 oracle 或 Runner。
+已有控件要求 role 和 CF 对象。只有 `AXFocusedUIElement` 明确返回
+`AXErrorNoValue`、没有返回对象且未超时，才进入无控件状态；这时必须直接读到
+真实 `AXFocusedWindow` 和有效布尔标志，确认应用在前台、窗口有焦点，并用两次
+新鲜读取核对同一窗口。`AXMainWindow` 不参与无控件资格。属性不支持、读取失败、
+空成功回复和缺失窗口仍阻断。控件出现或消失、无控件窗口或标志变化均在第一份
+变化样本失败，包括初始稳定过程；后续恢复不能清除失败。
 scope deadline 固定且不超过 owning operation/Cell lease；focus 截止时间包含
 首次子进程初始化，保留原1s稳定、2s control、3s observation 和面板等待窗口。
 frontmost PID 在原共享观测器中直接加载 AppKit framework，并经 Objective-C

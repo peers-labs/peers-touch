@@ -33,7 +33,16 @@ typed Objective-C calls and an autorelease pool, without importing Python
 AppKit or retaining an application sample. Child startup remains inside the
 original focus deadline.
 Fresh reads compare retained AX control/window references with CFEqual; title,
-value, counts and hashes cannot substitute for object equality. Core retains
+value, counts and hashes cannot substitute for object equality. A present
+control requires its role and CF reference. `copy_attribute_or_no_value` preserves
+only explicit `AXErrorNoValue` with no returned object as `AXAttributeNoValue`;
+unsupported, failed, null-success and expired replies still fail. That absent
+control can qualify only with a real `AXFocusedWindow`, readable boolean flags,
+and two fresh equal-window samples while the operator remains frontmost.
+`AXMainWindow` cannot supply absence proof. A control appearing or disappearing,
+or an absent state's window/flags changing, fails at the first changed sample,
+including initial stabilization. Null controls are never passed to CFEqual.
+Core retains
 the four-field frozen baseline and sticky failure. Bootstrap and every bounded
 pipe request bind scope, sequence, mode, PID and original deadlines. Parent
 qualification and picker close/reap the child on every exit; close performs no
