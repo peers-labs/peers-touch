@@ -265,3 +265,75 @@ class MobileIOSResources:
                 failures.append(f"{client_id}: {error}")
         if failures:
             raise RuntimeError("iOS lease release failed: " + "; ".join(failures))
+
+    def reclaim_created(self, client_id: str, *, preparation_id: str) -> dict[str, Any]:
+        """Return one ephemeral machine-created simulator through its owner.
+
+        Warm-reuse devices are retained by ``release`` on purpose. A client
+        created solely for one evidence run has no reuse role, so its run-end
+        cleanup must delete it through the same Machine Dev owner that created
+        it. The owner keeps the only simctl allocation/reclaim channel; this
+        caller only drives its canonical propose/decide/execute/detach path.
+        """
+        # Interrupted provisioning may never have bound this client; nothing
+        # owned by this caller remains to reclaim.
+        if client_id not in self.bindings:
+            return {"status": "UNBOUND", "client": client_id}
+        binding = self.bindings[client_id]
+        profile = self.selections[client_id]["profile"]
+        lease = self.leases.get(client_id)
+        if lease is None:
+            raise BlockedError(
+                reason="Ephemeral simulator reclamation requires its held physical lease",
+                resource="mobile-simulator:resource-reclaim",
+            )
+        preparation = binding.get("preparation")
+        shared = binding.get("sharedProfiles")
+        if (
+            binding.get("provenance") != "machine-created"
+            or not isinstance(preparation, dict)
+            or preparation.get("requestId") != preparation_id
+            or profile.lower().endswith("stable")
+            or binding.get("profile") != profile
+            or not isinstance(shared, list)
+            or not shared
+            or any(not isinstance(item, dict) or item.get("profile") != profile for item in shared)
+        ):
+            # User/Xcode-retained devices never enter the ephemeral path; the
+            # owner's stable-profile and compatibility guards still apply.
+            raise BlockedError(
+                reason="Ephemeral reclamation requires this run's creation and exclusive non-stable Profile assignment",
+                resource="mobile-simulator:resource-reclaim",
+            )
+        operation = self.call(
+            "resource-propose", profile,
+            "--resource-id", binding["id"], "--resource-action", "delete",
+            lease=lease,
+        )
+        operation = self.call(
+            "resource-decide", profile, "--operation-id", operation["id"],
+            "--decision", "force", "--impact-digest", operation["impactDigest"],
+            lease=lease,
+        )
+        result = self.call(
+            "resource-mutate", profile, "--operation-id", operation["id"],
+            lease=lease, timeout=360,
+        )
+        observation = result.get("observation")
+        if (
+            result.get("progress") != "removed"
+            or not isinstance(observation, dict)
+            or observation.get("directoryExists") is not False
+        ):
+            raise BlockedError(
+                reason="Ephemeral simulator deletion was not independently observed",
+                resource="mobile-simulator:resource-reclaim",
+            )
+        # The owner refuses detach while an OS lease is held, so release the
+        # lease only after provider deletion readback succeeds.
+        lease.release()
+        del self.leases[client_id]
+        self._booted_clients.discard(client_id)
+        self.call("resource-detach", profile, "--resource-id", binding["id"])
+        del self.bindings[client_id]
+        return {"status": "RECLAIMED", "client": client_id, "providerId": binding["providerId"]}

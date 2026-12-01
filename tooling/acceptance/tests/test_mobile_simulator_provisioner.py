@@ -3245,6 +3245,51 @@ class MobileRecoveryArchivePreparationTests(unittest.TestCase):
                 self._prepare()
         self.assertEqual(self.owner.call.call_count, 2)
 
+    def test_failed_creation_already_has_cleanup_and_never_acquires_retained_pair(self):
+        self.owner.call.side_effect = [BlockedError(
+            reason="creation interrupted", resource="machine-resource",
+        )]
+        with self.assertRaises(BlockedError):
+            self._prepare()
+        self.owner.call.side_effect = None
+        self.owner.call.return_value = {"devices": [self.binding]}
+        base_cleanup = Mock()
+        self.provisioner.register_cleanup("mobile-simulator-base", base_cleanup)
+        order = Mock()
+        order.attach_mock(base_cleanup, "base")
+        order.attach_mock(self.owner.acquire, "acquire")
+        order.attach_mock(self.owner.reclaim_created, "reclaim")
+        self.provisioner.cleanup()
+        self.assertEqual(order.mock_calls, [
+            call.base(),
+            call.acquire(["sim-ios-recovery"]),
+            call.reclaim(
+                "sim-ios-recovery",
+                preparation_id=self.binding["preparation"]["requestId"],
+            ),
+        ])
+        self.owner.release.assert_called_once()
+
+    def test_cleanup_without_created_device_never_acquires_or_reclaims(self):
+        self._prepare()
+        self.owner.call.side_effect = None
+        self.owner.call.return_value = {"devices": []}
+        self.provisioner.cleanup()
+        self.owner.acquire.assert_not_called()
+        self.owner.reclaim_created.assert_not_called()
+
+    def test_base_preparation_failure_still_reclaims_created_archive_device(self):
+        self._prepare()
+        self.owner.call.side_effect = None
+        self.owner.call.return_value = {"devices": [self.binding]}
+        self.provisioner.register_cleanup(
+            "mobile-simulator-base", Mock(side_effect=ProvisioningError("base failed")),
+        )
+        with self.assertRaisesRegex(ProvisioningError, "base failed"):
+            self.provisioner.cleanup()
+        self.owner.reclaim_created.assert_called_once()
+        self.owner.release.assert_called_once()
+
 
 class MobileStationLifecycleSimulatorProvisionerTests(unittest.TestCase):
     def test_lifecycle_projector_keeps_scope_and_digests_nested_device_ids(

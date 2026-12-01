@@ -222,5 +222,113 @@ class MobileIOSMutationTests(unittest.TestCase):
                 self.assertEqual(bridge.call.call_count, 1)
 
 
+class MobileIOSReclaimCreatedTests(unittest.TestCase):
+    def bridge(self):
+        bridge = MobileIOSResources(Path("/repo"), {
+            "ephemeral": {"profile": "fiveArm", "selector": "archive device"},
+        }, {})
+        bridge.bindings = {
+            "ephemeral": {
+                "id": "ios-ephemeral", "providerId": "DEVICE-1",
+                "profile": "fiveArm", "provenance": "machine-created",
+                "preparation": {"requestId": "archive-run-1"},
+                "sharedProfiles": [{"profile": "fiveArm", "purpose": "archive device"}],
+            },
+        }
+        bridge.leases = {"ephemeral": Mock()}
+        return bridge
+
+    def test_reclaim_drives_owner_delete_then_detach_under_one_lease(self):
+        bridge = self.bridge()
+        lease = bridge.leases["ephemeral"]
+        bridge.call = Mock(side_effect=[
+            {"id": "op-1", "impactDigest": "impact-1"},
+            {"id": "op-1", "status": "ready"},
+            {"progress": "removed", "observation": {"directoryExists": False}},
+            {"detached": "ios-ephemeral"},
+        ])
+        result = bridge.reclaim_created("ephemeral", preparation_id="archive-run-1")
+        self.assertEqual(result["status"], "RECLAIMED")
+        self.assertEqual([call.args[0] for call in bridge.call.call_args_list], [
+            "resource-propose", "resource-decide", "resource-mutate",
+            "resource-detach",
+        ])
+        decide = bridge.call.call_args_list[1]
+        self.assertIn("force", decide.args)
+        self.assertIn("impact-1", decide.args)
+        self.assertTrue(all(
+            call.kwargs.get("lease") is lease
+            for call in bridge.call.call_args_list[:3]
+        ))
+        lease.release.assert_called_once()
+        self.assertNotIn("ephemeral", bridge.leases)
+        self.assertNotIn("ephemeral", bridge.bindings)
+
+    def test_reclaim_is_a_noop_for_an_unbound_client(self):
+        bridge = self.bridge()
+        bridge.call = Mock()
+        result = bridge.reclaim_created("never-bound", preparation_id="archive-run-1")
+        self.assertEqual(result, {"status": "UNBOUND", "client": "never-bound"})
+        bridge.call.assert_not_called()
+
+    def test_reclaim_refuses_non_machine_provenance(self):
+        bridge = self.bridge()
+        bridge.call = Mock()
+        bridge.bindings["ephemeral"]["provenance"] = "external"
+        with self.assertRaises(BlockedError):
+            bridge.reclaim_created("ephemeral", preparation_id="archive-run-1")
+        bridge.call.assert_not_called()
+        bridge.leases["ephemeral"].release.assert_not_called()
+
+    def test_reclaim_requires_the_caller_lease(self):
+        bridge = self.bridge()
+        bridge.call = Mock()
+        del bridge.leases["ephemeral"]
+        with self.assertRaises(BlockedError):
+            bridge.reclaim_created("ephemeral", preparation_id="archive-run-1")
+        bridge.call.assert_not_called()
+
+    def test_failed_delete_readback_keeps_lease_and_skips_detach(self):
+        bridge = self.bridge()
+        bridge.call = Mock(side_effect=[
+            {"id": "op-1", "impactDigest": "impact-1"},
+            {"id": "op-1", "status": "ready"},
+            {"progress": "removed", "observation": {"directoryExists": True}},
+        ])
+        with self.assertRaises(BlockedError):
+            bridge.reclaim_created("ephemeral", preparation_id="archive-run-1")
+        bridge.leases["ephemeral"].release.assert_not_called()
+        self.assertNotIn("resource-detach",
+                         [call.args[0] for call in bridge.call.call_args_list])
+        self.assertIn("ephemeral", bridge.leases)
+        self.assertIn("ephemeral", bridge.bindings)
+
+    def test_reclaim_refuses_another_runs_device_or_shared_profile(self):
+        for field, value in (
+            ("preparation", {"requestId": "another-run"}),
+            ("sharedProfiles", [{"profile": "other", "purpose": "retained"}]),
+        ):
+            with self.subTest(field=field):
+                bridge = self.bridge()
+                bridge.bindings["ephemeral"][field] = value
+                bridge.call = Mock()
+                with self.assertRaises(BlockedError):
+                    bridge.reclaim_created("ephemeral", preparation_id="archive-run-1")
+                bridge.call.assert_not_called()
+
+    def test_missing_deletion_observation_cannot_release_lease(self):
+        for observation in (None, {}, {"directoryExists": None}):
+            with self.subTest(observation=observation):
+                bridge = self.bridge()
+                bridge.call = Mock(side_effect=[
+                    {"id": "op-1", "impactDigest": "impact-1"},
+                    {"id": "op-1", "status": "ready"},
+                    {"progress": "removed", "observation": observation},
+                ])
+                with self.assertRaises(BlockedError):
+                    bridge.reclaim_created("ephemeral", preparation_id="archive-run-1")
+                bridge.leases["ephemeral"].release.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

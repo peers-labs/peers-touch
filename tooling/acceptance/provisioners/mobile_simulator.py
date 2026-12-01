@@ -9228,6 +9228,44 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             )
         return f"{environment_id[:prefix_budget]}{suffix}"
 
+    def _register_archive_reclaim(
+        self,
+        client_id: str,
+        selection: Mapping[str, str],
+        preparation_id: str,
+        environment: Mapping[str, str],
+    ) -> None:
+        """Own the fresh device before creation, including failed preparation.
+
+        The base's later cleanup stops its sessions and releases its leases
+        first. This owner then reacquires only the archive device and deletes
+        it through Machine Dev. The retained pair never enters this callback.
+        """
+        cleanup_environment = {
+            **environment,
+            "PT_IOS_RESOURCE_SELECTIONS_JSON": json.dumps({client_id: dict(selection)}),
+        }
+
+        def reclaim() -> None:
+            owner = MobileIOSResources.from_environment(REPO_ROOT, cleanup_environment)
+            inventory = owner.call("resource-inspect", selection["profile"])
+            candidates = [
+                item for item in inventory["devices"]
+                if item.get("name") == selection["selector"]
+                and item.get("progress") != "removed"
+            ]
+            if not candidates:
+                return
+            try:
+                owner.acquire([client_id])
+                owner.reclaim_created(client_id, preparation_id=preparation_id)
+            finally:
+                owner.release()
+
+        self.register_cleanup(
+            f"machine-resources:archive-reclaim:{client_id}", reclaim,
+        )
+
     def __init__(
         self,
         contract: EnvironmentContract,
@@ -10908,15 +10946,21 @@ class MobileDirectSimulatorProvisioner(
             build_environment=self._transport_environment,
         )
         # Preparation belongs to this original run, before any Journey starts.
-        # The existing owner creates exactly one new empty simulator and retains it.
+        # Only this run's fresh replacement is reclaimed; the original pair
+        # and persisted archive evidence retain their existing owners.
         purpose = f"Mobile archive replacement {self.evidence_run.run_id}"
+        selector = f"{purpose} 1"
+        preparation_id = f"archive-{self.evidence_run.run_id}"
         if self._git_commit() != source_commit or self._git_workspace_digest() != "clean":
             raise ProvisioningError("Recovery source changed before archive preparation")
+        self._register_archive_reclaim(
+            "sim-ios-recovery", {"profile": profile, "selector": selector},
+            preparation_id, environment,
+        )
         owner.call(
             "resource-assign", profile, "--count", "1", "--purpose", purpose,
-            "--create", "true", "--preparation-id", f"archive-{self.evidence_run.run_id}",
+            "--create", "true", "--preparation-id", preparation_id,
         )
-        selector = f"{purpose} 1"
         binding = owner.call("resource-binding", profile, "--selector", selector)
         if self._git_commit() != source_commit or self._git_workspace_digest() != "clean":
             raise ProvisioningError("Recovery source changed during archive preparation")
