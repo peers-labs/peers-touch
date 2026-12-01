@@ -171,9 +171,11 @@ function messageFields(
     result.edited = body.editedAtMs > 0;
   }
   if (body.deliveryState) {
-    ensure(['sending', 'sent', 'delivered', 'read', 'failed'].includes(String(body.deliveryState)),
+    ensure(body.deliveryState === 'consumed'
+      || ['sending', 'sent', 'delivered', 'read', 'failed'].includes(String(body.deliveryState)),
       'UNSUPPORTED_MESSAGING_FIELDS', 'original delivery state');
-    result.status = body.deliveryState as ChatMessage['status'];
+    // The original receiver stores consumed; incoming rows have no sender status.
+    if (body.deliveryState !== 'consumed') result.status = body.deliveryState as ChatMessage['status'];
   }
   const pins = object(observed.pins, 'original pins');
   if (Object.hasOwn(pins, result.id)) result.pinned = true;

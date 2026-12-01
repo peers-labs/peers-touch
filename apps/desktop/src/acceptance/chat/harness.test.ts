@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   dataReady: true,
   socialActorPtid: 'ptid:alice',
   engineAvailable: true,
+  messages: {} as Record<string, Array<{ ulid: string }>>,
+  threadMessages: {} as Record<string, Array<{ ulid: string }>>,
 }));
 const mocks = vi.hoisted(() => ({
   boot: vi.fn(),
@@ -25,6 +27,14 @@ const mocks = vi.hoisted(() => ({
   installCriticalRuntimes: vi.fn(),
   hydrate: vi.fn(),
   initEncryption: vi.fn(),
+  loadMessages: vi.fn(),
+  loadThreadMessages: vi.fn(),
+  selectSession: vi.fn(),
+  selectGroup: vi.fn(),
+  setActiveTab: vi.fn(),
+  getIMMessages: vi.fn(),
+  getIMThreadMessages: vi.fn(),
+  sendMessage: vi.fn(),
 }));
 
 vi.mock('../../kernel/identityRuntime', () => ({
@@ -48,9 +58,20 @@ vi.mock('../../store/socialChat', () => ({
       currentUserPtid: state.socialActorPtid,
       hydrate: mocks.hydrate,
       initEncryption: mocks.initEncryption,
+      messages: state.messages,
+      threadMessages: state.threadMessages,
+      reactions: {},
+      pinnedMessages: {},
+      loadMessages: mocks.loadMessages,
+      loadThreadMessages: mocks.loadThreadMessages,
+      selectSession: mocks.selectSession,
+      selectGroup: mocks.selectGroup,
+      setActiveTab: mocks.setActiveTab,
+      getIMMessages: mocks.getIMMessages,
+      getIMThreadMessages: mocks.getIMThreadMessages,
     }),
   },
-  socialThreadKey: vi.fn(),
+  socialThreadKey: (kind: string, conversation: string, root: string) => `${kind}:${conversation}:${root}`,
 }));
 vi.mock('../../services/appRuntime', () => ({
   installAuthenticatedCriticalRuntimes: mocks.installCriticalRuntimes,
@@ -63,7 +84,7 @@ vi.mock('../../services/desktop_api', () => ({ api: {} }));
 vi.mock('../../services/eventStream', () => ({
   dispatchRealtimeFrameForAcceptance: vi.fn(),
 }));
-vi.mock('../../services/im-service', () => ({ imServiceV1: {} }));
+vi.mock('../../services/im-service', () => ({ imServiceV1: { messaging: { sendMessage: mocks.sendMessage } } }));
 vi.mock('../../services/socialRealtime', () => ({
   refreshPeerPresence: vi.fn(),
   refreshSocialProjection: vi.fn(),
@@ -89,6 +110,65 @@ function chatHarness() {
   if (!methods) throw new Error('Chat harness was not registered');
   return methods;
 }
+
+describe('original interaction write receipt', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal('window', {});
+    state.messages = {};
+    state.threadMessages = {};
+    mocks.sendMessage.mockResolvedValue({ messageId: 'written-message', admission: 'admitted', state: 'draft' });
+    mocks.getIMMessages.mockReturnValue([]);
+    mocks.getIMThreadMessages.mockReturnValue([]);
+    installAcceptanceHarness();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['friend', 'group'] as const)('reads the original %s thread for its one write receipt', async kind => {
+    const message = {
+      id: 'written-message', content: 'original reply', senderPtid: 'ptid:alice',
+      replyToUlid: 'original-root', threadRootUlid: 'original-root', readByPtids: [],
+    };
+    mocks.loadThreadMessages.mockImplementation(async () => {
+      state.threadMessages[`${kind}:conversation:original-root`] = [{ ulid: message.id }];
+      mocks.getIMThreadMessages.mockReturnValue([message]);
+    });
+    await expect(chatHarness().sendInteractionMessage({
+      kind, conversationId: 'conversation', content: message.content,
+      replyToMessageId: 'original-root', threadRootMessageId: 'original-root',
+    })).resolves.toMatchObject({
+      messageId: message.id, admission: 'admitted',
+      projection: {
+        messageId: message.id, content: message.content, senderPtid: message.senderPtid,
+        conversationId: 'conversation', replyToMessageId: 'original-root', threadRootMessageId: 'original-root',
+      },
+    });
+    expect(mocks.sendMessage).toHaveBeenCalledOnce();
+    expect(mocks.loadThreadMessages).toHaveBeenCalledExactlyOnceWith('conversation', 'original-root', kind);
+    expect(mocks.getIMThreadMessages).toHaveBeenCalledWith(kind, 'conversation', 'original-root');
+  });
+  it('keeps a main-message write receipt on the original main projection', async () => {
+    state.messages.conversation = [{ ulid: 'written-message' }];
+    mocks.getIMMessages.mockReturnValue([{
+      id: 'written-message', content: 'original body', senderPtid: 'ptid:alice', readByPtids: [],
+    }]);
+    await expect(chatHarness().sendInteractionMessage({
+      kind: 'friend', conversationId: 'conversation', content: 'original body',
+    })).resolves.toMatchObject({ projection: { messageId: 'written-message', content: 'original body' } });
+    expect(mocks.sendMessage).toHaveBeenCalledOnce();
+    expect(mocks.loadThreadMessages).not.toHaveBeenCalled();
+    expect(mocks.getIMThreadMessages).not.toHaveBeenCalled();
+  });
+  it('propagates a failed original thread read without manufacturing a projection or another write', async () => {
+    mocks.loadThreadMessages.mockRejectedValue(new Error('original thread unavailable'));
+    await expect(chatHarness().sendInteractionMessage({
+      kind: 'friend', conversationId: 'conversation', content: 'original reply',
+      replyToMessageId: 'original-root', threadRootMessageId: 'original-root',
+    })).rejects.toThrow('original thread unavailable');
+    expect(mocks.sendMessage).toHaveBeenCalledOnce();
+    expect(mocks.getIMThreadMessages).not.toHaveBeenCalled();
+  });
+});
 
 describe('Search original-operation observation harness', () => {
   afterEach(() => {

@@ -272,32 +272,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-0226c560c9b46c44fe3b2e04",
-        "revision": 52,
-        "request": "真实原始Chat回放发现图片头像没有已观察的背景色，导致已完整打开的原始会话无法装配；保持原生显示与现有Avatar图片能力一致，补齐原始显示映射。",
-        "requestRef": "original-replay-current-probe:351fc4eef8311d3e50600107a0c4301519ed086cccab1c0ef268299ff2c7b492",
+        "id": "feedback-18e22e21e5e670ceafb334e2",
+        "revision": 55,
+        "request": "真实原始 Chat 回放中的接收消息状态是 consumed；按原消息 UI 的发送者状态边界保留接收事实，避免把 consumed 误映射成已读或拒绝完整原始窗口。",
+        "requestRef": "original-replay-consumed:aa94796c3d4d7e594fb12da81f811e7c33ca3468b7dbcf025dbc11f55b4bb44a",
         "review": {
-          "sourceDigest": "f5e8625da16e48bba5030a48f612a44ddf548f7785d5965859fca5c7b0ff421f",
-          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-avatar-admission-evidence.md",
-          "target": "Preserve the original inline conversation image through existing Avatar and original observed fields"
+          "sourceDigest": "7774921eb74cb1f78b8a4eb888fa15146f8c8ef6a1de13fd674e3cb01479630c",
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-consumed-admission-evidence.md",
+          "target": "Preserve consumed incoming-message presentation and bind the original thread write receipt"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:integration",
-        "request": "User authorized philosophy-based admission; existing primitive and original identity permit current-source verification",
-        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-avatar-admission-evidence.md",
-        "sourceDigest": "f5e8625da16e48bba5030a48f612a44ddf548f7785d5965859fca5c7b0ff421f",
-        "feedbackId": "feedback-0226c560c9b46c44fe3b2e04",
+        "request": "Admit the original receiver-state and thread receipt repair",
+        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-consumed-admission-evidence.md",
+        "sourceDigest": "7774921eb74cb1f78b8a4eb888fa15146f8c8ef6a1de13fd674e3cb01479630c",
+        "feedbackId": "feedback-18e22e21e5e670ceafb334e2",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/desktop/search-experience-contract.md",
-            "docs/knowledge/invariants/search-original-authority-and-source-bound-open.md"
+            "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "e2acbbedbc482ebbcb28704629aace97961a4e94ea500efc40707ecd6f545fb3",
-          "judgment": "The original Native conversation contains a real inline image, while its former tone-only mapper cannot represent it. The prototype now consumes the existing Avatar.source API through its existing conversation.avatarImage field on the rail, direct-message body and details; it has no new DOM owner, control, style, spacing or navigation. Actual ChatRail static rendering preserves the exact archived image URL. Current source regressions bind that image to its original loaded owner and retain every missing-display and content/read refusal. Static rendering and inherited user-confirmed styling are supporting evidence, not native pixels or product PASS. Production observation must acquire the actual image source and backdrop inside its original before/after snapshot fence, without mutation or acquisition; the exact-source original Chat and Social Journeys plus prepareOriginalReplay remain required. This follows the philosophy of presenting facts through existing primitives and changing only data wiring. Agent admission is authorized by the user and is not a new user acceptance claim."
+          "sourceDigest": "14a88fb4bc323782aca00944bd3d1e6285572b7e49c55dd9dfed2b848771bfb9",
+          "judgment": "The original received-message UI has no sender status. Current mapping preserves consumed facts and all original identities without changing presentation; existing thread ownership supplies the missing original receipt. No primitive, style, state or parallel owner is added. Source regressions and exact-source Native remain mandatory; this admission is not user acceptance."
         }
       }
     }
