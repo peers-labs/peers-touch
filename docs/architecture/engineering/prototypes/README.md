@@ -272,23 +272,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-2c291af8d93b77ab8308506e",
-        "revision": 47,
-        "request": "原始Chat Native Journey复现：空查询点击消息筛选后按钮已选中messages，但searchActions.filter强制submit，runSearchQuery因空查询denied；旧all建议结果与当前筛选长期不一致，原始回放拒绝。核对现有原型的空查询筛选行为，展示并确认修复目标后才改生产运行时。",
-        "requestRef": "development-run:20261201T042238170364Z-fd2184a702cdb308f566200b0109415c:dbb228857b74fd26c59aac816976eac4fcefaff2cb14d0367249a755f1f3a274",
+        "id": "feedback-0226c560c9b46c44fe3b2e04",
+        "revision": 52,
+        "request": "真实原始Chat回放发现图片头像没有已观察的背景色，导致已完整打开的原始会话无法装配；保持原生显示与现有Avatar图片能力一致，补齐原始显示映射。",
+        "requestRef": "original-replay-current-probe:351fc4eef8311d3e50600107a0c4301519ed086cccab1c0ef268299ff2c7b492",
         "review": {
-          "sourceDigest": "f8827974c922d38f9f353372c676650cf7a6cea9e7550353f4b7ec07cc99fffa",
-          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/function-admission-evidence.md",
-          "target": "Retain the user-confirmed Search UI and qualify its local function draft without inventing a content read"
+          "sourceDigest": "f5e8625da16e48bba5030a48f612a44ddf548f7785d5965859fca5c7b0ff421f",
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-avatar-admission-evidence.md",
+          "target": "Preserve the original inline conversation image through existing Avatar and original observed fields"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:integration",
-        "request": "User authorized philosophy-based Agent admission; unchanged presentation may continue to original Native verification",
-        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/function-admission-evidence.md",
-        "sourceDigest": "f8827974c922d38f9f353372c676650cf7a6cea9e7550353f4b7ec07cc99fffa",
-        "feedbackId": "feedback-2c291af8d93b77ab8308506e",
+        "request": "User authorized philosophy-based admission; existing primitive and original identity permit current-source verification",
+        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/original-avatar-admission-evidence.md",
+        "sourceDigest": "f5e8625da16e48bba5030a48f612a44ddf548f7785d5965859fca5c7b0ff421f",
+        "feedbackId": "feedback-0226c560c9b46c44fe3b2e04",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -297,7 +297,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/knowledge/invariants/search-original-authority-and-source-bound-open.md"
           ],
           "sourceDigest": "e2acbbedbc482ebbcb28704629aace97961a4e94ea500efc40707ecd6f545fb3",
-          "judgment": "The user-confirmed Search presentation remains unchanged: one shared overlay, compact rows, original content identity, keyboard and Return behavior. Source review of the four files shows only original-observation qualification and synthetic fixtures changed; there is no DOM, CSS, token, navigation or production state change. The actual original Native Functions screenshot showed the retained local draft 隐私 and the Privacy row, painted and settled; the incorrect oracle expected the cleared content query. Qualifying the local display against draft follows the original local-function contract without granting content authority. Original user-reviewed prototype evidence is inherited and is not labeled a fresh rendering proof. The 31 Python and 62 shared replay regressions pass, including stale display/private row/actor refusal. Original full Native Chat/Social still must run before delivery."
+          "judgment": "The original Native conversation contains a real inline image, while its former tone-only mapper cannot represent it. The prototype now consumes the existing Avatar.source API through its existing conversation.avatarImage field on the rail, direct-message body and details; it has no new DOM owner, control, style, spacing or navigation. Actual ChatRail static rendering preserves the exact archived image URL. Current source regressions bind that image to its original loaded owner and retain every missing-display and content/read refusal. Static rendering and inherited user-confirmed styling are supporting evidence, not native pixels or product PASS. Production observation must acquire the actual image source and backdrop inside its original before/after snapshot fence, without mutation or acquisition; the exact-source original Chat and Social Journeys plus prepareOriginalReplay remain required. This follows the philosophy of presenting facts through existing primitives and changing only data wiring. Agent admission is authorized by the user and is not a new user acceptance claim."
         }
       }
     }

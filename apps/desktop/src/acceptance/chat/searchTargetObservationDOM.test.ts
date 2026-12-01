@@ -105,6 +105,30 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 
 describe('real original presentation inside the digest fence (candidate SOURCE_CHECK)', () => {
+  it('observes a loaded inline conversation image and its actual backdrop without mutation', async () => {
+    fixture();
+    const avatar = 'data:image/svg+xml;base64,PHN2Zy8+';
+    const project = owner.social.getIMConversations;
+    owner.social.getIMConversations = () => project().map(item => ({ ...item, avatar }));
+    const conversation = document.querySelector<HTMLElement>('[data-pt-conversation-item]')!;
+    conversation.insertAdjacentHTML('afterbegin',
+      `<span class="sc-session-avatar"><img src="${avatar}" style="background:rgb(1,2,3)"></span>`);
+    const image = conversation.querySelector('img')!;
+    Object.defineProperties(image, { complete: { value: true }, naturalWidth: { value: 128 } });
+    const before = document.body.innerHTML, active = document.activeElement;
+    const result = await observe();
+    expect(result.accepted).toBe(true);
+    if (!result.accepted) throw new Error(result.reason);
+    expect(result.presentation.conversation.avatar).toEqual({ status: 'acquired', value: avatar });
+    expect(result.presentation.conversation.tone).toEqual({
+      status: 'acquired', value: getComputedStyle(image).backgroundColor,
+    });
+    expect(result.conversationDisplay.avatar).toBe(avatar);
+    expect(document.body.innerHTML).toBe(before);
+    expect(document.activeElement).toBe(active);
+    expect(owner.acquire).not.toHaveBeenCalled();
+  });
+
   it('captures actual mounted and thread-root evidence without acquiring or mutating UI', async () => {
     fixture(true); const before = document.body.innerHTML, focused = document.activeElement;
     const result = await observe();

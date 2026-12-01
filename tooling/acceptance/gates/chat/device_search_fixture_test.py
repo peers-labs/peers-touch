@@ -143,6 +143,36 @@ class CommonTransportPersistenceTests(unittest.TestCase):
             recorder.record_frame("late-capture")
         self.gate.visible.assert_not_called()
 
+    def test_verified_private_reference_retains_id_without_rewriting_original_receipt(self):
+        self.gate.report.runtime = {"search": {"commonFixture": {"receipts": []}}}
+        common = fixture.DeviceSearchCommonFixture(self.gate, fixture.social_samples("query", "token"))
+        common.input_ref = fixture.persist_fixture_artifact(self.gate, "input", {"samples": []})
+        common.actor_scope = {"bob": {"actorId": "author"}}
+        common.bind("private-post", {"postIdSha256": fixture.text_digest("post")["sha256"]},
+                    resource_id="post", private=True)
+        body_digest = fixture.text_digest(common.sample("private-comment").text)
+        receipt = {
+            "commentIdSha256": fixture.text_digest("comment")["sha256"],
+            "postIdSha256": fixture.text_digest("post")["sha256"],
+            "textSha256": body_digest["sha256"], "textByteLength": body_digest["byteLength"],
+        }
+        common.bind("private-comment", receipt, parent_id="post", private=True)
+        receipt_ref = self.gate.report.runtime["search"]["commonFixture"]["receipts"][-1]
+        receipt_path = self.run.run_dir / receipt_ref["path"]
+        original_bytes = receipt_path.read_bytes()
+        self.assertIsNone(common.bindings["private-comment"]["resourceId"])
+        common.bind_private_reference("private-comment", {"sourceId": "private", "resource": {
+            "id": "comment", "kind": "social-comment", "authorityNamespace": "social",
+            "parent": {"id": "post", "kind": "social-post"},
+            "anchor": {"id": "comment", "kind": "comment"}, "contentRevision": "revision",
+        }})
+        self.assertEqual(common.bindings["private-comment"]["resourceId"], "comment")
+        self.assertEqual(common.bindings["private-comment"]["receipt"], receipt)
+        self.assertEqual(receipt_path.read_bytes(), original_bytes)
+        self.assertIsNone(json.loads(original_bytes)["payload"]["resourceId"])
+        self.assertEqual(json.loads(original_bytes)["payload"]["resourceIdSha256"],
+                         fixture.text_digest("comment")["sha256"])
+
 
 class CommonFixtureTests(unittest.TestCase):
     def setUp(self):
@@ -253,6 +283,28 @@ class CommonFixtureTests(unittest.TestCase):
                     **item, "resource": {**item["resource"], field: value},
                 })
         self.common.bind_private_reference("private-comment", item)
+
+    def test_rejected_or_unpersisted_reference_cannot_change_original_binding(self):
+        self.private_post()
+        self.common.bind("private-comment", self.comment_receipt(), private=True, parent_id="post")
+        item = {"sourceId": "private", "resource": {
+            "id": "comment", "kind": "social-comment", "authorityNamespace": "social",
+            "contentRevision": "revision", "anchor": {"kind": "comment", "id": "comment"},
+            "parent": {"id": "post", "kind": "social-post"},
+        }}
+        binding = copy.deepcopy(self.common.bindings["private-comment"])
+        count = len(self.persisted)
+        with self.assertRaisesRegex(GateError, "Query reference"):
+            self.common.bind_private_reference("private-comment", {
+                **item, "resource": {**item["resource"], "id": "different"},
+            })
+        self.assertEqual(self.common.bindings["private-comment"], binding)
+        self.assertEqual(len(self.persisted), count)
+        with patch.object(fixture, "persist_fixture_artifact", side_effect=GateError("persistence failed")):
+            with self.assertRaisesRegex(GateError, "persistence failed"):
+                self.common.bind_private_reference("private-comment", item)
+        self.assertEqual(self.common.bindings["private-comment"], binding)
+        self.assertEqual(len(self.persisted), count)
 
     def test_original_readback_requires_exact_author_and_body(self):
         self.private_post()

@@ -284,3 +284,6 @@ class DeviceSearchCommonFixture:
             "inputRef": self.input_ref, "sampleKey": key, "resource": resource,
             "sourceId": item.get("sourceId"), "writeIdSha256": binding["resourceIdSha256"],
         })
+        # Retain the verified Query ID for original-operation matching. The
+        # already persisted write receipt still contains only its original hash.
+        binding["resourceId"] = resource_id

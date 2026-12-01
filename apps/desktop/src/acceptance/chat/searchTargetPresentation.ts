@@ -48,14 +48,22 @@ function inactiveThreadTracks(pane: HTMLElement, conversation: HTMLElement, pane
       || !track.hasAttribute('inert'))) return undefined;
   return { main, catalog };
 }
-function tileTone(avatar: HTMLElement | undefined) {
-  if (!avatar || avatar.querySelector('img')) return acquired<string>(undefined);
+function tileTone(avatar: HTMLElement | undefined, imageBackdrop = false) {
+  if (!avatar) return acquired<string>(undefined);
+  const image = avatar.querySelector('img');
+  if (image) return acquired(imageBackdrop ? getComputedStyle(image).backgroundColor : undefined);
   const content = avatar.querySelector(':scope > .pt-button-content') ?? avatar;
   const tile = content.firstElementChild;
   if (!(tile instanceof HTMLElement)) return acquired<string>(undefined);
   const paint = getComputedStyle(tile);
   return acquired(paint.backgroundImage && paint.backgroundImage !== 'none'
     ? paint.backgroundImage : paint.backgroundColor);
+}
+function tileImage(avatar: HTMLElement | undefined, inactiveBoundary?: HTMLElement) {
+  const images = avatar?.querySelectorAll('img');
+  const image = images?.length === 1 ? images[0] : undefined;
+  return acquired(image && visible(image, inactiveBoundary) && image.complete && image.naturalWidth > 0
+    ? image.currentSrc || image.src : undefined);
 }
 function label(owner: HTMLElement, selector: string, inactiveBoundary?: HTMLElement) {
   const candidates = [...owner.querySelectorAll<HTMLElement>(selector)];
@@ -150,7 +158,8 @@ export function observeMessagingPresentation(
       conversation: {
         name: label(conversation, '.sc-session-row__name-text', inactive?.catalog),
         lastAt: label(conversation, '.sc-session-row__time', inactive?.catalog),
-        tone: tileTone(conversation.querySelector<HTMLElement>('.sc-session-avatar') ?? undefined),
+        tone: tileTone(conversation.querySelector<HTMLElement>('.sc-session-avatar') ?? undefined, true),
+        avatar: tileImage(conversation.querySelector<HTMLElement>('.sc-session-avatar') ?? undefined, inactive?.catalog),
         unread: acquired(unread !== undefined && Number.isSafeInteger(unread) ? unread : undefined),
         pinned: acquired(conversation.classList.contains('is-pinned-row')),
       },

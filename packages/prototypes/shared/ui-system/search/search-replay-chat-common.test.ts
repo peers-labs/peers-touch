@@ -143,6 +143,30 @@ describe('original Messaging window/common-input admission (SOURCE_CHECK)', () =
     await input.rewrite(input.targetObservationRef, value => { value.presentation.conversation[field] = { status: 'unknown' }; });
     await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('MISSING_MESSAGING_DISPLAY');
   });
+  it('retains an observed inline avatar only when it matches the original loaded owner', async () => {
+    const input = await messagingReplayFixture();
+    const avatarImage = 'data:image/svg+xml;base64,PHN2Zy8+';
+    input.projection.conversation.avatarImage = avatarImage;
+    await input.rewrite(input.targetObservationRef, value => {
+      value.conversationDisplay.avatar = avatarImage;
+      value.presentation.conversation.avatar = { status: 'acquired', value: avatarImage };
+    });
+    const prepared = await prepareCommonFixture(input.replay, input.readArtifact);
+    expect((prepared.objects[0] as MessagingProjection).conversation.avatarImage).toBe(avatarImage);
+    expect(() => admitReplay(prepared)).not.toThrow();
+    await input.rewrite(input.targetObservationRef, value => {
+      value.presentation.conversation.avatar.value = 'data:image/svg+xml;base64,Zm9yZWlnbg==';
+    });
+    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('WRONG_MESSAGING_AVATAR');
+  });
+  it('refuses an unobserved image instead of substituting a prototype initials tile', async () => {
+    const input = await messagingReplayFixture();
+    await input.rewrite(input.targetObservationRef, value => {
+      value.conversationDisplay.avatar = 'data:image/svg+xml;base64,PHN2Zy8+';
+      value.presentation.conversation.avatar = { status: 'unknown' };
+    });
+    await expect(prepareCommonFixture(input.replay, input.readArtifact)).rejects.toThrow('MISSING_MESSAGING_DISPLAY');
+  });
   it('does not fill an unmounted message time with a prototype seed', async () => {
     const input = await messagingReplayFixture();
     await input.rewrite(input.targetObservationRef, value => { value.presentation.messages[1].at = { status: 'unknown' }; });
