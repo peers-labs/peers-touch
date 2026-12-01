@@ -5762,39 +5762,23 @@ return state === 'delivered' || state === 'read' ? state : null;
 
         return self._wait_for_value(read, "Native Chat keyboard dismissal")
 
-    def run_chat_composer_ux(
-        self, *, artifacts: ArtifactSession, sessions: Mapping[str, Any],
-        conversations: Mapping[str, Any],
-    ) -> dict[str, Any]:
-        """Observe real Chat frames using the already-owned native sessions."""
-        result: dict[str, Any] = {}
-        for kind in ("direct", "group"):
-            conversation = self._mapping(conversations.get(kind), f"{kind} Chat UX")
-            for client_id in ("sim-ios", "sim-ios-peer"):
-                session = sessions[client_id]
-                self._open_chat_conversation(
-                    session, self._text(conversation.get("conversationId"), "Chat UX conversation"),
-                    kind=kind,
-                )
-                self._wait_ui(session, ".message-composer-bar", "Shared Chat writing dock")
-                original = session.execute_script(
-                    "return Array.from(document.querySelectorAll('textarea.message-composer-input'))"
-                    ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length)?.value;"
-                )
-                self._write_chat_composer_draft(session, "")
-                states: dict[str, Any] = {}
-
-                def capture(state: str) -> None:
-                    session.switch_to_app_webview()
-                    session.execute_script(
-                        "const v=Array.from(document.querySelectorAll('[data-message-viewport]'))"
-                        ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
-                        "if(v)v.scrollTop=v.scrollHeight;"
-                    )
-                    image_decode = self._wait_for_visible_chat_images(session)
-                    observation = session.execute_async_script("""
-const done=arguments[arguments.length-1];
-requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    def _read_chat_composer_geometry(self, session: Any) -> dict[str, Any]:
+        """Read the original two-frame oracle without an Appium async callback."""
+        key = f"__peersChatComposerGeometry{time.time_ns()}"
+        try:
+            started = session.execute_script("""
+const key=arguments[0];
+const result={state:'pending'};
+window[key]=result;
+const done=value=>{
+  if(window[key]===result){result.state='done';result.value=value;}
+};
+const fail=error=>{
+  if(window[key]===result){
+    result.state='error';result.error=String(error&&error.message||error);
+  }
+};
+requestAnimationFrame(()=>{try{requestAnimationFrame(()=>{try{
   const visible=n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length>0;
   const input=Array.from(document.querySelectorAll('textarea.message-composer-input')).find(visible);
   const page=input?.closest('.chat-thread-page');
@@ -5838,8 +5822,63 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>{
     panelCount:panels.length,
     sheet:sheet?rect(sheet):null
   });
-}));
-""")
+}catch(error){fail(error);}});}catch(error){fail(error);}});
+return true;
+""", key)
+            if started is not True:
+                raise GateError("Native Chat UX geometry did not start")
+
+            def read() -> dict[str, Any] | None:
+                result = self._mapping(
+                    session.execute_script("return window[arguments[0]];", key),
+                    "Native Chat UX geometry slot",
+                )
+                if result.get("state") == "pending":
+                    return None
+                if result.get("state") == "error":
+                    raise GateError(
+                        f"Native Chat UX geometry failed: {redact_text(str(result.get('error')))}"
+                    )
+                if result.get("state") != "done":
+                    raise GateError("Native Chat UX geometry state is invalid")
+                return self._mapping(result.get("value"), "Native Chat UX observation")
+
+            return self._wait_for_value(read, "Native Chat UX geometry")
+        finally:
+            if session.execute_script("delete window[arguments[0]]; return true;", key) is not True:
+                raise GateError("Native Chat UX geometry slot cleanup failed")
+
+    def run_chat_composer_ux(
+        self, *, artifacts: ArtifactSession, sessions: Mapping[str, Any],
+        conversations: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Observe real Chat frames using the already-owned native sessions."""
+        result: dict[str, Any] = {}
+        for kind in ("direct", "group"):
+            conversation = self._mapping(conversations.get(kind), f"{kind} Chat UX")
+            for client_id in ("sim-ios", "sim-ios-peer"):
+                session = sessions[client_id]
+                self._open_chat_conversation(
+                    session, self._text(conversation.get("conversationId"), "Chat UX conversation"),
+                    kind=kind,
+                )
+                self._wait_ui(session, ".message-composer-bar", "Shared Chat writing dock")
+                original = session.execute_script(
+                    "return Array.from(document.querySelectorAll('textarea.message-composer-input'))"
+                    ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length)?.value;"
+                )
+                self._write_chat_composer_draft(session, "")
+                states: dict[str, Any] = {}
+
+                def capture(state: str) -> None:
+                    session.switch_to_app_webview()
+                    session.execute_script(
+                        "const v=Array.from(document.querySelectorAll('[data-message-viewport]'))"
+                        ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
+                        "if(v)v.scrollTop=v.scrollHeight;"
+                    )
+                    image_decode = self._wait_for_visible_chat_images(session)
+                    observation = self._read_chat_composer_geometry(session)
                     observation = self._mapping(observation, "Native Chat UX observation")
                     observation["imageDecode"] = image_decode
                     states[state] = {

@@ -2582,6 +2582,138 @@ process.stdout.write(JSON.stringify(result ?? null));
         session.switch_to_native.assert_called_once()
         self.assertEqual(session.get_page_source.call_count, 2)
 
+    def test_chat_geometry_retains_two_frames_and_captures_callback_failures(self) -> None:
+        session = Mock()
+        session.execute_script.side_effect = (True, {"state": "done", "value": {}}, True)
+        SimulatorSocialGate("chat")._read_chat_composer_geometry(session)
+        script, key = session.execute_script.call_args_list[0].args
+        for mode in ("ok", "geometry-error", "schedule-error", "cancel"):
+            with self.subTest(mode=mode):
+                completed = subprocess.run(
+                    ["node", "-e", """
+const {script,key,mode}=JSON.parse(require('fs').readFileSync(0,'utf8'));
+const frames=[];let scheduled=0;
+global.window={innerWidth:390,innerHeight:844};
+global.requestAnimationFrame=callback=>{
+  scheduled++;
+  if(mode==='schedule-error'&&scheduled===2)throw Error('second frame failed');
+  frames.push(callback);
+};
+const rect=(top,bottom)=>({left:0,right:390,top,bottom});
+const node=(top,bottom)=>({
+  closest:()=>null,getClientRects:()=>[{}],getBoundingClientRect:()=>rect(top,bottom),
+});
+const frame={...node(700,800),querySelectorAll:()=>Array(3).fill(node(700,800))};
+const row=node(650,682),bubble=node(650,682),header=node(0,50);
+const page={...node(0,844),querySelector:()=>header,querySelectorAll:selector=>{
+  if(selector==='[data-appearance="composer"]')return [frame];
+  if(selector==='[data-message-ulid]')return [row];
+  if(selector.includes('message-bubble-row'))return [bubble];
+  return [];
+}};
+const input={...node(700,800),closest:selector=>{
+  if(selector==='.chat-thread-page')return page;
+  if(selector==='[data-appearance="composer"]')return frame;
+  return null;
+}};
+global.document={
+  activeElement:input,
+  querySelectorAll:selector=>selector.includes('textarea')?[input]:[],
+  createElement:()=>({getContext:()=>({fillStyle:''})}),
+};
+global.getComputedStyle=n=>{
+  if(mode==='geometry-error')throw Error('layout read failed');
+  return {
+    backgroundColor:n===input?'rgba(0, 0, 0, 0)':n===bubble?'#111111':'#ffffff',
+    color:'#ffffff',borderTopWidth:'0px',
+    getPropertyValue:name=>name==='--pt-ownBubble'?'#111111':
+      name==='--chat-scroll-bottom-clearance'?'12':'#ffffff',
+  };
+};
+const start=new Function(script)(key),before=JSON.parse(JSON.stringify(window[key]));
+if(mode==='cancel')delete window[key];
+frames.shift()();
+const first=window[key]?JSON.parse(JSON.stringify(window[key])):null;
+if(frames.length)frames.shift()();
+const second=window[key]?JSON.parse(JSON.stringify(window[key])):null;
+delete window[key];
+process.stdout.write(JSON.stringify({start,before,first,second,scheduled,clean:!(key in window)}));
+"""],
+                    input=json.dumps({"script": script, "key": key, "mode": mode}),
+                    text=True, capture_output=True, check=True, timeout=10,
+                )
+                result = json.loads(completed.stdout)
+                self.assertTrue(result["start"])
+                self.assertEqual(result["before"], {"state": "pending"})
+                self.assertEqual(result["scheduled"], 2)
+                self.assertTrue(result["clean"])
+                if mode == "cancel":
+                    self.assertIsNone(result["first"])
+                    self.assertIsNone(result["second"])
+                elif mode.endswith("error"):
+                    self.assertEqual(result["second"]["state"], "error")
+                    self.assertIn("failed", result["second"]["error"])
+                else:
+                    self.assertEqual(result["first"], {"state": "pending"})
+                    self.assertEqual(result["second"]["state"], "done")
+                    observation = result["second"]["value"]
+                    for field in (
+                        "sharedFrame", "embeddedInput", "neutralCanvas",
+                        "ownBubblesAligned", "controlsContained", "editableFocus",
+                    ):
+                        self.assertIs(observation[field], True)
+                    self.assertEqual(observation["lastMessageClearance"], 18)
+                    self.assertEqual(observation["requiredClearance"], 12)
+                    self.assertEqual(observation["panelCount"], 0)
+
+    def test_chat_geometry_waits_for_result_and_removes_its_exact_slot(self) -> None:
+        session = Mock()
+        expected = {"lastMessageClearance": 18}
+        session.execute_script.side_effect = (
+            True, {"state": "pending"}, {"state": "done", "value": expected}, True,
+        )
+        with patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            result = SimulatorSocialGate("chat")._read_chat_composer_geometry(session)
+        self.assertEqual(result, expected)
+        key = session.execute_script.call_args_list[0].args[1]
+        self.assertTrue(all(call.args[1] == key for call in session.execute_script.call_args_list))
+        self.assertEqual(session.execute_script.call_args.args[0],
+                         "delete window[arguments[0]]; return true;")
+        session.execute_async_script.assert_not_called()
+
+    def test_chat_geometry_fails_closed_and_cleans_up_on_missing_or_failed_reads(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        for value in (
+            None, {"state": "invalid"}, {"state": "done"},
+            {"state": "error", "error": "layout read failed"}, DriverError("transport failed"),
+        ):
+            with self.subTest(value=value):
+                session = Mock()
+                session.execute_script.side_effect = (True, value, True)
+                with self.assertRaises((GateError, DriverError)):
+                    gate._read_chat_composer_geometry(session)
+                self.assertEqual(session.execute_script.call_args.args[0],
+                                 "delete window[arguments[0]]; return true;")
+        for started in (False, DriverError("start transport failed")):
+            session = Mock()
+            session.execute_script.side_effect = (started, True)
+            with self.assertRaises((GateError, DriverError)):
+                gate._read_chat_composer_geometry(session)
+            self.assertEqual(session.execute_script.call_count, 2)
+        session = Mock()
+        session.execute_script.side_effect = (True, {"state": "pending"}, True)
+        with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+                  side_effect=(0, 0, 31)),
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"),
+            self.assertRaisesRegex(GateError, "did not converge"),
+        ):
+            gate._read_chat_composer_geometry(session)
+        self.assertEqual(session.execute_script.call_count, 3)
+        session.execute_script.side_effect = (True, {"state": "done", "value": {}}, False)
+        with self.assertRaisesRegex(GateError, "slot cleanup failed"):
+            gate._read_chat_composer_geometry(session)
+
     def test_chat_composer_serializes_real_keyboard_artifact_references(self) -> None:
         gate = SimulatorSocialGate("chat")
         sessions = {client: Mock() for client in ("sim-ios", "sim-ios-peer")}
@@ -2597,8 +2729,14 @@ process.stdout.write(JSON.stringify(result ?? null));
             "sheet": {"left": 0, "right": 390, "top": 400, "bottom": 844},
         }
         for session in sessions.values():
-            session.execute_script.return_value = ""
-            session.execute_async_script.return_value = observation
+            def execute(script: str, *args: object) -> object:
+                if "const result={state:'pending'}" in script or script.startswith("delete window["):
+                    return True
+                if script == "return window[arguments[0]];":
+                    return {"state": "done", "value": dict(observation)}
+                return ""
+
+            session.execute_script.side_effect = execute
             session.get_page_source.return_value = "<App/>"
             session.screenshot_bytes.return_value = b"png"
         artifacts = Mock()
@@ -2635,6 +2773,11 @@ process.stdout.write(JSON.stringify(result ?? null));
                 },
             )
         json.dumps(ux)
+        for session in sessions.values():
+            session.execute_async_script.assert_not_called()
+        self.assertEqual(len(ux), 4)
+        self.assertTrue(all(set(states) == {"default", "keyboard", "emoji", "tools", "sheet"}
+                            for states in ux.values()))
         for states in ux.values():
             ref = ArtifactRef.from_dict(states["emoji"]["keyboardDismissal"]["accessibility"])
             self.assertTrue(ref.path.endswith("-emoji/accessibility.xml"))

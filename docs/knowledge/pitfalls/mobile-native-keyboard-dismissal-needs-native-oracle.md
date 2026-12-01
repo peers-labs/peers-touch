@@ -40,3 +40,29 @@ native reads, and rejects missing or positive keyboard observations in Chat
 proof. Then run the current-source `mobile-simulator-chat-e2e` on the retained
 native pair and inspect all four Direct/Group emoji screenshots and native
 trees. Unit tests alone do not prove the stable native layout.
+
+## Follow-up: geometry callbacks failed during native keyboard transitions
+
+The retained pair completed native text and media, then entered the root error
+screen while the composer Journey read its two-frame geometry through
+`execute_async_script`. The captured uncaught exception was a native Inspector
+`TypeError`; application callback observers captured no corresponding exception.
+That observation does not identify the installed WebKit defect or its version.
+
+A full comparison kept the original text, photo, recording, native keyboard
+actions and all twenty geometry observations. Changing only the geometry
+transport to synchronous start and result polling completed every observation
+without the root error. This diagnostic remained UNPROVEN; it could not publish
+Chat proof.
+
+The original Gate now owns a private deferred geometry read. It still waits two
+animation frames and computes the same geometry. It reports callback exceptions
+through its result slot, rejects missing or invalid results, and deletes that
+exact slot after success, failure or timeout. A late callback cannot recreate a
+deleted slot. Product callbacks, animation scheduling and all layout, keyboard,
+media and screenshot assertions remain intact.
+
+The same unit command executes the actual JavaScript with pending frames,
+callback failures, cancelled reads and the original geometry values. It also
+checks transport failure, timeout and the full twenty-state capture. Formal
+proof still requires the unmodified native Chat entry point and visual review.
