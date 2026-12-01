@@ -956,6 +956,7 @@ class MixedNativeRuntime:
         projection = self._mobile_projection(
             client_id,
             conversation_id=conversation_id,
+            message_id=message_id,
         )
         messages = projection.get("messages")
         candidates = (
@@ -999,6 +1000,7 @@ class MixedNativeRuntime:
             projection = self._mobile_projection(
                 client_id,
                 conversation_id=conversation_id,
+                message_id=message_id,
             )
             raw_messages = projection.get("messages")
             messages = (
@@ -1080,6 +1082,7 @@ class MixedNativeRuntime:
                     for candidate in self._mobile_projection(
                         client_id,
                         conversation_id=conversation_id,
+                        include_messages=False,
                     ).get("conversations", ())
                     if isinstance(candidate, Mapping)
                     and candidate.get("conversationId") == conversation_id
@@ -1116,6 +1119,7 @@ class MixedNativeRuntime:
                 for candidate in self._mobile_projection(
                     client_id,
                     conversation_id=conversation_id,
+                    include_messages=False,
                 ).get("conversations", ())
                 if isinstance(candidate, Mapping)
                 and candidate.get("conversationId") == conversation_id
@@ -1856,17 +1860,22 @@ class MixedNativeRuntime:
         client_id: str,
         *,
         conversation_id: str = "",
+        include_messages: bool = True,
+        message_id: str = "",
     ) -> dict[str, Any]:
         self.call_action(client_id, "messaging.reconcile", {})
+        payload: dict[str, Any] = {}
+        if conversation_id:
+            payload["conversationId"] = conversation_id
+        if not include_messages:
+            payload["includeMessages"] = False
+        if message_id:
+            payload["messageId"] = message_id
         return self._mapping(
             self.call_action(
                 client_id,
                 "messaging.projection.read",
-                (
-                    {"conversationId": conversation_id}
-                    if conversation_id
-                    else {}
-                ),
+                payload,
             ),
             f"{client_id} Messaging projection",
         )

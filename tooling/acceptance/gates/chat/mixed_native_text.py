@@ -355,7 +355,7 @@ def _projected_mobile_message_id(
 ) -> str:
     projection = runtime.call_action(
         client_id, "messaging.projection.read",
-        {"conversationId": conversation_id},
+        {"conversationId": conversation_id, "messageText": text},
     )
     messages = projection.get("messages") if isinstance(projection, Mapping) else None
     rows = messages.get(conversation_id, ()) if isinstance(messages, Mapping) else ()

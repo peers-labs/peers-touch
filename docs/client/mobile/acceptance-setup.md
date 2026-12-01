@@ -116,6 +116,16 @@ Cross-session, receiver, call, and cross-device scenarios require independent:
 
 Do not reuse one session to simulate both sides.
 
+`messaging.projection.read` returns only the requested conversation when
+`conversationId` is supplied. Conversation-state observations use
+`includeMessages: false`, which skips history reads and returns an empty
+`messages` map. Message observations select `messageId` or exact `messageText`;
+supplying both requires both to match. The query returns every matching row,
+including duplicates, so uniqueness assertions still detect repeated messages.
+Unfiltered reads retain the complete history. Mixed Chat observers use these
+selectors to keep retained history out of the bounded child response without
+changing stored data, transport limits, or visible receiver assertions.
+
 Same-Station Chat and Social Gates prepare Actor identities through the
 parent-owned `mobile.social.actor-identity` capability. It reuses the retained
 preset seed for the verified Station and Actor. Installing a package preserves

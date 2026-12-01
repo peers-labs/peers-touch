@@ -1007,14 +1007,19 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
         (conversation) => conversation.conversationId === requestedConversationId,
       )
       : conversations;
-    const messages = Object.fromEntries(await Promise.all(selected.map(async (conversation) => [
-      conversation.conversationId,
-      await messagingListMessages({
-        ...account,
-        conversationId: conversation.conversationId,
-      }),
-    ] as const)));
-    return sanitizeMessagingProjection({ runtime, conversations, messages });
+    const messages = input?.includeMessages === false
+      ? {}
+      : Object.fromEntries(await Promise.all(selected.map(async (conversation) => [
+        conversation.conversationId,
+        (await messagingListMessages({
+          ...account,
+          conversationId: conversation.conversationId,
+        })).filter((message) => (
+          (input?.messageId === undefined || message.messageId === input.messageId)
+          && (input?.messageText === undefined || message.plaintext === input.messageText)
+        )),
+      ] as const)));
+    return sanitizeMessagingProjection({ runtime, conversations: selected, messages });
   },
 
   'recovery.archive.observation': async (input) => {

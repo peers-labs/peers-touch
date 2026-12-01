@@ -18,6 +18,7 @@ from tooling.acceptance.gates.chat.mixed_native_runtime import (
 )
 from tooling.acceptance.gates.chat.mixed_native_text import (
     MixedNativeText,
+    _projected_mobile_message_id,
     exchange_mobile_pair_text,
 )
 from tooling.acceptance.provisioners import (
@@ -32,6 +33,76 @@ from tooling.acceptance.provisioners.mobile_simulator import (
 
 
 class MixedClientAcceptanceContractTest(unittest.TestCase):
+    @staticmethod
+    def _mobile_projection_runtime() -> MixedNativeRuntime:
+        runtime = object.__new__(MixedNativeRuntime)
+        runtime.client_specs = {"ios": {"runtime": "native-ios"}}
+        runtime.call_action = MagicMock()
+        return runtime
+
+    def test_mobile_message_reads_select_id_and_count_all_duplicates(self) -> None:
+        runtime = self._mobile_projection_runtime()
+        runtime.call_action.side_effect = lambda _client, action, _payload: (
+            {"messages": {"conversation": [
+                {"messageId": "target"}, {"messageId": "target"},
+            ]}}
+            if action == "messaging.projection.read" else {}
+        )
+        self.assertEqual(
+            runtime.message_projection("ios", "conversation", "target", kind="direct"),
+            {"messageId": "target"},
+        )
+        self.assertEqual(
+            runtime.message_occurrences("ios", "conversation", "target", kind="direct"), 2,
+        )
+        self.assertEqual(runtime.call_action.call_args_list, [
+            call("ios", "messaging.reconcile", {}),
+            call("ios", "messaging.projection.read", {
+                "conversationId": "conversation", "messageId": "target",
+            }),
+        ] * 2)
+
+    def test_mobile_conversation_reads_exclude_history(self) -> None:
+        runtime = self._mobile_projection_runtime()
+        conversation = {"conversationId": "conversation", "kind": 1, "active": True}
+        runtime.call_action.side_effect = lambda _client, action, _payload: (
+            {"conversations": [conversation]}
+            if action == "messaging.projection.read" else {}
+        )
+        runtime.wait_until = lambda predicate, _description, **_kwargs: predicate()
+        self.assertEqual(
+            runtime.wait_for_conversation(
+                "ios", "conversation", kind="direct", timeout_seconds=1,
+            ), conversation,
+        )
+        self.assertEqual(
+            runtime.conversation_snapshot("ios", "conversation", kind="direct"),
+            conversation,
+        )
+        self.assertEqual(runtime.call_action.call_args_list, [
+            call("ios", "messaging.reconcile", {}),
+            call("ios", "messaging.projection.read", {
+                "conversationId": "conversation", "includeMessages": False,
+            }),
+        ] * 2)
+
+    def test_mobile_text_discovery_selects_exact_text_and_rejects_duplicates(self) -> None:
+        runtime = self._mobile_projection_runtime()
+        rows = [{"messageId": "first", "plaintext": " exact text "}]
+        runtime.call_action.return_value = {"messages": {"conversation": rows}}
+        self.assertEqual(
+            _projected_mobile_message_id(runtime, "ios", "conversation", " exact text "),
+            "first",
+        )
+        runtime.call_action.assert_called_once_with(
+            "ios", "messaging.projection.read", {
+                "conversationId": "conversation", "messageText": " exact text ",
+            },
+        )
+        rows.append({"messageId": "second", "plaintext": " exact text "})
+        with self.assertRaisesRegex(GateError, "multiple message identities"):
+            _projected_mobile_message_id(runtime, "ios", "conversation", " exact text ")
+
     @staticmethod
     def _native_text_test_runtime() -> MagicMock:
         runtime = MagicMock()

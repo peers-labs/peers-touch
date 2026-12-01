@@ -744,6 +744,9 @@ export interface MessagingSearchActionInput {
 
 export interface MessagingProjectionReadActionInput {
   conversationId?: string;
+  includeMessages?: boolean;
+  messageId?: string;
+  messageText?: string;
 }
 
 export interface MessagingReconcileActionOutput {
