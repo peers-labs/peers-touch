@@ -77,6 +77,9 @@ before the standard EvidenceStore writer; Portal verifies exact byte digests
 before decoding and original relationship admission. Object identifiers use
 `objectKey` in memory and `objectId` on the wire. Row/sample/label identifiers
 have explicit wire names; only `model.groups` may transport its group `key`.
+The return context's `anchorRowKey` uses `anchorRowId` on the wire, preserving
+the actual visible row or `null` when there is no anchor. The original frame
+and return checks must retain this field; do not remove it to avoid redaction.
 Never exempt the payload from redaction, rename arbitrary secret fields, accept
 changed persistence as the original sample, or admit an unwrapped old payload.
 Resolved credential values still fail even inside a declared public field.

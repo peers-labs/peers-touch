@@ -250,24 +250,17 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-2f25325a5bfd445c24b40320",
-        "revision": 37,
+        "revision": 38,
         "request": "准备UI-AC02的可还原同源实验及当前搜索基线送审：实际Portal glass样式宽窄行圆角均为11px；只将共享search.css的结果行圆角临时改为20px，宽窄亮暗实测后恢复原字节。保留44px行高、渐隐、单发送者与右侧元数据，生产构建及原生实验待本轮用户确认。",
         "requestRef": ".local/pr193-search-review/current-portal-measurement；UI-PROMOTION-01/UI-AC02执行准备及same-source-experiment.md",
         "review": {
-          "sourceDigest": "3e8aa7df547c6c869d8b842df52ad35c426bda683b4cbf8de7d675ccf0d65cae",
-          "evidence": "沿用已独立签收的/tmp/pr193-current-search-experience/closed-package-framing/；Return与Kinds的独立receipt、decision和independent-checks-final.json实际均admitted=true，148-blob fence通过，全部25项要求与93条断言引用保留。实际Web对照图与完整基线UI字节未变。用户明确确认沿用容器内滚动并要求继续生产修复和原生复验；临时实验维持未批准、未执行。",
-          "target": "沿用当前原型的容器内滚动方案，继续现有基线的生产修复与原生复验。完整基线UI摘要3e8aa7df547c6c869d8b842df52ad35c426bda683b4cbf8de7d675ccf0d65cae；既有44px行高、渐隐、右侧元数据、单发送者与时间、header对齐和原始消息/线程定位与Return继续按已审查基线实施。此次确认不包含11→20→11临时圆角实验，最终结果行圆角仍为11px。"
+          "sourceDigest": "67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790",
+          "evidence": ".local/pr193-anchor-transport-review/review-target.png及evidence.json：宽窄亮暗4组Web原型、四类结果、Space回输入与Escape恢复焦点通过；source-delta.json：44项呈现依赖只有传输JSON变化；independent-review.json：独立有界复审PASS，非canonical ExperienceCase admission receipt；44项Python及112项TS检查、原型类型和hard-rules/primitive guard通过。原始Native上一轮在证据持久化失败；本轮修复后的Native及正式Acceptance均NOT_RUN。未冒用旧确认或扩大实验授权。",
+          "target": "沿用当前已展示的Search基线及容器内滚动；本轮只补齐原始证据传输中的anchorRowKey到anchorRowId映射。确认版本为67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790。44px行高、11px圆角、渐隐、右侧元数据、单发送者和四类结果按当前Web原型送审；临时圆角实验仍未批准。确认后继续原始Native Journey。"
         }
       },
-      "status": "confirmed",
-      "confirmation": {
-        "by": "user:shuxian",
-        "request": "确认沿用对照图右侧原型的容器内滚动方案，继续生产修复和原生复验",
-        "evidence": "当前会话用户在本轮送审后明确确认沿用现有容器内滚动目标，并再次要求继续。仅记录现有基线的生产修复及原生复验确认，不将该原话扩展为临时圆角实验授权。",
-        "sourceDigest": "3e8aa7df547c6c869d8b842df52ad35c426bda683b4cbf8de7d675ccf0d65cae",
-        "feedbackId": "feedback-2f25325a5bfd445c24b40320",
-        "prototypeId": "ui-system"
-      }
+      "status": "pending-review",
+      "confirmation": null
     }
   ]
 }

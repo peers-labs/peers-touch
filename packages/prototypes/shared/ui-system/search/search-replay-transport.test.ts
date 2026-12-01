@@ -8,6 +8,7 @@ describe('original Search public-field transport', () => {
   const fixture = () => ({
     ...Object.fromEntries(Object.keys(contract.fields).map(field => [field, `original-${field}`])),
     nested: { rowKey: 'second-row', selectedKey: null },
+    context: { anchorRowKey: 'visible-anchor', selectedRowKey: 'first-row', scrollTop: 17 },
     model: { groups: [{ key: 'messages', labelKey: 'label', rows: [{ rowKey: 'first-row' }] }] },
     unmapped: 'unclassified-field',
   });
@@ -46,6 +47,8 @@ describe('original Search public-field transport', () => {
   });
   it.each([
     { rowKey: 'one', rowId: 'two' }, { rowKey: {} },
+    { context: { anchorRowKey: 'one', anchorRowId: 'two' } },
+    { context: { anchorRowKey: {} } },
     { model: { groups: [{ key: 'one', groupId: 'two' }] } },
   ])('rejects conflicting or non-text public identifiers %j', value => {
     expect(() => encodeSearchTransport(value)).toThrow('INVALID_SEARCH_TRANSPORT');
@@ -55,6 +58,8 @@ describe('original Search public-field transport', () => {
     { artifactKind: 'search-replay-transport', payload: {}, extra: true },
     { artifactKind: 'search-replay-transport', payload: { rowKey: 'unencoded' } },
     { artifactKind: 'search-replay-transport', payload: { rowId: '[REDACTED]' } },
+    { artifactKind: 'search-replay-transport', payload: { context: { anchorRowKey: 'unencoded' } } },
+    { artifactKind: 'search-replay-transport', payload: { context: { anchorRowId: '[REDACTED]' } } },
     { artifactKind: 'search-replay-transport', payload: { model: { groups: [{ key: 'unencoded' }] } } },
   ])('rejects an unqualified wire envelope %j', value => {
     expect(() => decodeSearchTransport(value)).toThrow('INVALID_SEARCH_TRANSPORT');

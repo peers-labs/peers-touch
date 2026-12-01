@@ -11,6 +11,7 @@
     "destinationKey": "destinationId",
     "selectedKey": "selectedId",
     "selectedRowKey": "selectedRowId",
+    "anchorRowKey": "anchorRowId",
     "labelKey": "labelId",
     "groupTitleKey": "groupTitleId",
     "emptyTitleKey": "emptyTitleId",

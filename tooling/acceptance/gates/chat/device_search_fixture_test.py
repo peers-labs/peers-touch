@@ -37,7 +37,7 @@ class CommonTransportPersistenceTests(unittest.TestCase):
             "model": {"selectedKey": "opaque-row", "groupTitleKey": "results",
                       "groups": [{"key": "messages", "labelKey": "message-label",
                                   "rows": [{"rowKey": "opaque-row", "zoneKey": "messages"}]}]},
-            "context": {"selectedRowKey": "opaque-row"},
+            "context": {"selectedRowKey": "opaque-row", "anchorRowKey": "visible-anchor"},
         }
         reference = fixture.persist_fixture_artifact(self.gate, "input", payload)
         stored = json.loads((self.run.run_dir / reference["path"]).read_text())
@@ -45,6 +45,7 @@ class CommonTransportPersistenceTests(unittest.TestCase):
         self.assertEqual(stored["payload"]["objectId"], "opened-window")
         self.assertEqual(stored["payload"]["samples"][0]["sampleId"], "message")
         self.assertEqual(stored["payload"]["model"]["groups"][0]["groupId"], "messages")
+        self.assertEqual(stored["payload"]["context"]["anchorRowId"], "visible-anchor")
         self.assertNotIn("[REDACTED]", json.dumps(stored))
         self.assertEqual(payload["model"]["groups"][0]["key"], "messages")
 
@@ -53,6 +54,7 @@ class CommonTransportPersistenceTests(unittest.TestCase):
             {"key": "unclassified-key"},
             {"objectKey": "synthetic-credential-canary"},
             {"rows": [{"rowKey": "synthetic-credential-canary"}]},
+            {"context": {"anchorRowKey": "synthetic-credential-canary"}},
             {"apiKey": "synthetic-api-value"},
         )):
             with self.subTest(payload=payload), self.assertRaisesRegex(GateError, "changed during"):
@@ -60,10 +62,22 @@ class CommonTransportPersistenceTests(unittest.TestCase):
             self.assertNotIn(f"common-rejected-{index}", self.gate.report.evidence)
 
     def test_mixed_transport_names_and_non_text_identifiers_are_rejected(self):
-        for payload in ({"rowKey": "one", "rowId": "two"}, {"rowKey": {"secret": "value"}},
-                        {"model": {"groups": [{"key": "one", "groupId": "two"}]}}):
+        for index, payload in enumerate((
+            {"rowKey": "one", "rowId": "two"}, {"rowKey": {"secret": "value"}},
+            {"context": {"anchorRowKey": "one", "anchorRowId": "two"}},
+            {"context": {"anchorRowKey": {"secret": "value"}}},
+            {"model": {"groups": [{"key": "one", "groupId": "two"}]}},
+        )):
             with self.subTest(payload=payload), self.assertRaises(GateError):
-                fixture.persist_fixture_artifact(self.gate, "invalid", payload)
+                fixture.persist_fixture_artifact(self.gate, f"invalid-{index}", payload)
+
+    def test_real_writer_preserves_absent_scroll_anchor(self):
+        payload = {"context": {"anchorRowKey": None, "selectedRowKey": None, "scrollTop": 17}}
+        reference = fixture.persist_fixture_artifact(self.gate, "no-anchor", payload)
+        stored = json.loads((self.run.run_dir / reference["path"]).read_text())["payload"]
+        self.assertEqual(stored["context"], {
+            "anchorRowId": None, "selectedRowId": None, "scrollTop": 17,
+        })
 
     def test_original_journal_survives_real_redaction_and_keeps_missing_operations_explicit(self):
         self.gate.report.runtime = {"search": {}}
