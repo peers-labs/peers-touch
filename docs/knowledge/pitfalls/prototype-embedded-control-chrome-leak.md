@@ -78,6 +78,22 @@ next identical defect had to be noticed by a human again.
 
 ## How to detect a recurrence
 
+### Focus inspection must preserve the viewport
+
+The 2026-12-01 Search Return evidence clipped the wide reader header because
+C9 focused its composer with browser scrolling enabled. The inspection moved
+the outer page by 516px before measuring controls or taking screenshots.
+Restoring the previous focus with `preventScroll` did not undo that scroll.
+
+Both inspection focus and restored focus must use `preventScroll: true`.
+Keep the focused computed-style assertion: disabling focus inspection would
+hide the original square-outline defect. Verify the original Portal reader
+before and after the battery, retaining viewport and nested scroll positions,
+and a rounded-host test input whose square outline must still be rejected.
+Use the Portal's existing full-screen preview for bounded Journey captures;
+assert Return and the addressed reading anchor are fully visible through
+their clipping ancestors and hit-testable before clicking.
+
 ### Identity controls and catalogue presentation
 
 The 2026-11-16 comparison with WeChat exposed a 44px self tile plus private

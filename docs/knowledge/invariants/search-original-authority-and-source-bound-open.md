@@ -103,9 +103,31 @@ Chat/Social own its ordered operations, sample selection and unchanged required
 state assertions in `scope.replayRequirements`. Never derive required from
 observed entries. Missing required Open, target, Return or order rejects the
 trajectory; every complete frame and displayed row/read remains preserved.
-Chat/Social assembly and verification use the same field mapping. Missing times
-and unbound preview bodies remain errors; no fabricated fields or shortened
-windows may qualify an original replay.
+Chat/Social assembly and verification use the same field mapping. Missing
+qualified original time evidence and unbound preview bodies remain errors;
+no fabricated fields or shortened windows may qualify an original replay.
+Messaging DOM times retain acquired/unknown. The original Native
+chatMessageModel formatter supplies separately scoped main/thread evidence,
+including message/sender/timestamp and mounted/not-mounted/not-on-surface
+classification. Establish the unique current visible owner before allowing
+an absent row; count raw row IDs before sender filtering. Mounted missing,
+hidden, ambiguous or mismatched labels fail explicitly. Zero is known empty.
+Keep classifications and formatter evidence inside the original pre/post-await
+snapshot fence. Portal's one originalMessagingFields mapping validates them,
+retains per-Open main/root/reply evidence in its closed schema/fingerprint and
+never recomputes times or fills DOM acquired from the formatter. Thread-root
+comparison evidence does not add a root timestamp to the original prototype.
+Use buildChatThreadSurface for root/reply selection; preserve raw loaded row
+order as loadedMessageIds and the actual replySource, without duplicating body
+receipts. Fence every raw thread row and refuse inconsistent overlapping
+projections before capture. Portal validates that coverage and selection,
+rejects a root-as-reply and requires mounted thread-root evidence. Establish
+all addressed pane/open-panel owners before ID matching, excluding only the
+real unvalued session rail marker. Compare raw time-node text without trimming.
+The renderer unmounts closed thread panels. Reject every mounted non-open
+panel marker before owner counting; never filter malformed markers away.
+Unmounted formatter evidence is not native pixels, clipping, focus or Return
+proof; all original Journey assertions remain required.
 
 Messaging objects represent complete per-Open windows. Different original
 operations on one conversation must each retain their own body/operation

@@ -37,12 +37,25 @@ export type CapturedReadObservation = {
   responseRead: CapturedReadOperation | null;
   reads: CapturedReadOperation[]; rows: CapturedRowRead[];
 };
+/** Formatter evidence is separate from whether the original DOM was mounted. */
+export type MessagingTimeEvidence = {
+  owner: 'desktop.chatMessageModel.formatChatMessageTime';
+  surface: 'main' | 'thread'; messageId: string; senderPtid: string; sentAtMs: number;
+  resolved: string; domState: 'mounted' | 'not-mounted' | 'not-on-surface';
+  domAt: { status: 'acquired'; value: string } | { status: 'unknown' };
+};
+export type MessagingWindowTimeEvidence = {
+  originalRequestId: string; main: MessagingTimeEvidence[];
+  /** Original prototype root has no timestamp UI; retain comparison evidence. */
+  thread?: { rootId: string; root: MessagingTimeEvidence; replies: MessagingTimeEvidence[] };
+};
 export type MessagingProjection = {
   kind: 'messaging'; objectKey: string; actorId: string; activationId: string;
   revision: string; authorityNamespace: string; sourceId: string;
   retention: 'fixture-presentation-only'; completeness: 'opened-context-complete';
   conversation: Conversation; messages: ChatMessage[];
   threads: Record<string, ThreadReply[]>; provenance: ArtifactRef[];
+  timeEvidence: MessagingWindowTimeEvidence[];
   openedBy: {
     originalRequestId: string; frameId: string; readRequestId: string; rowKey: string;
     destination: MessagingDestination; resolved: CapturedResourceRef; provenance: ArtifactRef[];
@@ -193,7 +206,7 @@ export type PrototypeSearchDemo = {
   initialFrameId: string;
   frames: (Omit<CapturedFrame, 'nativeObservationRef' | 'targets' | 'readObservation'> & { targets: DemoTarget[] })[];
   objects: Omit<MessagingProjection, 'provenance' | 'retention' | 'completeness'
-    | 'authorityNamespace' | 'sourceId' | 'revision' | 'openedBy'>[];
+    | 'authorityNamespace' | 'sourceId' | 'revision' | 'openedBy' | 'timeEvidence'>[];
   transitions: Omit<RecordedTransition, 'nativeActionRef' | 'nativeObservationRefs' | 'requestIds'>[];
 };
 export type DemoTarget = {

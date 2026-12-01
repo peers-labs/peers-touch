@@ -19,7 +19,7 @@ const owner = vi.hoisted(() => ({
   session: { authenticated: true, currentUser: { actorPtid: 'alice' }, sessionEpoch: 2, stationPeerId: 'station' },
   scope: { actorPtid: 'alice', stationPeerId: 'station', profileId: 'profile',
     endpointId: 'device', activationGeneration: 7 },
-  current: true, social: {} as Social, acquire: vi.fn(), display: { label: 'actual' },
+  current: true, social: {} as Social, acquire: vi.fn(), display: { accepted: true, label: 'actual' },
 }));
 vi.mock('../../store/session', () => ({ useSessionStore: { getState: () => owner.session } }));
 vi.mock('../../store/socialChat', () => ({
@@ -53,7 +53,7 @@ function fixture(thread = false) {
     threadLoadingMore: {}, threadHasMore: {}, threadNextCursor: {}, threadError: {}, threadCounts: {},
     reactions: { root: [{ actorPtid: 'alice', emoji: '👍' }] }, pinnedMessages: {},
     getIMMessages: (kind, id) => projectDesktopIMMessages(kind, id, owner.social.messages[id]),
-    getIMThreadMessages: (kind, id) => projectDesktopIMMessages(kind, id, owner.social.threadMessages[threadKey]),
+    getIMThreadMessages: (kind, id) => projectDesktopIMMessages(kind, id, owner.social.threadMessages[threadKey] ?? []),
     getIMConversations: () => [projectDesktopIMConversation({
       ulid: 'conversation', type: 'friend', name: 'Actual Bob', authorityStationId: 'station',
       unread: 0, lastActivity: new Date(12),
@@ -84,7 +84,7 @@ beforeEach(() => {
   useSearchStore.setState(emptySearchState());
   owner.session.sessionEpoch = 2; owner.current = true; owner.scope.activationGeneration = 7;
   owner.acquire.mockClear();
-  owner.display = { label: 'actual' };
+  owner.display = { accepted: true, label: 'actual' };
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -126,7 +126,7 @@ describe('original Messaging loaded target observation', () => {
       if (change === 'reaction') owner.social.reactions.root = [];
       if (change === 'destination') owner.social.activeSessionUlid = 'different';
       if (change === 'thread') owner.social.threadMessages['friend:conversation:root'] = [];
-      if (change === 'display') owner.display = { label: 'changed' };
+      if (change === 'display') owner.display = { accepted: true, label: 'changed' };
       expect(await pending).toEqual({ accepted: false, reason: 'scope-or-content-changed' });
       expect(owner.acquire).not.toHaveBeenCalled();
     },

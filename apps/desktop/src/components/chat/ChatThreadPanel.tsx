@@ -41,10 +41,10 @@ import {
 import { ChatDeleteConfirmOverlay } from './ChatDeleteConfirmOverlay';
 import { ChatMessageContent } from './message/ChatMessageContent';
 import {
+  formatChatMessageTime,
   isOwnMessage,
   isRecalledMessage,
   messageReplyToUlid,
-  messageTimestampDate,
   messageTimestampMs,
   replyPreviewForMessage,
   type ChatMessage,
@@ -62,13 +62,6 @@ const EMPTY_SOCIAL_MESSAGES: SocialMessage[] = [];
  * to fail.
  */
 const FRIEND_RECALL_WINDOW_MS = 4 * 60 * 1000 + 30 * 1000;
-
-function formatThreadTime(message: ChatMessage): string {
-  return messageTimestampDate(message)?.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  }) ?? '';
-}
 
 interface ThreadMessageItemProps {
   activeConversationId: string;
@@ -152,7 +145,7 @@ function ThreadMessageItem({
             <strong className="sc-thread__sender">
               {isOwn ? t('chat.social.thread.you') : senderName}
             </strong>
-            <span className="sc-thread__time">{formatThreadTime(message)}</span>
+            <span className="sc-thread__time">{formatChatMessageTime(message.sentAtMs, 'thread')}</span>
           </span>
           <span className="sc-thread__actions thread-reply-action">
             {!root && onReply && (

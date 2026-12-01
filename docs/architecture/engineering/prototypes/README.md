@@ -249,23 +249,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-d26c17f256311f30a06f37d4",
-        "revision": 33,
-        "request": "原生搜索打开历史私密评论时，动态页面内容把滚动容器撑高并被外层窗口裁掉。沿用当前动态原型的有界页面和容器内滚动，在ReadyView原页面容器恢复纵向flex布局。保留已认可的搜索头部、筛选栏和44px结果行；不改变评论控件，不重复聚焦或延长取证时间。",
-        "requestRef": ".local/pr193-moments-viewport-review/README.md及review-target.png；原生第六轮FAIL与aaa9797aa第九轮只读布局观察；当前1024和520窗口原型内部滚动检查PASS",
+        "id": "feedback-2f25325a5bfd445c24b40320",
+        "revision": 37,
+        "request": "准备UI-AC02的可还原同源实验及当前搜索基线送审：实际Portal glass样式宽窄行圆角均为11px；只将共享search.css的结果行圆角临时改为20px，宽窄亮暗实测后恢复原字节。保留44px行高、渐隐、单发送者与右侧元数据，生产构建及原生实验待本轮用户确认。",
+        "requestRef": ".local/pr193-search-review/current-portal-measurement；UI-PROMOTION-01/UI-AC02执行准备及same-source-experiment.md",
         "review": {
-          "sourceDigest": "768e29f7e9f3b02e828b782f7bc1debe8f79a050158a95806f2d82cf6ade3fa9",
-          "evidence": ".local/pr193-moments-viewport-review/review-target.png、README.md、prototype-observations.json、review-sheet-provenance.json；1024x800和520x800实际Portal滚轮检查全部PASS；对照左图为历史Native失败，右图为当前未改Web原型，非同对象或修复后Native证明。aaa9797aa的Chat原生94项PASS及10份同数据静态呈现PASS；完整互动及正式验收未证明。",
-          "target": "沿用当前Web原型：页面限于窗口剩余高度，动态及评论只在现有列表容器内滚动；生产修复位于ReadyView的原页面容器，保留页面实例与原Open/返回动作。搜索头部、46/54px筛选栏和44px结果行保持已认可形态。原型源码未改，生产修复待本轮确认。"
+          "sourceDigest": "3e8aa7df547c6c869d8b842df52ad35c426bda683b4cbf8de7d675ccf0d65cae",
+          "evidence": "沿用已独立签收的/tmp/pr193-current-search-experience/closed-package-framing/；Return与Kinds的独立receipt、decision和independent-checks-final.json实际均admitted=true，148-blob fence通过，全部25项要求与93条断言引用保留。实际Web对照图与完整基线UI字节未变。用户明确确认沿用容器内滚动并要求继续生产修复和原生复验；临时实验维持未批准、未执行。",
+          "target": "沿用当前原型的容器内滚动方案，继续现有基线的生产修复与原生复验。完整基线UI摘要3e8aa7df547c6c869d8b842df52ad35c426bda683b4cbf8de7d675ccf0d65cae；既有44px行高、渐隐、右侧元数据、单发送者与时间、header对齐和原始消息/线程定位与Return继续按已审查基线实施。此次确认不包含11→20→11临时圆角实验，最终结果行圆角仍为11px。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "user:shuxian",
         "request": "确认沿用对照图右侧原型的容器内滚动方案，继续生产修复和原生复验",
-        "evidence": "用户本轮明确确认.local/pr193-moments-viewport-review/review-target.png右侧当前Web原型的容器内滚动方案；确认原话为：确认沿用对照图右侧原型的容器内滚动方案，继续生产修复和原生复验。",
-        "sourceDigest": "768e29f7e9f3b02e828b782f7bc1debe8f79a050158a95806f2d82cf6ade3fa9",
-        "feedbackId": "feedback-d26c17f256311f30a06f37d4",
+        "evidence": "当前会话用户在本轮送审后明确确认沿用现有容器内滚动目标，并再次要求继续。仅记录现有基线的生产修复及原生复验确认，不将该原话扩展为临时圆角实验授权。",
+        "sourceDigest": "3e8aa7df547c6c869d8b842df52ad35c426bda683b4cbf8de7d675ccf0d65cae",
+        "feedbackId": "feedback-2f25325a5bfd445c24b40320",
         "prototypeId": "ui-system"
       }
     }

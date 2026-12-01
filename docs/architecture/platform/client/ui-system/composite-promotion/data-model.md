@@ -145,9 +145,29 @@ no-store 行返回 `COMMON_FIXTURE_REQUIRED`；Messaging 和 Social 目标分别
 Messaging 分支在 `search-replay-chat-common.ts` 核对原 Open、逐行读取、
 目标作用域、原写入回执、正文摘要、线程父对象和完整已加载顺序，再安装
 原型所需字段。正文与会话预览来自共同输入；发送者来自实际原身份投影。
-时间、头像颜色、未读和置顶只接收原 Chat DOM 已解析的值，观察与正文摘要
-共用原 Harness 的前后作用域检查。原生虚拟化后未挂载的行保持 unknown；
-Chat 必需呈现字段缺失时返回 `MISSING_MESSAGING_DISPLAY`，不补种子时间或颜色。
+头像颜色、未读和置顶保留原 Chat DOM 观察。消息时间另由原
+`chatMessageModel.formatChatMessageTime(sentAtMs, surface)` 唯一维护；
+main 与 thread 保留原本不同的零值判断及 locale 参数，不改变显示规则。
+DOM `at` 仍区分 acquired/unknown；`timeEvidence` 保存 formatter 的来源、
+分面、消息 ID、发送者、原投影时间戳、完整标签、挂载分类及同次 DOM 值。
+只有正确唯一的当前 owner 已建立，且该面没有该行时才记 not-mounted；
+线程面板关闭时原 renderer 卸载节点；所有已挂载面板 marker 都必须为 open，
+空值、closed 或非法 marker 在 owner 判定前拒绝，不能从采集范围中筛掉。
+主面原本排除的线程回复记 not-on-surface。重复、隐藏、错归属或缺时间节点
+明确失败，mounted 标签必须与 formatter 一致，0 必须是已知空串。
+观察与所有分类进入原 Harness 的摘要 await 前后快照；期间任何变化均拒绝。
+
+`originalMessagingFields` 是组装与准备共同消费的唯一验证/映射。
+每个原 Open 独立保存 main、thread root 与 replies 的 `timeEvidence`，
+闭合 schema 和既有 prepared fingerprint 共同约束；原型不导入 Desktop
+formatter，不从 ts 重算或用种子补时间。原型 ThreadSheet 不展示根时间，
+根的 thread 证据仍独立保存与比较，不加入 replies 或复制正文回执。
+根与回复直接消费原 `buildChatThreadSurface`；已加载根优先、回复排除根，
+没有已加载回复才使用主窗口回复。原已加载线程顺序另存 `loadedMessageIds`，
+`replySource` 保留实际选择来源；原根正文仍只有既有回执。
+所有原始线程行进入前后摘要检查，跨窗口同 ID 的完整投影不一致在采集前拒绝。
+Portal 同一映射核对完整已加载顺序和来源，拒绝根作为回复以及未挂载根证据。
+此证据不证明未挂载行的像素、裁剪或焦点；原生目标/Return Journey 仍必需。
 当前预览绑定原 owner 从已加载主消息中选中的确切 ID；窗口外的缓存预览
 保持未绑定。每次原 Open 的窗口独立按该操作准入和安装，不以一页历史替换
 另一页并声明完整。

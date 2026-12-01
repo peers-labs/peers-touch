@@ -1,5 +1,6 @@
 /** Observes the context loaded by the original Messaging Open; never acquires it. */
 import { toJson } from '@bufbuild/protobuf';
+import { buildChatThreadSurface } from '@peers-touch/client-chat-core';
 import { ConversationKind, ConversationSchema, ConversationStatus } from '../../gen/proto/domain/chat/conversation_pb';
 import { ResourceRefSchema, SourceReadStateSchema } from '../../gen/proto/domain/search/search_pb';
 import { messagingDomainRuntime } from '../../messaging/runtime';
@@ -55,15 +56,27 @@ function captureLoadedTarget(originalRequestId: string) {
   const rootId = anchor?.threadRootUlid;
   if (rootId && social.openThreadRootUlid !== rootId) return refused('thread-destination-changed');
   const threadKey = rootId ? socialThreadKey(kind, conversationId, rootId) : undefined;
-  const replies = rootId ? social.getIMThreadMessages(kind, conversationId, rootId) : [];
-  if (rootId && (!messages.some(message => message.id === rootId)
+  const loadedThreadMessages = rootId ? social.getIMThreadMessages(kind, conversationId, rootId) : [];
+  const threadSurface = rootId ? buildChatThreadSurface({
+    rootUlid: rootId, currentMessages: messages, loadedThreadMessages,
+  }) : undefined;
+  const threadRoot = threadSurface?.rootMessage;
+  const replies = threadSurface?.replies ?? [];
+  if (rootId && (!threadRoot || threadRoot.id !== rootId
+    || !messages.some(message => message.id === rootId)
     || !replies.some(message => message.id === messageId))) return refused('missing-loaded-thread');
+  // The renderer prefers a loaded root. Every overlapping raw row must agree
+  // with the main projection, including body and exact timestamp, before capture.
+  if (loadedThreadMessages.some(message => {
+    const main = messages.find(item => item.id === message.id);
+    return main && signature(main) !== signature(message);
+  })) return refused('mixed-loaded-thread');
   // Common Search samples are TEXT only. Do not discard media or service content.
   const validWindow = (window: DesktopIMMessageProjection[]) =>
     new Set(window.map(message => message.id)).size === window.length && window.every(message =>
       message.id && message.senderPtid && message.conversationId === conversationId
       && message.type === 1 && !message.attachments.length && !message.serviceMessage);
-  if (!validWindow(messages) || !validWindow(replies)) return refused('unsupported-loaded-window');
+  if (!validWindow(messages) || !validWindow(loadedThreadMessages) || !validWindow(replies)) return refused('unsupported-loaded-window');
   const projection = social.getIMConversations().find(item => item.id === conversationId);
   if (!projection) return refused('missing-conversation-projection');
   // getIMConversations selects the last loaded main message. The message
@@ -77,15 +90,17 @@ function captureLoadedTarget(originalRequestId: string) {
     || projection.preview.content !== previewMessage.content)) {
     return refused('unbound-conversation-preview');
   }
+  const presentation = observeMessagingPresentation(conversationId, messages,
+    rootId ? { rootId, root: threadRoot!, replies } : undefined);
+  if (!presentation.accepted) return refused(`messaging-presentation:${presentation.reason}`);
   const snapshot = structuredClone({
     identity, originalOpen: open, scope, actorId: scope.actorPtid, sessionEpoch: session.sessionEpoch,
     conversation: toJson(ConversationSchema, conversation), projection,
     previewId: projection.preview ? previewMessage!.id : undefined,
     destination: rootId ? { kind: 'thread' as const, conversationId, rootId, replyId: messageId! }
       : { kind: 'conversation' as const, conversationId, ...(messageId ? { messageId } : {}) },
-    messages, replies, rootId,
-    presentation: observeMessagingPresentation(conversationId, messages,
-      rootId ? { rootId, replies } : undefined),
+    messages, replies, rootId, loadedThreadMessages,
+    presentation,
     // Preserve what the original owner knows, including absent paging metadata.
     window: {
       loaded: social.messages[conversationId] !== undefined, loading: social.loading,
@@ -153,7 +168,10 @@ export async function observeSearchMessagingTarget({ originalRequestId }: { orig
     noStore: value.originalOpen.read!.sources.some(source => source.sourceId === value.originalOpen.sourceId && source.noStore),
     conversation: value.conversation, conversationDisplay, preview: previewObservation,
     presentation: value.presentation,
-    messages, ...(value.rootId ? { thread: { rootId: value.rootId, replies, window: value.threadWindow } } : {}),
+    messages, ...(value.rootId ? { thread: { rootId: value.rootId, replies, window: value.threadWindow,
+      loadedMessageIds: value.loadedThreadMessages.map(message => message.id),
+      replySource: value.loadedThreadMessages.some(message => message.id !== value.rootId)
+        ? 'loaded-thread' as const : 'current-messages' as const } } : {}),
     window: value.window, senders: value.senders, reactions: value.reactions, pins: value.pins,
   };
 }

@@ -28,6 +28,7 @@ import type { DesktopIMSenderProfileProjection } from '../../../store/socialProj
 import { actorDisplayName } from '../../../store/socialProfileProjection';
 import { ChatMessageContent } from './ChatMessageContent';
 import {
+  formatChatMessageTime,
   isBareEmojiOnlyMessage,
   isEncryptedPlaceholder,
   isFriendMessage,
@@ -82,12 +83,6 @@ interface ChatMessageRowProps {
   threadPreviewMessages: ChatMessage[];
   threadUnreadCount: number;
   timelineGap: boolean;
-}
-
-function formatMsgTime(sentAtMs: number): string {
-  if (sentAtMs <= 0) return '';
-  const d = new Date(sentAtMs);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function ReplyBlock({
@@ -673,7 +668,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             data-own={isOwn ? 'true' : 'false'}
           >
             <span className={`sc-msg-time${compact ? ' sc-msg-time--compact' : ''}`}>
-              {formatMsgTime(message.sentAtMs)}
+              {formatChatMessageTime(message.sentAtMs, 'main')}
             </span>
             {editedAtMs && !isRecalled && (
               <PtTooltip label={
