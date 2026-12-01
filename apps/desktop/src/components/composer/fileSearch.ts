@@ -48,6 +48,9 @@ export interface FileSearchIndex {
   files: AgentWorkspaceEntry[];
   /** True when one of the safety caps was reached before walking completed. */
   capped: boolean;
+  root: string;
+  pendingDirs: string[];
+  pendingEntries: AgentWorkspaceEntry[];
 }
 
 export function isWorkspaceUnavailableError(error: unknown): boolean {
@@ -59,35 +62,39 @@ export function isWorkspaceUnavailableError(error: unknown): boolean {
 
 // Breadth-first walk of the authorized workspace. Symlinked directories are
 // skipped to avoid cycles; ignored/hidden directories are never descended.
-export async function buildWorkspaceFileIndex(): Promise<FileSearchIndex> {
-  const files: AgentWorkspaceEntry[] = [];
-  const queue: string[] = [''];
+export async function buildWorkspaceFileIndex(previous?: FileSearchIndex, assertCurrent?: () => void): Promise<FileSearchIndex> {
+  const files = [...previous?.files ?? []];
+  const queue = [...previous?.pendingDirs ?? ['']];
+  const entries = [...previous?.pendingEntries ?? []];
+  let root = previous?.root ?? '';
+  const firstFileCount = files.length;
   let visitedDirs = 0;
-  let capped = false;
 
-  while (queue.length > 0) {
-    if (visitedDirs >= FILE_SEARCH_MAX_DIRS) {
-      capped = true;
-      break;
+  while (entries.length || queue.length) {
+    assertCurrent?.();
+    if (files.length - firstFileCount >= FILE_SEARCH_MAX_FILES) break;
+    if (!entries.length) {
+      if (visitedDirs >= FILE_SEARCH_MAX_DIRS) break;
+      const path = queue.shift();
+      if (path === undefined) break;
+      visitedDirs += 1;
+      const listing = await api.agentWorkspaceFsList(path);
+      assertCurrent?.();
+      if (root && root !== listing.root) throw new Error('chat.input.workspaceChanged');
+      root = listing.root;
+      entries.push(...listing.entries);
     }
-    const path = queue.shift()!;
-    visitedDirs += 1;
-    const listing = await api.agentWorkspaceFsList(path);
-    for (const entry of listing.entries) {
+    while (entries.length && files.length - firstFileCount < FILE_SEARCH_MAX_FILES) {
+      const entry = entries.shift()!;
       if (entry.isDir) {
         if (!entry.isSymlink && !isIgnoredDir(entry.name)) {
           queue.push(entry.relativePath);
         }
       } else {
         files.push(entry);
-        if (files.length >= FILE_SEARCH_MAX_FILES) {
-          capped = true;
-          break;
-        }
       }
     }
-    if (capped) break;
   }
 
-  return { files, capped };
+  return { files, capped: Boolean(queue.length || entries.length), root, pendingDirs: queue, pendingEntries: entries };
 }

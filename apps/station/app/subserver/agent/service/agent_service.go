@@ -9,7 +9,6 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
-	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"gorm.io/gorm"
@@ -266,7 +265,7 @@ func (s *AgentService) UpdateAgent(ctx context.Context, options domain.AgentUpse
 	return &updatedAgent, nil
 }
 
-func (s *AgentService) DeleteAgent(ctx context.Context, actorPTID, agentID string) error {
+func (s *AgentService) DeleteAgent(ctx context.Context, actorPTID, agentID string, expectedScopeHash ...string) error {
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return err
@@ -289,6 +288,20 @@ func (s *AgentService) DeleteAgent(ctx context.Context, actorPTID, agentID strin
 			func(tx *gorm.DB) error {
 				if err := s.checkAgentDeletion(ctx, tx, actorPTID, agentID); err != nil {
 					return err
+				}
+				if len(expectedScopeHash) > 0 {
+					preview, err := s.previewAgentDeletionTx(ctx, tx, actorPTID, agentID)
+					if err != nil {
+						return err
+					}
+					if strings.TrimSpace(expectedScopeHash[0]) == "" {
+						return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+							"deletion impact must be reviewed before confirmation", nil)
+					}
+					if preview.ScopeHash != expectedScopeHash[0] {
+						return errcode.New(errcode.AgentVersionConflict, http.StatusConflict,
+							"Agent deletion scope changed; review the updated impact", nil)
+					}
 				}
 				var count int64
 				if err := tx.Model(&persistence.Conversation{}).
@@ -345,13 +358,7 @@ func (s *AgentService) checkAgentDeletion(ctx context.Context, tx *gorm.DB, acto
 			"ptid = ? AND target_agent_id = ? AND deleted_at IS NULL AND status IN ?",
 			strings.TrimSpace(actorPTID),
 			record.ID,
-			[]int32{
-				int32(model.EvaluationRunStatus_EVALUATION_RUN_STATUS_DRAFT),
-				int32(model.EvaluationRunStatus_EVALUATION_RUN_STATUS_PENDING),
-				int32(model.EvaluationRunStatus_EVALUATION_RUN_STATUS_RUNNING),
-				int32(model.EvaluationRunStatus_EVALUATION_RUN_STATUS_CANCEL_INTENT_COMMITTED),
-				int32(model.EvaluationRunStatus_EVALUATION_RUN_STATUS_CANCELLING),
-			},
+			agentDeletionEvaluationStatuses(),
 		).
 		Count(&activeRuns).Error; err != nil {
 		logger.Errorf(

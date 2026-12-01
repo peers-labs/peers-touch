@@ -173,6 +173,10 @@ visible. Failed authority reads clear the affected projection and expose a
 plain-language retry. Session reset, view replacement and policy withdrawal
 invalidate pending work. Default saves serialize against the last observed
 account revision and cannot be overwritten by an older read.
+An empty Provider/model pair clears that account's default using the same
+observed revision. Revision zero applies only before the account's first write.
+A partial pair is invalid; clearing a deleted or unavailable Provider does not
+require that Provider to remain selectable.
 
 Federation management belongs in Dashboard. Desktop's internal Federation
 runtime may consume topology and identity projections for communication, but

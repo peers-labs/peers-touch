@@ -6,6 +6,7 @@ import { Flexbox } from 'react-layout-kit';
 import { useTranslation } from 'react-i18next';
 
 import type { ExportTurnDiagnosticsResponse } from '../../../gen/proto/domain/agent/agent_pb';
+import { ToolCallStatus } from '../../../gen/proto/domain/agent/agent_pb';
 import { loadAgentTurnDiagnostics } from '../../../diagnostics/agentTurnEvidence';
 
 function diagnosticJson(value: ExportTurnDiagnosticsResponse): string {
@@ -34,12 +35,17 @@ export function turnDiagnosticsExportFilename(
   return `turn-${turnId}-diagnostics.json`;
 }
 
-export function TurnDetailsView({ turnId }: { turnId: string }) {
+export function TurnDetailsView({ turnId, onAbandonUnknownReceipts }: {
+  turnId: string;
+  onAbandonUnknownReceipts?: () => Promise<void>;
+}) {
   const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const [diagnostics, setDiagnostics] = useState<ExportTurnDiagnosticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [abandoning, setAbandoning] = useState(false);
+  const [abandonError, setAbandonError] = useState(false);
   const loadRequestRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -91,6 +97,20 @@ export function TurnDetailsView({ turnId }: { turnId: string }) {
     URL.revokeObjectURL(href);
   }, [diagnostics]);
 
+  const abandon = async () => {
+    if (!onAbandonUnknownReceipts) return;
+    setAbandoning(true);
+    setAbandonError(false);
+    try {
+      await onAbandonUnknownReceipts();
+      await load();
+    } catch {
+      setAbandonError(true);
+    } finally {
+      setAbandoning(false);
+    }
+  };
+
   if (loading) {
     return <Spin data-turn-details-state="loading" />;
   }
@@ -116,6 +136,9 @@ export function TurnDetailsView({ turnId }: { turnId: string }) {
 
   const replay = diagnostics.replay;
   const usage = replay.attempts[replay.attempts.length - 1]?.usage;
+  const unknownReceipts = replay.toolCalls.filter(
+    (tool) => tool.status === ToolCallStatus.UNKNOWN_SIDE_EFFECT,
+  );
 
   return (
     <Flexbox data-turn-details data-turn-details-state="ready" gap={16}>
@@ -131,6 +154,51 @@ export function TurnDetailsView({ turnId }: { turnId: string }) {
           {t('chat.message.turnDetails.export')}
         </Button>
       </Flexbox>
+
+      {unknownReceipts.length > 0 && (
+        <Flexbox gap={8}>
+          <Typography.Text strong>{t('chat.message.action.inspectReceipt')}</Typography.Text>
+          {unknownReceipts.map((tool) => (
+            <Flexbox
+              key={tool.toolCallId}
+              data-turn-details-receipt={tool.toolCallId}
+              data-turn-details-receipt-status="unknown_side_effect"
+              data-turn-details-receipt-result-id={tool.resultId || undefined}
+              gap={6}
+            >
+              <Flexbox horizontal gap={8} align="center">
+                <Typography.Text strong>{tool.toolName}</Typography.Text>
+                <Tag color="orange">{t('chat.message.toolCall.status.unknown_side_effect')}</Tag>
+              </Flexbox>
+              <Typography.Text
+                type="secondary"
+                data-turn-details-receipt-abandoned={tool.unknownReceiptAbandonedAt ? 'true' : undefined}
+              >
+                {t(tool.unknownReceiptAbandonedAt
+                  ? 'chat.message.unknownReceiptEnded'
+                  : 'chat.message.unknownReceiptPaused')}
+              </Typography.Text>
+              <Typography.Text code>{tool.toolCallId}</Typography.Text>
+              {tool.redactedArguments && (
+                <Typography.Text>{tool.redactedArguments}</Typography.Text>
+              )}
+              {!tool.resultId && (
+                <Typography.Text>{t('chat.message.turnDetails.receiptNoResult')}</Typography.Text>
+              )}
+            </Flexbox>
+          ))}
+          {onAbandonUnknownReceipts && unknownReceipts.some((tool) => !tool.unknownReceiptAbandonedAt) && (
+            <Button data-turn-details-abandon-unknown loading={abandoning} onClick={() => void abandon()}>
+              {t('chat.message.unknownReceiptEndAction')}
+            </Button>
+          )}
+          {abandonError && (
+            <Typography.Text type="danger" data-turn-details-abandon-error>
+              {t('chat.message.unknownReceiptEndFailed')}
+            </Typography.Text>
+          )}
+        </Flexbox>
+      )}
 
       <Flexbox gap={8}>
         <Typography.Text strong>{t('chat.message.turnDetails.usage')}</Typography.Text>

@@ -1,6 +1,11 @@
 import { Copy, Pencil, Trash2, RefreshCw, RotateCcw, GitBranch, ChevronRight, Eraser, Languages, MessageSquareMore, Download, Forward, Activity } from 'lucide-react';
 import type { MessageActionDef, MessageActionContext } from './types';
+import type { ChatMessage } from '../../../store/chat';
 import { isActiveOperation } from '../../../store/streaming';
+
+export function hasUnknownToolSideEffect(message: Pick<ChatMessage, 'toolCalls'>): boolean {
+  return message.toolCalls?.some((tool) => tool.status === 'unknown_side_effect') === true;
+}
 
 export function buildMessageActions(ctx: MessageActionContext): {
   primary: MessageActionDef[];
@@ -8,6 +13,22 @@ export function buildMessageActions(ctx: MessageActionContext): {
 } {
   const { message, operation } = ctx;
   const isActive = isActiveOperation(operation);
+
+  if (message.role === 'assistant' && hasUnknownToolSideEffect(message)) {
+    return {
+      primary: !isActive && !message.loading && message.turnId && ctx.onTurnDetails
+        ? [{
+          key: 'turnDetails',
+          label: 'chat.message.action.inspectReceipt',
+          icon: Activity,
+          onClick: ctx.onTurnDetails,
+        }]
+        : [],
+      menu: [
+        { key: 'copy', label: 'chat.message.action.copy', icon: Copy, onClick: ctx.onCopy, hidden: !message.content },
+      ],
+    };
+  }
 
   if (
     operation?.runState === 'recovery_failed'

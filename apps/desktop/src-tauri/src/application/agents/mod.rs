@@ -1,6 +1,6 @@
 use crate::application::station_runtime::client::{self as station_client, StationClient};
 use crate::contracts::{
-    AgentCreateInput, AgentDuplicateInput, AgentIdInput, AgentSearchInput, AgentSelectInput,
+    AgentCreateInput, AgentDeleteInput, AgentDuplicateInput, AgentIdInput, AgentSearchInput, AgentSelectInput,
     AgentUpdateInput, StubPayload,
 };
 use crate::error::{AppResult, ErrorCode};
@@ -788,15 +788,35 @@ pub fn agents_update(
     }
 }
 
+pub fn agents_delete_preview(
+    station_client: &StationClient,
+    token: &str,
+    input: AgentIdInput,
+) -> AppResult<StubPayload> {
+    if input.id.trim().is_empty() {
+        return invalid_argument("id is required");
+    }
+    if let Err(error) = require_token(token) {
+        return error;
+    }
+    match station_client.request_json_auth(
+        Method::POST, "/sub-agent/agent/delete/preview", token, None,
+        Some(&json!({"agent_id": input.id})),
+    ) {
+        Ok(result) => success_payload("agents_delete_preview", result),
+        Err(error) => station_failure(error, "Failed to preview Agent deletion"),
+    }
+}
+
 pub fn agents_delete(
     station_client: &StationClient,
     actor_ptid: &str,
     token: &str,
-    input: AgentIdInput,
+    input: AgentDeleteInput,
 ) -> AppResult<StubPayload> {
     tracing::info!(command = "agents_delete", agent_id = %input.id, "Deleting agent");
-    if input.id.trim().is_empty() {
-        return invalid_argument("id is required");
+    if input.id.trim().is_empty() || input.expected_scope_hash.trim().is_empty() {
+        return invalid_argument("id and expected_scope_hash are required");
     }
     if let Err(error) = require_token(token) {
         return error;
@@ -806,7 +826,7 @@ pub fn agents_delete(
         "/sub-agent/agent/delete",
         token,
         None,
-        Some(&json!({"agent_id": input.id})),
+        Some(&json!({"agent_id": input.id, "expected_scope_hash": input.expected_scope_hash})),
     ) {
         Ok(_) => {
             let _ = agents_list(station_client, actor_ptid, token);
@@ -1044,7 +1064,8 @@ mod tests {
         assert_eq!(body["thinking_mode"], "disabled");
         assert_eq!(body["identity_prompt"], "You are precise.");
         assert_eq!(body["agent_config_prompt"], "Use workspace conventions.");
-        assert_eq!(body["config_json"], "{\"openingMessage\":\"Ready\"}");
+        let config: Value = serde_json::from_str(body["config_json"].as_str().unwrap()).unwrap();
+        assert_eq!(config["openingMessage"], "Ready");
     }
 
     #[test]

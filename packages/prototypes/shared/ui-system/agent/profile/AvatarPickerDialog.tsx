@@ -63,7 +63,8 @@ export function AvatarPickerDialog({ agent, onClose, onChange }: AvatarPickerDia
       id: 'initial',
       label: t('agent.profile.avatar.initial'),
       content: (
-        <Flex direction="column" align="center" gap={12} className="pa-avatar-picker__pane">
+        <Flex direction="column" align="center" justify="center" gap={12}
+          className="pa-avatar-picker__pane pa-avatar-picker__pane--center">
           <AgentAvatar name={agent.name} size={72} />
           <Text tone="secondary">{t('agent.profile.avatar.initialHint', { name: agent.name })}</Text>
           <Button actionId="avatar.use-initial" emphasis="primary"
@@ -139,7 +140,10 @@ export function AvatarPickerDialog({ agent, onClose, onChange }: AvatarPickerDia
   return (
     <Dialog open title={t('agent.profile.changeAvatar')} width={440}
       closeLabel={t('agent.common.cancel')} onDismiss={onClose}>
-      <Tabs items={items} value={tab} onValueChange={value => setTab(value as PickerTab)} />
+      {/* Fixed picker viewport: all three panels share one height and scroll
+          internally, so switching tabs never resizes the dialog. */}
+      <Tabs items={items} value={tab} onValueChange={value => setTab(value as PickerTab)}
+        className="pa-avatar-picker" panelClassName="pa-avatar-picker__panel" />
     </Dialog>
   );
 }

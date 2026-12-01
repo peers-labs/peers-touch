@@ -69,6 +69,58 @@ Harness and API observations are supporting evidence only. A required UI action
 or receiver-visible assertion cannot be satisfied by directly invoking a
 Harness action, reading a private Store, or checking only an API response.
 
+Disposable Actor reset can remove Provider records and credentials. A live
+Journey that consumes an optional approved-profile Key must prepare its model
+through its original setup owner after reset and before its first Scenario.
+Register the supplied Key with Core's existing credential redaction recorder
+before reset. The Key's presence does not transfer ownership of deterministic
+Suite fixtures or require a Key from Journeys that reuse an existing model.
+Shared live models are configured through the authenticated Dashboard owner;
+personal Provider creation cannot configure Station-managed models. Read the
+Provider revision after setting its credential, then grant the actual Suite
+actor through the existing grant owner and reconcile its selectable projection.
+Provider-neutral live fixtures use automatic thinking; explicit modes require
+the selected model's declared support.
+Tool-generated file delivery reads the immutable AFTER original through the
+visible Portal reader and compares its complete bytes with the write receipt.
+Native Save and opening the actual downloaded file remain separate proofs.
+The Portal reader may appear asynchronously below the diff viewport. Within
+one bounded wait, scroll the exact immutable reader after it appears and check
+its actual visibility before reading it. Reveal the original source line and
+feedback or download controls before their native actions. Accepted tool receipts automatically upload
+their originals. Consume the matching private locator when present; click the
+original upload control at most once when it is visible and still needed.
+Delivery must retain the original receipt, snapshot, size and hash identity.
+For byte-paged originals, preview bytes can commit before the read callback
+releases a temporarily disabled navigation control. Wait for a mid-file next
+control to become available; only the original total byte boundary can mean EOF.
+Keep every page's exact byte comparison and the final disabled-control assertion.
+The Linux Cell image supplies Chinese fonts for native receiver captures.
+Its system Python also supplies Pillow for the original PNG clipboard verifier.
+Installing the runner's requirements locally cannot equip that remote interpreter.
+The Containerfile checks PNG encoding and decoding before an image can be used;
+keep this dependency with the image owner rather than installing it per Scenario.
+
+The remote Linux Native adapter carries its complete JSON request on stdin at
+both the SSH and Docker exec hops. Image content stays base64 inside that JSON,
+but the request itself must not be encoded again into a command argument:
+an ordinary native screenshot can exceed the host's per-argument limit.
+Keep the existing Cell/run/container lease and operation checks before Docker
+execution. The same transport preserves complete bytes for text and image
+operations; shrinking the screenshot or changing the clipboard oracle cannot
+repair transport. Run `test_native_desktop_linux.NativeDesktopLinuxAdapterInputTest`
+for large input, Unicode, exact decoded bytes and malformed-request refusal.
+
+The original Native Journey's `wait_visible_element` and
+`visible_element_state` return visible-state dictionaries, not Selenium
+elements. After a native action changes a view, observe its current attributes
+through the same visibility owner; neither a stale snapshot nor element methods
+on that dictionary can prove the new view. The original models Journey on
+`032d72dab8ea4217f66f3493ea296c327b2b7132` displayed `/help` but failed by calling
+`get_attribute` on its palette snapshot. Keep the real help click and current
+help-view assertion, and run `chat_composer_scenarios_test` for dictionary state,
+view transition and stale-snapshot refusal.
+
 ## Why this is non-negotiable
 
 Scenario-owned provisioning multiplies build, launch, login, cleanup, evidence,

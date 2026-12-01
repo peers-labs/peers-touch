@@ -28,15 +28,16 @@ func TestDelegatedTurnConfigInheritsActorDepthAndPinnedBudget(t *testing.T) {
 		MaxAttachmentBytes:    4096,
 	}
 	parent := &TurnConfig{
-		ActorID:           "ptid:person:owner",
-		AgentID:           "agent-1",
-		ConversationID:    "conversation-1",
-		Provider:          "provider-1",
-		Model:             "model-1",
-		ThinkingMode:      domain.ThinkingModeDisabled,
-		RuntimeBudget:     parentBudget,
-		Depth:             1,
-		ContextWindowSize: 128000,
+		ActorID:                   "ptid:person:owner",
+		AgentID:                   "agent-1",
+		ConversationID:            "conversation-1",
+		ClientCapabilitySessionID: "parent-device-session",
+		Provider:                  "provider-1",
+		Model:                     "model-1",
+		ThinkingMode:              domain.ThinkingModeDisabled,
+		RuntimeBudget:             parentBudget,
+		Depth:                     1,
+		ContextWindowSize:         128000,
 	}
 	task := &domain.DelegationTask{TaskID: "child-1", Depth: 2}
 
@@ -50,12 +51,17 @@ func TestDelegatedTurnConfigInheritsActorDepthAndPinnedBudget(t *testing.T) {
 		t.Fatalf("derive delegated turn config: %v", err)
 	}
 	if child.ActorID != parent.ActorID ||
+		child.ClientCapabilitySessionID != parent.ClientCapabilitySessionID ||
 		child.Provider != parent.Provider ||
 		child.Model != parent.Model ||
 		child.Depth != task.Depth ||
 		len(child.RestrictedTools) != 1 ||
 		child.RestrictedTools[0] != "tool-a" {
 		t.Fatalf("delegated turn lost parent authority: %+v", child)
+	}
+	if child.AuthorizedCapabilities != nil || child.PinnedReadinessSnapshot != nil ||
+		child.AttemptID != "" || child.TurnID != "" {
+		t.Fatalf("delegated turn reused parent execution authority: %+v", child)
 	}
 	inherited, err := effectiveRuntimeBudget(
 		defaultRuntimeBudget(int32(parent.ContextWindowSize)),

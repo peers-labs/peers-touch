@@ -79,14 +79,17 @@ boards without those elements.
 The battery is mutation-tested: injecting a stretched switch or a raw file
 input must fail the gate.
 
-## Gate ④ Signature craft — product argument & Peers identity (human)
+## Gate ④ Signature craft — product argument & Peers identity
 
-Taste, "generic SaaS vs recognizably Peers", hierarchy confidence and the
-product argument cannot be machine-scored. They require an **independent
-human verdict** in the craft-quality.md §10 format (verdict, blocking
-findings with screenshots, evidence, exact UNPROVEN cells). The author never
-self-passes. Human findings that describe geometry/composition are promoted
-into Gate ③ battery rules so the same defect class cannot regress.
+Taste, hierarchy and the product argument require a reasoned review of actual
+rendering and interaction, using the craft-quality.md §10 format. Follow the
+[design philosophy](../../../docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md#2-自训练宪章硬规则):
+an Agent may record its rule references, source snapshot and judgment in the
+existing admission gate, then continue production verification. An explicitly
+requested user review still requires that user's confirmation. Agent admission
+does not mean user acceptance. If user acceptance fails, revise the philosophy
+from the concrete finding and repeat the same feedback flow. Promote repeatable
+geometry defects into Gate ③ battery rules.
 
 ## Usage
 

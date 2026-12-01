@@ -15,8 +15,15 @@ var optionWrapper = option.NewWrapper[Options](serverOptionsKey{}, func(options 
 type Options struct {
 	*option.Options
 
-	DBName string
-	Path   string
+	DBName                string
+	Path                  string
+	ContextWindowsEnabled bool
+}
+
+func WithContextWindowsEnabled(enabled bool) option.Option {
+	return optionWrapper.Wrap(func(o *Options) {
+		o.ContextWindowsEnabled = enabled
+	})
 }
 
 func WithDBName(dbName string) option.Option {

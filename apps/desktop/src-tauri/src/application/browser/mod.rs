@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -33,6 +33,7 @@ use tauri::{AppHandle, Emitter};
 use crate::infrastructure::storage;
 
 mod agent_tools;
+mod agent_execution;
 pub(crate) use agent_tools::AgentBrowserBridge;
 
 /// Readiness-only proof: a managed browser host is actually launchable.
@@ -60,9 +61,9 @@ pub(crate) struct HostInfo {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TabMeta {
-    tab_id: String,
+    pub(crate) tab_id: String,
     generation: u64,
-    url: String,
+    pub(crate) url: String,
     title: String,
 }
 
@@ -73,7 +74,10 @@ pub(crate) struct BrowserMeta {
     engine: String,
     status: String,
     lease: String,
-    tabs: Vec<TabMeta>,
+    pub(crate) lease_version: u64,
+    handoff_request_id: String,
+    screenshot_required: bool,
+    pub(crate) tabs: Vec<TabMeta>,
     started_at_ms: u64,
 }
 
@@ -125,18 +129,28 @@ pub(crate) struct BrowserError {
 
 impl BrowserError {
     fn invalid(message: impl Into<String>) -> Self {
-        Self { code: "BROWSER_INVALID_ARGUMENT", message: message.into() }
+        Self {
+            code: "BROWSER_INVALID_ARGUMENT",
+            message: message.into(),
+        }
     }
     fn unavailable(message: impl Into<String>) -> Self {
-        Self { code: "BROWSER_HOST_UNAVAILABLE", message: message.into() }
+        Self {
+            code: "BROWSER_HOST_UNAVAILABLE",
+            message: message.into(),
+        }
     }
     fn failed(message: impl Into<String>) -> Self {
-        Self { code: "BROWSER_EXECUTION_FAILED", message: message.into() }
+        Self {
+            code: "BROWSER_EXECUTION_FAILED",
+            message: message.into(),
+        }
     }
     fn stale() -> Self {
         Self {
             code: "BROWSER_SNAPSHOT_REF_STALE",
-            message: "element ref belongs to an older observation; snapshot/observe again".to_string(),
+            message: "element ref belongs to an older observation; snapshot/observe again"
+                .to_string(),
         }
     }
 }
@@ -152,6 +166,7 @@ impl std::fmt::Display for BrowserError {
 struct TabHandle {
     id: String,
     page: tokio::sync::Mutex<Option<Page>>,
+    screencast: tokio::sync::Mutex<()>,
     generation: AtomicU64,
     url: Mutex<String>,
     title: Mutex<String>,
@@ -175,6 +190,7 @@ impl TabHandle {
         Self {
             id,
             page: tokio::sync::Mutex::new(Some(page)),
+            screencast: tokio::sync::Mutex::new(()),
             generation: AtomicU64::new(generation),
             url: Mutex::new(url),
             title: Mutex::new(title),
@@ -207,6 +223,14 @@ pub(crate) struct SessionHandle {
     // Active screencast supervisors keyed by tab id; firing the sender stops
     // the frame stream for that tab.
     casts: Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>>,
+    // One complete browser transaction owns this lock, including post-action
+    // observation, artifact storage and Station acknowledgement. Takeover
+    // drains the admitted transaction before it becomes visible to the user.
+    control: Arc<tokio::sync::Mutex<()>>,
+    human_control: AtomicBool,
+    lease_version: AtomicU64,
+    handoff_request_id: Mutex<String>,
+    screenshot_required: AtomicBool,
 }
 
 fn registry() -> &'static Mutex<HashMap<String, Arc<SessionHandle>>> {
@@ -324,9 +348,7 @@ async fn launch_browser(data_dir: &Path, headless: bool) -> Result<Browser, Brow
     if headless {
         // headless=new renders the full browser pipeline off-screen: no OS
         // window is ever mapped, while CDP screenshots/input stay identical.
-        builder = builder
-            .arg(("headless", "new"))
-            .arg("disable-gpu");
+        builder = builder.arg(("headless", "new")).arg("disable-gpu");
     }
     let config = builder
         .build()
@@ -335,9 +357,7 @@ async fn launch_browser(data_dir: &Path, headless: bool) -> Result<Browser, Brow
         .await
         .map_err(|error| BrowserError::failed(format!("launch browser host: {error}")))?;
     // Drive the CDP connection in the background for the session lifetime.
-    tauri::async_runtime::spawn(async move {
-        while handler.next().await.is_some() {}
-    });
+    tauri::async_runtime::spawn(async move { while handler.next().await.is_some() {} });
     Ok(browser)
 }
 
@@ -374,6 +394,11 @@ pub(crate) async fn create_session(
         started_at_ms: now_ms(),
         data_dir,
         casts: Mutex::new(HashMap::new()),
+        control: Arc::new(tokio::sync::Mutex::new(())),
+        human_control: AtomicBool::new(false),
+        lease_version: AtomicU64::new(0),
+        handoff_request_id: Mutex::new(String::new()),
+        screenshot_required: AtomicBool::new(false),
     });
     registry()
         .lock()
@@ -398,7 +423,10 @@ impl SessionHandle {
             session_id: self.id.clone(),
             engine: self.engine.clone(),
             status: "active".to_string(),
-            lease: "agent".to_string(),
+            lease: if self.human_control.load(Ordering::Acquire) { "human" } else { "agent" }.to_string(),
+            lease_version: self.lease_version.load(Ordering::Acquire),
+            handoff_request_id: self.handoff_request_id.lock().expect("browser handoff").clone(),
+            screenshot_required: self.screenshot_required.load(Ordering::Acquire),
             tabs: self
                 .tabs
                 .lock()
@@ -439,6 +467,114 @@ impl SessionHandle {
     }
 }
 
+fn session_handle(session_id: &str) -> Result<Arc<SessionHandle>, BrowserError> {
+    registry().lock().expect("browser registry").get(session_id).cloned()
+        .ok_or_else(|| BrowserError::invalid("browser session not found"))
+}
+
+pub(crate) async fn acquire_agent_control(
+    session_id: &str, expected_version: u64, mutation: bool,
+) -> Result<tokio::sync::OwnedMutexGuard<()>, BrowserError> {
+    let session = session_handle(session_id)?;
+    let guard = Arc::clone(&session.control).lock_owned().await;
+    validate_agent_control(
+        session.human_control.load(Ordering::Acquire),
+        session.lease_version.load(Ordering::Acquire), expected_version,
+        session.screenshot_required.load(Ordering::Acquire), mutation,
+    )?;
+    Ok(guard)
+}
+
+fn validate_agent_control(human: bool, version: u64, expected: u64, needs_image: bool, mutation: bool) -> Result<(), BrowserError> {
+    if human {
+        return Err(BrowserError { code: "BROWSER_HUMAN_TAKEOVER_HELD",
+            message: "The user controls this task browser; wait for its explicit return.".to_string() });
+    }
+    if version != expected {
+        return Err(BrowserError { code: "BROWSER_CONTROL_LEASE_STALE",
+            message: "This command belongs to an older browser control lease; observe the returned page again.".to_string() });
+    }
+    if mutation && needs_image {
+        return Err(BrowserError { code: "BROWSER_FRESH_SCREENSHOT_REQUIRED",
+            message: "Capture a new screenshot of the returned tab before any page action.".to_string() });
+    }
+    Ok(())
+}
+
+pub(crate) async fn acquire_human_control(session_id: &str) -> Result<tokio::sync::OwnedMutexGuard<()>, BrowserError> {
+    let session = session_handle(session_id)?;
+    let guard = Arc::clone(&session.control).lock_owned().await;
+    if !session.handoff_request_id.lock().expect("browser handoff").is_empty() &&
+        !session.human_control.load(Ordering::Acquire) {
+        return Err(BrowserError::invalid("Agent controls this browser; take control before entering page input"));
+    }
+    Ok(guard)
+}
+
+pub(crate) async fn acquire_lifecycle_control(session_id: &str) -> Result<tokio::sync::OwnedMutexGuard<()>, BrowserError> {
+    let session = session_handle(session_id)?;
+    Ok(Arc::clone(&session.control).lock_owned().await)
+}
+
+pub(crate) fn acknowledge_fresh_screenshot(session_id: &str) -> Result<(), BrowserError> {
+    session_handle(session_id)?.screenshot_required.store(false, Ordering::Release);
+    Ok(())
+}
+
+/// Authenticated Station RPC runs while the worker lock is held. An uncertain
+/// transfer stays held by the human locally; no Agent action is released on a
+/// timeout. Exact retries reconcile through the original Station CAS.
+pub(crate) async fn transfer_control<F, Fut>(
+    app: AppHandle, session_id: &str, expected_version: u64, request_id: &str,
+    return_to_agent: bool, commit: F,
+) -> Result<BrowserMeta, BrowserError>
+where F: FnOnce(Vec<crate::model::agent::v1::BrowserTab>) -> Fut,
+      Fut: std::future::Future<Output = Result<crate::model::agent::v1::BrowserSession, BrowserError>>,
+{
+    let session = session_handle(session_id)?;
+    let _guard = Arc::clone(&session.control).lock_owned().await;
+    let current_version = session.lease_version.load(Ordering::Acquire);
+    let current_request = session.handoff_request_id.lock().expect("browser handoff").clone();
+    if current_version != expected_version && !(current_version == expected_version + 1 &&
+        current_request == request_id) {
+        return Err(BrowserError::invalid("browser control lease changed; reload the original task"));
+    }
+    if current_version == expected_version + 1 && current_request == request_id &&
+        session.human_control.load(Ordering::Acquire) != return_to_agent {
+        return Ok(session.meta());
+    }
+    session.human_control.store(true, Ordering::Release);
+    *session.handoff_request_id.lock().expect("browser handoff") = request_id.to_string();
+    let tabs = session.tabs.lock().expect("browser tabs").clone();
+    for tab in &tabs {
+        let guard = tab.page.lock().await;
+        let page = guard.as_ref().ok_or_else(|| BrowserError::invalid("browser tab is closed"))?;
+        tab.set_location(eval_json(page, "location.href".to_string()).await?,
+            eval_json(page, "document.title".to_string()).await?);
+    }
+    if return_to_agent && !session.screenshot_required.swap(true, Ordering::AcqRel) {
+        for tab in &tabs {
+            bump_generation(Some(&app), &session, tab).await?;
+        }
+    }
+    let report = tabs.iter().map(|tab| {
+        let meta = tab.meta();
+        crate::model::agent::v1::BrowserTab { tab_id: meta.tab_id, generation: meta.generation,
+            url: meta.url, title: meta.title }
+    }).collect();
+    let saved = commit(report).await?;
+    if saved.session_id != session_id || saved.handoff.as_ref().is_none_or(|h| h.request_id != request_id) {
+        return Err(BrowserError::invalid("Station acknowledged a different browser handoff"));
+    }
+    session.lease_version.store(saved.lease_version, Ordering::Release);
+    session.human_control.store(saved.lease != crate::model::agent::v1::BrowserControlLease::Agent as i32, Ordering::Release);
+    if !return_to_agent {
+        session.screenshot_required.store(false, Ordering::Release);
+    }
+    emit_meta(&app, &session);
+    Ok(session.meta())
+}
+
 async fn with_session<T, Fut>(
     session_id: &str,
     action: impl FnOnce(Arc<SessionHandle>) -> Fut,
@@ -475,7 +611,7 @@ const SNAPSHOT_JS: &str = r#"
       tag: el.tagName.toLowerCase(),
       inputType: el.getAttribute('type') || '',
       role: el.getAttribute('role') || '',
-      name: (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 120),
+      name: (el.innerText || (el.getAttribute('type') === 'password' ? '' : el.value) || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 120),
       x: Math.round(rect.x + rect.width / 2),
       y: Math.round(rect.y + rect.height / 2),
       width: Math.round(rect.width),
@@ -604,6 +740,38 @@ async fn bump_generation(
     Ok(())
 }
 
+/// Called only while the original agent control guard is still held, after
+/// its cancelled action future has released the Page lock. It preserves the
+/// task browser, cookies and form state, and invalidates old element refs.
+async fn stop_agent_action(
+    app: &AppHandle, session_id: &str, tab_id: &str,
+) -> Result<TabMeta, BrowserError> {
+    with_session(session_id, |session| async move {
+        let tab = session.tab(tab_id)?;
+        tab.generation.fetch_add(1, Ordering::AcqRel);
+        session.screenshot_required.store(true, Ordering::Release);
+        emit_meta(app, &session);
+        let guard = tab.page.lock().await;
+        let page = guard.as_ref().ok_or_else(|| BrowserError::invalid("browser tab is closed"))?;
+        // Independent commands: terminating a stuck evaluation must not wait
+        // for navigation, and stopping navigation must not wait for JS.
+        let (loading, script) = tokio::join!(
+            page.execute(chromiumoxide::cdp::browser_protocol::page::StopLoadingParams::default()),
+            page.execute(chromiumoxide::cdp::js_protocol::runtime::TerminateExecutionParams::default()),
+        );
+        loading.map_err(|error| BrowserError::failed(format!("stop page loading: {error}")))?;
+        script.map_err(|error| BrowserError::failed(format!("stop page execution: {error}")))?;
+        let location = eval_json(page, "location.href".to_string()).await?;
+        let title = eval_json(page, "document.title".to_string()).await?;
+        tab.set_location(location, title);
+        eval_json(page,
+            "document.querySelectorAll('[data-pt-bref]').forEach(el => el.removeAttribute('data-pt-bref')); 'ok'".to_string(),
+        ).await?;
+        emit_meta(app, &session);
+        Ok(tab.meta())
+    }).await
+}
+
 pub(crate) async fn navigate(
     app: AppHandle,
     session_id: &str,
@@ -717,14 +885,35 @@ pub(crate) async fn snapshot(
             .and_then(|value| value.as_str())
             .unwrap_or_default()
             .to_string();
-        let viewport_value = parsed.get("viewport").cloned().unwrap_or(serde_json::json!({}));
+        let viewport_value = parsed
+            .get("viewport")
+            .cloned()
+            .unwrap_or(serde_json::json!({}));
         let viewport = ViewportInfo {
-            inner_width: viewport_value.get("innerWidth").and_then(|v| v.as_i64()).unwrap_or(0),
-            inner_height: viewport_value.get("innerHeight").and_then(|v| v.as_i64()).unwrap_or(0),
-            outer_width: viewport_value.get("outerWidth").and_then(|v| v.as_i64()).unwrap_or(0),
-            outer_height: viewport_value.get("outerHeight").and_then(|v| v.as_i64()).unwrap_or(0),
-            screen_x: viewport_value.get("screenX").and_then(|v| v.as_i64()).unwrap_or(0),
-            screen_y: viewport_value.get("screenY").and_then(|v| v.as_i64()).unwrap_or(0),
+            inner_width: viewport_value
+                .get("innerWidth")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            inner_height: viewport_value
+                .get("innerHeight")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            outer_width: viewport_value
+                .get("outerWidth")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            outer_height: viewport_value
+                .get("outerHeight")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            screen_x: viewport_value
+                .get("screenX")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            screen_y: viewport_value
+                .get("screenY")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
         };
         let generation = tab.generation.load(Ordering::Acquire);
         let mut elements = Vec::new();
@@ -765,7 +954,7 @@ pub(crate) async fn snapshot(
         }
         Ok(SnapshotResult {
             tab: tab.meta(),
-            lease: "agent".to_string(),
+            lease: if session.human_control.load(Ordering::Acquire) { "human" } else { "agent" }.to_string(),
             text,
             viewport,
             elements,
@@ -814,8 +1003,12 @@ pub(crate) async fn click(
             let guard = tab.page.lock().await;
             if let Some(page) = guard.as_ref() {
                 let _ = page.wait_for_navigation().await;
-                let location = eval_json(page, "location.href".to_string()).await.unwrap_or_default();
-                let title = eval_json(page, "document.title".to_string()).await.unwrap_or_default();
+                let location = eval_json(page, "location.href".to_string())
+                    .await
+                    .unwrap_or_default();
+                let title = eval_json(page, "document.title".to_string())
+                    .await
+                    .unwrap_or_default();
                 tab.set_location(location, title);
             }
         }
@@ -907,20 +1100,26 @@ fn check_action_result(json: &str) -> Result<(), BrowserError> {
         if value.get("ok").and_then(|ok| ok.as_bool()) == Some(true) {
             return Ok(());
         }
-        if value.get("code").and_then(|code| code.as_str())
-            == Some("BROWSER_SNAPSHOT_REF_STALE")
-        {
+        if value.get("code").and_then(|code| code.as_str()) == Some("BROWSER_SNAPSHOT_REF_STALE") {
             return Err(BrowserError::stale());
         }
-        return Err(BrowserError::failed(format!("page rejected action: {json}")));
+        return Err(BrowserError::failed(format!(
+            "page rejected action: {json}"
+        )));
     }
     Err(BrowserError::failed("malformed action result"))
 }
 
-pub(crate) async fn screenshot(
+pub(crate) async fn screenshot(session_id: &str, tab_id: String) -> Result<Vec<u8>, BrowserError> {
+    capture_screenshot(session_id, tab_id)
+        .await
+        .map(|(bytes, _)| bytes)
+}
+
+pub(crate) async fn capture_screenshot(
     session_id: &str,
     tab_id: String,
-) -> Result<Vec<u8>, BrowserError> {
+) -> Result<(Vec<u8>, TabMeta), BrowserError> {
     with_session(session_id, |session| async move {
         let tab = session.tab(&tab_id)?;
         let guard = tab.page.lock().await;
@@ -930,9 +1129,11 @@ pub(crate) async fn screenshot(
         let params = ScreenshotParams::builder()
             .format(CaptureScreenshotFormat::Png)
             .build();
-        page.screenshot(params)
+        let bytes = page
+            .screenshot(params)
             .await
-            .map_err(|error| BrowserError::failed(format!("screenshot: {error}")))
+            .map_err(|error| BrowserError::failed(format!("screenshot: {error}")))?;
+        Ok((bytes, tab.meta()))
     })
     .await
 }
@@ -980,10 +1181,6 @@ pub(crate) async fn start_screencast(
 ) -> Result<(), BrowserError> {
     with_session(session_id, |session| async move {
         let tab = session.tab(&tab_id)?;
-        // Restarting a stream (e.g. after a panel resize) first stops the old
-        // supervisor so two frame streams never share one tab.
-        stop_cast(&session, &tab_id);
-
         let page = {
             let guard = tab.page.lock().await;
             guard
@@ -993,16 +1190,26 @@ pub(crate) async fn start_screencast(
         };
 
         let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-        session
+        // Install and signal the predecessor through a single registry update.
+        let predecessor = session
             .casts
             .lock()
             .expect("browser casts")
             .insert(tab_id.clone(), stop_tx);
+        if let Some(sender) = predecessor {
+            let _ = sender.send(());
+        }
 
         let app = app.clone();
         let session = Arc::clone(&session);
         tauri::async_runtime::spawn(run_screencast(
-            app, session, tab, page, width.max(1), height.max(1), stop_rx,
+            app,
+            session,
+            tab,
+            page,
+            width.max(1),
+            height.max(1),
+            stop_rx,
         ));
         Ok(())
     })
@@ -1026,6 +1233,17 @@ async fn run_screencast(
     _height: i64,
     mut stopped: tokio::sync::oneshot::Receiver<()>,
 ) {
+    // CDP has one screencast per Page and StopScreencast carries no stream ID.
+    // Hold the tab's guard until StopScreencast completes so a predecessor
+    // cannot stop the successor. A canceled waiter must never start a cast.
+    let _cast = tab.screencast.lock().await;
+    if !matches!(
+        stopped.try_recv(),
+        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+    ) {
+        return;
+    }
+
     // Register the frame listener before starting the stream so the first
     // frames cannot be missed.
     let mut frames = match page.event_listener::<EventScreencastFrame>().await {
@@ -1049,8 +1267,10 @@ async fn run_screencast(
         tracing::warn!(error = %error, "browser: start screencast failed");
         return;
     }
+    tracing::debug!(tab_id = %tab.id, "browser: screencast started");
 
     let mut last_location_poll = Instant::now();
+    let mut first_frame = true;
     loop {
         tokio::select! {
             _ = &mut stopped => break,
@@ -1067,7 +1287,11 @@ async fn run_screencast(
                     width: frame.metadata.device_width as i64,
                     height: frame.metadata.device_height as i64,
                 };
-                let _ = app.emit(BROWSER_FRAME_EVENT, payload);
+                let emitted = app.emit(BROWSER_FRAME_EVENT, payload);
+                if first_frame {
+                    tracing::debug!(tab_id = %tab.id, delivered = emitted.is_ok(), "browser: first screencast frame");
+                    first_frame = false;
+                }
 
                 if last_location_poll.elapsed() >= Duration::from_millis(LOCATION_POLL_MS) {
                     last_location_poll = Instant::now();
@@ -1077,18 +1301,22 @@ async fn run_screencast(
         }
     }
 
-    let _ = page.execute(StopScreencastParams::default()).await;
-    // Drop a stale stop handle only if it still points at this supervisor.
-    if let Some(sender) = session.casts.lock().expect("browser casts").get(&tab.id) {
-        if sender.is_closed() {
-            session.casts.lock().expect("browser casts").remove(&tab.id);
-        }
-    }
+    let stopped = page.execute(StopScreencastParams::default()).await;
+    tracing::debug!(tab_id = %tab.id, acknowledged = stopped.is_ok(), "browser: screencast stopped");
 }
 
-async fn sync_tab_location(app: &AppHandle, session: &Arc<SessionHandle>, tab: &Arc<TabHandle>, page: &Page) {
-    let location = eval_json(page, "location.href".to_string()).await.unwrap_or_default();
-    let title = eval_json(page, "document.title".to_string()).await.unwrap_or_default();
+async fn sync_tab_location(
+    app: &AppHandle,
+    session: &Arc<SessionHandle>,
+    tab: &Arc<TabHandle>,
+    page: &Page,
+) {
+    let location = eval_json(page, "location.href".to_string())
+        .await
+        .unwrap_or_default();
+    let title = eval_json(page, "document.title".to_string())
+        .await
+        .unwrap_or_default();
     let previous = tab.meta().url;
     if location != previous {
         tab.set_location(location, title);
@@ -1120,7 +1348,11 @@ pub(crate) async fn send_mouse(
         "moved" => DispatchMouseEventType::MouseMoved,
         "pressed" => DispatchMouseEventType::MousePressed,
         "released" => DispatchMouseEventType::MouseReleased,
-        _ => return Err(BrowserError::invalid("mouse kind must be moved, pressed or released")),
+        _ => {
+            return Err(BrowserError::invalid(
+                "mouse kind must be moved, pressed or released",
+            ))
+        }
     };
     let params = DispatchMouseEventParams {
         r#type: event_type,
@@ -1228,7 +1460,11 @@ pub(crate) async fn send_key(
 /// Commits composed text (printable input typed in the host webview,
 /// including IME compositions on compositionend) directly into the focused
 /// page element.
-pub(crate) async fn insert_text(session_id: &str, tab_id: String, text: String) -> Result<(), BrowserError> {
+pub(crate) async fn insert_text(
+    session_id: &str,
+    tab_id: String,
+    text: String,
+) -> Result<(), BrowserError> {
     with_page(session_id, &tab_id, |page| async move {
         page.execute(InsertTextParams { text })
             .await
@@ -1246,6 +1482,7 @@ async fn with_page<T, Fut>(
 where
     Fut: std::future::Future<Output = Result<T, BrowserError>>,
 {
+    let _control = acquire_human_control(session_id).await?;
     with_session(session_id, |session| async move {
         let tab = session.tab(tab_id)?;
         let guard = tab.page.lock().await;
@@ -1266,6 +1503,9 @@ pub(crate) async fn inspect(session_id: &str) -> Result<BrowserMeta, BrowserErro
 }
 
 pub(crate) async fn remove_session(app: AppHandle, session_id: &str) -> Result<(), BrowserError> {
+    let Ok(session) = session_handle(session_id) else { return Ok(()); };
+    // Teardown waits for a complete action/control receipt, just like takeover.
+    let _control = Arc::clone(&session.control).lock_owned().await;
     let handle = {
         let mut sessions = registry().lock().expect("browser registry");
         sessions.remove(session_id)

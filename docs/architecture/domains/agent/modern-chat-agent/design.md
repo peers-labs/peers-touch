@@ -43,6 +43,21 @@
 
 ## 2. Scope And Quality Outcome
 
+The accepted 2026-11-25 U07 cutover uses Station event order for the default
+reader. `chatRuntime` owns the bounded Topic/Turn/Attempt reading cache inside
+the Station/actor/Session-epoch scope. Live delivery, recovery, historical
+reopening and gap repair share its reducer and the original replay owner.
+Boundary counts validate all durable events, including invisible progress.
+Rendering and copying never replace the stream with a flattened final answer.
+Final-answer identity and execution status remain Station facts; tool details,
+approval and artifact versions retain their existing owners.
+
+The replay owner also observes terminal snapshots for pre-admission queued
+Turns. Original queue cancellation is terminal without inventing an attempt or
+execution event; the snapshot verifies the cancelled queue binding and absence
+of execution facts. Executed attempts retain their existing event fence, and
+replay drains durable facts before publishing a terminal snapshot.
+
 This architecture defines a single-Agent runtime that is:
 
 - **Coherent**: deterministic context construction and multi-turn continuity.
@@ -223,6 +238,41 @@ Rules:
 5. Retry creates an attempt; regenerate creates an immutable message branch.
 6. Stateful resume/reset records an external-session epoch change.
 
+`ExecuteTurnRequest.admission_intent=QUEUE_ONLY` skips amendments whenever
+work is active; an idle conversation reports its actual started admission.
+Ordinary sends keep their existing admission semantics. Pending text edits
+belong to the Turn Admission Service and serialize with enqueue, cancellation,
+promotion and coherent queue reads on the Conversation row. The edit command
+checks its actor-scoped `RevisionCommand` replay before pending-state and
+revision checks. It atomically updates the queue payload, pre-bound Turn input,
+entry revision and Conversation version, retaining the original enqueue hash,
+key, attachments, capability lease, Turn ID and FIFO sequence. Promotion
+revalidates the latest committed payload against current authority.
+
+For an unstarted queued Turn, the admission transaction captures the original
+device, signing key, capability-set identity and opaque workspace grants.
+The capability dispatch authority may select a fresh signed lease at promotion
+only when these facts match exactly and its parent actor session is live.
+Administrative/device-key revocation, logout and Station switch reject the old
+scope; worker shutdown can use a newly registered matching scope. A historical
+queue without this anchor cannot rebind. Station-owned attachment refs remain
+unchanged and pass through ordinary attachment admission again. The original
+enqueue payload, session ID, hash and Turn identity remain
+unchanged; the new attempt records the fresh readiness authority. This never
+authorizes a ToolCall receipt replay or revives an old lease.
+
+Desktop persists the user's selected project locator under the existing
+actor/device workspace-choice owner. Restart validates the same canonical
+directory and registers new grants; missing or redirected directories cannot
+become the original queued scope. Saved selection is user intent, not a lease.
+
+When a late receipt makes a cancelled, failed, interrupted or completed Turn's
+continuation ready, the original continuation worker closes its claimed item
+through the existing lease/fencing owner. It does not call the Provider or
+change the terminal Turn, original receipt or unapplied direction. Such an
+item must never be released back to the ready queue, where it would repeatedly
+block later tasks.
+
 The full state machine is defined in `data-model.md`.
 
 ## 8. Context Assembly Contract
@@ -249,6 +299,26 @@ Every segment records source references, hash/version, token estimate,
 inclusion/truncation decision, and trust/policy metadata. The budget includes
 text, reasoning replay, images/files, tool schemas, and completion reserve.
 Compression preserves branch semantics and source attribution.
+
+Direct execution may opt into a durable effective context window through
+`context_windows_enabled`, false by default. The Context Assembly input owner
+anchors the original Turn to its admitted message and branch, independently of
+the page-selected head. Initial execution and restored tool continuation read
+the same published summary plus ordered original retained/new rows. Covered
+bodies are not reloaded; their owner-maintained versions and lineage are
+validated. History APIs continue to expose the original messages.
+
+One transaction publishes the summary, covered and retained source references,
+epoch and checksum after rechecking the Turn, Topic version/head, source
+versions and previous epoch. Unresolved tool pairs and current-Turn rows remain
+exact. Summary attribution uses the stable window ID and epoch. Publication
+failure retains the prior complete window and fails the original Turn without
+sending the uncommitted summary. A committed tool continuation input cannot be
+replaced by overflow recovery. External runtime input retains its separately
+accepted runtime contract. The Context Assembly owner removes the unselected
+full-history compression branch when durable windows are explicitly rolled out
+to all Direct deployments; the development opt-in alone does not authorize that
+rollout.
 
 Ordinary Chat never reads diagnostic replay or current Agent configuration to
 explain an old response. Station projects a bounded `TurnAttributionProjection`
@@ -310,6 +380,25 @@ events remain durable. App and browser use the same vocabulary.
 Page switching, hidden windows, restart, and dropped SSE do not change Station
 lifecycle.
 
+Generic Station business errors retain their original code and plain-text reason
+in both terminal events and persisted message errors, with explicit terminal and
+non-retryable flags. A missing localization key does not erase those diagnostic
+facts. Desktop projects the original reason for generic `AGENT_4001/4002/4004/4009`,
+`AGENT_5000/5001` and `INVALID_SOURCE_STATE` only when those flags are explicit and
+details are empty. This diagnostic projection grants no recovery action;
+localized recovery payloads still require their complete canonical contract.
+
+When Provider automatic recovery ends, Station preserves the final classified
+reason, retry decision and wrapped cause. Its localized `AGENT_5001` payload uses
+`agent.errors.providerFailed`, explicit terminal/retryable flags and exactly
+`provider_id`, `model_id`, `reason_code` details. Desktop validates this contract
+and offers Retry only when Station declares it retryable. Generic `AGENT_5001`
+diagnostics without this payload still grant no action. EOF and network errors
+are identified with Go's `errors.Is/As`; message text cannot convert a disconnect
+into a timeout or fabricate a deadline. Retry retains the original Turn and
+unsent draft. The original Native Journey holds the Provider response until
+Station admission has cleared the submitted draft and the next draft is visible.
+
 ## 12. Message Lineage And Conversation Semantics
 
 Messages form a tree. Regenerate creates a sibling assistant branch;
@@ -320,6 +409,13 @@ Accepted command closure (`MCA-D08A`): all five revision mutations are Station
 commands:
 
 - `RetryTurn` adds one `TurnAttempt` under the same failed/cancelled/interrupted Turn.
+  Revision admission restores its model identity from the owned original attempt's
+  integrity-checked runtime snapshot before revalidating current authority. The
+  current Topic override or account default is not the source of retry identity.
+  The typed command carries the current actor/device capability session from
+  Desktop's existing live-session resolver, as Send does. Station revalidates
+  that session's ownership, lease and capability authority; a historical
+  snapshot does not select a device on behalf of the retrying user.
 - `RegenerateTurn` creates a new Turn and sibling assistant branch from one
   immutable source assistant message.
 - `EditAndResend` creates a revised user sibling and a new Turn; it never
@@ -616,6 +712,14 @@ Station-resolved replay policy, bounded arguments, and opaque resource
 references. The client rejects any stale, mismatched, expired, untargeted, or
 unfenced envelope before side effects.
 
+The client binds the validated `execution_deadline` once to the admitted
+execution's monotonic clock before waiting on receipts or resources. MCP
+initialization, initialized notification, tool request, and response consume
+that one remaining budget across stdio, HTTP, and SSE. The short connection
+probe timeout does not limit an admitted tool call. Cancellation or expiry
+stops and reaps the owned process tree and joins its pipe workers, or drops
+the owned HTTP exchange; neither path retries the tool action.
+
 MCA-D19A separates three authorities:
 
 1. **Execution authority** exists only while the targeted capability lease and
@@ -655,6 +759,24 @@ invalidly signed recovery evidence settles the ToolCall as
 `UNKNOWN_SIDE_EFFECT` after the reconciliation deadline and never redispatches
 it.
 
+Desktop uses the same receipt ledger and fenced recovery scope during startup
+and live redelivery. When receipt acceptance succeeds but original artifact
+upload fails, the terminal receipt remains durable and the pull cursor does not
+advance. Before applying current execution-lease checks to that redelivery, the
+worker requires an identical full envelope and Station identity in the ledger,
+and a terminal `APPLIED|FAILED|RECONCILED_UNKNOWN` result. It then reports that
+original result through signed recovery using the current actor/device identity
+and the original request, lease revision, fence and deadlines. Recovery runs in
+the existing owned execution thread, so upload does not block the supervisor's
+renewal and cancellation polling. Missing or PREPARED records still require
+current execution authority. Recovery never executes a tool or changes the
+original result, and advances the cursor only after submission and upload succeed.
+Original upload recovery reuses each already-linked, scope-verified Station
+copy for both images and tool-source artifacts. A partial multi-artifact upload
+must not create a replacement object for an immutable artifact that already
+completed. Only still-unlinked originals enter the existing upload path;
+ordinary mutable workspace files retain their original upload behavior.
+
 Replay policy is Station-resolved from the pinned capability manifest and
 readiness snapshot:
 
@@ -689,6 +811,26 @@ A persisted receipt is evidence, not execution authority. On restart, Desktop
 may use its recovery credential only to report a terminal receipt. It must not
 execute an externally idempotent PREPARED request until Station emits a newly
 fenced envelope under a current authenticated capability lease.
+
+After a complete, successful Direct ToolBatch, the continuation may dispatch a
+new tool through the current declaration of the same device. The capability
+dispatch owner compares the original signing key, platform, capability-set hash
+and exact opaque workspace grants with the newest live declaration. Logout,
+Station switch, administrative/key revocation, a changed scope, an unavailable
+parent actor session, or any unresolved/unknown original result denies this
+selection. It never searches older declarations for withdrawn authority.
+The attempt retains its original readiness snapshot and binding revisions;
+continuation assembly records the selected current session in its execution
+config, and the new ToolBatch transaction repeats the same scope check.
+Original calls, receipts, arguments and dispatch fences remain immutable.
+
+Applying a pending Turn direction requires all original READY capability
+bindings and manifests to remain active at their pinned revisions. The original
+direction dispatch transaction revalidates and holds those authority rows
+before committing input, applied events, provider fence and budget. An
+equivalent restarted device may still be selected by the continuation session
+owner. Receipt-only continuation retains its authority-contraction contract;
+withdrawn authority cannot consume a new direction or add it to history.
 
 For a ToolCall whose pinned policy is
 `REPLAY_WITH_EXTERNAL_IDEMPOTENCY`, Station may CAS-take over the PREPARED
@@ -789,10 +931,41 @@ Receipt and continuation rules:
 7. All ToolCalls parsed from one provider response share a Station-issued
    `tool_batch_id`. The final `APPLIED` result transaction creates exactly one
    continuation keyed by `(turn_id, attempt_id, tool_batch_id)` only when every
-   batch member is `APPLIED`.
+   batch member is `APPLIED`. Result, batch settlement, continuation, and the
+   recovery credential's acknowledgement commit or roll back together.
+   `ready_for_continuation` records successful tool settlement; it does not
+   mean an existing continuation needs to be enqueued again. Recovery selects
+   only batches without that unique tuple, regardless of the continuation's
+   status, and repairs at most 100 gaps per pass with `SKIP LOCKED`. An idle
+   pass is one read without historical row locks. The explicit acceptance
+   result-before-continuation barrier alone may defer transactional creation
+   to exercise the existing recovery path. Its external wait holds no batch
+   locks; recovery rechecks readiness after release so cancellation cannot be
+   blocked or followed by a new continuation.
 8. A batch containing denial, expiry, cancellation, failure, or unknown side
    effect creates no automatic continuation. Continuing without that tool is a
    new explicit recovery command.
+    Desktop submits this intent in the original tool-decision command, with
+    owned Topic, Turn, source attempt and Topic version. ToolDispatch locks the
+    Turn before the decision; RevisionService admits a new attempt in that same
+    transaction. Denial, original-ID tool feedback, revision event, pinned
+    recovery snapshot, Topic CAS, new continuation and acknowledgement commit
+    together. The source batch stays blocked; its old continuation tuple stays
+    unchanged. Only denied members and members with real APPLIED receipts may
+    supply this recovery. Unsettled members, unknown effects, cancellation,
+    queued work, stale lineage, budget exhaustion and revoked authority reject
+    the entire command.
+    The worker consumes original context and feedback using its existing lease
+    and provider-emission fence. The new attempt excludes the denied tool names
+    and capabilities both from definitions and before proposal persistence.
+    Pending directions at the original boundary follow the new attempt
+    atomically. No composer input or hidden user message participates. An older
+    server without the typed recovery acknowledgement cannot report success.
+    The original reading owner retains source events through the committed
+    recovery snapshot's integrity-checked attempt chain. Its authorized replay
+    snapshot names those sources and counts their original sequences; it never
+    creates a replacement tool call. Active status, terminal closure and final
+    text remain fenced to the new attempt. Ordinary Retry excludes old events.
 9. Replayed result submission returns the original acknowledgement and cannot
    append another model continuation.
 10. A Station worker claims the continuation with a durable lease. Restart

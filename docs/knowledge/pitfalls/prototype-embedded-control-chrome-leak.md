@@ -4,6 +4,8 @@ title: Embedded controls leak square UA chrome into rounded glass frames
 status: active
 owns:
   - packages/ui/web/src/fields.tsx
+  - packages/ui/web/src/selection.tsx
+  - packages/ui/web/src/navigation.tsx
   - packages/ui/web/src/styles.css
   - packages/prototypes/shared/ui-system/DesignDirections.tsx
   - packages/prototypes/shared/ui-system/design-directions.css
@@ -93,6 +95,77 @@ and a rounded-host test input whose square outline must still be rejected.
 Use the Portal's existing full-screen preview for bounded Journey captures;
 assert Return and the addressed reading anchor are fully visible through
 their clipping ancestors and hit-testable before clicking.
+
+### Settings choice and phase surfaces
+
+The follow-up MCP screenshot exposed a chevron stuck immediately after its
+short caption and a page-owned native disclosure marker. `space-between`
+on Select's outer Button did not align the two inner children because Button
+renders one content wrapper. Select now fills that inner wrapper and reserves
+the chevron's trailing track. Collapsible owns a controlled trigger/panel,
+shared leading glyph and wrapping title; Accordion uses the same owner.
+Settings AI navigation and MCP advanced forms compose Collapsible, with no
+native details/summary or page-owned disclosure chrome.
+
+The battery checks actual caption/chevron edges, title/panel alignment and
+retired native settings markup. Check short/long values, both appearances,
+both themes and narrow width. Collapse/reopen must retain drafts; validation
+must reveal hidden errors. Enter/Space and controlled collapse must preserve
+focus. Disable the inner fill in a browser probe and confirm that the
+geometry rule catches the original defect; the presence of peers-ui imports
+does not prove its rendered alignment.
+
+An owner screenshot exposed the recovery card's disabled Create backup button
+touching its bottom edge. The inset body had horizontal padding only; a raw
+page-owned trailing group supplied margin-top but no bottom inset. Earlier
+checks opened the action and measured page overflow without comparing the
+painted control rectangle with the card rectangle.
+
+Trailing actions now use the public ListSection.footer slot, which owns
+vertical insets via the existing row token. The battery measures the actual
+inner-bottom gap of every visible painted control in the settings wells.
+Reproduce the initial disabled, generated, backed and restored states; all
+must preserve the same lower-edge floor. Check every live sub-tab, including
+expanded content, in both themes and narrow/wide layouts. Do not treat the
+presence of a CSS padding declaration as geometry proof.
+
+The footer's base stage also needs a definite inline size in its flex host:
+container-type:inline-size removes intrinsic content sizing, so an unallocated
+section can compress its meaning column to a few pixels. Allocate the specimen
+track explicitly, bound footer children to that track, and check all sides
+with long labels rather than measuring only the lower inset.
+
+User follow-up found the wider settings family still mixed private section/row
+markup, nested Agent cards, detached import actions, per-method wizard grids
+and independently restyled dialog fields. Settings now composes one public
+ListSection/ListRow grammar; ListSection owns toolbar/actions and Tabs owns
+extra actions beside its tablist. Resource forms use the same Field column.
+The battery rejects retired private layout markup and nested entity-card
+paint. Check every live section and every resource dialog in both themes and
+narrow/wide bounds; a prior page/geometry pass does not establish whole-family
+consistency.
+
+The same pass found a nested membership action supplying both `onClick` and
+`onActivate`. Button uses the activation callback, so the separate propagation
+guard was skipped and opening confirmation collapsed its source item.
+Keep the guard and state transition in one activation callback; item keyboard
+handlers only consume events targeted at the item itself. Verify pointer and
+Enter activation, Cancel preserving the expanded source, and confirmed removal.
+
+The 2026-11-17 full settings sweep found Select menus mixing option text with
+the fields underneath, an aria-label stranded on the outer Select wrapper,
+and a device-link modal changing from 405.75 to 257.75 to 175.25 to 232.25px.
+Select now transfers the field name to its actual trigger/listbox/search
+input and paints its menu with the opaque reading role, falling back to the
+base surface when that role is absent. The generic raised role can be
+translucent in a glass theme and cannot guarantee readable choices. Recheck
+both the canonical assembly and the legacy glass entry after the popup is
+visible; sampling opacity-zero entrance frames can miss this defect.
+The shared craft
+battery rejects transparent Select reading surfaces. Phase layouts reserve
+one dialog height and footer rather than deriving their geometry from each
+phase's text. Recheck the real popup, actual combobox name, repeated Escape,
+and all denial/retry/complete transitions; a CSS declaration is not evidence.
 
 ### Identity controls and catalogue presentation
 

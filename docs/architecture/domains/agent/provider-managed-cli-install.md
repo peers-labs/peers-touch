@@ -68,6 +68,12 @@ Machine PATH binaries follow the same state isolation. Model discovery uses
 the same environment builder, with either the requesting actor's private
 root or Station control-plane state.
 
+TRAE's static model directory comes from the installed binary through
+`traecli debug models --bundled`. It does not refresh an account-specific remote
+directory or depend on a login in Station's private discovery state. The
+directory describes that CLI version's models; account connection, grants and
+an actual model response remain separate requirements.
+
 Runtime admission and the consumer model list receive the same managed binary
 directory as execution and discovery. Structured executable lookup precedes
 the system PATH; no second system-only availability check may filter an

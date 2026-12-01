@@ -63,6 +63,7 @@ RUN apt-get update \
         xclip \
         xdotool \
         xdg-utils \
+        xsettingsd \
         xserver-xorg-core \
         xserver-xorg-video-dummy \
         zenity \
@@ -89,6 +90,35 @@ RUN set -eu; \
     rm /tmp/rustup-init; \
     chmod -R a+rX /opt/cargo /opt/rustup
 
+ARG CHROME_VERSION=158.0.8127.88
+ARG CHROME_SHA256=59e3b43f8b3aaa292238fbdcfb36a93127debd53e212510dcdc2cc8812b4b57e
+ARG CHROME_DIST_URL=https://registry.npmmirror.com/-/binary/chrome-for-testing
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        fonts-liberation \
+        libasound2t64 \
+        libgbm1 \
+        libnss3 \
+        libvulkan1 \
+        unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    archive=/tmp/chrome-linux64.zip; \
+    curl --retry 3 --connect-timeout 10 --max-time 180 -fsSL \
+      "${CHROME_DIST_URL}/${CHROME_VERSION}/linux64/chrome-linux64.zip" \
+      --output "${archive}"; \
+    printf '%s  %s\n' "${CHROME_SHA256}" "${archive}" | sha256sum -c -; \
+    unzip -q "${archive}" -d /opt/chrome-for-testing; \
+    rm "${archive}"; \
+    chmod -R a+rX /opt/chrome-for-testing; \
+    ln -s /opt/chrome-for-testing/chrome-linux64/chrome /usr/local/bin/google-chrome
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends mousepad fonts-noto-cjk python3-pil \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --gid "${USER_GROUP_ID}" ptacceptance \
     && useradd \
       --uid "${USER_ID}" \
@@ -100,6 +130,7 @@ RUN groupadd --gid "${USER_GROUP_ID}" ptacceptance \
 COPY xorg-dummy.conf /etc/X11/xorg-dummy.conf
 COPY entrypoint.sh /usr/local/bin/peers-touch-linux-cell
 COPY wget /usr/local/bin/wget
+COPY mimeapps.list /etc/xdg/mimeapps.list
 
 RUN chmod 0755 /usr/local/bin/peers-touch-linux-cell \
     /usr/local/bin/wget \
@@ -108,9 +139,17 @@ RUN chmod 0755 /usr/local/bin/peers-touch-linux-cell \
     && pnpm --version \
     && rustc --version \
     && cargo --version \
+    && python3 -c 'import subprocess, sys; version = subprocess.check_output(["google-chrome", "--version"], text=True).strip(); print(version); sys.exit(version != "Google Chrome for Testing " + sys.argv[1])' "${CHROME_VERSION}" \
     && command -v setsid \
     && command -v xdg-mime \
     && test "$(command -v wget)" = /usr/local/bin/wget \
-    && command -v zenity
+    && command -v zenity \
+    && command -v mousepad \
+    && python3 -c 'import io; from PIL import Image; data = io.BytesIO(); Image.new("RGB", (1, 1)).save(data, format="PNG"); Image.open(io.BytesIO(data.getvalue()), formats=("PNG",)).verify()' \
+    && test -n "$(fc-list :lang=zh family)" \
+    && command -v xsettingsd \
+    && command -v dump_xsettings \
+    && test -f /usr/share/applications/org.xfce.mousepad.desktop \
+    && test "$(xdg-mime query default text/markdown)" = org.xfce.mousepad.desktop
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/peers-touch-linux-cell"]

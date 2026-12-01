@@ -69,8 +69,7 @@ func (s *SkillService) ListSkills(ctx context.Context, agentID string) ([]domain
 	}
 
 	var rows []persistence.Skill
-	if err := db.WithContext(ctx).
-		Where("agent_id = ?", agentID).
+	if err := skillSourceQuery(ctx, db, agentID).
 		Order("created_at ASC").
 		Find(&rows).Error; err != nil {
 		logger.Errorf(ctx, "skill list query failed: agent_id=%s, err=%v", agentID, err)
@@ -115,11 +114,11 @@ func (s *SkillService) ListSkillResources(
 	if err != nil {
 		return nil, err
 	}
+	row, err := s.findByID(ctx, db, agentID, skillID)
+	if err != nil {
+		return nil, err
+	}
 	if version <= 0 {
-		row, err := s.findByID(ctx, db, agentID, skillID)
-		if err != nil {
-			return nil, err
-		}
 		version = row.Version
 	}
 	return listSkillResources(ctx, db, skillID, version)
@@ -136,7 +135,11 @@ func (s *SkillService) ReadSkillResource(
 	if err != nil {
 		return nil, nil, err
 	}
-	return readSkillResource(ctx, db, agentID, skillID, version, resourcePath)
+	row, err := s.findByID(ctx, db, agentID, skillID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return readSkillResource(ctx, db, row.AgentID, skillID, version, resourcePath)
 }
 
 func (s *SkillService) GetSkillByID(ctx context.Context, agentID, skillID string) (*domain.SkillManifest, error) {
@@ -241,9 +244,17 @@ func (s *SkillService) CreateSkill(
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
+	row.LibraryScope = skillLibraryPrivate
+	if identity, ok := ctx.Value(skillLibraryContextKey{}).(skillLibraryIdentity); ok {
+		if identity.sourceID != agentID {
+			return nil, scanResult, skillResourceNotFound("Skill library identity does not match its source")
+		}
+		row.LibraryScope = identity.scope
+		row.OwnerPtid = identity.ownerPtid
+	}
 
 	preparedResources, err := prepareSkillResources(
-		row.ID, agentID, "agent:"+agentID, 1, resources, s.guard, trustLevel, now,
+		row.ID, agentID, skillResourceOwner(&row), 1, resources, s.guard, trustLevel, now,
 	)
 	if err != nil {
 		return nil, scanResult, err
@@ -254,8 +265,10 @@ func (s *SkillService) CreateSkill(
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
-		s.recordVersion(ctx, tx, &row, "create")
-		if err := putSkillResourcesTx(tx, "agent:"+agentID, preparedResources, now); err != nil {
+		if err := s.recordVersion(ctx, tx, &row, "create"); err != nil {
+			return err
+		}
+		if err := putSkillResourcesTx(tx, skillResourceOwner(&row), preparedResources, now); err != nil {
 			return err
 		}
 		var err error
@@ -405,7 +418,7 @@ func (s *SkillService) updateSkill(
 	preparedResources := []preparedSkillResource(nil)
 	if resourcesChanged {
 		preparedResources, err = prepareSkillResources(
-			skillID, agentID, "agent:"+agentID, row.Version+1,
+			skillID, agentID, skillResourceOwner(row), row.Version+1,
 			resourceInputs, s.guard, domain.TrustLevel(row.TrustLevel), now,
 		)
 		if err != nil {
@@ -448,8 +461,8 @@ func (s *SkillService) updateSkill(
 	}
 	var retired, registered *model.CapabilityManifest
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if contentChanged {
-			s.recordVersion(ctx, tx, row, "update")
+		if err := s.recordVersion(ctx, tx, row, "update"); err != nil {
+			return err
 		}
 		result := tx.Model(&persistence.Skill{}).
 			Where(
@@ -467,7 +480,7 @@ func (s *SkillService) updateSkill(
 			)
 		}
 		if resourcesChanged {
-			if err := putSkillResourcesTx(tx, "agent:"+agentID, preparedResources, now); err != nil {
+			if err := putSkillResourcesTx(tx, skillResourceOwner(row), preparedResources, now); err != nil {
 				return err
 			}
 		} else {
@@ -504,20 +517,20 @@ func (s *SkillService) DeleteSkillByID(ctx context.Context, agentID, skillID str
 		return err
 	}
 
-	var row persistence.Skill
-	if err := db.WithContext(ctx).
-		Where("id = ? AND agent_id = ?", skillID, agentID).
-		First(&row).Error; err != nil {
-		return errcode.New(errcode.AgentNotFound, 404,
-			fmt.Sprintf("skill %s not found for agent %s", skillID, agentID), err)
+	row, err := s.findByID(ctx, db, agentID, skillID)
+	if err != nil {
+		return err
 	}
 
 	var retired *model.CapabilityManifest
+	var retained []*model.CapabilityManifest
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var syncErr error
-		retired, _, syncErr = s.syncSkillCapabilityTx(
-			tx, &row, nil, "skill_deleted",
-		)
+		if row.LibraryScope == skillLibraryPersonal && s.capabilities != nil {
+			retained, syncErr = s.retirePersonalSkillVersionsTx(tx, row)
+		} else {
+			retired, _, syncErr = s.syncSkillCapabilityTx(tx, row, nil, "skill_deleted")
+		}
 		if syncErr != nil {
 			return syncErr
 		}
@@ -542,6 +555,9 @@ func (s *SkillService) DeleteSkillByID(ctx context.Context, agentID, skillID str
 		return errcode.New(errcode.AgentInternal, 500, "failed to delete skill", err)
 	}
 	s.publishSkillCapabilityChanges(ctx, retired, nil)
+	for _, manifest := range retained {
+		s.publishSkillCapabilityChanges(ctx, manifest, nil)
+	}
 
 	logger.Infof(ctx, "skill deleted: agent_id=%s id=%s name=%s", agentID, skillID, row.Name)
 	s.recordGrowthEvent(ctx, agentID, EventSkillDeleted, row.Name, row.ID)
@@ -567,7 +583,7 @@ func (s *SkillService) BuildAuthorizedSkillIndex(
 			nil,
 		)
 	}
-	db, err := s.getDB(ctx)
+	_, err := s.getDB(ctx)
 	if err != nil {
 		logger.Errorf(ctx, "skill index build failed (db): agent_id=%s, err=%v", agentID, err)
 		return "", 0, err
@@ -605,16 +621,17 @@ func (s *SkillService) BuildAuthorizedSkillIndex(
 				versionErr,
 			)
 		}
-		var row persistence.Skill
-		if err := db.WithContext(ctx).
-			Where("id = ? AND agent_id = ?", skillID, agentID).
-			First(&row).Error; err != nil {
+		if authorized.AgentID != agentID {
+			return "", 0, capabilityStateError("authorized Skill Agent identity does not match", nil)
+		}
+		_, row, err := s.consumableSkillSource(ctx, authorized.ActorID, agentID, skillID)
+		if err != nil {
 			return "", 0, capabilityStateError(
 				"authorized Skill source is unavailable",
 				err,
 			)
 		}
-		manifest := s.toManifest(&row)
+		manifest := s.toManifest(row)
 		manifest.Version = version
 		if display := capability.Manifest.GetDisplayMetadata(); display != nil {
 			manifest.Name = display.GetName()
@@ -696,6 +713,10 @@ func (s *SkillService) ToggleSkill(
 	skill, err := s.findByID(ctx, db, agentID, skillID)
 	if err != nil {
 		return err
+	}
+	if skill.LibraryScope == skillLibraryPersonal {
+		return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			"enable or disable personal Skills through the executing Agent's version binding", nil)
 	}
 	var agent persistence.Agent
 	if err := db.WithContext(ctx).Where("id = ?", agentID).First(&agent).Error; err != nil {
@@ -797,7 +818,7 @@ func (s *SkillService) syncSkillCapabilityTx(
 		return nil, nil, nil
 	}
 	var retired *model.CapabilityManifest
-	if previous != nil {
+	if previous != nil && (previous.LibraryScope != skillLibraryPersonal || current == nil) {
 		retired = capabilitySkillManifestSeed(*previous).manifest
 		result := tx.Model(&persistence.CapabilityManifest{}).
 			Where(
@@ -857,8 +878,8 @@ func (s *SkillService) publishSkillCapabilityChanges(
 func (s *SkillService) findByName(ctx context.Context, db *gorm.DB, agentID, name string) (*persistence.Skill, error) {
 	var row persistence.Skill
 
-	err := db.WithContext(ctx).
-		Where("agent_id = ? AND name = ?", agentID, name).
+	err := skillSourceQuery(ctx, db, agentID).
+		Where("name = ?", name).
 		First(&row).Error
 
 	if err != nil {
@@ -889,15 +910,17 @@ func (s *SkillService) validateContent(description, content string) error {
 
 func (s *SkillService) toManifest(row *persistence.Skill) domain.SkillManifest {
 	m := domain.SkillManifest{
-		SkillID:     row.ID,
-		AgentID:     row.AgentID,
-		Name:        row.Name,
-		Description: row.Description,
-		Content:     row.Content,
-		TrustLevel:  domain.TrustLevel(row.TrustLevel),
-		Version:     row.Version,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
+		SkillID:      row.ID,
+		AgentID:      row.AgentID,
+		LibraryScope: row.LibraryScope,
+		OwnerPtid:    row.OwnerPtid,
+		Name:         row.Name,
+		Description:  row.Description,
+		Content:      row.Content,
+		TrustLevel:   domain.TrustLevel(row.TrustLevel),
+		Version:      row.Version,
+		CreatedAt:    row.CreatedAt,
+		UpdatedAt:    row.UpdatedAt,
 	}
 
 	if row.Category != nil {
@@ -950,8 +973,8 @@ func (s *SkillService) skillBindingEnabled(
 
 func (s *SkillService) findByID(ctx context.Context, db *gorm.DB, agentID, skillID string) (*persistence.Skill, error) {
 	var row persistence.Skill
-	if err := db.WithContext(ctx).
-		Where("id = ? AND agent_id = ?", skillID, agentID).
+	if err := skillSourceQuery(ctx, db, agentID).
+		Where("id = ?", skillID).
 		First(&row).Error; err != nil {
 		return nil, errcode.New(errcode.AgentNotFound, 404,
 			fmt.Sprintf("skill %s not found for agent %s", skillID, agentID), err)
@@ -1020,8 +1043,20 @@ func (s *SkillService) isFallbackSatisfied(cond *domain.SkillConditions, toolSet
 // ---------------------------------------------------------------------------
 
 // recordVersion saves the current skill content as a version record before mutation.
-// Errors are logged but never propagated so that the parent operation is not failed.
-func (s *SkillService) recordVersion(ctx context.Context, db *gorm.DB, skill *persistence.Skill, trigger string) {
+// Its immutable snapshot is required for the parent transaction to commit.
+func (s *SkillService) recordVersion(ctx context.Context, db *gorm.DB, skill *persistence.Skill, trigger string) error {
+	var existing persistence.SkillVersion
+	err := db.WithContext(ctx).Where("skill_id = ? AND agent_id = ? AND version = ?", skill.ID, skill.AgentID, skill.Version).
+		First(&existing).Error
+	if err == nil {
+		if existing.Content != skill.Content {
+			return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict, "immutable Skill version content changed", nil)
+		}
+		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
 	version := persistence.SkillVersion{
 		ID:        generateID("sv"),
 		SkillID:   skill.ID,
@@ -1032,9 +1067,7 @@ func (s *SkillService) recordVersion(ctx context.Context, db *gorm.DB, skill *pe
 		CreatedAt: time.Now(),
 	}
 
-	if err := db.WithContext(ctx).Create(&version).Error; err != nil {
-		logger.Warnf(ctx, "skill version: failed to record version for skill %s: %v", skill.ID, err)
-	}
+	return db.WithContext(ctx).Create(&version).Error
 }
 
 // ListVersions returns version history for a skill, newest first.
@@ -1043,11 +1076,16 @@ func (s *SkillService) ListVersions(ctx context.Context, agentID, skillID string
 	if err != nil {
 		return nil, 0, err
 	}
+	if _, err := s.findByID(ctx, db, agentID, skillID); err != nil {
+		return nil, 0, err
+	}
 
 	var total int64
-	db.Model(&persistence.SkillVersion{}).
+	if err := db.WithContext(ctx).Model(&persistence.SkillVersion{}).
 		Where("skill_id = ? AND agent_id = ?", skillID, agentID).
-		Count(&total)
+		Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 
 	var versions []persistence.SkillVersion
 	err = db.WithContext(ctx).
@@ -1065,6 +1103,9 @@ func (s *SkillService) ListVersions(ctx context.Context, agentID, skillID string
 func (s *SkillService) RollbackSkill(ctx context.Context, agentID, skillID string, targetVersion int) error {
 	db, err := s.getDB(ctx)
 	if err != nil {
+		return err
+	}
+	if _, err := s.findByID(ctx, db, agentID, skillID); err != nil {
 		return err
 	}
 

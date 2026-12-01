@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from 'react';
 
 import {
   deleteAgentAttachment,
   uploadAgentAttachmentFile,
 } from '../../services/agentAttachments';
-import type { AgentAttachmentRefInput } from '../../services/desktop_api';
+import type { AgentAttachmentRefInput, AgentAttachmentSourceInput } from '../../services/desktop_api';
 import { conversationIdFromAgentDraftKey } from '../../store/agentDraft';
 import { log } from '../../utils/logger';
+import { useSessionStore } from '../../store/session';
 
 export type AgentDraftStatus = 'uploading' | 'ready' | 'failed' | 'rejected';
 
@@ -23,6 +24,7 @@ export interface AgentAttachmentDraft {
   // Present for locally picked files. TW-D2 rehydrated drafts carry only
   // the Station-owned ref, so the binary is intentionally absent.
   file?: File;
+  source?: AgentAttachmentSourceInput;
 }
 
 // #region debug-point A-D:foundation-attachment-upload
@@ -61,6 +63,8 @@ interface UseAgentAttachmentDraftsOptions {
    * removed, sent, or rehydrated) so the owner can persist the draft.
    */
   onReadyAttachmentsChange?: (refs: AgentAttachmentRefInput[]) => void;
+  onPasteError?: (errorKey: string) => void;
+  stagedAttachments?: AgentAttachmentRefInput[];
 }
 
 /** Reconstruct a composer chip from a durable Station-owned attachment ref. */
@@ -76,6 +80,7 @@ function createRehydratedDraftAttachment(
     status: 'ready',
     progress: 100,
     attachment: ref,
+    source: ref.source,
   };
 }
 
@@ -88,7 +93,9 @@ function revokePreviewUrl(draft: AgentAttachmentDraft): void {
 }
 
 function deleteUploadedAttachment(draft: AgentAttachmentDraft): void {
-  if (!draft.attachment) return;
+  // Rehydrated references may already be consumed by historical requests.
+  // Detaching their chips cannot delete the original Station material.
+  if (!draft.attachment || !draft.file) return;
   deleteAgentAttachment(draft.attachment).catch((error) => {
     log.warn('agentChat', 'attachment cleanup failed', {
       attachmentId: draft.attachment?.attachment_id,
@@ -109,7 +116,7 @@ export function agentAttachmentDraftsBlockSend(
 }
 
 /** File types accepted by the agent attachment flow. */
-export const AGENT_ATTACHMENT_ACCEPT = 'image/png,application/pdf,text/plain';
+export const AGENT_ATTACHMENT_ACCEPT = 'image/png,application/pdf,text/plain,.md,.markdown,.csv,.tsv,.json,.jsonl,.ndjson,.yaml,.yml,.toml,.xml,.go,.rs,.js,.jsx,.ts,.tsx,.mjs,.cjs,.py,.rb,.java,.kt,.swift,.c,.h,.cpp,.hpp,.cs,.sh,.bash,.sql,.css,.scss,.html,.htm,.vue,.svelte,.ini,.conf,.log';
 
 export function useAgentAttachmentDrafts({
   conversationId,
@@ -117,9 +124,24 @@ export function useAgentAttachmentDrafts({
   fallbackName,
   hydrateReadyAttachments,
   onReadyAttachmentsChange,
+  onPasteError,
+  stagedAttachments,
 }: UseAgentAttachmentDraftsOptions) {
   const draftsRef = useRef<AgentAttachmentDraft[]>([]);
+  const activeConversationRef = useRef(conversationId);
+  activeConversationRef.current = conversationId;
   const [drafts, setDrafts] = useState<AgentAttachmentDraft[]>([]);
+  const epoch = useSessionStore((state) => state.sessionEpoch);
+  const scopeRef = useRef({ key: `${epoch}:${conversationId}`, generation: 0 });
+  if (scopeRef.current.key !== `${epoch}:${conversationId}`) {
+    scopeRef.current = { key: `${epoch}:${conversationId}`, generation: scopeRef.current.generation + 1 };
+  }
+  const getInputScope = useCallback(() => (
+    `${useSessionStore.getState().sessionEpoch}:${scopeRef.current.key}:${scopeRef.current.generation}`
+  ), []);
+  const [clipboardReads, setClipboardReads] = useState({ generation: -1, count: 0 });
+  const onPasteErrorRef = useRef(onPasteError);
+  onPasteErrorRef.current = onPasteError;
   const hydrateReadyAttachmentsRef = useRef(hydrateReadyAttachments);
   const onReadyAttachmentsChangeRef = useRef(onReadyAttachmentsChange);
   useEffect(() => {
@@ -136,6 +158,7 @@ export function useAgentAttachmentDrafts({
   }, []);
 
   const clearDrafts = useCallback((deleteUploaded = true) => {
+    scopeRef.current.generation += 1;
     const current = draftsRef.current;
     draftsRef.current = [];
     setDrafts([]);
@@ -145,6 +168,19 @@ export function useAgentAttachmentDrafts({
         deleteUploadedAttachment(draft);
       }
     });
+  }, []);
+
+  const acceptDrafts = useCallback((key: string, accepted: AgentAttachmentRefInput[]) => {
+    const active = activeConversationRef.current;
+    if (active !== key && conversationIdFromAgentDraftKey(active) !== key) return;
+    const removed = draftsRef.current.filter((draft) => accepted.some((ref) => (
+      ref.attachment_id === draft.attachment?.attachment_id
+      && ref.object_ref === draft.attachment.object_ref
+    )));
+    if (!removed.length) return;
+    draftsRef.current = draftsRef.current.filter((draft) => !removed.includes(draft));
+    setDrafts(draftsRef.current);
+    removed.forEach(revokePreviewUrl);
   }, []);
 
   const removeDraft = useCallback((id: string) => {
@@ -175,6 +211,10 @@ export function useAgentAttachmentDrafts({
     patchDraft(draft.id, { status: 'uploading', progress: 10, error: undefined });
     const attachmentConversationId =
       conversationIdFromAgentDraftKey(conversationId) ?? conversationId;
+    const generation = scopeRef.current.generation;
+    const uploadEpoch = useSessionStore.getState().sessionEpoch;
+    const current = () => scopeRef.current.generation === generation
+      && uploadEpoch === useSessionStore.getState().sessionEpoch;
     void reportFoundationAttachmentUploadDebug('A-D', 'upload-started', {
       draftId: draft.id,
       conversationIdPresent: attachmentConversationId.length > 0,
@@ -182,7 +222,10 @@ export function useAgentAttachmentDrafts({
       mimeType: draft.file.type,
       sizeBytes: draft.file.size,
     });
-    uploadAgentAttachmentFile({ conversationId: attachmentConversationId }, draft.file)
+    uploadAgentAttachmentFile({
+      conversationId: attachmentConversationId,
+      assertCurrent: () => { if (!current()) throw new Error('chat.input.workspaceChanged'); },
+    }, draft.file, draft.source)
       .then((attachment) => {
         const draftRetained = draftsRef.current.some((item) => item.id === draft.id);
         void reportFoundationAttachmentUploadDebug('A-B', 'upload-resolved', {
@@ -191,13 +234,14 @@ export function useAgentAttachmentDrafts({
           attachmentIdPresent: Boolean(attachment.attachment_id),
           objectRefPresent: Boolean(attachment.object_ref),
         });
-        if (!draftRetained) {
-          void deleteAgentAttachment(attachment);
+        if (!current() || !draftRetained) {
+          if (uploadEpoch === useSessionStore.getState().sessionEpoch) void deleteAgentAttachment(attachment);
           return;
         }
         patchDraft(draft.id, { status: 'ready', progress: 100, attachment });
       })
       .catch((error) => {
+        if (!current()) return;
         log.error('agentChat', 'attachment upload failed', error);
         const errorMessage = error instanceof Error ? error.message : 'upload_failed';
         void reportFoundationAttachmentUploadDebug('A-D', 'upload-rejected', {
@@ -210,7 +254,7 @@ export function useAgentAttachmentDrafts({
       });
   }, [conversationId, patchDraft]);
 
-  const addFiles = useCallback((files: File[]) => {
+  const addFiles = useCallback((files: File[], source?: AgentAttachmentSourceInput) => {
     void reportFoundationAttachmentUploadDebug('A-C', 'files-selected', {
       disabled,
       fileCount: files.length,
@@ -219,6 +263,7 @@ export function useAgentAttachmentDrafts({
       conversationIdPresent: conversationId.length > 0,
     });
     if (disabled || files.length === 0) return;
+    if (source && files.length !== 1) throw new Error('chat.input.invalidLineRange');
     const added = files.map<AgentAttachmentDraft>((file) => ({
       id: nextDraftId(),
       name: file.name || fallbackName,
@@ -228,6 +273,7 @@ export function useAgentAttachmentDrafts({
       status: 'uploading',
       progress: 0,
       file,
+      source,
     }));
     draftsRef.current = [...draftsRef.current, ...added];
     setDrafts(draftsRef.current);
@@ -235,6 +281,45 @@ export function useAgentAttachmentDrafts({
       uploadDraft(draft);
     });
   }, [disabled, fallbackName, uploadDraft]);
+
+  const handlePaste = useCallback((event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(event.clipboardData.files);
+    if (files.length) {
+      event.preventDefault();
+      addFiles(files);
+      return;
+    }
+    // WebKit on Linux can deliver an empty DataTransfer for an image-only
+    // clipboard. Read during that original gesture, without replacing the
+    // platform clipboard or interfering with ordinary text/rich-text paste.
+    if (disabled || !event.nativeEvent.isTrusted
+      || event.clipboardData.types.length || event.clipboardData.items.length
+      || !navigator.clipboard?.read) return;
+    const generation = scopeRef.current.generation;
+    const pasteEpoch = useSessionStore.getState().sessionEpoch;
+    const current = () => scopeRef.current.generation === generation
+      && useSessionStore.getState().sessionEpoch === pasteEpoch;
+    setClipboardReads((previous) => ({
+      generation, count: previous.generation === generation ? previous.count + 1 : 1,
+    }));
+    void (async () => {
+      try {
+        const items = await navigator.clipboard.read();
+        if (!current()) return;
+        const images = await Promise.all(items.filter((item) => item.types.includes('image/png'))
+          .map((item) => item.getType('image/png')));
+        if (!current()) return;
+        addFiles(images.map((image) => new File([image], `${fallbackName}.png`, { type: 'image/png' })));
+      } catch {
+        if (current()) onPasteErrorRef.current?.('chat.input.clipboardReadFailed');
+      } finally {
+        if (current()) setClipboardReads((previous) => (
+          previous.generation === generation
+            ? { generation, count: Math.max(0, previous.count - 1) } : previous
+        ));
+      }
+    })();
+  }, [addFiles, disabled, fallbackName]);
 
   const retryDraft = useCallback((id: string) => {
     const draft = draftsRef.current.find((item) => item.id === id);
@@ -269,16 +354,37 @@ export function useAgentAttachmentDrafts({
       draftsRef.current = restored;
       setDrafts(restored);
     }
-  }, [conversationId, detachDrafts]);
+  }, [conversationId, epoch, detachDrafts]);
+
+  // History/version inputs are references in the same draft owner. Merge them
+  // into the chip projection without re-uploading or deleting consumed objects.
+  useEffect(() => {
+    if (!stagedAttachments) return;
+    const ready = draftsRef.current.filter((draft) => draft.status === 'ready');
+    if (ready.length === stagedAttachments.length && ready.every((draft, index) => (
+      draft.attachment?.attachment_id === stagedAttachments[index]?.attachment_id
+      && draft.attachment.object_ref === stagedAttachments[index]?.object_ref
+    ))) return;
+    const pending = draftsRef.current.filter((draft) => draft.status !== 'ready');
+    const restored = stagedAttachments.map((ref) => ready.find((draft) => (
+      draft.attachment?.attachment_id === ref.attachment_id && draft.attachment.object_ref === ref.object_ref
+    )) ?? createRehydratedDraftAttachment(ref));
+    ready.filter((draft) => !restored.includes(draft)).forEach(revokePreviewUrl);
+    draftsRef.current = [...restored, ...pending];
+    setDrafts(draftsRef.current);
+  }, [stagedAttachments]);
 
   // Closing the page keeps ready refs staged for the next launch.
   useEffect(() => () => {
+    scopeRef.current.generation += 1;
     detachDrafts();
   }, [detachDrafts]);
 
   // Mirror the ready-ref list to the durable-draft owner. Identity is
   // guarded in the store action, so rehydration cannot start a write loop.
   useEffect(() => {
+    // A switch/acceptance effect may already have replaced this rendered list.
+    if (drafts !== draftsRef.current) return;
     const readyRefs = drafts
       .map((draft) => draft.attachment)
       .filter((attachment): attachment is AgentAttachmentRefInput => Boolean(attachment));
@@ -291,12 +397,16 @@ export function useAgentAttachmentDrafts({
       .filter((draft) => draft.status === 'ready')
       .map((draft) => draft.attachment)
       .filter((attachment): attachment is AgentAttachmentRefInput => Boolean(attachment)),
-    uploading: drafts.some((draft) => draft.status === 'uploading'),
+    uploading: (clipboardReads.generation === scopeRef.current.generation && clipboardReads.count > 0)
+      || drafts.some((draft) => draft.status === 'uploading'),
     failed: drafts.some(
       (draft) => draft.status === 'failed' || draft.status === 'rejected',
     ),
     addFiles,
+    getInputScope,
+    handlePaste,
     clearDrafts,
+    acceptDrafts,
     rejectDraft,
     removeDraft,
     retryDraft,

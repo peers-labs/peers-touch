@@ -86,6 +86,25 @@ _LOCAL_TUNNEL_SUPERVISOR = (
     / "local_tunnel_supervisor.py"
 )
 _BINARY_RELATIVE_PATH = "bin/peers-touch-desktop"
+_DISPLAY_AVAILABILITY_PROBE_SCRIPT = textwrap.dedent(
+    """
+    import socket
+    import sys
+
+    display = sys.argv[1]
+    path = "/tmp/.X11-unix/X" + display.removeprefix(":")
+    for address in ("\\0" + path, path):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(0.5)
+            try:
+                connection.connect(address)
+            except (FileNotFoundError, ConnectionRefusedError):
+                continue
+            except OSError as error:
+                raise SystemExit(f"Cannot verify display {display} availability: {error}")
+            raise SystemExit(f"Display {display} already has an X server listener")
+    """
+).strip()
 _SUPPORTED_ARTIFACT_KINDS = (
     "acceptance-binary",
     "installed-appimage",
@@ -446,6 +465,7 @@ class _ActorRuntime:
     webdriver_local_port: int
     gateway_tunnel: SshTunnel
     log_path: Path
+    webdriver_remote_port: int
     released: bool = False
 
 
@@ -610,8 +630,11 @@ class NativeDesktopLinuxProvisioner:
                 "",
             ),
         )
-        self.transport = SshTransport(self.target)
+        # The Cell owns its target and persistent source lease independently
+        # of the Station Environment's live connection descriptors.
+        self.transport = SshTransport(self.target, connection_environment={})
         self._actors: dict[str, _ActorRuntime] = {}
+        self._retained_file_actors: set[str] = set()
         self._actor_port_slots: dict[str, int] = {}
         self._endpoints: dict[str, _EndpointRuntime] = {}
         self._tunnel_failures: list[dict[str, object]] = []
@@ -703,6 +726,7 @@ class NativeDesktopLinuxProvisioner:
                 request,
                 source_lease_held=True,
                 source_lease_owner=source_lease_owner,
+                connection_environment={},
             ).sync()
             remote_home = self._remote_home()
             remote_source = remote_home / request.deploy_path
@@ -754,6 +778,7 @@ class NativeDesktopLinuxProvisioner:
 
             self._prune(remote_control)
             self._assert_remote_ports_free()
+            self._assert_remote_display_free()
             image_digest = self._build_image(remote_source)
             binary_sha256 = self._build_binary(
                 remote_source=remote_source,
@@ -1035,8 +1060,10 @@ class NativeDesktopLinuxProvisioner:
             webdriver_local_port=webdriver_local_port,
             gateway_tunnel=gateway_tunnel,
             log_path=log_path,
+            webdriver_remote_port=int(remote["webdriverPort"]),
         )
         self._actors[actor] = runtime
+        self._retained_file_actors.discard(actor)
         metadata = AppLaunchMetadata(
             webdriver_host="127.0.0.1",
             webdriver_port=webdriver_local_port,
@@ -1231,6 +1258,8 @@ class NativeDesktopLinuxProvisioner:
             except Exception as error:
                 failures.append(f"{name}: {error}")
         state = self._read_state()
+        if preserve_state and not state:
+            failures.append("actor retention requires the owned Cell state")
         if state:
             try:
                 stopped = self._stop_remote_actor(
@@ -1240,6 +1269,8 @@ class NativeDesktopLinuxProvisioner:
                     actor=actor,
                     preserve_state=preserve_state,
                 )
+                if preserve_state and stopped.get("statePreserved") is not True:
+                    raise ProvisioningError("Linux native stop did not retain the actor state")
                 content = str(stopped.get("logContent") or "")
                 if content:
                     runtime.log_path.write_bytes(base64.b64decode(content))
@@ -1247,6 +1278,10 @@ class NativeDesktopLinuxProvisioner:
                 failures.append(f"remote actor: {error}")
         if not failures:
             self._actors.pop(actor, None)
+            if preserve_state:
+                self._retained_file_actors.add(actor)
+            else:
+                self._retained_file_actors.discard(actor)
             if not preserve_state:
                 self._actor_port_slots.pop(actor, None)
         if failures:
@@ -1277,6 +1312,41 @@ class NativeDesktopLinuxProvisioner:
             isinstance(item, dict) and item.get("actor") == actor
             for item in actors
         )
+
+    def actor_webdriver_listener_open(self, actor: str) -> bool:
+        state = self._require_state()
+        if not _ENDPOINT_ID.fullmatch(actor):
+            raise ProvisioningError("Native listener observation requires a valid actor")
+        runtime = self._actors.get(actor)
+        if runtime is None or runtime.released:
+            if actor in self._retained_file_actors:
+                return False
+            raise ProvisioningError("Native listener observation requires an owned actor")
+        port = runtime.webdriver_remote_port
+        if not 1 <= port <= 65535:
+            raise ProvisioningError("The owned actor has no observed remote WebDriver port")
+        # Probe inside the actual Cell network namespace. A live SSH forward
+        # on the orchestration host does not imply that Desktop is listening.
+        script = (
+            "import json,socket,sys\n"
+            "with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as connection:\n"
+            "    connection.settimeout(2)\n"
+            "    try:\n"
+            "        connection.connect(('127.0.0.1',int(sys.argv[1])))\n"
+            "    except ConnectionRefusedError:\n"
+            "        result=False\n"
+            "    else:\n"
+            "        result=True\n"
+            "print(json.dumps({'open':result}))\n"
+        )
+        completed = self.transport.run_argv(
+            ("docker", "exec", str(state["containerName"]), "python3", "-c", script, str(port)),
+            timeout=10, check=True,
+        )
+        result = json.loads(completed.stdout)
+        if not isinstance(result, dict) or not isinstance(result.get("open"), bool):
+            raise ProvisioningError("Native listener observation returned invalid evidence")
+        return result["open"]
 
     def actor_cleanup_audit(self) -> dict[str, Any]:
         status = self.status()
@@ -1514,6 +1584,36 @@ class NativeDesktopLinuxProvisioner:
         )
         observed = completed.stdout.split(maxsplit=1)[0]
         return _digest(observed, "runtime-cell actor file digest")
+
+    def actor_file_request(
+        self, actor: str, operation: str, path: str, argument: str = "",
+    ) -> dict[str, Any]:
+        from tooling.acceptance.provisioners import native_actor_files
+
+        state = self._require_state()
+        runtime = self._actors.get(actor)
+        active = runtime is not None and not runtime.released
+        retained = actor in self._retained_file_actors
+        if not _ENDPOINT_ID.fullmatch(actor) or not (active or retained):
+            raise ProvisioningError("Linux native file operation requires owned actor storage")
+        # The source-bound Cell executes the same generic owner; no local
+        # filesystem or orchestration display represents the actor's storage.
+        script = Path(native_actor_files.__file__).read_text() + """
+import json, sys
+result = actor_file_request(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4])
+sys.stdout.write(json.dumps(result))
+"""
+        completed = self.transport.run_argv(
+            (
+                "docker", "exec", str(state["containerName"]), "python3", "-c", script,
+                f"/workspace/run/actors/{actor}", operation, path, argument,
+            ),
+            timeout=15, check=True,
+        )
+        result = json.loads(completed.stdout)
+        if not isinstance(result, dict):
+            raise ProvisioningError("Linux native file operation returned invalid evidence")
+        return result
 
     def clone_actor_storage(
         self,
@@ -1787,10 +1887,7 @@ class NativeDesktopLinuxProvisioner:
             str(state["containerName"]),
             "--operation",
             operation,
-            "--payload",
-            base64.b64encode(
-                json.dumps(request, sort_keys=True).encode("utf-8")
-            ).decode("ascii"),
+            input_text=json.dumps(request, sort_keys=True),
         )
         return _json_output(completed, f"Native adapter {operation}")
 
@@ -2011,9 +2108,13 @@ class NativeDesktopLinuxProvisioner:
                 break
             time.sleep(0.1)
         try:
-            self._stop_tunnel_supervisor()
-        except ProvisioningError:
-            pass
+            self._stop_tunnel_supervisor(process=process)
+        except ProvisioningError as error:
+            raise ProvisioningError(
+                f"Linux runtime-cell tunnel supervisor failed: "
+                f"{last_state.get('error') or 'readiness timed out'}; "
+                f"cleanup failed: {error}"
+            ) from error
         detail = str(last_state.get("error") or "readiness timed out")
         raise ProvisioningError(
             f"Linux runtime-cell tunnel supervisor failed: {detail}"
@@ -2058,31 +2159,57 @@ class NativeDesktopLinuxProvisioner:
             **tunnels,
         }
 
-    def _stop_tunnel_supervisor(self) -> None:
+    def _stop_tunnel_supervisor(
+        self,
+        *,
+        process: subprocess.Popen | None = None,
+    ) -> None:
         state = self._read_tunnel_state()
-        if not state:
+        if not state and process is None:
             return
         supervisor_pid = int(state.get("supervisorPid") or 0)
-        if supervisor_pid > 0 and _pid_alive(supervisor_pid):
-            command = subprocess.run(
-                ("ps", "-p", str(supervisor_pid), "-o", "command="),
-                capture_output=True,
-                text=True,
-                check=False,
-            ).stdout.strip()
-            if (
-                str(_LOCAL_TUNNEL_SUPERVISOR) not in command
-                or str(self.tunnel_state_path) not in command
-            ):
+        if process is not None:
+            if state and supervisor_pid != process.pid:
                 raise ProvisioningError(
-                    "refusing to stop an unverified tunnel supervisor process"
+                    "Linux runtime-cell tunnel supervisor identity is invalid"
                 )
-            os.killpg(supervisor_pid, signal.SIGTERM)
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline and _pid_alive(supervisor_pid):
-                time.sleep(0.05)
+            supervisor_pid = process.pid
+            supervisor_alive = process.poll() is None
+        else:
+            supervisor_alive = supervisor_pid > 0 and _pid_alive(supervisor_pid)
 
         failures: list[str] = []
+        if supervisor_alive:
+            if process is None:
+                command = subprocess.run(
+                    ("ps", "-p", str(supervisor_pid), "-o", "command="),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                ).stdout.strip()
+                if (
+                    str(_LOCAL_TUNNEL_SUPERVISOR) not in command
+                    or str(self.tunnel_state_path) not in command
+                ):
+                    raise ProvisioningError(
+                        "refusing to stop an unverified tunnel supervisor process"
+                    )
+            try:
+                os.killpg(supervisor_pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            if process is not None:
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    failures.append(
+                        f"tunnel supervisor PID {supervisor_pid} did not exit"
+                    )
+            else:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and _pid_alive(supervisor_pid):
+                    time.sleep(0.05)
+
         raw_tunnels = state.get("tunnels")
         if isinstance(raw_tunnels, list):
             for tunnel in reversed(raw_tunnels):
@@ -2140,6 +2267,7 @@ class NativeDesktopLinuxProvisioner:
             "set -eu; "
             ". /etc/os-release; "
             "docker version --format '{{.Server.Version}}' >/dev/null; "
+            "test \"$(uname -s)\" = Linux; "
             "test \"$(uname -m)\" = x86_64; "
             "printf '%s\\n%s\\n%s\\n' "
             "\"$PRETTY_NAME\" \"$(uname -r)\" \"$(uname -m)\""
@@ -2150,15 +2278,20 @@ class NativeDesktopLinuxProvisioner:
             check=False,
         )
         lines = completed.stdout.splitlines()
-        if completed.returncode != 0 or len(lines) != 3 or not lines[0].startswith("Ubuntu 20.04"):
+        if (
+            completed.returncode != 0
+            or len(lines) != 3
+            or not all(line.strip() for line in lines)
+            or lines[2] != "x86_64"
+        ):
             raise BlockedError(
-                reason="Linux runtime-cell host must remain Ubuntu 20.04 x86_64",
+                reason="Linux runtime-cell host requires x86_64 Linux and working Docker",
                 resource=f"runtime-cell-host:{self.contract.cell_id}",
                 diagnostic=ResourceDiagnostic.observed(
                     owner="native-desktop-linux-provisioner",
-                    recovery_action=f"Repair the reviewed Linux host {self.profile.deploy_environment} to satisfy Ubuntu 20.04, x86_64 and Docker preflight before launching the Cell.",
+                    recovery_action=f"Repair the reviewed Linux host {self.profile.deploy_environment} to satisfy x86_64 Linux and Docker preflight before launching the Cell.",
                     resource=f"runtime-cell-host:{self.contract.cell_id}",
-                    expected={"distribution": "Ubuntu 20.04", "architecture": "x86_64", "dockerProbeExitCode": 0},
+                    expected={"kernel": "Linux", "architecture": "x86_64", "dockerProbeExitCode": 0},
                     observed={"preflightExitCode": completed.returncode, "hostReadback": lines},
                 ),
             )
@@ -2179,17 +2312,43 @@ class NativeDesktopLinuxProvisioner:
             raise ProvisioningError("remote home resolution returned a relative path")
         return home
 
+    def _assert_remote_display_free(self) -> None:
+        completed = self.transport.run_argv(
+            ("python3", "-c", _DISPLAY_AVAILABILITY_PROBE_SCRIPT, self.profile.display),
+            timeout=10,
+            check=False,
+        )
+        if completed.returncode != 0:
+            detail = completed.stderr.strip() or completed.stdout.strip()
+            resource = f"runtime-cell-display:{self.contract.cell_id}"
+            raise BlockedError(
+                reason=f"Linux runtime-cell display is unavailable: {detail}",
+                resource=resource,
+                diagnostic=ResourceDiagnostic.observed(
+                    owner="native-desktop-linux-provisioner",
+                    recovery_action=(
+                        "Configure an unused display in the reviewed Linux Cell Profile; "
+                        "do not attach to or stop an unrelated X session."
+                    ),
+                    resource=resource,
+                    expected={"display": self.profile.display, "available": True},
+                    observed={"preflightExitCode": completed.returncode, "detail": detail},
+                ),
+            )
+
     def _remote_control(
         self,
         path: Path,
         *arguments: str,
         timeout: float = _REMOTE_CONTROL_TIMEOUT_SECONDS,
         check: bool = False,
+        input_text: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         return self.transport.run_argv(
             ("python3", str(path), *arguments),
             timeout=timeout,
             check=check,
+            input_text=input_text,
         )
 
     def _prune(self, remote_control: Path) -> None:
@@ -2517,6 +2676,7 @@ class NativeDesktopLinuxProvisioner:
         container_name: str,
         image_digest: str,
     ) -> None:
+        self._assert_remote_display_free()
         uid = self.transport.run_argv(("id", "-u"), timeout=10, check=True).stdout.strip()
         gid = self.transport.run_argv(("id", "-g"), timeout=10, check=True).stdout.strip()
         completed = self.transport.run_argv(

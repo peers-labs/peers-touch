@@ -122,8 +122,11 @@ function compileDocument(content: string, features: MarkdownProps['features'], i
 export function Markdown({ content, features, streaming, renderReasoning, reasoningLabel = 'Reasoning', codeActions, resolveImage,
   className = '', ...props }: MarkdownProps) {
   const id = `pt-document-${useId().replace(/[^a-z0-9]/gi, '')}`;
+  const math = features?.math ?? false, diagrams = features?.diagrams ?? false;
+  const footnotes = features?.footnotes ?? false, alerts = features?.alerts ?? false;
   const document = useMemo(() => content.length <= 1_000_000
-    ? compileDocument(content, features, id) : undefined, [content, features, id]);
+    ? compileDocument(content, { math, diagrams, footnotes, alerts }, id) : undefined,
+  [content, math, diagrams, footnotes, alerts, id]);
   const render = (node: Node, key: string): ReactNode => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent;
     if (!(node instanceof Element)) return null;

@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import { act, createRef, forwardRef, type HTMLAttributes } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MessageList, type MessageListHandle } from './MessageList';
+
+const fixture = vi.hoisted(() => ({
+  messages: [
+    { id: 'first', role: 'user', content: 'First request', timestamp: 1 },
+    { id: 'destination', role: 'user', content: 'Original destination', timestamp: 2 },
+  ],
+  rows: [0],
+  scrolling: false,
+  scroll: null as HTMLDivElement | null,
+  totalSize: 600,
+}));
+vi.mock('../store/chat', () => ({
+  useChatStore: (select: (state: unknown) => unknown) => select({
+    messages: fixture.messages, isStreaming: false,
+    appendComposer: () => undefined, sendMessage: () => undefined,
+  }),
+}));
+vi.mock('./MessageBubble', () => ({
+  MessageBubble: ({ message }: { message: { content: string } }) => <p>{message.content}</p>,
+}));
+vi.mock('./chat/FollowUpChips', () => ({ FollowUpChips: () => null }));
+vi.mock('@peers-touch/ui', () => ({
+  geometry: { conversationIndex: { highlightDuration: 1600 } },
+  ConversationIndexTarget: forwardRef<HTMLDivElement,
+    HTMLAttributes<HTMLDivElement> & { located?: boolean }
+  >(({ located, ...props }, ref) => <div {...props} ref={ref} data-located={located || undefined} />),
+}));
+vi.mock('@tanstack/react-virtual', () => {
+  const virtualizer = {
+    get isScrolling() { return fixture.scrolling; },
+    scrollOffset: 200,
+    getTotalSize: () => fixture.totalSize,
+    getVirtualItems: () => fixture.rows.map(index => ({
+      index, key: fixture.messages[index].id, start: index * 200, end: index * 200 + 100,
+    })),
+    getOffsetForIndex: () => [200, 'start'],
+    measureElement: () => undefined,
+    scrollToIndex: () => {
+      fixture.scrolling = fixture.scroll!.scrollTop !== 200;
+      fixture.scroll!.scrollTop = 200;
+      fixture.rows = [1];
+    },
+  };
+  return { useVirtualizer: () => virtualizer };
+});
+
+let root: Root;
+let scroll: HTMLDivElement;
+let origin: HTMLButtonElement;
+const navigation = createRef<MessageListHandle>();
+const scrollReference = { current: null as HTMLDivElement | null };
+const paint = () => act(() => root.render(
+  <MessageList scrollRef={scrollReference} navigationRef={navigation} />,
+));
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  fixture.rows = [0];
+  fixture.scrolling = false;
+  fixture.totalSize = 600;
+  scroll = document.createElement('div');
+  let scrollPosition = 0;
+  Object.defineProperties(scroll, {
+    scrollHeight: { get: () => fixture.totalSize }, clientHeight: { value: 300 },
+    scrollTop: {
+      get: () => {
+        scrollPosition = Math.min(scrollPosition, Math.max(0, fixture.totalSize - 300));
+        return scrollPosition;
+      },
+      set: (value: number) => {
+        scrollPosition = Math.max(0, Math.min(value, fixture.totalSize - 300));
+      },
+    },
+  });
+  fixture.scroll = scroll;
+  scrollReference.current = scroll;
+  origin = document.createElement('button');
+  document.body.append(origin, scroll);
+  root = createRoot(scroll);
+  paint();
+  origin.focus();
+});
+
+describe('reading position during reversible row measurement', () => {
+  const readAt = (top: number) => {
+    scroll.scrollTop = top;
+    scroll.dispatchEvent(new Event('scroll'));
+  };
+  const resize = (height: number, scrollEventFirst = false) => {
+    fixture.totalSize = height;
+    // The browser clamps scrollTop as soon as the measured range shrinks.
+    void scroll.scrollTop;
+    if (scrollEventFirst) scroll.dispatchEvent(new Event('scroll'));
+    paint();
+    scroll.dispatchEvent(new Event('scroll'));
+  };
+
+  it('restores the reader after a shrinking card temporarily clamps the viewport', () => {
+    for (const scrollEventFirst of [false, true]) {
+      readAt(250);
+      resize(400, scrollEventFirst);
+      expect(scroll.scrollTop).toBe(100);
+      resize(600);
+      expect(scroll.scrollTop).toBe(250);
+    }
+  });
+
+  it('keeps the original position across repeated intermediate animation measurements', () => {
+    readAt(250);
+    for (const height of [480, 400, 430, 510, 600]) resize(height);
+    expect(scroll.scrollTop).toBe(250);
+  });
+
+  it('lets a new reader scroll replace the position retained during collapse', () => {
+    readAt(250);
+    resize(400);
+    readAt(40);
+    resize(600);
+    expect(scroll.scrollTop).toBe(40);
+  });
+
+  it('cancels retained restoration on a wheel gesture even at the temporary end', () => {
+    readAt(250);
+    resize(400);
+    scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 20 }));
+    resize(600);
+    expect(scroll.scrollTop).toBe(100);
+  });
+
+  it('lets task navigation replace a position retained during collapse', () => {
+    readAt(250);
+    resize(400);
+    act(() => navigation.current!.locateMessage('destination'));
+    resize(600);
+    expect(scroll.scrollTop).toBe(100);
+  });
+
+  it('keeps a reader following the actual tail while the row resizes', () => {
+    readAt(300);
+    resize(400);
+    expect(scroll.scrollTop).toBe(100);
+    resize(600);
+    expect(scroll.scrollTop).toBe(300);
+  });
+});
+afterEach(() => {
+  act(() => root.unmount());
+  scroll.remove();
+  origin.remove();
+});
+describe('original message locator focus', () => {
+  it('hands focus over after variable-height reconciliation, including a temporary unmount', () => {
+    act(() => navigation.current!.locateMessage('destination'));
+    fixture.rows = [];
+    paint();
+    fixture.rows = [1];
+    paint();
+    expect(document.activeElement).toBe(origin);
+    fixture.scrolling = false;
+    paint();
+    expect(document.activeElement?.textContent).toBe('Original destination');
+  });
+
+  it('focuses an already visible destination again without requiring another scroll event', () => {
+    act(() => navigation.current!.locateMessage('destination'));
+    fixture.scrolling = false;
+    paint();
+    origin.focus();
+    act(() => navigation.current!.locateMessage('destination'));
+    expect(document.activeElement?.textContent).toBe('Original destination');
+  });
+
+  it('does not retain a pending handoff after the message list unmounts', () => {
+    act(() => navigation.current!.locateMessage('destination'));
+    act(() => root.render(null));
+    fixture.scrolling = false;
+    expect(document.activeElement).toBe(origin);
+    expect(navigation.current).toBeNull();
+  });
+
+  it('keeps a newer pointer or keyboard action from losing focus to the pending jump', () => {
+    for (const event of ['pointerdown', 'keydown']) {
+      scroll.scrollTop = 0;
+      act(() => navigation.current!.locateMessage('destination'));
+      origin.focus();
+      origin.dispatchEvent(new Event(event, { bubbles: true }));
+      fixture.scrolling = false;
+      paint();
+      expect(document.activeElement).toBe(origin);
+    }
+  });
+});

@@ -87,6 +87,21 @@ describe('wake recovery', () => {
     dispose();
   });
 
+  it('registers liveness and preserves a cold boot across native resume', async () => {
+    document.body.innerHTML = '<div id="root"></div><div id="pt-boot-fallback"></div>';
+    const dispose = installWakeRecovery();
+    await Promise.resolve();
+    expect(wakeAckMock).toHaveBeenCalledWith({ reason: 'wake-listener-ready' });
+
+    handlerFor('desktop:resume')({ payload: { kind: 'resume' } });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(wakeAckMock).toHaveBeenCalledWith({ reason: 'desktop-resume' });
+    expect(reloadMock).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('pt.wake.selfReloaded')).toBeNull();
+    dispose();
+  });
+
   it('acks the native watchdog and does not reload when the shell is painted', async () => {
     const root = document.createElement('div');
     root.id = 'root';
@@ -103,15 +118,21 @@ describe('wake recovery', () => {
   });
 
   it('self-heals with one guarded reload when paint never lands', async () => {
-    // Root stays empty and boot fallback stays mounted.
+    // Establish this renderer's first paint before simulating lost content.
     const root = document.createElement('div');
     root.id = 'root';
+    root.appendChild(document.createElement('div'));
     document.body.appendChild(root);
+    const dispose = installWakeRecovery();
+    handlerFor('desktop:resume')({ payload: { kind: 'resume' } });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reloadMock).not.toHaveBeenCalled();
+
+    root.replaceChildren();
     const fallback = document.createElement('div');
     fallback.id = 'pt-boot-fallback';
     document.body.appendChild(fallback);
 
-    const dispose = installWakeRecovery();
     handlerFor('desktop:resume')({ payload: { kind: 'resume' } });
     await vi.advanceTimersByTimeAsync(5_000);
 

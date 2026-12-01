@@ -90,7 +90,7 @@ const ALLOWED_RECOVERY_PHASE_TRANSITIONS: Record<
   AgentTurnRecoveryPhase,
   ReadonlySet<AgentTurnRecoveryPhase>
 > = {
-  CONNECTED: new Set(['CONNECTION_LOST', 'RECONNECTING']),
+  CONNECTED: new Set(['CONNECTION_LOST', 'RECONNECTING', 'RECOVERY_FAILED']),
   CONNECTION_LOST: new Set(['RECONNECTING', 'RECOVERY_FAILED']),
   RECONNECTING: new Set(['REPLAYING', 'RECOVERY_FAILED']),
   REPLAYING: new Set(['RECONCILING', 'RECOVERY_FAILED']),
@@ -175,6 +175,24 @@ function snapshotIsTerminal(data: Record<string, unknown>): boolean {
   return ['completed', 'failed', 'cancelled', 'interrupted'].includes(status);
 }
 
+function snapshotIsEventlessQueuedCancellation(
+  current: ActiveAgentTurnRecovery | undefined,
+  payload: AgentTurnStreamEventPayload,
+): boolean {
+  const data = payload.data;
+  // Sequence zero cannot settle executed work. An original queued stream can
+  // close only when Station explicitly confirms the empty execution boundary.
+  return payload.event === 'snapshot'
+    && current?.cursor === 0
+    && current.turnId === stringField(data, 'turnId', 'turn_id')
+    && current.conversationId === stringField(data, 'conversationId', 'conversation_id')
+    && String(data.status ?? '').toLowerCase() === 'cancelled'
+    && (data.seq ?? data.sequence) === 0
+    && (data.firstSequence ?? data.first_sequence) === 0
+    && (data.eventCount ?? data.event_count) === 0
+    && (data.attemptId ?? data.attempt_id) === '';
+}
+
 function recordIsNewer(
   candidate: ActiveAgentTurnRecovery,
   reference: ActiveAgentTurnRecovery,
@@ -243,7 +261,7 @@ export function reduceAgentTurnRecovery(
   ) {
     return { accepted: false, terminal: false, record: current };
   }
-  if (terminalEvent && sequence === 0) {
+  if (terminalEvent && sequence === 0 && !snapshotIsEventlessQueuedCancellation(current, payload)) {
     return { accepted: false, terminal: false, record: current };
   }
   if (

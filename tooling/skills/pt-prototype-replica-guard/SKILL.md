@@ -23,8 +23,11 @@ DOM tree or one set of literal pixel values.
 
 When both hosts use React Web, reuse the complete shared surface implementation.
 For UI feedback or a visible adjustment, review/show the prototype first,
-adjust it if needed, and obtain user confirmation of this repair target before
-production edits. Follow ledger §4.2 even for implementation defects; a correct
+adjust it if needed, and record user confirmation or philosophy-based Agent
+admission of this repair target before production edits. Follow ledger §4.2
+for the judgment, current rule snapshot and explicitly required user review.
+User rejection revokes admission and calibrates the owning philosophy before
+repair and re-verification. This also applies to implementation defects; a correct
 prototype can remain unchanged. Cross-platform adaptation does not authorize a
 second same-runtime UI.
 
@@ -189,8 +192,8 @@ difference, then classify it as:
 When a runtime constraint requires a change to the accepted experience:
 
 - update the accepted product/module contract when semantics changed;
-- adjust the prototype/shared presentation first and obtain user confirmation
-  of that revision before production integration;
+- adjust the prototype/shared presentation first and record current user
+  confirmation or philosophy-based Agent admission under ledger §4.2;
 - refresh the parity map and evidence;
 - keep the prototype ledger status honest.
 

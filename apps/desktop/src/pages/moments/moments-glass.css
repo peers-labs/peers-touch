@@ -2,14 +2,12 @@
  * Social 北极星 glass 皮肤（钉版原型 peers-touch-show@2e7bcc9 默认皮肤
  * 「松绿 · 北极星」）。
  *
- * 作用域严格限定在动态页（.moments-app[data-social-glass]）以及该页存活期间
- * 的弹层宿主（.pt-overlay-host[data-social-glass]），不改变其它模块的冷墨
- * 基线。peers-ui 的 moments.css 通过 var(--sk-*, <冷墨回退>) 消费这些变量；
- * 未定义时产品回退为扁平冷灰，这正是原型/产品视觉分裂的根因。
+ * 作用域限定在动态页（.moments-app[data-social-glass]）。
+ * 共享弹层宿主由 UIProvider 提供当前主题，保活页面不能覆盖它的令牌。
+ * peers-ui 的 moments.css 通过 var(--sk-*, <冷墨回退>) 消费页面变量。
  */
 
-.moments-app[data-social-glass],
-.pt-overlay-host[data-social-glass] {
+.moments-app[data-social-glass] {
   /* Pine-on-neutral glass：容器去色相，松绿只做连接标点。 */
   --sk-canvas: #f4f5f4;
   --sk-surface: rgba(255, 255, 255, 0.64);

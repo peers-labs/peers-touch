@@ -171,6 +171,7 @@ fn upload_and_set_profile_image(
         "avatar",
         "public",
         None,
+        None,
         progress,
     ) {
         Ok(v) => {

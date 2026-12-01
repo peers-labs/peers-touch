@@ -1,10 +1,9 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { Button, Dialog } from '@peers-touch/ui';
+import { useShallow } from 'zustand/react/shallow';
+import { Button, Collapsible, Dialog } from '@peers-touch/ui';
 import {
   Copy,
-  ChevronRight,
-  ChevronDown,
   AlertTriangle,
   FileText,
   Brain,
@@ -32,8 +31,10 @@ import { usePortalStore } from '../../store/portal';
 import {
   api,
   isAgentContextOverflowError,
+  normalizeAgentTurnStreamError,
 } from '../../services/desktop_api';
 import { EVENT, eventBus } from '../../kernel/events';
+import { resolveStationDashboardUrl } from '../../services/stationDashboard';
 import { identityRuntime } from '../../kernel/identityRuntime';
 import { LazyMarkdown as Markdown } from '../LazyMarkdown';
 import { AgentIconTile } from '../agent/AgentIconTile';
@@ -43,11 +44,18 @@ import { MessageActionBar } from '../messages';
 import { ForwardMessageModal } from './ForwardMessageModal';
 import { ToolCallsBlock } from './ToolCallCard';
 import { TurnArtifactBar } from './TurnArtifactBar';
+import { TurnOrderedReading } from './TurnOrderedReading';
+import { turnReadingKey, useChatTurnReadingStore } from '../../store/chatTurnReading';
+import { orderedReadingText } from '../../store/streaming/orderedTurnReading';
+import { useSessionStore } from '../../store/session';
 import { useDocumentArtifactActions } from './actions/useDocumentArtifactActions';
+import { hasUnknownToolSideEffect } from './actions/registry';
+import { resolveToolCallProjection, toolRuntime, type ToolProjectionState } from '../../runtimes/toolRuntime';
+import { readToolResultContents } from '../../services/toolResultContents';
 import { ThinkingIndicator } from './ThinkingBlock';
 import { timeAgo, fullTime, downloadCodeBlock, downloadArtifact } from './shared';
 import { TurnAttribution } from './TurnAttribution';
-import { notifySuccess, notifyError } from '../../ui/feedback';
+import { notifySuccess, notifyError, notifyWarning } from '../../ui/feedback';
 
 // --- Collect delegation results from message + tool calls ---
 
@@ -201,31 +209,30 @@ function DiagnosticsBlock({
   if (!hasDiagnostics) return null;
 
   return (
-    <div
+    <Collapsible
       className={`sc-diag${diagnosticError ? ' is-error' : ''}`}
+      density="compact"
+      appearance="inline"
+      motion="height"
+      open={expanded}
+      onOpenChange={setExpanded}
       data-pt-agent-message-error={diagnosticError}
       data-pt-agent-error-type={message.typedError?.error_type}
       data-pt-agent-error-reason-code={message.typedError?.details.reason_code}
-    >
-      <button
-        type="button"
-        className="sc-diag__toggle"
-        data-pt-agent-message-error-toggle={diagnosticError ? 'true' : undefined}
-        data-pt-agent-activity-toggle
-        aria-expanded={expanded}
-        aria-label={message.error ? t('chat.message.errorTitle', { defaultValue: 'Could not complete' }) : t('chat.message.diagnostics.title')}
-        onClick={() => setExpanded(!expanded)}
-      >
-        {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        {diagnosticError ? <AlertTriangle size={13} /> : <Activity size={13} />}
-        <span>{diagnosticError ? t('chat.message.errorTitle', { defaultValue: 'Could not complete' }) : t('chat.message.diagnostics.title')}</span>
+      triggerProps={{
+        'data-pt-agent-message-error-toggle': diagnosticError ? 'true' : undefined,
+        'data-pt-agent-activity-toggle': '',
+        'aria-label': message.error ? t('chat.message.errorTitle', { defaultValue: 'Could not complete' }) : t('chat.message.diagnostics.title'),
+      } as React.ButtonHTMLAttributes<HTMLButtonElement>}
+      title={<span className="sc-diag__heading">
+        <span className="sc-diag__title">{diagnosticError ? t('chat.message.errorTitle', { defaultValue: 'Could not complete' }) : t('chat.message.diagnostics.title')}</span>
         {message.processDuration != null && (
-          <span className="sc-diag__duration sc-tool-tag">
+          <span className="sc-diag__duration">
             {t('chat.message.diagnostics.duration', { seconds: message.processDuration })}
           </span>
         )}
-      </button>
-      {expanded && (
+      </span>}
+    >
         <div className="sc-diag__body">
           {diagnosticError && (
             <div className="sc-diag__error">
@@ -243,7 +250,7 @@ function DiagnosticsBlock({
               <div className="sc-diag__thinking-head">
                 <Brain size={13} className="sc-diag__thinking-icon" />
                 <span className="sc-diag__thinking-title">{t('chat.message.diagnostics.thinking')}</span>
-                <span className={`sc-tool-tag${message.thinkingDone ? ' is-success' : ' is-processing'}`}>
+                <span className="sc-diag__thinking-state">
                   {message.thinkingDone ? t('chat.message.thinking.done') : t('chat.message.thinking.thinking')}
                 </span>
               </div>
@@ -272,8 +279,7 @@ function DiagnosticsBlock({
               : t('chat.message.diagnostics.none')}
           />
         </div>
-      )}
-    </div>
+    </Collapsible>
   );
 }
 
@@ -324,6 +330,7 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
   const sendMessage = useChatStore(s => s.sendMessage);
   const translateMessage = useChatStore(s => s.translateMessage);
   const openThread = usePortalStore(s => s.openThread);
+  const openTurnDetails = usePortalStore(s => s.openTurnDetails);
   const currentSessionKey = useChatStore(s => s.currentSessionKey);
   const operation = useChatStore((state) => {
     // The owning operation can sit under the session key or under a parallel
@@ -350,6 +357,40 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
     }
     return true;
   });
+  const turnToolCalls = useChatStore(useShallow((state) => state.messages.flatMap(
+    (candidate) => candidate.role === 'assistant' && message.turnId
+      && candidate.turnId === message.turnId ? candidate.toolCalls ?? [] : [],
+  )));
+  const selectContentResourceIds = useShallow((projections: ToolProjectionState) => [...new Set(
+    [...turnToolCalls, ...(message.toolCalls ?? [])].flatMap((tool) => (
+      readToolResultContents(
+        resolveToolCallProjection(tool, projections[tool.id]).result, tool.name, tool.id,
+      )?.items.flatMap(
+        (item) => item.content.case === 'resource' ? [item.content.value.artifactId] : [],
+      ) ?? []
+    )),
+  )]);
+  const contentResourceIds = useSyncExternalStore(
+    toolRuntime.subscribe,
+    () => selectContentResourceIds(toolRuntime.getSnapshot()),
+    () => selectContentResourceIds({}),
+  );
+  const sessionEpoch = useSessionStore((state) => state.sessionEpoch);
+  const stationPeerId = useSessionStore((state) => state.stationPeerId);
+  const actorPtid = useSessionStore((state) => state.currentUser?.actorPtid);
+  const reading = useChatTurnReadingStore((state) => (
+    state.scope?.epoch === sessionEpoch && state.scope.stationPeerId === stationPeerId
+      && state.scope.actorId === actorPtid && message.turnId
+      ? state.records[turnReadingKey(currentSessionKey, message.turnId)]
+      : undefined
+  ));
+  const useOrderedReading = !!message.turnId && !message.queued && reading?.phase !== 'legacy';
+  const visibleReadingText = useOrderedReading
+    ? orderedReadingText(reading?.rows ?? [], message.toolCalls ?? [])
+    : message.content;
+  const translatedReadingText = useOrderedReading
+    ? (reading?.rows ?? []).filter((row) => row.kind === 'text').map((row) => row.text).join('\n\n')
+    : message.content;
   const agents = useAgentStore(s => s.agents);
   const availableModels = useAgentStore(s => s.availableModels);
   const selectedAgent = useAgentStore(s => s.selectedAgent);
@@ -369,10 +410,51 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
   const providerName = messageModel?.provider_name || messageModel?.provider_id || messageProvider;
   const agentDisplayName = activeAgent?.title || activeAgent?.name;
   const isContextOverflow = isAgentContextOverflowError(message.typedError);
+  const awaitingToolDecision = useSyncExternalStore(
+    toolRuntime.subscribe,
+    () => message.toolCalls?.some((tool) => {
+      const projected = resolveToolCallProjection(tool, toolRuntime.getProjection(tool.id));
+      return projected.status === 'approval_required' && !!projected.approvalId;
+    }) ?? false,
+    () => message.toolCalls?.some(
+      (tool) => tool.status === 'approval_required' && !!tool.approvalId,
+    ) ?? false,
+  );
+  // Earlier assistant iterations stop loading while their Turn still executes
+  // tools. The matched operation owns that lifecycle, including recovery.
+  const motionActive = !message.queued && !awaitingToolDecision
+    && (operation ? operation.runState === 'streaming' : Boolean(message.loading));
+  const unknownToolSideEffect = useSyncExternalStore(
+    toolRuntime.subscribe,
+    () => hasUnknownToolSideEffect({
+      toolCalls: message.toolCalls?.map(
+        (tool) => resolveToolCallProjection(tool, toolRuntime.getProjection(tool.id)),
+      ),
+    }),
+    () => hasUnknownToolSideEffect(message),
+  );
+  const unknownReceiptAbandoned = useSyncExternalStore(
+    toolRuntime.subscribe,
+    () => {
+      const unknown = message.toolCalls?.filter((tool) =>
+        resolveToolCallProjection(tool, toolRuntime.getProjection(tool.id)).status === 'unknown_side_effect') ?? [];
+      return unknown.length > 0 && unknown.every((tool) => toolRuntime.getProjection(tool.id)?.unknownReceiptAbandoned);
+    },
+    () => false,
+  );
+  const actionMessage = useMemo(() => ({
+    ...message,
+    content: visibleReadingText,
+    toolCalls: message.toolCalls?.map(
+      (tool) => resolveToolCallProjection(tool, toolRuntime.getProjection(tool.id)),
+    ),
+  }), [message, unknownToolSideEffect, visibleReadingText]);
   const resolutionLabel = message.resolution?.label.startsWith('agent.')
     ? t(message.resolution.label, { ns: 'agent' })
     : message.resolution?.label;
-  const resolutionTarget = message.resolution?.type === 'openProviderSettings'
+  const resolutionTarget = unknownToolSideEffect
+    ? 'inspect-receipt'
+    : message.resolution?.type === 'openProviderSettings'
     ? 'configure-credential'
     : message.resolution?.type === 'openOriginal'
       ? 'open-original'
@@ -412,8 +494,8 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
   const artifacts = useMemo(() => extractMessageArtifacts(message), [message]);
 
   const handleCopy = useCallback(() => {
-    let text = message.content;
-    if (message.toolCalls && message.toolCalls.length > 0) {
+    let text = visibleReadingText;
+    if (!useOrderedReading && message.toolCalls && message.toolCalls.length > 0) {
       const toolText = message.toolCalls
         .map((tc) => {
           let s = `\n---\n**Tool: ${tc.name}**`;
@@ -427,15 +509,47 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
     navigator.clipboard.writeText(text).then(() => {
       notifySuccess(t('chat.message.toast.copied'));
     });
-  }, [message.content, message.toolCalls, t]);
+  }, [visibleReadingText, useOrderedReading, message.toolCalls, t]);
 
   const handleRegenerate = useCallback(() => {
     regenerateMessage(message.id);
   }, [regenerateMessage, message.id]);
 
-  const handleRetry = useCallback(() => {
-    return retryMessage(message.id);
-  }, [retryMessage, message.id]);
+  const handleInspectReceipt = useCallback(() => {
+    const current = useChatStore.getState();
+    if (
+      !message.turnId
+      || current.currentSessionKey !== currentSessionKey
+      || !current.messages.some((candidate) => (
+        candidate.id === message.id && candidate.turnId === message.turnId
+      ))
+    ) {
+      notifyError(t('chat.message.turnDetails.loadFailed'));
+      return;
+    }
+    openTurnDetails(message.id, message.turnId);
+  }, [currentSessionKey, message.id, message.turnId, openTurnDetails, t]);
+
+  const handleRetry = useCallback(async () => {
+    if (unknownToolSideEffect) {
+      handleInspectReceipt();
+      return;
+    }
+    try {
+      await retryMessage(message.id);
+    } catch (error) {
+      const recovery = normalizeAgentTurnStreamError(error).resolution;
+      const retryAfterMs = recovery?.retryAfterMs ?? 0;
+      if (recovery?.type === 'retryLater' && retryAfterMs > 0) {
+        notifyWarning(t('agent.recovery.retryAfterSeconds', {
+          ns: 'agent',
+          seconds: Math.ceil(retryAfterMs / 1000),
+        }));
+        return;
+      }
+      throw error;
+    }
+  }, [handleInspectReceipt, unknownToolSideEffect, retryMessage, message.id, t]);
 
   const handleRetryRecovery = useCallback(() => {
     retryTurnRecovery(currentSessionKey);
@@ -842,13 +956,25 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
           )}
 
           {/* Tool calls block */}
-          {message.toolCalls && message.toolCalls.length > 0 && (
+          {!useOrderedReading && message.toolCalls && message.toolCalls.length > 0 && (
             <ToolCallsBlock
               toolCalls={message.toolCalls}
               messageId={message.id}
               turnId={message.turnId}
               onRequestAgain={handleRetry}
+              motionActive={motionActive}
             />
+          )}
+
+          {unknownToolSideEffect && !message.loading && (
+            <div
+              className="sc-turn-stopped"
+              data-pt-agent-unknown-receipt-paused={!unknownReceiptAbandoned || undefined}
+              data-pt-agent-unknown-receipt-ended={unknownReceiptAbandoned || undefined}
+            >
+              <Activity size={14} className="sc-turn-stopped__icon" />
+              <span>{t(unknownReceiptAbandoned ? 'chat.message.unknownReceiptEnded' : 'chat.message.unknownReceiptPaused')}</span>
+            </div>
           )}
 
           {/* User-stopped turn: neutral terminal notice (not an error) with an
@@ -860,7 +986,7 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
             >
               <Ban size={14} className="sc-turn-stopped__icon" />
               <strong>{t('chat.message.turnStopped')}</strong>
-              <Button
+              {!unknownToolSideEffect && <Button
                 actionId="assistant-turn-stopped-retry"
                 className="sc-turn-stopped__retry"
                 emphasis="quiet"
@@ -868,22 +994,22 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
                 leading={<RotateCcw size={13} />}
                 label={t('chat.message.turnStopped.retry')}
                 onActivate={handleRetry}
-              />
+              />}
             </div>
           )}
 
-          {/* Real Station-persisted file artifacts produced by this turn.
-              Render once per turn: only its final assistant node. */}
-          {isTurnTail && <TurnArtifactBar turnId={message.turnId} />}
+          {/* Original artifact presentation owns the placement of workspace
+              files at this turn tail and resources at their ToolCall. */}
+          {isTurnTail && <TurnArtifactBar turnId={message.turnId} kind="all" placement="turn" excludeArtifactIds={contentResourceIds} />}
 
           {/* In-message code-block artifacts */}
           {artifacts.length > 0 && (
             <ArtifactBlock artifacts={artifacts} onOpenArtifact={onOpenArtifact} />
           )}
 
-          {/* Progress remains visible while content and tools are streaming,
-              including reconnects after partial output has arrived. */}
-          {message.loading && !message.queued && (
+          {/* The original decision card owns waiting progress. Streaming and
+              reconnect progress resume after that decision has settled. */}
+          {message.loading && !message.queued && !awaitingToolDecision && (
             <ThinkingIndicator
               runState={operation?.runState ?? 'streaming'}
               startedAt={operation?.startedAt ?? null}
@@ -919,8 +1045,18 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
             >
               {t('chat.message.collapsed')}
             </button>
+          ) : useOrderedReading ? (
+            isTurnTail ? <TurnOrderedReading
+              record={reading}
+              message={message}
+              onRequestAgain={handleRetry}
+              onExportCode={handleExportCodeBlock}
+              onRunCode={handleRunCodeBlock}
+              motionActive={motionActive}
+            /> : null
           ) : message.content ? (
             <div className="selectable">
+              {reading?.phase === 'legacy' && <p role="status">{t('chat.orderedReading.legacy')}</p>}
               <Markdown
                 content={message.content}
                 streaming={message.loading}
@@ -1025,7 +1161,9 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
                     density="compact"
                     className="sc-error-block__action"
                     leading={
-                      message.resolution.type === 'openProviderSettings'
+                      unknownToolSideEffect
+                        ? <Activity size={14} />
+                        : message.resolution.type === 'openProviderSettings'
                       || message.resolution.type === 'chooseCompatibleModel'
                       || message.resolution.type === 'chooseTool'
                       || message.resolution.type === 'selectRuntime'
@@ -1059,15 +1197,23 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
                                 ? <X size={14} />
                                 : undefined
                     }
-                    label={resolutionLabel}
+                    label={unknownToolSideEffect
+                      ? t('chat.message.action.inspectReceipt')
+                      : resolutionLabel}
                     onActivate={async () => {
+                      if (unknownToolSideEffect) {
+                        handleInspectReceipt();
+                        return;
+                      }
                       try {
                         if (message.resolution!.type === 'openProviderSettings') {
-                          eventBus.publish(EVENT.NAVIGATION_REQUESTED, {
-                            resource: 'settings',
-                            id: 'providers',
-                          });
-                          notifySuccess(t('chat.message.resolution.settingsOpened'));
+                          const dashboardUrl = resolveStationDashboardUrl(await api.stationList());
+                          if (!dashboardUrl) {
+                            notifyWarning(t('chat.message.resolution.dashboardUnavailable'));
+                            return;
+                          }
+                          await api.openExternalUrl(dashboardUrl);
+                          notifySuccess(t('chat.message.resolution.dashboardRequested'));
                           return;
                         }
                         if (message.resolution!.type === 'openOriginal') {
@@ -1229,7 +1375,7 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
       {!message.loading && (
         <MessageActionBar
           context={{
-            message,
+            message: actionMessage,
             isStreaming: !!message.loading,
             isCurrentSession: true,
             operation,
@@ -1243,11 +1389,12 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
             onBranch: handleBranch,
             onContinue: () => continueGeneration(message.id),
             onDeleteAndRegenerate: handleDelAndRegenerate,
-            onTranslate: () => translateMessage(message.id),
+            onTranslate: () => translateMessage(message.id, translatedReadingText),
             onThread: () => openThread(currentSessionKey, message.id),
+            onTurnDetails: unknownToolSideEffect ? handleInspectReceipt : undefined,
             onExport: () => {
-              if (message.content) {
-                const exported = `# Assistant Response\n\n${message.content}`;
+              if (visibleReadingText) {
+                const exported = `# Assistant Response\n\n${visibleReadingText}`;
                 void navigator.clipboard.writeText(exported);
               }
             },
@@ -1259,7 +1406,7 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
       )}
       <ForwardMessageModal
         open={forwardOpen}
-        messages={[message]}
+        messages={[actionMessage]}
         onClose={() => setForwardOpen(false)}
       />
     </div>

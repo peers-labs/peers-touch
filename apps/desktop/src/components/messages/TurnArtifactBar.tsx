@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { IconButton } from '@peers-touch/ui';
-import { Cloud, FileText, HardDrive, MonitorSmartphone } from 'lucide-react';
+import { Cloud, FileText, Image, HardDrive, MonitorSmartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { ToolArtifactRole } from '../../gen/proto/domain/agent/agent_pb';
 import type { ChatFileArtifact } from '../../store/chatArtifacts';
 import { useChatArtifactStore } from '../../store/chatArtifacts';
 import { useChatStore } from '../../store/chat';
@@ -12,6 +13,17 @@ const EMPTY_ARTIFACTS: readonly ChatFileArtifact[] = [];
 
 interface TurnArtifactBarProps {
   turnId?: string;
+  toolCallId?: string;
+  attemptId?: string;
+  kind?: 'file' | 'image' | 'all';
+  artifactIds?: readonly string[];
+  excludeArtifactIds?: readonly string[];
+  placement?: 'turn' | 'tool';
+}
+
+function artifactPlacement(artifact: ChatFileArtifact): 'turn' | 'tool' {
+  return !artifact.browserSource && (!artifact.toolSource || artifact.toolSource.role === ToolArtifactRole.AFTER)
+    ? 'turn' : 'tool';
 }
 
 function artifactLocation(artifact: ChatFileArtifact, onDeviceLabel: string, stationLabel: string, originalLabel: string) {
@@ -26,7 +38,9 @@ function artifactLocation(artifact: ChatFileArtifact, onDeviceLabel: string, sta
  * Station-truth artifact into the portal detail view. Code-block pseudo-artifacts
  * extracted from message text intentionally do not appear here.
  */
-export function TurnArtifactBar({ turnId }: TurnArtifactBarProps) {
+export function TurnArtifactBar({
+  turnId, toolCallId, attemptId, kind = 'file', artifactIds, excludeArtifactIds, placement,
+}: TurnArtifactBarProps) {
   const { t } = useTranslation('agent');
   const conversationId = useChatStore((state) => state.currentSessionKey);
   const conversationArtifacts = useChatArtifactStore((state) => {
@@ -35,13 +49,21 @@ export function TurnArtifactBar({ turnId }: TurnArtifactBarProps) {
   });
 
   const turnArtifacts = useMemo(
-    () => conversationArtifacts.filter((artifact) => artifact.turnId === turnId),
-    [conversationArtifacts, turnId],
+    () => conversationArtifacts.filter((artifact) => artifact.turnId === turnId
+      && artifact.toolSource?.role !== ToolArtifactRole.BEFORE
+      && (!placement || artifactPlacement(artifact) === placement)
+      && (kind === 'all' || (artifact.kind ?? 'file') === kind)
+      && (!artifactIds || artifactIds.includes(artifact.id))
+      && !excludeArtifactIds?.includes(artifact.id)
+      && (!toolCallId || artifact.toolCallId === toolCallId)
+      && (!attemptId || (artifact.toolSource?.attemptId ?? artifact.browserSource?.attemptId) === attemptId)),
+    [conversationArtifacts, turnId, toolCallId, attemptId, kind, artifactIds, excludeArtifactIds, placement],
   );
 
   if (!turnId || turnArtifacts.length === 0) return null;
 
   const openArtifact = (artifact: ChatFileArtifact) => {
+    if (useChatStore.getState().currentSessionKey !== artifact.conversationId) return;
     usePortalStore.getState().openArtifact(artifact);
   };
 
@@ -66,8 +88,10 @@ export function TurnArtifactBar({ turnId }: TurnArtifactBarProps) {
             className="sc-artifacts__row"
             data-pt-agent-turn-artifact={artifact.id}
             data-turn-artifact-turn-id={artifact.turnId}
+            data-pt-agent-turn-artifact-kind={artifact.kind ?? 'file'}
           >
-            <FileText size={14} className="sc-artifacts__row-icon" />
+            {artifact.kind === 'image' ? <Image size={14} className="sc-artifacts__row-icon" />
+              : <FileText size={14} className="sc-artifacts__row-icon" />}
             <div className="sc-artifacts__row-body">
               <span className="sc-artifacts__name" data-pt-agent-turn-artifact-name>
                 {artifact.name}
@@ -75,6 +99,11 @@ export function TurnArtifactBar({ turnId }: TurnArtifactBarProps) {
               <span className="sc-artifacts__location">
                 <Icon size={11} />
                 {label}
+                {artifact.changeType && (
+                  <span data-pt-agent-artifact-change={artifact.changeType}>
+                    · {t(`agent.portal.artifact.change.${artifact.changeType}`)}
+                  </span>
+                )}
               </span>
             </div>
             <IconButton

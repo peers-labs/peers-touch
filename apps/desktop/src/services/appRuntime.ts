@@ -81,6 +81,7 @@ export const CRITICAL_SESSION_RUNTIME_IDS: ReadonlyArray<string> = [
   messagingRuntime.id,
   searchRuntime.id,
   callRuntime.id,
+  toolRuntime.id,
   chatRuntime.id,
   homeRuntime.id,
 ];

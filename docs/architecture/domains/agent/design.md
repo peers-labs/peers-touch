@@ -30,6 +30,26 @@ Station 在真实 turn 中装配类型化文档，并只从版本化
 版本正文。客户端保存成功、文档回读、重启恢复、Provider prompt 消费和
 ContextLedger 版本归因必须分别取得当前源码证据。
 
+Skill 管理请求显式声明 `AGENT_PRIVATE` 或 `PERSONAL` 库作用域。Station
+从已验证登录主体取得 `owner_ptid`，个人库仍使用原 `Skill`、
+`SkillVersion` 与资源存储；内部个人库容器 ID 不作为授权凭据，也不代表
+一个执行 Agent。Agent 私有库始终严格匹配原 Agent，管理入口验证 Agent
+属于当前账号。执行时从原 Turn 授权集合或 ToolCallMeta 取得账号与 Agent，
+验证个人 Skill 所有者后，沿确切 `skillId@version` 读取原版本及资源。
+个人库发布 v2 保留 v1 manifest；明确升级通过原 binding CAS 修改同一
+binding 的版本，已准入轮保持原 pin。解绑保留个人库与历史；删除原
+Skill 时撤销其全部保留 manifest，历史资源不能继续作为可执行来源读取。
+缺少可验证所有权的旧 `assistant` 记录保持原状，不能凭该字符串迁为
+个人库；用户需明确重新导入。
+个人库条目不拥有某个执行 Agent 的启用状态，Settings 不显示绑定启停
+开关；每个 Agent 的原版本 binding 独立负责启停。个人库管理入口不能
+把内部资源容器当作 Agent 建立绑定。
+`skill_view` 的成功回执进入 ContextLedger 时，同样由原 Skill Owner
+按已验证账号、执行 Agent 和确切版本读取正文；不能按执行 Agent ID
+直接查询个人库版本。原回执、正文 pin 与结果结算保持一致。
+版本历史 GET 使用原 Skill 协议中的生成请求，库范围及分页沿同一
+ProtoJSON 查询解码；不再以手写整数结构接收字符串查询参数。
+
 详细产品、失败语义和运行时合同由
 [`modern-chat-agent/`](./modern-chat-agent/README.md) 定义。
 
@@ -113,6 +133,20 @@ Station 在同一决策事务保存答案与 revision，执行器将答案写入
 | Agent Acceptance Gate | 真实 Journey 驱动与接收方证据 | mock/fallback 业务路径 |
 
 ## 5. 运行时与接口
+
+Agent 删除预览由原 `AgentService` 查询账号所有的实际话题、运行会话、
+活动轮与队列、评估、能力及知识引用、工作区同步记录和成果版本。
+公开删除请求必须带预览的 `expected_scope_hash`；原批量删除在准备外部
+清理前和最终提交前分别复查 Agent、话题、运行绑定与引用的身份及版本。
+范围变化后保持确认窗口并展示变化，用户重新核对后提交新的哈希。
+活动工作由用户先停止或处理，删除不会隐式取消它们。
+
+局部外部清理沿原 `ExternalRuntimeResetCommand` 恢复，完成标记保存在同一
+命令的 `cleanup_completed_at`。重试跳过已完成成员；所有成员的保护状态
+一直保持到整批提交，独立 reset 恢复不会释放删除批次的保护状态。
+工作区同步记录不是 OS 删除清单。用户目录及原账号所有的
+`LogicalArtifact` / `ArtifactVersion` / 正文字节保持原身份和所有权，
+无需复制到第二份保留记录；已删除话题不能继续生成新版本。
 
 共享接口以 `model/domain/agent/` 为 proto 真源。Station Agent handler 暴露
 Agent、Conversation、Turn、Provider、Capability Binding 和 ToolCall 操作；

@@ -97,10 +97,10 @@ pub fn runtime_default_set(
     token: &str,
     input: RuntimeDefaultInput,
 ) -> AppResult<StubPayload> {
-    if input.provider_id.trim().is_empty() || input.model_id.trim().is_empty() {
+    if input.provider_id.trim().is_empty() != input.model_id.trim().is_empty() {
         return AppResult::fail(
             ErrorCode::InvalidArgument,
-            "provider_id and model_id are required",
+            "provider_id and model_id must be selected or cleared together",
             None,
         );
     }

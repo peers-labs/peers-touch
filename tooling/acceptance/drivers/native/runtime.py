@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -190,6 +191,14 @@ class RemoteNativeRuntimeCellLifecycle(RuntimeCellLifecycle, Protocol):
         actor: str,
         path: str,
     ) -> str:
+        ...
+
+    def actor_file_request(
+        self, actor: str, operation: str, path: str, argument: str = "",
+    ) -> dict[str, Any]:
+        ...
+
+    def actor_webdriver_listener_open(self, actor: str) -> bool:
         ...
 
     def clone_actor_storage(
@@ -411,6 +420,15 @@ class NativeDesktopRuntimeBinding(ABC):
             client_spec,
             environment,
         )
+        if (
+            self.native_adapter.platform == "linux"
+            and self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        ):
+            from tooling.acceptance.drivers.native.element_click import NativeElementClick
+
+            session.bind_element_click(
+                NativeElementClick(self.native_adapter, lambda: session.process_id),
+            )
         generation = self._generation_counters.get(client_id, 0) + 1
         self._generation_counters[client_id] = generation
         try:
@@ -995,6 +1013,40 @@ class NativeDesktopRuntimeBinding(ABC):
     ) -> str:
         ...
 
+    def read_native_file(self, actor: str, path: Path) -> bytes | None:
+        raise DriverError("Native actor file observation is unavailable for this runtime")
+
+    def native_webdriver_listener_open(self, actor: str) -> bool:
+        raise DriverError("Native WebDriver listener observation is unavailable for this runtime")
+
+    def find_native_files(self, actor: str, root: Path, name: str) -> tuple[Path, ...]:
+        raise DriverError("Native actor file search is unavailable for this runtime")
+
+    def native_actor_root(self, actor: str) -> Path:
+        session = self._sessions_by_client.get(actor)
+        if session is None:
+            raise DriverError("Native actor storage requires its bound session")
+        return Path(session.storage_root).parent
+
+    def stage_native_directory(self, actor: str, source: Path) -> Path:
+        raise DriverError("Native directory staging is unavailable for this runtime")
+
+    def list_native_files(self, actor: str, root: Path) -> tuple[Path, ...]:
+        raise DriverError("Native directory observation is unavailable for this runtime")
+
+    def create_native_fixture_file(self, actor: str, path: Path, content: bytes) -> None:
+        raise DriverError("Native fixture creation is unavailable for this runtime")
+
+    def replace_native_fixture_file(
+        self, actor: str, path: Path, content: bytes, *, expected: bytes,
+    ) -> None:
+        raise DriverError("Native fixture replacement is unavailable for this runtime")
+
+    @contextmanager
+    def temporarily_remove_native_file(self, actor: str, path: Path):
+        raise DriverError("Native actor file fault is unavailable for this runtime")
+        yield
+
     @abstractmethod
     def clone_actor_storage(
         self,
@@ -1183,6 +1235,36 @@ class RemoteNativeDesktopAdapter(NativeDesktopAdapter):
             )
         )
 
+    def save_file_dialog_present(self, process_id: int) -> bool:
+        self.require_exclusive_input("observe native Save dialog")
+        return bool(self._execute(
+            "save_file_dialog_present", {"processId": process_id},
+        )["present"])
+
+    def select_save_file_path_to_process(self, process_id: int, path: str) -> None:
+        self.require_exclusive_input("select native Save destination")
+        self._execute("select_save_file_path_to_process", {
+            "processId": process_id, "path": path,
+        })
+
+    def window_ids(self, *, process_id: int | None = None, title: str = "") -> tuple[str, ...]:
+        self.require_exclusive_input("observe native windows")
+        return tuple(self._execute("window_ids", {
+            "processId": process_id, "title": title,
+        })["windowIds"])
+
+    def copy_window_text(self, window_id: str) -> bytes:
+        self.require_exclusive_input("copy native document text")
+        return self._content("copy_window_text", {"windowId": window_id})
+
+    def close_window(self, window_id: str) -> None:
+        self.require_exclusive_input("close native window")
+        self._execute("close_window", {"windowId": window_id})
+
+    def open_file_to_process(self, process_id: int, path: str) -> None:
+        self.require_exclusive_input("open native file")
+        self._execute("open_file_to_process", {"processId": process_id, "path": path})
+
     def verify_focused_text(
         self,
         expected: str,
@@ -1321,6 +1403,20 @@ class RemoteNativeDesktopAdapter(NativeDesktopAdapter):
                 if attempt + 1 == attempts:
                     raise
 
+    def write_clipboard_content(self, value: bytes, *, mime_type: str) -> None:
+        self.require_exclusive_input("write remote native clipboard content")
+        self._execute("write_clipboard_content", {
+            "content": base64.b64encode(value).decode("ascii"), "mimeType": mime_type,
+        })
+
+    def drop_files_to_process(
+        self, process_id: int, paths: tuple[str, ...], point: tuple[float, float],
+    ) -> None:
+        self.require_exclusive_input("drop remote native files to process")
+        self._execute("drop_files_to_process", {
+            "processId": process_id, "paths": list(paths), "point": list(point),
+        })
+
     def _content(
         self,
         operation: str,
@@ -1455,6 +1551,103 @@ class RemoteNativeDesktopRuntimeBinding(NativeDesktopRuntimeBinding):
         path: Path,
     ) -> str:
         return self._cell.actor_file_sha256(actor, str(path))
+
+    def read_native_file(self, actor: str, path: Path) -> bytes | None:
+        result = self._cell.actor_file_request(actor, "read", str(path))
+        if result.get("found") is False:
+            return None
+        if result.get("found") is not True:
+            raise DriverError("Native file read returned no presence evidence")
+        content = base64.b64decode(result["content"], validate=True)
+        if hashlib.sha256(content).hexdigest() != result["sha256"]:
+            raise DriverError("Native file read digest mismatch")
+        return content
+
+    def native_webdriver_listener_open(self, actor: str) -> bool:
+        observe = getattr(self._cell, "actor_webdriver_listener_open", None)
+        if observe is None:
+            raise DriverError("The bound Cell cannot observe its actual WebDriver listener")
+        result = observe(actor)
+        if not isinstance(result, bool):
+            raise DriverError("Native WebDriver listener observation returned invalid evidence")
+        return result
+
+    def find_native_files(self, actor: str, root: Path, name: str) -> tuple[Path, ...]:
+        result = self._cell.actor_file_request(actor, "find", str(root), name)
+        return tuple(Path(path) for path in result["paths"])
+
+    def list_native_files(self, actor: str, root: Path) -> tuple[Path, ...]:
+        result = self._cell.actor_file_request(actor, "list", str(root))
+        paths = tuple(Path(path) for path in result["paths"])
+        if any(path.parent != root for path in paths) or len(set(paths)) != len(paths):
+            raise DriverError("Native directory returned foreign or duplicate entries")
+        return paths
+
+    def _write_native_fixture(
+        self, actor: str, path: Path, content: bytes, expected: bytes | None,
+    ) -> None:
+        payload = {"content": base64.b64encode(content).decode("ascii")}
+        if expected is not None:
+            payload["beforeSha256"] = hashlib.sha256(expected).hexdigest()
+        result = self._cell.actor_file_request(
+            actor, "write" if expected is None else "replace", str(path),
+            json.dumps(payload),
+        )
+        if result.get("sha256") != hashlib.sha256(content).hexdigest():
+            raise DriverError("Native fixture write digest mismatch")
+        if self.read_native_file(actor, path) != content:
+            raise DriverError("Native fixture readback differs from its input")
+
+    def create_native_fixture_file(self, actor: str, path: Path, content: bytes) -> None:
+        self._write_native_fixture(actor, path, content, None)
+
+    def replace_native_fixture_file(
+        self, actor: str, path: Path, content: bytes, *, expected: bytes,
+    ) -> None:
+        self._write_native_fixture(actor, path, content, expected)
+
+    def stage_native_directory(self, actor: str, source: Path) -> Path:
+        if source.is_symlink() or not source.is_dir():
+            raise DriverError("Native directory fixture requires a real source directory")
+        source = source.resolve(strict=True)
+        entries = []
+        for entry in source.rglob("*"):
+            if len(entries) >= 10000 or entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                raise DriverError("Native directory fixture has invalid or excessive entries")
+            entries.append(entry)
+        entries.sort()
+        destination = self.native_actor_root(actor) / f"fixture-{secrets.token_hex(12)}"
+        self._cell.actor_file_request(actor, "mkdir", str(destination))
+        total = 0
+        for entry in entries:
+            target = destination / entry.relative_to(source)
+            if entry.is_dir():
+                self._cell.actor_file_request(actor, "mkdir", str(target))
+                continue
+            if entry.stat().st_size > 32 * 1024 * 1024:
+                raise DriverError("Native directory fixture exceeded its file budget")
+            content = entry.read_bytes()
+            total += len(content)
+            if total > 32 * 1024 * 1024:
+                raise DriverError("Native directory fixture exceeded its byte budget")
+            self.create_native_fixture_file(actor, target, content)
+        return destination
+
+    @contextmanager
+    def temporarily_remove_native_file(self, actor: str, path: Path):
+        original = self.read_native_file(actor, path)
+        if original is None:
+            raise DriverError("Native file fault requires the original file")
+        backup = path.with_name(f".{path.name}.{secrets.token_hex(12)}.retained")
+        self._cell.actor_file_request(actor, "move", str(path), str(backup))
+        try:
+            if self.read_native_file(actor, path) is not None:
+                raise DriverError("Native file fault did not remove the selected original")
+            yield
+        finally:
+            self._cell.actor_file_request(actor, "move", str(backup), str(path))
+            if self.read_native_file(actor, path) != original:
+                raise DriverError("Native file fault restoration changed the original bytes")
 
     def clone_actor_storage(
         self,

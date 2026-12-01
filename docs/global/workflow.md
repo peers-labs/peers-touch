@@ -95,10 +95,14 @@ flowchart LR
 UI 反馈是本流程的子流程。Intake 先按目标路径定位界面，再通过
 `dev-work.mjs intake --kind ui-feedback` 登记这次反馈；登记成功即将同一份
 原型总账置为 `drafting` 并清除旧确认。Design 核对或调整原型、保存渲染证据，
-请用户确认本次目标；确认绑定反馈轮次、原型 ID 和送审源码摘要。
-Implement 前核验该确认，Verify 运行原始 Native Journey，Deliver 复用现有
+依据现行设计哲学、产品合同和实际证据判断本次目标。Agent 判断可接受时，
+记录自身判断和规则快照并先放行；用户已确认时如实记录，不重复索要。
+明确要求用户亲审的目标仍需其确认。两种放行都绑定反馈轮次、原型 ID 和
+送审源码摘要。Implement 前核验该放行，Verify 运行原始 Native Journey，Deliver 复用现有
 审查与交付规则。具体命令和字段见[原型总账 §4.2](../architecture/engineering/prototypes/README.md#42-完整界面的确认与生产准入)。
-原型正确时也须确认沿用；小修、实现缺陷和数据接线问题均不能跳过。
+原型正确时可评审后原样放行；小修、实现缺陷和数据接线问题仍须经过该评审。
+用户验收不通过时回到同一 Intake 撤销放行，根据具体问题修订设计哲学、
+修复并复验，不把 Agent 判断写成用户已验收。
 该子流程不要求 Plan、Task 或另一份 UI 工作记录。自然语言反馈的识别仍由
 Agent 负责；机器保证从明确登记的反馈开始，Hook 不成为任意 Shell 的写入沙箱。
 
@@ -192,6 +196,11 @@ profile、旧编译代次、Gradle/Xcode 构建输出和编译器缓存，无需
 远端运行时取得 exact source；不要求先完成 Journey 或 Acceptance。checkpoint 只说明
 这组源码可寻址，不表示验证通过、任务完成或已经交付。每次只暂存本任务文件，并在
 提交前完成适合该 checkpoint 的源码检查与敏感信息检查。
+
+合并的本地 checkpoint 使用同一个 integration review owner 的 `checkpoint` 阶段。
+完整清单保留需要提交后部署才能执行的 Journey，只有本地 commit 可以使用该阶段；
+部署同一份源码并完成 `delivery` 阶段后，才允许反推、提交外部证据或合并到发布目标。
+具体声明和校验规则见 `docs/architecture/engineering/quality/integration-review.md`。
 
 开发中的例行检查、评审和修改继续自动推进。只有范围变更、新授权或关键决定缺失才需要用户介入。辅助提示、任务记录或 IDE Hook 出错，要报告工具故障，不能据此认定产品开发必须停止；实际权限不足或资源冲突仍需处理。
 

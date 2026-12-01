@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent,
   type KeyboardEvent,
   type SetStateAction,
 } from 'react';
@@ -13,7 +14,8 @@ import { Flexbox } from 'react-layout-kit';
 import { ActionIcon, Tag, toast } from '@lobehub/ui';
 import { Dropdown, Input, theme } from 'antd';
 import type { MenuProps } from 'antd';
-import { AlertTriangle, ChevronDown, ChevronUp, Image as ImageIcon, RefreshCw, Search, ServerCog, Slash } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, Clock3, Image as ImageIcon, RefreshCw, Search, ServerCog, Slash } from 'lucide-react';
+import { Alert as PtAlert, Button as PtButton } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { useChatStore, type ChatComposerAttachment } from '../store/chat';
 import { useAgentStore } from '../store/agent';
@@ -28,6 +30,7 @@ import {
 } from '../store/agentCapabilityReadiness';
 import { useMentionStore } from '../store/mentions';
 import { AttachmentStage } from './composer/AttachmentStage';
+import { useNativeFileDrop } from './composer/useNativeFileDrop';
 import { ComposerAddMenu } from './composer/ComposerAddMenu';
 import {
   AGENT_ATTACHMENT_ACCEPT,
@@ -46,6 +49,7 @@ import {
   isAgentAttachmentRejectedError,
   type AvailableModel,
   type Agent,
+  type AgentTurnAdmissionIntent,
 } from '../services/desktop_api';
 import { ProviderIcon } from './settings/ProviderIcon';
 import { selectAgentCapabilityWarning } from './composer/agentCapabilityWarning';
@@ -57,6 +61,10 @@ import type { AgentCapabilityBinding } from '../gen/proto/domain/agent/capabilit
 import { AgentCommandPalette } from './agent/AgentCommandPalette';
 import { createStationAgentTopic } from '../services/openAgentChatSession';
 import { EVENT, eventBus } from '../kernel/events';
+import { CurrentTurnDirectionControl, TurnDirectionTray } from './chat/TurnDirectionControls';
+import { readWorkspaceAttachment } from '../services/agentAttachments';
+import { useSessionStore } from '../store/session';
+import { useAgentRequestHistory } from './composer/useAgentRequestHistory';
 
 const COMPOSER_COLORS = {
   border: '#d1d1d1',
@@ -66,6 +74,7 @@ const COMPOSER_COLORS = {
 } as const;
 
 const EMPTY_CAPABILITY_BINDINGS: AgentCapabilityBinding[] = [];
+const EMPTY_ATTACHMENTS: import('../services/desktop_api').AgentAttachmentRefInput[] = [];
 
 type ComposerReadinessDisplayState =
   | AgentComposerReadinessState
@@ -125,6 +134,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const commandTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<InputRef>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dropTargetRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
   const { token } = theme.useToken();
   const { t } = useTranslation('chat');
@@ -133,6 +143,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const isStreaming = useChatStore(s => s.isStreaming);
   const stopStreaming = useChatStore(s => s.stopStreaming);
   const currentSessionKey = useChatStore(s => s.currentSessionKey);
+  const stagedAttachments = useChatStore((state) => state.composerAttachments[state.currentSessionKey] ?? EMPTY_ATTACHMENTS);
   const input = useChatStore(
     (state) => state.composerDrafts[state.currentSessionKey] ?? '',
   );
@@ -157,11 +168,9 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       typeof next === 'function' ? next(current) : next,
     );
   }, []);
-  const { selectedModel, selectedProviderId, setSelectedModel } = useTopicModel();
+  const { selectedModel, selectedProviderId, setSelectedModel, inherited, unavailableReason } = useTopicModel();
   const selectedAgentName = useAgentStore(s => s.selectedAgent);
   const agents = useAgentStore(s => s.agents);
-  const defaultModel = useAgentStore(s => s.defaultModel);
-  const defaultProviderId = useAgentStore(s => s.defaultProviderId);
   const availableModels = useAgentStore(s => s.availableModels);
   const selectedAgentData = useMemo(
     () => agents.find((agent) => agent.name === selectedAgentName),
@@ -214,17 +223,22 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const {
     drafts,
     readyAttachments,
-    uploading,
+    uploading: attachmentUploading,
     failed,
     addFiles,
+    getInputScope,
+    handlePaste,
     clearDrafts,
+    acceptDrafts,
     rejectDraft,
     removeDraft,
     retryDraft,
   } = useAgentAttachmentDrafts({
     conversationId: currentSessionKey,
+    stagedAttachments,
     disabled: false,
     fallbackName: t('chat.input.attachmentFallbackName'),
+    onPasteError: (key) => toast.error(t(key)),
     // TW-D2: rehydrate Station-owned staged attachments from the durable
     // task draft and mirror ready refs back whenever staging changes.
     hydrateReadyAttachments: () => (
@@ -234,8 +248,16 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       useChatStore.getState().setComposerAttachments(currentSessionKey, refs);
     },
   });
-  const currentModelId = selectedModel || defaultModel;
-  const currentProviderId = selectedProviderId || defaultProviderId;
+  const nativeDropReading = useNativeFileDrop({
+    targetRef: dropTargetRef,
+    getInputScope,
+    onFiles: addFiles,
+    onError: () => toast.error(t('chat.input.fileDropReadFailed')),
+  });
+  const uploading = attachmentUploading || nativeDropReading;
+  const requestHistory = useAgentRequestHistory(uploading || failed);
+  const currentModelId = selectedModel;
+  const currentProviderId = selectedProviderId;
   const modelInfo = availableModels.find(
     (model) =>
       model.id === currentModelId
@@ -414,7 +436,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     })),
   [readyAttachments]);
 
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback((admissionIntent?: AgentTurnAdmissionIntent) => {
     const text = input.trim();
     const latestAgentState = useAgentStore.getState();
     const latestAgent = latestAgentState.agents.find(
@@ -442,9 +464,10 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       || latestCapabilityWarning?.blocking
     ) return;
     sendMessage(text, toComposerAttachments(), {
-      onAccepted: () => {
-        setInput('');
-        clearDrafts(false);
+      admissionIntent,
+      onAccepted: ({ sessionKey, draftCleared }) => {
+        acceptDrafts(sessionKey, readyAttachments);
+        if (useChatStore.getState().currentSessionKey !== sessionKey || !draftCleared) return;
         clearMentions();
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
       },
@@ -456,10 +479,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         );
       },
     });
-  }, [input, readyAttachments, uploading, failed, sendMessage, toComposerAttachments, clearDrafts, clearMentions, rejectDraft]);
+  }, [input, readyAttachments, uploading, failed, sendMessage, toComposerAttachments, acceptDrafts, clearMentions, rejectDraft]);
 
   // Scan the draft for "@" triggers whenever it changes, driving the popup.
   const handleInputChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>) => {
+    requestHistory.reset();
     const value = event.target.value;
     // #region debug-point Q:context-overflow-native-input
     void reportContextOverflowComposerDebug('Q', 'native-input-observed', {
@@ -499,6 +523,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Let the mention popup consume navigation keys while it is open.
     if (mentionKeyDown(event)) return;
+    if (requestHistory.handleKeyDown(event)) return;
     if (event.key !== 'Enter') return;
     const native = event.nativeEvent as unknown as { isComposing?: boolean; keyCode?: number };
     if (isComposingRef.current || native.isComposing || native.keyCode === 229) return;
@@ -518,7 +543,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     }
     event.preventDefault();
     handleSend();
-  }, [handleSend, mentionKeyDown]);
+  }, [handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
 
   const toggleCommandPalette = useCallback(() => {
     setModelDropdownOpen(false);
@@ -584,11 +609,31 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [addFiles]);
 
+  const handlePickWorkspaceFile = useCallback(async (path: string, root: string) => {
+    const key = useChatStore.getState().currentSessionKey;
+    const epoch = useSessionStore.getState().sessionEpoch;
+    const { file, source } = await readWorkspaceAttachment(path, root);
+    if (key !== useChatStore.getState().currentSessionKey || epoch !== useSessionStore.getState().sessionEpoch) {
+      throw new Error('chat.input.workspaceChanged');
+    }
+    addFiles([file], source);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [addFiles]);
+
+  const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
+    const files = Array.from(event.dataTransfer.files);
+    if (!files.length) return;
+    event.preventDefault();
+    addFiles(files);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [addFiles]);
+
   const currentModelKey = modelInfo ? modelMenuKey(modelInfo) : currentModelId;
   const sendDisabled =
     (!input.trim() && readyAttachments.length === 0)
     || uploading
     || failed
+    || Boolean(unavailableReason)
     || !readinessCanSend
     || Boolean(capabilityWarning?.blocking);
 
@@ -620,9 +665,15 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       groups.get(key)!.push(model);
     }
     return {
-      selectedKeys: currentModelKey ? [currentModelKey] : [],
+      selectedKeys: inherited ? ['account-default'] : currentModelKey ? [currentModelKey] : [],
       style: { maxHeight: 320, minHeight: 320, overflowY: 'auto', padding: '4px 0', border: 'none', boxShadow: 'none', borderRadius: 0, background: 'transparent' },
-      items: Array.from(groups.entries()).map(([provider, items]) => ({
+      items: [
+        {
+          key: 'account-default',
+          label: <span data-pt-agent-model-inherit>{t('chat.model.followDefault')}</span>,
+        },
+        { type: 'divider' },
+        ...Array.from(groups.entries()).map(([provider, items]) => ({
         key: `group-${provider}`,
         type: 'group' as const,
         label: (
@@ -662,8 +713,15 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
             </Flexbox>
           ),
         })),
-      })),
+        })),
+      ],
       onClick: ({ key }) => {
+        if (key === 'account-default') {
+          setSelectedModel('', '');
+          setModelDropdownOpen(false);
+          setModelSearch('');
+          return;
+        }
         const next = availableModels.find((model) => modelMenuKey(model) === key);
         if (next) {
           setSelectedModel(next.id, next.provider_id);
@@ -672,7 +730,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         }
       },
     };
-  }, [availableModels, currentModelKey, setSelectedModel, token.colorTextTertiary, modelSearch]);
+  }, [availableModels, currentModelKey, inherited, setSelectedModel, token.colorTextTertiary, modelSearch, t]);
 
   const dropdownRender = useCallback((menu: React.ReactNode) => (
     <div
@@ -721,6 +779,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         gap: 8,
       }}
     >
+      <TurnDirectionTray />
       <AttachmentStage drafts={drafts} onRemove={removeDraft} onRetry={retryDraft} />
 
       {/* Ready is the expected steady state — Trae-style composers stay
@@ -787,6 +846,20 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       </Flexbox>
       )}
 
+      {unavailableReason && (
+        <PtAlert
+          tone="danger"
+          variant="inline"
+          role="status"
+          data-pt-agent-model-unavailable={unavailableReason}
+          title={(
+            <span data-pt-agent-model-recovery-text>
+              {t(`chat.model.unavailable.${unavailableReason}`)}
+            </span>
+          )}
+        />
+      )}
+
       {!readinessCanSend && (
         <Flexbox
           data-pt-agent-readiness-blocking={readinessDisplayState}
@@ -851,7 +924,8 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
 
       <MentionTagBar />
 
-      <div style={{ position: 'relative', width: '100%' }}>
+      <div ref={dropTargetRef} style={{ position: 'relative', width: '100%' }} onDrop={handleDrop}
+        onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}>
         {showMentionPopup && <MentionPopup onSelect={handleMentionSelect} />}
         <textarea
           data-pt-agent-composer-input
@@ -859,6 +933,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
           value={input}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           onInput={resizeTextarea}
           onCompositionStart={() => {
             isComposingRef.current = true;
@@ -888,7 +963,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
 
       <Flexbox horizontal align="center" gap={8}>
         <Flexbox horizontal align="center" gap={8}>
-          <ComposerAddMenu onPickAttachment={handlePickImages} />
+          <ComposerAddMenu onPickAttachment={handlePickImages} onPickWorkspaceFile={handlePickWorkspaceFile} />
           <div style={{ position: 'relative' }}>
             <button
               ref={commandTriggerRef}
@@ -973,6 +1048,12 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
           >
             <button
               data-pt-agent-model-picker
+              data-pt-agent-model-inherited={inherited}
+              data-pt-agent-selected-provider={currentProviderId}
+              data-pt-agent-selected-model={currentModelId}
+              title={unavailableReason
+                ? t(`chat.model.unavailable.${unavailableReason}`)
+                : inherited ? t('chat.model.followDefault') : `${providerLabel} / ${modelLabel}`}
               type="button"
               style={{
                 height: 28,
@@ -999,7 +1080,9 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
                 />
               </span>
               )}
-            <span title={modelLabel} style={{ ...modelMenuTextStyle, lineHeight: 1 }}>{modelLabel}</span>
+            <span title={modelLabel} style={{ ...modelMenuTextStyle, lineHeight: 1 }}>
+              {inherited ? t('chat.model.inheritedSelection', { model: modelLabel }) : modelLabel}
+            </span>
               {modelDropdownOpen
                 ? <ChevronUp size={12} color={COMPOSER_COLORS.textTertiary} style={{ flexShrink: 0 }} />
                 : <ChevronDown size={12} color={COMPOSER_COLORS.textTertiary} style={{ flexShrink: 0 }} />
@@ -1009,13 +1092,30 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         </div>
 
         <Flexbox horizontal align="center" gap={8} justify="flex-end">
-          {/* SendControl owns the single send/stop contract for every composer
-              surface: while a turn runs Stop stays actionable and Send is
-              rendered disabled (single turn owner — no slot-flip footgun). */}
+          <CurrentTurnDirectionControl hasLocalAttachments={drafts.length > 0} />
+          {isStreaming && (
+            <PtButton
+              actionId="agent-add-to-queue"
+              data-pt-agent-composer-queue
+              emphasis="quiet"
+              density="compact"
+              leading={<Clock3 size={14} />}
+              availability={sendDisabled
+                ? { kind: 'disabled', reason: t(!input.trim() && readyAttachments.length === 0
+                  ? 'chat.queue.inputRequired' : uploading
+                    ? 'chat.queue.attachmentsUploading' : failed
+                       ? 'chat.queue.attachmentsFailed' : unavailableReason
+                         ? `chat.model.unavailable.${unavailableReason}` : 'chat.queue.readinessRequired') }
+                : undefined}
+              onActivate={() => handleSend('TURN_ADMISSION_INTENT_QUEUE_ONLY')}
+            >
+              {t('chat.queue.add')}
+            </PtButton>
+          )}
           <SendControl
             isStreaming={isStreaming}
             disabled={sendDisabled}
-            onSend={handleSend}
+            onSend={() => handleSend()}
             onStop={stopStreaming}
           />
         </Flexbox>

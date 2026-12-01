@@ -417,7 +417,7 @@ Prototype Portal 支持 worktree / branch 切换：
 1. **从设计推导，不脱节**：原型界面区域要能对回 `design.md` / `functional-modules` 的模块编号；设计变更时原型同步或在 README 标注差异
 2. **原型不绑定最终运行时**：即使终态是 applet(Lynx) / Desktop 页面，原型也只用 web 栈（React+Vite+LobeUI）。不要为了"贴近运行时"把原型做成 ReactLynx 工程
 3. **原型不替代产品验证**：同为 React Web 的原型与产品共用完整 UI；真实数据、动作与目标运行时仍须独立验证
-4. **先调整原型、用户确认后才落地**：读取总账 §4.2 的完整界面记录；确认必须绑定当前源码摘要，不能沿用整个 Gallery 的 `confirmed` 或旧版本确认
+4. **先评审原型、按设计哲学放行再落地**：读取总账 §4.2 的完整界面记录；用户确认或 Agent 放行必须绑定当前源码摘要，不能沿用整个 Gallery 的 `confirmed` 或旧版本确认
 5. **Desktop 禁止新增独立模块卡片**：Portal desktop 区只允许**一张**可见原型入口（`packages/prototypes/desktop/shell/`）。所有 desktop 功能（Chat、Agent、Atelier、Orchestration、Call、Notes、Settings、Applets）必须在该唯一 Shell 内部通过路由接入，禁止在 `packages/prototypes/desktop/features/` 下新建独立可见卡片。已有的 feature 原型源码保留但必须设 `hidden: true`，其内容组件由 Shell 引用复用。违反此规则会导致 Portal 平铺多张卡 → 用户体验分裂（split-brain），历史上已多次发生。
 
 ---
@@ -428,11 +428,13 @@ Prototype Portal 支持 worktree / branch 切换：
 通过既有 pre-edit context 的 `uiSurfaces` 定位原型和共享呈现源码。调用
 `dev-work.mjs intake --kind ui-feedback` 登记本次反馈后，按
 [`原型总账 §4.2`](../../../docs/architecture/engineering/prototypes/README.md#42-完整界面的确认与生产准入)
-完成 drafting → 原型调校与证据 → 用户明确确认 → 摘要核验 → 生产接线 →
-原始 Journey。送审和已发生的用户确认分别通过同一 dev 入口的 `ui-review`
-与 `ui-confirm` 记录，实现前运行 `before-implement`；不手写另一份状态。
-原型已正确时仍须展示并确认以它为本次修复目标，
-不能因判断为实现缺陷而先改生产。不得替用户确认本次目标。
+完成 drafting → 原型调校与证据 → 设计评审与放行 → 摘要核验 → 生产接线 →
+原始 Journey。通过同一 dev 入口的 `ui-review` 送审；依据现行设计哲学判断
+可接受时，以 `ui-admit` 记录 Agent 判断和规则快照并继续，实际用户确认以
+`ui-confirm` 记录，实现前运行 `before-implement`。用户明确要求亲自评审时
+仍需其确认；已有确认不得重复索要。用户否决后回到同一 Intake 撤销放行，
+依据具体反馈更新设计哲学并复验，不手写另一份状态。原型正确时可原样放行；
+不能因判断为实现缺陷而先改生产，也不得将 Agent 判断写成用户已验收。
 
 同为 React Web 时只保留 `packages/ui/` 的一套完整 UI，原型和产品各自
 接数据、文字和动作；禁止在产品 adapter 再写布局或覆盖共享 CSS。

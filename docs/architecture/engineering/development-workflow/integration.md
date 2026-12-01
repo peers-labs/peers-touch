@@ -13,7 +13,7 @@
 普通修改不调用 `dev-start` 来获得写权限。小改动直接使用编码与小修 Skill，验证范围按实际变化决定。
 
 UI 反馈经同一 `dev-work.mjs intake --kind ui-feedback` 进入 Design，登记直接
-更新原型总账，随后通过 `ui-review`、`ui-confirm` 和 `before-implement` 完成
+更新原型总账，随后通过 `ui-review`、`ui-confirm` 或 `ui-admit` 及 `before-implement` 完成
 [总账 §4.2](../prototypes/README.md#42-完整界面的确认与生产准入)。
 God View、原型设计、小修和缺陷处理 Skill 都转交这个 Intake；它们不写第二份
 状态，也不通过 `dev-start` 创建必需 Task。生产 Vite 和 review 读取同一总账，

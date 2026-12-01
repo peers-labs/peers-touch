@@ -11,9 +11,9 @@ const assistantMessageSource = readFileSync(
 );
 
 describe('TurnArtifactBar ordinary-user artifact entry', () => {
-  it('is mounted on every assistant message and scoped to the producing turn', () => {
+  it('keeps untyped files at the turn tail and typed resources at their ToolCall', () => {
     expect(assistantMessageSource).toContain(
-      '<TurnArtifactBar turnId={message.turnId} />',
+      'isTurnTail && <TurnArtifactBar turnId={message.turnId} kind="all" placement="turn" excludeArtifactIds={contentResourceIds}',
     );
   });
 

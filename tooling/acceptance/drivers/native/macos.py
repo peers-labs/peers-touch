@@ -1298,8 +1298,13 @@ _KEY_CODES = {
     NativeKey.COMMA: 43,
     NativeKey.DELETE: 51,
     NativeKey.ENTER: 36,
+    NativeKey.SPACE: 49,
     NativeKey.TAB: 48,
     NativeKey.ESCAPE: 53,
+    NativeKey.HOME: 115,
+    NativeKey.END: 119,
+    NativeKey.ARROW_UP: 126,
+    NativeKey.ARROW_DOWN: 125,
 }
 _MODIFIER_CODES = {
     NativeModifier.PRIMARY: (55, 0x00100000),

@@ -4,11 +4,20 @@
 // `TypedHandler` protobuf mode requires `proto.Message` request types. Keep JSON until the
 // subserver handler and proto definitions are aligned with the desktop contract.
 // TODO(agent): align `agent.proto` + Station `HandleExecuteTurn` with the full turn payload, then use `request_proto`.
+mod directions;
+mod artifact_preview;
+mod artifact_reader;
+pub use directions::{
+    agent_turn_direction_cancel, agent_turn_direction_list, agent_turn_direction_submit,
+    EncodedTurnDirectionRequest,
+};
+
 use crate::application::error_resolver::ProviderKind;
 use crate::application::station_runtime::client::{
     self as station_client, ReplayPolicy, StationClient,
 };
 use crate::application::{agent_workspace, desktop_executor_worker, error_resolver, tools};
+use crate::application::desktop_executor_worker::resource_registry::media;
 use crate::contracts::{
     AgentConversationArchiveInput, AgentConversationCreateInput, AgentConversationGetInput,
     AgentConversationListInput, AgentConversationMessagesInput, AgentConversationRestoreInput,
@@ -21,7 +30,7 @@ use crate::contracts::{
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
     AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput,
-    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueListInput,
+    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueEditInput, AgentTurnQueueListInput,
     AgentTurnTraceGetInput, AgentTurnTraceListInput, StubPayload, TopicCommentCreateInput,
     TopicCommentDeleteInput, TopicCommentListInput,
 };
@@ -272,25 +281,14 @@ pub fn submit_tool_decision(
         );
     }
 
-    let mut payload_hash = tool_decision_payload_hash(
-        &input.approval_id,
-        &input.tool_call_id,
-        &input.decision_id,
-        input.expected_revision,
-        input.approved,
-    );
-    if !input.answer.is_empty() {
-        let canonical = format!(
-            "{}\0{}\0{}\0{}\0{}\0{}",
-            input.approval_id,
-            input.tool_call_id,
-            input.decision_id,
-            input.expected_revision,
-            input.approved,
-            input.answer,
-        );
-        payload_hash = hex::encode(Sha256::digest(canonical.as_bytes()));
+    if let Some(recovery) = &input.recovery {
+        if input.approved || !input.answer.is_empty() ||
+            recovery.conversation_id.trim().is_empty() || recovery.turn_id.trim().is_empty() ||
+            recovery.source_attempt_id.trim().is_empty() || recovery.expected_conversation_version == 0 {
+            return AppResult::fail(ErrorCode::InvalidArgument, "agent.toolDecisionInvalid", None);
+        }
     }
+    let payload_hash = tool_decision_payload_hash(&input);
     let request = agent::SubmitToolApprovalDecisionRequest {
         approval_id: input.approval_id,
         tool_call_id: input.tool_call_id,
@@ -300,6 +298,12 @@ pub fn submit_tool_decision(
         idempotency_key: input.idempotency_key,
         payload_hash,
         answer: input.answer,
+        recovery: input.recovery.map(|recovery| agent::ToolApprovalRecoveryIntent {
+            conversation_id: recovery.conversation_id,
+            turn_id: recovery.turn_id,
+            source_attempt_id: recovery.source_attempt_id,
+            expected_conversation_version: recovery.expected_conversation_version,
+        }),
     };
     let response = match station_client
         .request_proto_with_policy::<_, agent::SubmitToolApprovalDecisionResponse>(
@@ -327,6 +331,9 @@ pub fn submit_tool_decision(
             None,
         );
     }
+    if !tool_decision_recovery_matches(&request, &response) {
+        return AppResult::fail(ErrorCode::InternalError, "agent.toolDecisionResponseMismatch", None);
+    }
 
     let error_code = agent::ToolApprovalDecisionErrorCode::try_from(response.error_code)
         .unwrap_or(agent::ToolApprovalDecisionErrorCode::Unspecified)
@@ -345,6 +352,12 @@ pub fn submit_tool_decision(
             "payload_hash": response.payload_hash,
             "error_code": error_code,
             "outcome_error": outcome_error,
+            "recovery": response.recovery.as_ref().map(|ack| json!({
+                "conversation_id": ack.conversation_id, "turn_id": ack.turn_id,
+                "source_attempt_id": ack.source_attempt_id, "attempt_id": ack.attempt_id,
+                "continuation_id": ack.continuation_id, "conversation_version": ack.conversation_version,
+                "agent_id": ack.agent_id,
+            })),
         }),
     )
 }
@@ -366,18 +379,41 @@ fn tool_decision_outcome_json(error: Option<&agent::ErrorPayload>) -> Option<Val
     })
 }
 
-fn tool_decision_payload_hash(
-    approval_id: &str,
-    tool_call_id: &str,
-    decision_id: &str,
-    expected_revision: u64,
-    approved: bool,
-) -> String {
-    let canonical = format!(
+fn tool_decision_payload_hash(input: &AgentToolDecisionIntentInput) -> String {
+    let mut canonical = format!(
         "{}\0{}\0{}\0{}\0{}",
-        approval_id, tool_call_id, decision_id, expected_revision, approved,
+        input.approval_id, input.tool_call_id, input.decision_id,
+        input.expected_revision, input.approved,
     );
+    if !input.answer.is_empty() {
+        canonical.push('\0');
+        canonical.push_str(&input.answer);
+    }
+    if let Some(recovery) = &input.recovery {
+        canonical.push_str(&format!("\0recovery\0{}\0{}\0{}\0{}",
+            recovery.conversation_id, recovery.turn_id, recovery.source_attempt_id,
+            recovery.expected_conversation_version));
+    }
     hex::encode(Sha256::digest(canonical.as_bytes()))
+}
+
+fn tool_decision_recovery_matches(
+    request: &agent::SubmitToolApprovalDecisionRequest,
+    response: &agent::SubmitToolApprovalDecisionResponse,
+) -> bool {
+    if !response.accepted {
+        return response.recovery.is_none();
+    }
+    match &request.recovery {
+        Some(intent) => response.recovery.as_ref().is_some_and(|ack| {
+            ack.conversation_id == intent.conversation_id && ack.turn_id == intent.turn_id &&
+            ack.source_attempt_id == intent.source_attempt_id &&
+            !ack.attempt_id.is_empty() && ack.attempt_id != ack.source_attempt_id &&
+            !ack.continuation_id.is_empty() && !ack.agent_id.is_empty() &&
+            Some(ack.conversation_version) == intent.expected_conversation_version.checked_add(1)
+        }),
+        None => response.recovery.is_none(),
+    }
 }
 
 pub fn cancel_agent_turn(
@@ -639,15 +675,33 @@ pub fn agent_turn_artifact_list(
     }
 }
 
+fn local_file_matches_artifact(path: &std::path::Path, size: u64, sha256: &str) -> bool {
+    if !std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == size) {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut digest = Sha256::new();
+    let mut version = file.take(size.saturating_add(1));
+    std::io::copy(&mut version, &mut digest).is_ok_and(|read| read == size)
+        && hex::encode(digest.finalize()) == sha256
+}
+
 pub fn agent_turn_artifact_upload(
     station_client: &StationClient,
     actor_ptid: &str,
     input: AgentTurnArtifactInput,
     token: &str,
 ) -> AppResult<Vec<u8>> {
+    let scoped = match resolve_scoped_turn_artifact(station_client, &input, token) {
+        Ok(artifact) => artifact,
+        Err(failure) => return failure,
+    };
     let prepare_request = agent::PrepareTurnArtifactUploadRequest {
         artifact_id: input.artifact_id.clone(),
-        content_type: "application/octet-stream".to_string(),
+        content_type: scoped.as_ref().map(|artifact| artifact.mime_type.as_str())
+            .filter(|mime| !mime.is_empty()).unwrap_or("application/octet-stream").to_string(),
     };
     let prepared = match station_client
         .request_proto::<_, agent::PrepareTurnArtifactUploadResponse>(
@@ -670,6 +724,17 @@ pub fn agent_turn_artifact_upload(
             )
         }
     };
+    if let Err(failure) = validate_artifact_read_scope(&input, &artifact) {
+        return failure;
+    }
+    if (artifact.kind == agent::TurnArtifactKind::Image as i32 || artifact.tool_source.is_some())
+        && artifact.locator.as_ref().is_some_and(|locator| !locator.station_object_ref.is_empty())
+    {
+        // A replayed receipt reuses its original verified Station copy.
+        return AppResult::success(
+            agent::CompleteTurnArtifactUploadResponse { artifact: Some(artifact) }.encode_to_vec(),
+        );
+    }
     let Some(locator) = artifact.locator.as_ref() else {
         return AppResult::fail(
             ErrorCode::InternalError,
@@ -693,9 +758,43 @@ pub fn agent_turn_artifact_upload(
         Ok(local) => local,
         Err(error) => return AppResult::fail(ErrorCode::NotFound, error, None),
     };
-    // Turn artifacts upload in the background without a UI progress sink; the
-    // seventh argument wires the upload branch's optional progress channel.
-    let uploaded = match station_client.upload_multipart(
+    if artifact.browser_source.is_some() {
+        if let Err(error) = read_local_browser_artifact(actor_ptid, &device_id, &artifact) {
+            return AppResult::fail(ErrorCode::Conflict, error, None);
+        }
+    }
+    let retained = if local.tool_source.is_some() {
+        if local.tool_source != artifact.tool_source || local.sha256 != artifact.sha256
+            || local.name != artifact.name || local.size != artifact.size || local.mime_type != artifact.mime_type {
+            return AppResult::fail(ErrorCode::Conflict, "The original tool resource does not match this artifact.", None);
+        }
+        match desktop_executor_worker::resource_registry::ResourceRegistry::open(actor_ptid, &device_id)
+            .and_then(|registry| {
+                registry.verify_tool_artifact(&local)?;
+                registry.open_tool_artifact(&local)
+            }) {
+            Ok(reader) => Some(reader),
+            Err(error) => return AppResult::fail(ErrorCode::Conflict, error, None),
+        }
+    } else { None };
+    if retained.is_none() && !local_file_matches_artifact(
+        std::path::Path::new(&local.locator),
+        artifact.size,
+        &artifact.sha256,
+    ) {
+        return AppResult::fail(
+            ErrorCode::Conflict,
+            "The file in the workspace has changed since this turn.",
+            None,
+        );
+    }
+    // Turn artifacts upload in the background without a UI progress sink.
+    let upload = match retained {
+        Some(reader) => station_client.upload_multipart_reader(
+            &prepared.upload_endpoint, token, &local.name, &local.mime_type,
+            Box::new(reader), local.size,
+        ),
+        None => station_client.upload_multipart(
         &prepared.upload_endpoint,
         token,
         &local.locator,
@@ -703,7 +802,10 @@ pub fn agent_turn_artifact_upload(
         "private",
         None,
         None,
-    ) {
+        None,
+        ),
+    };
+    let uploaded = match upload {
         Ok(uploaded) => uploaded,
         Err(error) => return error.into_app_result("agent.turnArtifactUploadFailed"),
     };
@@ -732,16 +834,205 @@ pub fn agent_turn_artifact_upload(
 
 pub struct TurnArtifactDownload {
     pub name: String,
+    pub mime_type: String,
+    pub reader: Box<dyn Read + Send>,
+}
+
+impl TurnArtifactDownload {
+    pub fn save(self, path: &std::path::Path, check: impl Fn() -> Result<(), String>) -> Result<(), String> {
+        artifact_reader::save_original(self.reader, path, check)
+    }
+}
+
+pub struct TurnArtifactPreviewContent {
+    pub name: String,
+    pub mime_type: String,
     pub bytes: Vec<u8>,
+}
+
+pub struct TurnArtifactPreview {
+    pub download: TurnArtifactPreviewContent,
+    pub byte_offset: u64,
+    pub next_byte_offset: Option<u64>,
+    pub total_size: u64,
+    pub sha256: String,
+}
+
+pub fn agent_turn_artifact_preview(
+    station: &StationClient, actor: &str, input: AgentTurnArtifactInput, token: &str,
+) -> Result<TurnArtifactPreview, AppResult<Vec<u8>>> {
+    if input.conversation_id.is_empty() {
+        return Err(AppResult::fail(ErrorCode::InvalidArgument, "The selected task is required.", None));
+    }
+    let artifact = resolve_scoped_turn_artifact(station, &input, token)?
+        .ok_or_else(|| AppResult::fail(ErrorCode::NotFound, "The original artifact is unavailable.", None))?;
+    if let (Some(offset), Some(limit)) = (input.byte_offset, input.byte_limit) {
+        if artifact.tool_source.is_none() || limit == 0 || limit > 64 * 1024 || offset > artifact.size {
+            return Err(AppResult::fail(ErrorCode::InvalidArgument, "Byte ranges require a retained original tool resource.", None));
+        }
+        let device = station.device_id().unwrap_or_default();
+        let local = artifact.locator.as_ref().filter(|locator| locator.client_device_id == device)
+            .map(|locator| {
+                let registry = desktop_executor_worker::resource_registry::ResourceRegistry::open(actor, &device)?;
+                let local = registry.resolve_artifact(&locator.client_local_ref)?;
+                if local.tool_source != artifact.tool_source || local.size != artifact.size
+                    || local.sha256 != artifact.sha256 || local.name != artifact.name || local.mime_type != artifact.mime_type {
+                    return Err("The original resource source changed.".into());
+                }
+                registry.read_tool_artifact_range(&local, offset, limit as usize)
+            });
+        let mut bytes = match local {
+            Some(Ok(bytes)) => bytes,
+            _ => {
+                let remote = authorize_station_artifact(station, &input, token)?;
+                if remote != artifact {
+                    return Err(AppResult::fail(ErrorCode::Conflict, "The original resource source changed.", None));
+                }
+                let key = remote.locator.as_ref().map(|locator| locator.station_object_ref.as_str())
+                    .filter(|key| !key.is_empty())
+                    .ok_or_else(|| AppResult::fail(ErrorCode::NotFound, "The original resource has no Station copy.", None))?;
+                station.read_owned_oss_file_range(token, key, &artifact.sha256, artifact.size, offset, limit as usize)
+                    .map_err(|error| error.into_app_result("agent.turnArtifactPreviewFailed"))?
+            }
+        };
+        let has_more = offset + (bytes.len() as u64) < artifact.size;
+        artifact_preview::complete_document_range(&mut bytes, has_more)
+            .map_err(|reason| AppResult::fail(ErrorCode::InvalidArgument, reason, None))?;
+        let next = offset + bytes.len() as u64;
+        return Ok(TurnArtifactPreview {
+            download: TurnArtifactPreviewContent { name: artifact.name, mime_type: artifact.mime_type, bytes },
+            byte_offset: offset, next_byte_offset: (next < artifact.size).then_some(next),
+            total_size: artifact.size, sha256: artifact.sha256,
+        });
+    }
+    if input.byte_offset.is_some() || input.byte_limit.is_some() {
+        return Err(AppResult::fail(ErrorCode::InvalidArgument, "Both byte offset and byte limit are required.", None));
+    }
+    let preview_media = media::is_preview_media(&artifact.mime_type);
+    if !preview_media {
+        if artifact_preview::document_mime(&artifact.name).is_none() {
+            return Err(AppResult::fail(
+                ErrorCode::InvalidArgument, "This format has no document preview. Download its original file.", None,
+            ));
+        }
+        if artifact.size > artifact_preview::DOCUMENT_PREVIEW_LIMIT {
+            return Err(AppResult::fail(
+                ErrorCode::InvalidArgument, "This document exceeds the 8 MiB preview limit. Download its original file.", None,
+            ));
+        }
+    }
+    let download = agent_turn_artifact_download(station, actor, input, token)?;
+    let cap = if preview_media { media::MEDIA_PREVIEW_LIMIT } else { artifact_preview::DOCUMENT_PREVIEW_LIMIT };
+    let mut bytes = Vec::new();
+    download.reader.take(cap + 1).read_to_end(&mut bytes)
+        .map_err(|error| AppResult::fail(ErrorCode::Conflict, error.to_string(), None))?;
+    if bytes.len() as u64 > cap || download.name != artifact.name || bytes.len() as u64 != artifact.size
+        || hex::encode(Sha256::digest(&bytes)) != artifact.sha256 {
+        return Err(AppResult::fail(ErrorCode::Conflict, "The artifact changed during the read. Open it again.", None));
+    }
+    if !preview_media {
+        artifact_preview::validate_document(&bytes)
+            .map_err(|reason| AppResult::fail(ErrorCode::InvalidArgument, reason, None))?;
+    } else {
+        media::validate_preview_media(&bytes, &artifact.mime_type)
+            .map_err(|reason| AppResult::fail(ErrorCode::Conflict, reason, None))?;
+    }
+    Ok(TurnArtifactPreview {
+        download: TurnArtifactPreviewContent { name: download.name, mime_type: download.mime_type, bytes },
+        byte_offset: 0, next_byte_offset: None, total_size: artifact.size, sha256: artifact.sha256,
+    })
 }
 
 pub fn agent_turn_artifact_download(
     station_client: &StationClient,
+    actor_ptid: &str,
     input: AgentTurnArtifactInput,
     token: &str,
 ) -> Result<TurnArtifactDownload, AppResult<Vec<u8>>> {
+    let scoped = resolve_scoped_turn_artifact(station_client, &input, token)?;
+    if let Some(artifact) = scoped.as_ref().filter(|artifact| artifact.browser_source.is_some()) {
+        let device_id = station_client.device_id().unwrap_or_default();
+        if let Ok(bytes) = read_local_browser_artifact(actor_ptid, &device_id, artifact) {
+            return Ok(TurnArtifactDownload {
+                name: artifact.name.clone(), mime_type: artifact.mime_type.clone(),
+                reader: Box::new(artifact_reader::ArtifactReader::new(
+                    Box::new(std::io::Cursor::new(bytes)), artifact.size, artifact.sha256.clone(),
+                )),
+            });
+        }
+        if artifact.locator.as_ref().is_none_or(|locator| locator.station_object_ref.is_empty()) {
+            return Err(AppResult::fail(
+                ErrorCode::NotFound,
+                "The original screenshot is unavailable. Reconnect its device or capture a new screenshot in this task.",
+                None,
+            ));
+        }
+    }
+    if let Some(artifact) = scoped.as_ref().filter(|artifact| artifact.browser_source.is_none()) {
+        let device_id = station_client.device_id().unwrap_or_default();
+        if let Some(locator) = artifact.locator.as_ref().filter(|locator| locator.client_device_id == device_id) {
+            if let Ok(local) = desktop_executor_worker::resolve_local_artifact(actor_ptid, &device_id, &locator.client_local_ref) {
+                if local.artifact_ref == locator.client_local_ref && local.name == artifact.name && local.sha256 == artifact.sha256
+                    && local.size == artifact.size && local.mime_type == artifact.mime_type && local.browser_source.is_none() {
+                    if local.tool_source != artifact.tool_source {
+                        return Err(AppResult::fail(ErrorCode::Conflict, "The original tool resource source changed.", None));
+                    }
+                    let reader: Result<Box<dyn Read + Send>, String> = if local.tool_source.is_some() {
+                        desktop_executor_worker::resource_registry::ResourceRegistry::open(actor_ptid, &device_id)
+                            .and_then(|registry| registry.open_tool_artifact(&local))
+                            .map(|reader| Box::new(reader) as Box<dyn Read + Send>)
+                    } else {
+                        std::fs::File::open(&local.locator).map(|reader| Box::new(reader) as Box<dyn Read + Send>)
+                            .map_err(|error| error.to_string())
+                    };
+                    if let Ok(reader) = reader {
+                            return Ok(TurnArtifactDownload {
+                                name: artifact.name.clone(),
+                                mime_type: artifact_preview::document_mime(&artifact.name)
+                                    .map(str::to_string).unwrap_or_else(|| artifact.mime_type.clone()),
+                                reader: Box::new(artifact_reader::ArtifactReader::new(
+                                    reader, artifact.size, artifact.sha256.clone(),
+                                )),
+                            });
+                    }
+                }
+            }
+        }
+    }
+    let artifact = authorize_station_artifact(station_client, &input, token)?;
+    if scoped.as_ref().is_some_and(|expected| *expected != artifact) {
+        return Err(AppResult::fail(ErrorCode::Conflict, "The original resource source changed.", None));
+    }
+    let object_ref = artifact.locator.as_ref().map(|locator| locator.station_object_ref.as_str())
+        .filter(|key| !key.is_empty())
+        .ok_or_else(|| AppResult::fail(ErrorCode::NotFound, "The original resource has no Station copy.", None))?;
+    let reader = station_client.open_owned_oss_file(token, object_ref, &artifact.sha256, artifact.size)
+        .map_err(|error| error.into_app_result("agent.turnArtifactDownloadFailed"))?;
+    let mut reader: Box<dyn Read + Send> = Box::new(artifact_reader::ArtifactReader::new(
+        reader, artifact.size, artifact.sha256.clone(),
+    ));
+    if artifact.browser_source.is_some() {
+        let mut bytes = Vec::new();
+        reader.take(20 * 1024 * 1024 + 1).read_to_end(&mut bytes)
+            .map_err(|error| AppResult::fail(ErrorCode::Conflict, error.to_string(), None))?;
+        desktop_executor_worker::resource_registry::validate_browser_png(&bytes)
+            .map_err(|error| AppResult::fail(ErrorCode::Conflict, error, None))?;
+        reader = Box::new(std::io::Cursor::new(bytes));
+    }
+    let mime_type = artifact_preview::document_mime(&artifact.name)
+        .map(str::to_string).unwrap_or(artifact.mime_type);
+    Ok(TurnArtifactDownload {
+        name: artifact.name,
+        mime_type,
+        reader,
+    })
+}
+
+fn authorize_station_artifact(
+    station_client: &StationClient, input: &AgentTurnArtifactInput, token: &str,
+) -> Result<agent::TurnArtifact, AppResult<Vec<u8>>> {
     let request = agent::GetTurnArtifactDownloadRequest {
-        artifact_id: input.artifact_id,
+        artifact_id: input.artifact_id.clone(),
     };
     let response = station_client
         .request_proto::<_, agent::GetTurnArtifactDownloadResponse>(
@@ -759,25 +1050,103 @@ pub fn agent_turn_artifact_download(
             None,
         )
     })?;
-    let object_ref = artifact
-        .locator
-        .as_ref()
-        .map(|locator| locator.station_object_ref.trim())
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            AppResult::fail(
-                ErrorCode::InvalidArgument,
-                "artifact has no Station copy",
-                None,
-            )
-        })?;
-    let bytes = station_client
-        .download_owned_oss_file(token, object_ref)
-        .map_err(|error| error.into_app_result("agent.turnArtifactDownloadFailed"))?;
-    Ok(TurnArtifactDownload {
-        name: artifact.name,
-        bytes,
-    })
+    validate_artifact_read_scope(input, &artifact)?;
+    Ok(artifact)
+}
+
+fn resolve_scoped_turn_artifact(
+    station: &StationClient, input: &AgentTurnArtifactInput, token: &str,
+) -> Result<Option<agent::TurnArtifact>, AppResult<Vec<u8>>> {
+    if input.conversation_id.is_empty() {
+        if !input.expected_browser_source.is_empty() || !input.expected_tool_source.is_empty() {
+            return Err(AppResult::fail(ErrorCode::InvalidArgument, "The selected task is required.", None));
+        }
+        return Ok(None);
+    }
+    let response = station.request_proto::<_, agent::ListTurnArtifactsResponse>(
+        Method::POST, "/sub-agent/agent/turn/artifact/list", token, None,
+        Some(&agent::ListTurnArtifactsRequest {
+            conversation_id: input.conversation_id.clone(), turn_ids: Vec::new(),
+        }),
+    ).map_err(|error| error.into_app_result("agent.turnArtifactListFailed"))?;
+    let artifact = response.artifacts.into_iter().find(|artifact| artifact.artifact_id == input.artifact_id)
+        .ok_or_else(|| AppResult::fail(ErrorCode::NotFound, "This artifact is unavailable in the selected task.", None))?;
+    validate_artifact_read_scope(input, &artifact)?;
+    Ok(Some(artifact))
+}
+
+fn validate_artifact_read_scope(
+    input: &AgentTurnArtifactInput, artifact: &agent::TurnArtifact,
+) -> Result<(), AppResult<Vec<u8>>> {
+    let failure = || AppResult::fail(
+        ErrorCode::InvalidArgument, "The artifact source does not match the selected task.", None,
+    );
+    if input.artifact_id != artifact.artifact_id
+        || (!input.conversation_id.is_empty() && input.conversation_id != artifact.conversation_id) {
+        return Err(failure());
+    }
+    if artifact.browser_source.is_none() {
+        if !input.expected_browser_source.is_empty() {
+            return Err(failure());
+        }
+        if let Some(source) = artifact.tool_source.as_ref() {
+            let expected = agent::ToolArtifactSource::decode(input.expected_tool_source.as_slice())
+                .map_err(|_| failure())?;
+            let locator = artifact.locator.as_ref().ok_or_else(failure)?;
+            if input.conversation_id.is_empty() || *source != expected
+                || source.conversation_id != artifact.conversation_id
+                || source.turn_id != artifact.turn_id || source.tool_call_id != artifact.tool_call_id
+                || source.device_id != locator.client_device_id || source.request_id.is_empty()
+                || source.attempt_id.is_empty() || source.capability_session_id.is_empty()
+                || source.fencing_token == 0 || source.role == 0 || locator.client_local_ref != artifact.artifact_id {
+                return Err(failure());
+            }
+        } else if !input.expected_tool_source.is_empty() {
+            return Err(failure());
+        }
+        if artifact.kind == agent::TurnArtifactKind::Image as i32
+            && (artifact.tool_source.is_none() || media::image_format(&artifact.mime_type).is_none()
+                || artifact.size == 0 || artifact.size > media::MEDIA_PREVIEW_LIMIT) {
+            return Err(failure());
+        }
+        return Ok(());
+    }
+    let source = artifact.browser_source.as_ref().ok_or_else(failure)?;
+    let locator = artifact.locator.as_ref().ok_or_else(failure)?;
+    let expected = agent::BrowserArtifactSource::decode(input.expected_browser_source.as_slice())
+        .map_err(|_| failure())?;
+    if input.conversation_id.is_empty() || input.expected_browser_source.is_empty()
+        || artifact.kind != agent::TurnArtifactKind::Image as i32 || artifact.tool_source.is_some()
+        || !input.expected_tool_source.is_empty()
+        || source != &expected || source.conversation_id != artifact.conversation_id
+        || source.turn_id != artifact.turn_id || source.tool_call_id != artifact.tool_call_id
+        || source.device_id != locator.client_device_id || source.attempt_id.is_empty()
+        || source.capability_session_id.is_empty() || source.browser_session_id.is_empty()
+        || source.tab_id.is_empty() || source.generation == 0
+        || locator.client_local_ref != artifact.artifact_id || artifact.mime_type != "image/png"
+        || artifact.size == 0 || artifact.size > 20 * 1024 * 1024 {
+        return Err(failure());
+    }
+    Ok(())
+}
+
+fn read_local_browser_artifact(
+    actor_ptid: &str, device_id: &str, artifact: &agent::TurnArtifact,
+) -> Result<Vec<u8>, String> {
+    use desktop_executor_worker::resource_registry::ResourceRegistry;
+    let locator = artifact.locator.as_ref()
+        .ok_or_else(|| "CLIENT_BROWSER_ARTIFACT_SOURCE_INVALID".to_string())?;
+    if locator.client_device_id != device_id {
+        return Err("CLIENT_BROWSER_ARTIFACT_ORIGINAL_DEVICE_REQUIRED".to_string());
+    }
+    let registry = ResourceRegistry::open(actor_ptid, device_id)?;
+    let local = registry.resolve_artifact(&locator.client_local_ref)?;
+    if local.artifact_ref != artifact.artifact_id || local.name != artifact.name
+        || local.size != artifact.size || local.sha256 != artifact.sha256
+        || local.mime_type != artifact.mime_type || local.browser_source != artifact.browser_source {
+        return Err("CLIENT_BROWSER_ARTIFACT_SOURCE_MISMATCH".to_string());
+    }
+    registry.read_browser_artifact(&local)
 }
 
 pub fn agent_turn_artifact_open_local(
@@ -794,7 +1163,19 @@ pub fn agent_turn_artifact_open_local(
         Ok(artifact) => artifact,
         Err(error) => return AppResult::fail(ErrorCode::NotFound, error, None),
     };
+    if artifact.browser_source.is_some() || artifact.tool_source.is_some() {
+        return AppResult::fail(
+            ErrorCode::InvalidArgument, "Open the original resource in the task viewer or download its verified bytes.", None,
+        );
+    }
     let path = std::path::Path::new(&artifact.locator);
+    if !input.reveal && !local_file_matches_artifact(path, artifact.size, &artifact.sha256) {
+        return AppResult::fail(
+            ErrorCode::Conflict,
+            "The file in the workspace has changed. Use the Station copy if one is available.",
+            None,
+        );
+    }
     #[cfg(target_os = "macos")]
     let mut command = {
         let mut command = Command::new("open");
@@ -897,6 +1278,38 @@ pub fn agent_turn_queue_cancel(
             }),
         ),
         Err(error) => error.into_app_result("agent.turnQueueCancelFailed"),
+    }
+}
+
+pub fn agent_turn_queue_edit(
+    station_client: &StationClient,
+    input: AgentTurnQueueEditInput,
+    token: &str,
+) -> AppResult<StubPayload> {
+    let request = agent::EditQueuedTurnRequest {
+        conversation_id: input.conversation_id,
+        queue_entry_id: input.queue_entry_id,
+        user_input: input.user_input,
+        idempotency_key: input.idempotency_key,
+        expected_entry_revision: input.expected_entry_revision,
+        expected_conversation_version: input.expected_conversation_version,
+    };
+    match station_client.request_proto::<_, agent::EditQueuedTurnResponse>(
+        Method::POST,
+        "/sub-agent/agent/turn/queue/edit",
+        token,
+        None,
+        Some(&request),
+    ) {
+        Ok(response) => success_payload(
+            "agent_turn_queue_edit",
+            json!({
+                "entry": response.entry.as_ref().map(turn_queue_entry_json),
+                "conversation_version": response.conversation_version,
+                "replayed": response.replayed,
+            }),
+        ),
+        Err(error) => error.into_app_result("agent.turnQueueEditFailed"),
     }
 }
 
@@ -1086,8 +1499,10 @@ pub async fn agent_replay_turn_stream(
     turn_id: String,
     attempt_id: String,
     after_sequence: i64,
+    replay_only: bool,
     mut cancellation: ReplayCancellation,
 ) {
+    let mut replay_cursor = after_sequence;
     if let Err(error) = replay_station_turn_events_with_retry(
         station_client,
         &app,
@@ -1098,7 +1513,8 @@ pub async fn agent_replay_turn_stream(
         &conversation_id,
         &turn_id,
         &attempt_id,
-        after_sequence,
+        &mut replay_cursor,
+        replay_only,
         &mut cancellation.receiver,
     )
     .await
@@ -1114,7 +1530,7 @@ pub async fn agent_replay_turn_stream(
                 "error": error,
                 "turnId": turn_id,
                 "conversationId": conversation_id,
-                "seq": after_sequence
+                "seq": replay_cursor
             }),
         );
     }
@@ -1141,6 +1557,9 @@ fn build_turn_request_body(input: AgentExecuteTurnInput, stream: bool) -> Value 
     }
     if let Some(requested_budget) = input.requested_budget {
         body["requested_budget"] = json!(requested_budget);
+    }
+    if let Some(admission_intent) = input.admission_intent {
+        body["admission_intent"] = json!(admission_intent);
     }
     if let Some(thinking_mode) = input.thinking_mode.filter(|value| !value.trim().is_empty()) {
         body["thinking_mode"] = json!(thinking_mode);
@@ -1607,7 +2026,8 @@ async fn replay_station_turn_events_with_retry(
     conversation_id: &str,
     turn_id: &str,
     attempt_id: &str,
-    after_sequence: i64,
+    replay_cursor: &mut i64,
+    replay_only: bool,
     cancellation: &mut watch::Receiver<bool>,
 ) -> Result<(), String> {
     let mut last_error = None;
@@ -1635,7 +2055,7 @@ async fn replay_station_turn_events_with_retry(
                 "attempt": attempt + 1,
                 "turnId": turn_id,
                 "conversationId": conversation_id,
-                "seq": after_sequence
+                "seq": *replay_cursor
             }),
         );
         emit_turn_stream_event_to(
@@ -1648,7 +2068,7 @@ async fn replay_station_turn_events_with_retry(
                 "type": "replaying",
                 "turnId": turn_id,
                 "conversationId": conversation_id,
-                "seq": after_sequence
+                "seq": *replay_cursor
             }),
         );
         let replay_client = station_client.clone();
@@ -1661,8 +2081,9 @@ async fn replay_station_turn_events_with_retry(
         let replay_turn_id = turn_id.to_string();
         let replay_attempt_id = attempt_id.to_string();
         let mut replay_cancellation = cancellation.clone();
-        let outcome = tauri::async_runtime::spawn_blocking(move || {
-            replay_station_turn_events(
+        let mut leg_cursor = *replay_cursor;
+        let (outcome, delivered_cursor) = tauri::async_runtime::spawn_blocking(move || {
+            let outcome = replay_station_turn_events(
                 &replay_client,
                 &replay_app,
                 &replay_window_label,
@@ -1672,14 +2093,19 @@ async fn replay_station_turn_events_with_retry(
                 &replay_conversation_id,
                 &replay_turn_id,
                 &replay_attempt_id,
-                after_sequence,
+                &mut leg_cursor,
+                replay_only,
                 &mut replay_cancellation,
-            )
+            );
+            (outcome, leg_cursor)
         })
         .await
         .map_err(|error| format!("Station replay task failed: {error}"))?;
+        *replay_cursor = (*replay_cursor).max(delivered_cursor);
         match outcome {
-            Ok(ReplayOutcome::Terminal | ReplayOutcome::Cancelled) => return Ok(()),
+            Ok(
+                ReplayOutcome::Terminal | ReplayOutcome::Cancelled | ReplayOutcome::BoundedReadComplete,
+            ) => return Ok(()),
             Err(error) => last_error = Some(error),
         }
     }
@@ -1694,6 +2120,18 @@ async fn replay_station_turn_events_with_retry(
 enum ReplayOutcome {
     Terminal,
     Cancelled,
+    BoundedReadComplete,
+}
+
+fn replay_delivery_outcome(
+    replay_only: bool,
+    catchup_done: bool,
+    terminal: bool,
+) -> Option<ReplayOutcome> {
+    if replay_only {
+        return catchup_done.then_some(ReplayOutcome::BoundedReadComplete);
+    }
+    terminal.then_some(ReplayOutcome::Terminal)
 }
 
 fn replay_event_is_terminal(event: &str, data: &Value) -> bool {
@@ -1720,6 +2158,7 @@ fn build_replay_request_body(
     turn_id: &str,
     attempt_id: &str,
     after_sequence: i64,
+    replay_only: bool,
 ) -> Value {
     let mut body = json!({
         "conversation_id": conversation_id,
@@ -1728,6 +2167,9 @@ fn build_replay_request_body(
     });
     if !attempt_id.trim().is_empty() {
         body["attempt_id"] = json!(attempt_id.trim());
+    }
+    if replay_only {
+        body["replay_only"] = json!(true);
     }
     body
 }
@@ -1769,6 +2211,7 @@ fn emit_replay_event(
     live_tail_established: &mut bool,
 ) -> bool {
     update_turn_cursor(&data, replay_turn_id, replay_conversation_id, last_sequence);
+    let data = bind_turn_stream_identity(data, replay_turn_id, replay_conversation_id);
     let terminal = replay_event_is_terminal(&event, &data);
     if event == "snapshot" && terminal && !*live_tail_established {
         *live_tail_established = true;
@@ -1847,7 +2290,8 @@ fn replay_station_turn_events(
     conversation_id: &str,
     turn_id: &str,
     attempt_id: &str,
-    after_sequence: i64,
+    last_sequence: &mut i64,
+    replay_only: bool,
     cancellation: &mut watch::Receiver<bool>,
 ) -> Result<ReplayOutcome, String> {
     if conversation_id.trim().is_empty() || turn_id.trim().is_empty() {
@@ -1866,7 +2310,9 @@ fn replay_station_turn_events(
         .open_json_stream(
             "/sub-agent/agent/conversation/events",
             token.trim(),
-            &build_replay_request_body(conversation_id, turn_id, attempt_id, after_sequence),
+            &build_replay_request_body(
+                conversation_id, turn_id, attempt_id, *last_sequence, replay_only,
+            ),
             Duration::from_secs(24 * 60 * 60),
             ReplayPolicy::SafeRead,
             transport_cancellation.clone(),
@@ -1888,7 +2334,6 @@ fn replay_station_turn_events(
     // #endregion
     let mut buffer = Vec::new();
     let mut chunk = [0_u8; 4096];
-    let mut last_sequence = after_sequence;
     let mut live_tail_established = false;
     let mut catchup_fence = Some(deadline_transport_cancellation(
         transport_cancellation.clone(),
@@ -1917,7 +2362,8 @@ fn replay_station_turn_events(
         }
         buffer.extend_from_slice(&chunk[..read]);
         while let Some((event, data)) = take_sse_frame(&mut buffer)? {
-            if emit_replay_event(
+            let catchup_done = event == "catchup_done";
+            let terminal = emit_replay_event(
                 app,
                 window_label,
                 stream_id,
@@ -1926,10 +2372,11 @@ fn replay_station_turn_events(
                 data,
                 &mut replay_turn_id,
                 &mut replay_conversation_id,
-                &mut last_sequence,
+                last_sequence,
                 &mut live_tail_established,
-            ) {
-                return Ok(ReplayOutcome::Terminal);
+            );
+            if let Some(outcome) = replay_delivery_outcome(replay_only, catchup_done, terminal) {
+                return Ok(outcome);
             }
             if live_tail_established {
                 catchup_fence.take();
@@ -1940,7 +2387,8 @@ fn replay_station_turn_events(
         let frame = String::from_utf8(buffer)
             .map_err(|error| format!("Station turn replay returned invalid UTF-8: {error}"))?;
         if let Some((event, data)) = parse_sse_frame(&frame) {
-            if emit_replay_event(
+            let catchup_done = event == "catchup_done";
+            let terminal = emit_replay_event(
                 app,
                 window_label,
                 stream_id,
@@ -1949,10 +2397,11 @@ fn replay_station_turn_events(
                 data,
                 &mut replay_turn_id,
                 &mut replay_conversation_id,
-                &mut last_sequence,
+                last_sequence,
                 &mut live_tail_established,
-            ) {
-                return Ok(ReplayOutcome::Terminal);
+            );
+            if let Some(outcome) = replay_delivery_outcome(replay_only, catchup_done, terminal) {
+                return Ok(outcome);
             }
         }
     }
@@ -3020,7 +3469,10 @@ fn revision_command<Input: Serialize>(
         transport_policy,
     ) {
         Ok(result) => success_payload(command, result),
-        Err(error) => error.into_app_result(format!("{command} failed")),
+        Err(error) => {
+            tracing::error!(command, error = %error, "Agent revision command failed");
+            error.into_app_result(format!("{command} failed"))
+        }
     }
 }
 
@@ -3092,6 +3544,8 @@ fn turn_queue_entry_json(entry: &agent::TurnQueueEntry) -> Value {
         "queue_position": entry.queue_position,
         "admitted_turn_id": entry.admitted_turn_id,
         "user_input": entry.user_input,
+        "revision": entry.revision,
+        "client_capability_session_id": entry.client_capability_session_id,
         "created_at": entry.created_at.as_ref().map(|value| json!({
             "seconds": value.seconds,
             "nanos": value.nanos,
@@ -3106,6 +3560,159 @@ fn turn_queue_entry_json(entry: &agent::TurnQueueEntry) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
+    struct LinkedArtifactExecutor {
+        artifact: agent::TurnArtifact,
+        paths: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl station_client::StationRequestExecutor for LinkedArtifactExecutor {
+        fn execute(
+            &self, request: station_client::StationRequest,
+        ) -> Result<station_client::StationResponse, station_client::StationTransportError> {
+            self.paths.lock().unwrap().push(request.path_and_query.clone());
+            let body = match request.path_and_query.as_str() {
+                "/sub-agent/agent/turn/artifact/list" => agent::ListTurnArtifactsResponse {
+                    artifacts: vec![self.artifact.clone()],
+                }.encode_to_vec(),
+                "/sub-agent/agent/turn/artifact/upload/prepare" => agent::PrepareTurnArtifactUploadResponse {
+                    artifact: Some(self.artifact.clone()),
+                    upload_endpoint: "/sub-oss/upload".into(),
+                    complete_endpoint: "/sub-agent/agent/turn/artifact/upload/complete".into(),
+                }.encode_to_vec(),
+                path => panic!("linked original must not be uploaded or replaced: {path}"),
+            };
+            Ok(station_client::StationResponse {
+                status: 200, headers: Default::default(), body: Box::new(std::io::Cursor::new(body)),
+            })
+        }
+
+        fn active_scope(&self) -> Option<station_client::StationRequestScope> {
+            Some(station_client::StationRequestScope { station_peer_id: "station".into(), lifecycle_generation: 1 })
+        }
+        fn active_station_peer_id(&self) -> Option<String> { Some("station".into()) }
+        fn active_endpoint_origin(&self) -> Option<String> { None }
+    }
+
+    fn linked_tool_artifact(kind: agent::TurnArtifactKind, mime: &str) -> agent::TurnArtifact {
+        agent::TurnArtifact {
+            artifact_id: "original".into(), conversation_id: "topic".into(), turn_id: "turn".into(),
+            tool_call_id: "call".into(), kind: kind as i32, mime_type: mime.into(), size: 128,
+            tool_source: Some(agent::ToolArtifactSource {
+                conversation_id: "topic".into(), turn_id: "turn".into(), tool_call_id: "call".into(),
+                device_id: "device".into(), attempt_id: "attempt".into(), request_id: "request".into(),
+                capability_session_id: "session".into(), fencing_token: 7,
+                role: agent::ToolArtifactRole::McpResource as i32,
+            }),
+            locator: Some(agent::TurnArtifactLocator {
+                client_local_ref: "original".into(), client_device_id: "device".into(),
+                station_object_ref: "private/verified-original".into(), ..Default::default()
+            }), ..Default::default()
+        }
+    }
+
+    fn original_upload_input(artifact: &agent::TurnArtifact) -> AgentTurnArtifactInput {
+        AgentTurnArtifactInput {
+            artifact_id: artifact.artifact_id.clone(), conversation_id: artifact.conversation_id.clone(),
+            expected_tool_source: artifact.tool_source.as_ref().map(Message::encode_to_vec).unwrap_or_default(),
+            expected_browser_source: Vec::new(), byte_offset: None, byte_limit: None,
+        }
+    }
+
+    #[test]
+    fn linked_tool_originals_reuse_verified_station_copy_without_reupload() {
+        for (kind, mime) in [
+            (agent::TurnArtifactKind::File, "application/json"),
+            (agent::TurnArtifactKind::File, "text/csv"),
+            (agent::TurnArtifactKind::File, "audio/wav"),
+            (agent::TurnArtifactKind::Image, "image/png"),
+        ] {
+            let artifact = linked_tool_artifact(kind, mime);
+            let executor = Arc::new(LinkedArtifactExecutor {
+                artifact: artifact.clone(), paths: Default::default(),
+            });
+            // The linked original remains usable without a local file or device.
+            let client = StationClient::new(executor.clone());
+            for _ in 0..3 {
+                let result = agent_turn_artifact_upload(&client, "actor", original_upload_input(&artifact), "token");
+                assert!(result.ok, "{mime}: {:?}", result.error);
+                let response = agent::CompleteTurnArtifactUploadResponse::decode(result.data.unwrap().as_slice()).unwrap();
+                assert_eq!(response.artifact, Some(artifact.clone()));
+            }
+            assert_eq!(*executor.paths.lock().unwrap(), [
+                "/sub-agent/agent/turn/artifact/list", "/sub-agent/agent/turn/artifact/upload/prepare",
+            ].repeat(3));
+        }
+    }
+
+    #[test]
+    fn linked_original_reuse_preserves_tool_scope_and_mutable_file_boundary() {
+        let artifact = linked_tool_artifact(agent::TurnArtifactKind::File, "text/csv");
+        let executor = Arc::new(LinkedArtifactExecutor { artifact: artifact.clone(), paths: Default::default() });
+        let client = StationClient::new(executor.clone());
+        let mut input = original_upload_input(&artifact);
+        let mut foreign = artifact.tool_source.clone().unwrap();
+        foreign.request_id = "other".into();
+        input.expected_tool_source = foreign.encode_to_vec();
+        assert!(!agent_turn_artifact_upload(&client, "actor", input, "token").ok);
+        assert_eq!(*executor.paths.lock().unwrap(), ["/sub-agent/agent/turn/artifact/list"]);
+
+        let mut unlinked = artifact.clone();
+        unlinked.locator.as_mut().unwrap().station_object_ref.clear();
+        let mut mutable = artifact;
+        mutable.tool_source = None;
+        for artifact in [unlinked, mutable] {
+            let input = original_upload_input(&artifact);
+            let executor = Arc::new(LinkedArtifactExecutor { artifact, paths: Default::default() });
+            let client = StationClient::new(executor.clone());
+            assert!(!agent_turn_artifact_upload(&client, "actor", input, "token").ok);
+        }
+    }
+
+    #[test]
+    fn generic_image_read_keeps_original_tool_scope_without_browser_authority() {
+        let source = agent::ToolArtifactSource {
+            conversation_id: "topic".into(), turn_id: "turn".into(), tool_call_id: "call".into(),
+            device_id: "device".into(), attempt_id: "attempt".into(), request_id: "request".into(),
+            capability_session_id: "session".into(), fencing_token: 7,
+            role: agent::ToolArtifactRole::McpResource as i32,
+        };
+        let artifact = agent::TurnArtifact {
+            artifact_id: "original".into(), conversation_id: "topic".into(), turn_id: "turn".into(),
+            tool_call_id: "call".into(), kind: agent::TurnArtifactKind::Image as i32,
+            mime_type: "image/jpeg".into(), size: 128, tool_source: Some(source.clone()),
+            locator: Some(agent::TurnArtifactLocator {
+                client_local_ref: "original".into(), client_device_id: "device".into(), ..Default::default()
+            }), ..Default::default()
+        };
+        let input = AgentTurnArtifactInput {
+            artifact_id: "original".into(), conversation_id: "topic".into(),
+            expected_tool_source: source.encode_to_vec(), expected_browser_source: Vec::new(),
+            byte_offset: None, byte_limit: None,
+        };
+        assert!(validate_artifact_read_scope(&input, &artifact).is_ok());
+        let mut foreign = artifact.clone();
+        foreign.tool_source.as_mut().unwrap().request_id = "other".into();
+        assert!(validate_artifact_read_scope(&input, &foreign).is_err());
+        foreign = artifact.clone();
+        foreign.tool_source = None;
+        assert!(validate_artifact_read_scope(&input, &foreign).is_err());
+        foreign = artifact;
+        foreign.mime_type = "image/svg+xml".into();
+        assert!(validate_artifact_read_scope(&input, &foreign).is_err());
+    }
+
+    #[test]
+    fn version_hash_rejects_an_overwritten_file_with_the_same_size() {
+        let temp = std::env::temp_dir().join(format!("pt-agent-artifact-{}", ulid::Ulid::new()));
+        std::fs::write(&temp, b"old\n").unwrap();
+        let digest = hex::encode(Sha256::digest(b"old\n"));
+        assert!(local_file_matches_artifact(&temp, 4, &digest));
+        std::fs::write(&temp, b"new\n").unwrap();
+        assert!(!local_file_matches_artifact(&temp, 4, &digest));
+        std::fs::remove_file(temp).unwrap();
+    }
 
     #[test]
     fn revision_commands_route_by_execution_semantics() {
@@ -3159,10 +3766,58 @@ mod tests {
 
     #[test]
     fn tool_decision_hash_matches_station_canonical_contract() {
+        let input: AgentToolDecisionIntentInput = serde_json::from_value(json!({
+            "approval_id": "approval-1", "tool_call_id": "tool-call-1",
+            "decision_id": "decision-1", "expected_revision": 0, "approved": true,
+            "idempotency_key": "command-1",
+        })).unwrap();
         assert_eq!(
-            tool_decision_payload_hash("approval-1", "tool-call-1", "decision-1", 0, true,),
+            tool_decision_payload_hash(&input),
             "4d8f48896d7fc4b24b44328c4d59f2938a5cb5a0db8fcea7f5afcdfdbfbca9ef",
         );
+    }
+
+    #[test]
+    fn tool_decision_recovery_hash_binds_source_and_topic_version() {
+        let mut input: AgentToolDecisionIntentInput = serde_json::from_value(json!({
+            "approval_id": "approval-1", "tool_call_id": "tool-call-1",
+            "decision_id": "decision-1", "expected_revision": 0, "approved": false,
+            "idempotency_key": "command-1", "recovery": {
+                "conversation_id": "topic", "turn_id": "turn",
+                "source_attempt_id": "attempt", "expected_conversation_version": 1,
+            },
+        })).unwrap();
+        let recovery_hash = tool_decision_payload_hash(&input);
+        input.recovery.as_mut().unwrap().expected_conversation_version = 2;
+        assert_ne!(recovery_hash, tool_decision_payload_hash(&input));
+        input.recovery = None;
+        assert_ne!(recovery_hash, tool_decision_payload_hash(&input));
+    }
+
+    #[test]
+    fn tool_decision_recovery_rejects_downgraded_or_foreign_acknowledgement() {
+        let request = agent::SubmitToolApprovalDecisionRequest {
+            recovery: Some(agent::ToolApprovalRecoveryIntent {
+                conversation_id: "topic".into(), turn_id: "turn".into(),
+                source_attempt_id: "attempt".into(), expected_conversation_version: 1,
+            }),
+            ..Default::default()
+        };
+        let mut response = agent::SubmitToolApprovalDecisionResponse {
+            accepted: true, ..Default::default()
+        };
+        assert!(!tool_decision_recovery_matches(&request, &response));
+        response.recovery = Some(agent::ToolApprovalRecoveryAcknowledgement {
+            conversation_id: "topic".into(), turn_id: "turn".into(),
+            source_attempt_id: "attempt".into(), attempt_id: "new-attempt".into(),
+            continuation_id: "continuation".into(), conversation_version: 2, agent_id: "agent".into(),
+        });
+        assert!(tool_decision_recovery_matches(&request, &response));
+        response.recovery.as_mut().unwrap().turn_id = "foreign-turn".into();
+        assert!(!tool_decision_recovery_matches(&request, &response));
+        response.recovery.as_mut().unwrap().turn_id = "turn".into();
+        response.recovery.as_mut().unwrap().attempt_id = "attempt".into();
+        assert!(!tool_decision_recovery_matches(&request, &response));
     }
 
     #[test]
@@ -3302,6 +3957,27 @@ mod tests {
     }
 
     #[test]
+    fn replay_revision_retains_sequence_and_binds_its_authorized_topic() {
+        let (_, data) = parse_sse_frame(
+            "event: message_revision\ndata: {\"turn_id\":\"turn-1\",\"attempt_id\":\"attempt-2\",\"attemptId\":\"attempt-2\",\"seq\":5,\"command_kind\":\"retry_turn\"}",
+        )
+        .expect("persisted retry revision");
+        let mut turn_id = "turn-1".to_string();
+        let mut conversation_id = "conversation-1".to_string();
+        let mut cursor = 0;
+        update_turn_cursor(&data, &mut turn_id, &mut conversation_id, &mut cursor);
+        let payload = bind_turn_stream_identity(data, &turn_id, &conversation_id);
+
+        assert_eq!(payload["turn_id"], "turn-1");
+        assert_eq!(payload["conversationId"], "conversation-1");
+        assert_eq!(payload["attemptId"], "attempt-2");
+        assert_eq!(payload["command_kind"], "retry_turn");
+        assert_eq!(payload["seq"], cursor);
+        assert_eq!(cursor, 5);
+        assert!(payload.get("turnId").is_none());
+    }
+
+    #[test]
     fn replay_backoff_is_bounded() {
         assert_eq!(AGENT_REPLAY_BACKOFF_MS, [500, 1_000, 2_000, 4_000, 8_000]);
         assert_eq!(AGENT_REPLAY_BACKOFF_MS.iter().sum::<u64>(), 15_500);
@@ -3326,7 +4002,7 @@ mod tests {
     #[test]
     fn replay_request_uses_the_canonical_protojson_cursor_name() {
         assert_eq!(
-            build_replay_request_body("conversation-1", "turn-1", "", 4),
+            build_replay_request_body("conversation-1", "turn-1", "", 4, false),
             json!({
                 "conversation_id": "conversation-1",
                 "turn_id": "turn-1",
@@ -3338,13 +4014,35 @@ mod tests {
     #[test]
     fn replay_request_can_select_a_retained_source_attempt() {
         assert_eq!(
-            build_replay_request_body("conversation-1", "turn-1", "attempt-1", 0),
+            build_replay_request_body("conversation-1", "turn-1", "attempt-1", 0, false),
             json!({
                 "conversation_id": "conversation-1",
                 "turn_id": "turn-1",
                 "attempt_id": "attempt-1",
                 "afterSequence": 0,
             }),
+        );
+    }
+
+    #[test]
+    fn bounded_replay_finishes_at_catchup_without_fabricating_terminal_execution() {
+        assert_eq!(
+            build_replay_request_body("conversation-1", "turn-1", "attempt-1", 0, true),
+            json!({
+                "conversation_id": "conversation-1", "turn_id": "turn-1",
+                "attempt_id": "attempt-1", "afterSequence": 0, "replay_only": true,
+            }),
+        );
+        assert_eq!(replay_delivery_outcome(true, false, false), None);
+        assert_eq!(replay_delivery_outcome(true, false, true), None);
+        assert_eq!(
+            replay_delivery_outcome(true, true, false),
+            Some(ReplayOutcome::BoundedReadComplete),
+        );
+        assert_eq!(replay_delivery_outcome(false, true, false), None);
+        assert_eq!(
+            replay_delivery_outcome(false, false, true),
+            Some(ReplayOutcome::Terminal),
         );
     }
 

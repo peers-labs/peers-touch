@@ -2,8 +2,9 @@ import { Flexbox } from 'react-layout-kit';
 import { DraggablePanel } from '@lobehub/ui';
 import { Drawer, theme } from 'antd';
 
-import { usePortalStore } from '../../store/portal';
+import { resolveTurnReceiptRecovery, usePortalStore } from '../../store/portal';
 import { useChatStore } from '../../store/chat';
+import { useSessionStore } from '../../store/session';
 import { useChatArtifactStore, type ChatFileArtifact } from '../../store/chatArtifacts';
 import { PortalHeader } from './PortalHeader';
 import { ArtifactListView } from './views/ArtifactListView';
@@ -15,10 +16,12 @@ import { WorkingFilesView } from './views/WorkingFilesView';
 import { WorkingProgressView } from './views/WorkingProgressView';
 import { AgentOverviewView } from './views/AgentOverviewView';
 import { TurnDetailsView } from './views/TurnDetailsView';
+import { DelegatedExecutionView } from './views/DelegatedExecutionView';
 
 // Selector fallback must keep a stable reference: a fresh [] per selection
 // makes useSyncExternalStore detect an endless snapshot mismatch (React #185).
 const EMPTY_ARTIFACTS: ChatFileArtifact[] = [];
+export const PORTAL_MAX_WIDTH = 560;
 
 export function PortalPanel({ artifactsOnly = false, overlay = false }: {
   artifactsOnly?: boolean;
@@ -29,13 +32,17 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
   const activeView = usePortalStore((s) => s.activeView);
   const messages = useChatStore((s) => s.messages);
   const currentSessionKey = useChatStore((s) => s.currentSessionKey);
+  const epoch = useSessionStore((s) => s.sessionEpoch);
   const allArtifacts = useChatArtifactStore(
     (s) => s.byConversationId[currentSessionKey] ?? EMPTY_ARTIFACTS,
   );
 
   if (!expanded) return null;
   if (artifactsOnly && activeView
-    && activeView.type !== 'artifacts' && activeView.type !== 'artifactDetail') return null;
+    && activeView.type !== 'artifacts' && activeView.type !== 'artifactDetail'
+    && activeView.type !== 'turnDetails' && activeView.type !== 'delegatedExecution') return null;
+  if (activeView?.type === 'delegatedExecution'
+    && (activeView.sourceConversationId !== currentSessionKey || activeView.sessionEpoch !== epoch)) return null;
   if (artifactsOnly && activeView?.type === 'artifactDetail'
     && !allArtifacts.some(artifact => artifact.id === activeView.artifact.id)) return null;
 
@@ -47,7 +54,7 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
     }
     if (activeView.type === 'artifactDetail') {
       const artifact = allArtifacts.find((item) => item.id === activeView.artifact.id);
-      return artifact ? <ArtifactDetailView artifact={artifact} /> : null;
+      return artifact ? <ArtifactDetailView key={artifact.id} artifact={artifact} /> : null;
     }
     if (activeView.type === 'toolDetail') {
       const msg = messages.find((m) => m.id === activeView.messageId);
@@ -56,8 +63,10 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
       return <ToolDetailView toolCall={toolCall} />;
     }
     if (activeView.type === 'turnDetails') {
-      return <TurnDetailsView turnId={activeView.turnId} />;
+      return <TurnDetailsView key={activeView.turnId} turnId={activeView.turnId}
+        onAbandonUnknownReceipts={resolveTurnReceiptRecovery(activeView)} />;
     }
+    if (activeView.type === 'delegatedExecution') return <DelegatedExecutionView />;
     if (activeView.type === 'thread') {
       return <ThreadView sessionKey={activeView.sessionKey} sourceMessageId={activeView.sourceMessageId} />;
     }
@@ -99,7 +108,7 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
       <Drawer
         open
         placement="right"
-        width="min(560px, 100%)"
+        width={`min(${PORTAL_MAX_WIDTH}px, 100%)`}
         getContainer={false}
         closable={false}
         onClose={() => usePortalStore.getState().close()}
@@ -114,7 +123,7 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
       placement="right"
       defaultSize={{ width: 400 }}
       minWidth={320}
-      maxWidth={560}
+      maxWidth={PORTAL_MAX_WIDTH}
       expand={expanded}
       onExpandChange={(expand) => {
         if (!expand) usePortalStore.getState().collapse();

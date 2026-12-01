@@ -91,6 +91,10 @@ Boundary rules:
 - Detail panel open/close MUST not shift scroll anchor unexpectedly.
 - Conversation list resize MUST not cause the selected message action menu to cover content.
 - Empty, loading, error, and no-selection states MUST occupy the conversation pane rather than leaking into side panes.
+- Agent's Workbench rail anchors to the existing Chat + Workbench container.
+  Portal remains an outer sibling. Workbench resize, double-click reset and
+  width observation measure that same container, excluding Portal width.
+  The closed tool rail must not overlap any part of Portal's media controls.
 
 ## 5. Scroll And Virtualization
 
@@ -185,6 +189,7 @@ Every Desktop Chat UI change should be checked in these states:
 | Right-click near top | Context menu remains inside viewport. |
 | Right-click near bottom | Context menu does not collide with composer. |
 | Detail panel open | Bubble width and scroll anchor remain stable. |
+| Agent Portal audio open | Workbench rail does not overlap the audio host; resize excludes Portal width. |
 | Window resized narrow | Actions re-place or collapse safely. |
 | Virtualized history loading | Current reading anchor is preserved. |
 | Failed send | Retry remains readable and keyboard reachable. |

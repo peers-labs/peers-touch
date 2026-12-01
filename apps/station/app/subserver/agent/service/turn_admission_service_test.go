@@ -30,6 +30,7 @@ func openTurnAdmissionDB(t *testing.T, name string) *gorm.DB {
 		&persistence.TurnAttempt{},
 		&persistence.TurnQueueEntry{},
 		&persistence.AgentTurnAmendment{},
+		&persistence.RevisionCommand{},
 	); err != nil {
 		t.Fatalf("migrate admission db: %v", err)
 	}
@@ -59,7 +60,35 @@ func admissionRequest(key string, input string) *model.ExecuteTurnRequest {
 		AgentId:              "agent-1",
 		UserInput:            input,
 		ClientIdempotencyKey: key,
+		Provider:             stringPointerValue("provider-1"),
+		Model:                stringPointerValue("model-1"),
 	}
+}
+
+func testAdmissionSelection(request *model.ExecuteTurnRequest) *TurnModelSelection {
+	provider, modelID := request.GetProvider(), request.GetModel()
+	if provider == "" && modelID == "" {
+		provider, modelID = "provider-1", "model-1"
+	}
+	return &TurnModelSelection{provider, modelID, modelSelectionExplicit}
+}
+
+func newTurnAdmissionServiceWithDB(db *gorm.DB) *TurnAdmissionService {
+	s := NewTurnAdmissionService()
+	s.db = db
+	s.setTestRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error { return nil })
+	return s
+}
+
+func (s *TurnAdmissionService) setTestRequestPreflight(
+	validate func(context.Context, string, *model.ExecuteTurnRequest) error,
+) {
+	s.SetRequestPreflight(func(ctx context.Context, actorID string, request *model.ExecuteTurnRequest) (*TurnModelSelection, error) {
+		if err := validate(ctx, actorID, request); err != nil {
+			return nil, err
+		}
+		return testAdmissionSelection(request), nil
+	})
 }
 
 func TestTurnAdmissionStartsOneAndQueuesFIFO(t *testing.T) {
@@ -132,7 +161,7 @@ func TestTurnAdmissionRejectsAttachmentBeforePersistence(t *testing.T) {
 	db := openTurnAdmissionDB(t, "turn_admission_attachment_preflight")
 	seedAdmissionConversation(t, db)
 	svc := newTurnAdmissionServiceWithDB(db)
-	svc.SetRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
+	svc.setTestRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
 		return attachmentRejected("attachment-1", "attachment checksum mismatch")
 	})
 	request := admissionRequest("attachment-rejected", "inspect")
@@ -194,7 +223,7 @@ func TestTurnAdmissionRejectsRetiredContextReferenceBeforePersistence(t *testing
 	seedAdmissionConversation(t, db)
 	svc := newTurnAdmissionServiceWithDB(db)
 	turnService := &TurnService{}
-	svc.SetRequestPreflight(turnService.PreflightTurn)
+	svc.SetRequestPreflight(turnService.ResolveTurnAdmission)
 	const token = "@file:private/notes.txt"
 
 	_, err := svc.Admit(
@@ -234,7 +263,7 @@ func TestTurnAdmissionRejectsInputOverflowBeforePersistence(t *testing.T) {
 	db := openTurnAdmissionDB(t, "turn_admission_input_overflow")
 	seedAdmissionConversation(t, db)
 	svc := newTurnAdmissionServiceWithDB(db)
-	svc.SetRequestPreflight(func(
+	svc.setTestRequestPreflight(func(
 		context.Context,
 		string,
 		*model.ExecuteTurnRequest,
@@ -293,7 +322,7 @@ func TestTurnAdmissionReplaysBeforeAttachmentRevalidation(t *testing.T) {
 	seedAdmissionConversation(t, db)
 	svc := newTurnAdmissionServiceWithDB(db)
 	preflightCalls := 0
-	svc.SetRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
+	svc.setTestRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
 		preflightCalls++
 		if preflightCalls > 1 {
 			return attachmentRejected("attachment-1", "attachment expired after admission")
@@ -541,7 +570,7 @@ func TestTurnAdmissionCancelsQueuedEntryWhenAttachmentExpiresBeforeDequeue(t *te
 	seedAdmissionConversation(t, db)
 	svc := newTurnAdmissionServiceWithDB(db)
 	reject := false
-	svc.SetRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
+	svc.setTestRequestPreflight(func(context.Context, string, *model.ExecuteTurnRequest) error {
 		if reject {
 			return attachmentRejected("attachment-1", "attachment expired before dequeue")
 		}

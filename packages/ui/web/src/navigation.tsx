@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react';
 import { nextEnabledIndex } from '@peers-touch/ui-semantics';
 import { Button, Link } from './actions';
 import { Icon } from './icon';
@@ -8,13 +8,16 @@ export interface TabsProps extends HTMLAttributes<HTMLDivElement> {
   items: readonly TabItem[]; value?: string; defaultValue?: string; onValueChange?: (value: string) => void;
   /** App-owned class merged onto each rendered tab panel (layout). */
   panelClassName?: string;
+  /** Related actions sit beside the tabs, outside keyboard tab navigation. */
+  extra?: ReactNode;
 }
-export function Tabs({ items, value: supplied, defaultValue, onValueChange, className = '', panelClassName = '', ...props }: TabsProps) {
+export function Tabs({ items, value: supplied, defaultValue, onValueChange, className = '', panelClassName = '', extra, ...props }: TabsProps) {
   const [local, setLocal] = useState(defaultValue ?? items[0]?.id), value = supplied ?? local;
   const [visited, setVisited] = useState(() => new Set([supplied ?? defaultValue ?? items[0]?.id]));
   const list = useRef<HTMLDivElement>(null), id = useId();
   const select = (next: string) => { setVisited(old=>new Set([...old,next])); setLocal(next); onValueChange?.(next); };
   return <div {...props} className={`pt-tabs ${className}`}>
+    <div className="pt-tab-header" data-actions={extra != null || undefined}>
     <div className="pt-tab-list" ref={list} role="tablist" onKeyDown={event => {
       if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
       event.preventDefault();
@@ -29,6 +32,8 @@ export function Tabs({ items, value: supplied, defaultValue, onValueChange, clas
         aria-selected={value === item.id} tabIndex={value === item.id ? 0 : -1} disabled={item.disabled}
         onClick={() => select(item.id)}>{item.label}</button>)}
     </div>
+    {extra != null && <div className="pt-tab-actions">{extra}</div>}
+    </div>
     {items.filter(item => value === item.id || item.keepMounted && visited.has(item.id)).map(item => <div key={item.id} className={`pt-tab-panel ${panelClassName}`}
       id={`${id}-panel-${item.id}`} role="tabpanel" aria-labelledby={`${id}-tab-${item.id}`} hidden={value !== item.id}>{item.content}</div>)}
   </div>;
@@ -40,14 +45,89 @@ export interface AccordionProps extends HTMLAttributes<HTMLDivElement> {
 }
 export function Accordion({ items, expanded, defaultExpanded = [], onExpandedChange, ...props }: AccordionProps) {
   const [local, setLocal] = useState<string[]>([...defaultExpanded]), active = expanded ?? local;
-  return <div {...props}>{items.map(item => <details key={item.id} open={active.includes(item.id)}
-    onToggle={event => {
-      const next = event.currentTarget.open ? [...active.filter(id=>id!==item.id),item.id] : active.filter(id=>id!==item.id);
-      if (next.join() !== active.join()) { setLocal(next); onExpandedChange?.(next); }
-    }}><summary>{item.title}</summary>{active.includes(item.id)||item.keepMounted ? item.content : null}</details>)}</div>;
+  return <div {...props}>{items.map(item => <Collapsible key={item.id} title={item.title}
+    open={active.includes(item.id)} keepMounted={item.keepMounted ?? false}
+    onOpenChange={open => {
+      const next = open ? [...active.filter(id=>id!==item.id),item.id] : active.filter(id=>id!==item.id);
+      if (!expanded) setLocal(next);
+      onExpandedChange?.(next);
+    }}>{item.content}</Collapsible>)}</div>;
 }
-export function Collapsible({ title, children }: { title: ReactNode; children: ReactNode }) {
-  return <details><summary>{title}</summary>{children}</details>;
+export interface CollapsibleProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
+  title: ReactNode;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Preserve drafts by default; hidden controls leave keyboard navigation. */
+  keepMounted?: boolean;
+  /** Opt in where a changing panel height needs a reversible transition. */
+  motion?: 'height';
+  density?: 'compact';
+  /** A disclosure within continuous prose; no extra surface or content inset. */
+  appearance?: 'inline';
+  triggerProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'type' | 'aria-expanded' | 'aria-controls'>;
+}
+export function Collapsible({ title, children, open: supplied, defaultOpen = false, onOpenChange,
+  keepMounted = true, motion, density, appearance, triggerProps = {}, className = '', ...props }: CollapsibleProps) {
+  const [local, setLocal] = useState(defaultOpen), open = supplied ?? local;
+  const [retained, setRetained] = useState(open);
+  const id = useId(), trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const focusedWithin = useRef(false);
+  // A conditional panel may already be removed when layout effects run.
+  // Retain its focus ownership through that mutation, then return the focus.
+  useLayoutEffect(() => {
+    if (!open && focusedWithin.current) {
+      trigger.current?.focus({ preventScroll: true });
+      focusedWithin.current = false;
+    }
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!motion || !panel.current) return;
+    // Return focus above before disabling the subtree, even during its exit.
+    panel.current.inert = !open;
+    if (keepMounted) return;
+    if (open) {
+      if (!retained) setRetained(true);
+      return;
+    }
+    if (!retained) return;
+    const transitions = panel.current.getAnimations?.() ?? [];
+    if (transitions.length === 0) {
+      setRetained(false);
+      return;
+    }
+    let cancelled = false;
+    void Promise.allSettled(transitions.map((animation) => animation.finished)).then(() => {
+      if (!cancelled) setRetained(false);
+    });
+    return () => { cancelled = true; };
+  }, [keepMounted, motion, open, retained]);
+  const { className: triggerClass = '', onClick, ...triggerAttributes } = triggerProps;
+  const content = open || keepMounted || (motion && retained) ? children : null;
+  return <div {...props} className={`pt-collapsible ${className}`} data-open={open}
+    data-disclosure-motion={motion} data-density={density} data-appearance={appearance}>
+    <button {...triggerAttributes} ref={trigger} type="button"
+      className={`pt-collapsible-trigger ${triggerClass}`}
+      id={`${id}-trigger`} aria-expanded={open} aria-controls={`${id}-panel`}
+      onClick={event => {
+        if (triggerAttributes['aria-disabled'] === true || triggerAttributes['aria-disabled'] === 'true') return;
+        onClick?.(event);
+        if (event.defaultPrevented) return;
+        if (supplied === undefined) setLocal(!open);
+        onOpenChange?.(!open);
+      }}>
+      <span className="pt-collapsible-indicator" aria-hidden="true"><Icon iconId="chevron-right" size={14} /></span>
+      <span className="pt-collapsible-label">{title}</span>
+    </button>
+    {(motion || open || keepMounted) && <div ref={panel} className="pt-collapsible-panel" id={`${id}-panel`}
+      aria-labelledby={`${id}-trigger`} aria-hidden={motion && !open ? true : undefined}
+      hidden={!motion && !open}
+      onFocusCapture={() => { focusedWithin.current = true; }}
+      onBlurCapture={event => { focusedWithin.current = event.currentTarget.contains(event.relatedTarget); }}>
+      {motion ? <div className="pt-collapsible-clip">{content}</div> : content}
+    </div>}
+  </div>;
 }
 export interface BreadcrumbItem { id: string; label: ReactNode; href?: string; onActivate?: () => void }
 export function Breadcrumb({ items }: { items: readonly BreadcrumbItem[] }) {
@@ -75,18 +155,48 @@ export function SideNav({ items, value, header, footer, children, style, ...prop
       availability={item.disabled ? {kind:'disabled',reason:'Unavailable'} : undefined} leading={item.icon} onActivate={item.onActivate}>{item.label}</Button>)}{children}{footer}
   </nav>;
 }
-export interface TreeNode { id: string; label: ReactNode; children?: readonly TreeNode[]; disabled?: boolean }
-export interface TreeProps { nodes: readonly TreeNode[]; selectedId?: string; onSelect?: (id: string) => void; label: string }
-export function Tree({ nodes, selectedId, onSelect, label }: TreeProps) {
-  const [expanded, setExpanded] = useState(new Set<string>()), [active, setActive] = useState(nodes[0]?.id);
+export interface TreeNode {
+  id: string;
+  label: ReactNode;
+  children?: readonly TreeNode[];
+  disabled?: boolean;
+  /** Optional leading glyph (folder/file type icon etc.). */
+  icon?: ReactNode;
+  /** Optional trailing content (count, status badge etc.). */
+  trailing?: ReactNode;
+}
+export interface TreeProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> {
+  nodes: readonly TreeNode[];
+  selectedId?: string;
+  onSelect?: (id: string) => void;
+  label: string;
+  /** Controlled expansion ids. */
+  expanded?: readonly string[];
+  defaultExpanded?: readonly string[];
+  onExpandedChange?: (ids: string[]) => void;
+}
+export function Tree({ nodes, selectedId, onSelect, label, expanded: controlledExpanded, defaultExpanded, onExpandedChange, className = '', ...props }: TreeProps) {
+  const [internalExpanded, setInternalExpanded] = useState<Set<string>>(() => new Set(defaultExpanded ?? []));
+  const [active, setActive] = useState(nodes[0]?.id);
+  const expanded = controlledExpanded ? new Set(controlledExpanded) : internalExpanded;
+  const changeExpanded = (next: Set<string>) => {
+    if (!controlledExpanded) setInternalExpanded(next);
+    onExpandedChange?.([...next]);
+  };
+  const toggleExpanded = (id: string) => {
+    const next = new Set(expanded);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    changeExpanded(next);
+  };
   const root = useRef<HTMLDivElement>(null), visible: {node:TreeNode;parent?:string}[] = [];
   const collect = (items:readonly TreeNode[],parent?:string) => { for(const node of items) { visible.push({node,parent}); if(expanded.has(node.id)) collect(node.children??[],node.id); } };
   collect(nodes);
   const focus = (id:string) => { setActive(id); [...(root.current?.querySelectorAll<HTMLElement>('[role=treeitem]')??[])].find(n=>n.dataset.nodeId===id)?.focus(); };
   const render = (items:readonly TreeNode[],level:number):ReactNode => items.map(node => <div key={node.id}>
     <div role="treeitem" tabIndex={active===node.id ? 0 : -1} data-node-id={node.id} aria-level={level}
+      className="pt-tree__row"
       aria-selected={selectedId===node.id} aria-expanded={node.children?.length ? expanded.has(node.id) : undefined}
-      aria-disabled={node.disabled || undefined} style={{paddingInlineStart:(level-1)*16,minHeight:32}}
+      aria-disabled={node.disabled || undefined}
       onClick={() => { if(!node.disabled) { setActive(node.id); onSelect?.(node.id); } }}
       onKeyDown={event => {
         const index=visible.findIndex(v=>v.node.id===node.id);
@@ -94,13 +204,19 @@ export function Tree({ nodes, selectedId, onSelect, label }: TreeProps) {
           event.preventDefault(); const next=nextEnabledIndex(index,event.key==='ArrowDown'?1:-1,visible.length,i=>!!visible[i].node.disabled);
           if(next>=0) focus(visible[next].node.id);
         } else if(event.key==='ArrowRight'&&node.children?.length) {
-          event.preventDefault(); if(expanded.has(node.id)) focus(node.children[0].id); else setExpanded(old=>new Set([...old,node.id]));
+          event.preventDefault(); if(expanded.has(node.id)) focus(node.children[0].id); else toggleExpanded(node.id);
         } else if(event.key==='ArrowLeft') {
-          event.preventDefault(); if(expanded.has(node.id)) setExpanded(old=>new Set([...old].filter(id=>id!==node.id)));
+          event.preventDefault(); if(expanded.has(node.id)) toggleExpanded(node.id);
           else if(visible[index].parent) focus(visible[index].parent!);
         } else if(event.key==='Enter'||event.key===' ') { event.preventDefault(); if(!node.disabled) onSelect?.(node.id); }
-      }}>{node.children?.length ? <Icon iconId={expanded.has(node.id)?'chevron-down':'chevron-right'} size={14}/> : null}{node.label}</div>
-    {expanded.has(node.id)&&node.children?.length ? <div role="group">{render(node.children,level+1)}</div> : null}
+      }}>
+      <span className="pt-tree__chevron" aria-hidden="true">{node.children?.length
+        ? <Icon iconId={expanded.has(node.id)?'chevron-down':'chevron-right'} size={14}/> : null}</span>
+      {node.icon ? <span className="pt-tree__icon">{node.icon}</span> : null}
+      <span className="pt-tree__label">{node.label}</span>
+      {node.trailing ? <span className="pt-tree__trailing">{node.trailing}</span> : null}
+    </div>
+    {expanded.has(node.id)&&node.children?.length ? <div role="group" className="pt-tree__group">{render(node.children,level+1)}</div> : null}
   </div>);
-  return <div ref={root} role="tree" aria-label={label}>{render(nodes,1)}</div>;
+  return <div ref={root} role="tree" aria-label={label} className={`pt-tree ${className}`} {...props}>{render(nodes,1)}</div>;
 }

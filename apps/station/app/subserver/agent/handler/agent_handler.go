@@ -188,8 +188,16 @@ func (h *AgentHandlers) HandleUpdateAgent(ctx context.Context, req *model.Update
 	return &model.UpdateAgentResponse{Agent: domainAgentToProto(agent)}, nil
 }
 
+func (h *AgentHandlers) HandlePreviewAgentDeletion(ctx context.Context, req *model.PreviewAgentDeletionRequest) (*model.PreviewAgentDeletionResponse, error) {
+	preview, err := h.agentService.PreviewAgentDeletion(ctx, subjectActorPTID(ctx), req.GetAgentId())
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return preview, nil
+}
+
 func (h *AgentHandlers) HandleDeleteAgent(ctx context.Context, req *model.DeleteAgentRequest) (*model.DeleteAgentResponse, error) {
-	if err := h.agentService.DeleteAgent(ctx, subjectActorPTID(ctx), req.GetAgentId()); err != nil {
+	if err := h.agentService.DeleteAgent(ctx, subjectActorPTID(ctx), req.GetAgentId(), req.GetExpectedScopeHash()); err != nil {
 		return nil, toHandlerError(err)
 	}
 	h.publishAgentEvent(ctx, domain.EventTypeAgentDeleted, &domain.Agent{AgentID: req.GetAgentId(), OwnerActorPTID: subjectActorPTID(ctx)})

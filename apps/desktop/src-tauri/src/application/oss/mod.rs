@@ -281,6 +281,7 @@ pub fn upload_attachment_with_mime(
         } else {
             None
         },
+        Some(&mime),
         None,
     ) {
         Ok(v) => v,

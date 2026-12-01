@@ -63,6 +63,7 @@
 |------|---------|----------|---------|---------|------------|------|---------|
 | desktop | `desktop-shell` | Desktop 一级站点外壳 | `packages/prototypes/desktop/shell/` | Desktop 容器外壳（apps/desktop）；原型为 React web 展示 | runtime/desktop-runtime-architecture | drafting | [prototype/README.md](./desktop-shell/README.md) |
 | frontend-eles | `ui-system` | Frontend Eles 独立风格/元素审阅入口 | `packages/prototypes/shared/ui-system/` | Quiet Internet Draft V2、130项能力目录、基础/表达样本；`agent/` 子模块以纯 peers-ui 一比一覆盖 Agent 对话/工作面六 dock/Profile/Atelier/Settings AI 八节（peer-only 门禁 + 无头探针验证）；不代表生产主题或业务 runtime | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
+| desktop | `next-agent` | 已撤出 Desktop Shell；hidden，候选源码仅保留 | `packages/prototypes/desktop/features/next-agent/` | 用户否定体验并要求恢复；原 AgentFeature / Composer / Workbench 已恢复，生产内核未变更 | agent/next-agent 20261116 撤回 | superseded | [prototype/README.md](../../domains/agent/next-agent/prototype/README.md) |
 | desktop | `agent-canvas` | Desktop Agent 页内编排入口 | `packages/prototypes/agent-canvas/` | Agent 页内编排入口（由 `packages/prototypes/desktop/shell/` 的 Agent 页图标打开）；原型为 React web 展示 | agent/agent-canvas-orchestration | drafting | [agent-canvas-orchestration.md](../../domains/agent/agent-canvas-orchestration.md) |
 | desktop | `atelier` | Desktop 内的 applet 原型，不是一级模块 | `packages/prototypes/desktop/applets/atelier/` | Applet（Lynx），运行在 Desktop 容器内；原型为 React+LobeUI web 展示 | atelier/functional-modules §1 | drafting | [prototype/README.md](../../domains/applets/atelier/prototype/README.md) |
 | desktop | `applet-lifecycle` | Desktop Applet Box 极简 launcher 原型，不是一级模块 | `packages/prototypes/desktop/features/applet-lifecycle/` | Desktop Applet Box 安装包导入、展示、打开、运行、通知、退出、卸载；原型为 React web 展示 | applet-runtime/official-applet-architecture-contract + applet-launcher-ux-contract | landed | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
@@ -129,8 +130,8 @@ L2 截图要求：
 
 研发人员要求调整界面，或反馈“UI 不对”“这里样式有问题”等可见缺陷时，
 先按目标文件定位本节的完整界面记录，读取产品合同并在原型中核对。
-即使判断为实现缺陷，也须先展示原型并取得用户对本次修复目标的确认。
-原型已经正确时，确认沿用现有原型；原型不正确时，先调整共享 UI 再确认。
+即使判断为实现缺陷，也须先展示原型并按下列规则评审、放行本次修复目标。
+原型已经正确时，可评审后沿用现有原型；原型不正确时，先调整共享 UI 再评审。
 共享源码只有一份；草稿
 由 Prototype Portal 展示，Desktop 的 Vite 启动、热更新和构建拒绝使用
 未确认或摘要不匹配的版本。既有已运行客户端仍展示其已加载版本；
@@ -147,16 +148,20 @@ L2 截图要求：
    文字和动效。需要调整时先改共享 UI；原型已正确时保留其源码并展示
    对应场景。不得以“实现缺陷”“小修”或“数据/动作接线”为由先改生产。
 3. 完成该原型的渲染和交互证据后运行 dev 的 `ui-review`，保存送审目标、
-   证据和源码摘要，置 `pending-review`，请用户确认具体版本。
-   用户须确认本次调整版本，或明确确认以现有原型为修复目标。
-   此前的 `confirmed` 状态不能自动代替这次 UI 反馈的确认。
-4. 用户明确确认后运行 dev 的 `ui-confirm`，提供送审摘要、确认者、原话和
-   证据。写入者核对当前轮次、原型 ID 和源码仍与送审一致后置 `confirmed`。
-   该命令记录已经发生的用户确认，不自动代替用户决定。记录由协作过程保证其真实性；
-   本地脚本不能鉴别人类是否真的说过确认原话。
+   证据和源码摘要，置 `pending-review`。此前的 `confirmed` 不能代替本轮评审。
+4. Agent 依据现行设计哲学与产品合同判断目标可接受时，运行 dev 的 `ui-admit`，
+   记录 `agent:<名称>`、判断理由、渲染证据及所读规则的引用和摘要，先放行生产验证。
+   这不是用户已验收。若用户已经明确确认，运行 `ui-confirm` 记录
+   `user:<确认者>`、原话和证据；不得再次索要同一确认。用户明确要求亲自评审时，
+   Intake 带 `--require-user-confirmation true`，该轮拒绝 Agent 代替确认。
+   两种记录都由同一写入者核对当前轮次、原型 ID 和源码摘要后置 `confirmed`，
+   `confirmation.by` 区分决定者；本地脚本核验记录结构，不鉴别自然语言真实性。
 5. 运行 dev 的 `before-implement --surface <id>`，再修生产数据/动作接线或接入已确认
    的共享呈现。实现缺陷应恢复该目标，不改变原型来迁就错误。通过原始
    Native Journey 后才报告产品行为已验证。正式 Acceptance 单独记录。
+6. 用户验收不通过时，将新的具体反馈交回同一 Intake，立即撤销原放行。
+   Agent 对照问题场景与预期修订设计哲学和原型，再评审、修复和复验。
+   只改判定依据缺失或错误之处，不将一次反馈机械扩大为全产品规则。
 
 机器真源只有下面的 Markdown 代码块。Portal manifest 的 `status` 是入口
 导航信息，不授予完整界面的落地资格；能力目录的 `vetted` 也不替代确认。
@@ -164,6 +169,9 @@ L2 截图要求：
 和原型 adapter 的实际本地运行时 import 追踪专属依赖，包含 CSS import，
 并绑定产品合同、公开导出和映射。外部 package 的共享原语仍由自己的合同负责；
 纯类型 import 不将另一个界面的实现纳入本界面。声明或这些源码变化都会使旧确认失效。
+Agent 放行另绑定 `philosophyReview { refs, sourceDigest, judgment }`；
+`refs` 必须包含现行 `self-training-methodology.md`，并列出所依赖的产品/UI 合同。
+规则文件变化会使 Agent 放行失效，用户确认记录仍按其原型源码摘要核验。
 共享原语、主题和宿主数据的可见效果仍受其 UI 合同及原始 Journey 检查；
 此摘要不是整个产品的视觉或业务证明。
 
@@ -191,6 +199,21 @@ node tooling/scripts/local-dev/dev-work.mjs ui-confirm \
   --by user:<确认者> --request '<用户确认原话>' --evidence '<用户确认引用>'
 node tooling/scripts/local-dev/dev-work.mjs before-implement --surface <surface-id>
 ```
+
+Agent 放行使用同一 `ui-review` 返回值，随后以 `ui-admit` 替代 `ui-confirm`：
+
+```bash
+node tooling/scripts/local-dev/dev-work.mjs ui-admit \
+  --surface <surface-id> --feedback <feedback.id> \
+  --expected-revision <review返回的feedback.revision> \
+  --source-digest <review返回的feedback.review.sourceDigest> \
+  --by agent:<名称> --request '<继续实现的判断>' --evidence '<实际渲染和评审证据>' \
+  --philosophy-review '<包含refs、sourceDigest、judgment的JSON>'
+```
+
+`sourceDigest` 使用既有 review 模块 `ui-surface-philosophy.mjs` 的
+`philosophySourceDigest(root, refs)` 计算；`judgment` 说明该场景如何符合所读规则、
+实际证据及仍需生产验证的行为，不以“测试全绿”或笼统自评分代替判断。
 
 Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或多匹配时明确
 返回选择缺口。`feedback.id` 默认从界面 ID 和请求引用派生，重复当前请求
@@ -250,21 +273,21 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-2c291af8d93b77ab8308506e",
-        "revision": 43,
+        "revision": 45,
         "request": "原始Chat Native Journey复现：空查询点击消息筛选后按钮已选中messages，但searchActions.filter强制submit，runSearchQuery因空查询denied；旧all建议结果与当前筛选长期不一致，原始回放拒绝。核对现有原型的空查询筛选行为，展示并确认修复目标后才改生产运行时。",
         "requestRef": "development-run:20261201T042238170364Z-fd2184a702cdb308f566200b0109415c:dbb228857b74fd26c59aac816976eac4fcefaff2cb14d0367249a755f1f3a274",
         "review": {
-          "sourceDigest": "67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790",
-          "evidence": ".local/pr193-empty-filter-review/review-target.png及evidence.json：左为原始Native失败截图，右为现有Web原型样例数据；1280/520、亮/暗4组空查询All→Messages交互通过，输入保留为空、消息建议更新、44px行高、面板几何不变、焦点回输入框、无页面横向溢出与pageerror。已逐张打开8张截图。Native原运行65次rAF回调成功（66条观察含1条首次绘制前快照）、截图成功、原始Source/Cell资格通过、清理passed；产品Journey失败及Social/正式验收仍UNPROVEN。",
-          "target": "沿用现有Web原型的空查询消息筛选行为：点击消息后按当前消息筛选重新取得Device建议，提交并显示该建议的query/mode/filter；非空查询继续正常搜索。共享UI和原型源码保持当前67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790。本次生产修复归属searchRuntime.filter，不降低原始Native回放或呈现断言。"
+          "sourceDigest": "7f69a90dd21ad5dc19de59a95196038c8478c6fbbd22dff2fce853d28cfd2191",
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/prototype-confirmation.md；integrated-prototype-v2/evidence.json；integrated-settings-review-v2/evidence.json",
+          "target": "当前合并原型：搜索与命令共用唯一界面，保留Open/Return；接受确认包所列记忆、存储、统计和帮助预览调整；Skill空输入禁用保持。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "user:shuxian",
-        "request": "改完后，你把下面的本地git server上的这个分支合并到你的worktree里你的分支里。",
-        "evidence": "用户在revision42现有原型修复目标评审后要求改完后合入并反推；对应.local/pr193-empty-filter-review/review-target.png及evidence.json。",
-        "sourceDigest": "67a2cde612900f298d95fd5babe2e9d0abe90c50233066eb0540cf0c71c99790",
+        "request": "你卡这里干啥？原型我通过了。",
+        "evidence": "用户当前消息明确确认原型；当前prototype-confirmation.md及两组实际渲染交互证据。",
+        "sourceDigest": "7f69a90dd21ad5dc19de59a95196038c8478c6fbbd22dff2fce853d28cfd2191",
         "feedbackId": "feedback-2c291af8d93b77ab8308506e",
         "prototypeId": "ui-system"
       }

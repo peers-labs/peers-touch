@@ -55,14 +55,15 @@ func (r *RuntimeAdmissionResolver) SetExternalRuntimeAvailability(
 }
 
 type AdmissionSnapshot struct {
-	SnapshotID            string
-	RuntimeKind           model.RuntimeKind
-	RuntimeProfileID      string
-	ProviderID            string
-	ModelID               string
-	ProviderConfigVersion string
-	Capabilities          *model.RuntimeCapabilitySnapshot
-	Budget                *model.RuntimeBudget
+	SnapshotID                    string
+	RuntimeKind                   model.RuntimeKind
+	RuntimeProfileID              string
+	ProviderID                    string
+	ModelID                       string
+	ProviderConfigVersion         string
+	ProviderConnectionFingerprint string
+	Capabilities                  *model.RuntimeCapabilitySnapshot
+	Budget                        *model.RuntimeBudget
 }
 
 type ResolvedAvailableModel struct {
@@ -407,16 +408,24 @@ func (r *RuntimeAdmissionResolver) Resolve(
 	if userMatch != nil {
 		providerConfigVersion = fmt.Sprintf("%d", userMatch.Version)
 	}
+	connectionFingerprint, err := directProviderConnectionFingerprint(
+		userMatch, catalogMatch, databaseMatch, capabilities,
+	)
+	if err != nil {
+		return nil, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+			"failed to anchor effective provider connection", err)
+	}
 
 	return &AdmissionSnapshot{
-		SnapshotID:            snapshotID,
-		RuntimeKind:           resolvedRuntimeKind(cp, userMatch),
-		RuntimeProfileID:      modernChatAgentProfileID,
-		ProviderID:            providerID,
-		ModelID:               modelID,
-		ProviderConfigVersion: providerConfigVersion,
-		Capabilities:          capabilities,
-		Budget:                budget,
+		SnapshotID:                    snapshotID,
+		RuntimeKind:                   resolvedRuntimeKind(cp, userMatch),
+		RuntimeProfileID:              modernChatAgentProfileID,
+		ProviderID:                    providerID,
+		ModelID:                       modelID,
+		ProviderConfigVersion:         providerConfigVersion,
+		ProviderConnectionFingerprint: connectionFingerprint,
+		Capabilities:                  capabilities,
+		Budget:                        budget,
 	}, nil
 }
 

@@ -99,6 +99,11 @@ MemoryService是唯一跨端记忆生成、纠错和消费Owner。Codex自有Mem
 
 ## 操作与失败合同
 
+- 实际 `summary.md` 成果的「保存为版本」沿原成果上传和
+  `LogicalArtifactService`。版本 Owner 从授权原件读取字节，校验原
+  TurnArtifact/ToolCall/设备/Topic 来源；原助理消息入口仍只声明消息来源。
+  缺原件、字节变化或越权时不创建版本。反馈绑定精确当前 base，
+  v1/v2 历史正文保留；再次保存同一原件打开其已存在版本。
 - 首次发送以命令ID及输入摘要去重；相同ID不同输入拒绝。任务和首会话的创建不得因重复点击产生两份工作。
 - 队列只在Station按任务准入，项绑定目标会话、输入版本及资料引用；同任务不同会话不能并发写同一工作根。每次dispatch重新核对权限、租约及宿主活动轮。不同任务通过现有配额及租约有限并行。
 - 开始、活动轮补充和排队是不同命令。Codex `turn/start`可能steer已有轮，适配器必须核对返回Turn；补充显式用`turn/steer(expectedTurnId)`，身份冲突先暂停核对。

@@ -78,7 +78,8 @@ def main() -> int:
                 user=args.user,
                 port=args.port,
                 known_hosts_file=args.known_hosts_file,
-            )
+            ),
+            connection_environment={},
         )
         for value in args.forward:
             name, remote_port = _parse_forward(value)

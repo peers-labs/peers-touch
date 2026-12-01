@@ -2,7 +2,7 @@
  * Craft geometry battery — the machine part of the craft gate (gate ④).
  *
  * It cannot judge taste, signature, or product meaning (those remain an
- * independent human verdict). It enforces the geometry/native-leakage class
+ * current philosophy-based Agent or user verdict). It enforces the geometry/native-leakage class
  * of craft defects that caused raw "Choose File" buttons, full-width switch
  * tracks, wrapped corner counters and grip collisions: rules that are fully
  * observable from a rendered DOM and must never regress.
@@ -52,6 +52,112 @@ export function craftBatterySource(rootSelector) {
       if (slash) return parseFloat(slash[1]);
       return rgbaAlpha(value);
     };
+    const choices = [...root.querySelectorAll('.pt-select-popover')];
+    if (root.matches('.pt-select-popover')) choices.unshift(root);
+    choices.forEach(choice => {
+      if (visible(choice) && colorAlpha(cs(choice).backgroundColor) < .99)
+        flag('select-reading-surface-transparent', describe(choice));
+    });
+    root.querySelectorAll('.pt-select-trigger').forEach(trigger => {
+      if (!visible(trigger)) return;
+      const content = trigger.querySelector('.pt-button-content');
+      const label = trigger.querySelector('.pt-select-label');
+      const indicator = trigger.querySelector('.pt-select-indicator');
+      if (!content || !label || !indicator) {
+        flag('select-content-tracks-missing', describe(trigger));
+        return;
+      }
+      const t = box(trigger), l = box(label), i = box(indicator), s = cs(trigger);
+      const rtl = s.direction === 'rtl';
+      const start = rtl ? t.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth)
+        : t.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth);
+      const end = rtl ? t.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth)
+        : t.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth);
+      if (Math.abs((rtl ? l.right : l.left) - start) > 1
+          || Math.abs((rtl ? i.left : i.right) - end) > 1
+          || Math.abs(i.width - Number(indicator.getAttribute('width'))) > 1)
+        flag('select-caption-chevron-tracks', describe(trigger), { start, end, label: l.x, indicator: i.x });
+    });
+    root.querySelectorAll('.pt-collapsible').forEach(disclosure => {
+      const trigger = disclosure.querySelector(':scope > .pt-collapsible-trigger');
+      if (!trigger || !visible(trigger)) return;
+      const indicator = trigger.querySelector('.pt-collapsible-indicator'), label = trigger.querySelector('.pt-collapsible-label');
+      const panel = disclosure.querySelector(':scope > .pt-collapsible-panel');
+      if (!indicator || !label) { flag('disclosure-content-tracks-missing', describe(trigger)); return; }
+      const i = box(indicator), l = box(label), t = box(trigger), s = cs(trigger);
+      const rtl = s.direction === 'rtl', gap = parseFloat(s.columnGap);
+      const titleGap = rtl ? i.left - l.right : l.left - i.right;
+      if (Math.abs(i.width - 14) > 1 || Math.abs(titleGap - gap) > 1 || s.textAlign !== 'start')
+        flag('disclosure-title-tracks', describe(trigger), { titleGap, gap, width: i.width });
+      const expanded = disclosure.dataset.open === 'true';
+      const motion = disclosure.dataset.disclosureMotion === 'height';
+      // Height motion keeps the panel mounted during its exit. Its original
+      // aria-hidden/inert boundary, rather than HTML hidden, owns accessibility.
+      const hiddenMismatch = panel && (motion
+        ? (panel.getAttribute('aria-hidden') === 'true') === expanded || panel.inert === expanded
+        : panel.hidden === expanded);
+      if (trigger.getAttribute('aria-expanded') !== disclosure.dataset.open || hiddenMismatch)
+        flag('disclosure-expanded-state', describe(trigger));
+      // Inline disclosures place the indicator outside the prose column;
+      // their panel follows the label/content edge, not that external glyph.
+      const panelEdge = disclosure.dataset.appearance === 'inline'
+        ? (rtl ? l.right : l.left) : (rtl ? t.right : t.left);
+      if (expanded && panel && visible(panel) && Math.abs((rtl ? box(panel).right : box(panel).left) - panelEdge) > 1)
+        flag('disclosure-panel-edge', describe(trigger));
+    });
+    if (document.querySelector('.sk-settings details,.sk-settings summary,[data-mcp-form] details,[data-mcp-form] summary'))
+      flag('settings-native-disclosure-owner', 'details/summary');
+    // Opaque task dialogs must retain readable title/field-label contrast in
+    // both themes. Translucent glass needs a composited-background observation.
+    const dialogs = [...root.querySelectorAll('.pt-dialog')];
+    if (root.matches('.pt-dialog')) dialogs.unshift(root);
+    dialogs.forEach(dialog => {
+      const background = cs(dialog).backgroundColor;
+      if (!visible(dialog) || colorAlpha(background) < .99) return;
+      const context = document.createElement('canvas').getContext('2d');
+      const luminance = color => {
+        context.fillStyle = color; context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+          .map(c => c / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+          .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+      };
+      dialog.querySelectorAll('h2,.pt-field-label').forEach(label => {
+        if (!visible(label)) return;
+        const a = luminance(cs(label).color), b = luminance(background);
+        const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        if (ratio < 4.5) flag('dialog-label-contrast', describe(label), { ratio, background });
+      });
+    });
+    // A table has one column schema; headers and cells must share those tracks.
+    root.querySelectorAll('.pt-table').forEach(table => {
+      if (!visible(table)) return;
+      const container = table.closest('.pt-table-container');
+      const headers = [...table.querySelectorAll('thead [data-column-id]')].filter(visible);
+      const rows = [...table.querySelectorAll('tbody tr')].filter(row => row.querySelector('[data-column-id]'));
+      rows.forEach(row => {
+        const cells = [...row.querySelectorAll('[data-column-id]')].filter(visible);
+        if (headers.map(el => el.dataset.columnId).join('|') !== cells.map(el => el.dataset.columnId).join('|')) {
+          flag('table-header-cell-schema', describe(table));
+          return;
+        }
+        headers.forEach((header, index) => {
+          const h = box(header), cell = cells[index], r = box(cell);
+          if (Math.abs(h.left - r.left) > 1 || Math.abs(h.width - r.width) > 1
+              || cs(header).textAlign !== cs(cell).textAlign) {
+            flag('table-header-cell-tracks', describe(table), { column: header.dataset.columnId });
+          }
+        });
+        if (container?.dataset.tableResponsive === 'collapse' && box(container).width <= 480
+            && table.querySelector('thead [data-compact-hidden="true"]')
+            && ![...row.querySelectorAll('.pt-table-compact-summary')].some(visible)) {
+          flag('table-collapsed-fields-lost', describe(table));
+        }
+      });
+      if (container?.dataset.tablePresentation === 'embedded'
+          && (parseFloat(cs(container).borderTopWidth) > 0 || parseFloat(cs(container).borderRadius) > 0)) {
+        flag('table-embedded-double-surface', describe(table));
+      }
+    });
     // Identity images are the whole control, never padded button cards.
     root.querySelectorAll('button[data-appearance="identity"]').forEach(el => {
       if (!visible(el)) return;
@@ -197,7 +303,7 @@ export function craftBatterySource(rootSelector) {
       '.sk-chat-back', '.sk-contact-back',
     ].join(',');
     root.querySelectorAll(TARGET_SELECTOR).forEach(el => {
-      if (el.matches('[data-emphasis="inline"]')) return;
+      if (!visible(el) || screenReaderOnly(el) || el.matches('[data-emphasis="inline"]')) return;
       const r = box(el);
       if (r.width > 0 && r.height > 0 && r.height < 24) {
         flag('hit-target-too-small', describe(el), { height: Math.round(r.height) });
@@ -498,6 +604,30 @@ export function craftBatterySource(rootSelector) {
     // never a flat full-bleed hairline document or a cold SaaS grey floor.
     const settingsSurface = document.querySelector('.sk-settings');
     if (settingsSurface) {
+      if (settingsSurface.querySelector('.sk-settings-card,.sk-settings-section-head,.sk-settings-row')) {
+        flag('settings-private-layout-owner', '.sk-settings', {});
+      }
+      for (const body of settingsSurface.querySelectorAll('.pt-list-body')) {
+        if (!visible(body)) continue;
+        if (body.querySelector('.pt-list-body')) flag('settings-nested-well', describe(body));
+        for (const toolbar of body.querySelectorAll('.pt-list-toolbar')) {
+          if (toolbar.parentElement !== body) flag('settings-detached-toolbar', describe(toolbar));
+        }
+        const bodyBox = box(body), bodyStyle = cs(body);
+        const endInset = parseFloat(bodyStyle.getPropertyValue('--pt-list-row-y')) || 7;
+        for (const control of body.querySelectorAll('.pt-button,.pt-icon-button,.pt-field-frame,.pt-select-trigger,.pt-switch-track')) {
+          if (!visible(control) || control.closest('.pt-list-body') !== body) continue;
+          const style = cs(control);
+          const painted = colorAlpha(style.backgroundColor) > 0
+            || ['Top', 'Right', 'Bottom', 'Left'].some(edge =>
+              parseFloat(style['border' + edge + 'Width']) > 0
+              && colorAlpha(style['border' + edge + 'Color']) > 0);
+          if (!painted) continue;
+          const endGap = bodyBox.bottom - parseFloat(bodyStyle.borderBottomWidth) - box(control).bottom;
+          if (endGap < endInset - .5)
+            flag('settings-control-card-edge', describe(control), { endGap, required: endInset });
+        }
+      }
       if (settingsSurface.querySelector('.sk-settings-pagehead, .sk-settings-scroll > h1')) {
         flag('settings-article-pagehead-present', '.sk-settings-pagehead', {});
       }
@@ -512,14 +642,29 @@ export function craftBatterySource(rootSelector) {
         }
       }
       // The old flat-document rule (full-bleed top hairline between every
-      // section) must not divide the page any more.
-      for (const section of Array.from(settingsSurface.querySelectorAll('.sk-settings-section + .sk-settings-section'))) {
+      // section) must not divide the page. A named danger zone retains its boundary.
+      for (const section of Array.from(settingsSurface.querySelectorAll('.sk-settings-section + .sk-settings-section:not(.sk-danger-zone)'))) {
         const top = cs(section).borderTopWidth;
         if (top && top !== '0px') {
           flag('settings-flat-section-hairline', '.sk-settings-section + .sk-settings-section', { top });
           break;
         }
       }
+    }
+
+    // Conversation index geometry remains bounded even for a long history.
+    for (const index of document.querySelectorAll('[data-pt-conversation-index]')) {
+      if (!visible(index)) continue;
+      const ticks = index.querySelectorAll('.pt-conversation-index-tick');
+      if (ticks.length > 64) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
+      for (const tick of ticks) {
+        if (Math.abs(tick.offsetHeight - 2) > .5)
+          flag('conversation-index-layout-changing-lens', describe(tick), { height: tick.offsetHeight });
+      }
+    }
+    for (const row of document.querySelectorAll('.pt-conversation-index-row')) {
+      if (visible(row) && Math.abs(box(row).height - 56) > .5)
+        flag('conversation-index-row-height', describe(row), { height: box(row).height });
     }
 
     return {

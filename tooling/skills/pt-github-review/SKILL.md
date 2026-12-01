@@ -127,6 +127,13 @@ Schema fixtures prove admission rules; new isolated Agent cases prove only
 the observed calibration sample. See the owning contract:
 `docs/architecture/engineering/quality/integration-review.md`.
 
+For a local integration checkpoint, use that same owner's explicit `checkpoint`
+phase. The full manifest retains committed-source Journeys for `delivery`;
+builds, unit tests, original baseline checks and actual rendered UI evidence
+still run before the local commit. Review binds the actual phase and must not
+call an unexecuted Journey passed. External evidence, reverse-sync and GitHub
+merge require the complete default `delivery` phase after exact-source deployment.
+
 ### 2. Collect Quality Evidence
 
 For UI feedback, verify that the existing Dev Intake registered the current

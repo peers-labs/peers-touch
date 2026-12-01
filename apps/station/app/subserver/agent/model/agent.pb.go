@@ -85,6 +85,7 @@ type TurnArtifactKind int32
 const (
 	TurnArtifactKind_TURN_ARTIFACT_KIND_UNSPECIFIED TurnArtifactKind = 0
 	TurnArtifactKind_TURN_ARTIFACT_KIND_FILE        TurnArtifactKind = 1
+	TurnArtifactKind_TURN_ARTIFACT_KIND_IMAGE       TurnArtifactKind = 2
 )
 
 // Enum value maps for TurnArtifactKind.
@@ -92,10 +93,12 @@ var (
 	TurnArtifactKind_name = map[int32]string{
 		0: "TURN_ARTIFACT_KIND_UNSPECIFIED",
 		1: "TURN_ARTIFACT_KIND_FILE",
+		2: "TURN_ARTIFACT_KIND_IMAGE",
 	}
 	TurnArtifactKind_value = map[string]int32{
 		"TURN_ARTIFACT_KIND_UNSPECIFIED": 0,
 		"TURN_ARTIFACT_KIND_FILE":        1,
+		"TURN_ARTIFACT_KIND_IMAGE":       2,
 	}
 )
 
@@ -124,6 +127,67 @@ func (x TurnArtifactKind) Number() protoreflect.EnumNumber {
 // Deprecated: Use TurnArtifactKind.Descriptor instead.
 func (TurnArtifactKind) EnumDescriptor() ([]byte, []int) {
 	return file_domain_agent_agent_proto_rawDescGZIP(), []int{1}
+}
+
+type ToolArtifactRole int32
+
+const (
+	ToolArtifactRole_TOOL_ARTIFACT_ROLE_UNSPECIFIED  ToolArtifactRole = 0
+	ToolArtifactRole_TOOL_ARTIFACT_ROLE_OUTPUT       ToolArtifactRole = 1
+	ToolArtifactRole_TOOL_ARTIFACT_ROLE_STDOUT       ToolArtifactRole = 2
+	ToolArtifactRole_TOOL_ARTIFACT_ROLE_STDERR       ToolArtifactRole = 3
+	ToolArtifactRole_TOOL_ARTIFACT_ROLE_BEFORE       ToolArtifactRole = 4
+	ToolArtifactRole_TOOL_ARTIFACT_ROLE_AFTER        ToolArtifactRole = 5
+	ToolArtifactRole_TOOL_ARTIFACT_ROLE_MCP_RESOURCE ToolArtifactRole = 6
+)
+
+// Enum value maps for ToolArtifactRole.
+var (
+	ToolArtifactRole_name = map[int32]string{
+		0: "TOOL_ARTIFACT_ROLE_UNSPECIFIED",
+		1: "TOOL_ARTIFACT_ROLE_OUTPUT",
+		2: "TOOL_ARTIFACT_ROLE_STDOUT",
+		3: "TOOL_ARTIFACT_ROLE_STDERR",
+		4: "TOOL_ARTIFACT_ROLE_BEFORE",
+		5: "TOOL_ARTIFACT_ROLE_AFTER",
+		6: "TOOL_ARTIFACT_ROLE_MCP_RESOURCE",
+	}
+	ToolArtifactRole_value = map[string]int32{
+		"TOOL_ARTIFACT_ROLE_UNSPECIFIED":  0,
+		"TOOL_ARTIFACT_ROLE_OUTPUT":       1,
+		"TOOL_ARTIFACT_ROLE_STDOUT":       2,
+		"TOOL_ARTIFACT_ROLE_STDERR":       3,
+		"TOOL_ARTIFACT_ROLE_BEFORE":       4,
+		"TOOL_ARTIFACT_ROLE_AFTER":        5,
+		"TOOL_ARTIFACT_ROLE_MCP_RESOURCE": 6,
+	}
+)
+
+func (x ToolArtifactRole) Enum() *ToolArtifactRole {
+	p := new(ToolArtifactRole)
+	*p = x
+	return p
+}
+
+func (x ToolArtifactRole) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ToolArtifactRole) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_agent_proto_enumTypes[2].Descriptor()
+}
+
+func (ToolArtifactRole) Type() protoreflect.EnumType {
+	return &file_domain_agent_agent_proto_enumTypes[2]
+}
+
+func (x ToolArtifactRole) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ToolArtifactRole.Descriptor instead.
+func (ToolArtifactRole) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{2}
 }
 
 type LogicalArtifactKind int32
@@ -157,11 +221,11 @@ func (x LogicalArtifactKind) String() string {
 }
 
 func (LogicalArtifactKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[2].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[3].Descriptor()
 }
 
 func (LogicalArtifactKind) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[2]
+	return &file_domain_agent_agent_proto_enumTypes[3]
 }
 
 func (x LogicalArtifactKind) Number() protoreflect.EnumNumber {
@@ -170,14 +234,14 @@ func (x LogicalArtifactKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LogicalArtifactKind.Descriptor instead.
 func (LogicalArtifactKind) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{2}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{3}
 }
 
 type ArtifactVersionOrigin int32
 
 const (
 	ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_UNSPECIFIED ArtifactVersionOrigin = 0
-	// Bytes claimed from a Turn's persisted assistant output.
+	// Bytes claimed from a Turn's persisted assistant output or original file.
 	ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_AGENT_OUTPUT ArtifactVersionOrigin = 1
 	// Bytes written by a manual human edit with optimistic concurrency.
 	ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_HUMAN_EDIT ArtifactVersionOrigin = 2
@@ -216,11 +280,11 @@ func (x ArtifactVersionOrigin) String() string {
 }
 
 func (ArtifactVersionOrigin) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[3].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[4].Descriptor()
 }
 
 func (ArtifactVersionOrigin) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[3]
+	return &file_domain_agent_agent_proto_enumTypes[4]
 }
 
 func (x ArtifactVersionOrigin) Number() protoreflect.EnumNumber {
@@ -229,7 +293,7 @@ func (x ArtifactVersionOrigin) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ArtifactVersionOrigin.Descriptor instead.
 func (ArtifactVersionOrigin) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{3}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{4}
 }
 
 type ArtifactFeedbackKind int32
@@ -267,11 +331,11 @@ func (x ArtifactFeedbackKind) String() string {
 }
 
 func (ArtifactFeedbackKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[4].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[5].Descriptor()
 }
 
 func (ArtifactFeedbackKind) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[4]
+	return &file_domain_agent_agent_proto_enumTypes[5]
 }
 
 func (x ArtifactFeedbackKind) Number() protoreflect.EnumNumber {
@@ -280,7 +344,7 @@ func (x ArtifactFeedbackKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ArtifactFeedbackKind.Descriptor instead.
 func (ArtifactFeedbackKind) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{4}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{5}
 }
 
 type ArtifactCheckType int32
@@ -324,11 +388,11 @@ func (x ArtifactCheckType) String() string {
 }
 
 func (ArtifactCheckType) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[5].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[6].Descriptor()
 }
 
 func (ArtifactCheckType) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[5]
+	return &file_domain_agent_agent_proto_enumTypes[6]
 }
 
 func (x ArtifactCheckType) Number() protoreflect.EnumNumber {
@@ -337,7 +401,7 @@ func (x ArtifactCheckType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ArtifactCheckType.Descriptor instead.
 func (ArtifactCheckType) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{5}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{6}
 }
 
 type ArtifactCheckResult int32
@@ -373,11 +437,11 @@ func (x ArtifactCheckResult) String() string {
 }
 
 func (ArtifactCheckResult) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[6].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[7].Descriptor()
 }
 
 func (ArtifactCheckResult) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[6]
+	return &file_domain_agent_agent_proto_enumTypes[7]
 }
 
 func (x ArtifactCheckResult) Number() protoreflect.EnumNumber {
@@ -386,7 +450,7 @@ func (x ArtifactCheckResult) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ArtifactCheckResult.Descriptor instead.
 func (ArtifactCheckResult) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{6}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{7}
 }
 
 type FailoverReason int32
@@ -458,11 +522,11 @@ func (x FailoverReason) String() string {
 }
 
 func (FailoverReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[7].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[8].Descriptor()
 }
 
 func (FailoverReason) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[7]
+	return &file_domain_agent_agent_proto_enumTypes[8]
 }
 
 func (x FailoverReason) Number() protoreflect.EnumNumber {
@@ -471,7 +535,7 @@ func (x FailoverReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FailoverReason.Descriptor instead.
 func (FailoverReason) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{7}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{8}
 }
 
 type DelegationStatus int32
@@ -481,6 +545,7 @@ const (
 	DelegationStatus_DELEGATION_STATUS_COMPLETED   DelegationStatus = 1
 	DelegationStatus_DELEGATION_STATUS_FAILED      DelegationStatus = 2
 	DelegationStatus_DELEGATION_STATUS_TIMEOUT     DelegationStatus = 3
+	DelegationStatus_DELEGATION_STATUS_RUNNING     DelegationStatus = 4
 )
 
 // Enum value maps for DelegationStatus.
@@ -490,12 +555,14 @@ var (
 		1: "DELEGATION_STATUS_COMPLETED",
 		2: "DELEGATION_STATUS_FAILED",
 		3: "DELEGATION_STATUS_TIMEOUT",
+		4: "DELEGATION_STATUS_RUNNING",
 	}
 	DelegationStatus_value = map[string]int32{
 		"DELEGATION_STATUS_UNSPECIFIED": 0,
 		"DELEGATION_STATUS_COMPLETED":   1,
 		"DELEGATION_STATUS_FAILED":      2,
 		"DELEGATION_STATUS_TIMEOUT":     3,
+		"DELEGATION_STATUS_RUNNING":     4,
 	}
 )
 
@@ -510,11 +577,11 @@ func (x DelegationStatus) String() string {
 }
 
 func (DelegationStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[8].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[9].Descriptor()
 }
 
 func (DelegationStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[8]
+	return &file_domain_agent_agent_proto_enumTypes[9]
 }
 
 func (x DelegationStatus) Number() protoreflect.EnumNumber {
@@ -523,7 +590,7 @@ func (x DelegationStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DelegationStatus.Descriptor instead.
 func (DelegationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{8}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{9}
 }
 
 type AgentVisibility int32
@@ -559,11 +626,11 @@ func (x AgentVisibility) String() string {
 }
 
 func (AgentVisibility) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[9].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[10].Descriptor()
 }
 
 func (AgentVisibility) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[9]
+	return &file_domain_agent_agent_proto_enumTypes[10]
 }
 
 func (x AgentVisibility) Number() protoreflect.EnumNumber {
@@ -572,7 +639,7 @@ func (x AgentVisibility) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentVisibility.Descriptor instead.
 func (AgentVisibility) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{9}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{10}
 }
 
 type KnowledgeResourceType int32
@@ -620,11 +687,11 @@ func (x KnowledgeResourceType) String() string {
 }
 
 func (KnowledgeResourceType) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[10].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[11].Descriptor()
 }
 
 func (KnowledgeResourceType) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[10]
+	return &file_domain_agent_agent_proto_enumTypes[11]
 }
 
 func (x KnowledgeResourceType) Number() protoreflect.EnumNumber {
@@ -633,7 +700,7 @@ func (x KnowledgeResourceType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use KnowledgeResourceType.Descriptor instead.
 func (KnowledgeResourceType) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{10}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{11}
 }
 
 type KnowledgeResourcePolicy int32
@@ -675,11 +742,11 @@ func (x KnowledgeResourcePolicy) String() string {
 }
 
 func (KnowledgeResourcePolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[11].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[12].Descriptor()
 }
 
 func (KnowledgeResourcePolicy) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[11]
+	return &file_domain_agent_agent_proto_enumTypes[12]
 }
 
 func (x KnowledgeResourcePolicy) Number() protoreflect.EnumNumber {
@@ -688,7 +755,7 @@ func (x KnowledgeResourcePolicy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use KnowledgeResourcePolicy.Descriptor instead.
 func (KnowledgeResourcePolicy) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{11}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{12}
 }
 
 type KnowledgeResourceStatus int32
@@ -730,11 +797,11 @@ func (x KnowledgeResourceStatus) String() string {
 }
 
 func (KnowledgeResourceStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[12].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[13].Descriptor()
 }
 
 func (KnowledgeResourceStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[12]
+	return &file_domain_agent_agent_proto_enumTypes[13]
 }
 
 func (x KnowledgeResourceStatus) Number() protoreflect.EnumNumber {
@@ -743,7 +810,7 @@ func (x KnowledgeResourceStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use KnowledgeResourceStatus.Descriptor instead.
 func (KnowledgeResourceStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{12}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{13}
 }
 
 type MessageRole int32
@@ -785,11 +852,11 @@ func (x MessageRole) String() string {
 }
 
 func (MessageRole) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[13].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[14].Descriptor()
 }
 
 func (MessageRole) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[13]
+	return &file_domain_agent_agent_proto_enumTypes[14]
 }
 
 func (x MessageRole) Number() protoreflect.EnumNumber {
@@ -798,7 +865,55 @@ func (x MessageRole) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MessageRole.Descriptor instead.
 func (MessageRole) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{13}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{14}
+}
+
+type TurnAdmissionIntent int32
+
+const (
+	TurnAdmissionIntent_TURN_ADMISSION_INTENT_UNSPECIFIED TurnAdmissionIntent = 0
+	// With active work, enqueue without amending the current Turn.
+	// An idle conversation still returns its actual STARTED admission.
+	TurnAdmissionIntent_TURN_ADMISSION_INTENT_QUEUE_ONLY TurnAdmissionIntent = 1
+)
+
+// Enum value maps for TurnAdmissionIntent.
+var (
+	TurnAdmissionIntent_name = map[int32]string{
+		0: "TURN_ADMISSION_INTENT_UNSPECIFIED",
+		1: "TURN_ADMISSION_INTENT_QUEUE_ONLY",
+	}
+	TurnAdmissionIntent_value = map[string]int32{
+		"TURN_ADMISSION_INTENT_UNSPECIFIED": 0,
+		"TURN_ADMISSION_INTENT_QUEUE_ONLY":  1,
+	}
+)
+
+func (x TurnAdmissionIntent) Enum() *TurnAdmissionIntent {
+	p := new(TurnAdmissionIntent)
+	*p = x
+	return p
+}
+
+func (x TurnAdmissionIntent) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TurnAdmissionIntent) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_agent_proto_enumTypes[15].Descriptor()
+}
+
+func (TurnAdmissionIntent) Type() protoreflect.EnumType {
+	return &file_domain_agent_agent_proto_enumTypes[15]
+}
+
+func (x TurnAdmissionIntent) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TurnAdmissionIntent.Descriptor instead.
+func (TurnAdmissionIntent) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{15}
 }
 
 type ConversationStatus int32
@@ -840,11 +955,11 @@ func (x ConversationStatus) String() string {
 }
 
 func (ConversationStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[14].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[16].Descriptor()
 }
 
 func (ConversationStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[14]
+	return &file_domain_agent_agent_proto_enumTypes[16]
 }
 
 func (x ConversationStatus) Number() protoreflect.EnumNumber {
@@ -853,7 +968,7 @@ func (x ConversationStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConversationStatus.Descriptor instead.
 func (ConversationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{14}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{16}
 }
 
 type RuntimeKind int32
@@ -889,11 +1004,11 @@ func (x RuntimeKind) String() string {
 }
 
 func (RuntimeKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[15].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[17].Descriptor()
 }
 
 func (RuntimeKind) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[15]
+	return &file_domain_agent_agent_proto_enumTypes[17]
 }
 
 func (x RuntimeKind) Number() protoreflect.EnumNumber {
@@ -902,7 +1017,7 @@ func (x RuntimeKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RuntimeKind.Descriptor instead.
 func (RuntimeKind) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{15}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{17}
 }
 
 type ExternalRuntimeBindingState int32
@@ -944,11 +1059,11 @@ func (x ExternalRuntimeBindingState) String() string {
 }
 
 func (ExternalRuntimeBindingState) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[16].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[18].Descriptor()
 }
 
 func (ExternalRuntimeBindingState) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[16]
+	return &file_domain_agent_agent_proto_enumTypes[18]
 }
 
 func (x ExternalRuntimeBindingState) Number() protoreflect.EnumNumber {
@@ -957,7 +1072,7 @@ func (x ExternalRuntimeBindingState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExternalRuntimeBindingState.Descriptor instead.
 func (ExternalRuntimeBindingState) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{16}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{18}
 }
 
 type AgentTurnStatus int32
@@ -1032,11 +1147,11 @@ func (x AgentTurnStatus) String() string {
 }
 
 func (AgentTurnStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[17].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[19].Descriptor()
 }
 
 func (AgentTurnStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[17]
+	return &file_domain_agent_agent_proto_enumTypes[19]
 }
 
 func (x AgentTurnStatus) Number() protoreflect.EnumNumber {
@@ -1045,7 +1160,7 @@ func (x AgentTurnStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentTurnStatus.Descriptor instead.
 func (AgentTurnStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{17}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{19}
 }
 
 type TurnAdmissionStatus int32
@@ -1090,11 +1205,11 @@ func (x TurnAdmissionStatus) String() string {
 }
 
 func (TurnAdmissionStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[18].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[20].Descriptor()
 }
 
 func (TurnAdmissionStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[18]
+	return &file_domain_agent_agent_proto_enumTypes[20]
 }
 
 func (x TurnAdmissionStatus) Number() protoreflect.EnumNumber {
@@ -1103,7 +1218,7 @@ func (x TurnAdmissionStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TurnAdmissionStatus.Descriptor instead.
 func (TurnAdmissionStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{18}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{20}
 }
 
 type TurnQueueStatus int32
@@ -1142,11 +1257,11 @@ func (x TurnQueueStatus) String() string {
 }
 
 func (TurnQueueStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[19].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[21].Descriptor()
 }
 
 func (TurnQueueStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[19]
+	return &file_domain_agent_agent_proto_enumTypes[21]
 }
 
 func (x TurnQueueStatus) Number() protoreflect.EnumNumber {
@@ -1155,7 +1270,7 @@ func (x TurnQueueStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TurnQueueStatus.Descriptor instead.
 func (TurnQueueStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{19}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{21}
 }
 
 type AgentMessageStatus int32
@@ -1203,11 +1318,11 @@ func (x AgentMessageStatus) String() string {
 }
 
 func (AgentMessageStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[20].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[22].Descriptor()
 }
 
 func (AgentMessageStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[20]
+	return &file_domain_agent_agent_proto_enumTypes[22]
 }
 
 func (x AgentMessageStatus) Number() protoreflect.EnumNumber {
@@ -1216,7 +1331,7 @@ func (x AgentMessageStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentMessageStatus.Descriptor instead.
 func (AgentMessageStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{20}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{22}
 }
 
 type RuntimeCapabilityResolution int32
@@ -1258,11 +1373,11 @@ func (x RuntimeCapabilityResolution) String() string {
 }
 
 func (RuntimeCapabilityResolution) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[21].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[23].Descriptor()
 }
 
 func (RuntimeCapabilityResolution) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[21]
+	return &file_domain_agent_agent_proto_enumTypes[23]
 }
 
 func (x RuntimeCapabilityResolution) Number() protoreflect.EnumNumber {
@@ -1271,7 +1386,7 @@ func (x RuntimeCapabilityResolution) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RuntimeCapabilityResolution.Descriptor instead.
 func (RuntimeCapabilityResolution) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{21}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{23}
 }
 
 type ContextSegmentType int32
@@ -1340,11 +1455,11 @@ func (x ContextSegmentType) String() string {
 }
 
 func (ContextSegmentType) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[22].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[24].Descriptor()
 }
 
 func (ContextSegmentType) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[22]
+	return &file_domain_agent_agent_proto_enumTypes[24]
 }
 
 func (x ContextSegmentType) Number() protoreflect.EnumNumber {
@@ -1353,7 +1468,7 @@ func (x ContextSegmentType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContextSegmentType.Descriptor instead.
 func (ContextSegmentType) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{22}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{24}
 }
 
 type ContextSegmentDecision int32
@@ -1395,11 +1510,11 @@ func (x ContextSegmentDecision) String() string {
 }
 
 func (ContextSegmentDecision) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[23].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[25].Descriptor()
 }
 
 func (ContextSegmentDecision) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[23]
+	return &file_domain_agent_agent_proto_enumTypes[25]
 }
 
 func (x ContextSegmentDecision) Number() protoreflect.EnumNumber {
@@ -1408,7 +1523,7 @@ func (x ContextSegmentDecision) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContextSegmentDecision.Descriptor instead.
 func (ContextSegmentDecision) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{23}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{25}
 }
 
 type TurnAttributionKind int32
@@ -1457,11 +1572,11 @@ func (x TurnAttributionKind) String() string {
 }
 
 func (TurnAttributionKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[24].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[26].Descriptor()
 }
 
 func (TurnAttributionKind) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[24]
+	return &file_domain_agent_agent_proto_enumTypes[26]
 }
 
 func (x TurnAttributionKind) Number() protoreflect.EnumNumber {
@@ -1470,7 +1585,7 @@ func (x TurnAttributionKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TurnAttributionKind.Descriptor instead.
 func (TurnAttributionKind) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{24}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{26}
 }
 
 type TurnAttributionOutcome int32
@@ -1509,11 +1624,11 @@ func (x TurnAttributionOutcome) String() string {
 }
 
 func (TurnAttributionOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[25].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[27].Descriptor()
 }
 
 func (TurnAttributionOutcome) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[25]
+	return &file_domain_agent_agent_proto_enumTypes[27]
 }
 
 func (x TurnAttributionOutcome) Number() protoreflect.EnumNumber {
@@ -1522,7 +1637,7 @@ func (x TurnAttributionOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TurnAttributionOutcome.Descriptor instead.
 func (TurnAttributionOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{25}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{27}
 }
 
 type TurnAttributionState int32
@@ -1558,11 +1673,11 @@ func (x TurnAttributionState) String() string {
 }
 
 func (TurnAttributionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[26].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[28].Descriptor()
 }
 
 func (TurnAttributionState) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[26]
+	return &file_domain_agent_agent_proto_enumTypes[28]
 }
 
 func (x TurnAttributionState) Number() protoreflect.EnumNumber {
@@ -1571,7 +1686,7 @@ func (x TurnAttributionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TurnAttributionState.Descriptor instead.
 func (TurnAttributionState) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{26}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{28}
 }
 
 type ToolExecutionOwner int32
@@ -1607,11 +1722,11 @@ func (x ToolExecutionOwner) String() string {
 }
 
 func (ToolExecutionOwner) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[27].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[29].Descriptor()
 }
 
 func (ToolExecutionOwner) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[27]
+	return &file_domain_agent_agent_proto_enumTypes[29]
 }
 
 func (x ToolExecutionOwner) Number() protoreflect.EnumNumber {
@@ -1620,7 +1735,7 @@ func (x ToolExecutionOwner) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ToolExecutionOwner.Descriptor instead.
 func (ToolExecutionOwner) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{27}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{29}
 }
 
 type ToolCallStatus int32
@@ -1683,11 +1798,11 @@ func (x ToolCallStatus) String() string {
 }
 
 func (ToolCallStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[28].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[30].Descriptor()
 }
 
 func (ToolCallStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[28]
+	return &file_domain_agent_agent_proto_enumTypes[30]
 }
 
 func (x ToolCallStatus) Number() protoreflect.EnumNumber {
@@ -1696,7 +1811,7 @@ func (x ToolCallStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ToolCallStatus.Descriptor instead.
 func (ToolCallStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{28}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{30}
 }
 
 type ClientPlatform int32
@@ -1732,11 +1847,11 @@ func (x ClientPlatform) String() string {
 }
 
 func (ClientPlatform) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[29].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[31].Descriptor()
 }
 
 func (ClientPlatform) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[29]
+	return &file_domain_agent_agent_proto_enumTypes[31]
 }
 
 func (x ClientPlatform) Number() protoreflect.EnumNumber {
@@ -1745,7 +1860,7 @@ func (x ClientPlatform) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ClientPlatform.Descriptor instead.
 func (ClientPlatform) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{29}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{31}
 }
 
 type CapabilityPermissionState int32
@@ -1787,11 +1902,11 @@ func (x CapabilityPermissionState) String() string {
 }
 
 func (CapabilityPermissionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[30].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[32].Descriptor()
 }
 
 func (CapabilityPermissionState) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[30]
+	return &file_domain_agent_agent_proto_enumTypes[32]
 }
 
 func (x CapabilityPermissionState) Number() protoreflect.EnumNumber {
@@ -1800,7 +1915,7 @@ func (x CapabilityPermissionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CapabilityPermissionState.Descriptor instead.
 func (CapabilityPermissionState) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{30}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{32}
 }
 
 type CapabilityPermissionKind int32
@@ -1848,11 +1963,11 @@ func (x CapabilityPermissionKind) String() string {
 }
 
 func (CapabilityPermissionKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[31].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[33].Descriptor()
 }
 
 func (CapabilityPermissionKind) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[31]
+	return &file_domain_agent_agent_proto_enumTypes[33]
 }
 
 func (x CapabilityPermissionKind) Number() protoreflect.EnumNumber {
@@ -1861,7 +1976,62 @@ func (x CapabilityPermissionKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CapabilityPermissionKind.Descriptor instead.
 func (CapabilityPermissionKind) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{31}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{33}
+}
+
+type AgentAttachmentSourceSide int32
+
+const (
+	AgentAttachmentSourceSide_AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED AgentAttachmentSourceSide = 0
+	AgentAttachmentSourceSide_AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE    AgentAttachmentSourceSide = 1
+	AgentAttachmentSourceSide_AGENT_ATTACHMENT_SOURCE_SIDE_BASE        AgentAttachmentSourceSide = 2
+	AgentAttachmentSourceSide_AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE      AgentAttachmentSourceSide = 3
+	AgentAttachmentSourceSide_AGENT_ATTACHMENT_SOURCE_SIDE_AFTER       AgentAttachmentSourceSide = 4
+)
+
+// Enum value maps for AgentAttachmentSourceSide.
+var (
+	AgentAttachmentSourceSide_name = map[int32]string{
+		0: "AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED",
+		1: "AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE",
+		2: "AGENT_ATTACHMENT_SOURCE_SIDE_BASE",
+		3: "AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE",
+		4: "AGENT_ATTACHMENT_SOURCE_SIDE_AFTER",
+	}
+	AgentAttachmentSourceSide_value = map[string]int32{
+		"AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED": 0,
+		"AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE":    1,
+		"AGENT_ATTACHMENT_SOURCE_SIDE_BASE":        2,
+		"AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE":      3,
+		"AGENT_ATTACHMENT_SOURCE_SIDE_AFTER":       4,
+	}
+)
+
+func (x AgentAttachmentSourceSide) Enum() *AgentAttachmentSourceSide {
+	p := new(AgentAttachmentSourceSide)
+	*p = x
+	return p
+}
+
+func (x AgentAttachmentSourceSide) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AgentAttachmentSourceSide) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_agent_proto_enumTypes[34].Descriptor()
+}
+
+func (AgentAttachmentSourceSide) Type() protoreflect.EnumType {
+	return &file_domain_agent_agent_proto_enumTypes[34]
+}
+
+func (x AgentAttachmentSourceSide) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AgentAttachmentSourceSide.Descriptor instead.
+func (AgentAttachmentSourceSide) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{34}
 }
 
 type ClientExecutionReplayPolicy int32
@@ -1897,11 +2067,11 @@ func (x ClientExecutionReplayPolicy) String() string {
 }
 
 func (ClientExecutionReplayPolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[32].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[35].Descriptor()
 }
 
 func (ClientExecutionReplayPolicy) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[32]
+	return &file_domain_agent_agent_proto_enumTypes[35]
 }
 
 func (x ClientExecutionReplayPolicy) Number() protoreflect.EnumNumber {
@@ -1910,7 +2080,7 @@ func (x ClientExecutionReplayPolicy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ClientExecutionReplayPolicy.Descriptor instead.
 func (ClientExecutionReplayPolicy) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{32}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{35}
 }
 
 type ClientCapabilityReceiptStatus int32
@@ -1952,11 +2122,11 @@ func (x ClientCapabilityReceiptStatus) String() string {
 }
 
 func (ClientCapabilityReceiptStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[33].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[36].Descriptor()
 }
 
 func (ClientCapabilityReceiptStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[33]
+	return &file_domain_agent_agent_proto_enumTypes[36]
 }
 
 func (x ClientCapabilityReceiptStatus) Number() protoreflect.EnumNumber {
@@ -1965,7 +2135,7 @@ func (x ClientCapabilityReceiptStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ClientCapabilityReceiptStatus.Descriptor instead.
 func (ClientCapabilityReceiptStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{33}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{36}
 }
 
 type ClientCapabilityCommandDomain int32
@@ -2025,11 +2195,11 @@ func (x ClientCapabilityCommandDomain) String() string {
 }
 
 func (ClientCapabilityCommandDomain) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[34].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[37].Descriptor()
 }
 
 func (ClientCapabilityCommandDomain) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[34]
+	return &file_domain_agent_agent_proto_enumTypes[37]
 }
 
 func (x ClientCapabilityCommandDomain) Number() protoreflect.EnumNumber {
@@ -2038,7 +2208,7 @@ func (x ClientCapabilityCommandDomain) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ClientCapabilityCommandDomain.Descriptor instead.
 func (ClientCapabilityCommandDomain) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{34}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{37}
 }
 
 type ClientCapabilityCommandErrorCode int32
@@ -2089,11 +2259,11 @@ func (x ClientCapabilityCommandErrorCode) String() string {
 }
 
 func (ClientCapabilityCommandErrorCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[35].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[38].Descriptor()
 }
 
 func (ClientCapabilityCommandErrorCode) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[35]
+	return &file_domain_agent_agent_proto_enumTypes[38]
 }
 
 func (x ClientCapabilityCommandErrorCode) Number() protoreflect.EnumNumber {
@@ -2102,7 +2272,7 @@ func (x ClientCapabilityCommandErrorCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ClientCapabilityCommandErrorCode.Descriptor instead.
 func (ClientCapabilityCommandErrorCode) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{35}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{38}
 }
 
 type ClientCapabilityLeaseRevokeReason int32
@@ -2147,11 +2317,11 @@ func (x ClientCapabilityLeaseRevokeReason) String() string {
 }
 
 func (ClientCapabilityLeaseRevokeReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[36].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[39].Descriptor()
 }
 
 func (ClientCapabilityLeaseRevokeReason) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[36]
+	return &file_domain_agent_agent_proto_enumTypes[39]
 }
 
 func (x ClientCapabilityLeaseRevokeReason) Number() protoreflect.EnumNumber {
@@ -2160,7 +2330,7 @@ func (x ClientCapabilityLeaseRevokeReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ClientCapabilityLeaseRevokeReason.Descriptor instead.
 func (ClientCapabilityLeaseRevokeReason) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{36}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{39}
 }
 
 type ClientCapabilityReceiptErrorCode int32
@@ -2239,11 +2409,11 @@ func (x ClientCapabilityReceiptErrorCode) String() string {
 }
 
 func (ClientCapabilityReceiptErrorCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[37].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[40].Descriptor()
 }
 
 func (ClientCapabilityReceiptErrorCode) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[37]
+	return &file_domain_agent_agent_proto_enumTypes[40]
 }
 
 func (x ClientCapabilityReceiptErrorCode) Number() protoreflect.EnumNumber {
@@ -2252,7 +2422,7 @@ func (x ClientCapabilityReceiptErrorCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ClientCapabilityReceiptErrorCode.Descriptor instead.
 func (ClientCapabilityReceiptErrorCode) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{37}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{40}
 }
 
 type ScheduledJobScheduleKind int32
@@ -2291,11 +2461,11 @@ func (x ScheduledJobScheduleKind) String() string {
 }
 
 func (ScheduledJobScheduleKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[38].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[41].Descriptor()
 }
 
 func (ScheduledJobScheduleKind) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[38]
+	return &file_domain_agent_agent_proto_enumTypes[41]
 }
 
 func (x ScheduledJobScheduleKind) Number() protoreflect.EnumNumber {
@@ -2304,7 +2474,7 @@ func (x ScheduledJobScheduleKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScheduledJobScheduleKind.Descriptor instead.
 func (ScheduledJobScheduleKind) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{38}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{41}
 }
 
 type ScheduledJobRunStatus int32
@@ -2346,11 +2516,11 @@ func (x ScheduledJobRunStatus) String() string {
 }
 
 func (ScheduledJobRunStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[39].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[42].Descriptor()
 }
 
 func (ScheduledJobRunStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[39]
+	return &file_domain_agent_agent_proto_enumTypes[42]
 }
 
 func (x ScheduledJobRunStatus) Number() protoreflect.EnumNumber {
@@ -2359,7 +2529,7 @@ func (x ScheduledJobRunStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScheduledJobRunStatus.Descriptor instead.
 func (ScheduledJobRunStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{39}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{42}
 }
 
 type Turn struct {
@@ -2470,6 +2640,429 @@ func (x *Turn) GetEndedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// Captured from one original signed device call and live browser tab.
+type BrowserArtifactSource struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId      string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId              string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId           string                 `protobuf:"bytes,3,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ToolCallId          string                 `protobuf:"bytes,4,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	DeviceId            string                 `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	CapabilitySessionId string                 `protobuf:"bytes,6,opt,name=capability_session_id,json=capabilitySessionId,proto3" json:"capability_session_id,omitempty"`
+	BrowserSessionId    string                 `protobuf:"bytes,7,opt,name=browser_session_id,json=browserSessionId,proto3" json:"browser_session_id,omitempty"`
+	TabId               string                 `protobuf:"bytes,8,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
+	Generation          uint64                 `protobuf:"varint,9,opt,name=generation,proto3" json:"generation,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *BrowserArtifactSource) Reset() {
+	*x = BrowserArtifactSource{}
+	mi := &file_domain_agent_agent_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserArtifactSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserArtifactSource) ProtoMessage() {}
+
+func (x *BrowserArtifactSource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserArtifactSource.ProtoReflect.Descriptor instead.
+func (*BrowserArtifactSource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *BrowserArtifactSource) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetCapabilitySessionId() string {
+	if x != nil {
+		return x.CapabilitySessionId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetBrowserSessionId() string {
+	if x != nil {
+		return x.BrowserSessionId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetTabId() string {
+	if x != nil {
+		return x.TabId
+	}
+	return ""
+}
+
+func (x *BrowserArtifactSource) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+// Immutable bytes retained by the device for one original admitted dispatch.
+// A resource reference is a read handle, never execution authority.
+type ToolArtifactSource struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId      string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId              string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId           string                 `protobuf:"bytes,3,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ToolCallId          string                 `protobuf:"bytes,4,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	DeviceId            string                 `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	CapabilitySessionId string                 `protobuf:"bytes,6,opt,name=capability_session_id,json=capabilitySessionId,proto3" json:"capability_session_id,omitempty"`
+	RequestId           string                 `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	FencingToken        uint64                 `protobuf:"varint,8,opt,name=fencing_token,json=fencingToken,proto3" json:"fencing_token,omitempty"`
+	Role                ToolArtifactRole       `protobuf:"varint,9,opt,name=role,proto3,enum=peers_touch.model.agent.v1.ToolArtifactRole" json:"role,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ToolArtifactSource) Reset() {
+	*x = ToolArtifactSource{}
+	mi := &file_domain_agent_agent_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolArtifactSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolArtifactSource) ProtoMessage() {}
+
+func (x *ToolArtifactSource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolArtifactSource.ProtoReflect.Descriptor instead.
+func (*ToolArtifactSource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ToolArtifactSource) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ToolArtifactSource) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *ToolArtifactSource) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *ToolArtifactSource) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *ToolArtifactSource) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *ToolArtifactSource) GetCapabilitySessionId() string {
+	if x != nil {
+		return x.CapabilitySessionId
+	}
+	return ""
+}
+
+func (x *ToolArtifactSource) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ToolArtifactSource) GetFencingToken() uint64 {
+	if x != nil {
+		return x.FencingToken
+	}
+	return 0
+}
+
+func (x *ToolArtifactSource) GetRole() ToolArtifactRole {
+	if x != nil {
+		return x.Role
+	}
+	return ToolArtifactRole_TOOL_ARTIFACT_ROLE_UNSPECIFIED
+}
+
+// Display/model content from the original tool result. A resource reference
+// resolves only through its matching TurnArtifact and authorized byte reader.
+type ToolResultResource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	MimeType      string                 `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Size          uint64                 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
+	Sha256        string                 `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolResultResource) Reset() {
+	*x = ToolResultResource{}
+	mi := &file_domain_agent_agent_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolResultResource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolResultResource) ProtoMessage() {}
+
+func (x *ToolResultResource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolResultResource.ProtoReflect.Descriptor instead.
+func (*ToolResultResource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ToolResultResource) GetArtifactId() string {
+	if x != nil {
+		return x.ArtifactId
+	}
+	return ""
+}
+
+func (x *ToolResultResource) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ToolResultResource) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *ToolResultResource) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *ToolResultResource) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+type ToolResultContent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Content:
+	//
+	//	*ToolResultContent_Text
+	//	*ToolResultContent_Resource
+	Content       isToolResultContent_Content `protobuf_oneof:"content"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolResultContent) Reset() {
+	*x = ToolResultContent{}
+	mi := &file_domain_agent_agent_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolResultContent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolResultContent) ProtoMessage() {}
+
+func (x *ToolResultContent) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolResultContent.ProtoReflect.Descriptor instead.
+func (*ToolResultContent) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ToolResultContent) GetContent() isToolResultContent_Content {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *ToolResultContent) GetText() string {
+	if x != nil {
+		if x, ok := x.Content.(*ToolResultContent_Text); ok {
+			return x.Text
+		}
+	}
+	return ""
+}
+
+func (x *ToolResultContent) GetResource() *ToolResultResource {
+	if x != nil {
+		if x, ok := x.Content.(*ToolResultContent_Resource); ok {
+			return x.Resource
+		}
+	}
+	return nil
+}
+
+type isToolResultContent_Content interface {
+	isToolResultContent_Content()
+}
+
+type ToolResultContent_Text struct {
+	Text string `protobuf:"bytes,1,opt,name=text,proto3,oneof"`
+}
+
+type ToolResultContent_Resource struct {
+	Resource *ToolResultResource `protobuf:"bytes,2,opt,name=resource,proto3,oneof"`
+}
+
+func (*ToolResultContent_Text) isToolResultContent_Content() {}
+
+func (*ToolResultContent_Resource) isToolResultContent_Content() {}
+
+type ToolResultContents struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*ToolResultContent   `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolResultContents) Reset() {
+	*x = ToolResultContents{}
+	mi := &file_domain_agent_agent_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolResultContents) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolResultContents) ProtoMessage() {}
+
+func (x *ToolResultContents) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolResultContents.ProtoReflect.Descriptor instead.
+func (*ToolResultContents) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ToolResultContents) GetItems() []*ToolResultContent {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 type TurnArtifactLocator struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Opaque Desktop resource reference. Station must never receive a local path.
@@ -2483,7 +3076,7 @@ type TurnArtifactLocator struct {
 
 func (x *TurnArtifactLocator) Reset() {
 	*x = TurnArtifactLocator{}
-	mi := &file_domain_agent_agent_proto_msgTypes[1]
+	mi := &file_domain_agent_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2495,7 +3088,7 @@ func (x *TurnArtifactLocator) String() string {
 func (*TurnArtifactLocator) ProtoMessage() {}
 
 func (x *TurnArtifactLocator) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[1]
+	mi := &file_domain_agent_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2508,7 +3101,7 @@ func (x *TurnArtifactLocator) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnArtifactLocator.ProtoReflect.Descriptor instead.
 func (*TurnArtifactLocator) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{1}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TurnArtifactLocator) GetClientLocalRef() string {
@@ -2551,15 +3144,19 @@ type TurnArtifact struct {
 	BeforeSize   uint64 `protobuf:"varint,13,opt,name=before_size,json=beforeSize,proto3" json:"before_size,omitempty"`
 	// Bounded unified diff generated by the device from real before/after
 	// bytes. Never derived from message text or code-block parsing.
-	UnifiedDiff   string `protobuf:"bytes,14,opt,name=unified_diff,json=unifiedDiff,proto3" json:"unified_diff,omitempty"`
-	DiffTruncated bool   `protobuf:"varint,15,opt,name=diff_truncated,json=diffTruncated,proto3" json:"diff_truncated,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UnifiedDiff    string                 `protobuf:"bytes,14,opt,name=unified_diff,json=unifiedDiff,proto3" json:"unified_diff,omitempty"`
+	DiffTruncated  bool                   `protobuf:"varint,15,opt,name=diff_truncated,json=diffTruncated,proto3" json:"diff_truncated,omitempty"`
+	MimeType       string                 `protobuf:"bytes,16,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	BrowserSource  *BrowserArtifactSource `protobuf:"bytes,17,opt,name=browser_source,json=browserSource,proto3" json:"browser_source,omitempty"`
+	ConversationId string                 `protobuf:"bytes,18,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	ToolSource     *ToolArtifactSource    `protobuf:"bytes,19,opt,name=tool_source,json=toolSource,proto3" json:"tool_source,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *TurnArtifact) Reset() {
 	*x = TurnArtifact{}
-	mi := &file_domain_agent_agent_proto_msgTypes[2]
+	mi := &file_domain_agent_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2571,7 +3168,7 @@ func (x *TurnArtifact) String() string {
 func (*TurnArtifact) ProtoMessage() {}
 
 func (x *TurnArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[2]
+	mi := &file_domain_agent_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2584,7 +3181,7 @@ func (x *TurnArtifact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnArtifact.ProtoReflect.Descriptor instead.
 func (*TurnArtifact) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{2}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *TurnArtifact) GetArtifactId() string {
@@ -2692,6 +3289,34 @@ func (x *TurnArtifact) GetDiffTruncated() bool {
 	return false
 }
 
+func (x *TurnArtifact) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *TurnArtifact) GetBrowserSource() *BrowserArtifactSource {
+	if x != nil {
+		return x.BrowserSource
+	}
+	return nil
+}
+
+func (x *TurnArtifact) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *TurnArtifact) GetToolSource() *ToolArtifactSource {
+	if x != nil {
+		return x.ToolSource
+	}
+	return nil
+}
+
 type ListTurnArtifactsRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
@@ -2702,7 +3327,7 @@ type ListTurnArtifactsRequest struct {
 
 func (x *ListTurnArtifactsRequest) Reset() {
 	*x = ListTurnArtifactsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[3]
+	mi := &file_domain_agent_agent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2714,7 +3339,7 @@ func (x *ListTurnArtifactsRequest) String() string {
 func (*ListTurnArtifactsRequest) ProtoMessage() {}
 
 func (x *ListTurnArtifactsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[3]
+	mi := &file_domain_agent_agent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2727,7 +3352,7 @@ func (x *ListTurnArtifactsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnArtifactsRequest.ProtoReflect.Descriptor instead.
 func (*ListTurnArtifactsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{3}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListTurnArtifactsRequest) GetConversationId() string {
@@ -2753,7 +3378,7 @@ type ListTurnArtifactsResponse struct {
 
 func (x *ListTurnArtifactsResponse) Reset() {
 	*x = ListTurnArtifactsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[4]
+	mi := &file_domain_agent_agent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2765,7 +3390,7 @@ func (x *ListTurnArtifactsResponse) String() string {
 func (*ListTurnArtifactsResponse) ProtoMessage() {}
 
 func (x *ListTurnArtifactsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[4]
+	mi := &file_domain_agent_agent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2778,7 +3403,7 @@ func (x *ListTurnArtifactsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnArtifactsResponse.ProtoReflect.Descriptor instead.
 func (*ListTurnArtifactsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{4}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListTurnArtifactsResponse) GetArtifacts() []*TurnArtifact {
@@ -2797,7 +3422,7 @@ type GetTurnArtifactRequest struct {
 
 func (x *GetTurnArtifactRequest) Reset() {
 	*x = GetTurnArtifactRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[5]
+	mi := &file_domain_agent_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2809,7 +3434,7 @@ func (x *GetTurnArtifactRequest) String() string {
 func (*GetTurnArtifactRequest) ProtoMessage() {}
 
 func (x *GetTurnArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[5]
+	mi := &file_domain_agent_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2822,7 +3447,7 @@ func (x *GetTurnArtifactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnArtifactRequest.ProtoReflect.Descriptor instead.
 func (*GetTurnArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{5}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetTurnArtifactRequest) GetArtifactId() string {
@@ -2841,7 +3466,7 @@ type GetTurnArtifactResponse struct {
 
 func (x *GetTurnArtifactResponse) Reset() {
 	*x = GetTurnArtifactResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[6]
+	mi := &file_domain_agent_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2853,7 +3478,7 @@ func (x *GetTurnArtifactResponse) String() string {
 func (*GetTurnArtifactResponse) ProtoMessage() {}
 
 func (x *GetTurnArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[6]
+	mi := &file_domain_agent_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2866,7 +3491,7 @@ func (x *GetTurnArtifactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnArtifactResponse.ProtoReflect.Descriptor instead.
 func (*GetTurnArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{6}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetTurnArtifactResponse) GetArtifact() *TurnArtifact {
@@ -2886,7 +3511,7 @@ type PrepareTurnArtifactUploadRequest struct {
 
 func (x *PrepareTurnArtifactUploadRequest) Reset() {
 	*x = PrepareTurnArtifactUploadRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[7]
+	mi := &file_domain_agent_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2898,7 +3523,7 @@ func (x *PrepareTurnArtifactUploadRequest) String() string {
 func (*PrepareTurnArtifactUploadRequest) ProtoMessage() {}
 
 func (x *PrepareTurnArtifactUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[7]
+	mi := &file_domain_agent_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2911,7 +3536,7 @@ func (x *PrepareTurnArtifactUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareTurnArtifactUploadRequest.ProtoReflect.Descriptor instead.
 func (*PrepareTurnArtifactUploadRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{7}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PrepareTurnArtifactUploadRequest) GetArtifactId() string {
@@ -2939,7 +3564,7 @@ type PrepareTurnArtifactUploadResponse struct {
 
 func (x *PrepareTurnArtifactUploadResponse) Reset() {
 	*x = PrepareTurnArtifactUploadResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[8]
+	mi := &file_domain_agent_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2951,7 +3576,7 @@ func (x *PrepareTurnArtifactUploadResponse) String() string {
 func (*PrepareTurnArtifactUploadResponse) ProtoMessage() {}
 
 func (x *PrepareTurnArtifactUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[8]
+	mi := &file_domain_agent_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2964,7 +3589,7 @@ func (x *PrepareTurnArtifactUploadResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PrepareTurnArtifactUploadResponse.ProtoReflect.Descriptor instead.
 func (*PrepareTurnArtifactUploadResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{8}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PrepareTurnArtifactUploadResponse) GetArtifact() *TurnArtifact {
@@ -2998,7 +3623,7 @@ type CompleteTurnArtifactUploadRequest struct {
 
 func (x *CompleteTurnArtifactUploadRequest) Reset() {
 	*x = CompleteTurnArtifactUploadRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[9]
+	mi := &file_domain_agent_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3010,7 +3635,7 @@ func (x *CompleteTurnArtifactUploadRequest) String() string {
 func (*CompleteTurnArtifactUploadRequest) ProtoMessage() {}
 
 func (x *CompleteTurnArtifactUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[9]
+	mi := &file_domain_agent_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3023,7 +3648,7 @@ func (x *CompleteTurnArtifactUploadRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CompleteTurnArtifactUploadRequest.ProtoReflect.Descriptor instead.
 func (*CompleteTurnArtifactUploadRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{9}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CompleteTurnArtifactUploadRequest) GetArtifactId() string {
@@ -3049,7 +3674,7 @@ type CompleteTurnArtifactUploadResponse struct {
 
 func (x *CompleteTurnArtifactUploadResponse) Reset() {
 	*x = CompleteTurnArtifactUploadResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[10]
+	mi := &file_domain_agent_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3061,7 +3686,7 @@ func (x *CompleteTurnArtifactUploadResponse) String() string {
 func (*CompleteTurnArtifactUploadResponse) ProtoMessage() {}
 
 func (x *CompleteTurnArtifactUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[10]
+	mi := &file_domain_agent_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3074,7 +3699,7 @@ func (x *CompleteTurnArtifactUploadResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CompleteTurnArtifactUploadResponse.ProtoReflect.Descriptor instead.
 func (*CompleteTurnArtifactUploadResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{10}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CompleteTurnArtifactUploadResponse) GetArtifact() *TurnArtifact {
@@ -3093,7 +3718,7 @@ type GetTurnArtifactDownloadRequest struct {
 
 func (x *GetTurnArtifactDownloadRequest) Reset() {
 	*x = GetTurnArtifactDownloadRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[11]
+	mi := &file_domain_agent_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3105,7 +3730,7 @@ func (x *GetTurnArtifactDownloadRequest) String() string {
 func (*GetTurnArtifactDownloadRequest) ProtoMessage() {}
 
 func (x *GetTurnArtifactDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[11]
+	mi := &file_domain_agent_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3118,7 +3743,7 @@ func (x *GetTurnArtifactDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnArtifactDownloadRequest.ProtoReflect.Descriptor instead.
 func (*GetTurnArtifactDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{11}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetTurnArtifactDownloadRequest) GetArtifactId() string {
@@ -3138,7 +3763,7 @@ type GetTurnArtifactDownloadResponse struct {
 
 func (x *GetTurnArtifactDownloadResponse) Reset() {
 	*x = GetTurnArtifactDownloadResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[12]
+	mi := &file_domain_agent_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3150,7 +3775,7 @@ func (x *GetTurnArtifactDownloadResponse) String() string {
 func (*GetTurnArtifactDownloadResponse) ProtoMessage() {}
 
 func (x *GetTurnArtifactDownloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[12]
+	mi := &file_domain_agent_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3163,7 +3788,7 @@ func (x *GetTurnArtifactDownloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnArtifactDownloadResponse.ProtoReflect.Descriptor instead.
 func (*GetTurnArtifactDownloadResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{12}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetTurnArtifactDownloadResponse) GetArtifact() *TurnArtifact {
@@ -3199,7 +3824,7 @@ type LogicalArtifact struct {
 
 func (x *LogicalArtifact) Reset() {
 	*x = LogicalArtifact{}
-	mi := &file_domain_agent_agent_proto_msgTypes[13]
+	mi := &file_domain_agent_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3211,7 +3836,7 @@ func (x *LogicalArtifact) String() string {
 func (*LogicalArtifact) ProtoMessage() {}
 
 func (x *LogicalArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[13]
+	mi := &file_domain_agent_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3224,7 +3849,7 @@ func (x *LogicalArtifact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogicalArtifact.ProtoReflect.Descriptor instead.
 func (*LogicalArtifact) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{13}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *LogicalArtifact) GetArtifactId() string {
@@ -3324,13 +3949,15 @@ type ArtifactVersion struct {
 	// TW-D4: tool call that produced the version bytes through a device
 	// capability, when applicable. Reachable key to the bound diff/checks.
 	SourceToolCallId string `protobuf:"bytes,16,opt,name=source_tool_call_id,json=sourceToolCallId,proto3" json:"source_tool_call_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Original settled file whose authorized bytes supplied this version.
+	SourceTurnArtifactId string `protobuf:"bytes,17,opt,name=source_turn_artifact_id,json=sourceTurnArtifactId,proto3" json:"source_turn_artifact_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ArtifactVersion) Reset() {
 	*x = ArtifactVersion{}
-	mi := &file_domain_agent_agent_proto_msgTypes[14]
+	mi := &file_domain_agent_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3342,7 +3969,7 @@ func (x *ArtifactVersion) String() string {
 func (*ArtifactVersion) ProtoMessage() {}
 
 func (x *ArtifactVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[14]
+	mi := &file_domain_agent_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3355,7 +3982,7 @@ func (x *ArtifactVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArtifactVersion.ProtoReflect.Descriptor instead.
 func (*ArtifactVersion) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{14}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ArtifactVersion) GetVersionId() string {
@@ -3470,6 +4097,13 @@ func (x *ArtifactVersion) GetSourceToolCallId() string {
 	return ""
 }
 
+func (x *ArtifactVersion) GetSourceTurnArtifactId() string {
+	if x != nil {
+		return x.SourceTurnArtifactId
+	}
+	return ""
+}
+
 type ArtifactFeedback struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	FeedbackId    string                 `protobuf:"bytes,1,opt,name=feedback_id,json=feedbackId,proto3" json:"feedback_id,omitempty"`
@@ -3488,7 +4122,7 @@ type ArtifactFeedback struct {
 
 func (x *ArtifactFeedback) Reset() {
 	*x = ArtifactFeedback{}
-	mi := &file_domain_agent_agent_proto_msgTypes[15]
+	mi := &file_domain_agent_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3500,7 +4134,7 @@ func (x *ArtifactFeedback) String() string {
 func (*ArtifactFeedback) ProtoMessage() {}
 
 func (x *ArtifactFeedback) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[15]
+	mi := &file_domain_agent_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3513,7 +4147,7 @@ func (x *ArtifactFeedback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArtifactFeedback.ProtoReflect.Descriptor instead.
 func (*ArtifactFeedback) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{15}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ArtifactFeedback) GetFeedbackId() string {
@@ -3607,7 +4241,7 @@ type ArtifactCheck struct {
 
 func (x *ArtifactCheck) Reset() {
 	*x = ArtifactCheck{}
-	mi := &file_domain_agent_agent_proto_msgTypes[16]
+	mi := &file_domain_agent_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3619,7 +4253,7 @@ func (x *ArtifactCheck) String() string {
 func (*ArtifactCheck) ProtoMessage() {}
 
 func (x *ArtifactCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[16]
+	mi := &file_domain_agent_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3632,7 +4266,7 @@ func (x *ArtifactCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArtifactCheck.ProtoReflect.Descriptor instead.
 func (*ArtifactCheck) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{16}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ArtifactCheck) GetCheckId() string {
@@ -3766,7 +4400,7 @@ type ArtifactAcceptance struct {
 
 func (x *ArtifactAcceptance) Reset() {
 	*x = ArtifactAcceptance{}
-	mi := &file_domain_agent_agent_proto_msgTypes[17]
+	mi := &file_domain_agent_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3778,7 +4412,7 @@ func (x *ArtifactAcceptance) String() string {
 func (*ArtifactAcceptance) ProtoMessage() {}
 
 func (x *ArtifactAcceptance) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[17]
+	mi := &file_domain_agent_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3791,7 +4425,7 @@ func (x *ArtifactAcceptance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArtifactAcceptance.ProtoReflect.Descriptor instead.
 func (*ArtifactAcceptance) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{17}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ArtifactAcceptance) GetAcceptanceId() string {
@@ -3874,13 +4508,16 @@ type ClaimArtifactVersionRequest struct {
 	ClientIdempotencyKey  string   `protobuf:"bytes,14,opt,name=client_idempotency_key,json=clientIdempotencyKey,proto3" json:"client_idempotency_key,omitempty"`
 	// TW-D4: device tool call that produced the claimed bytes, when known.
 	SourceToolCallId string `protobuf:"bytes,15,opt,name=source_tool_call_id,json=sourceToolCallId,proto3" json:"source_tool_call_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Claim authorized original file bytes. Station derives Turn/tool provenance;
+	// body and source_message_id cannot be combined with this source.
+	SourceTurnArtifactId string `protobuf:"bytes,16,opt,name=source_turn_artifact_id,json=sourceTurnArtifactId,proto3" json:"source_turn_artifact_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ClaimArtifactVersionRequest) Reset() {
 	*x = ClaimArtifactVersionRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[18]
+	mi := &file_domain_agent_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3892,7 +4529,7 @@ func (x *ClaimArtifactVersionRequest) String() string {
 func (*ClaimArtifactVersionRequest) ProtoMessage() {}
 
 func (x *ClaimArtifactVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[18]
+	mi := &file_domain_agent_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3905,7 +4542,7 @@ func (x *ClaimArtifactVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimArtifactVersionRequest.ProtoReflect.Descriptor instead.
 func (*ClaimArtifactVersionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{18}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ClaimArtifactVersionRequest) GetConversationId() string {
@@ -4013,6 +4650,13 @@ func (x *ClaimArtifactVersionRequest) GetSourceToolCallId() string {
 	return ""
 }
 
+func (x *ClaimArtifactVersionRequest) GetSourceTurnArtifactId() string {
+	if x != nil {
+		return x.SourceTurnArtifactId
+	}
+	return ""
+}
+
 type ClaimArtifactVersionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Artifact      *LogicalArtifact       `protobuf:"bytes,1,opt,name=artifact,proto3" json:"artifact,omitempty"`
@@ -4023,7 +4667,7 @@ type ClaimArtifactVersionResponse struct {
 
 func (x *ClaimArtifactVersionResponse) Reset() {
 	*x = ClaimArtifactVersionResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[19]
+	mi := &file_domain_agent_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4035,7 +4679,7 @@ func (x *ClaimArtifactVersionResponse) String() string {
 func (*ClaimArtifactVersionResponse) ProtoMessage() {}
 
 func (x *ClaimArtifactVersionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[19]
+	mi := &file_domain_agent_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4048,7 +4692,7 @@ func (x *ClaimArtifactVersionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimArtifactVersionResponse.ProtoReflect.Descriptor instead.
 func (*ClaimArtifactVersionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{19}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ClaimArtifactVersionResponse) GetArtifact() *LogicalArtifact {
@@ -4074,7 +4718,7 @@ type ListTaskArtifactsRequest struct {
 
 func (x *ListTaskArtifactsRequest) Reset() {
 	*x = ListTaskArtifactsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[20]
+	mi := &file_domain_agent_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4086,7 +4730,7 @@ func (x *ListTaskArtifactsRequest) String() string {
 func (*ListTaskArtifactsRequest) ProtoMessage() {}
 
 func (x *ListTaskArtifactsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[20]
+	mi := &file_domain_agent_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4099,7 +4743,7 @@ func (x *ListTaskArtifactsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskArtifactsRequest.ProtoReflect.Descriptor instead.
 func (*ListTaskArtifactsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{20}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListTaskArtifactsRequest) GetConversationId() string {
@@ -4118,7 +4762,7 @@ type ListTaskArtifactsResponse struct {
 
 func (x *ListTaskArtifactsResponse) Reset() {
 	*x = ListTaskArtifactsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[21]
+	mi := &file_domain_agent_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4130,7 +4774,7 @@ func (x *ListTaskArtifactsResponse) String() string {
 func (*ListTaskArtifactsResponse) ProtoMessage() {}
 
 func (x *ListTaskArtifactsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[21]
+	mi := &file_domain_agent_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4143,7 +4787,7 @@ func (x *ListTaskArtifactsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskArtifactsResponse.ProtoReflect.Descriptor instead.
 func (*ListTaskArtifactsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{21}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListTaskArtifactsResponse) GetArtifacts() []*LogicalArtifact {
@@ -4162,7 +4806,7 @@ type ListArtifactVersionsRequest struct {
 
 func (x *ListArtifactVersionsRequest) Reset() {
 	*x = ListArtifactVersionsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[22]
+	mi := &file_domain_agent_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4174,7 +4818,7 @@ func (x *ListArtifactVersionsRequest) String() string {
 func (*ListArtifactVersionsRequest) ProtoMessage() {}
 
 func (x *ListArtifactVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[22]
+	mi := &file_domain_agent_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4187,7 +4831,7 @@ func (x *ListArtifactVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactVersionsRequest.ProtoReflect.Descriptor instead.
 func (*ListArtifactVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{22}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListArtifactVersionsRequest) GetArtifactId() string {
@@ -4206,7 +4850,7 @@ type ListArtifactVersionsResponse struct {
 
 func (x *ListArtifactVersionsResponse) Reset() {
 	*x = ListArtifactVersionsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[23]
+	mi := &file_domain_agent_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4218,7 +4862,7 @@ func (x *ListArtifactVersionsResponse) String() string {
 func (*ListArtifactVersionsResponse) ProtoMessage() {}
 
 func (x *ListArtifactVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[23]
+	mi := &file_domain_agent_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4231,7 +4875,7 @@ func (x *ListArtifactVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactVersionsResponse.ProtoReflect.Descriptor instead.
 func (*ListArtifactVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{23}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListArtifactVersionsResponse) GetVersions() []*ArtifactVersion {
@@ -4250,7 +4894,7 @@ type GetArtifactVersionBodyRequest struct {
 
 func (x *GetArtifactVersionBodyRequest) Reset() {
 	*x = GetArtifactVersionBodyRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[24]
+	mi := &file_domain_agent_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4262,7 +4906,7 @@ func (x *GetArtifactVersionBodyRequest) String() string {
 func (*GetArtifactVersionBodyRequest) ProtoMessage() {}
 
 func (x *GetArtifactVersionBodyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[24]
+	mi := &file_domain_agent_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4275,7 +4919,7 @@ func (x *GetArtifactVersionBodyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetArtifactVersionBodyRequest.ProtoReflect.Descriptor instead.
 func (*GetArtifactVersionBodyRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{24}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetArtifactVersionBodyRequest) GetVersionId() string {
@@ -4295,7 +4939,7 @@ type GetArtifactVersionBodyResponse struct {
 
 func (x *GetArtifactVersionBodyResponse) Reset() {
 	*x = GetArtifactVersionBodyResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[25]
+	mi := &file_domain_agent_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4307,7 +4951,7 @@ func (x *GetArtifactVersionBodyResponse) String() string {
 func (*GetArtifactVersionBodyResponse) ProtoMessage() {}
 
 func (x *GetArtifactVersionBodyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[25]
+	mi := &file_domain_agent_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4320,7 +4964,7 @@ func (x *GetArtifactVersionBodyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetArtifactVersionBodyResponse.ProtoReflect.Descriptor instead.
 func (*GetArtifactVersionBodyResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{25}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetArtifactVersionBodyResponse) GetVersion() *ArtifactVersion {
@@ -4351,7 +4995,7 @@ type SubmitArtifactFeedbackRequest struct {
 
 func (x *SubmitArtifactFeedbackRequest) Reset() {
 	*x = SubmitArtifactFeedbackRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[26]
+	mi := &file_domain_agent_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4363,7 +5007,7 @@ func (x *SubmitArtifactFeedbackRequest) String() string {
 func (*SubmitArtifactFeedbackRequest) ProtoMessage() {}
 
 func (x *SubmitArtifactFeedbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[26]
+	mi := &file_domain_agent_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4376,7 +5020,7 @@ func (x *SubmitArtifactFeedbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitArtifactFeedbackRequest.ProtoReflect.Descriptor instead.
 func (*SubmitArtifactFeedbackRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{26}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SubmitArtifactFeedbackRequest) GetArtifactId() string {
@@ -4430,7 +5074,7 @@ type SubmitArtifactFeedbackResponse struct {
 
 func (x *SubmitArtifactFeedbackResponse) Reset() {
 	*x = SubmitArtifactFeedbackResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[27]
+	mi := &file_domain_agent_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4442,7 +5086,7 @@ func (x *SubmitArtifactFeedbackResponse) String() string {
 func (*SubmitArtifactFeedbackResponse) ProtoMessage() {}
 
 func (x *SubmitArtifactFeedbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[27]
+	mi := &file_domain_agent_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4455,7 +5099,7 @@ func (x *SubmitArtifactFeedbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitArtifactFeedbackResponse.ProtoReflect.Descriptor instead.
 func (*SubmitArtifactFeedbackResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{27}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SubmitArtifactFeedbackResponse) GetFeedback() *ArtifactFeedback {
@@ -4474,7 +5118,7 @@ type ListArtifactFeedbackRequest struct {
 
 func (x *ListArtifactFeedbackRequest) Reset() {
 	*x = ListArtifactFeedbackRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[28]
+	mi := &file_domain_agent_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4486,7 +5130,7 @@ func (x *ListArtifactFeedbackRequest) String() string {
 func (*ListArtifactFeedbackRequest) ProtoMessage() {}
 
 func (x *ListArtifactFeedbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[28]
+	mi := &file_domain_agent_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4499,7 +5143,7 @@ func (x *ListArtifactFeedbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactFeedbackRequest.ProtoReflect.Descriptor instead.
 func (*ListArtifactFeedbackRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{28}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListArtifactFeedbackRequest) GetArtifactId() string {
@@ -4518,7 +5162,7 @@ type ListArtifactFeedbackResponse struct {
 
 func (x *ListArtifactFeedbackResponse) Reset() {
 	*x = ListArtifactFeedbackResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[29]
+	mi := &file_domain_agent_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4530,7 +5174,7 @@ func (x *ListArtifactFeedbackResponse) String() string {
 func (*ListArtifactFeedbackResponse) ProtoMessage() {}
 
 func (x *ListArtifactFeedbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[29]
+	mi := &file_domain_agent_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4543,7 +5187,7 @@ func (x *ListArtifactFeedbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactFeedbackResponse.ProtoReflect.Descriptor instead.
 func (*ListArtifactFeedbackResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{29}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListArtifactFeedbackResponse) GetFeedback() []*ArtifactFeedback {
@@ -4575,7 +5219,7 @@ type RecordArtifactCheckRequest struct {
 
 func (x *RecordArtifactCheckRequest) Reset() {
 	*x = RecordArtifactCheckRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[30]
+	mi := &file_domain_agent_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4587,7 +5231,7 @@ func (x *RecordArtifactCheckRequest) String() string {
 func (*RecordArtifactCheckRequest) ProtoMessage() {}
 
 func (x *RecordArtifactCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[30]
+	mi := &file_domain_agent_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4600,7 +5244,7 @@ func (x *RecordArtifactCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordArtifactCheckRequest.ProtoReflect.Descriptor instead.
 func (*RecordArtifactCheckRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{30}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RecordArtifactCheckRequest) GetArtifactId() string {
@@ -4689,7 +5333,7 @@ type RecordArtifactCheckResponse struct {
 
 func (x *RecordArtifactCheckResponse) Reset() {
 	*x = RecordArtifactCheckResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[31]
+	mi := &file_domain_agent_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4701,7 +5345,7 @@ func (x *RecordArtifactCheckResponse) String() string {
 func (*RecordArtifactCheckResponse) ProtoMessage() {}
 
 func (x *RecordArtifactCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[31]
+	mi := &file_domain_agent_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4714,7 +5358,7 @@ func (x *RecordArtifactCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordArtifactCheckResponse.ProtoReflect.Descriptor instead.
 func (*RecordArtifactCheckResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{31}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *RecordArtifactCheckResponse) GetCheck() *ArtifactCheck {
@@ -4733,7 +5377,7 @@ type ListArtifactChecksRequest struct {
 
 func (x *ListArtifactChecksRequest) Reset() {
 	*x = ListArtifactChecksRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[32]
+	mi := &file_domain_agent_agent_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4745,7 +5389,7 @@ func (x *ListArtifactChecksRequest) String() string {
 func (*ListArtifactChecksRequest) ProtoMessage() {}
 
 func (x *ListArtifactChecksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[32]
+	mi := &file_domain_agent_agent_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4758,7 +5402,7 @@ func (x *ListArtifactChecksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactChecksRequest.ProtoReflect.Descriptor instead.
 func (*ListArtifactChecksRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{32}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListArtifactChecksRequest) GetArtifactId() string {
@@ -4777,7 +5421,7 @@ type ListArtifactChecksResponse struct {
 
 func (x *ListArtifactChecksResponse) Reset() {
 	*x = ListArtifactChecksResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[33]
+	mi := &file_domain_agent_agent_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4789,7 +5433,7 @@ func (x *ListArtifactChecksResponse) String() string {
 func (*ListArtifactChecksResponse) ProtoMessage() {}
 
 func (x *ListArtifactChecksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[33]
+	mi := &file_domain_agent_agent_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4802,7 +5446,7 @@ func (x *ListArtifactChecksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactChecksResponse.ProtoReflect.Descriptor instead.
 func (*ListArtifactChecksResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{33}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListArtifactChecksResponse) GetChecks() []*ArtifactCheck {
@@ -4823,7 +5467,7 @@ type AcceptArtifactVersionRequest struct {
 
 func (x *AcceptArtifactVersionRequest) Reset() {
 	*x = AcceptArtifactVersionRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[34]
+	mi := &file_domain_agent_agent_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4835,7 +5479,7 @@ func (x *AcceptArtifactVersionRequest) String() string {
 func (*AcceptArtifactVersionRequest) ProtoMessage() {}
 
 func (x *AcceptArtifactVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[34]
+	mi := &file_domain_agent_agent_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4848,7 +5492,7 @@ func (x *AcceptArtifactVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptArtifactVersionRequest.ProtoReflect.Descriptor instead.
 func (*AcceptArtifactVersionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{34}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AcceptArtifactVersionRequest) GetArtifactId() string {
@@ -4881,7 +5525,7 @@ type AcceptArtifactVersionResponse struct {
 
 func (x *AcceptArtifactVersionResponse) Reset() {
 	*x = AcceptArtifactVersionResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[35]
+	mi := &file_domain_agent_agent_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4893,7 +5537,7 @@ func (x *AcceptArtifactVersionResponse) String() string {
 func (*AcceptArtifactVersionResponse) ProtoMessage() {}
 
 func (x *AcceptArtifactVersionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[35]
+	mi := &file_domain_agent_agent_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4906,7 +5550,7 @@ func (x *AcceptArtifactVersionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptArtifactVersionResponse.ProtoReflect.Descriptor instead.
 func (*AcceptArtifactVersionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{35}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AcceptArtifactVersionResponse) GetAcceptance() *ArtifactAcceptance {
@@ -4925,7 +5569,7 @@ type ListArtifactAcceptancesRequest struct {
 
 func (x *ListArtifactAcceptancesRequest) Reset() {
 	*x = ListArtifactAcceptancesRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[36]
+	mi := &file_domain_agent_agent_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4937,7 +5581,7 @@ func (x *ListArtifactAcceptancesRequest) String() string {
 func (*ListArtifactAcceptancesRequest) ProtoMessage() {}
 
 func (x *ListArtifactAcceptancesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[36]
+	mi := &file_domain_agent_agent_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4950,7 +5594,7 @@ func (x *ListArtifactAcceptancesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactAcceptancesRequest.ProtoReflect.Descriptor instead.
 func (*ListArtifactAcceptancesRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{36}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListArtifactAcceptancesRequest) GetArtifactId() string {
@@ -4969,7 +5613,7 @@ type ListArtifactAcceptancesResponse struct {
 
 func (x *ListArtifactAcceptancesResponse) Reset() {
 	*x = ListArtifactAcceptancesResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[37]
+	mi := &file_domain_agent_agent_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4981,7 +5625,7 @@ func (x *ListArtifactAcceptancesResponse) String() string {
 func (*ListArtifactAcceptancesResponse) ProtoMessage() {}
 
 func (x *ListArtifactAcceptancesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[37]
+	mi := &file_domain_agent_agent_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4994,7 +5638,7 @@ func (x *ListArtifactAcceptancesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactAcceptancesResponse.ProtoReflect.Descriptor instead.
 func (*ListArtifactAcceptancesResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{37}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListArtifactAcceptancesResponse) GetAcceptances() []*ArtifactAcceptance {
@@ -5016,7 +5660,7 @@ type ToolCallRecord struct {
 
 func (x *ToolCallRecord) Reset() {
 	*x = ToolCallRecord{}
-	mi := &file_domain_agent_agent_proto_msgTypes[38]
+	mi := &file_domain_agent_agent_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5028,7 +5672,7 @@ func (x *ToolCallRecord) String() string {
 func (*ToolCallRecord) ProtoMessage() {}
 
 func (x *ToolCallRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[38]
+	mi := &file_domain_agent_agent_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5041,7 +5685,7 @@ func (x *ToolCallRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCallRecord.ProtoReflect.Descriptor instead.
 func (*ToolCallRecord) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{38}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ToolCallRecord) GetToolName() string {
@@ -5087,7 +5731,7 @@ type ProviderCallRecord struct {
 
 func (x *ProviderCallRecord) Reset() {
 	*x = ProviderCallRecord{}
-	mi := &file_domain_agent_agent_proto_msgTypes[39]
+	mi := &file_domain_agent_agent_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5099,7 +5743,7 @@ func (x *ProviderCallRecord) String() string {
 func (*ProviderCallRecord) ProtoMessage() {}
 
 func (x *ProviderCallRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[39]
+	mi := &file_domain_agent_agent_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5112,7 +5756,7 @@ func (x *ProviderCallRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderCallRecord.ProtoReflect.Descriptor instead.
 func (*ProviderCallRecord) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{39}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ProviderCallRecord) GetProvider() string {
@@ -5185,7 +5829,7 @@ type TurnTrace struct {
 
 func (x *TurnTrace) Reset() {
 	*x = TurnTrace{}
-	mi := &file_domain_agent_agent_proto_msgTypes[40]
+	mi := &file_domain_agent_agent_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5197,7 +5841,7 @@ func (x *TurnTrace) String() string {
 func (*TurnTrace) ProtoMessage() {}
 
 func (x *TurnTrace) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[40]
+	mi := &file_domain_agent_agent_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5210,7 +5854,7 @@ func (x *TurnTrace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnTrace.ProtoReflect.Descriptor instead.
 func (*TurnTrace) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{40}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *TurnTrace) GetTraceId() string {
@@ -5323,7 +5967,7 @@ type ClassifiedErrorEvent struct {
 
 func (x *ClassifiedErrorEvent) Reset() {
 	*x = ClassifiedErrorEvent{}
-	mi := &file_domain_agent_agent_proto_msgTypes[41]
+	mi := &file_domain_agent_agent_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5335,7 +5979,7 @@ func (x *ClassifiedErrorEvent) String() string {
 func (*ClassifiedErrorEvent) ProtoMessage() {}
 
 func (x *ClassifiedErrorEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[41]
+	mi := &file_domain_agent_agent_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5348,7 +5992,7 @@ func (x *ClassifiedErrorEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClassifiedErrorEvent.ProtoReflect.Descriptor instead.
 func (*ClassifiedErrorEvent) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{41}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ClassifiedErrorEvent) GetReason() FailoverReason {
@@ -5440,7 +6084,7 @@ type CompressionEvent struct {
 
 func (x *CompressionEvent) Reset() {
 	*x = CompressionEvent{}
-	mi := &file_domain_agent_agent_proto_msgTypes[42]
+	mi := &file_domain_agent_agent_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5452,7 +6096,7 @@ func (x *CompressionEvent) String() string {
 func (*CompressionEvent) ProtoMessage() {}
 
 func (x *CompressionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[42]
+	mi := &file_domain_agent_agent_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5465,7 +6109,7 @@ func (x *CompressionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompressionEvent.ProtoReflect.Descriptor instead.
 func (*CompressionEvent) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{42}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CompressionEvent) GetTriggered() bool {
@@ -5507,13 +6151,16 @@ type DelegationResult struct {
 	ToolIterations  int32                  `protobuf:"varint,7,opt,name=tool_iterations,json=toolIterations,proto3" json:"tool_iterations,omitempty"`
 	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	EndedAt         *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Original persisted child execution; task_id is only the delegation label.
+	ChildConversationId string `protobuf:"bytes,10,opt,name=child_conversation_id,json=childConversationId,proto3" json:"child_conversation_id,omitempty"`
+	ChildTurnId         string `protobuf:"bytes,11,opt,name=child_turn_id,json=childTurnId,proto3" json:"child_turn_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *DelegationResult) Reset() {
 	*x = DelegationResult{}
-	mi := &file_domain_agent_agent_proto_msgTypes[43]
+	mi := &file_domain_agent_agent_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5525,7 +6172,7 @@ func (x *DelegationResult) String() string {
 func (*DelegationResult) ProtoMessage() {}
 
 func (x *DelegationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[43]
+	mi := &file_domain_agent_agent_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5538,7 +6185,7 @@ func (x *DelegationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DelegationResult.ProtoReflect.Descriptor instead.
 func (*DelegationResult) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{43}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *DelegationResult) GetTaskId() string {
@@ -5604,6 +6251,20 @@ func (x *DelegationResult) GetEndedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *DelegationResult) GetChildConversationId() string {
+	if x != nil {
+		return x.ChildConversationId
+	}
+	return ""
+}
+
+func (x *DelegationResult) GetChildTurnId() string {
+	if x != nil {
+		return x.ChildTurnId
+	}
+	return ""
+}
+
 type Conversation struct {
 	state                 protoimpl.MessageState      `protogen:"open.v1"`
 	ConversationId        string                      `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
@@ -5634,7 +6295,7 @@ type Conversation struct {
 
 func (x *Conversation) Reset() {
 	*x = Conversation{}
-	mi := &file_domain_agent_agent_proto_msgTypes[44]
+	mi := &file_domain_agent_agent_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5646,7 +6307,7 @@ func (x *Conversation) String() string {
 func (*Conversation) ProtoMessage() {}
 
 func (x *Conversation) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[44]
+	mi := &file_domain_agent_agent_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5659,7 +6320,7 @@ func (x *Conversation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Conversation.ProtoReflect.Descriptor instead.
 func (*Conversation) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{44}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *Conversation) GetConversationId() string {
@@ -5814,7 +6475,7 @@ type AgentThread struct {
 
 func (x *AgentThread) Reset() {
 	*x = AgentThread{}
-	mi := &file_domain_agent_agent_proto_msgTypes[45]
+	mi := &file_domain_agent_agent_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5826,7 +6487,7 @@ func (x *AgentThread) String() string {
 func (*AgentThread) ProtoMessage() {}
 
 func (x *AgentThread) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[45]
+	mi := &file_domain_agent_agent_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5839,7 +6500,7 @@ func (x *AgentThread) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentThread.ProtoReflect.Descriptor instead.
 func (*AgentThread) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{45}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *AgentThread) GetThreadId() string {
@@ -5902,7 +6563,7 @@ type CreateThreadRequest struct {
 
 func (x *CreateThreadRequest) Reset() {
 	*x = CreateThreadRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[46]
+	mi := &file_domain_agent_agent_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5914,7 +6575,7 @@ func (x *CreateThreadRequest) String() string {
 func (*CreateThreadRequest) ProtoMessage() {}
 
 func (x *CreateThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[46]
+	mi := &file_domain_agent_agent_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5927,7 +6588,7 @@ func (x *CreateThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateThreadRequest.ProtoReflect.Descriptor instead.
 func (*CreateThreadRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{46}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *CreateThreadRequest) GetConversationId() string {
@@ -5960,7 +6621,7 @@ type CreateThreadResponse struct {
 
 func (x *CreateThreadResponse) Reset() {
 	*x = CreateThreadResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[47]
+	mi := &file_domain_agent_agent_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5972,7 +6633,7 @@ func (x *CreateThreadResponse) String() string {
 func (*CreateThreadResponse) ProtoMessage() {}
 
 func (x *CreateThreadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[47]
+	mi := &file_domain_agent_agent_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5985,7 +6646,7 @@ func (x *CreateThreadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateThreadResponse.ProtoReflect.Descriptor instead.
 func (*CreateThreadResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{47}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *CreateThreadResponse) GetThread() *AgentThread {
@@ -6004,7 +6665,7 @@ type ListThreadsRequest struct {
 
 func (x *ListThreadsRequest) Reset() {
 	*x = ListThreadsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[48]
+	mi := &file_domain_agent_agent_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6016,7 +6677,7 @@ func (x *ListThreadsRequest) String() string {
 func (*ListThreadsRequest) ProtoMessage() {}
 
 func (x *ListThreadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[48]
+	mi := &file_domain_agent_agent_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6029,7 +6690,7 @@ func (x *ListThreadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListThreadsRequest.ProtoReflect.Descriptor instead.
 func (*ListThreadsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{48}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListThreadsRequest) GetConversationId() string {
@@ -6048,7 +6709,7 @@ type ListThreadsResponse struct {
 
 func (x *ListThreadsResponse) Reset() {
 	*x = ListThreadsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[49]
+	mi := &file_domain_agent_agent_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6060,7 +6721,7 @@ func (x *ListThreadsResponse) String() string {
 func (*ListThreadsResponse) ProtoMessage() {}
 
 func (x *ListThreadsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[49]
+	mi := &file_domain_agent_agent_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6073,7 +6734,7 @@ func (x *ListThreadsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListThreadsResponse.ProtoReflect.Descriptor instead.
 func (*ListThreadsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{49}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListThreadsResponse) GetThreads() []*AgentThread {
@@ -6093,7 +6754,7 @@ type ListThreadMessagesRequest struct {
 
 func (x *ListThreadMessagesRequest) Reset() {
 	*x = ListThreadMessagesRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[50]
+	mi := &file_domain_agent_agent_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6105,7 +6766,7 @@ func (x *ListThreadMessagesRequest) String() string {
 func (*ListThreadMessagesRequest) ProtoMessage() {}
 
 func (x *ListThreadMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[50]
+	mi := &file_domain_agent_agent_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6118,7 +6779,7 @@ func (x *ListThreadMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListThreadMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListThreadMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{50}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ListThreadMessagesRequest) GetThreadId() string {
@@ -6144,7 +6805,7 @@ type ListThreadMessagesResponse struct {
 
 func (x *ListThreadMessagesResponse) Reset() {
 	*x = ListThreadMessagesResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[51]
+	mi := &file_domain_agent_agent_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6156,7 +6817,7 @@ func (x *ListThreadMessagesResponse) String() string {
 func (*ListThreadMessagesResponse) ProtoMessage() {}
 
 func (x *ListThreadMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[51]
+	mi := &file_domain_agent_agent_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6169,7 +6830,7 @@ func (x *ListThreadMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListThreadMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListThreadMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{51}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListThreadMessagesResponse) GetMessages() []*AgentMessage {
@@ -6205,7 +6866,7 @@ type Agent struct {
 
 func (x *Agent) Reset() {
 	*x = Agent{}
-	mi := &file_domain_agent_agent_proto_msgTypes[52]
+	mi := &file_domain_agent_agent_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6217,7 +6878,7 @@ func (x *Agent) String() string {
 func (*Agent) ProtoMessage() {}
 
 func (x *Agent) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[52]
+	mi := &file_domain_agent_agent_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6230,7 +6891,7 @@ func (x *Agent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Agent.ProtoReflect.Descriptor instead.
 func (*Agent) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{52}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *Agent) GetAgentId() string {
@@ -6356,7 +7017,7 @@ type ListAgentsRequest struct {
 
 func (x *ListAgentsRequest) Reset() {
 	*x = ListAgentsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[53]
+	mi := &file_domain_agent_agent_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6368,7 +7029,7 @@ func (x *ListAgentsRequest) String() string {
 func (*ListAgentsRequest) ProtoMessage() {}
 
 func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[53]
+	mi := &file_domain_agent_agent_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6381,7 +7042,7 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{53}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListAgentsRequest) GetVisibility() AgentVisibility {
@@ -6415,7 +7076,7 @@ type ListAgentsResponse struct {
 
 func (x *ListAgentsResponse) Reset() {
 	*x = ListAgentsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[54]
+	mi := &file_domain_agent_agent_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6427,7 +7088,7 @@ func (x *ListAgentsResponse) String() string {
 func (*ListAgentsResponse) ProtoMessage() {}
 
 func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[54]
+	mi := &file_domain_agent_agent_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6440,7 +7101,7 @@ func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{54}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListAgentsResponse) GetAgents() []*Agent {
@@ -6466,7 +7127,7 @@ type GetAgentRequest struct {
 
 func (x *GetAgentRequest) Reset() {
 	*x = GetAgentRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[55]
+	mi := &file_domain_agent_agent_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6478,7 +7139,7 @@ func (x *GetAgentRequest) String() string {
 func (*GetAgentRequest) ProtoMessage() {}
 
 func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[55]
+	mi := &file_domain_agent_agent_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6491,7 +7152,7 @@ func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{55}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetAgentRequest) GetAgentId() string {
@@ -6510,7 +7171,7 @@ type GetAgentResponse struct {
 
 func (x *GetAgentResponse) Reset() {
 	*x = GetAgentResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[56]
+	mi := &file_domain_agent_agent_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6522,7 +7183,7 @@ func (x *GetAgentResponse) String() string {
 func (*GetAgentResponse) ProtoMessage() {}
 
 func (x *GetAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[56]
+	mi := &file_domain_agent_agent_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6535,7 +7196,7 @@ func (x *GetAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentResponse.ProtoReflect.Descriptor instead.
 func (*GetAgentResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{56}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GetAgentResponse) GetAgent() *Agent {
@@ -6564,7 +7225,7 @@ type CreateAgentRequest struct {
 
 func (x *CreateAgentRequest) Reset() {
 	*x = CreateAgentRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[57]
+	mi := &file_domain_agent_agent_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6576,7 +7237,7 @@ func (x *CreateAgentRequest) String() string {
 func (*CreateAgentRequest) ProtoMessage() {}
 
 func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[57]
+	mi := &file_domain_agent_agent_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6589,7 +7250,7 @@ func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAgentRequest.ProtoReflect.Descriptor instead.
 func (*CreateAgentRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{57}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *CreateAgentRequest) GetName() string {
@@ -6678,7 +7339,7 @@ type CreateAgentResponse struct {
 
 func (x *CreateAgentResponse) Reset() {
 	*x = CreateAgentResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[58]
+	mi := &file_domain_agent_agent_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6690,7 +7351,7 @@ func (x *CreateAgentResponse) String() string {
 func (*CreateAgentResponse) ProtoMessage() {}
 
 func (x *CreateAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[58]
+	mi := &file_domain_agent_agent_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6703,7 +7364,7 @@ func (x *CreateAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAgentResponse.ProtoReflect.Descriptor instead.
 func (*CreateAgentResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{58}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *CreateAgentResponse) GetAgent() *Agent {
@@ -6734,7 +7395,7 @@ type UpdateAgentRequest struct {
 
 func (x *UpdateAgentRequest) Reset() {
 	*x = UpdateAgentRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[59]
+	mi := &file_domain_agent_agent_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6746,7 +7407,7 @@ func (x *UpdateAgentRequest) String() string {
 func (*UpdateAgentRequest) ProtoMessage() {}
 
 func (x *UpdateAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[59]
+	mi := &file_domain_agent_agent_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6759,7 +7420,7 @@ func (x *UpdateAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAgentRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{59}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *UpdateAgentRequest) GetAgentId() string {
@@ -6862,7 +7523,7 @@ type UpdateAgentResponse struct {
 
 func (x *UpdateAgentResponse) Reset() {
 	*x = UpdateAgentResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[60]
+	mi := &file_domain_agent_agent_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6874,7 +7535,7 @@ func (x *UpdateAgentResponse) String() string {
 func (*UpdateAgentResponse) ProtoMessage() {}
 
 func (x *UpdateAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[60]
+	mi := &file_domain_agent_agent_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6887,7 +7548,7 @@ func (x *UpdateAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentResponse.ProtoReflect.Descriptor instead.
 func (*UpdateAgentResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{60}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *UpdateAgentResponse) GetAgent() *Agent {
@@ -6898,15 +7559,16 @@ func (x *UpdateAgentResponse) GetAgent() *Agent {
 }
 
 type DeleteAgentRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	AgentId           string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	ExpectedScopeHash string                 `protobuf:"bytes,2,opt,name=expected_scope_hash,json=expectedScopeHash,proto3" json:"expected_scope_hash,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *DeleteAgentRequest) Reset() {
 	*x = DeleteAgentRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[61]
+	mi := &file_domain_agent_agent_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6918,7 +7580,7 @@ func (x *DeleteAgentRequest) String() string {
 func (*DeleteAgentRequest) ProtoMessage() {}
 
 func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[61]
+	mi := &file_domain_agent_agent_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6931,7 +7593,7 @@ func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{61}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *DeleteAgentRequest) GetAgentId() string {
@@ -6939,6 +7601,234 @@ func (x *DeleteAgentRequest) GetAgentId() string {
 		return x.AgentId
 	}
 	return ""
+}
+
+func (x *DeleteAgentRequest) GetExpectedScopeHash() string {
+	if x != nil {
+		return x.ExpectedScopeHash
+	}
+	return ""
+}
+
+type PreviewAgentDeletionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewAgentDeletionRequest) Reset() {
+	*x = PreviewAgentDeletionRequest{}
+	mi := &file_domain_agent_agent_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewAgentDeletionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewAgentDeletionRequest) ProtoMessage() {}
+
+func (x *PreviewAgentDeletionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewAgentDeletionRequest.ProtoReflect.Descriptor instead.
+func (*PreviewAgentDeletionRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *PreviewAgentDeletionRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+// Read projection of the original owners; no deletion state is stored here.
+type AgentDeletionImpact struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Kind           string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Id             string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Name           string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	ConversationId string                 `protobuf:"bytes,4,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	Revision       uint64                 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
+	Detail         string                 `protobuf:"bytes,6,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AgentDeletionImpact) Reset() {
+	*x = AgentDeletionImpact{}
+	mi := &file_domain_agent_agent_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentDeletionImpact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentDeletionImpact) ProtoMessage() {}
+
+func (x *AgentDeletionImpact) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentDeletionImpact.ProtoReflect.Descriptor instead.
+func (*AgentDeletionImpact) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *AgentDeletionImpact) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AgentDeletionImpact) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AgentDeletionImpact) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AgentDeletionImpact) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *AgentDeletionImpact) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *AgentDeletionImpact) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+type PreviewAgentDeletionResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	AgentId           string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	ScopeHash         string                 `protobuf:"bytes,2,opt,name=scope_hash,json=scopeHash,proto3" json:"scope_hash,omitempty"`
+	Blockers          []*AgentDeletionImpact `protobuf:"bytes,3,rep,name=blockers,proto3" json:"blockers,omitempty"`
+	Removed           []*AgentDeletionImpact `protobuf:"bytes,4,rep,name=removed,proto3" json:"removed,omitempty"`
+	Retained          []*AgentDeletionImpact `protobuf:"bytes,5,rep,name=retained,proto3" json:"retained,omitempty"`
+	CleanedSessionIds []string               `protobuf:"bytes,6,rep,name=cleaned_session_ids,json=cleanedSessionIds,proto3" json:"cleaned_session_ids,omitempty"`
+	PendingSessionIds []string               `protobuf:"bytes,7,rep,name=pending_session_ids,json=pendingSessionIds,proto3" json:"pending_session_ids,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *PreviewAgentDeletionResponse) Reset() {
+	*x = PreviewAgentDeletionResponse{}
+	mi := &file_domain_agent_agent_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewAgentDeletionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewAgentDeletionResponse) ProtoMessage() {}
+
+func (x *PreviewAgentDeletionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewAgentDeletionResponse.ProtoReflect.Descriptor instead.
+func (*PreviewAgentDeletionResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *PreviewAgentDeletionResponse) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *PreviewAgentDeletionResponse) GetScopeHash() string {
+	if x != nil {
+		return x.ScopeHash
+	}
+	return ""
+}
+
+func (x *PreviewAgentDeletionResponse) GetBlockers() []*AgentDeletionImpact {
+	if x != nil {
+		return x.Blockers
+	}
+	return nil
+}
+
+func (x *PreviewAgentDeletionResponse) GetRemoved() []*AgentDeletionImpact {
+	if x != nil {
+		return x.Removed
+	}
+	return nil
+}
+
+func (x *PreviewAgentDeletionResponse) GetRetained() []*AgentDeletionImpact {
+	if x != nil {
+		return x.Retained
+	}
+	return nil
+}
+
+func (x *PreviewAgentDeletionResponse) GetCleanedSessionIds() []string {
+	if x != nil {
+		return x.CleanedSessionIds
+	}
+	return nil
+}
+
+func (x *PreviewAgentDeletionResponse) GetPendingSessionIds() []string {
+	if x != nil {
+		return x.PendingSessionIds
+	}
+	return nil
 }
 
 type DeleteAgentResponse struct {
@@ -6950,7 +7840,7 @@ type DeleteAgentResponse struct {
 
 func (x *DeleteAgentResponse) Reset() {
 	*x = DeleteAgentResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[62]
+	mi := &file_domain_agent_agent_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6962,7 +7852,7 @@ func (x *DeleteAgentResponse) String() string {
 func (*DeleteAgentResponse) ProtoMessage() {}
 
 func (x *DeleteAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[62]
+	mi := &file_domain_agent_agent_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6975,7 +7865,7 @@ func (x *DeleteAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAgentResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{62}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *DeleteAgentResponse) GetSuccess() bool {
@@ -7004,7 +7894,7 @@ type KnowledgeResource struct {
 
 func (x *KnowledgeResource) Reset() {
 	*x = KnowledgeResource{}
-	mi := &file_domain_agent_agent_proto_msgTypes[63]
+	mi := &file_domain_agent_agent_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7016,7 +7906,7 @@ func (x *KnowledgeResource) String() string {
 func (*KnowledgeResource) ProtoMessage() {}
 
 func (x *KnowledgeResource) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[63]
+	mi := &file_domain_agent_agent_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7029,7 +7919,7 @@ func (x *KnowledgeResource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KnowledgeResource.ProtoReflect.Descriptor instead.
 func (*KnowledgeResource) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{63}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *KnowledgeResource) GetResourceId() string {
@@ -7124,7 +8014,7 @@ type KnowledgeChunkReference struct {
 
 func (x *KnowledgeChunkReference) Reset() {
 	*x = KnowledgeChunkReference{}
-	mi := &file_domain_agent_agent_proto_msgTypes[64]
+	mi := &file_domain_agent_agent_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7136,7 +8026,7 @@ func (x *KnowledgeChunkReference) String() string {
 func (*KnowledgeChunkReference) ProtoMessage() {}
 
 func (x *KnowledgeChunkReference) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[64]
+	mi := &file_domain_agent_agent_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7149,7 +8039,7 @@ func (x *KnowledgeChunkReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KnowledgeChunkReference.ProtoReflect.Descriptor instead.
 func (*KnowledgeChunkReference) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{64}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *KnowledgeChunkReference) GetChunkId() string {
@@ -7236,7 +8126,7 @@ type AgentMessage struct {
 
 func (x *AgentMessage) Reset() {
 	*x = AgentMessage{}
-	mi := &file_domain_agent_agent_proto_msgTypes[65]
+	mi := &file_domain_agent_agent_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7248,7 +8138,7 @@ func (x *AgentMessage) String() string {
 func (*AgentMessage) ProtoMessage() {}
 
 func (x *AgentMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[65]
+	mi := &file_domain_agent_agent_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7261,7 +8151,7 @@ func (x *AgentMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentMessage.ProtoReflect.Descriptor instead.
 func (*AgentMessage) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{65}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *AgentMessage) GetMessageId() string {
@@ -7444,13 +8334,14 @@ type ExecuteTurnRequest struct {
 	ThinkingMode    string                `protobuf:"bytes,22,opt,name=thinking_mode,json=thinkingMode,proto3" json:"thinking_mode,omitempty"`
 	Attachments     []*AgentAttachmentRef `protobuf:"bytes,23,rep,name=attachments,proto3" json:"attachments,omitempty"`
 	RequestedBudget *RuntimeBudget        `protobuf:"bytes,24,opt,name=requested_budget,json=requestedBudget,proto3" json:"requested_budget,omitempty"`
+	AdmissionIntent TurnAdmissionIntent   `protobuf:"varint,25,opt,name=admission_intent,json=admissionIntent,proto3,enum=peers_touch.model.agent.v1.TurnAdmissionIntent" json:"admission_intent,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ExecuteTurnRequest) Reset() {
 	*x = ExecuteTurnRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[66]
+	mi := &file_domain_agent_agent_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7462,7 +8353,7 @@ func (x *ExecuteTurnRequest) String() string {
 func (*ExecuteTurnRequest) ProtoMessage() {}
 
 func (x *ExecuteTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[66]
+	mi := &file_domain_agent_agent_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7475,7 +8366,7 @@ func (x *ExecuteTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteTurnRequest.ProtoReflect.Descriptor instead.
 func (*ExecuteTurnRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{66}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ExecuteTurnRequest) GetConversationId() string {
@@ -7590,6 +8481,13 @@ func (x *ExecuteTurnRequest) GetRequestedBudget() *RuntimeBudget {
 	return nil
 }
 
+func (x *ExecuteTurnRequest) GetAdmissionIntent() TurnAdmissionIntent {
+	if x != nil {
+		return x.AdmissionIntent
+	}
+	return TurnAdmissionIntent_TURN_ADMISSION_INTENT_UNSPECIFIED
+}
+
 type ExecuteTurnResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Turn            *Turn                  `protobuf:"bytes,1,opt,name=turn,proto3" json:"turn,omitempty"`
@@ -7605,7 +8503,7 @@ type ExecuteTurnResponse struct {
 
 func (x *ExecuteTurnResponse) Reset() {
 	*x = ExecuteTurnResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[67]
+	mi := &file_domain_agent_agent_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7617,7 +8515,7 @@ func (x *ExecuteTurnResponse) String() string {
 func (*ExecuteTurnResponse) ProtoMessage() {}
 
 func (x *ExecuteTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[67]
+	mi := &file_domain_agent_agent_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7630,7 +8528,7 @@ func (x *ExecuteTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteTurnResponse.ProtoReflect.Descriptor instead.
 func (*ExecuteTurnResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{67}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ExecuteTurnResponse) GetTurn() *Turn {
@@ -7668,6 +8566,518 @@ func (x *ExecuteTurnResponse) GetAdmission() *TurnAdmission {
 	return nil
 }
 
+// A direction is an explicit same-attempt command for one original tool batch.
+// The batch identity and iteration fence the next provider dispatch.
+type TurnDirection struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	DirectionId            string                 `protobuf:"bytes,1,opt,name=direction_id,json=directionId,proto3" json:"direction_id,omitempty"`
+	ConversationId         string                 `protobuf:"bytes,2,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId                 string                 `protobuf:"bytes,3,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId              string                 `protobuf:"bytes,4,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ToolBatchId            string                 `protobuf:"bytes,5,opt,name=tool_batch_id,json=toolBatchId,proto3" json:"tool_batch_id,omitempty"`
+	BoundaryIteration      uint32                 `protobuf:"varint,6,opt,name=boundary_iteration,json=boundaryIteration,proto3" json:"boundary_iteration,omitempty"`
+	Seq                    uint32                 `protobuf:"varint,7,opt,name=seq,proto3" json:"seq,omitempty"`
+	Text                   string                 `protobuf:"bytes,8,opt,name=text,proto3" json:"text,omitempty"`
+	Status                 string                 `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"`
+	ConsumedContinuationId string                 `protobuf:"bytes,10,opt,name=consumed_continuation_id,json=consumedContinuationId,proto3" json:"consumed_continuation_id,omitempty"`
+	CreatedAt              *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	AppliedAt              *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=applied_at,json=appliedAt,proto3" json:"applied_at,omitempty"`
+	CancelledAt            *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=cancelled_at,json=cancelledAt,proto3" json:"cancelled_at,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *TurnDirection) Reset() {
+	*x = TurnDirection{}
+	mi := &file_domain_agent_agent_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnDirection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnDirection) ProtoMessage() {}
+
+func (x *TurnDirection) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnDirection.ProtoReflect.Descriptor instead.
+func (*TurnDirection) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *TurnDirection) GetDirectionId() string {
+	if x != nil {
+		return x.DirectionId
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetToolBatchId() string {
+	if x != nil {
+		return x.ToolBatchId
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetBoundaryIteration() uint32 {
+	if x != nil {
+		return x.BoundaryIteration
+	}
+	return 0
+}
+
+func (x *TurnDirection) GetSeq() uint32 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *TurnDirection) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetConsumedContinuationId() string {
+	if x != nil {
+		return x.ConsumedContinuationId
+	}
+	return ""
+}
+
+func (x *TurnDirection) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *TurnDirection) GetAppliedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AppliedAt
+	}
+	return nil
+}
+
+func (x *TurnDirection) GetCancelledAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CancelledAt
+	}
+	return nil
+}
+
+type SubmitTurnDirectionRequest struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId       string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId               string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId            string                 `protobuf:"bytes,3,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ToolBatchId          string                 `protobuf:"bytes,4,opt,name=tool_batch_id,json=toolBatchId,proto3" json:"tool_batch_id,omitempty"`
+	BoundaryIteration    uint32                 `protobuf:"varint,5,opt,name=boundary_iteration,json=boundaryIteration,proto3" json:"boundary_iteration,omitempty"`
+	ClientIdempotencyKey string                 `protobuf:"bytes,6,opt,name=client_idempotency_key,json=clientIdempotencyKey,proto3" json:"client_idempotency_key,omitempty"`
+	Text                 string                 `protobuf:"bytes,7,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *SubmitTurnDirectionRequest) Reset() {
+	*x = SubmitTurnDirectionRequest{}
+	mi := &file_domain_agent_agent_proto_msgTypes[77]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitTurnDirectionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitTurnDirectionRequest) ProtoMessage() {}
+
+func (x *SubmitTurnDirectionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[77]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitTurnDirectionRequest.ProtoReflect.Descriptor instead.
+func (*SubmitTurnDirectionRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{77}
+}
+
+func (x *SubmitTurnDirectionRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *SubmitTurnDirectionRequest) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *SubmitTurnDirectionRequest) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *SubmitTurnDirectionRequest) GetToolBatchId() string {
+	if x != nil {
+		return x.ToolBatchId
+	}
+	return ""
+}
+
+func (x *SubmitTurnDirectionRequest) GetBoundaryIteration() uint32 {
+	if x != nil {
+		return x.BoundaryIteration
+	}
+	return 0
+}
+
+func (x *SubmitTurnDirectionRequest) GetClientIdempotencyKey() string {
+	if x != nil {
+		return x.ClientIdempotencyKey
+	}
+	return ""
+}
+
+func (x *SubmitTurnDirectionRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type SubmitTurnDirectionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Direction     *TurnDirection         `protobuf:"bytes,1,opt,name=direction,proto3" json:"direction,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitTurnDirectionResponse) Reset() {
+	*x = SubmitTurnDirectionResponse{}
+	mi := &file_domain_agent_agent_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitTurnDirectionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitTurnDirectionResponse) ProtoMessage() {}
+
+func (x *SubmitTurnDirectionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitTurnDirectionResponse.ProtoReflect.Descriptor instead.
+func (*SubmitTurnDirectionResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{78}
+}
+
+func (x *SubmitTurnDirectionResponse) GetDirection() *TurnDirection {
+	if x != nil {
+		return x.Direction
+	}
+	return nil
+}
+
+type ListTurnDirectionsRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId         string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListTurnDirectionsRequest) Reset() {
+	*x = ListTurnDirectionsRequest{}
+	mi := &file_domain_agent_agent_proto_msgTypes[79]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTurnDirectionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTurnDirectionsRequest) ProtoMessage() {}
+
+func (x *ListTurnDirectionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[79]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTurnDirectionsRequest.ProtoReflect.Descriptor instead.
+func (*ListTurnDirectionsRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{79}
+}
+
+func (x *ListTurnDirectionsRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ListTurnDirectionsRequest) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+type ListTurnDirectionsResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Directions        []*TurnDirection       `protobuf:"bytes,1,rep,name=directions,proto3" json:"directions,omitempty"`
+	AttemptId         string                 `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ToolBatchId       string                 `protobuf:"bytes,3,opt,name=tool_batch_id,json=toolBatchId,proto3" json:"tool_batch_id,omitempty"`
+	BoundaryIteration uint32                 `protobuf:"varint,4,opt,name=boundary_iteration,json=boundaryIteration,proto3" json:"boundary_iteration,omitempty"`
+	// running_tool / settled / unavailable. These are Station facts, not
+	// permission inferred by the client from its streaming connection.
+	BoundaryState string `protobuf:"bytes,5,opt,name=boundary_state,json=boundaryState,proto3" json:"boundary_state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListTurnDirectionsResponse) Reset() {
+	*x = ListTurnDirectionsResponse{}
+	mi := &file_domain_agent_agent_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTurnDirectionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTurnDirectionsResponse) ProtoMessage() {}
+
+func (x *ListTurnDirectionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTurnDirectionsResponse.ProtoReflect.Descriptor instead.
+func (*ListTurnDirectionsResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{80}
+}
+
+func (x *ListTurnDirectionsResponse) GetDirections() []*TurnDirection {
+	if x != nil {
+		return x.Directions
+	}
+	return nil
+}
+
+func (x *ListTurnDirectionsResponse) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *ListTurnDirectionsResponse) GetToolBatchId() string {
+	if x != nil {
+		return x.ToolBatchId
+	}
+	return ""
+}
+
+func (x *ListTurnDirectionsResponse) GetBoundaryIteration() uint32 {
+	if x != nil {
+		return x.BoundaryIteration
+	}
+	return 0
+}
+
+func (x *ListTurnDirectionsResponse) GetBoundaryState() string {
+	if x != nil {
+		return x.BoundaryState
+	}
+	return ""
+}
+
+type CancelTurnDirectionRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId         string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	DirectionId    string                 `protobuf:"bytes,3,opt,name=direction_id,json=directionId,proto3" json:"direction_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CancelTurnDirectionRequest) Reset() {
+	*x = CancelTurnDirectionRequest{}
+	mi := &file_domain_agent_agent_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelTurnDirectionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelTurnDirectionRequest) ProtoMessage() {}
+
+func (x *CancelTurnDirectionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelTurnDirectionRequest.ProtoReflect.Descriptor instead.
+func (*CancelTurnDirectionRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *CancelTurnDirectionRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *CancelTurnDirectionRequest) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *CancelTurnDirectionRequest) GetDirectionId() string {
+	if x != nil {
+		return x.DirectionId
+	}
+	return ""
+}
+
+type CancelTurnDirectionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Direction     *TurnDirection         `protobuf:"bytes,1,opt,name=direction,proto3" json:"direction,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelTurnDirectionResponse) Reset() {
+	*x = CancelTurnDirectionResponse{}
+	mi := &file_domain_agent_agent_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelTurnDirectionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelTurnDirectionResponse) ProtoMessage() {}
+
+func (x *CancelTurnDirectionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelTurnDirectionResponse.ProtoReflect.Descriptor instead.
+func (*CancelTurnDirectionResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *CancelTurnDirectionResponse) GetDirection() *TurnDirection {
+	if x != nil {
+		return x.Direction
+	}
+	return nil
+}
+
 type TurnTraceEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Turn          *Turn                  `protobuf:"bytes,1,opt,name=turn,proto3" json:"turn,omitempty"`
@@ -7678,7 +9088,7 @@ type TurnTraceEntry struct {
 
 func (x *TurnTraceEntry) Reset() {
 	*x = TurnTraceEntry{}
-	mi := &file_domain_agent_agent_proto_msgTypes[68]
+	mi := &file_domain_agent_agent_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7690,7 +9100,7 @@ func (x *TurnTraceEntry) String() string {
 func (*TurnTraceEntry) ProtoMessage() {}
 
 func (x *TurnTraceEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[68]
+	mi := &file_domain_agent_agent_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7703,7 +9113,7 @@ func (x *TurnTraceEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnTraceEntry.ProtoReflect.Descriptor instead.
 func (*TurnTraceEntry) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{68}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *TurnTraceEntry) GetTurn() *Turn {
@@ -7732,7 +9142,7 @@ type ListTurnTracesRequest struct {
 
 func (x *ListTurnTracesRequest) Reset() {
 	*x = ListTurnTracesRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[69]
+	mi := &file_domain_agent_agent_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7744,7 +9154,7 @@ func (x *ListTurnTracesRequest) String() string {
 func (*ListTurnTracesRequest) ProtoMessage() {}
 
 func (x *ListTurnTracesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[69]
+	mi := &file_domain_agent_agent_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7757,7 +9167,7 @@ func (x *ListTurnTracesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnTracesRequest.ProtoReflect.Descriptor instead.
 func (*ListTurnTracesRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{69}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ListTurnTracesRequest) GetAgentId() string {
@@ -7798,7 +9208,7 @@ type ListTurnTracesResponse struct {
 
 func (x *ListTurnTracesResponse) Reset() {
 	*x = ListTurnTracesResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[70]
+	mi := &file_domain_agent_agent_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7810,7 +9220,7 @@ func (x *ListTurnTracesResponse) String() string {
 func (*ListTurnTracesResponse) ProtoMessage() {}
 
 func (x *ListTurnTracesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[70]
+	mi := &file_domain_agent_agent_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7823,7 +9233,7 @@ func (x *ListTurnTracesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnTracesResponse.ProtoReflect.Descriptor instead.
 func (*ListTurnTracesResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{70}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ListTurnTracesResponse) GetEntries() []*TurnTraceEntry {
@@ -7850,7 +9260,7 @@ type GetTurnTraceRequest struct {
 
 func (x *GetTurnTraceRequest) Reset() {
 	*x = GetTurnTraceRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[71]
+	mi := &file_domain_agent_agent_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7862,7 +9272,7 @@ func (x *GetTurnTraceRequest) String() string {
 func (*GetTurnTraceRequest) ProtoMessage() {}
 
 func (x *GetTurnTraceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[71]
+	mi := &file_domain_agent_agent_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7875,7 +9285,7 @@ func (x *GetTurnTraceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnTraceRequest.ProtoReflect.Descriptor instead.
 func (*GetTurnTraceRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{71}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *GetTurnTraceRequest) GetTraceId() string {
@@ -7901,7 +9311,7 @@ type GetTurnTraceResponse struct {
 
 func (x *GetTurnTraceResponse) Reset() {
 	*x = GetTurnTraceResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[72]
+	mi := &file_domain_agent_agent_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7913,7 +9323,7 @@ func (x *GetTurnTraceResponse) String() string {
 func (*GetTurnTraceResponse) ProtoMessage() {}
 
 func (x *GetTurnTraceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[72]
+	mi := &file_domain_agent_agent_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7926,7 +9336,7 @@ func (x *GetTurnTraceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnTraceResponse.ProtoReflect.Descriptor instead.
 func (*GetTurnTraceResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{72}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *GetTurnTraceResponse) GetEntry() *TurnTraceEntry {
@@ -7954,7 +9364,7 @@ type ClientCapabilitySession struct {
 
 func (x *ClientCapabilitySession) Reset() {
 	*x = ClientCapabilitySession{}
-	mi := &file_domain_agent_agent_proto_msgTypes[73]
+	mi := &file_domain_agent_agent_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7966,7 +9376,7 @@ func (x *ClientCapabilitySession) String() string {
 func (*ClientCapabilitySession) ProtoMessage() {}
 
 func (x *ClientCapabilitySession) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[73]
+	mi := &file_domain_agent_agent_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7979,7 +9389,7 @@ func (x *ClientCapabilitySession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapabilitySession.ProtoReflect.Descriptor instead.
 func (*ClientCapabilitySession) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{73}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ClientCapabilitySession) GetSessionId() string {
@@ -8060,7 +9470,7 @@ type ListClientCapabilitySessionsRequest struct {
 
 func (x *ListClientCapabilitySessionsRequest) Reset() {
 	*x = ListClientCapabilitySessionsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[74]
+	mi := &file_domain_agent_agent_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8072,7 +9482,7 @@ func (x *ListClientCapabilitySessionsRequest) String() string {
 func (*ListClientCapabilitySessionsRequest) ProtoMessage() {}
 
 func (x *ListClientCapabilitySessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[74]
+	mi := &file_domain_agent_agent_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8085,7 +9495,7 @@ func (x *ListClientCapabilitySessionsRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListClientCapabilitySessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListClientCapabilitySessionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{74}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{89}
 }
 
 type ListClientCapabilitySessionsResponse struct {
@@ -8097,7 +9507,7 @@ type ListClientCapabilitySessionsResponse struct {
 
 func (x *ListClientCapabilitySessionsResponse) Reset() {
 	*x = ListClientCapabilitySessionsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[75]
+	mi := &file_domain_agent_agent_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8109,7 +9519,7 @@ func (x *ListClientCapabilitySessionsResponse) String() string {
 func (*ListClientCapabilitySessionsResponse) ProtoMessage() {}
 
 func (x *ListClientCapabilitySessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[75]
+	mi := &file_domain_agent_agent_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8122,7 +9532,7 @@ func (x *ListClientCapabilitySessionsResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListClientCapabilitySessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListClientCapabilitySessionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{75}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ListClientCapabilitySessionsResponse) GetSessions() []*ClientCapabilitySession {
@@ -8144,7 +9554,7 @@ type ListConversationsRequest struct {
 
 func (x *ListConversationsRequest) Reset() {
 	*x = ListConversationsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[76]
+	mi := &file_domain_agent_agent_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8156,7 +9566,7 @@ func (x *ListConversationsRequest) String() string {
 func (*ListConversationsRequest) ProtoMessage() {}
 
 func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[76]
+	mi := &file_domain_agent_agent_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8169,7 +9579,7 @@ func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsRequest.ProtoReflect.Descriptor instead.
 func (*ListConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{76}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *ListConversationsRequest) GetAgentId() string {
@@ -8211,7 +9621,7 @@ type ListConversationsResponse struct {
 
 func (x *ListConversationsResponse) Reset() {
 	*x = ListConversationsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[77]
+	mi := &file_domain_agent_agent_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8223,7 +9633,7 @@ func (x *ListConversationsResponse) String() string {
 func (*ListConversationsResponse) ProtoMessage() {}
 
 func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[77]
+	mi := &file_domain_agent_agent_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8236,7 +9646,7 @@ func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{77}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ListConversationsResponse) GetConversations() []*Conversation {
@@ -8269,7 +9679,7 @@ type GetConversationRequest struct {
 
 func (x *GetConversationRequest) Reset() {
 	*x = GetConversationRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[78]
+	mi := &file_domain_agent_agent_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8281,7 +9691,7 @@ func (x *GetConversationRequest) String() string {
 func (*GetConversationRequest) ProtoMessage() {}
 
 func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[78]
+	mi := &file_domain_agent_agent_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8294,7 +9704,7 @@ func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationRequest.ProtoReflect.Descriptor instead.
 func (*GetConversationRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{78}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *GetConversationRequest) GetConversationId() string {
@@ -8313,7 +9723,7 @@ type GetConversationResponse struct {
 
 func (x *GetConversationResponse) Reset() {
 	*x = GetConversationResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[79]
+	mi := &file_domain_agent_agent_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8325,7 +9735,7 @@ func (x *GetConversationResponse) String() string {
 func (*GetConversationResponse) ProtoMessage() {}
 
 func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[79]
+	mi := &file_domain_agent_agent_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8338,7 +9748,7 @@ func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationResponse.ProtoReflect.Descriptor instead.
 func (*GetConversationResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{79}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *GetConversationResponse) GetConversation() *Conversation {
@@ -8361,7 +9771,7 @@ type CreateConversationRequest struct {
 
 func (x *CreateConversationRequest) Reset() {
 	*x = CreateConversationRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[80]
+	mi := &file_domain_agent_agent_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8373,7 +9783,7 @@ func (x *CreateConversationRequest) String() string {
 func (*CreateConversationRequest) ProtoMessage() {}
 
 func (x *CreateConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[80]
+	mi := &file_domain_agent_agent_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8386,7 +9796,7 @@ func (x *CreateConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateConversationRequest.ProtoReflect.Descriptor instead.
 func (*CreateConversationRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{80}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *CreateConversationRequest) GetAgentId() string {
@@ -8433,7 +9843,7 @@ type CreateConversationResponse struct {
 
 func (x *CreateConversationResponse) Reset() {
 	*x = CreateConversationResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[81]
+	mi := &file_domain_agent_agent_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8445,7 +9855,7 @@ func (x *CreateConversationResponse) String() string {
 func (*CreateConversationResponse) ProtoMessage() {}
 
 func (x *CreateConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[81]
+	mi := &file_domain_agent_agent_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8458,7 +9868,7 @@ func (x *CreateConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateConversationResponse.ProtoReflect.Descriptor instead.
 func (*CreateConversationResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{81}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *CreateConversationResponse) GetConversation() *Conversation {
@@ -8486,7 +9896,7 @@ type UpdateConversationRequest struct {
 
 func (x *UpdateConversationRequest) Reset() {
 	*x = UpdateConversationRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[82]
+	mi := &file_domain_agent_agent_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8498,7 +9908,7 @@ func (x *UpdateConversationRequest) String() string {
 func (*UpdateConversationRequest) ProtoMessage() {}
 
 func (x *UpdateConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[82]
+	mi := &file_domain_agent_agent_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8511,7 +9921,7 @@ func (x *UpdateConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConversationRequest.ProtoReflect.Descriptor instead.
 func (*UpdateConversationRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{82}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *UpdateConversationRequest) GetConversationId() string {
@@ -8579,7 +9989,7 @@ type UpdateConversationResponse struct {
 
 func (x *UpdateConversationResponse) Reset() {
 	*x = UpdateConversationResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[83]
+	mi := &file_domain_agent_agent_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8591,7 +10001,7 @@ func (x *UpdateConversationResponse) String() string {
 func (*UpdateConversationResponse) ProtoMessage() {}
 
 func (x *UpdateConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[83]
+	mi := &file_domain_agent_agent_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8604,7 +10014,7 @@ func (x *UpdateConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConversationResponse.ProtoReflect.Descriptor instead.
 func (*UpdateConversationResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{83}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *UpdateConversationResponse) GetConversation() *Conversation {
@@ -8625,7 +10035,7 @@ type ArchiveConversationRequest struct {
 
 func (x *ArchiveConversationRequest) Reset() {
 	*x = ArchiveConversationRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[84]
+	mi := &file_domain_agent_agent_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8637,7 +10047,7 @@ func (x *ArchiveConversationRequest) String() string {
 func (*ArchiveConversationRequest) ProtoMessage() {}
 
 func (x *ArchiveConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[84]
+	mi := &file_domain_agent_agent_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8650,7 +10060,7 @@ func (x *ArchiveConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveConversationRequest.ProtoReflect.Descriptor instead.
 func (*ArchiveConversationRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{84}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ArchiveConversationRequest) GetConversationId() string {
@@ -8683,7 +10093,7 @@ type ArchiveConversationResponse struct {
 
 func (x *ArchiveConversationResponse) Reset() {
 	*x = ArchiveConversationResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[85]
+	mi := &file_domain_agent_agent_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8695,7 +10105,7 @@ func (x *ArchiveConversationResponse) String() string {
 func (*ArchiveConversationResponse) ProtoMessage() {}
 
 func (x *ArchiveConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[85]
+	mi := &file_domain_agent_agent_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8708,7 +10118,7 @@ func (x *ArchiveConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveConversationResponse.ProtoReflect.Descriptor instead.
 func (*ArchiveConversationResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{85}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ArchiveConversationResponse) GetSuccess() bool {
@@ -8728,7 +10138,7 @@ type RestoreConversationRequest struct {
 
 func (x *RestoreConversationRequest) Reset() {
 	*x = RestoreConversationRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[86]
+	mi := &file_domain_agent_agent_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8740,7 +10150,7 @@ func (x *RestoreConversationRequest) String() string {
 func (*RestoreConversationRequest) ProtoMessage() {}
 
 func (x *RestoreConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[86]
+	mi := &file_domain_agent_agent_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8753,7 +10163,7 @@ func (x *RestoreConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreConversationRequest.ProtoReflect.Descriptor instead.
 func (*RestoreConversationRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{86}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *RestoreConversationRequest) GetConversationId() string {
@@ -8779,7 +10189,7 @@ type RestoreConversationResponse struct {
 
 func (x *RestoreConversationResponse) Reset() {
 	*x = RestoreConversationResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[87]
+	mi := &file_domain_agent_agent_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8791,7 +10201,7 @@ func (x *RestoreConversationResponse) String() string {
 func (*RestoreConversationResponse) ProtoMessage() {}
 
 func (x *RestoreConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[87]
+	mi := &file_domain_agent_agent_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8804,7 +10214,7 @@ func (x *RestoreConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreConversationResponse.ProtoReflect.Descriptor instead.
 func (*RestoreConversationResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{87}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *RestoreConversationResponse) GetConversation() *Conversation {
@@ -8827,7 +10237,7 @@ type ListMessagesRequest struct {
 
 func (x *ListMessagesRequest) Reset() {
 	*x = ListMessagesRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[88]
+	mi := &file_domain_agent_agent_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8839,7 +10249,7 @@ func (x *ListMessagesRequest) String() string {
 func (*ListMessagesRequest) ProtoMessage() {}
 
 func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[88]
+	mi := &file_domain_agent_agent_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8852,7 +10262,7 @@ func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{88}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ListMessagesRequest) GetConversationId() string {
@@ -8901,7 +10311,7 @@ type ListMessagesResponse struct {
 
 func (x *ListMessagesResponse) Reset() {
 	*x = ListMessagesResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[89]
+	mi := &file_domain_agent_agent_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8913,7 +10323,7 @@ func (x *ListMessagesResponse) String() string {
 func (*ListMessagesResponse) ProtoMessage() {}
 
 func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[89]
+	mi := &file_domain_agent_agent_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8926,7 +10336,7 @@ func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{89}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ListMessagesResponse) GetMessages() []*AgentMessage {
@@ -8969,7 +10379,7 @@ type AgentDefinition struct {
 
 func (x *AgentDefinition) Reset() {
 	*x = AgentDefinition{}
-	mi := &file_domain_agent_agent_proto_msgTypes[90]
+	mi := &file_domain_agent_agent_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8981,7 +10391,7 @@ func (x *AgentDefinition) String() string {
 func (*AgentDefinition) ProtoMessage() {}
 
 func (x *AgentDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[90]
+	mi := &file_domain_agent_agent_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8994,7 +10404,7 @@ func (x *AgentDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentDefinition.ProtoReflect.Descriptor instead.
 func (*AgentDefinition) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{90}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *AgentDefinition) GetAgentId() string {
@@ -9095,7 +10505,7 @@ type ConversationRuntimeBinding struct {
 
 func (x *ConversationRuntimeBinding) Reset() {
 	*x = ConversationRuntimeBinding{}
-	mi := &file_domain_agent_agent_proto_msgTypes[91]
+	mi := &file_domain_agent_agent_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9107,7 +10517,7 @@ func (x *ConversationRuntimeBinding) String() string {
 func (*ConversationRuntimeBinding) ProtoMessage() {}
 
 func (x *ConversationRuntimeBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[91]
+	mi := &file_domain_agent_agent_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9120,7 +10530,7 @@ func (x *ConversationRuntimeBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationRuntimeBinding.ProtoReflect.Descriptor instead.
 func (*ConversationRuntimeBinding) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{91}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *ConversationRuntimeBinding) GetRuntimeKind() RuntimeKind {
@@ -9225,7 +10635,7 @@ type RuntimeCapability struct {
 
 func (x *RuntimeCapability) Reset() {
 	*x = RuntimeCapability{}
-	mi := &file_domain_agent_agent_proto_msgTypes[92]
+	mi := &file_domain_agent_agent_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9237,7 +10647,7 @@ func (x *RuntimeCapability) String() string {
 func (*RuntimeCapability) ProtoMessage() {}
 
 func (x *RuntimeCapability) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[92]
+	mi := &file_domain_agent_agent_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9250,7 +10660,7 @@ func (x *RuntimeCapability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeCapability.ProtoReflect.Descriptor instead.
 func (*RuntimeCapability) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{92}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *RuntimeCapability) GetCapabilityId() string {
@@ -9286,7 +10696,7 @@ type RuntimeInputCapabilities struct {
 
 func (x *RuntimeInputCapabilities) Reset() {
 	*x = RuntimeInputCapabilities{}
-	mi := &file_domain_agent_agent_proto_msgTypes[93]
+	mi := &file_domain_agent_agent_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9298,7 +10708,7 @@ func (x *RuntimeInputCapabilities) String() string {
 func (*RuntimeInputCapabilities) ProtoMessage() {}
 
 func (x *RuntimeInputCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[93]
+	mi := &file_domain_agent_agent_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9311,7 +10721,7 @@ func (x *RuntimeInputCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeInputCapabilities.ProtoReflect.Descriptor instead.
 func (*RuntimeInputCapabilities) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{93}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *RuntimeInputCapabilities) GetText() bool {
@@ -9353,7 +10763,7 @@ type RuntimeOutputCapabilities struct {
 
 func (x *RuntimeOutputCapabilities) Reset() {
 	*x = RuntimeOutputCapabilities{}
-	mi := &file_domain_agent_agent_proto_msgTypes[94]
+	mi := &file_domain_agent_agent_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9365,7 +10775,7 @@ func (x *RuntimeOutputCapabilities) String() string {
 func (*RuntimeOutputCapabilities) ProtoMessage() {}
 
 func (x *RuntimeOutputCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[94]
+	mi := &file_domain_agent_agent_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9378,7 +10788,7 @@ func (x *RuntimeOutputCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeOutputCapabilities.ProtoReflect.Descriptor instead.
 func (*RuntimeOutputCapabilities) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{94}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *RuntimeOutputCapabilities) GetText() bool {
@@ -9414,7 +10824,7 @@ type RuntimeExecutionCapabilities struct {
 
 func (x *RuntimeExecutionCapabilities) Reset() {
 	*x = RuntimeExecutionCapabilities{}
-	mi := &file_domain_agent_agent_proto_msgTypes[95]
+	mi := &file_domain_agent_agent_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9426,7 +10836,7 @@ func (x *RuntimeExecutionCapabilities) String() string {
 func (*RuntimeExecutionCapabilities) ProtoMessage() {}
 
 func (x *RuntimeExecutionCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[95]
+	mi := &file_domain_agent_agent_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9439,7 +10849,7 @@ func (x *RuntimeExecutionCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeExecutionCapabilities.ProtoReflect.Descriptor instead.
 func (*RuntimeExecutionCapabilities) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{95}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *RuntimeExecutionCapabilities) GetStreaming() bool {
@@ -9481,7 +10891,7 @@ type RuntimeAgenticCapabilities struct {
 
 func (x *RuntimeAgenticCapabilities) Reset() {
 	*x = RuntimeAgenticCapabilities{}
-	mi := &file_domain_agent_agent_proto_msgTypes[96]
+	mi := &file_domain_agent_agent_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9493,7 +10903,7 @@ func (x *RuntimeAgenticCapabilities) String() string {
 func (*RuntimeAgenticCapabilities) ProtoMessage() {}
 
 func (x *RuntimeAgenticCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[96]
+	mi := &file_domain_agent_agent_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9506,7 +10916,7 @@ func (x *RuntimeAgenticCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeAgenticCapabilities.ProtoReflect.Descriptor instead.
 func (*RuntimeAgenticCapabilities) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{96}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *RuntimeAgenticCapabilities) GetNativeTools() bool {
@@ -9542,7 +10952,7 @@ type RuntimeCapabilityLimits struct {
 
 func (x *RuntimeCapabilityLimits) Reset() {
 	*x = RuntimeCapabilityLimits{}
-	mi := &file_domain_agent_agent_proto_msgTypes[97]
+	mi := &file_domain_agent_agent_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9554,7 +10964,7 @@ func (x *RuntimeCapabilityLimits) String() string {
 func (*RuntimeCapabilityLimits) ProtoMessage() {}
 
 func (x *RuntimeCapabilityLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[97]
+	mi := &file_domain_agent_agent_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9567,7 +10977,7 @@ func (x *RuntimeCapabilityLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeCapabilityLimits.ProtoReflect.Descriptor instead.
 func (*RuntimeCapabilityLimits) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{97}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *RuntimeCapabilityLimits) GetContextTokens() uint64 {
@@ -9609,7 +11019,7 @@ type RuntimeCapabilityProvenance struct {
 
 func (x *RuntimeCapabilityProvenance) Reset() {
 	*x = RuntimeCapabilityProvenance{}
-	mi := &file_domain_agent_agent_proto_msgTypes[98]
+	mi := &file_domain_agent_agent_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9621,7 +11031,7 @@ func (x *RuntimeCapabilityProvenance) String() string {
 func (*RuntimeCapabilityProvenance) ProtoMessage() {}
 
 func (x *RuntimeCapabilityProvenance) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[98]
+	mi := &file_domain_agent_agent_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9634,7 +11044,7 @@ func (x *RuntimeCapabilityProvenance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeCapabilityProvenance.ProtoReflect.Descriptor instead.
 func (*RuntimeCapabilityProvenance) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{98}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *RuntimeCapabilityProvenance) GetDiscoverySource() string {
@@ -9674,7 +11084,7 @@ type RuntimeCapabilitySnapshot struct {
 
 func (x *RuntimeCapabilitySnapshot) Reset() {
 	*x = RuntimeCapabilitySnapshot{}
-	mi := &file_domain_agent_agent_proto_msgTypes[99]
+	mi := &file_domain_agent_agent_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9686,7 +11096,7 @@ func (x *RuntimeCapabilitySnapshot) String() string {
 func (*RuntimeCapabilitySnapshot) ProtoMessage() {}
 
 func (x *RuntimeCapabilitySnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[99]
+	mi := &file_domain_agent_agent_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9699,7 +11109,7 @@ func (x *RuntimeCapabilitySnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeCapabilitySnapshot.ProtoReflect.Descriptor instead.
 func (*RuntimeCapabilitySnapshot) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{99}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *RuntimeCapabilitySnapshot) GetSnapshotId() string {
@@ -9759,25 +11169,26 @@ func (x *RuntimeCapabilitySnapshot) GetProvenance() *RuntimeCapabilityProvenance
 }
 
 type RuntimeSnapshot struct {
-	state                 protoimpl.MessageState     `protogen:"open.v1"`
-	RuntimeKind           RuntimeKind                `protobuf:"varint,1,opt,name=runtime_kind,json=runtimeKind,proto3,enum=peers_touch.model.agent.v1.RuntimeKind" json:"runtime_kind,omitempty"`
-	ProviderId            string                     `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
-	ModelId               string                     `protobuf:"bytes,3,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	RuntimeProfileId      string                     `protobuf:"bytes,4,opt,name=runtime_profile_id,json=runtimeProfileId,proto3" json:"runtime_profile_id,omitempty"`
-	Capabilities          *RuntimeCapabilitySnapshot `protobuf:"bytes,5,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
-	ProviderConfigVersion string                     `protobuf:"bytes,6,opt,name=provider_config_version,json=providerConfigVersion,proto3" json:"provider_config_version,omitempty"`
-	AgentConfigVersion    string                     `protobuf:"bytes,7,opt,name=agent_config_version,json=agentConfigVersion,proto3" json:"agent_config_version,omitempty"`
-	ExternalSessionId     string                     `protobuf:"bytes,8,opt,name=external_session_id,json=externalSessionId,proto3" json:"external_session_id,omitempty"`
-	ExternalSessionEpoch  uint64                     `protobuf:"varint,9,opt,name=external_session_epoch,json=externalSessionEpoch,proto3" json:"external_session_epoch,omitempty"`
-	ThinkingMode          string                     `protobuf:"bytes,10,opt,name=thinking_mode,json=thinkingMode,proto3" json:"thinking_mode,omitempty"`
-	Budget                *RuntimeBudget             `protobuf:"bytes,11,opt,name=budget,proto3" json:"budget,omitempty"`
+	state                 protoimpl.MessageState        `protogen:"open.v1"`
+	RuntimeKind           RuntimeKind                   `protobuf:"varint,1,opt,name=runtime_kind,json=runtimeKind,proto3,enum=peers_touch.model.agent.v1.RuntimeKind" json:"runtime_kind,omitempty"`
+	ProviderId            string                        `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	ModelId               string                        `protobuf:"bytes,3,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
+	RuntimeProfileId      string                        `protobuf:"bytes,4,opt,name=runtime_profile_id,json=runtimeProfileId,proto3" json:"runtime_profile_id,omitempty"`
+	Capabilities          *RuntimeCapabilitySnapshot    `protobuf:"bytes,5,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	ProviderConfigVersion string                        `protobuf:"bytes,6,opt,name=provider_config_version,json=providerConfigVersion,proto3" json:"provider_config_version,omitempty"`
+	AgentConfigVersion    string                        `protobuf:"bytes,7,opt,name=agent_config_version,json=agentConfigVersion,proto3" json:"agent_config_version,omitempty"`
+	ExternalSessionId     string                        `protobuf:"bytes,8,opt,name=external_session_id,json=externalSessionId,proto3" json:"external_session_id,omitempty"`
+	ExternalSessionEpoch  uint64                        `protobuf:"varint,9,opt,name=external_session_epoch,json=externalSessionEpoch,proto3" json:"external_session_epoch,omitempty"`
+	ThinkingMode          string                        `protobuf:"bytes,10,opt,name=thinking_mode,json=thinkingMode,proto3" json:"thinking_mode,omitempty"`
+	Budget                *RuntimeBudget                `protobuf:"bytes,11,opt,name=budget,proto3" json:"budget,omitempty"`
+	ToolApprovalRecovery  *ToolApprovalRecoverySnapshot `protobuf:"bytes,12,opt,name=tool_approval_recovery,json=toolApprovalRecovery,proto3" json:"tool_approval_recovery,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
 
 func (x *RuntimeSnapshot) Reset() {
 	*x = RuntimeSnapshot{}
-	mi := &file_domain_agent_agent_proto_msgTypes[100]
+	mi := &file_domain_agent_agent_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9789,7 +11200,7 @@ func (x *RuntimeSnapshot) String() string {
 func (*RuntimeSnapshot) ProtoMessage() {}
 
 func (x *RuntimeSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[100]
+	mi := &file_domain_agent_agent_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9802,7 +11213,7 @@ func (x *RuntimeSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeSnapshot.ProtoReflect.Descriptor instead.
 func (*RuntimeSnapshot) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{100}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *RuntimeSnapshot) GetRuntimeKind() RuntimeKind {
@@ -9882,6 +11293,151 @@ func (x *RuntimeSnapshot) GetBudget() *RuntimeBudget {
 	return nil
 }
 
+func (x *RuntimeSnapshot) GetToolApprovalRecovery() *ToolApprovalRecoverySnapshot {
+	if x != nil {
+		return x.ToolApprovalRecovery
+	}
+	return nil
+}
+
+// Original decision lineage and attempt-scoped restrictions, never an execution
+// receipt. Denied calls retain their original provider tool-call identities.
+type ToolApprovalRecoverySnapshot struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	SourceAttemptId    string                 `protobuf:"bytes,1,opt,name=source_attempt_id,json=sourceAttemptId,proto3" json:"source_attempt_id,omitempty"`
+	ToolBatchId        string                 `protobuf:"bytes,2,opt,name=tool_batch_id,json=toolBatchId,proto3" json:"tool_batch_id,omitempty"`
+	DecisionId         string                 `protobuf:"bytes,3,opt,name=decision_id,json=decisionId,proto3" json:"decision_id,omitempty"`
+	DeniedTools        []*DeniedToolIdentity  `protobuf:"bytes,4,rep,name=denied_tools,json=deniedTools,proto3" json:"denied_tools,omitempty"`
+	FeedbackMessageIds []string               `protobuf:"bytes,5,rep,name=feedback_message_ids,json=feedbackMessageIds,proto3" json:"feedback_message_ids,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ToolApprovalRecoverySnapshot) Reset() {
+	*x = ToolApprovalRecoverySnapshot{}
+	mi := &file_domain_agent_agent_proto_msgTypes[116]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolApprovalRecoverySnapshot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolApprovalRecoverySnapshot) ProtoMessage() {}
+
+func (x *ToolApprovalRecoverySnapshot) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[116]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolApprovalRecoverySnapshot.ProtoReflect.Descriptor instead.
+func (*ToolApprovalRecoverySnapshot) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{116}
+}
+
+func (x *ToolApprovalRecoverySnapshot) GetSourceAttemptId() string {
+	if x != nil {
+		return x.SourceAttemptId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoverySnapshot) GetToolBatchId() string {
+	if x != nil {
+		return x.ToolBatchId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoverySnapshot) GetDecisionId() string {
+	if x != nil {
+		return x.DecisionId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoverySnapshot) GetDeniedTools() []*DeniedToolIdentity {
+	if x != nil {
+		return x.DeniedTools
+	}
+	return nil
+}
+
+func (x *ToolApprovalRecoverySnapshot) GetFeedbackMessageIds() []string {
+	if x != nil {
+		return x.FeedbackMessageIds
+	}
+	return nil
+}
+
+type DeniedToolIdentity struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ToolCallId    string                 `protobuf:"bytes,1,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	ToolName      string                 `protobuf:"bytes,2,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
+	CapabilityId  string                 `protobuf:"bytes,3,opt,name=capability_id,json=capabilityId,proto3" json:"capability_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeniedToolIdentity) Reset() {
+	*x = DeniedToolIdentity{}
+	mi := &file_domain_agent_agent_proto_msgTypes[117]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeniedToolIdentity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeniedToolIdentity) ProtoMessage() {}
+
+func (x *DeniedToolIdentity) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[117]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeniedToolIdentity.ProtoReflect.Descriptor instead.
+func (*DeniedToolIdentity) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{117}
+}
+
+func (x *DeniedToolIdentity) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *DeniedToolIdentity) GetToolName() string {
+	if x != nil {
+		return x.ToolName
+	}
+	return ""
+}
+
+func (x *DeniedToolIdentity) GetCapabilityId() string {
+	if x != nil {
+		return x.CapabilityId
+	}
+	return ""
+}
+
 type RuntimeBudget struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	MaxAttempts           uint32                 `protobuf:"varint,1,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`
@@ -9900,7 +11456,7 @@ type RuntimeBudget struct {
 
 func (x *RuntimeBudget) Reset() {
 	*x = RuntimeBudget{}
-	mi := &file_domain_agent_agent_proto_msgTypes[101]
+	mi := &file_domain_agent_agent_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9912,7 +11468,7 @@ func (x *RuntimeBudget) String() string {
 func (*RuntimeBudget) ProtoMessage() {}
 
 func (x *RuntimeBudget) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[101]
+	mi := &file_domain_agent_agent_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9925,7 +11481,7 @@ func (x *RuntimeBudget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeBudget.ProtoReflect.Descriptor instead.
 func (*RuntimeBudget) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{101}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *RuntimeBudget) GetMaxAttempts() uint32 {
@@ -9998,6 +11554,104 @@ func (x *RuntimeBudget) GetMaxCost() float64 {
 	return 0
 }
 
+// Captured input provenance, never filesystem authority. Attachment checksum
+// authenticates the uploaded bytes; source_sha256 identifies the full snapshot
+// from which an optional inclusive line range was captured.
+type AgentAttachmentSource struct {
+	state                 protoimpl.MessageState    `protogen:"open.v1"`
+	WorkspaceRelativePath string                    `protobuf:"bytes,1,opt,name=workspace_relative_path,json=workspaceRelativePath,proto3" json:"workspace_relative_path,omitempty"`
+	SourceSha256          string                    `protobuf:"bytes,2,opt,name=source_sha256,json=sourceSha256,proto3" json:"source_sha256,omitempty"`
+	Side                  AgentAttachmentSourceSide `protobuf:"varint,3,opt,name=side,proto3,enum=peers_touch.model.agent.v1.AgentAttachmentSourceSide" json:"side,omitempty"`
+	// Immutable Git commit for BASE; empty for other sides.
+	SourceRevision string `protobuf:"bytes,4,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	// Both zero means the whole file; otherwise one-based, inclusive.
+	StartLine uint32 `protobuf:"varint,5,opt,name=start_line,json=startLine,proto3" json:"start_line,omitempty"`
+	EndLine   uint32 `protobuf:"varint,6,opt,name=end_line,json=endLine,proto3" json:"end_line,omitempty"`
+	// Original immutable TurnArtifact for BEFORE/AFTER; empty for workspace input.
+	SourceArtifactId string `protobuf:"bytes,7,opt,name=source_artifact_id,json=sourceArtifactId,proto3" json:"source_artifact_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AgentAttachmentSource) Reset() {
+	*x = AgentAttachmentSource{}
+	mi := &file_domain_agent_agent_proto_msgTypes[119]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentAttachmentSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentAttachmentSource) ProtoMessage() {}
+
+func (x *AgentAttachmentSource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[119]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentAttachmentSource.ProtoReflect.Descriptor instead.
+func (*AgentAttachmentSource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{119}
+}
+
+func (x *AgentAttachmentSource) GetWorkspaceRelativePath() string {
+	if x != nil {
+		return x.WorkspaceRelativePath
+	}
+	return ""
+}
+
+func (x *AgentAttachmentSource) GetSourceSha256() string {
+	if x != nil {
+		return x.SourceSha256
+	}
+	return ""
+}
+
+func (x *AgentAttachmentSource) GetSide() AgentAttachmentSourceSide {
+	if x != nil {
+		return x.Side
+	}
+	return AgentAttachmentSourceSide_AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED
+}
+
+func (x *AgentAttachmentSource) GetSourceRevision() string {
+	if x != nil {
+		return x.SourceRevision
+	}
+	return ""
+}
+
+func (x *AgentAttachmentSource) GetStartLine() uint32 {
+	if x != nil {
+		return x.StartLine
+	}
+	return 0
+}
+
+func (x *AgentAttachmentSource) GetEndLine() uint32 {
+	if x != nil {
+		return x.EndLine
+	}
+	return 0
+}
+
+func (x *AgentAttachmentSource) GetSourceArtifactId() string {
+	if x != nil {
+		return x.SourceArtifactId
+	}
+	return ""
+}
+
 type AgentAttachmentRef struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	AttachmentId        string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
@@ -10009,13 +11663,14 @@ type AgentAttachmentRef struct {
 	AuthorizationScope  string                 `protobuf:"bytes,7,opt,name=authorization_scope,json=authorizationScope,proto3" json:"authorization_scope,omitempty"`
 	ExpiresAt           *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	ExtractedContentRef string                 `protobuf:"bytes,9,opt,name=extracted_content_ref,json=extractedContentRef,proto3" json:"extracted_content_ref,omitempty"`
+	Source              *AgentAttachmentSource `protobuf:"bytes,10,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
 
 func (x *AgentAttachmentRef) Reset() {
 	*x = AgentAttachmentRef{}
-	mi := &file_domain_agent_agent_proto_msgTypes[102]
+	mi := &file_domain_agent_agent_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10027,7 +11682,7 @@ func (x *AgentAttachmentRef) String() string {
 func (*AgentAttachmentRef) ProtoMessage() {}
 
 func (x *AgentAttachmentRef) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[102]
+	mi := &file_domain_agent_agent_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10040,7 +11695,7 @@ func (x *AgentAttachmentRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentAttachmentRef.ProtoReflect.Descriptor instead.
 func (*AgentAttachmentRef) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{102}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *AgentAttachmentRef) GetAttachmentId() string {
@@ -10106,6 +11761,13 @@ func (x *AgentAttachmentRef) GetExtractedContentRef() string {
 	return ""
 }
 
+func (x *AgentAttachmentRef) GetSource() *AgentAttachmentSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
 type CanonicalAgentMessage struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	MessageId         string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
@@ -10124,7 +11786,7 @@ type CanonicalAgentMessage struct {
 
 func (x *CanonicalAgentMessage) Reset() {
 	*x = CanonicalAgentMessage{}
-	mi := &file_domain_agent_agent_proto_msgTypes[103]
+	mi := &file_domain_agent_agent_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10136,7 +11798,7 @@ func (x *CanonicalAgentMessage) String() string {
 func (*CanonicalAgentMessage) ProtoMessage() {}
 
 func (x *CanonicalAgentMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[103]
+	mi := &file_domain_agent_agent_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10149,7 +11811,7 @@ func (x *CanonicalAgentMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CanonicalAgentMessage.ProtoReflect.Descriptor instead.
 func (*CanonicalAgentMessage) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{103}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *CanonicalAgentMessage) GetMessageId() string {
@@ -10245,7 +11907,7 @@ type AgentTurn struct {
 
 func (x *AgentTurn) Reset() {
 	*x = AgentTurn{}
-	mi := &file_domain_agent_agent_proto_msgTypes[104]
+	mi := &file_domain_agent_agent_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10257,7 +11919,7 @@ func (x *AgentTurn) String() string {
 func (*AgentTurn) ProtoMessage() {}
 
 func (x *AgentTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[104]
+	mi := &file_domain_agent_agent_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10270,7 +11932,7 @@ func (x *AgentTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentTurn.ProtoReflect.Descriptor instead.
 func (*AgentTurn) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{104}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *AgentTurn) GetTurnId() string {
@@ -10396,13 +12058,14 @@ type TurnQueueEntry struct {
 	UserInput      string                 `protobuf:"bytes,11,opt,name=user_input,json=userInput,proto3" json:"user_input,omitempty"`
 	// Pinned client capability lease/snapshot authorized for this exact queued Turn.
 	ClientCapabilitySessionId string `protobuf:"bytes,12,opt,name=client_capability_session_id,json=clientCapabilitySessionId,proto3" json:"client_capability_session_id,omitempty"`
+	Revision                  uint64 `protobuf:"varint,13,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *TurnQueueEntry) Reset() {
 	*x = TurnQueueEntry{}
-	mi := &file_domain_agent_agent_proto_msgTypes[105]
+	mi := &file_domain_agent_agent_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10414,7 +12077,7 @@ func (x *TurnQueueEntry) String() string {
 func (*TurnQueueEntry) ProtoMessage() {}
 
 func (x *TurnQueueEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[105]
+	mi := &file_domain_agent_agent_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10427,7 +12090,7 @@ func (x *TurnQueueEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnQueueEntry.ProtoReflect.Descriptor instead.
 func (*TurnQueueEntry) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{105}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *TurnQueueEntry) GetQueueEntryId() string {
@@ -10514,6 +12177,13 @@ func (x *TurnQueueEntry) GetClientCapabilitySessionId() string {
 	return ""
 }
 
+func (x *TurnQueueEntry) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 type TurnAdmission struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Status TurnAdmissionStatus    `protobuf:"varint,1,opt,name=status,proto3,enum=peers_touch.model.agent.v1.TurnAdmissionStatus" json:"status,omitempty"`
@@ -10532,7 +12202,7 @@ type TurnAdmission struct {
 
 func (x *TurnAdmission) Reset() {
 	*x = TurnAdmission{}
-	mi := &file_domain_agent_agent_proto_msgTypes[106]
+	mi := &file_domain_agent_agent_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10544,7 +12214,7 @@ func (x *TurnAdmission) String() string {
 func (*TurnAdmission) ProtoMessage() {}
 
 func (x *TurnAdmission) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[106]
+	mi := &file_domain_agent_agent_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10557,7 +12227,7 @@ func (x *TurnAdmission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnAdmission.ProtoReflect.Descriptor instead.
 func (*TurnAdmission) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{106}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *TurnAdmission) GetStatus() TurnAdmissionStatus {
@@ -10622,7 +12292,7 @@ type TurnAttempt struct {
 
 func (x *TurnAttempt) Reset() {
 	*x = TurnAttempt{}
-	mi := &file_domain_agent_agent_proto_msgTypes[107]
+	mi := &file_domain_agent_agent_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10634,7 +12304,7 @@ func (x *TurnAttempt) String() string {
 func (*TurnAttempt) ProtoMessage() {}
 
 func (x *TurnAttempt) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[107]
+	mi := &file_domain_agent_agent_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10647,7 +12317,7 @@ func (x *TurnAttempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnAttempt.ProtoReflect.Descriptor instead.
 func (*TurnAttempt) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{107}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *TurnAttempt) GetAttemptId() string {
@@ -10750,7 +12420,7 @@ type ContextSegment struct {
 
 func (x *ContextSegment) Reset() {
 	*x = ContextSegment{}
-	mi := &file_domain_agent_agent_proto_msgTypes[108]
+	mi := &file_domain_agent_agent_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10762,7 +12432,7 @@ func (x *ContextSegment) String() string {
 func (*ContextSegment) ProtoMessage() {}
 
 func (x *ContextSegment) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[108]
+	mi := &file_domain_agent_agent_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10775,7 +12445,7 @@ func (x *ContextSegment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextSegment.ProtoReflect.Descriptor instead.
 func (*ContextSegment) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{108}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *ContextSegment) GetSegmentId() string {
@@ -10851,7 +12521,7 @@ type ContextLedger struct {
 
 func (x *ContextLedger) Reset() {
 	*x = ContextLedger{}
-	mi := &file_domain_agent_agent_proto_msgTypes[109]
+	mi := &file_domain_agent_agent_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10863,7 +12533,7 @@ func (x *ContextLedger) String() string {
 func (*ContextLedger) ProtoMessage() {}
 
 func (x *ContextLedger) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[109]
+	mi := &file_domain_agent_agent_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10876,7 +12546,7 @@ func (x *ContextLedger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextLedger.ProtoReflect.Descriptor instead.
 func (*ContextLedger) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{109}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *ContextLedger) GetContextLedgerId() string {
@@ -10957,7 +12627,7 @@ type TurnAttributionEntry struct {
 
 func (x *TurnAttributionEntry) Reset() {
 	*x = TurnAttributionEntry{}
-	mi := &file_domain_agent_agent_proto_msgTypes[110]
+	mi := &file_domain_agent_agent_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10969,7 +12639,7 @@ func (x *TurnAttributionEntry) String() string {
 func (*TurnAttributionEntry) ProtoMessage() {}
 
 func (x *TurnAttributionEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[110]
+	mi := &file_domain_agent_agent_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10982,7 +12652,7 @@ func (x *TurnAttributionEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnAttributionEntry.ProtoReflect.Descriptor instead.
 func (*TurnAttributionEntry) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{110}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *TurnAttributionEntry) GetAttributionId() string {
@@ -11049,7 +12719,7 @@ type TurnAttributionProjection struct {
 
 func (x *TurnAttributionProjection) Reset() {
 	*x = TurnAttributionProjection{}
-	mi := &file_domain_agent_agent_proto_msgTypes[111]
+	mi := &file_domain_agent_agent_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11061,7 +12731,7 @@ func (x *TurnAttributionProjection) String() string {
 func (*TurnAttributionProjection) ProtoMessage() {}
 
 func (x *TurnAttributionProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[111]
+	mi := &file_domain_agent_agent_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11074,7 +12744,7 @@ func (x *TurnAttributionProjection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnAttributionProjection.ProtoReflect.Descriptor instead.
 func (*TurnAttributionProjection) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{111}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *TurnAttributionProjection) GetTurnId() string {
@@ -11135,7 +12805,7 @@ type GetTurnAttributionsRequest struct {
 
 func (x *GetTurnAttributionsRequest) Reset() {
 	*x = GetTurnAttributionsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[112]
+	mi := &file_domain_agent_agent_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11147,7 +12817,7 @@ func (x *GetTurnAttributionsRequest) String() string {
 func (*GetTurnAttributionsRequest) ProtoMessage() {}
 
 func (x *GetTurnAttributionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[112]
+	mi := &file_domain_agent_agent_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11160,7 +12830,7 @@ func (x *GetTurnAttributionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnAttributionsRequest.ProtoReflect.Descriptor instead.
 func (*GetTurnAttributionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{112}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *GetTurnAttributionsRequest) GetTurnIds() []string {
@@ -11179,7 +12849,7 @@ type GetTurnAttributionsResponse struct {
 
 func (x *GetTurnAttributionsResponse) Reset() {
 	*x = GetTurnAttributionsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[113]
+	mi := &file_domain_agent_agent_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11191,7 +12861,7 @@ func (x *GetTurnAttributionsResponse) String() string {
 func (*GetTurnAttributionsResponse) ProtoMessage() {}
 
 func (x *GetTurnAttributionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[113]
+	mi := &file_domain_agent_agent_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11204,7 +12874,7 @@ func (x *GetTurnAttributionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTurnAttributionsResponse.ProtoReflect.Descriptor instead.
 func (*GetTurnAttributionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{113}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *GetTurnAttributionsResponse) GetAttributions() []*TurnAttributionProjection {
@@ -11225,7 +12895,7 @@ type CapabilityConstraints struct {
 
 func (x *CapabilityConstraints) Reset() {
 	*x = CapabilityConstraints{}
-	mi := &file_domain_agent_agent_proto_msgTypes[114]
+	mi := &file_domain_agent_agent_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11237,7 +12907,7 @@ func (x *CapabilityConstraints) String() string {
 func (*CapabilityConstraints) ProtoMessage() {}
 
 func (x *CapabilityConstraints) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[114]
+	mi := &file_domain_agent_agent_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11250,7 +12920,7 @@ func (x *CapabilityConstraints) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CapabilityConstraints.ProtoReflect.Descriptor instead.
 func (*CapabilityConstraints) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{114}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *CapabilityConstraints) GetMaxRequestBytes() uint64 {
@@ -11287,7 +12957,7 @@ type ClientCapability struct {
 
 func (x *ClientCapability) Reset() {
 	*x = ClientCapability{}
-	mi := &file_domain_agent_agent_proto_msgTypes[115]
+	mi := &file_domain_agent_agent_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11299,7 +12969,7 @@ func (x *ClientCapability) String() string {
 func (*ClientCapability) ProtoMessage() {}
 
 func (x *ClientCapability) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[115]
+	mi := &file_domain_agent_agent_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11312,7 +12982,7 @@ func (x *ClientCapability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapability.ProtoReflect.Descriptor instead.
 func (*ClientCapability) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{115}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *ClientCapability) GetCapabilityId() string {
@@ -11369,7 +13039,7 @@ type ClientCapabilityLease struct {
 
 func (x *ClientCapabilityLease) Reset() {
 	*x = ClientCapabilityLease{}
-	mi := &file_domain_agent_agent_proto_msgTypes[116]
+	mi := &file_domain_agent_agent_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11381,7 +13051,7 @@ func (x *ClientCapabilityLease) String() string {
 func (*ClientCapabilityLease) ProtoMessage() {}
 
 func (x *ClientCapabilityLease) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[116]
+	mi := &file_domain_agent_agent_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11394,7 +13064,7 @@ func (x *ClientCapabilityLease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapabilityLease.ProtoReflect.Descriptor instead.
 func (*ClientCapabilityLease) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{116}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *ClientCapabilityLease) GetCapabilitySessionId() string {
@@ -11490,7 +13160,7 @@ type ClientResourceRef struct {
 
 func (x *ClientResourceRef) Reset() {
 	*x = ClientResourceRef{}
-	mi := &file_domain_agent_agent_proto_msgTypes[117]
+	mi := &file_domain_agent_agent_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11502,7 +13172,7 @@ func (x *ClientResourceRef) String() string {
 func (*ClientResourceRef) ProtoMessage() {}
 
 func (x *ClientResourceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[117]
+	mi := &file_domain_agent_agent_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11515,7 +13185,7 @@ func (x *ClientResourceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientResourceRef.ProtoReflect.Descriptor instead.
 func (*ClientResourceRef) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{117}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *ClientResourceRef) GetResourceRef() string {
@@ -11587,7 +13257,7 @@ type ReceiptRecoveryCredential struct {
 
 func (x *ReceiptRecoveryCredential) Reset() {
 	*x = ReceiptRecoveryCredential{}
-	mi := &file_domain_agent_agent_proto_msgTypes[118]
+	mi := &file_domain_agent_agent_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11599,7 +13269,7 @@ func (x *ReceiptRecoveryCredential) String() string {
 func (*ReceiptRecoveryCredential) ProtoMessage() {}
 
 func (x *ReceiptRecoveryCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[118]
+	mi := &file_domain_agent_agent_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11612,7 +13282,7 @@ func (x *ReceiptRecoveryCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiptRecoveryCredential.ProtoReflect.Descriptor instead.
 func (*ReceiptRecoveryCredential) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{118}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *ReceiptRecoveryCredential) GetCredentialId() string {
@@ -11672,7 +13342,7 @@ type ReceiptRecoveryScopePayload struct {
 
 func (x *ReceiptRecoveryScopePayload) Reset() {
 	*x = ReceiptRecoveryScopePayload{}
-	mi := &file_domain_agent_agent_proto_msgTypes[119]
+	mi := &file_domain_agent_agent_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11684,7 +13354,7 @@ func (x *ReceiptRecoveryScopePayload) String() string {
 func (*ReceiptRecoveryScopePayload) ProtoMessage() {}
 
 func (x *ReceiptRecoveryScopePayload) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[119]
+	mi := &file_domain_agent_agent_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11697,7 +13367,7 @@ func (x *ReceiptRecoveryScopePayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiptRecoveryScopePayload.ProtoReflect.Descriptor instead.
 func (*ReceiptRecoveryScopePayload) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{119}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *ReceiptRecoveryScopePayload) GetActorPtid() string {
@@ -11833,14 +13503,17 @@ type ClientCapabilityRequest struct {
 	// Model-facing tool name (e.g. browser_navigate). Required when several
 	// tools share one capability id (browser.observe backs navigate/snapshot/
 	// screenshot; browser.interact backs click/fill/submit).
-	ToolName      string `protobuf:"bytes,28,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ToolName string `protobuf:"bytes,28,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
+	// Station binds this before signing a browser dispatch. A command admitted
+	// before a takeover cannot execute after that control generation retires.
+	BrowserLeaseVersion uint64 `protobuf:"varint,29,opt,name=browser_lease_version,json=browserLeaseVersion,proto3" json:"browser_lease_version,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ClientCapabilityRequest) Reset() {
 	*x = ClientCapabilityRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[120]
+	mi := &file_domain_agent_agent_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11852,7 +13525,7 @@ func (x *ClientCapabilityRequest) String() string {
 func (*ClientCapabilityRequest) ProtoMessage() {}
 
 func (x *ClientCapabilityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[120]
+	mi := &file_domain_agent_agent_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11865,7 +13538,7 @@ func (x *ClientCapabilityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapabilityRequest.ProtoReflect.Descriptor instead.
 func (*ClientCapabilityRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{120}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *ClientCapabilityRequest) GetRequestId() string {
@@ -12064,6 +13737,13 @@ func (x *ClientCapabilityRequest) GetToolName() string {
 	return ""
 }
 
+func (x *ClientCapabilityRequest) GetBrowserLeaseVersion() uint64 {
+	if x != nil {
+		return x.BrowserLeaseVersion
+	}
+	return 0
+}
+
 type ReceiptRecoveryProof struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	CredentialId       string                 `protobuf:"bytes,1,opt,name=credential_id,json=credentialId,proto3" json:"credential_id,omitempty"`
@@ -12076,7 +13756,7 @@ type ReceiptRecoveryProof struct {
 
 func (x *ReceiptRecoveryProof) Reset() {
 	*x = ReceiptRecoveryProof{}
-	mi := &file_domain_agent_agent_proto_msgTypes[121]
+	mi := &file_domain_agent_agent_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12088,7 +13768,7 @@ func (x *ReceiptRecoveryProof) String() string {
 func (*ReceiptRecoveryProof) ProtoMessage() {}
 
 func (x *ReceiptRecoveryProof) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[121]
+	mi := &file_domain_agent_agent_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12101,7 +13781,7 @@ func (x *ReceiptRecoveryProof) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiptRecoveryProof.ProtoReflect.Descriptor instead.
 func (*ReceiptRecoveryProof) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{121}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ReceiptRecoveryProof) GetCredentialId() string {
@@ -12146,7 +13826,7 @@ type ReceiptRecoverySigningPayload struct {
 
 func (x *ReceiptRecoverySigningPayload) Reset() {
 	*x = ReceiptRecoverySigningPayload{}
-	mi := &file_domain_agent_agent_proto_msgTypes[122]
+	mi := &file_domain_agent_agent_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12158,7 +13838,7 @@ func (x *ReceiptRecoverySigningPayload) String() string {
 func (*ReceiptRecoverySigningPayload) ProtoMessage() {}
 
 func (x *ReceiptRecoverySigningPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[122]
+	mi := &file_domain_agent_agent_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12171,7 +13851,7 @@ func (x *ReceiptRecoverySigningPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiptRecoverySigningPayload.ProtoReflect.Descriptor instead.
 func (*ReceiptRecoverySigningPayload) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{122}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *ReceiptRecoverySigningPayload) GetDomain() string {
@@ -12216,6 +13896,69 @@ func (x *ReceiptRecoverySigningPayload) GetReceiptDigest() []byte {
 	return nil
 }
 
+// Specific failure from the device execution owner. Serialized as the
+// `failure` member of the original bounded tool-result JSON envelope; retained
+// with a FAILED receipt so the model and UI consume the same reason.
+type ToolExecutionFailure struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	RecoveryHint  string                 `protobuf:"bytes,3,opt,name=recovery_hint,json=recoveryHint,proto3" json:"recovery_hint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolExecutionFailure) Reset() {
+	*x = ToolExecutionFailure{}
+	mi := &file_domain_agent_agent_proto_msgTypes[141]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolExecutionFailure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolExecutionFailure) ProtoMessage() {}
+
+func (x *ToolExecutionFailure) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[141]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolExecutionFailure.ProtoReflect.Descriptor instead.
+func (*ToolExecutionFailure) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{141}
+}
+
+func (x *ToolExecutionFailure) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *ToolExecutionFailure) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *ToolExecutionFailure) GetRecoveryHint() string {
+	if x != nil {
+		return x.RecoveryHint
+	}
+	return ""
+}
+
 type ClientCapabilityReceipt struct {
 	state               protoimpl.MessageState        `protogen:"open.v1"`
 	RequestId           string                        `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -12232,21 +13975,22 @@ type ClientCapabilityReceipt struct {
 	PayloadHash         string                        `protobuf:"bytes,12,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
 	SideEffectReceiptId string                        `protobuf:"bytes,13,opt,name=side_effect_receipt_id,json=sideEffectReceiptId,proto3" json:"side_effect_receipt_id,omitempty"`
 	Status              ClientCapabilityReceiptStatus `protobuf:"varint,14,opt,name=status,proto3,enum=peers_touch.model.agent.v1.ClientCapabilityReceiptStatus" json:"status,omitempty"`
-	BoundedResult       []byte                        `protobuf:"bytes,15,opt,name=bounded_result,json=boundedResult,proto3" json:"bounded_result,omitempty"`
-	ErrorCode           string                        `protobuf:"bytes,16,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
-	Sequence            uint64                        `protobuf:"varint,17,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	OccurredAt          *timestamppb.Timestamp        `protobuf:"bytes,18,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
-	ResultId            string                        `protobuf:"bytes,19,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
-	ToolBatchId         string                        `protobuf:"bytes,20,opt,name=tool_batch_id,json=toolBatchId,proto3" json:"tool_batch_id,omitempty"`
-	RecoveryProof       *ReceiptRecoveryProof         `protobuf:"bytes,21,opt,name=recovery_proof,json=recoveryProof,proto3" json:"recovery_proof,omitempty"`
-	Artifacts           []*TurnArtifact               `protobuf:"bytes,22,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Original result JSON, including ToolExecutionFailure on known failures.
+	BoundedResult []byte                 `protobuf:"bytes,15,opt,name=bounded_result,json=boundedResult,proto3" json:"bounded_result,omitempty"`
+	ErrorCode     string                 `protobuf:"bytes,16,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	Sequence      uint64                 `protobuf:"varint,17,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	ResultId      string                 `protobuf:"bytes,19,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
+	ToolBatchId   string                 `protobuf:"bytes,20,opt,name=tool_batch_id,json=toolBatchId,proto3" json:"tool_batch_id,omitempty"`
+	RecoveryProof *ReceiptRecoveryProof  `protobuf:"bytes,21,opt,name=recovery_proof,json=recoveryProof,proto3" json:"recovery_proof,omitempty"`
+	Artifacts     []*TurnArtifact        `protobuf:"bytes,22,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClientCapabilityReceipt) Reset() {
 	*x = ClientCapabilityReceipt{}
-	mi := &file_domain_agent_agent_proto_msgTypes[123]
+	mi := &file_domain_agent_agent_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12258,7 +14002,7 @@ func (x *ClientCapabilityReceipt) String() string {
 func (*ClientCapabilityReceipt) ProtoMessage() {}
 
 func (x *ClientCapabilityReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[123]
+	mi := &file_domain_agent_agent_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12271,7 +14015,7 @@ func (x *ClientCapabilityReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapabilityReceipt.ProtoReflect.Descriptor instead.
 func (*ClientCapabilityReceipt) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{123}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *ClientCapabilityReceipt) GetRequestId() string {
@@ -12441,7 +14185,7 @@ type ClientCapabilityCommandProof struct {
 
 func (x *ClientCapabilityCommandProof) Reset() {
 	*x = ClientCapabilityCommandProof{}
-	mi := &file_domain_agent_agent_proto_msgTypes[124]
+	mi := &file_domain_agent_agent_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12453,7 +14197,7 @@ func (x *ClientCapabilityCommandProof) String() string {
 func (*ClientCapabilityCommandProof) ProtoMessage() {}
 
 func (x *ClientCapabilityCommandProof) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[124]
+	mi := &file_domain_agent_agent_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12466,7 +14210,7 @@ func (x *ClientCapabilityCommandProof) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapabilityCommandProof.ProtoReflect.Descriptor instead.
 func (*ClientCapabilityCommandProof) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{124}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *ClientCapabilityCommandProof) GetCommandId() string {
@@ -12519,7 +14263,7 @@ type ClientCapabilityCommandSigningPayload struct {
 
 func (x *ClientCapabilityCommandSigningPayload) Reset() {
 	*x = ClientCapabilityCommandSigningPayload{}
-	mi := &file_domain_agent_agent_proto_msgTypes[125]
+	mi := &file_domain_agent_agent_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12531,7 +14275,7 @@ func (x *ClientCapabilityCommandSigningPayload) String() string {
 func (*ClientCapabilityCommandSigningPayload) ProtoMessage() {}
 
 func (x *ClientCapabilityCommandSigningPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[125]
+	mi := &file_domain_agent_agent_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12544,7 +14288,7 @@ func (x *ClientCapabilityCommandSigningPayload) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ClientCapabilityCommandSigningPayload.ProtoReflect.Descriptor instead.
 func (*ClientCapabilityCommandSigningPayload) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{125}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *ClientCapabilityCommandSigningPayload) GetDomain() ClientCapabilityCommandDomain {
@@ -12610,7 +14354,7 @@ type ClientCapabilityAdvertisement struct {
 
 func (x *ClientCapabilityAdvertisement) Reset() {
 	*x = ClientCapabilityAdvertisement{}
-	mi := &file_domain_agent_agent_proto_msgTypes[126]
+	mi := &file_domain_agent_agent_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12622,7 +14366,7 @@ func (x *ClientCapabilityAdvertisement) String() string {
 func (*ClientCapabilityAdvertisement) ProtoMessage() {}
 
 func (x *ClientCapabilityAdvertisement) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[126]
+	mi := &file_domain_agent_agent_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12635,7 +14379,7 @@ func (x *ClientCapabilityAdvertisement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapabilityAdvertisement.ProtoReflect.Descriptor instead.
 func (*ClientCapabilityAdvertisement) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{126}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *ClientCapabilityAdvertisement) GetAdvertisementId() string {
@@ -12690,7 +14434,7 @@ type RegisterClientCapabilityLeaseRequest struct {
 
 func (x *RegisterClientCapabilityLeaseRequest) Reset() {
 	*x = RegisterClientCapabilityLeaseRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[127]
+	mi := &file_domain_agent_agent_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12702,7 +14446,7 @@ func (x *RegisterClientCapabilityLeaseRequest) String() string {
 func (*RegisterClientCapabilityLeaseRequest) ProtoMessage() {}
 
 func (x *RegisterClientCapabilityLeaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[127]
+	mi := &file_domain_agent_agent_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12715,7 +14459,7 @@ func (x *RegisterClientCapabilityLeaseRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use RegisterClientCapabilityLeaseRequest.ProtoReflect.Descriptor instead.
 func (*RegisterClientCapabilityLeaseRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{127}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *RegisterClientCapabilityLeaseRequest) GetAdvertisement() *ClientCapabilityAdvertisement {
@@ -12742,7 +14486,7 @@ type RegisterClientCapabilityLeaseResponse struct {
 
 func (x *RegisterClientCapabilityLeaseResponse) Reset() {
 	*x = RegisterClientCapabilityLeaseResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[128]
+	mi := &file_domain_agent_agent_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12754,7 +14498,7 @@ func (x *RegisterClientCapabilityLeaseResponse) String() string {
 func (*RegisterClientCapabilityLeaseResponse) ProtoMessage() {}
 
 func (x *RegisterClientCapabilityLeaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[128]
+	mi := &file_domain_agent_agent_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12767,7 +14511,7 @@ func (x *RegisterClientCapabilityLeaseResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use RegisterClientCapabilityLeaseResponse.ProtoReflect.Descriptor instead.
 func (*RegisterClientCapabilityLeaseResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{128}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *RegisterClientCapabilityLeaseResponse) GetLease() *ClientCapabilityLease {
@@ -12798,7 +14542,7 @@ type RenewClientCapabilityLeaseRequest struct {
 
 func (x *RenewClientCapabilityLeaseRequest) Reset() {
 	*x = RenewClientCapabilityLeaseRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[129]
+	mi := &file_domain_agent_agent_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12810,7 +14554,7 @@ func (x *RenewClientCapabilityLeaseRequest) String() string {
 func (*RenewClientCapabilityLeaseRequest) ProtoMessage() {}
 
 func (x *RenewClientCapabilityLeaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[129]
+	mi := &file_domain_agent_agent_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12823,7 +14567,7 @@ func (x *RenewClientCapabilityLeaseRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RenewClientCapabilityLeaseRequest.ProtoReflect.Descriptor instead.
 func (*RenewClientCapabilityLeaseRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{129}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *RenewClientCapabilityLeaseRequest) GetCapabilitySessionId() string {
@@ -12878,7 +14622,7 @@ type RenewClientCapabilityLeaseResponse struct {
 
 func (x *RenewClientCapabilityLeaseResponse) Reset() {
 	*x = RenewClientCapabilityLeaseResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[130]
+	mi := &file_domain_agent_agent_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12890,7 +14634,7 @@ func (x *RenewClientCapabilityLeaseResponse) String() string {
 func (*RenewClientCapabilityLeaseResponse) ProtoMessage() {}
 
 func (x *RenewClientCapabilityLeaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[130]
+	mi := &file_domain_agent_agent_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12903,7 +14647,7 @@ func (x *RenewClientCapabilityLeaseResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RenewClientCapabilityLeaseResponse.ProtoReflect.Descriptor instead.
 func (*RenewClientCapabilityLeaseResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{130}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *RenewClientCapabilityLeaseResponse) GetLease() *ClientCapabilityLease {
@@ -12933,7 +14677,7 @@ type RevokeClientCapabilityLeaseRequest struct {
 
 func (x *RevokeClientCapabilityLeaseRequest) Reset() {
 	*x = RevokeClientCapabilityLeaseRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[131]
+	mi := &file_domain_agent_agent_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12945,7 +14689,7 @@ func (x *RevokeClientCapabilityLeaseRequest) String() string {
 func (*RevokeClientCapabilityLeaseRequest) ProtoMessage() {}
 
 func (x *RevokeClientCapabilityLeaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[131]
+	mi := &file_domain_agent_agent_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12958,7 +14702,7 @@ func (x *RevokeClientCapabilityLeaseRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RevokeClientCapabilityLeaseRequest.ProtoReflect.Descriptor instead.
 func (*RevokeClientCapabilityLeaseRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{131}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *RevokeClientCapabilityLeaseRequest) GetCapabilitySessionId() string {
@@ -13010,7 +14754,7 @@ type RevokeClientCapabilityLeaseResponse struct {
 
 func (x *RevokeClientCapabilityLeaseResponse) Reset() {
 	*x = RevokeClientCapabilityLeaseResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[132]
+	mi := &file_domain_agent_agent_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13022,7 +14766,7 @@ func (x *RevokeClientCapabilityLeaseResponse) String() string {
 func (*RevokeClientCapabilityLeaseResponse) ProtoMessage() {}
 
 func (x *RevokeClientCapabilityLeaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[132]
+	mi := &file_domain_agent_agent_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13035,7 +14779,7 @@ func (x *RevokeClientCapabilityLeaseResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use RevokeClientCapabilityLeaseResponse.ProtoReflect.Descriptor instead.
 func (*RevokeClientCapabilityLeaseResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{132}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *RevokeClientCapabilityLeaseResponse) GetCapabilitySessionId() string {
@@ -13087,13 +14831,16 @@ type PullClientCapabilityRequestsRequest struct {
 	AfterSequence       uint64                        `protobuf:"varint,3,opt,name=after_sequence,json=afterSequence,proto3" json:"after_sequence,omitempty"`
 	Limit               uint32                        `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
 	CommandProof        *ClientCapabilityCommandProof `protobuf:"bytes,5,opt,name=command_proof,json=commandProof,proto3" json:"command_proof,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Observed execution facts from this worker, signed with the original pull.
+	// They do not renew or replace the dispatch envelope's authority.
+	Executions    []*ClientCapabilityExecutionState `protobuf:"bytes,6,rep,name=executions,proto3" json:"executions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PullClientCapabilityRequestsRequest) Reset() {
 	*x = PullClientCapabilityRequestsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[133]
+	mi := &file_domain_agent_agent_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13105,7 +14852,7 @@ func (x *PullClientCapabilityRequestsRequest) String() string {
 func (*PullClientCapabilityRequestsRequest) ProtoMessage() {}
 
 func (x *PullClientCapabilityRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[133]
+	mi := &file_domain_agent_agent_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13118,7 +14865,7 @@ func (x *PullClientCapabilityRequestsRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use PullClientCapabilityRequestsRequest.ProtoReflect.Descriptor instead.
 func (*PullClientCapabilityRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{133}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *PullClientCapabilityRequestsRequest) GetCapabilitySessionId() string {
@@ -13156,18 +14903,178 @@ func (x *PullClientCapabilityRequestsRequest) GetCommandProof() *ClientCapabilit
 	return nil
 }
 
-type PullClientCapabilityRequestsResponse struct {
-	state         protoimpl.MessageState           `protogen:"open.v1"`
-	Requests      []*ClientCapabilityRequest       `protobuf:"bytes,1,rep,name=requests,proto3" json:"requests,omitempty"`
-	LastSequence  uint64                           `protobuf:"varint,2,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
-	ErrorCode     ClientCapabilityCommandErrorCode `protobuf:"varint,3,opt,name=error_code,json=errorCode,proto3,enum=peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode" json:"error_code,omitempty"`
+func (x *PullClientCapabilityRequestsRequest) GetExecutions() []*ClientCapabilityExecutionState {
+	if x != nil {
+		return x.Executions
+	}
+	return nil
+}
+
+type ClientCapabilityExecutionState struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	RequestId        string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ToolCallId       string                 `protobuf:"bytes,2,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	FencingToken     uint64                 `protobuf:"varint,3,opt,name=fencing_token,json=fencingToken,proto3" json:"fencing_token,omitempty"`
+	DispatchSequence uint64                 `protobuf:"varint,4,opt,name=dispatch_sequence,json=dispatchSequence,proto3" json:"dispatch_sequence,omitempty"`
+	PayloadHash      string                 `protobuf:"bytes,5,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
+	StdoutTotalBytes uint64                 `protobuf:"varint,6,opt,name=stdout_total_bytes,json=stdoutTotalBytes,proto3" json:"stdout_total_bytes,omitempty"`
+	StderrTotalBytes uint64                 `protobuf:"varint,7,opt,name=stderr_total_bytes,json=stderrTotalBytes,proto3" json:"stderr_total_bytes,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ClientCapabilityExecutionState) Reset() {
+	*x = ClientCapabilityExecutionState{}
+	mi := &file_domain_agent_agent_proto_msgTypes[153]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientCapabilityExecutionState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientCapabilityExecutionState) ProtoMessage() {}
+
+func (x *ClientCapabilityExecutionState) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[153]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientCapabilityExecutionState.ProtoReflect.Descriptor instead.
+func (*ClientCapabilityExecutionState) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{153}
+}
+
+func (x *ClientCapabilityExecutionState) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ClientCapabilityExecutionState) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *ClientCapabilityExecutionState) GetFencingToken() uint64 {
+	if x != nil {
+		return x.FencingToken
+	}
+	return 0
+}
+
+func (x *ClientCapabilityExecutionState) GetDispatchSequence() uint64 {
+	if x != nil {
+		return x.DispatchSequence
+	}
+	return 0
+}
+
+func (x *ClientCapabilityExecutionState) GetPayloadHash() string {
+	if x != nil {
+		return x.PayloadHash
+	}
+	return ""
+}
+
+func (x *ClientCapabilityExecutionState) GetStdoutTotalBytes() uint64 {
+	if x != nil {
+		return x.StdoutTotalBytes
+	}
+	return 0
+}
+
+func (x *ClientCapabilityExecutionState) GetStderrTotalBytes() uint64 {
+	if x != nil {
+		return x.StderrTotalBytes
+	}
+	return 0
+}
+
+type ClientCapabilityExecutionControl struct {
+	state         protoimpl.MessageState          `protogen:"open.v1"`
+	Execution     *ClientCapabilityExecutionState `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
+	StopRequested bool                            `protobuf:"varint,2,opt,name=stop_requested,json=stopRequested,proto3" json:"stop_requested,omitempty"`
+	Reason        string                          `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *ClientCapabilityExecutionControl) Reset() {
+	*x = ClientCapabilityExecutionControl{}
+	mi := &file_domain_agent_agent_proto_msgTypes[154]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientCapabilityExecutionControl) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientCapabilityExecutionControl) ProtoMessage() {}
+
+func (x *ClientCapabilityExecutionControl) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[154]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientCapabilityExecutionControl.ProtoReflect.Descriptor instead.
+func (*ClientCapabilityExecutionControl) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{154}
+}
+
+func (x *ClientCapabilityExecutionControl) GetExecution() *ClientCapabilityExecutionState {
+	if x != nil {
+		return x.Execution
+	}
+	return nil
+}
+
+func (x *ClientCapabilityExecutionControl) GetStopRequested() bool {
+	if x != nil {
+		return x.StopRequested
+	}
+	return false
+}
+
+func (x *ClientCapabilityExecutionControl) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type PullClientCapabilityRequestsResponse struct {
+	state             protoimpl.MessageState              `protogen:"open.v1"`
+	Requests          []*ClientCapabilityRequest          `protobuf:"bytes,1,rep,name=requests,proto3" json:"requests,omitempty"`
+	LastSequence      uint64                              `protobuf:"varint,2,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
+	ErrorCode         ClientCapabilityCommandErrorCode    `protobuf:"varint,3,opt,name=error_code,json=errorCode,proto3,enum=peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode" json:"error_code,omitempty"`
+	ExecutionControls []*ClientCapabilityExecutionControl `protobuf:"bytes,4,rep,name=execution_controls,json=executionControls,proto3" json:"execution_controls,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
 func (x *PullClientCapabilityRequestsResponse) Reset() {
 	*x = PullClientCapabilityRequestsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[134]
+	mi := &file_domain_agent_agent_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13179,7 +15086,7 @@ func (x *PullClientCapabilityRequestsResponse) String() string {
 func (*PullClientCapabilityRequestsResponse) ProtoMessage() {}
 
 func (x *PullClientCapabilityRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[134]
+	mi := &file_domain_agent_agent_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13192,7 +15099,7 @@ func (x *PullClientCapabilityRequestsResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use PullClientCapabilityRequestsResponse.ProtoReflect.Descriptor instead.
 func (*PullClientCapabilityRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{134}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *PullClientCapabilityRequestsResponse) GetRequests() []*ClientCapabilityRequest {
@@ -13216,6 +15123,13 @@ func (x *PullClientCapabilityRequestsResponse) GetErrorCode() ClientCapabilityCo
 	return ClientCapabilityCommandErrorCode_CLIENT_CAPABILITY_COMMAND_ERROR_CODE_UNSPECIFIED
 }
 
+func (x *PullClientCapabilityRequestsResponse) GetExecutionControls() []*ClientCapabilityExecutionControl {
+	if x != nil {
+		return x.ExecutionControls
+	}
+	return nil
+}
+
 // Declares the opaque workspace resource grants the local capability worker
 // resolved on this device for one active capability session. Station pins
 // declared grants onto dispatched client capability envelopes; it never
@@ -13232,7 +15146,7 @@ type DeclareClientResourceGrantsRequest struct {
 
 func (x *DeclareClientResourceGrantsRequest) Reset() {
 	*x = DeclareClientResourceGrantsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[135]
+	mi := &file_domain_agent_agent_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13244,7 +15158,7 @@ func (x *DeclareClientResourceGrantsRequest) String() string {
 func (*DeclareClientResourceGrantsRequest) ProtoMessage() {}
 
 func (x *DeclareClientResourceGrantsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[135]
+	mi := &file_domain_agent_agent_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13257,7 +15171,7 @@ func (x *DeclareClientResourceGrantsRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use DeclareClientResourceGrantsRequest.ProtoReflect.Descriptor instead.
 func (*DeclareClientResourceGrantsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{135}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *DeclareClientResourceGrantsRequest) GetCapabilitySessionId() string {
@@ -13298,7 +15212,7 @@ type DeclareClientResourceGrantsResponse struct {
 
 func (x *DeclareClientResourceGrantsResponse) Reset() {
 	*x = DeclareClientResourceGrantsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[136]
+	mi := &file_domain_agent_agent_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13310,7 +15224,7 @@ func (x *DeclareClientResourceGrantsResponse) String() string {
 func (*DeclareClientResourceGrantsResponse) ProtoMessage() {}
 
 func (x *DeclareClientResourceGrantsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[136]
+	mi := &file_domain_agent_agent_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13323,7 +15237,7 @@ func (x *DeclareClientResourceGrantsResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use DeclareClientResourceGrantsResponse.ProtoReflect.Descriptor instead.
 func (*DeclareClientResourceGrantsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{136}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *DeclareClientResourceGrantsResponse) GetErrorCode() ClientCapabilityCommandErrorCode {
@@ -13350,7 +15264,7 @@ type SubmitClientCapabilityReceiptRequest struct {
 
 func (x *SubmitClientCapabilityReceiptRequest) Reset() {
 	*x = SubmitClientCapabilityReceiptRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[137]
+	mi := &file_domain_agent_agent_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13362,7 +15276,7 @@ func (x *SubmitClientCapabilityReceiptRequest) String() string {
 func (*SubmitClientCapabilityReceiptRequest) ProtoMessage() {}
 
 func (x *SubmitClientCapabilityReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[137]
+	mi := &file_domain_agent_agent_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13375,7 +15289,7 @@ func (x *SubmitClientCapabilityReceiptRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SubmitClientCapabilityReceiptRequest.ProtoReflect.Descriptor instead.
 func (*SubmitClientCapabilityReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{137}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *SubmitClientCapabilityReceiptRequest) GetReceipt() *ClientCapabilityReceipt {
@@ -13406,7 +15320,7 @@ type SubmitClientCapabilityReceiptResponse struct {
 
 func (x *SubmitClientCapabilityReceiptResponse) Reset() {
 	*x = SubmitClientCapabilityReceiptResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[138]
+	mi := &file_domain_agent_agent_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13418,7 +15332,7 @@ func (x *SubmitClientCapabilityReceiptResponse) String() string {
 func (*SubmitClientCapabilityReceiptResponse) ProtoMessage() {}
 
 func (x *SubmitClientCapabilityReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[138]
+	mi := &file_domain_agent_agent_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13431,7 +15345,7 @@ func (x *SubmitClientCapabilityReceiptResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use SubmitClientCapabilityReceiptResponse.ProtoReflect.Descriptor instead.
 func (*SubmitClientCapabilityReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{138}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *SubmitClientCapabilityReceiptResponse) GetAccepted() bool {
@@ -13485,7 +15399,7 @@ type SubmitClientCapabilityRecoveryReceiptRequest struct {
 
 func (x *SubmitClientCapabilityRecoveryReceiptRequest) Reset() {
 	*x = SubmitClientCapabilityRecoveryReceiptRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[139]
+	mi := &file_domain_agent_agent_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13497,7 +15411,7 @@ func (x *SubmitClientCapabilityRecoveryReceiptRequest) String() string {
 func (*SubmitClientCapabilityRecoveryReceiptRequest) ProtoMessage() {}
 
 func (x *SubmitClientCapabilityRecoveryReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[139]
+	mi := &file_domain_agent_agent_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13510,7 +15424,7 @@ func (x *SubmitClientCapabilityRecoveryReceiptRequest) ProtoReflect() protorefle
 
 // Deprecated: Use SubmitClientCapabilityRecoveryReceiptRequest.ProtoReflect.Descriptor instead.
 func (*SubmitClientCapabilityRecoveryReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{139}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *SubmitClientCapabilityRecoveryReceiptRequest) GetReceipt() *ClientCapabilityReceipt {
@@ -13529,7 +15443,7 @@ type SubmitClientCapabilityRecoveryReceiptResponse struct {
 
 func (x *SubmitClientCapabilityRecoveryReceiptResponse) Reset() {
 	*x = SubmitClientCapabilityRecoveryReceiptResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[140]
+	mi := &file_domain_agent_agent_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13541,7 +15455,7 @@ func (x *SubmitClientCapabilityRecoveryReceiptResponse) String() string {
 func (*SubmitClientCapabilityRecoveryReceiptResponse) ProtoMessage() {}
 
 func (x *SubmitClientCapabilityRecoveryReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[140]
+	mi := &file_domain_agent_agent_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13554,7 +15468,7 @@ func (x *SubmitClientCapabilityRecoveryReceiptResponse) ProtoReflect() protorefl
 
 // Deprecated: Use SubmitClientCapabilityRecoveryReceiptResponse.ProtoReflect.Descriptor instead.
 func (*SubmitClientCapabilityRecoveryReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{140}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *SubmitClientCapabilityRecoveryReceiptResponse) GetResult() *SubmitClientCapabilityReceiptResponse {
@@ -13616,7 +15530,7 @@ type ToolCall struct {
 
 func (x *ToolCall) Reset() {
 	*x = ToolCall{}
-	mi := &file_domain_agent_agent_proto_msgTypes[141]
+	mi := &file_domain_agent_agent_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13628,7 +15542,7 @@ func (x *ToolCall) String() string {
 func (*ToolCall) ProtoMessage() {}
 
 func (x *ToolCall) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[141]
+	mi := &file_domain_agent_agent_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13641,7 +15555,7 @@ func (x *ToolCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCall.ProtoReflect.Descriptor instead.
 func (*ToolCall) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{141}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *ToolCall) GetToolCallId() string {
@@ -13976,7 +15890,7 @@ type TurnUsage struct {
 
 func (x *TurnUsage) Reset() {
 	*x = TurnUsage{}
-	mi := &file_domain_agent_agent_proto_msgTypes[142]
+	mi := &file_domain_agent_agent_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13988,7 +15902,7 @@ func (x *TurnUsage) String() string {
 func (*TurnUsage) ProtoMessage() {}
 
 func (x *TurnUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[142]
+	mi := &file_domain_agent_agent_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14001,7 +15915,7 @@ func (x *TurnUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnUsage.ProtoReflect.Descriptor instead.
 func (*TurnUsage) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{142}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *TurnUsage) GetTurnId() string {
@@ -14135,7 +16049,7 @@ type TurnFeedback struct {
 
 func (x *TurnFeedback) Reset() {
 	*x = TurnFeedback{}
-	mi := &file_domain_agent_agent_proto_msgTypes[143]
+	mi := &file_domain_agent_agent_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14147,7 +16061,7 @@ func (x *TurnFeedback) String() string {
 func (*TurnFeedback) ProtoMessage() {}
 
 func (x *TurnFeedback) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[143]
+	mi := &file_domain_agent_agent_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14160,7 +16074,7 @@ func (x *TurnFeedback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnFeedback.ProtoReflect.Descriptor instead.
 func (*TurnFeedback) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{143}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *TurnFeedback) GetFeedbackId() string {
@@ -14255,7 +16169,7 @@ type TurnDiagnosticMessageFact struct {
 
 func (x *TurnDiagnosticMessageFact) Reset() {
 	*x = TurnDiagnosticMessageFact{}
-	mi := &file_domain_agent_agent_proto_msgTypes[144]
+	mi := &file_domain_agent_agent_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14267,7 +16181,7 @@ func (x *TurnDiagnosticMessageFact) String() string {
 func (*TurnDiagnosticMessageFact) ProtoMessage() {}
 
 func (x *TurnDiagnosticMessageFact) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[144]
+	mi := &file_domain_agent_agent_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14280,7 +16194,7 @@ func (x *TurnDiagnosticMessageFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnDiagnosticMessageFact.ProtoReflect.Descriptor instead.
 func (*TurnDiagnosticMessageFact) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{144}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *TurnDiagnosticMessageFact) GetMessageId() string {
@@ -14374,14 +16288,17 @@ type TurnDiagnosticToolFact struct {
 	// Bounded device result envelope (truncated), so renderers can hydrate
 	// auditable tool output (exit codes, stdout/stderr, change facts) even
 	// when a live/replayed turn event was missed.
-	Result        string `protobuf:"bytes,38,opt,name=result,proto3" json:"result,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Result string `protobuf:"bytes,38,opt,name=result,proto3" json:"result,omitempty"`
+	// Explicit owner decision to end handling without resolving the unknown
+	// physical outcome. Original ToolCall/Attempt terminal facts remain intact.
+	UnknownReceiptAbandonedAt *timestamppb.Timestamp `protobuf:"bytes,39,opt,name=unknown_receipt_abandoned_at,json=unknownReceiptAbandonedAt,proto3" json:"unknown_receipt_abandoned_at,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *TurnDiagnosticToolFact) Reset() {
 	*x = TurnDiagnosticToolFact{}
-	mi := &file_domain_agent_agent_proto_msgTypes[145]
+	mi := &file_domain_agent_agent_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14393,7 +16310,7 @@ func (x *TurnDiagnosticToolFact) String() string {
 func (*TurnDiagnosticToolFact) ProtoMessage() {}
 
 func (x *TurnDiagnosticToolFact) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[145]
+	mi := &file_domain_agent_agent_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14406,7 +16323,7 @@ func (x *TurnDiagnosticToolFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnDiagnosticToolFact.ProtoReflect.Descriptor instead.
 func (*TurnDiagnosticToolFact) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{145}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *TurnDiagnosticToolFact) GetToolCallId() string {
@@ -14675,6 +16592,13 @@ func (x *TurnDiagnosticToolFact) GetResult() string {
 	return ""
 }
 
+func (x *TurnDiagnosticToolFact) GetUnknownReceiptAbandonedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UnknownReceiptAbandonedAt
+	}
+	return nil
+}
+
 type TurnDiagnosticReplay struct {
 	state              protoimpl.MessageState       `protogen:"open.v1"`
 	TurnId             string                       `protobuf:"bytes,1,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
@@ -14699,7 +16623,7 @@ type TurnDiagnosticReplay struct {
 
 func (x *TurnDiagnosticReplay) Reset() {
 	*x = TurnDiagnosticReplay{}
-	mi := &file_domain_agent_agent_proto_msgTypes[146]
+	mi := &file_domain_agent_agent_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14711,7 +16635,7 @@ func (x *TurnDiagnosticReplay) String() string {
 func (*TurnDiagnosticReplay) ProtoMessage() {}
 
 func (x *TurnDiagnosticReplay) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[146]
+	mi := &file_domain_agent_agent_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14724,7 +16648,7 @@ func (x *TurnDiagnosticReplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnDiagnosticReplay.ProtoReflect.Descriptor instead.
 func (*TurnDiagnosticReplay) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{146}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *TurnDiagnosticReplay) GetTurnId() string {
@@ -14848,7 +16772,7 @@ type ListTurnFeedbackRequest struct {
 
 func (x *ListTurnFeedbackRequest) Reset() {
 	*x = ListTurnFeedbackRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[147]
+	mi := &file_domain_agent_agent_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14860,7 +16784,7 @@ func (x *ListTurnFeedbackRequest) String() string {
 func (*ListTurnFeedbackRequest) ProtoMessage() {}
 
 func (x *ListTurnFeedbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[147]
+	mi := &file_domain_agent_agent_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14873,7 +16797,7 @@ func (x *ListTurnFeedbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnFeedbackRequest.ProtoReflect.Descriptor instead.
 func (*ListTurnFeedbackRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{147}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *ListTurnFeedbackRequest) GetTurnId() string {
@@ -14892,7 +16816,7 @@ type ListTurnFeedbackResponse struct {
 
 func (x *ListTurnFeedbackResponse) Reset() {
 	*x = ListTurnFeedbackResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[148]
+	mi := &file_domain_agent_agent_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14904,7 +16828,7 @@ func (x *ListTurnFeedbackResponse) String() string {
 func (*ListTurnFeedbackResponse) ProtoMessage() {}
 
 func (x *ListTurnFeedbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[148]
+	mi := &file_domain_agent_agent_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14917,7 +16841,7 @@ func (x *ListTurnFeedbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnFeedbackResponse.ProtoReflect.Descriptor instead.
 func (*ListTurnFeedbackResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{148}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *ListTurnFeedbackResponse) GetFeedback() []*TurnFeedback {
@@ -14936,7 +16860,7 @@ type ExportTurnDiagnosticsRequest struct {
 
 func (x *ExportTurnDiagnosticsRequest) Reset() {
 	*x = ExportTurnDiagnosticsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[149]
+	mi := &file_domain_agent_agent_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14948,7 +16872,7 @@ func (x *ExportTurnDiagnosticsRequest) String() string {
 func (*ExportTurnDiagnosticsRequest) ProtoMessage() {}
 
 func (x *ExportTurnDiagnosticsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[149]
+	mi := &file_domain_agent_agent_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14961,7 +16885,7 @@ func (x *ExportTurnDiagnosticsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportTurnDiagnosticsRequest.ProtoReflect.Descriptor instead.
 func (*ExportTurnDiagnosticsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{149}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *ExportTurnDiagnosticsRequest) GetTurnId() string {
@@ -14980,7 +16904,7 @@ type ExportTurnDiagnosticsResponse struct {
 
 func (x *ExportTurnDiagnosticsResponse) Reset() {
 	*x = ExportTurnDiagnosticsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[150]
+	mi := &file_domain_agent_agent_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14992,7 +16916,7 @@ func (x *ExportTurnDiagnosticsResponse) String() string {
 func (*ExportTurnDiagnosticsResponse) ProtoMessage() {}
 
 func (x *ExportTurnDiagnosticsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[150]
+	mi := &file_domain_agent_agent_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15005,7 +16929,7 @@ func (x *ExportTurnDiagnosticsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportTurnDiagnosticsResponse.ProtoReflect.Descriptor instead.
 func (*ExportTurnDiagnosticsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{150}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *ExportTurnDiagnosticsResponse) GetReplay() *TurnDiagnosticReplay {
@@ -15032,7 +16956,7 @@ type SubmitTurnRequest struct {
 
 func (x *SubmitTurnRequest) Reset() {
 	*x = SubmitTurnRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[151]
+	mi := &file_domain_agent_agent_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15044,7 +16968,7 @@ func (x *SubmitTurnRequest) String() string {
 func (*SubmitTurnRequest) ProtoMessage() {}
 
 func (x *SubmitTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[151]
+	mi := &file_domain_agent_agent_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15057,7 +16981,7 @@ func (x *SubmitTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitTurnRequest.ProtoReflect.Descriptor instead.
 func (*SubmitTurnRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{151}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *SubmitTurnRequest) GetConversationId() string {
@@ -15133,7 +17057,7 @@ type SubmitTurnResponse struct {
 
 func (x *SubmitTurnResponse) Reset() {
 	*x = SubmitTurnResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[152]
+	mi := &file_domain_agent_agent_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15145,7 +17069,7 @@ func (x *SubmitTurnResponse) String() string {
 func (*SubmitTurnResponse) ProtoMessage() {}
 
 func (x *SubmitTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[152]
+	mi := &file_domain_agent_agent_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15158,7 +17082,7 @@ func (x *SubmitTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitTurnResponse.ProtoReflect.Descriptor instead.
 func (*SubmitTurnResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{152}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *SubmitTurnResponse) GetTurn() *AgentTurn {
@@ -15184,7 +17108,7 @@ type ListQueuedTurnsRequest struct {
 
 func (x *ListQueuedTurnsRequest) Reset() {
 	*x = ListQueuedTurnsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[153]
+	mi := &file_domain_agent_agent_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15196,7 +17120,7 @@ func (x *ListQueuedTurnsRequest) String() string {
 func (*ListQueuedTurnsRequest) ProtoMessage() {}
 
 func (x *ListQueuedTurnsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[153]
+	mi := &file_domain_agent_agent_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15209,7 +17133,7 @@ func (x *ListQueuedTurnsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQueuedTurnsRequest.ProtoReflect.Descriptor instead.
 func (*ListQueuedTurnsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{153}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *ListQueuedTurnsRequest) GetConversationId() string {
@@ -15230,7 +17154,7 @@ type ListQueuedTurnsResponse struct {
 
 func (x *ListQueuedTurnsResponse) Reset() {
 	*x = ListQueuedTurnsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[154]
+	mi := &file_domain_agent_agent_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15242,7 +17166,7 @@ func (x *ListQueuedTurnsResponse) String() string {
 func (*ListQueuedTurnsResponse) ProtoMessage() {}
 
 func (x *ListQueuedTurnsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[154]
+	mi := &file_domain_agent_agent_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15255,7 +17179,7 @@ func (x *ListQueuedTurnsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQueuedTurnsResponse.ProtoReflect.Descriptor instead.
 func (*ListQueuedTurnsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{154}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *ListQueuedTurnsResponse) GetEntries() []*TurnQueueEntry {
@@ -15291,7 +17215,7 @@ type CancelQueuedTurnRequest struct {
 
 func (x *CancelQueuedTurnRequest) Reset() {
 	*x = CancelQueuedTurnRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[155]
+	mi := &file_domain_agent_agent_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15303,7 +17227,7 @@ func (x *CancelQueuedTurnRequest) String() string {
 func (*CancelQueuedTurnRequest) ProtoMessage() {}
 
 func (x *CancelQueuedTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[155]
+	mi := &file_domain_agent_agent_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15316,7 +17240,7 @@ func (x *CancelQueuedTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelQueuedTurnRequest.ProtoReflect.Descriptor instead.
 func (*CancelQueuedTurnRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{155}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *CancelQueuedTurnRequest) GetConversationId() string {
@@ -15358,7 +17282,7 @@ type CancelQueuedTurnResponse struct {
 
 func (x *CancelQueuedTurnResponse) Reset() {
 	*x = CancelQueuedTurnResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[156]
+	mi := &file_domain_agent_agent_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15370,7 +17294,7 @@ func (x *CancelQueuedTurnResponse) String() string {
 func (*CancelQueuedTurnResponse) ProtoMessage() {}
 
 func (x *CancelQueuedTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[156]
+	mi := &file_domain_agent_agent_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15383,7 +17307,7 @@ func (x *CancelQueuedTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelQueuedTurnResponse.ProtoReflect.Descriptor instead.
 func (*CancelQueuedTurnResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{156}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *CancelQueuedTurnResponse) GetEntry() *TurnQueueEntry {
@@ -15407,6 +17331,150 @@ func (x *CancelQueuedTurnResponse) GetReplayed() bool {
 	return false
 }
 
+type EditQueuedTurnRequest struct {
+	state                       protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId              string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	QueueEntryId                string                 `protobuf:"bytes,2,opt,name=queue_entry_id,json=queueEntryId,proto3" json:"queue_entry_id,omitempty"`
+	UserInput                   string                 `protobuf:"bytes,3,opt,name=user_input,json=userInput,proto3" json:"user_input,omitempty"`
+	IdempotencyKey              string                 `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	ExpectedEntryRevision       uint64                 `protobuf:"varint,5,opt,name=expected_entry_revision,json=expectedEntryRevision,proto3" json:"expected_entry_revision,omitempty"`
+	ExpectedConversationVersion uint64                 `protobuf:"varint,6,opt,name=expected_conversation_version,json=expectedConversationVersion,proto3" json:"expected_conversation_version,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *EditQueuedTurnRequest) Reset() {
+	*x = EditQueuedTurnRequest{}
+	mi := &file_domain_agent_agent_proto_msgTypes[178]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditQueuedTurnRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditQueuedTurnRequest) ProtoMessage() {}
+
+func (x *EditQueuedTurnRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[178]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditQueuedTurnRequest.ProtoReflect.Descriptor instead.
+func (*EditQueuedTurnRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{178}
+}
+
+func (x *EditQueuedTurnRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *EditQueuedTurnRequest) GetQueueEntryId() string {
+	if x != nil {
+		return x.QueueEntryId
+	}
+	return ""
+}
+
+func (x *EditQueuedTurnRequest) GetUserInput() string {
+	if x != nil {
+		return x.UserInput
+	}
+	return ""
+}
+
+func (x *EditQueuedTurnRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *EditQueuedTurnRequest) GetExpectedEntryRevision() uint64 {
+	if x != nil {
+		return x.ExpectedEntryRevision
+	}
+	return 0
+}
+
+func (x *EditQueuedTurnRequest) GetExpectedConversationVersion() uint64 {
+	if x != nil {
+		return x.ExpectedConversationVersion
+	}
+	return 0
+}
+
+type EditQueuedTurnResponse struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Entry               *TurnQueueEntry        `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
+	ConversationVersion uint64                 `protobuf:"varint,2,opt,name=conversation_version,json=conversationVersion,proto3" json:"conversation_version,omitempty"`
+	Replayed            bool                   `protobuf:"varint,3,opt,name=replayed,proto3" json:"replayed,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *EditQueuedTurnResponse) Reset() {
+	*x = EditQueuedTurnResponse{}
+	mi := &file_domain_agent_agent_proto_msgTypes[179]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditQueuedTurnResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditQueuedTurnResponse) ProtoMessage() {}
+
+func (x *EditQueuedTurnResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_proto_msgTypes[179]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditQueuedTurnResponse.ProtoReflect.Descriptor instead.
+func (*EditQueuedTurnResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{179}
+}
+
+func (x *EditQueuedTurnResponse) GetEntry() *TurnQueueEntry {
+	if x != nil {
+		return x.Entry
+	}
+	return nil
+}
+
+func (x *EditQueuedTurnResponse) GetConversationVersion() uint64 {
+	if x != nil {
+		return x.ConversationVersion
+	}
+	return 0
+}
+
+func (x *EditQueuedTurnResponse) GetReplayed() bool {
+	if x != nil {
+		return x.Replayed
+	}
+	return false
+}
+
 type CancelTurnRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	TurnId         string                 `protobuf:"bytes,1,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
@@ -15417,7 +17485,7 @@ type CancelTurnRequest struct {
 
 func (x *CancelTurnRequest) Reset() {
 	*x = CancelTurnRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[157]
+	mi := &file_domain_agent_agent_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15429,7 +17497,7 @@ func (x *CancelTurnRequest) String() string {
 func (*CancelTurnRequest) ProtoMessage() {}
 
 func (x *CancelTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[157]
+	mi := &file_domain_agent_agent_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15442,7 +17510,7 @@ func (x *CancelTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelTurnRequest.ProtoReflect.Descriptor instead.
 func (*CancelTurnRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{157}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *CancelTurnRequest) GetTurnId() string {
@@ -15468,7 +17536,7 @@ type CancelTurnResponse struct {
 
 func (x *CancelTurnResponse) Reset() {
 	*x = CancelTurnResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[158]
+	mi := &file_domain_agent_agent_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15480,7 +17548,7 @@ func (x *CancelTurnResponse) String() string {
 func (*CancelTurnResponse) ProtoMessage() {}
 
 func (x *CancelTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[158]
+	mi := &file_domain_agent_agent_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15493,7 +17561,7 @@ func (x *CancelTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelTurnResponse.ProtoReflect.Descriptor instead.
 func (*CancelTurnResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{158}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *CancelTurnResponse) GetTurn() *AgentTurn {
@@ -15510,13 +17578,16 @@ type RetryTurnRequest struct {
 	ClientIdempotencyKey        string                 `protobuf:"bytes,3,opt,name=client_idempotency_key,json=clientIdempotencyKey,proto3" json:"client_idempotency_key,omitempty"`
 	ExpectedConversationVersion uint64                 `protobuf:"varint,4,opt,name=expected_conversation_version,json=expectedConversationVersion,proto3" json:"expected_conversation_version,omitempty"`
 	RequestedBudget             *RuntimeBudget         `protobuf:"bytes,5,opt,name=requested_budget,json=requestedBudget,proto3" json:"requested_budget,omitempty"`
-	unknownFields               protoimpl.UnknownFields
-	sizeCache                   protoimpl.SizeCache
+	// Current actor/device capability session. Runtime admission revalidates it;
+	// retry must not infer a device from a historical attempt or Topic default.
+	ClientCapabilitySessionId string `protobuf:"bytes,6,opt,name=client_capability_session_id,json=clientCapabilitySessionId,proto3" json:"client_capability_session_id,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *RetryTurnRequest) Reset() {
 	*x = RetryTurnRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[159]
+	mi := &file_domain_agent_agent_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15528,7 +17599,7 @@ func (x *RetryTurnRequest) String() string {
 func (*RetryTurnRequest) ProtoMessage() {}
 
 func (x *RetryTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[159]
+	mi := &file_domain_agent_agent_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15541,7 +17612,7 @@ func (x *RetryTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryTurnRequest.ProtoReflect.Descriptor instead.
 func (*RetryTurnRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{159}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *RetryTurnRequest) GetConversationId() string {
@@ -15579,6 +17650,13 @@ func (x *RetryTurnRequest) GetRequestedBudget() *RuntimeBudget {
 	return nil
 }
 
+func (x *RetryTurnRequest) GetClientCapabilitySessionId() string {
+	if x != nil {
+		return x.ClientCapabilitySessionId
+	}
+	return ""
+}
+
 type RetryTurnResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Turn          *AgentTurn             `protobuf:"bytes,1,opt,name=turn,proto3" json:"turn,omitempty"`
@@ -15590,7 +17668,7 @@ type RetryTurnResponse struct {
 
 func (x *RetryTurnResponse) Reset() {
 	*x = RetryTurnResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[160]
+	mi := &file_domain_agent_agent_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15602,7 +17680,7 @@ func (x *RetryTurnResponse) String() string {
 func (*RetryTurnResponse) ProtoMessage() {}
 
 func (x *RetryTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[160]
+	mi := &file_domain_agent_agent_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15615,7 +17693,7 @@ func (x *RetryTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryTurnResponse.ProtoReflect.Descriptor instead.
 func (*RetryTurnResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{160}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *RetryTurnResponse) GetTurn() *AgentTurn {
@@ -15652,7 +17730,7 @@ type RegenerateTurnRequest struct {
 
 func (x *RegenerateTurnRequest) Reset() {
 	*x = RegenerateTurnRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[161]
+	mi := &file_domain_agent_agent_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15664,7 +17742,7 @@ func (x *RegenerateTurnRequest) String() string {
 func (*RegenerateTurnRequest) ProtoMessage() {}
 
 func (x *RegenerateTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[161]
+	mi := &file_domain_agent_agent_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15677,7 +17755,7 @@ func (x *RegenerateTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegenerateTurnRequest.ProtoReflect.Descriptor instead.
 func (*RegenerateTurnRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{161}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *RegenerateTurnRequest) GetConversationId() string {
@@ -15726,7 +17804,7 @@ type RegenerateTurnResponse struct {
 
 func (x *RegenerateTurnResponse) Reset() {
 	*x = RegenerateTurnResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[162]
+	mi := &file_domain_agent_agent_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15738,7 +17816,7 @@ func (x *RegenerateTurnResponse) String() string {
 func (*RegenerateTurnResponse) ProtoMessage() {}
 
 func (x *RegenerateTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[162]
+	mi := &file_domain_agent_agent_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15751,7 +17829,7 @@ func (x *RegenerateTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegenerateTurnResponse.ProtoReflect.Descriptor instead.
 func (*RegenerateTurnResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{162}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *RegenerateTurnResponse) GetTurn() *AgentTurn {
@@ -15790,7 +17868,7 @@ type EditAndResendRequest struct {
 
 func (x *EditAndResendRequest) Reset() {
 	*x = EditAndResendRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[163]
+	mi := &file_domain_agent_agent_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15802,7 +17880,7 @@ func (x *EditAndResendRequest) String() string {
 func (*EditAndResendRequest) ProtoMessage() {}
 
 func (x *EditAndResendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[163]
+	mi := &file_domain_agent_agent_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15815,7 +17893,7 @@ func (x *EditAndResendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditAndResendRequest.ProtoReflect.Descriptor instead.
 func (*EditAndResendRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{163}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *EditAndResendRequest) GetConversationId() string {
@@ -15878,7 +17956,7 @@ type EditAndResendResponse struct {
 
 func (x *EditAndResendResponse) Reset() {
 	*x = EditAndResendResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[164]
+	mi := &file_domain_agent_agent_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15890,7 +17968,7 @@ func (x *EditAndResendResponse) String() string {
 func (*EditAndResendResponse) ProtoMessage() {}
 
 func (x *EditAndResendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[164]
+	mi := &file_domain_agent_agent_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15903,7 +17981,7 @@ func (x *EditAndResendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditAndResendResponse.ProtoReflect.Descriptor instead.
 func (*EditAndResendResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{164}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *EditAndResendResponse) GetTurn() *AgentTurn {
@@ -15939,7 +18017,7 @@ type SelectActiveBranchRequest struct {
 
 func (x *SelectActiveBranchRequest) Reset() {
 	*x = SelectActiveBranchRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[165]
+	mi := &file_domain_agent_agent_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15951,7 +18029,7 @@ func (x *SelectActiveBranchRequest) String() string {
 func (*SelectActiveBranchRequest) ProtoMessage() {}
 
 func (x *SelectActiveBranchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[165]
+	mi := &file_domain_agent_agent_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15964,7 +18042,7 @@ func (x *SelectActiveBranchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectActiveBranchRequest.ProtoReflect.Descriptor instead.
 func (*SelectActiveBranchRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{165}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *SelectActiveBranchRequest) GetConversationId() string {
@@ -16004,7 +18082,7 @@ type SelectActiveBranchResponse struct {
 
 func (x *SelectActiveBranchResponse) Reset() {
 	*x = SelectActiveBranchResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[166]
+	mi := &file_domain_agent_agent_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16016,7 +18094,7 @@ func (x *SelectActiveBranchResponse) String() string {
 func (*SelectActiveBranchResponse) ProtoMessage() {}
 
 func (x *SelectActiveBranchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[166]
+	mi := &file_domain_agent_agent_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16029,7 +18107,7 @@ func (x *SelectActiveBranchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectActiveBranchResponse.ProtoReflect.Descriptor instead.
 func (*SelectActiveBranchResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{166}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *SelectActiveBranchResponse) GetConversation() *Conversation {
@@ -16053,7 +18131,7 @@ type TombstoneMessageRequest struct {
 
 func (x *TombstoneMessageRequest) Reset() {
 	*x = TombstoneMessageRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[167]
+	mi := &file_domain_agent_agent_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16065,7 +18143,7 @@ func (x *TombstoneMessageRequest) String() string {
 func (*TombstoneMessageRequest) ProtoMessage() {}
 
 func (x *TombstoneMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[167]
+	mi := &file_domain_agent_agent_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16078,7 +18156,7 @@ func (x *TombstoneMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TombstoneMessageRequest.ProtoReflect.Descriptor instead.
 func (*TombstoneMessageRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{167}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *TombstoneMessageRequest) GetConversationId() string {
@@ -16133,7 +18211,7 @@ type TombstoneMessageResponse struct {
 
 func (x *TombstoneMessageResponse) Reset() {
 	*x = TombstoneMessageResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[168]
+	mi := &file_domain_agent_agent_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16145,7 +18223,7 @@ func (x *TombstoneMessageResponse) String() string {
 func (*TombstoneMessageResponse) ProtoMessage() {}
 
 func (x *TombstoneMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[168]
+	mi := &file_domain_agent_agent_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16158,7 +18236,7 @@ func (x *TombstoneMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TombstoneMessageResponse.ProtoReflect.Descriptor instead.
 func (*TombstoneMessageResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{168}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *TombstoneMessageResponse) GetConversation() *Conversation {
@@ -16187,7 +18265,7 @@ type ResetConversationRuntimeRequest struct {
 
 func (x *ResetConversationRuntimeRequest) Reset() {
 	*x = ResetConversationRuntimeRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[169]
+	mi := &file_domain_agent_agent_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16199,7 +18277,7 @@ func (x *ResetConversationRuntimeRequest) String() string {
 func (*ResetConversationRuntimeRequest) ProtoMessage() {}
 
 func (x *ResetConversationRuntimeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[169]
+	mi := &file_domain_agent_agent_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16212,7 +18290,7 @@ func (x *ResetConversationRuntimeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetConversationRuntimeRequest.ProtoReflect.Descriptor instead.
 func (*ResetConversationRuntimeRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{169}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{192}
 }
 
 func (x *ResetConversationRuntimeRequest) GetConversationId() string {
@@ -16254,7 +18332,7 @@ type ResetConversationRuntimeResponse struct {
 
 func (x *ResetConversationRuntimeResponse) Reset() {
 	*x = ResetConversationRuntimeResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[170]
+	mi := &file_domain_agent_agent_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16266,7 +18344,7 @@ func (x *ResetConversationRuntimeResponse) String() string {
 func (*ResetConversationRuntimeResponse) ProtoMessage() {}
 
 func (x *ResetConversationRuntimeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[170]
+	mi := &file_domain_agent_agent_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16279,7 +18357,7 @@ func (x *ResetConversationRuntimeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetConversationRuntimeResponse.ProtoReflect.Descriptor instead.
 func (*ResetConversationRuntimeResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{170}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *ResetConversationRuntimeResponse) GetConversation() *Conversation {
@@ -16314,7 +18392,7 @@ type SchedulerStartRequest struct {
 
 func (x *SchedulerStartRequest) Reset() {
 	*x = SchedulerStartRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[171]
+	mi := &file_domain_agent_agent_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16326,7 +18404,7 @@ func (x *SchedulerStartRequest) String() string {
 func (*SchedulerStartRequest) ProtoMessage() {}
 
 func (x *SchedulerStartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[171]
+	mi := &file_domain_agent_agent_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16339,7 +18417,7 @@ func (x *SchedulerStartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerStartRequest.ProtoReflect.Descriptor instead.
 func (*SchedulerStartRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{171}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *SchedulerStartRequest) GetAgentId() string {
@@ -16373,7 +18451,7 @@ type SchedulerStartResponse struct {
 
 func (x *SchedulerStartResponse) Reset() {
 	*x = SchedulerStartResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[172]
+	mi := &file_domain_agent_agent_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16385,7 +18463,7 @@ func (x *SchedulerStartResponse) String() string {
 func (*SchedulerStartResponse) ProtoMessage() {}
 
 func (x *SchedulerStartResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[172]
+	mi := &file_domain_agent_agent_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16398,7 +18476,7 @@ func (x *SchedulerStartResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerStartResponse.ProtoReflect.Descriptor instead.
 func (*SchedulerStartResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{172}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{195}
 }
 
 func (x *SchedulerStartResponse) GetOk() bool {
@@ -16423,7 +18501,7 @@ type SchedulerStopRequest struct {
 
 func (x *SchedulerStopRequest) Reset() {
 	*x = SchedulerStopRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[173]
+	mi := &file_domain_agent_agent_proto_msgTypes[196]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16435,7 +18513,7 @@ func (x *SchedulerStopRequest) String() string {
 func (*SchedulerStopRequest) ProtoMessage() {}
 
 func (x *SchedulerStopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[173]
+	mi := &file_domain_agent_agent_proto_msgTypes[196]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16448,7 +18526,7 @@ func (x *SchedulerStopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerStopRequest.ProtoReflect.Descriptor instead.
 func (*SchedulerStopRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{173}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{196}
 }
 
 type SchedulerStopResponse struct {
@@ -16461,7 +18539,7 @@ type SchedulerStopResponse struct {
 
 func (x *SchedulerStopResponse) Reset() {
 	*x = SchedulerStopResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[174]
+	mi := &file_domain_agent_agent_proto_msgTypes[197]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16473,7 +18551,7 @@ func (x *SchedulerStopResponse) String() string {
 func (*SchedulerStopResponse) ProtoMessage() {}
 
 func (x *SchedulerStopResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[174]
+	mi := &file_domain_agent_agent_proto_msgTypes[197]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16486,7 +18564,7 @@ func (x *SchedulerStopResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerStopResponse.ProtoReflect.Descriptor instead.
 func (*SchedulerStopResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{174}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{197}
 }
 
 func (x *SchedulerStopResponse) GetOk() bool {
@@ -16511,7 +18589,7 @@ type SchedulerStatusRequest struct {
 
 func (x *SchedulerStatusRequest) Reset() {
 	*x = SchedulerStatusRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[175]
+	mi := &file_domain_agent_agent_proto_msgTypes[198]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16523,7 +18601,7 @@ func (x *SchedulerStatusRequest) String() string {
 func (*SchedulerStatusRequest) ProtoMessage() {}
 
 func (x *SchedulerStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[175]
+	mi := &file_domain_agent_agent_proto_msgTypes[198]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16536,7 +18614,7 @@ func (x *SchedulerStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerStatusRequest.ProtoReflect.Descriptor instead.
 func (*SchedulerStatusRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{175}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{198}
 }
 
 type SchedulerStatusResponse struct {
@@ -16552,7 +18630,7 @@ type SchedulerStatusResponse struct {
 
 func (x *SchedulerStatusResponse) Reset() {
 	*x = SchedulerStatusResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[176]
+	mi := &file_domain_agent_agent_proto_msgTypes[199]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16564,7 +18642,7 @@ func (x *SchedulerStatusResponse) String() string {
 func (*SchedulerStatusResponse) ProtoMessage() {}
 
 func (x *SchedulerStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[176]
+	mi := &file_domain_agent_agent_proto_msgTypes[199]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16577,7 +18655,7 @@ func (x *SchedulerStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerStatusResponse.ProtoReflect.Descriptor instead.
 func (*SchedulerStatusResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{176}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{199}
 }
 
 func (x *SchedulerStatusResponse) GetRunning() bool {
@@ -16626,7 +18704,7 @@ type SchedulerAddJobRequest struct {
 
 func (x *SchedulerAddJobRequest) Reset() {
 	*x = SchedulerAddJobRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[177]
+	mi := &file_domain_agent_agent_proto_msgTypes[200]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16638,7 +18716,7 @@ func (x *SchedulerAddJobRequest) String() string {
 func (*SchedulerAddJobRequest) ProtoMessage() {}
 
 func (x *SchedulerAddJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[177]
+	mi := &file_domain_agent_agent_proto_msgTypes[200]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16651,7 +18729,7 @@ func (x *SchedulerAddJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerAddJobRequest.ProtoReflect.Descriptor instead.
 func (*SchedulerAddJobRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{177}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{200}
 }
 
 func (x *SchedulerAddJobRequest) GetKind() string {
@@ -16684,7 +18762,7 @@ type SchedulerAddJobResponse struct {
 
 func (x *SchedulerAddJobResponse) Reset() {
 	*x = SchedulerAddJobResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[178]
+	mi := &file_domain_agent_agent_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16696,7 +18774,7 @@ func (x *SchedulerAddJobResponse) String() string {
 func (*SchedulerAddJobResponse) ProtoMessage() {}
 
 func (x *SchedulerAddJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[178]
+	mi := &file_domain_agent_agent_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16709,7 +18787,7 @@ func (x *SchedulerAddJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulerAddJobResponse.ProtoReflect.Descriptor instead.
 func (*SchedulerAddJobResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{178}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{201}
 }
 
 func (x *SchedulerAddJobResponse) GetOk() bool {
@@ -16728,7 +18806,7 @@ type GetGrowthSnapshotRequest struct {
 
 func (x *GetGrowthSnapshotRequest) Reset() {
 	*x = GetGrowthSnapshotRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[179]
+	mi := &file_domain_agent_agent_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16740,7 +18818,7 @@ func (x *GetGrowthSnapshotRequest) String() string {
 func (*GetGrowthSnapshotRequest) ProtoMessage() {}
 
 func (x *GetGrowthSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[179]
+	mi := &file_domain_agent_agent_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16753,7 +18831,7 @@ func (x *GetGrowthSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGrowthSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetGrowthSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{179}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *GetGrowthSnapshotRequest) GetAgentId() string {
@@ -16789,7 +18867,7 @@ type GetGrowthSnapshotResponse struct {
 
 func (x *GetGrowthSnapshotResponse) Reset() {
 	*x = GetGrowthSnapshotResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[180]
+	mi := &file_domain_agent_agent_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16801,7 +18879,7 @@ func (x *GetGrowthSnapshotResponse) String() string {
 func (*GetGrowthSnapshotResponse) ProtoMessage() {}
 
 func (x *GetGrowthSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[180]
+	mi := &file_domain_agent_agent_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16814,7 +18892,7 @@ func (x *GetGrowthSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGrowthSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetGrowthSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{180}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{203}
 }
 
 func (x *GetGrowthSnapshotResponse) GetAgentId() string {
@@ -16961,7 +19039,7 @@ type RecordFeedbackRequest struct {
 
 func (x *RecordFeedbackRequest) Reset() {
 	*x = RecordFeedbackRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[181]
+	mi := &file_domain_agent_agent_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16973,7 +19051,7 @@ func (x *RecordFeedbackRequest) String() string {
 func (*RecordFeedbackRequest) ProtoMessage() {}
 
 func (x *RecordFeedbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[181]
+	mi := &file_domain_agent_agent_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16986,7 +19064,7 @@ func (x *RecordFeedbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordFeedbackRequest.ProtoReflect.Descriptor instead.
 func (*RecordFeedbackRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{181}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{204}
 }
 
 func (x *RecordFeedbackRequest) GetAgentId() string {
@@ -17070,7 +19148,7 @@ type RecordFeedbackResponse struct {
 
 func (x *RecordFeedbackResponse) Reset() {
 	*x = RecordFeedbackResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[182]
+	mi := &file_domain_agent_agent_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17082,7 +19160,7 @@ func (x *RecordFeedbackResponse) String() string {
 func (*RecordFeedbackResponse) ProtoMessage() {}
 
 func (x *RecordFeedbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[182]
+	mi := &file_domain_agent_agent_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17095,7 +19173,7 @@ func (x *RecordFeedbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordFeedbackResponse.ProtoReflect.Descriptor instead.
 func (*RecordFeedbackResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{182}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *RecordFeedbackResponse) GetId() string {
@@ -17131,7 +19209,7 @@ type ScheduledRuntimeOverride struct {
 
 func (x *ScheduledRuntimeOverride) Reset() {
 	*x = ScheduledRuntimeOverride{}
-	mi := &file_domain_agent_agent_proto_msgTypes[183]
+	mi := &file_domain_agent_agent_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17143,7 +19221,7 @@ func (x *ScheduledRuntimeOverride) String() string {
 func (*ScheduledRuntimeOverride) ProtoMessage() {}
 
 func (x *ScheduledRuntimeOverride) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[183]
+	mi := &file_domain_agent_agent_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17156,7 +19234,7 @@ func (x *ScheduledRuntimeOverride) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduledRuntimeOverride.ProtoReflect.Descriptor instead.
 func (*ScheduledRuntimeOverride) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{183}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *ScheduledRuntimeOverride) GetModel() string {
@@ -17221,7 +19299,7 @@ type ScheduledJob struct {
 
 func (x *ScheduledJob) Reset() {
 	*x = ScheduledJob{}
-	mi := &file_domain_agent_agent_proto_msgTypes[184]
+	mi := &file_domain_agent_agent_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17233,7 +19311,7 @@ func (x *ScheduledJob) String() string {
 func (*ScheduledJob) ProtoMessage() {}
 
 func (x *ScheduledJob) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[184]
+	mi := &file_domain_agent_agent_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17246,7 +19324,7 @@ func (x *ScheduledJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduledJob.ProtoReflect.Descriptor instead.
 func (*ScheduledJob) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{184}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *ScheduledJob) GetJobId() string {
@@ -17417,7 +19495,7 @@ type ScheduledJobRun struct {
 
 func (x *ScheduledJobRun) Reset() {
 	*x = ScheduledJobRun{}
-	mi := &file_domain_agent_agent_proto_msgTypes[185]
+	mi := &file_domain_agent_agent_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17429,7 +19507,7 @@ func (x *ScheduledJobRun) String() string {
 func (*ScheduledJobRun) ProtoMessage() {}
 
 func (x *ScheduledJobRun) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[185]
+	mi := &file_domain_agent_agent_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17442,7 +19520,7 @@ func (x *ScheduledJobRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduledJobRun.ProtoReflect.Descriptor instead.
 func (*ScheduledJobRun) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{185}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{208}
 }
 
 func (x *ScheduledJobRun) GetRunId() string {
@@ -17550,7 +19628,7 @@ type CreateScheduledJobRequest struct {
 
 func (x *CreateScheduledJobRequest) Reset() {
 	*x = CreateScheduledJobRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[186]
+	mi := &file_domain_agent_agent_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17562,7 +19640,7 @@ func (x *CreateScheduledJobRequest) String() string {
 func (*CreateScheduledJobRequest) ProtoMessage() {}
 
 func (x *CreateScheduledJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[186]
+	mi := &file_domain_agent_agent_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17575,7 +19653,7 @@ func (x *CreateScheduledJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateScheduledJobRequest.ProtoReflect.Descriptor instead.
 func (*CreateScheduledJobRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{186}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{209}
 }
 
 func (x *CreateScheduledJobRequest) GetAgentId() string {
@@ -17679,7 +19757,7 @@ type CreateScheduledJobResponse struct {
 
 func (x *CreateScheduledJobResponse) Reset() {
 	*x = CreateScheduledJobResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[187]
+	mi := &file_domain_agent_agent_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17691,7 +19769,7 @@ func (x *CreateScheduledJobResponse) String() string {
 func (*CreateScheduledJobResponse) ProtoMessage() {}
 
 func (x *CreateScheduledJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[187]
+	mi := &file_domain_agent_agent_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17704,7 +19782,7 @@ func (x *CreateScheduledJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateScheduledJobResponse.ProtoReflect.Descriptor instead.
 func (*CreateScheduledJobResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{187}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *CreateScheduledJobResponse) GetJob() *ScheduledJob {
@@ -17742,7 +19820,7 @@ type UpdateScheduledJobRequest struct {
 
 func (x *UpdateScheduledJobRequest) Reset() {
 	*x = UpdateScheduledJobRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[188]
+	mi := &file_domain_agent_agent_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17754,7 +19832,7 @@ func (x *UpdateScheduledJobRequest) String() string {
 func (*UpdateScheduledJobRequest) ProtoMessage() {}
 
 func (x *UpdateScheduledJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[188]
+	mi := &file_domain_agent_agent_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17767,7 +19845,7 @@ func (x *UpdateScheduledJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateScheduledJobRequest.ProtoReflect.Descriptor instead.
 func (*UpdateScheduledJobRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{188}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *UpdateScheduledJobRequest) GetJobId() string {
@@ -17870,7 +19948,7 @@ type UpdateScheduledJobResponse struct {
 
 func (x *UpdateScheduledJobResponse) Reset() {
 	*x = UpdateScheduledJobResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[189]
+	mi := &file_domain_agent_agent_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17882,7 +19960,7 @@ func (x *UpdateScheduledJobResponse) String() string {
 func (*UpdateScheduledJobResponse) ProtoMessage() {}
 
 func (x *UpdateScheduledJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[189]
+	mi := &file_domain_agent_agent_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17895,7 +19973,7 @@ func (x *UpdateScheduledJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateScheduledJobResponse.ProtoReflect.Descriptor instead.
 func (*UpdateScheduledJobResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{189}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *UpdateScheduledJobResponse) GetJob() *ScheduledJob {
@@ -17914,7 +19992,7 @@ type DeleteScheduledJobRequest struct {
 
 func (x *DeleteScheduledJobRequest) Reset() {
 	*x = DeleteScheduledJobRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[190]
+	mi := &file_domain_agent_agent_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17926,7 +20004,7 @@ func (x *DeleteScheduledJobRequest) String() string {
 func (*DeleteScheduledJobRequest) ProtoMessage() {}
 
 func (x *DeleteScheduledJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[190]
+	mi := &file_domain_agent_agent_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17939,7 +20017,7 @@ func (x *DeleteScheduledJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteScheduledJobRequest.ProtoReflect.Descriptor instead.
 func (*DeleteScheduledJobRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{190}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{213}
 }
 
 func (x *DeleteScheduledJobRequest) GetJobId() string {
@@ -17960,7 +20038,7 @@ type DeleteScheduledJobResponse struct {
 
 func (x *DeleteScheduledJobResponse) Reset() {
 	*x = DeleteScheduledJobResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[191]
+	mi := &file_domain_agent_agent_proto_msgTypes[214]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17972,7 +20050,7 @@ func (x *DeleteScheduledJobResponse) String() string {
 func (*DeleteScheduledJobResponse) ProtoMessage() {}
 
 func (x *DeleteScheduledJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[191]
+	mi := &file_domain_agent_agent_proto_msgTypes[214]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17985,7 +20063,7 @@ func (x *DeleteScheduledJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteScheduledJobResponse.ProtoReflect.Descriptor instead.
 func (*DeleteScheduledJobResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{191}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{214}
 }
 
 func (x *DeleteScheduledJobResponse) GetOk() bool {
@@ -18012,7 +20090,7 @@ type ListScheduledJobsRequest struct {
 
 func (x *ListScheduledJobsRequest) Reset() {
 	*x = ListScheduledJobsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[192]
+	mi := &file_domain_agent_agent_proto_msgTypes[215]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18024,7 +20102,7 @@ func (x *ListScheduledJobsRequest) String() string {
 func (*ListScheduledJobsRequest) ProtoMessage() {}
 
 func (x *ListScheduledJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[192]
+	mi := &file_domain_agent_agent_proto_msgTypes[215]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18037,7 +20115,7 @@ func (x *ListScheduledJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScheduledJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListScheduledJobsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{192}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{215}
 }
 
 func (x *ListScheduledJobsRequest) GetAgentId() string {
@@ -18063,7 +20141,7 @@ type ListScheduledJobsResponse struct {
 
 func (x *ListScheduledJobsResponse) Reset() {
 	*x = ListScheduledJobsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[193]
+	mi := &file_domain_agent_agent_proto_msgTypes[216]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18075,7 +20153,7 @@ func (x *ListScheduledJobsResponse) String() string {
 func (*ListScheduledJobsResponse) ProtoMessage() {}
 
 func (x *ListScheduledJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[193]
+	mi := &file_domain_agent_agent_proto_msgTypes[216]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18088,7 +20166,7 @@ func (x *ListScheduledJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScheduledJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListScheduledJobsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{193}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{216}
 }
 
 func (x *ListScheduledJobsResponse) GetJobs() []*ScheduledJob {
@@ -18108,7 +20186,7 @@ type ToggleScheduledJobRequest struct {
 
 func (x *ToggleScheduledJobRequest) Reset() {
 	*x = ToggleScheduledJobRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[194]
+	mi := &file_domain_agent_agent_proto_msgTypes[217]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18120,7 +20198,7 @@ func (x *ToggleScheduledJobRequest) String() string {
 func (*ToggleScheduledJobRequest) ProtoMessage() {}
 
 func (x *ToggleScheduledJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[194]
+	mi := &file_domain_agent_agent_proto_msgTypes[217]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18133,7 +20211,7 @@ func (x *ToggleScheduledJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToggleScheduledJobRequest.ProtoReflect.Descriptor instead.
 func (*ToggleScheduledJobRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{194}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{217}
 }
 
 func (x *ToggleScheduledJobRequest) GetJobId() string {
@@ -18159,7 +20237,7 @@ type ToggleScheduledJobResponse struct {
 
 func (x *ToggleScheduledJobResponse) Reset() {
 	*x = ToggleScheduledJobResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[195]
+	mi := &file_domain_agent_agent_proto_msgTypes[218]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18171,7 +20249,7 @@ func (x *ToggleScheduledJobResponse) String() string {
 func (*ToggleScheduledJobResponse) ProtoMessage() {}
 
 func (x *ToggleScheduledJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[195]
+	mi := &file_domain_agent_agent_proto_msgTypes[218]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18184,7 +20262,7 @@ func (x *ToggleScheduledJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToggleScheduledJobResponse.ProtoReflect.Descriptor instead.
 func (*ToggleScheduledJobResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{195}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{218}
 }
 
 func (x *ToggleScheduledJobResponse) GetJob() *ScheduledJob {
@@ -18204,7 +20282,7 @@ type TriggerScheduledJobRequest struct {
 
 func (x *TriggerScheduledJobRequest) Reset() {
 	*x = TriggerScheduledJobRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[196]
+	mi := &file_domain_agent_agent_proto_msgTypes[219]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18216,7 +20294,7 @@ func (x *TriggerScheduledJobRequest) String() string {
 func (*TriggerScheduledJobRequest) ProtoMessage() {}
 
 func (x *TriggerScheduledJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[196]
+	mi := &file_domain_agent_agent_proto_msgTypes[219]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18229,7 +20307,7 @@ func (x *TriggerScheduledJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerScheduledJobRequest.ProtoReflect.Descriptor instead.
 func (*TriggerScheduledJobRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{196}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{219}
 }
 
 func (x *TriggerScheduledJobRequest) GetJobId() string {
@@ -18255,7 +20333,7 @@ type TriggerScheduledJobResponse struct {
 
 func (x *TriggerScheduledJobResponse) Reset() {
 	*x = TriggerScheduledJobResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[197]
+	mi := &file_domain_agent_agent_proto_msgTypes[220]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18267,7 +20345,7 @@ func (x *TriggerScheduledJobResponse) String() string {
 func (*TriggerScheduledJobResponse) ProtoMessage() {}
 
 func (x *TriggerScheduledJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[197]
+	mi := &file_domain_agent_agent_proto_msgTypes[220]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18280,7 +20358,7 @@ func (x *TriggerScheduledJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerScheduledJobResponse.ProtoReflect.Descriptor instead.
 func (*TriggerScheduledJobResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{197}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{220}
 }
 
 func (x *TriggerScheduledJobResponse) GetRun() *ScheduledJobRun {
@@ -18300,7 +20378,7 @@ type ListScheduledJobRunsRequest struct {
 
 func (x *ListScheduledJobRunsRequest) Reset() {
 	*x = ListScheduledJobRunsRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[198]
+	mi := &file_domain_agent_agent_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18312,7 +20390,7 @@ func (x *ListScheduledJobRunsRequest) String() string {
 func (*ListScheduledJobRunsRequest) ProtoMessage() {}
 
 func (x *ListScheduledJobRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[198]
+	mi := &file_domain_agent_agent_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18325,7 +20403,7 @@ func (x *ListScheduledJobRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScheduledJobRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListScheduledJobRunsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{198}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *ListScheduledJobRunsRequest) GetJobId() string {
@@ -18351,7 +20429,7 @@ type ListScheduledJobRunsResponse struct {
 
 func (x *ListScheduledJobRunsResponse) Reset() {
 	*x = ListScheduledJobRunsResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[199]
+	mi := &file_domain_agent_agent_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18363,7 +20441,7 @@ func (x *ListScheduledJobRunsResponse) String() string {
 func (*ListScheduledJobRunsResponse) ProtoMessage() {}
 
 func (x *ListScheduledJobRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[199]
+	mi := &file_domain_agent_agent_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18376,7 +20454,7 @@ func (x *ListScheduledJobRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScheduledJobRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListScheduledJobRunsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{199}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *ListScheduledJobRunsResponse) GetRuns() []*ScheduledJobRun {
@@ -18400,7 +20478,7 @@ type QuickCompletionRequest struct {
 
 func (x *QuickCompletionRequest) Reset() {
 	*x = QuickCompletionRequest{}
-	mi := &file_domain_agent_agent_proto_msgTypes[200]
+	mi := &file_domain_agent_agent_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18412,7 +20490,7 @@ func (x *QuickCompletionRequest) String() string {
 func (*QuickCompletionRequest) ProtoMessage() {}
 
 func (x *QuickCompletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[200]
+	mi := &file_domain_agent_agent_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18425,7 +20503,7 @@ func (x *QuickCompletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuickCompletionRequest.ProtoReflect.Descriptor instead.
 func (*QuickCompletionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{200}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *QuickCompletionRequest) GetAgentId() string {
@@ -18467,7 +20545,7 @@ type QuickCompletionResponse struct {
 
 func (x *QuickCompletionResponse) Reset() {
 	*x = QuickCompletionResponse{}
-	mi := &file_domain_agent_agent_proto_msgTypes[201]
+	mi := &file_domain_agent_agent_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18479,7 +20557,7 @@ func (x *QuickCompletionResponse) String() string {
 func (*QuickCompletionResponse) ProtoMessage() {}
 
 func (x *QuickCompletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_proto_msgTypes[201]
+	mi := &file_domain_agent_agent_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18492,7 +20570,7 @@ func (x *QuickCompletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuickCompletionResponse.ProtoReflect.Descriptor instead.
 func (*QuickCompletionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{201}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{224}
 }
 
 func (x *QuickCompletionResponse) GetContent() string {
@@ -18532,11 +20610,51 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x06status\x18\a \x01(\x0e2&.peers_touch.model.agent.v1.TurnStatusR\x06status\x129\n" +
 	"\n" +
 	"started_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
-	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\x97\x01\n" +
+	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\xd0\x02\n" +
+	"\x15BrowserArtifactSource\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x03 \x01(\tR\tattemptId\x12 \n" +
+	"\ftool_call_id\x18\x04 \x01(\tR\n" +
+	"toolCallId\x12\x1b\n" +
+	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x122\n" +
+	"\x15capability_session_id\x18\x06 \x01(\tR\x13capabilitySessionId\x12,\n" +
+	"\x12browser_session_id\x18\a \x01(\tR\x10browserSessionId\x12\x15\n" +
+	"\x06tab_id\x18\b \x01(\tR\x05tabId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\t \x01(\x04R\n" +
+	"generation\"\xee\x02\n" +
+	"\x12ToolArtifactSource\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x03 \x01(\tR\tattemptId\x12 \n" +
+	"\ftool_call_id\x18\x04 \x01(\tR\n" +
+	"toolCallId\x12\x1b\n" +
+	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x122\n" +
+	"\x15capability_session_id\x18\x06 \x01(\tR\x13capabilitySessionId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\a \x01(\tR\trequestId\x12#\n" +
+	"\rfencing_token\x18\b \x01(\x04R\ffencingToken\x12@\n" +
+	"\x04role\x18\t \x01(\x0e2,.peers_touch.model.agent.v1.ToolArtifactRoleR\x04role\"\x92\x01\n" +
+	"\x12ToolResultResource\x12\x1f\n" +
+	"\vartifact_id\x18\x01 \x01(\tR\n" +
+	"artifactId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x12\n" +
+	"\x04size\x18\x04 \x01(\x04R\x04size\x12\x16\n" +
+	"\x06sha256\x18\x05 \x01(\tR\x06sha256\"\x82\x01\n" +
+	"\x11ToolResultContent\x12\x14\n" +
+	"\x04text\x18\x01 \x01(\tH\x00R\x04text\x12L\n" +
+	"\bresource\x18\x02 \x01(\v2..peers_touch.model.agent.v1.ToolResultResourceH\x00R\bresourceB\t\n" +
+	"\acontent\"Y\n" +
+	"\x12ToolResultContents\x12C\n" +
+	"\x05items\x18\x01 \x03(\v2-.peers_touch.model.agent.v1.ToolResultContentR\x05items\"\x97\x01\n" +
 	"\x13TurnArtifactLocator\x12(\n" +
 	"\x10client_local_ref\x18\x01 \x01(\tR\x0eclientLocalRef\x12(\n" +
 	"\x10client_device_id\x18\x02 \x01(\tR\x0eclientDeviceId\x12,\n" +
-	"\x12station_object_ref\x18\x03 \x01(\tR\x10stationObjectRef\"\xbe\x04\n" +
+	"\x12station_object_ref\x18\x03 \x01(\tR\x10stationObjectRef\"\xaf\x06\n" +
 	"\fTurnArtifact\x12\x1f\n" +
 	"\vartifact_id\x18\x01 \x01(\tR\n" +
 	"artifactId\x12\x17\n" +
@@ -18558,7 +20676,12 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\vbefore_size\x18\r \x01(\x04R\n" +
 	"beforeSize\x12!\n" +
 	"\funified_diff\x18\x0e \x01(\tR\vunifiedDiff\x12%\n" +
-	"\x0ediff_truncated\x18\x0f \x01(\bR\rdiffTruncated\"^\n" +
+	"\x0ediff_truncated\x18\x0f \x01(\bR\rdiffTruncated\x12\x1b\n" +
+	"\tmime_type\x18\x10 \x01(\tR\bmimeType\x12X\n" +
+	"\x0ebrowser_source\x18\x11 \x01(\v21.peers_touch.model.agent.v1.BrowserArtifactSourceR\rbrowserSource\x12'\n" +
+	"\x0fconversation_id\x18\x12 \x01(\tR\x0econversationId\x12O\n" +
+	"\vtool_source\x18\x13 \x01(\v2..peers_touch.model.agent.v1.ToolArtifactSourceR\n" +
+	"toolSource\"^\n" +
 	"\x18ListTurnArtifactsRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
 	"\bturn_ids\x18\x02 \x03(\tR\aturnIds\"c\n" +
@@ -18604,7 +20727,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xf7\x04\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xae\x05\n" +
 	"\x0fArtifactVersion\x12\x1d\n" +
 	"\n" +
 	"version_id\x18\x01 \x01(\tR\tversionId\x12\x1f\n" +
@@ -18627,7 +20750,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"created_by\x18\x0e \x01(\tR\tcreatedBy\x129\n" +
 	"\n" +
 	"created_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12-\n" +
-	"\x13source_tool_call_id\x18\x10 \x01(\tR\x10sourceToolCallId\"\x91\x03\n" +
+	"\x13source_tool_call_id\x18\x10 \x01(\tR\x10sourceToolCallId\x125\n" +
+	"\x17source_turn_artifact_id\x18\x11 \x01(\tR\x14sourceTurnArtifactId\"\x91\x03\n" +
 	"\x10ArtifactFeedback\x12\x1f\n" +
 	"\vfeedback_id\x18\x01 \x01(\tR\n" +
 	"feedbackId\x12\x1f\n" +
@@ -18677,7 +20801,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x05actor\x18\x06 \x01(\tR\x05actor\x129\n" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x18\n" +
-	"\acurrent\x18\b \x01(\bR\acurrent\"\xa5\x05\n" +
+	"\acurrent\x18\b \x01(\bR\acurrent\"\xdc\x05\n" +
 	"\x1bClaimArtifactVersionRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1f\n" +
 	"\vartifact_id\x18\x02 \x01(\tR\n" +
@@ -18696,7 +20820,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"feedbackId\x126\n" +
 	"\x17adopted_attachment_refs\x18\r \x03(\tR\x15adoptedAttachmentRefs\x124\n" +
 	"\x16client_idempotency_key\x18\x0e \x01(\tR\x14clientIdempotencyKey\x12-\n" +
-	"\x13source_tool_call_id\x18\x0f \x01(\tR\x10sourceToolCallId\"\xae\x01\n" +
+	"\x13source_tool_call_id\x18\x0f \x01(\tR\x10sourceToolCallId\x125\n" +
+	"\x17source_turn_artifact_id\x18\x10 \x01(\tR\x14sourceTurnArtifactId\"\xae\x01\n" +
 	"\x1cClaimArtifactVersionResponse\x12G\n" +
 	"\bartifact\x18\x01 \x01(\v2+.peers_touch.model.agent.v1.LogicalArtifactR\bartifact\x12E\n" +
 	"\aversion\x18\x02 \x01(\v2+.peers_touch.model.agent.v1.ArtifactVersionR\aversion\"C\n" +
@@ -18819,7 +20944,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\ttriggered\x18\x01 \x01(\bR\ttriggered\x12#\n" +
 	"\rtokens_before\x18\x02 \x01(\x05R\ftokensBefore\x12!\n" +
 	"\ftokens_after\x18\x03 \x01(\x05R\vtokensAfter\x12.\n" +
-	"\x13new_conversation_id\x18\x04 \x01(\tR\x11newConversationId\"\xa9\x03\n" +
+	"\x13new_conversation_id\x18\x04 \x01(\tR\x11newConversationId\"\x81\x04\n" +
 	"\x10DelegationResult\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12$\n" +
 	"\x0eparent_turn_id\x18\x02 \x01(\tR\fparentTurnId\x12)\n" +
@@ -18830,7 +20955,10 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x0ftool_iterations\x18\a \x01(\x05R\x0etoolIterations\x129\n" +
 	"\n" +
 	"started_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
-	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\xc3\x06\n" +
+	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x122\n" +
+	"\x15child_conversation_id\x18\n" +
+	" \x01(\tR\x13childConversationId\x12\"\n" +
+	"\rchild_turn_id\x18\v \x01(\tR\vchildTurnId\"\xc3\x06\n" +
 	"\fConversation\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x1d\n" +
@@ -18966,9 +21094,28 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x0fidentity_prompt\x18\f \x01(\tR\x0eidentityPrompt\x12.\n" +
 	"\x13agent_config_prompt\x18\r \x01(\tR\x11agentConfigPrompt\"N\n" +
 	"\x13UpdateAgentResponse\x127\n" +
-	"\x05agent\x18\x01 \x01(\v2!.peers_touch.model.agent.v1.AgentR\x05agent\"/\n" +
+	"\x05agent\x18\x01 \x01(\v2!.peers_touch.model.agent.v1.AgentR\x05agent\"_\n" +
 	"\x12DeleteAgentRequest\x12\x19\n" +
-	"\bagent_id\x18\x01 \x01(\tR\aagentId\"/\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12.\n" +
+	"\x13expected_scope_hash\x18\x02 \x01(\tR\x11expectedScopeHash\"8\n" +
+	"\x1bPreviewAgentDeletionRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xaa\x01\n" +
+	"\x13AgentDeletionImpact\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12'\n" +
+	"\x0fconversation_id\x18\x04 \x01(\tR\x0econversationId\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\x04R\brevision\x12\x16\n" +
+	"\x06detail\x18\x06 \x01(\tR\x06detail\"\x9d\x03\n" +
+	"\x1cPreviewAgentDeletionResponse\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
+	"\n" +
+	"scope_hash\x18\x02 \x01(\tR\tscopeHash\x12K\n" +
+	"\bblockers\x18\x03 \x03(\v2/.peers_touch.model.agent.v1.AgentDeletionImpactR\bblockers\x12I\n" +
+	"\aremoved\x18\x04 \x03(\v2/.peers_touch.model.agent.v1.AgentDeletionImpactR\aremoved\x12K\n" +
+	"\bretained\x18\x05 \x03(\v2/.peers_touch.model.agent.v1.AgentDeletionImpactR\bretained\x12.\n" +
+	"\x13cleaned_session_ids\x18\x06 \x03(\tR\x11cleanedSessionIds\x12.\n" +
+	"\x13pending_session_ids\x18\a \x03(\tR\x11pendingSessionIds\"/\n" +
 	"\x13DeleteAgentResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"\x92\x04\n" +
 	"\x11KnowledgeResource\x12\x1f\n" +
@@ -19033,7 +21180,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"_thread_idB\x10\n" +
 	"\x0e_tombstoned_atB\x15\n" +
 	"\x13_tombstoned_by_ptidB\x13\n" +
-	"\x11_tombstone_reason\"\xcd\a\n" +
+	"\x11_tombstone_reason\"\xa9\b\n" +
 	"\x12ExecuteTurnRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x1d\n" +
@@ -19052,7 +21199,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x16client_idempotency_key\x18\x15 \x01(\tR\x14clientIdempotencyKey\x12#\n" +
 	"\rthinking_mode\x18\x16 \x01(\tR\fthinkingMode\x12P\n" +
 	"\vattachments\x18\x17 \x03(\v2..peers_touch.model.agent.v1.AgentAttachmentRefR\vattachments\x12T\n" +
-	"\x10requested_budget\x18\x18 \x01(\v2).peers_touch.model.agent.v1.RuntimeBudgetR\x0frequestedBudgetB\b\n" +
+	"\x10requested_budget\x18\x18 \x01(\v2).peers_touch.model.agent.v1.RuntimeBudgetR\x0frequestedBudget\x12Z\n" +
+	"\x10admission_intent\x18\x19 \x01(\x0e2/.peers_touch.model.agent.v1.TurnAdmissionIntentR\x0fadmissionIntentB\b\n" +
 	"\x06_modelB\v\n" +
 	"\t_providerB\x16\n" +
 	"\x14_context_window_sizeB\x0e\n" +
@@ -19069,7 +21217,54 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x05trace\x18\x02 \x01(\v2%.peers_touch.model.agent.v1.TurnTraceR\x05trace\x12S\n" +
 	"\x10response_message\x18\x03 \x01(\v2(.peers_touch.model.agent.v1.AgentMessageR\x0fresponseMessage\x12\x17\n" +
 	"\atask_id\x18\x04 \x01(\tR\x06taskId\x12G\n" +
-	"\tadmission\x18\x05 \x01(\v2).peers_touch.model.agent.v1.TurnAdmissionR\tadmission\"\x83\x01\n" +
+	"\tadmission\x18\x05 \x01(\v2).peers_touch.model.agent.v1.TurnAdmissionR\tadmission\"\x93\x04\n" +
+	"\rTurnDirection\x12!\n" +
+	"\fdirection_id\x18\x01 \x01(\tR\vdirectionId\x12'\n" +
+	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x03 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x04 \x01(\tR\tattemptId\x12\"\n" +
+	"\rtool_batch_id\x18\x05 \x01(\tR\vtoolBatchId\x12-\n" +
+	"\x12boundary_iteration\x18\x06 \x01(\rR\x11boundaryIteration\x12\x10\n" +
+	"\x03seq\x18\a \x01(\rR\x03seq\x12\x12\n" +
+	"\x04text\x18\b \x01(\tR\x04text\x12\x16\n" +
+	"\x06status\x18\t \x01(\tR\x06status\x128\n" +
+	"\x18consumed_continuation_id\x18\n" +
+	" \x01(\tR\x16consumedContinuationId\x129\n" +
+	"\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"applied_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tappliedAt\x12=\n" +
+	"\fcancelled_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vcancelledAt\"\x9a\x02\n" +
+	"\x1aSubmitTurnDirectionRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x03 \x01(\tR\tattemptId\x12\"\n" +
+	"\rtool_batch_id\x18\x04 \x01(\tR\vtoolBatchId\x12-\n" +
+	"\x12boundary_iteration\x18\x05 \x01(\rR\x11boundaryIteration\x124\n" +
+	"\x16client_idempotency_key\x18\x06 \x01(\tR\x14clientIdempotencyKey\x12\x12\n" +
+	"\x04text\x18\a \x01(\tR\x04text\"f\n" +
+	"\x1bSubmitTurnDirectionResponse\x12G\n" +
+	"\tdirection\x18\x01 \x01(\v2).peers_touch.model.agent.v1.TurnDirectionR\tdirection\"]\n" +
+	"\x19ListTurnDirectionsRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\"\x80\x02\n" +
+	"\x1aListTurnDirectionsResponse\x12I\n" +
+	"\n" +
+	"directions\x18\x01 \x03(\v2).peers_touch.model.agent.v1.TurnDirectionR\n" +
+	"directions\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x02 \x01(\tR\tattemptId\x12\"\n" +
+	"\rtool_batch_id\x18\x03 \x01(\tR\vtoolBatchId\x12-\n" +
+	"\x12boundary_iteration\x18\x04 \x01(\rR\x11boundaryIteration\x12%\n" +
+	"\x0eboundary_state\x18\x05 \x01(\tR\rboundaryState\"\x81\x01\n" +
+	"\x1aCancelTurnDirectionRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12!\n" +
+	"\fdirection_id\x18\x03 \x01(\tR\vdirectionId\"f\n" +
+	"\x1bCancelTurnDirectionResponse\x12G\n" +
+	"\tdirection\x18\x01 \x01(\v2).peers_touch.model.agent.v1.TurnDirectionR\tdirection\"\x83\x01\n" +
 	"\x0eTurnTraceEntry\x124\n" +
 	"\x04turn\x18\x01 \x01(\v2 .peers_touch.model.agent.v1.TurnR\x04turn\x12;\n" +
 	"\x05trace\x18\x02 \x01(\v2%.peers_touch.model.agent.v1.TurnTraceR\x05trace\"\x8c\x01\n" +
@@ -19257,7 +21452,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"resolution\x12W\n" +
 	"\n" +
 	"provenance\x18\b \x01(\v27.peers_touch.model.agent.v1.RuntimeCapabilityProvenanceR\n" +
-	"provenance\"\xda\x04\n" +
+	"provenance\"\xca\x05\n" +
 	"\x0fRuntimeSnapshot\x12J\n" +
 	"\fruntime_kind\x18\x01 \x01(\x0e2'.peers_touch.model.agent.v1.RuntimeKindR\vruntimeKind\x12\x1f\n" +
 	"\vprovider_id\x18\x02 \x01(\tR\n" +
@@ -19271,7 +21466,20 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x16external_session_epoch\x18\t \x01(\x04R\x14externalSessionEpoch\x12#\n" +
 	"\rthinking_mode\x18\n" +
 	" \x01(\tR\fthinkingMode\x12A\n" +
-	"\x06budget\x18\v \x01(\v2).peers_touch.model.agent.v1.RuntimeBudgetR\x06budget\"\xc2\x03\n" +
+	"\x06budget\x18\v \x01(\v2).peers_touch.model.agent.v1.RuntimeBudgetR\x06budget\x12n\n" +
+	"\x16tool_approval_recovery\x18\f \x01(\v28.peers_touch.model.agent.v1.ToolApprovalRecoverySnapshotR\x14toolApprovalRecovery\"\x94\x02\n" +
+	"\x1cToolApprovalRecoverySnapshot\x12*\n" +
+	"\x11source_attempt_id\x18\x01 \x01(\tR\x0fsourceAttemptId\x12\"\n" +
+	"\rtool_batch_id\x18\x02 \x01(\tR\vtoolBatchId\x12\x1f\n" +
+	"\vdecision_id\x18\x03 \x01(\tR\n" +
+	"decisionId\x12Q\n" +
+	"\fdenied_tools\x18\x04 \x03(\v2..peers_touch.model.agent.v1.DeniedToolIdentityR\vdeniedTools\x120\n" +
+	"\x14feedback_message_ids\x18\x05 \x03(\tR\x12feedbackMessageIds\"x\n" +
+	"\x12DeniedToolIdentity\x12 \n" +
+	"\ftool_call_id\x18\x01 \x01(\tR\n" +
+	"toolCallId\x12\x1b\n" +
+	"\ttool_name\x18\x02 \x01(\tR\btoolName\x12#\n" +
+	"\rcapability_id\x18\x03 \x01(\tR\fcapabilityId\"\xc2\x03\n" +
 	"\rRuntimeBudget\x12!\n" +
 	"\fmax_attempts\x18\x01 \x01(\rR\vmaxAttempts\x12&\n" +
 	"\x0fmax_agent_steps\x18\x02 \x01(\rR\rmaxAgentSteps\x12$\n" +
@@ -19285,7 +21493,16 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x14max_attachment_bytes\x18\t \x01(\x04R\x12maxAttachmentBytes\x12\x1e\n" +
 	"\bmax_cost\x18\n" +
 	" \x01(\x01H\x00R\amaxCost\x88\x01\x01B\v\n" +
-	"\t_max_cost\"\xec\x02\n" +
+	"\t_max_cost\"\xd0\x02\n" +
+	"\x15AgentAttachmentSource\x126\n" +
+	"\x17workspace_relative_path\x18\x01 \x01(\tR\x15workspaceRelativePath\x12#\n" +
+	"\rsource_sha256\x18\x02 \x01(\tR\fsourceSha256\x12I\n" +
+	"\x04side\x18\x03 \x01(\x0e25.peers_touch.model.agent.v1.AgentAttachmentSourceSideR\x04side\x12'\n" +
+	"\x0fsource_revision\x18\x04 \x01(\tR\x0esourceRevision\x12\x1d\n" +
+	"\n" +
+	"start_line\x18\x05 \x01(\rR\tstartLine\x12\x19\n" +
+	"\bend_line\x18\x06 \x01(\rR\aendLine\x12,\n" +
+	"\x12source_artifact_id\x18\a \x01(\tR\x10sourceArtifactId\"\xb7\x03\n" +
 	"\x12AgentAttachmentRef\x12#\n" +
 	"\rattachment_id\x18\x01 \x01(\tR\fattachmentId\x12\x1d\n" +
 	"\n" +
@@ -19298,7 +21515,9 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x13authorization_scope\x18\a \x01(\tR\x12authorizationScope\x129\n" +
 	"\n" +
 	"expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x122\n" +
-	"\x15extracted_content_ref\x18\t \x01(\tR\x13extractedContentRef\"\x80\x04\n" +
+	"\x15extracted_content_ref\x18\t \x01(\tR\x13extractedContentRef\x12I\n" +
+	"\x06source\x18\n" +
+	" \x01(\v21.peers_touch.model.agent.v1.AgentAttachmentSourceR\x06source\"\x80\x04\n" +
 	"\x15CanonicalAgentMessage\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12'\n" +
@@ -19330,7 +21549,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\fsubmitted_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vsubmittedAt\x129\n" +
 	"\n" +
 	"started_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
-	"\bended_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\xc3\x04\n" +
+	"\bended_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\xdf\x04\n" +
 	"\x0eTurnQueueEntry\x12$\n" +
 	"\x0equeue_entry_id\x18\x01 \x01(\tR\fqueueEntryId\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x19\n" +
@@ -19347,7 +21566,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n" +
 	"\n" +
 	"user_input\x18\v \x01(\tR\tuserInput\x12?\n" +
-	"\x1cclient_capability_session_id\x18\f \x01(\tR\x19clientCapabilitySessionId\"\xbd\x02\n" +
+	"\x1cclient_capability_session_id\x18\f \x01(\tR\x19clientCapabilitySessionId\x12\x1a\n" +
+	"\brevision\x18\r \x01(\x04R\brevision\"\xbd\x02\n" +
 	"\rTurnAdmission\x12G\n" +
 	"\x06status\x18\x01 \x01(\x0e2/.peers_touch.model.agent.v1.TurnAdmissionStatusR\x06status\x12\x17\n" +
 	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12K\n" +
@@ -19481,8 +21701,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x17reconciliation_deadline\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x16reconciliationDeadline\x12#\n" +
 	"\rcredential_id\x18\f \x01(\tR\fcredentialId\x121\n" +
 	"\x15device_signing_key_id\x18\r \x01(\tR\x12deviceSigningKeyId\x12\x14\n" +
-	"\x05nonce\x18\x0e \x01(\fR\x05nonce\"\xdd\n" +
-	"\n" +
+	"\x05nonce\x18\x0e \x01(\fR\x05nonce\"\x91\v\n" +
 	"\x17ClientCapabilityRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x17\n" +
@@ -19517,7 +21736,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x17reconciliation_deadline\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\x16reconciliationDeadline\x12:\n" +
 	"\x19capability_lease_revision\x18\x1a \x01(\x04R\x17capabilityLeaseRevision\x12'\n" +
 	"\x0fconversation_id\x18\x1b \x01(\tR\x0econversationId\x12\x1b\n" +
-	"\ttool_name\x18\x1c \x01(\tR\btoolName\"\xa2\x01\n" +
+	"\ttool_name\x18\x1c \x01(\tR\btoolName\x122\n" +
+	"\x15browser_lease_version\x18\x1d \x01(\x04R\x13browserLeaseVersion\"\xa2\x01\n" +
 	"\x14ReceiptRecoveryProof\x12#\n" +
 	"\rcredential_id\x18\x01 \x01(\tR\fcredentialId\x12\x14\n" +
 	"\x05nonce\x18\x02 \x01(\fR\x05nonce\x121\n" +
@@ -19530,7 +21750,11 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x15device_signing_key_id\x18\x04 \x01(\tR\x12deviceSigningKeyId\x12\x1d\n" +
 	"\n" +
 	"scope_hash\x18\x05 \x01(\tR\tscopeHash\x12%\n" +
-	"\x0ereceipt_digest\x18\x06 \x01(\fR\rreceiptDigest\"\xf7\a\n" +
+	"\x0ereceipt_digest\x18\x06 \x01(\fR\rreceiptDigest\"i\n" +
+	"\x14ToolExecutionFailure\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12#\n" +
+	"\rrecovery_hint\x18\x03 \x01(\tR\frecoveryHint\"\xf7\a\n" +
 	"\x17ClientCapabilityReceipt\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x17\n" +
@@ -19616,18 +21840,36 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"revoked_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12U\n" +
 	"\x06reason\x18\x05 \x01(\x0e2=.peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReasonR\x06reason\x12[\n" +
 	"\n" +
-	"error_code\x18\x06 \x01(\x0e2<.peers_touch.model.agent.v1.ClientCapabilityCommandErrorCodeR\terrorCode\"\x92\x02\n" +
+	"error_code\x18\x06 \x01(\x0e2<.peers_touch.model.agent.v1.ClientCapabilityCommandErrorCodeR\terrorCode\"\xee\x02\n" +
 	"#PullClientCapabilityRequestsRequest\x122\n" +
 	"\x15capability_session_id\x18\x01 \x01(\tR\x13capabilitySessionId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12%\n" +
 	"\x0eafter_sequence\x18\x03 \x01(\x04R\rafterSequence\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\rR\x05limit\x12]\n" +
-	"\rcommand_proof\x18\x05 \x01(\v28.peers_touch.model.agent.v1.ClientCapabilityCommandProofR\fcommandProof\"\xf9\x01\n" +
+	"\rcommand_proof\x18\x05 \x01(\v28.peers_touch.model.agent.v1.ClientCapabilityCommandProofR\fcommandProof\x12Z\n" +
+	"\n" +
+	"executions\x18\x06 \x03(\v2:.peers_touch.model.agent.v1.ClientCapabilityExecutionStateR\n" +
+	"executions\"\xb2\x02\n" +
+	"\x1eClientCapabilityExecutionState\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12 \n" +
+	"\ftool_call_id\x18\x02 \x01(\tR\n" +
+	"toolCallId\x12#\n" +
+	"\rfencing_token\x18\x03 \x01(\x04R\ffencingToken\x12+\n" +
+	"\x11dispatch_sequence\x18\x04 \x01(\x04R\x10dispatchSequence\x12!\n" +
+	"\fpayload_hash\x18\x05 \x01(\tR\vpayloadHash\x12,\n" +
+	"\x12stdout_total_bytes\x18\x06 \x01(\x04R\x10stdoutTotalBytes\x12,\n" +
+	"\x12stderr_total_bytes\x18\a \x01(\x04R\x10stderrTotalBytes\"\xbb\x01\n" +
+	" ClientCapabilityExecutionControl\x12X\n" +
+	"\texecution\x18\x01 \x01(\v2:.peers_touch.model.agent.v1.ClientCapabilityExecutionStateR\texecution\x12%\n" +
+	"\x0estop_requested\x18\x02 \x01(\bR\rstopRequested\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xe6\x02\n" +
 	"$PullClientCapabilityRequestsResponse\x12O\n" +
 	"\brequests\x18\x01 \x03(\v23.peers_touch.model.agent.v1.ClientCapabilityRequestR\brequests\x12#\n" +
 	"\rlast_sequence\x18\x02 \x01(\x04R\flastSequence\x12[\n" +
 	"\n" +
-	"error_code\x18\x03 \x01(\x0e2<.peers_touch.model.agent.v1.ClientCapabilityCommandErrorCodeR\terrorCode\"\x9b\x02\n" +
+	"error_code\x18\x03 \x01(\x0e2<.peers_touch.model.agent.v1.ClientCapabilityCommandErrorCodeR\terrorCode\x12k\n" +
+	"\x12execution_controls\x18\x04 \x03(\v2<.peers_touch.model.agent.v1.ClientCapabilityExecutionControlR\x11executionControls\"\x9b\x02\n" +
 	"\"DeclareClientResourceGrantsRequest\x122\n" +
 	"\x15capability_session_id\x18\x01 \x01(\tR\x13capabilitySessionId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12E\n" +
@@ -19756,7 +21998,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x11parent_message_id\x18\x05 \x01(\tR\x0fparentMessageId\x12.\n" +
 	"\x13replaces_message_id\x18\x06 \x01(\tR\x11replacesMessageId\x129\n" +
 	"\n" +
-	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xa8\x0e\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x85\x0f\n" +
 	"\x16TurnDiagnosticToolFact\x12 \n" +
 	"\ftool_call_id\x18\x01 \x01(\tR\n" +
 	"toolCallId\x12\x1d\n" +
@@ -19804,7 +22046,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x16station_receipt_status\x18# \x01(\tR\x14stationReceiptStatus\x12[\n" +
 	"\x1cstation_receipt_committed_at\x18$ \x01(\v2\x1a.google.protobuf.TimestampR\x19stationReceiptCommittedAt\x12A\n" +
 	"\x1dterminal_receipt_payload_hash\x18% \x01(\tR\x1aterminalReceiptPayloadHash\x12\x16\n" +
-	"\x06result\x18& \x01(\tR\x06result\"\xaf\a\n" +
+	"\x06result\x18& \x01(\tR\x06result\x12[\n" +
+	"\x1cunknown_receipt_abandoned_at\x18' \x01(\v2\x1a.google.protobuf.TimestampR\x19unknownReceiptAbandonedAt\"\xaf\a\n" +
 	"\x14TurnDiagnosticReplay\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x19\n" +
@@ -19864,18 +22107,31 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x18CancelQueuedTurnResponse\x12@\n" +
 	"\x05entry\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.TurnQueueEntryR\x05entry\x121\n" +
 	"\x14conversation_version\x18\x02 \x01(\x04R\x13conversationVersion\x12\x1a\n" +
+	"\breplayed\x18\x03 \x01(\bR\breplayed\"\xaa\x02\n" +
+	"\x15EditQueuedTurnRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12$\n" +
+	"\x0equeue_entry_id\x18\x02 \x01(\tR\fqueueEntryId\x12\x1d\n" +
+	"\n" +
+	"user_input\x18\x03 \x01(\tR\tuserInput\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x126\n" +
+	"\x17expected_entry_revision\x18\x05 \x01(\x04R\x15expectedEntryRevision\x12B\n" +
+	"\x1dexpected_conversation_version\x18\x06 \x01(\x04R\x1bexpectedConversationVersion\"\xa9\x01\n" +
+	"\x16EditQueuedTurnResponse\x12@\n" +
+	"\x05entry\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.TurnQueueEntryR\x05entry\x121\n" +
+	"\x14conversation_version\x18\x02 \x01(\x04R\x13conversationVersion\x12\x1a\n" +
 	"\breplayed\x18\x03 \x01(\bR\breplayed\"U\n" +
 	"\x11CancelTurnRequest\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"O\n" +
 	"\x12CancelTurnResponse\x129\n" +
-	"\x04turn\x18\x01 \x01(\v2%.peers_touch.model.agent.v1.AgentTurnR\x04turn\"\xb1\x02\n" +
+	"\x04turn\x18\x01 \x01(\v2%.peers_touch.model.agent.v1.AgentTurnR\x04turn\"\xf2\x02\n" +
 	"\x10RetryTurnRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12$\n" +
 	"\x0esource_turn_id\x18\x02 \x01(\tR\fsourceTurnId\x124\n" +
 	"\x16client_idempotency_key\x18\x03 \x01(\tR\x14clientIdempotencyKey\x12B\n" +
 	"\x1dexpected_conversation_version\x18\x04 \x01(\x04R\x1bexpectedConversationVersion\x12T\n" +
-	"\x10requested_budget\x18\x05 \x01(\v2).peers_touch.model.agent.v1.RuntimeBudgetR\x0frequestedBudget\"\xdf\x01\n" +
+	"\x10requested_budget\x18\x05 \x01(\v2).peers_touch.model.agent.v1.RuntimeBudgetR\x0frequestedBudget\x12?\n" +
+	"\x1cclient_capability_session_id\x18\x06 \x01(\tR\x19clientCapabilitySessionId\"\xdf\x01\n" +
 	"\x11RetryTurnResponse\x129\n" +
 	"\x04turn\x18\x01 \x01(\v2%.peers_touch.model.agent.v1.AgentTurnR\x04turn\x12A\n" +
 	"\aattempt\x18\x02 \x01(\v2'.peers_touch.model.agent.v1.TurnAttemptR\aattempt\x12L\n" +
@@ -20145,10 +22401,19 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x15TURN_STATUS_COMPLETED\x10\x02\x12\x16\n" +
 	"\x12TURN_STATUS_FAILED\x10\x03\x12\x1b\n" +
 	"\x17TURN_STATUS_INTERRUPTED\x10\x04\x12\x19\n" +
-	"\x15TURN_STATUS_CANCELLED\x10\x05*S\n" +
+	"\x15TURN_STATUS_CANCELLED\x10\x05*q\n" +
 	"\x10TurnArtifactKind\x12\"\n" +
 	"\x1eTURN_ARTIFACT_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17TURN_ARTIFACT_KIND_FILE\x10\x01*`\n" +
+	"\x17TURN_ARTIFACT_KIND_FILE\x10\x01\x12\x1c\n" +
+	"\x18TURN_ARTIFACT_KIND_IMAGE\x10\x02*\xf5\x01\n" +
+	"\x10ToolArtifactRole\x12\"\n" +
+	"\x1eTOOL_ARTIFACT_ROLE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19TOOL_ARTIFACT_ROLE_OUTPUT\x10\x01\x12\x1d\n" +
+	"\x19TOOL_ARTIFACT_ROLE_STDOUT\x10\x02\x12\x1d\n" +
+	"\x19TOOL_ARTIFACT_ROLE_STDERR\x10\x03\x12\x1d\n" +
+	"\x19TOOL_ARTIFACT_ROLE_BEFORE\x10\x04\x12\x1c\n" +
+	"\x18TOOL_ARTIFACT_ROLE_AFTER\x10\x05\x12#\n" +
+	"\x1fTOOL_ARTIFACT_ROLE_MCP_RESOURCE\x10\x06*`\n" +
 	"\x13LogicalArtifactKind\x12%\n" +
 	"!LOGICAL_ARTIFACT_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eLOGICAL_ARTIFACT_KIND_DOCUMENT\x10\x01*\xe5\x01\n" +
@@ -20187,12 +22452,13 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x1cFAILOVER_REASON_FORMAT_ERROR\x10\v\x12&\n" +
 	"\"FAILOVER_REASON_THINKING_SIGNATURE\x10\f\x12%\n" +
 	"!FAILOVER_REASON_LONG_CONTEXT_TIER\x10\r\x12\x1b\n" +
-	"\x17FAILOVER_REASON_UNKNOWN\x10\x0e*\x93\x01\n" +
+	"\x17FAILOVER_REASON_UNKNOWN\x10\x0e*\xb2\x01\n" +
 	"\x10DelegationStatus\x12!\n" +
 	"\x1dDELEGATION_STATUS_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bDELEGATION_STATUS_COMPLETED\x10\x01\x12\x1c\n" +
 	"\x18DELEGATION_STATUS_FAILED\x10\x02\x12\x1d\n" +
-	"\x19DELEGATION_STATUS_TIMEOUT\x10\x03*q\n" +
+	"\x19DELEGATION_STATUS_TIMEOUT\x10\x03\x12\x1d\n" +
+	"\x19DELEGATION_STATUS_RUNNING\x10\x04*q\n" +
 	"\x0fAgentVisibility\x12 \n" +
 	"\x1cAGENT_VISIBILITY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18AGENT_VISIBILITY_PRIVATE\x10\x01\x12\x1e\n" +
@@ -20222,7 +22488,10 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x13MESSAGE_ROLE_SYSTEM\x10\x01\x12\x15\n" +
 	"\x11MESSAGE_ROLE_USER\x10\x02\x12\x1a\n" +
 	"\x16MESSAGE_ROLE_ASSISTANT\x10\x03\x12\x15\n" +
-	"\x11MESSAGE_ROLE_TOOL\x10\x04*\xc0\x01\n" +
+	"\x11MESSAGE_ROLE_TOOL\x10\x04*b\n" +
+	"\x13TurnAdmissionIntent\x12%\n" +
+	"!TURN_ADMISSION_INTENT_UNSPECIFIED\x10\x00\x12$\n" +
+	" TURN_ADMISSION_INTENT_QUEUE_ONLY\x10\x01*\xc0\x01\n" +
 	"\x12ConversationStatus\x12#\n" +
 	"\x1fCONVERSATION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aCONVERSATION_STATUS_ACTIVE\x10\x01\x12 \n" +
@@ -20356,7 +22625,13 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"!CAPABILITY_PERMISSION_KIND_CAMERA\x10\x03\x12)\n" +
 	"%CAPABILITY_PERMISSION_KIND_MICROPHONE\x10\x04\x12,\n" +
 	"(CAPABILITY_PERMISSION_KIND_NOTIFICATIONS\x10\x05\x12-\n" +
-	")CAPABILITY_PERMISSION_KIND_SCREEN_CAPTURE\x10\x06*\xc8\x01\n" +
+	")CAPABILITY_PERMISSION_KIND_SCREEN_CAPTURE\x10\x06*\xec\x01\n" +
+	"\x19AgentAttachmentSourceSide\x12,\n" +
+	"(AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED\x10\x00\x12)\n" +
+	"%AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE\x10\x01\x12%\n" +
+	"!AGENT_ATTACHMENT_SOURCE_SIDE_BASE\x10\x02\x12'\n" +
+	"#AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE\x10\x03\x12&\n" +
+	"\"AGENT_ATTACHMENT_SOURCE_SIDE_AFTER\x10\x04*\xc8\x01\n" +
 	"\x1bClientExecutionReplayPolicy\x12.\n" +
 	"*CLIENT_EXECUTION_REPLAY_POLICY_UNSPECIFIED\x10\x00\x12;\n" +
 	"7CLIENT_EXECUTION_REPLAY_POLICY_NO_REPLAY_AFTER_PREPARED\x10\x01\x12<\n" +
@@ -20439,536 +22714,586 @@ func file_domain_agent_agent_proto_rawDescGZIP() []byte {
 	return file_domain_agent_agent_proto_rawDescData
 }
 
-var file_domain_agent_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 40)
-var file_domain_agent_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 204)
+var file_domain_agent_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 43)
+var file_domain_agent_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 227)
 var file_domain_agent_agent_proto_goTypes = []any{
 	(TurnStatus)(0),                                       // 0: peers_touch.model.agent.v1.TurnStatus
 	(TurnArtifactKind)(0),                                 // 1: peers_touch.model.agent.v1.TurnArtifactKind
-	(LogicalArtifactKind)(0),                              // 2: peers_touch.model.agent.v1.LogicalArtifactKind
-	(ArtifactVersionOrigin)(0),                            // 3: peers_touch.model.agent.v1.ArtifactVersionOrigin
-	(ArtifactFeedbackKind)(0),                             // 4: peers_touch.model.agent.v1.ArtifactFeedbackKind
-	(ArtifactCheckType)(0),                                // 5: peers_touch.model.agent.v1.ArtifactCheckType
-	(ArtifactCheckResult)(0),                              // 6: peers_touch.model.agent.v1.ArtifactCheckResult
-	(FailoverReason)(0),                                   // 7: peers_touch.model.agent.v1.FailoverReason
-	(DelegationStatus)(0),                                 // 8: peers_touch.model.agent.v1.DelegationStatus
-	(AgentVisibility)(0),                                  // 9: peers_touch.model.agent.v1.AgentVisibility
-	(KnowledgeResourceType)(0),                            // 10: peers_touch.model.agent.v1.KnowledgeResourceType
-	(KnowledgeResourcePolicy)(0),                          // 11: peers_touch.model.agent.v1.KnowledgeResourcePolicy
-	(KnowledgeResourceStatus)(0),                          // 12: peers_touch.model.agent.v1.KnowledgeResourceStatus
-	(MessageRole)(0),                                      // 13: peers_touch.model.agent.v1.MessageRole
-	(ConversationStatus)(0),                               // 14: peers_touch.model.agent.v1.ConversationStatus
-	(RuntimeKind)(0),                                      // 15: peers_touch.model.agent.v1.RuntimeKind
-	(ExternalRuntimeBindingState)(0),                      // 16: peers_touch.model.agent.v1.ExternalRuntimeBindingState
-	(AgentTurnStatus)(0),                                  // 17: peers_touch.model.agent.v1.AgentTurnStatus
-	(TurnAdmissionStatus)(0),                              // 18: peers_touch.model.agent.v1.TurnAdmissionStatus
-	(TurnQueueStatus)(0),                                  // 19: peers_touch.model.agent.v1.TurnQueueStatus
-	(AgentMessageStatus)(0),                               // 20: peers_touch.model.agent.v1.AgentMessageStatus
-	(RuntimeCapabilityResolution)(0),                      // 21: peers_touch.model.agent.v1.RuntimeCapabilityResolution
-	(ContextSegmentType)(0),                               // 22: peers_touch.model.agent.v1.ContextSegmentType
-	(ContextSegmentDecision)(0),                           // 23: peers_touch.model.agent.v1.ContextSegmentDecision
-	(TurnAttributionKind)(0),                              // 24: peers_touch.model.agent.v1.TurnAttributionKind
-	(TurnAttributionOutcome)(0),                           // 25: peers_touch.model.agent.v1.TurnAttributionOutcome
-	(TurnAttributionState)(0),                             // 26: peers_touch.model.agent.v1.TurnAttributionState
-	(ToolExecutionOwner)(0),                               // 27: peers_touch.model.agent.v1.ToolExecutionOwner
-	(ToolCallStatus)(0),                                   // 28: peers_touch.model.agent.v1.ToolCallStatus
-	(ClientPlatform)(0),                                   // 29: peers_touch.model.agent.v1.ClientPlatform
-	(CapabilityPermissionState)(0),                        // 30: peers_touch.model.agent.v1.CapabilityPermissionState
-	(CapabilityPermissionKind)(0),                         // 31: peers_touch.model.agent.v1.CapabilityPermissionKind
-	(ClientExecutionReplayPolicy)(0),                      // 32: peers_touch.model.agent.v1.ClientExecutionReplayPolicy
-	(ClientCapabilityReceiptStatus)(0),                    // 33: peers_touch.model.agent.v1.ClientCapabilityReceiptStatus
-	(ClientCapabilityCommandDomain)(0),                    // 34: peers_touch.model.agent.v1.ClientCapabilityCommandDomain
-	(ClientCapabilityCommandErrorCode)(0),                 // 35: peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	(ClientCapabilityLeaseRevokeReason)(0),                // 36: peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
-	(ClientCapabilityReceiptErrorCode)(0),                 // 37: peers_touch.model.agent.v1.ClientCapabilityReceiptErrorCode
-	(ScheduledJobScheduleKind)(0),                         // 38: peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	(ScheduledJobRunStatus)(0),                            // 39: peers_touch.model.agent.v1.ScheduledJobRunStatus
-	(*Turn)(nil),                                          // 40: peers_touch.model.agent.v1.Turn
-	(*TurnArtifactLocator)(nil),                           // 41: peers_touch.model.agent.v1.TurnArtifactLocator
-	(*TurnArtifact)(nil),                                  // 42: peers_touch.model.agent.v1.TurnArtifact
-	(*ListTurnArtifactsRequest)(nil),                      // 43: peers_touch.model.agent.v1.ListTurnArtifactsRequest
-	(*ListTurnArtifactsResponse)(nil),                     // 44: peers_touch.model.agent.v1.ListTurnArtifactsResponse
-	(*GetTurnArtifactRequest)(nil),                        // 45: peers_touch.model.agent.v1.GetTurnArtifactRequest
-	(*GetTurnArtifactResponse)(nil),                       // 46: peers_touch.model.agent.v1.GetTurnArtifactResponse
-	(*PrepareTurnArtifactUploadRequest)(nil),              // 47: peers_touch.model.agent.v1.PrepareTurnArtifactUploadRequest
-	(*PrepareTurnArtifactUploadResponse)(nil),             // 48: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse
-	(*CompleteTurnArtifactUploadRequest)(nil),             // 49: peers_touch.model.agent.v1.CompleteTurnArtifactUploadRequest
-	(*CompleteTurnArtifactUploadResponse)(nil),            // 50: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse
-	(*GetTurnArtifactDownloadRequest)(nil),                // 51: peers_touch.model.agent.v1.GetTurnArtifactDownloadRequest
-	(*GetTurnArtifactDownloadResponse)(nil),               // 52: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse
-	(*LogicalArtifact)(nil),                               // 53: peers_touch.model.agent.v1.LogicalArtifact
-	(*ArtifactVersion)(nil),                               // 54: peers_touch.model.agent.v1.ArtifactVersion
-	(*ArtifactFeedback)(nil),                              // 55: peers_touch.model.agent.v1.ArtifactFeedback
-	(*ArtifactCheck)(nil),                                 // 56: peers_touch.model.agent.v1.ArtifactCheck
-	(*ArtifactAcceptance)(nil),                            // 57: peers_touch.model.agent.v1.ArtifactAcceptance
-	(*ClaimArtifactVersionRequest)(nil),                   // 58: peers_touch.model.agent.v1.ClaimArtifactVersionRequest
-	(*ClaimArtifactVersionResponse)(nil),                  // 59: peers_touch.model.agent.v1.ClaimArtifactVersionResponse
-	(*ListTaskArtifactsRequest)(nil),                      // 60: peers_touch.model.agent.v1.ListTaskArtifactsRequest
-	(*ListTaskArtifactsResponse)(nil),                     // 61: peers_touch.model.agent.v1.ListTaskArtifactsResponse
-	(*ListArtifactVersionsRequest)(nil),                   // 62: peers_touch.model.agent.v1.ListArtifactVersionsRequest
-	(*ListArtifactVersionsResponse)(nil),                  // 63: peers_touch.model.agent.v1.ListArtifactVersionsResponse
-	(*GetArtifactVersionBodyRequest)(nil),                 // 64: peers_touch.model.agent.v1.GetArtifactVersionBodyRequest
-	(*GetArtifactVersionBodyResponse)(nil),                // 65: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse
-	(*SubmitArtifactFeedbackRequest)(nil),                 // 66: peers_touch.model.agent.v1.SubmitArtifactFeedbackRequest
-	(*SubmitArtifactFeedbackResponse)(nil),                // 67: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse
-	(*ListArtifactFeedbackRequest)(nil),                   // 68: peers_touch.model.agent.v1.ListArtifactFeedbackRequest
-	(*ListArtifactFeedbackResponse)(nil),                  // 69: peers_touch.model.agent.v1.ListArtifactFeedbackResponse
-	(*RecordArtifactCheckRequest)(nil),                    // 70: peers_touch.model.agent.v1.RecordArtifactCheckRequest
-	(*RecordArtifactCheckResponse)(nil),                   // 71: peers_touch.model.agent.v1.RecordArtifactCheckResponse
-	(*ListArtifactChecksRequest)(nil),                     // 72: peers_touch.model.agent.v1.ListArtifactChecksRequest
-	(*ListArtifactChecksResponse)(nil),                    // 73: peers_touch.model.agent.v1.ListArtifactChecksResponse
-	(*AcceptArtifactVersionRequest)(nil),                  // 74: peers_touch.model.agent.v1.AcceptArtifactVersionRequest
-	(*AcceptArtifactVersionResponse)(nil),                 // 75: peers_touch.model.agent.v1.AcceptArtifactVersionResponse
-	(*ListArtifactAcceptancesRequest)(nil),                // 76: peers_touch.model.agent.v1.ListArtifactAcceptancesRequest
-	(*ListArtifactAcceptancesResponse)(nil),               // 77: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse
-	(*ToolCallRecord)(nil),                                // 78: peers_touch.model.agent.v1.ToolCallRecord
-	(*ProviderCallRecord)(nil),                            // 79: peers_touch.model.agent.v1.ProviderCallRecord
-	(*TurnTrace)(nil),                                     // 80: peers_touch.model.agent.v1.TurnTrace
-	(*ClassifiedErrorEvent)(nil),                          // 81: peers_touch.model.agent.v1.ClassifiedErrorEvent
-	(*CompressionEvent)(nil),                              // 82: peers_touch.model.agent.v1.CompressionEvent
-	(*DelegationResult)(nil),                              // 83: peers_touch.model.agent.v1.DelegationResult
-	(*Conversation)(nil),                                  // 84: peers_touch.model.agent.v1.Conversation
-	(*AgentThread)(nil),                                   // 85: peers_touch.model.agent.v1.AgentThread
-	(*CreateThreadRequest)(nil),                           // 86: peers_touch.model.agent.v1.CreateThreadRequest
-	(*CreateThreadResponse)(nil),                          // 87: peers_touch.model.agent.v1.CreateThreadResponse
-	(*ListThreadsRequest)(nil),                            // 88: peers_touch.model.agent.v1.ListThreadsRequest
-	(*ListThreadsResponse)(nil),                           // 89: peers_touch.model.agent.v1.ListThreadsResponse
-	(*ListThreadMessagesRequest)(nil),                     // 90: peers_touch.model.agent.v1.ListThreadMessagesRequest
-	(*ListThreadMessagesResponse)(nil),                    // 91: peers_touch.model.agent.v1.ListThreadMessagesResponse
-	(*Agent)(nil),                                         // 92: peers_touch.model.agent.v1.Agent
-	(*ListAgentsRequest)(nil),                             // 93: peers_touch.model.agent.v1.ListAgentsRequest
-	(*ListAgentsResponse)(nil),                            // 94: peers_touch.model.agent.v1.ListAgentsResponse
-	(*GetAgentRequest)(nil),                               // 95: peers_touch.model.agent.v1.GetAgentRequest
-	(*GetAgentResponse)(nil),                              // 96: peers_touch.model.agent.v1.GetAgentResponse
-	(*CreateAgentRequest)(nil),                            // 97: peers_touch.model.agent.v1.CreateAgentRequest
-	(*CreateAgentResponse)(nil),                           // 98: peers_touch.model.agent.v1.CreateAgentResponse
-	(*UpdateAgentRequest)(nil),                            // 99: peers_touch.model.agent.v1.UpdateAgentRequest
-	(*UpdateAgentResponse)(nil),                           // 100: peers_touch.model.agent.v1.UpdateAgentResponse
-	(*DeleteAgentRequest)(nil),                            // 101: peers_touch.model.agent.v1.DeleteAgentRequest
-	(*DeleteAgentResponse)(nil),                           // 102: peers_touch.model.agent.v1.DeleteAgentResponse
-	(*KnowledgeResource)(nil),                             // 103: peers_touch.model.agent.v1.KnowledgeResource
-	(*KnowledgeChunkReference)(nil),                       // 104: peers_touch.model.agent.v1.KnowledgeChunkReference
-	(*AgentMessage)(nil),                                  // 105: peers_touch.model.agent.v1.AgentMessage
-	(*ExecuteTurnRequest)(nil),                            // 106: peers_touch.model.agent.v1.ExecuteTurnRequest
-	(*ExecuteTurnResponse)(nil),                           // 107: peers_touch.model.agent.v1.ExecuteTurnResponse
-	(*TurnTraceEntry)(nil),                                // 108: peers_touch.model.agent.v1.TurnTraceEntry
-	(*ListTurnTracesRequest)(nil),                         // 109: peers_touch.model.agent.v1.ListTurnTracesRequest
-	(*ListTurnTracesResponse)(nil),                        // 110: peers_touch.model.agent.v1.ListTurnTracesResponse
-	(*GetTurnTraceRequest)(nil),                           // 111: peers_touch.model.agent.v1.GetTurnTraceRequest
-	(*GetTurnTraceResponse)(nil),                          // 112: peers_touch.model.agent.v1.GetTurnTraceResponse
-	(*ClientCapabilitySession)(nil),                       // 113: peers_touch.model.agent.v1.ClientCapabilitySession
-	(*ListClientCapabilitySessionsRequest)(nil),           // 114: peers_touch.model.agent.v1.ListClientCapabilitySessionsRequest
-	(*ListClientCapabilitySessionsResponse)(nil),          // 115: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse
-	(*ListConversationsRequest)(nil),                      // 116: peers_touch.model.agent.v1.ListConversationsRequest
-	(*ListConversationsResponse)(nil),                     // 117: peers_touch.model.agent.v1.ListConversationsResponse
-	(*GetConversationRequest)(nil),                        // 118: peers_touch.model.agent.v1.GetConversationRequest
-	(*GetConversationResponse)(nil),                       // 119: peers_touch.model.agent.v1.GetConversationResponse
-	(*CreateConversationRequest)(nil),                     // 120: peers_touch.model.agent.v1.CreateConversationRequest
-	(*CreateConversationResponse)(nil),                    // 121: peers_touch.model.agent.v1.CreateConversationResponse
-	(*UpdateConversationRequest)(nil),                     // 122: peers_touch.model.agent.v1.UpdateConversationRequest
-	(*UpdateConversationResponse)(nil),                    // 123: peers_touch.model.agent.v1.UpdateConversationResponse
-	(*ArchiveConversationRequest)(nil),                    // 124: peers_touch.model.agent.v1.ArchiveConversationRequest
-	(*ArchiveConversationResponse)(nil),                   // 125: peers_touch.model.agent.v1.ArchiveConversationResponse
-	(*RestoreConversationRequest)(nil),                    // 126: peers_touch.model.agent.v1.RestoreConversationRequest
-	(*RestoreConversationResponse)(nil),                   // 127: peers_touch.model.agent.v1.RestoreConversationResponse
-	(*ListMessagesRequest)(nil),                           // 128: peers_touch.model.agent.v1.ListMessagesRequest
-	(*ListMessagesResponse)(nil),                          // 129: peers_touch.model.agent.v1.ListMessagesResponse
-	(*AgentDefinition)(nil),                               // 130: peers_touch.model.agent.v1.AgentDefinition
-	(*ConversationRuntimeBinding)(nil),                    // 131: peers_touch.model.agent.v1.ConversationRuntimeBinding
-	(*RuntimeCapability)(nil),                             // 132: peers_touch.model.agent.v1.RuntimeCapability
-	(*RuntimeInputCapabilities)(nil),                      // 133: peers_touch.model.agent.v1.RuntimeInputCapabilities
-	(*RuntimeOutputCapabilities)(nil),                     // 134: peers_touch.model.agent.v1.RuntimeOutputCapabilities
-	(*RuntimeExecutionCapabilities)(nil),                  // 135: peers_touch.model.agent.v1.RuntimeExecutionCapabilities
-	(*RuntimeAgenticCapabilities)(nil),                    // 136: peers_touch.model.agent.v1.RuntimeAgenticCapabilities
-	(*RuntimeCapabilityLimits)(nil),                       // 137: peers_touch.model.agent.v1.RuntimeCapabilityLimits
-	(*RuntimeCapabilityProvenance)(nil),                   // 138: peers_touch.model.agent.v1.RuntimeCapabilityProvenance
-	(*RuntimeCapabilitySnapshot)(nil),                     // 139: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
-	(*RuntimeSnapshot)(nil),                               // 140: peers_touch.model.agent.v1.RuntimeSnapshot
-	(*RuntimeBudget)(nil),                                 // 141: peers_touch.model.agent.v1.RuntimeBudget
-	(*AgentAttachmentRef)(nil),                            // 142: peers_touch.model.agent.v1.AgentAttachmentRef
-	(*CanonicalAgentMessage)(nil),                         // 143: peers_touch.model.agent.v1.CanonicalAgentMessage
-	(*AgentTurn)(nil),                                     // 144: peers_touch.model.agent.v1.AgentTurn
-	(*TurnQueueEntry)(nil),                                // 145: peers_touch.model.agent.v1.TurnQueueEntry
-	(*TurnAdmission)(nil),                                 // 146: peers_touch.model.agent.v1.TurnAdmission
-	(*TurnAttempt)(nil),                                   // 147: peers_touch.model.agent.v1.TurnAttempt
-	(*ContextSegment)(nil),                                // 148: peers_touch.model.agent.v1.ContextSegment
-	(*ContextLedger)(nil),                                 // 149: peers_touch.model.agent.v1.ContextLedger
-	(*TurnAttributionEntry)(nil),                          // 150: peers_touch.model.agent.v1.TurnAttributionEntry
-	(*TurnAttributionProjection)(nil),                     // 151: peers_touch.model.agent.v1.TurnAttributionProjection
-	(*GetTurnAttributionsRequest)(nil),                    // 152: peers_touch.model.agent.v1.GetTurnAttributionsRequest
-	(*GetTurnAttributionsResponse)(nil),                   // 153: peers_touch.model.agent.v1.GetTurnAttributionsResponse
-	(*CapabilityConstraints)(nil),                         // 154: peers_touch.model.agent.v1.CapabilityConstraints
-	(*ClientCapability)(nil),                              // 155: peers_touch.model.agent.v1.ClientCapability
-	(*ClientCapabilityLease)(nil),                         // 156: peers_touch.model.agent.v1.ClientCapabilityLease
-	(*ClientResourceRef)(nil),                             // 157: peers_touch.model.agent.v1.ClientResourceRef
-	(*ReceiptRecoveryCredential)(nil),                     // 158: peers_touch.model.agent.v1.ReceiptRecoveryCredential
-	(*ReceiptRecoveryScopePayload)(nil),                   // 159: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload
-	(*ClientCapabilityRequest)(nil),                       // 160: peers_touch.model.agent.v1.ClientCapabilityRequest
-	(*ReceiptRecoveryProof)(nil),                          // 161: peers_touch.model.agent.v1.ReceiptRecoveryProof
-	(*ReceiptRecoverySigningPayload)(nil),                 // 162: peers_touch.model.agent.v1.ReceiptRecoverySigningPayload
-	(*ClientCapabilityReceipt)(nil),                       // 163: peers_touch.model.agent.v1.ClientCapabilityReceipt
-	(*ClientCapabilityCommandProof)(nil),                  // 164: peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	(*ClientCapabilityCommandSigningPayload)(nil),         // 165: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload
-	(*ClientCapabilityAdvertisement)(nil),                 // 166: peers_touch.model.agent.v1.ClientCapabilityAdvertisement
-	(*RegisterClientCapabilityLeaseRequest)(nil),          // 167: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest
-	(*RegisterClientCapabilityLeaseResponse)(nil),         // 168: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse
-	(*RenewClientCapabilityLeaseRequest)(nil),             // 169: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest
-	(*RenewClientCapabilityLeaseResponse)(nil),            // 170: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse
-	(*RevokeClientCapabilityLeaseRequest)(nil),            // 171: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest
-	(*RevokeClientCapabilityLeaseResponse)(nil),           // 172: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse
-	(*PullClientCapabilityRequestsRequest)(nil),           // 173: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest
-	(*PullClientCapabilityRequestsResponse)(nil),          // 174: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse
-	(*DeclareClientResourceGrantsRequest)(nil),            // 175: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest
-	(*DeclareClientResourceGrantsResponse)(nil),           // 176: peers_touch.model.agent.v1.DeclareClientResourceGrantsResponse
-	(*SubmitClientCapabilityReceiptRequest)(nil),          // 177: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest
-	(*SubmitClientCapabilityReceiptResponse)(nil),         // 178: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
-	(*SubmitClientCapabilityRecoveryReceiptRequest)(nil),  // 179: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest
-	(*SubmitClientCapabilityRecoveryReceiptResponse)(nil), // 180: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse
-	(*ToolCall)(nil),                                      // 181: peers_touch.model.agent.v1.ToolCall
-	(*TurnUsage)(nil),                                     // 182: peers_touch.model.agent.v1.TurnUsage
-	(*TurnFeedback)(nil),                                  // 183: peers_touch.model.agent.v1.TurnFeedback
-	(*TurnDiagnosticMessageFact)(nil),                     // 184: peers_touch.model.agent.v1.TurnDiagnosticMessageFact
-	(*TurnDiagnosticToolFact)(nil),                        // 185: peers_touch.model.agent.v1.TurnDiagnosticToolFact
-	(*TurnDiagnosticReplay)(nil),                          // 186: peers_touch.model.agent.v1.TurnDiagnosticReplay
-	(*ListTurnFeedbackRequest)(nil),                       // 187: peers_touch.model.agent.v1.ListTurnFeedbackRequest
-	(*ListTurnFeedbackResponse)(nil),                      // 188: peers_touch.model.agent.v1.ListTurnFeedbackResponse
-	(*ExportTurnDiagnosticsRequest)(nil),                  // 189: peers_touch.model.agent.v1.ExportTurnDiagnosticsRequest
-	(*ExportTurnDiagnosticsResponse)(nil),                 // 190: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse
-	(*SubmitTurnRequest)(nil),                             // 191: peers_touch.model.agent.v1.SubmitTurnRequest
-	(*SubmitTurnResponse)(nil),                            // 192: peers_touch.model.agent.v1.SubmitTurnResponse
-	(*ListQueuedTurnsRequest)(nil),                        // 193: peers_touch.model.agent.v1.ListQueuedTurnsRequest
-	(*ListQueuedTurnsResponse)(nil),                       // 194: peers_touch.model.agent.v1.ListQueuedTurnsResponse
-	(*CancelQueuedTurnRequest)(nil),                       // 195: peers_touch.model.agent.v1.CancelQueuedTurnRequest
-	(*CancelQueuedTurnResponse)(nil),                      // 196: peers_touch.model.agent.v1.CancelQueuedTurnResponse
-	(*CancelTurnRequest)(nil),                             // 197: peers_touch.model.agent.v1.CancelTurnRequest
-	(*CancelTurnResponse)(nil),                            // 198: peers_touch.model.agent.v1.CancelTurnResponse
-	(*RetryTurnRequest)(nil),                              // 199: peers_touch.model.agent.v1.RetryTurnRequest
-	(*RetryTurnResponse)(nil),                             // 200: peers_touch.model.agent.v1.RetryTurnResponse
-	(*RegenerateTurnRequest)(nil),                         // 201: peers_touch.model.agent.v1.RegenerateTurnRequest
-	(*RegenerateTurnResponse)(nil),                        // 202: peers_touch.model.agent.v1.RegenerateTurnResponse
-	(*EditAndResendRequest)(nil),                          // 203: peers_touch.model.agent.v1.EditAndResendRequest
-	(*EditAndResendResponse)(nil),                         // 204: peers_touch.model.agent.v1.EditAndResendResponse
-	(*SelectActiveBranchRequest)(nil),                     // 205: peers_touch.model.agent.v1.SelectActiveBranchRequest
-	(*SelectActiveBranchResponse)(nil),                    // 206: peers_touch.model.agent.v1.SelectActiveBranchResponse
-	(*TombstoneMessageRequest)(nil),                       // 207: peers_touch.model.agent.v1.TombstoneMessageRequest
-	(*TombstoneMessageResponse)(nil),                      // 208: peers_touch.model.agent.v1.TombstoneMessageResponse
-	(*ResetConversationRuntimeRequest)(nil),               // 209: peers_touch.model.agent.v1.ResetConversationRuntimeRequest
-	(*ResetConversationRuntimeResponse)(nil),              // 210: peers_touch.model.agent.v1.ResetConversationRuntimeResponse
-	(*SchedulerStartRequest)(nil),                         // 211: peers_touch.model.agent.v1.SchedulerStartRequest
-	(*SchedulerStartResponse)(nil),                        // 212: peers_touch.model.agent.v1.SchedulerStartResponse
-	(*SchedulerStopRequest)(nil),                          // 213: peers_touch.model.agent.v1.SchedulerStopRequest
-	(*SchedulerStopResponse)(nil),                         // 214: peers_touch.model.agent.v1.SchedulerStopResponse
-	(*SchedulerStatusRequest)(nil),                        // 215: peers_touch.model.agent.v1.SchedulerStatusRequest
-	(*SchedulerStatusResponse)(nil),                       // 216: peers_touch.model.agent.v1.SchedulerStatusResponse
-	(*SchedulerAddJobRequest)(nil),                        // 217: peers_touch.model.agent.v1.SchedulerAddJobRequest
-	(*SchedulerAddJobResponse)(nil),                       // 218: peers_touch.model.agent.v1.SchedulerAddJobResponse
-	(*GetGrowthSnapshotRequest)(nil),                      // 219: peers_touch.model.agent.v1.GetGrowthSnapshotRequest
-	(*GetGrowthSnapshotResponse)(nil),                     // 220: peers_touch.model.agent.v1.GetGrowthSnapshotResponse
-	(*RecordFeedbackRequest)(nil),                         // 221: peers_touch.model.agent.v1.RecordFeedbackRequest
-	(*RecordFeedbackResponse)(nil),                        // 222: peers_touch.model.agent.v1.RecordFeedbackResponse
-	(*ScheduledRuntimeOverride)(nil),                      // 223: peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	(*ScheduledJob)(nil),                                  // 224: peers_touch.model.agent.v1.ScheduledJob
-	(*ScheduledJobRun)(nil),                               // 225: peers_touch.model.agent.v1.ScheduledJobRun
-	(*CreateScheduledJobRequest)(nil),                     // 226: peers_touch.model.agent.v1.CreateScheduledJobRequest
-	(*CreateScheduledJobResponse)(nil),                    // 227: peers_touch.model.agent.v1.CreateScheduledJobResponse
-	(*UpdateScheduledJobRequest)(nil),                     // 228: peers_touch.model.agent.v1.UpdateScheduledJobRequest
-	(*UpdateScheduledJobResponse)(nil),                    // 229: peers_touch.model.agent.v1.UpdateScheduledJobResponse
-	(*DeleteScheduledJobRequest)(nil),                     // 230: peers_touch.model.agent.v1.DeleteScheduledJobRequest
-	(*DeleteScheduledJobResponse)(nil),                    // 231: peers_touch.model.agent.v1.DeleteScheduledJobResponse
-	(*ListScheduledJobsRequest)(nil),                      // 232: peers_touch.model.agent.v1.ListScheduledJobsRequest
-	(*ListScheduledJobsResponse)(nil),                     // 233: peers_touch.model.agent.v1.ListScheduledJobsResponse
-	(*ToggleScheduledJobRequest)(nil),                     // 234: peers_touch.model.agent.v1.ToggleScheduledJobRequest
-	(*ToggleScheduledJobResponse)(nil),                    // 235: peers_touch.model.agent.v1.ToggleScheduledJobResponse
-	(*TriggerScheduledJobRequest)(nil),                    // 236: peers_touch.model.agent.v1.TriggerScheduledJobRequest
-	(*TriggerScheduledJobResponse)(nil),                   // 237: peers_touch.model.agent.v1.TriggerScheduledJobResponse
-	(*ListScheduledJobRunsRequest)(nil),                   // 238: peers_touch.model.agent.v1.ListScheduledJobRunsRequest
-	(*ListScheduledJobRunsResponse)(nil),                  // 239: peers_touch.model.agent.v1.ListScheduledJobRunsResponse
-	(*QuickCompletionRequest)(nil),                        // 240: peers_touch.model.agent.v1.QuickCompletionRequest
-	(*QuickCompletionResponse)(nil),                       // 241: peers_touch.model.agent.v1.QuickCompletionResponse
-	nil,                                                   // 242: peers_touch.model.agent.v1.Conversation.MetaEntry
-	nil,                                                   // 243: peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
-	(*timestamppb.Timestamp)(nil),                         // 244: google.protobuf.Timestamp
+	(ToolArtifactRole)(0),                                 // 2: peers_touch.model.agent.v1.ToolArtifactRole
+	(LogicalArtifactKind)(0),                              // 3: peers_touch.model.agent.v1.LogicalArtifactKind
+	(ArtifactVersionOrigin)(0),                            // 4: peers_touch.model.agent.v1.ArtifactVersionOrigin
+	(ArtifactFeedbackKind)(0),                             // 5: peers_touch.model.agent.v1.ArtifactFeedbackKind
+	(ArtifactCheckType)(0),                                // 6: peers_touch.model.agent.v1.ArtifactCheckType
+	(ArtifactCheckResult)(0),                              // 7: peers_touch.model.agent.v1.ArtifactCheckResult
+	(FailoverReason)(0),                                   // 8: peers_touch.model.agent.v1.FailoverReason
+	(DelegationStatus)(0),                                 // 9: peers_touch.model.agent.v1.DelegationStatus
+	(AgentVisibility)(0),                                  // 10: peers_touch.model.agent.v1.AgentVisibility
+	(KnowledgeResourceType)(0),                            // 11: peers_touch.model.agent.v1.KnowledgeResourceType
+	(KnowledgeResourcePolicy)(0),                          // 12: peers_touch.model.agent.v1.KnowledgeResourcePolicy
+	(KnowledgeResourceStatus)(0),                          // 13: peers_touch.model.agent.v1.KnowledgeResourceStatus
+	(MessageRole)(0),                                      // 14: peers_touch.model.agent.v1.MessageRole
+	(TurnAdmissionIntent)(0),                              // 15: peers_touch.model.agent.v1.TurnAdmissionIntent
+	(ConversationStatus)(0),                               // 16: peers_touch.model.agent.v1.ConversationStatus
+	(RuntimeKind)(0),                                      // 17: peers_touch.model.agent.v1.RuntimeKind
+	(ExternalRuntimeBindingState)(0),                      // 18: peers_touch.model.agent.v1.ExternalRuntimeBindingState
+	(AgentTurnStatus)(0),                                  // 19: peers_touch.model.agent.v1.AgentTurnStatus
+	(TurnAdmissionStatus)(0),                              // 20: peers_touch.model.agent.v1.TurnAdmissionStatus
+	(TurnQueueStatus)(0),                                  // 21: peers_touch.model.agent.v1.TurnQueueStatus
+	(AgentMessageStatus)(0),                               // 22: peers_touch.model.agent.v1.AgentMessageStatus
+	(RuntimeCapabilityResolution)(0),                      // 23: peers_touch.model.agent.v1.RuntimeCapabilityResolution
+	(ContextSegmentType)(0),                               // 24: peers_touch.model.agent.v1.ContextSegmentType
+	(ContextSegmentDecision)(0),                           // 25: peers_touch.model.agent.v1.ContextSegmentDecision
+	(TurnAttributionKind)(0),                              // 26: peers_touch.model.agent.v1.TurnAttributionKind
+	(TurnAttributionOutcome)(0),                           // 27: peers_touch.model.agent.v1.TurnAttributionOutcome
+	(TurnAttributionState)(0),                             // 28: peers_touch.model.agent.v1.TurnAttributionState
+	(ToolExecutionOwner)(0),                               // 29: peers_touch.model.agent.v1.ToolExecutionOwner
+	(ToolCallStatus)(0),                                   // 30: peers_touch.model.agent.v1.ToolCallStatus
+	(ClientPlatform)(0),                                   // 31: peers_touch.model.agent.v1.ClientPlatform
+	(CapabilityPermissionState)(0),                        // 32: peers_touch.model.agent.v1.CapabilityPermissionState
+	(CapabilityPermissionKind)(0),                         // 33: peers_touch.model.agent.v1.CapabilityPermissionKind
+	(AgentAttachmentSourceSide)(0),                        // 34: peers_touch.model.agent.v1.AgentAttachmentSourceSide
+	(ClientExecutionReplayPolicy)(0),                      // 35: peers_touch.model.agent.v1.ClientExecutionReplayPolicy
+	(ClientCapabilityReceiptStatus)(0),                    // 36: peers_touch.model.agent.v1.ClientCapabilityReceiptStatus
+	(ClientCapabilityCommandDomain)(0),                    // 37: peers_touch.model.agent.v1.ClientCapabilityCommandDomain
+	(ClientCapabilityCommandErrorCode)(0),                 // 38: peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	(ClientCapabilityLeaseRevokeReason)(0),                // 39: peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
+	(ClientCapabilityReceiptErrorCode)(0),                 // 40: peers_touch.model.agent.v1.ClientCapabilityReceiptErrorCode
+	(ScheduledJobScheduleKind)(0),                         // 41: peers_touch.model.agent.v1.ScheduledJobScheduleKind
+	(ScheduledJobRunStatus)(0),                            // 42: peers_touch.model.agent.v1.ScheduledJobRunStatus
+	(*Turn)(nil),                                          // 43: peers_touch.model.agent.v1.Turn
+	(*BrowserArtifactSource)(nil),                         // 44: peers_touch.model.agent.v1.BrowserArtifactSource
+	(*ToolArtifactSource)(nil),                            // 45: peers_touch.model.agent.v1.ToolArtifactSource
+	(*ToolResultResource)(nil),                            // 46: peers_touch.model.agent.v1.ToolResultResource
+	(*ToolResultContent)(nil),                             // 47: peers_touch.model.agent.v1.ToolResultContent
+	(*ToolResultContents)(nil),                            // 48: peers_touch.model.agent.v1.ToolResultContents
+	(*TurnArtifactLocator)(nil),                           // 49: peers_touch.model.agent.v1.TurnArtifactLocator
+	(*TurnArtifact)(nil),                                  // 50: peers_touch.model.agent.v1.TurnArtifact
+	(*ListTurnArtifactsRequest)(nil),                      // 51: peers_touch.model.agent.v1.ListTurnArtifactsRequest
+	(*ListTurnArtifactsResponse)(nil),                     // 52: peers_touch.model.agent.v1.ListTurnArtifactsResponse
+	(*GetTurnArtifactRequest)(nil),                        // 53: peers_touch.model.agent.v1.GetTurnArtifactRequest
+	(*GetTurnArtifactResponse)(nil),                       // 54: peers_touch.model.agent.v1.GetTurnArtifactResponse
+	(*PrepareTurnArtifactUploadRequest)(nil),              // 55: peers_touch.model.agent.v1.PrepareTurnArtifactUploadRequest
+	(*PrepareTurnArtifactUploadResponse)(nil),             // 56: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse
+	(*CompleteTurnArtifactUploadRequest)(nil),             // 57: peers_touch.model.agent.v1.CompleteTurnArtifactUploadRequest
+	(*CompleteTurnArtifactUploadResponse)(nil),            // 58: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse
+	(*GetTurnArtifactDownloadRequest)(nil),                // 59: peers_touch.model.agent.v1.GetTurnArtifactDownloadRequest
+	(*GetTurnArtifactDownloadResponse)(nil),               // 60: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse
+	(*LogicalArtifact)(nil),                               // 61: peers_touch.model.agent.v1.LogicalArtifact
+	(*ArtifactVersion)(nil),                               // 62: peers_touch.model.agent.v1.ArtifactVersion
+	(*ArtifactFeedback)(nil),                              // 63: peers_touch.model.agent.v1.ArtifactFeedback
+	(*ArtifactCheck)(nil),                                 // 64: peers_touch.model.agent.v1.ArtifactCheck
+	(*ArtifactAcceptance)(nil),                            // 65: peers_touch.model.agent.v1.ArtifactAcceptance
+	(*ClaimArtifactVersionRequest)(nil),                   // 66: peers_touch.model.agent.v1.ClaimArtifactVersionRequest
+	(*ClaimArtifactVersionResponse)(nil),                  // 67: peers_touch.model.agent.v1.ClaimArtifactVersionResponse
+	(*ListTaskArtifactsRequest)(nil),                      // 68: peers_touch.model.agent.v1.ListTaskArtifactsRequest
+	(*ListTaskArtifactsResponse)(nil),                     // 69: peers_touch.model.agent.v1.ListTaskArtifactsResponse
+	(*ListArtifactVersionsRequest)(nil),                   // 70: peers_touch.model.agent.v1.ListArtifactVersionsRequest
+	(*ListArtifactVersionsResponse)(nil),                  // 71: peers_touch.model.agent.v1.ListArtifactVersionsResponse
+	(*GetArtifactVersionBodyRequest)(nil),                 // 72: peers_touch.model.agent.v1.GetArtifactVersionBodyRequest
+	(*GetArtifactVersionBodyResponse)(nil),                // 73: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse
+	(*SubmitArtifactFeedbackRequest)(nil),                 // 74: peers_touch.model.agent.v1.SubmitArtifactFeedbackRequest
+	(*SubmitArtifactFeedbackResponse)(nil),                // 75: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse
+	(*ListArtifactFeedbackRequest)(nil),                   // 76: peers_touch.model.agent.v1.ListArtifactFeedbackRequest
+	(*ListArtifactFeedbackResponse)(nil),                  // 77: peers_touch.model.agent.v1.ListArtifactFeedbackResponse
+	(*RecordArtifactCheckRequest)(nil),                    // 78: peers_touch.model.agent.v1.RecordArtifactCheckRequest
+	(*RecordArtifactCheckResponse)(nil),                   // 79: peers_touch.model.agent.v1.RecordArtifactCheckResponse
+	(*ListArtifactChecksRequest)(nil),                     // 80: peers_touch.model.agent.v1.ListArtifactChecksRequest
+	(*ListArtifactChecksResponse)(nil),                    // 81: peers_touch.model.agent.v1.ListArtifactChecksResponse
+	(*AcceptArtifactVersionRequest)(nil),                  // 82: peers_touch.model.agent.v1.AcceptArtifactVersionRequest
+	(*AcceptArtifactVersionResponse)(nil),                 // 83: peers_touch.model.agent.v1.AcceptArtifactVersionResponse
+	(*ListArtifactAcceptancesRequest)(nil),                // 84: peers_touch.model.agent.v1.ListArtifactAcceptancesRequest
+	(*ListArtifactAcceptancesResponse)(nil),               // 85: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse
+	(*ToolCallRecord)(nil),                                // 86: peers_touch.model.agent.v1.ToolCallRecord
+	(*ProviderCallRecord)(nil),                            // 87: peers_touch.model.agent.v1.ProviderCallRecord
+	(*TurnTrace)(nil),                                     // 88: peers_touch.model.agent.v1.TurnTrace
+	(*ClassifiedErrorEvent)(nil),                          // 89: peers_touch.model.agent.v1.ClassifiedErrorEvent
+	(*CompressionEvent)(nil),                              // 90: peers_touch.model.agent.v1.CompressionEvent
+	(*DelegationResult)(nil),                              // 91: peers_touch.model.agent.v1.DelegationResult
+	(*Conversation)(nil),                                  // 92: peers_touch.model.agent.v1.Conversation
+	(*AgentThread)(nil),                                   // 93: peers_touch.model.agent.v1.AgentThread
+	(*CreateThreadRequest)(nil),                           // 94: peers_touch.model.agent.v1.CreateThreadRequest
+	(*CreateThreadResponse)(nil),                          // 95: peers_touch.model.agent.v1.CreateThreadResponse
+	(*ListThreadsRequest)(nil),                            // 96: peers_touch.model.agent.v1.ListThreadsRequest
+	(*ListThreadsResponse)(nil),                           // 97: peers_touch.model.agent.v1.ListThreadsResponse
+	(*ListThreadMessagesRequest)(nil),                     // 98: peers_touch.model.agent.v1.ListThreadMessagesRequest
+	(*ListThreadMessagesResponse)(nil),                    // 99: peers_touch.model.agent.v1.ListThreadMessagesResponse
+	(*Agent)(nil),                                         // 100: peers_touch.model.agent.v1.Agent
+	(*ListAgentsRequest)(nil),                             // 101: peers_touch.model.agent.v1.ListAgentsRequest
+	(*ListAgentsResponse)(nil),                            // 102: peers_touch.model.agent.v1.ListAgentsResponse
+	(*GetAgentRequest)(nil),                               // 103: peers_touch.model.agent.v1.GetAgentRequest
+	(*GetAgentResponse)(nil),                              // 104: peers_touch.model.agent.v1.GetAgentResponse
+	(*CreateAgentRequest)(nil),                            // 105: peers_touch.model.agent.v1.CreateAgentRequest
+	(*CreateAgentResponse)(nil),                           // 106: peers_touch.model.agent.v1.CreateAgentResponse
+	(*UpdateAgentRequest)(nil),                            // 107: peers_touch.model.agent.v1.UpdateAgentRequest
+	(*UpdateAgentResponse)(nil),                           // 108: peers_touch.model.agent.v1.UpdateAgentResponse
+	(*DeleteAgentRequest)(nil),                            // 109: peers_touch.model.agent.v1.DeleteAgentRequest
+	(*PreviewAgentDeletionRequest)(nil),                   // 110: peers_touch.model.agent.v1.PreviewAgentDeletionRequest
+	(*AgentDeletionImpact)(nil),                           // 111: peers_touch.model.agent.v1.AgentDeletionImpact
+	(*PreviewAgentDeletionResponse)(nil),                  // 112: peers_touch.model.agent.v1.PreviewAgentDeletionResponse
+	(*DeleteAgentResponse)(nil),                           // 113: peers_touch.model.agent.v1.DeleteAgentResponse
+	(*KnowledgeResource)(nil),                             // 114: peers_touch.model.agent.v1.KnowledgeResource
+	(*KnowledgeChunkReference)(nil),                       // 115: peers_touch.model.agent.v1.KnowledgeChunkReference
+	(*AgentMessage)(nil),                                  // 116: peers_touch.model.agent.v1.AgentMessage
+	(*ExecuteTurnRequest)(nil),                            // 117: peers_touch.model.agent.v1.ExecuteTurnRequest
+	(*ExecuteTurnResponse)(nil),                           // 118: peers_touch.model.agent.v1.ExecuteTurnResponse
+	(*TurnDirection)(nil),                                 // 119: peers_touch.model.agent.v1.TurnDirection
+	(*SubmitTurnDirectionRequest)(nil),                    // 120: peers_touch.model.agent.v1.SubmitTurnDirectionRequest
+	(*SubmitTurnDirectionResponse)(nil),                   // 121: peers_touch.model.agent.v1.SubmitTurnDirectionResponse
+	(*ListTurnDirectionsRequest)(nil),                     // 122: peers_touch.model.agent.v1.ListTurnDirectionsRequest
+	(*ListTurnDirectionsResponse)(nil),                    // 123: peers_touch.model.agent.v1.ListTurnDirectionsResponse
+	(*CancelTurnDirectionRequest)(nil),                    // 124: peers_touch.model.agent.v1.CancelTurnDirectionRequest
+	(*CancelTurnDirectionResponse)(nil),                   // 125: peers_touch.model.agent.v1.CancelTurnDirectionResponse
+	(*TurnTraceEntry)(nil),                                // 126: peers_touch.model.agent.v1.TurnTraceEntry
+	(*ListTurnTracesRequest)(nil),                         // 127: peers_touch.model.agent.v1.ListTurnTracesRequest
+	(*ListTurnTracesResponse)(nil),                        // 128: peers_touch.model.agent.v1.ListTurnTracesResponse
+	(*GetTurnTraceRequest)(nil),                           // 129: peers_touch.model.agent.v1.GetTurnTraceRequest
+	(*GetTurnTraceResponse)(nil),                          // 130: peers_touch.model.agent.v1.GetTurnTraceResponse
+	(*ClientCapabilitySession)(nil),                       // 131: peers_touch.model.agent.v1.ClientCapabilitySession
+	(*ListClientCapabilitySessionsRequest)(nil),           // 132: peers_touch.model.agent.v1.ListClientCapabilitySessionsRequest
+	(*ListClientCapabilitySessionsResponse)(nil),          // 133: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse
+	(*ListConversationsRequest)(nil),                      // 134: peers_touch.model.agent.v1.ListConversationsRequest
+	(*ListConversationsResponse)(nil),                     // 135: peers_touch.model.agent.v1.ListConversationsResponse
+	(*GetConversationRequest)(nil),                        // 136: peers_touch.model.agent.v1.GetConversationRequest
+	(*GetConversationResponse)(nil),                       // 137: peers_touch.model.agent.v1.GetConversationResponse
+	(*CreateConversationRequest)(nil),                     // 138: peers_touch.model.agent.v1.CreateConversationRequest
+	(*CreateConversationResponse)(nil),                    // 139: peers_touch.model.agent.v1.CreateConversationResponse
+	(*UpdateConversationRequest)(nil),                     // 140: peers_touch.model.agent.v1.UpdateConversationRequest
+	(*UpdateConversationResponse)(nil),                    // 141: peers_touch.model.agent.v1.UpdateConversationResponse
+	(*ArchiveConversationRequest)(nil),                    // 142: peers_touch.model.agent.v1.ArchiveConversationRequest
+	(*ArchiveConversationResponse)(nil),                   // 143: peers_touch.model.agent.v1.ArchiveConversationResponse
+	(*RestoreConversationRequest)(nil),                    // 144: peers_touch.model.agent.v1.RestoreConversationRequest
+	(*RestoreConversationResponse)(nil),                   // 145: peers_touch.model.agent.v1.RestoreConversationResponse
+	(*ListMessagesRequest)(nil),                           // 146: peers_touch.model.agent.v1.ListMessagesRequest
+	(*ListMessagesResponse)(nil),                          // 147: peers_touch.model.agent.v1.ListMessagesResponse
+	(*AgentDefinition)(nil),                               // 148: peers_touch.model.agent.v1.AgentDefinition
+	(*ConversationRuntimeBinding)(nil),                    // 149: peers_touch.model.agent.v1.ConversationRuntimeBinding
+	(*RuntimeCapability)(nil),                             // 150: peers_touch.model.agent.v1.RuntimeCapability
+	(*RuntimeInputCapabilities)(nil),                      // 151: peers_touch.model.agent.v1.RuntimeInputCapabilities
+	(*RuntimeOutputCapabilities)(nil),                     // 152: peers_touch.model.agent.v1.RuntimeOutputCapabilities
+	(*RuntimeExecutionCapabilities)(nil),                  // 153: peers_touch.model.agent.v1.RuntimeExecutionCapabilities
+	(*RuntimeAgenticCapabilities)(nil),                    // 154: peers_touch.model.agent.v1.RuntimeAgenticCapabilities
+	(*RuntimeCapabilityLimits)(nil),                       // 155: peers_touch.model.agent.v1.RuntimeCapabilityLimits
+	(*RuntimeCapabilityProvenance)(nil),                   // 156: peers_touch.model.agent.v1.RuntimeCapabilityProvenance
+	(*RuntimeCapabilitySnapshot)(nil),                     // 157: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
+	(*RuntimeSnapshot)(nil),                               // 158: peers_touch.model.agent.v1.RuntimeSnapshot
+	(*ToolApprovalRecoverySnapshot)(nil),                  // 159: peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot
+	(*DeniedToolIdentity)(nil),                            // 160: peers_touch.model.agent.v1.DeniedToolIdentity
+	(*RuntimeBudget)(nil),                                 // 161: peers_touch.model.agent.v1.RuntimeBudget
+	(*AgentAttachmentSource)(nil),                         // 162: peers_touch.model.agent.v1.AgentAttachmentSource
+	(*AgentAttachmentRef)(nil),                            // 163: peers_touch.model.agent.v1.AgentAttachmentRef
+	(*CanonicalAgentMessage)(nil),                         // 164: peers_touch.model.agent.v1.CanonicalAgentMessage
+	(*AgentTurn)(nil),                                     // 165: peers_touch.model.agent.v1.AgentTurn
+	(*TurnQueueEntry)(nil),                                // 166: peers_touch.model.agent.v1.TurnQueueEntry
+	(*TurnAdmission)(nil),                                 // 167: peers_touch.model.agent.v1.TurnAdmission
+	(*TurnAttempt)(nil),                                   // 168: peers_touch.model.agent.v1.TurnAttempt
+	(*ContextSegment)(nil),                                // 169: peers_touch.model.agent.v1.ContextSegment
+	(*ContextLedger)(nil),                                 // 170: peers_touch.model.agent.v1.ContextLedger
+	(*TurnAttributionEntry)(nil),                          // 171: peers_touch.model.agent.v1.TurnAttributionEntry
+	(*TurnAttributionProjection)(nil),                     // 172: peers_touch.model.agent.v1.TurnAttributionProjection
+	(*GetTurnAttributionsRequest)(nil),                    // 173: peers_touch.model.agent.v1.GetTurnAttributionsRequest
+	(*GetTurnAttributionsResponse)(nil),                   // 174: peers_touch.model.agent.v1.GetTurnAttributionsResponse
+	(*CapabilityConstraints)(nil),                         // 175: peers_touch.model.agent.v1.CapabilityConstraints
+	(*ClientCapability)(nil),                              // 176: peers_touch.model.agent.v1.ClientCapability
+	(*ClientCapabilityLease)(nil),                         // 177: peers_touch.model.agent.v1.ClientCapabilityLease
+	(*ClientResourceRef)(nil),                             // 178: peers_touch.model.agent.v1.ClientResourceRef
+	(*ReceiptRecoveryCredential)(nil),                     // 179: peers_touch.model.agent.v1.ReceiptRecoveryCredential
+	(*ReceiptRecoveryScopePayload)(nil),                   // 180: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload
+	(*ClientCapabilityRequest)(nil),                       // 181: peers_touch.model.agent.v1.ClientCapabilityRequest
+	(*ReceiptRecoveryProof)(nil),                          // 182: peers_touch.model.agent.v1.ReceiptRecoveryProof
+	(*ReceiptRecoverySigningPayload)(nil),                 // 183: peers_touch.model.agent.v1.ReceiptRecoverySigningPayload
+	(*ToolExecutionFailure)(nil),                          // 184: peers_touch.model.agent.v1.ToolExecutionFailure
+	(*ClientCapabilityReceipt)(nil),                       // 185: peers_touch.model.agent.v1.ClientCapabilityReceipt
+	(*ClientCapabilityCommandProof)(nil),                  // 186: peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	(*ClientCapabilityCommandSigningPayload)(nil),         // 187: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload
+	(*ClientCapabilityAdvertisement)(nil),                 // 188: peers_touch.model.agent.v1.ClientCapabilityAdvertisement
+	(*RegisterClientCapabilityLeaseRequest)(nil),          // 189: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest
+	(*RegisterClientCapabilityLeaseResponse)(nil),         // 190: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse
+	(*RenewClientCapabilityLeaseRequest)(nil),             // 191: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest
+	(*RenewClientCapabilityLeaseResponse)(nil),            // 192: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse
+	(*RevokeClientCapabilityLeaseRequest)(nil),            // 193: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest
+	(*RevokeClientCapabilityLeaseResponse)(nil),           // 194: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse
+	(*PullClientCapabilityRequestsRequest)(nil),           // 195: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest
+	(*ClientCapabilityExecutionState)(nil),                // 196: peers_touch.model.agent.v1.ClientCapabilityExecutionState
+	(*ClientCapabilityExecutionControl)(nil),              // 197: peers_touch.model.agent.v1.ClientCapabilityExecutionControl
+	(*PullClientCapabilityRequestsResponse)(nil),          // 198: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse
+	(*DeclareClientResourceGrantsRequest)(nil),            // 199: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest
+	(*DeclareClientResourceGrantsResponse)(nil),           // 200: peers_touch.model.agent.v1.DeclareClientResourceGrantsResponse
+	(*SubmitClientCapabilityReceiptRequest)(nil),          // 201: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest
+	(*SubmitClientCapabilityReceiptResponse)(nil),         // 202: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
+	(*SubmitClientCapabilityRecoveryReceiptRequest)(nil),  // 203: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest
+	(*SubmitClientCapabilityRecoveryReceiptResponse)(nil), // 204: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse
+	(*ToolCall)(nil),                                      // 205: peers_touch.model.agent.v1.ToolCall
+	(*TurnUsage)(nil),                                     // 206: peers_touch.model.agent.v1.TurnUsage
+	(*TurnFeedback)(nil),                                  // 207: peers_touch.model.agent.v1.TurnFeedback
+	(*TurnDiagnosticMessageFact)(nil),                     // 208: peers_touch.model.agent.v1.TurnDiagnosticMessageFact
+	(*TurnDiagnosticToolFact)(nil),                        // 209: peers_touch.model.agent.v1.TurnDiagnosticToolFact
+	(*TurnDiagnosticReplay)(nil),                          // 210: peers_touch.model.agent.v1.TurnDiagnosticReplay
+	(*ListTurnFeedbackRequest)(nil),                       // 211: peers_touch.model.agent.v1.ListTurnFeedbackRequest
+	(*ListTurnFeedbackResponse)(nil),                      // 212: peers_touch.model.agent.v1.ListTurnFeedbackResponse
+	(*ExportTurnDiagnosticsRequest)(nil),                  // 213: peers_touch.model.agent.v1.ExportTurnDiagnosticsRequest
+	(*ExportTurnDiagnosticsResponse)(nil),                 // 214: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse
+	(*SubmitTurnRequest)(nil),                             // 215: peers_touch.model.agent.v1.SubmitTurnRequest
+	(*SubmitTurnResponse)(nil),                            // 216: peers_touch.model.agent.v1.SubmitTurnResponse
+	(*ListQueuedTurnsRequest)(nil),                        // 217: peers_touch.model.agent.v1.ListQueuedTurnsRequest
+	(*ListQueuedTurnsResponse)(nil),                       // 218: peers_touch.model.agent.v1.ListQueuedTurnsResponse
+	(*CancelQueuedTurnRequest)(nil),                       // 219: peers_touch.model.agent.v1.CancelQueuedTurnRequest
+	(*CancelQueuedTurnResponse)(nil),                      // 220: peers_touch.model.agent.v1.CancelQueuedTurnResponse
+	(*EditQueuedTurnRequest)(nil),                         // 221: peers_touch.model.agent.v1.EditQueuedTurnRequest
+	(*EditQueuedTurnResponse)(nil),                        // 222: peers_touch.model.agent.v1.EditQueuedTurnResponse
+	(*CancelTurnRequest)(nil),                             // 223: peers_touch.model.agent.v1.CancelTurnRequest
+	(*CancelTurnResponse)(nil),                            // 224: peers_touch.model.agent.v1.CancelTurnResponse
+	(*RetryTurnRequest)(nil),                              // 225: peers_touch.model.agent.v1.RetryTurnRequest
+	(*RetryTurnResponse)(nil),                             // 226: peers_touch.model.agent.v1.RetryTurnResponse
+	(*RegenerateTurnRequest)(nil),                         // 227: peers_touch.model.agent.v1.RegenerateTurnRequest
+	(*RegenerateTurnResponse)(nil),                        // 228: peers_touch.model.agent.v1.RegenerateTurnResponse
+	(*EditAndResendRequest)(nil),                          // 229: peers_touch.model.agent.v1.EditAndResendRequest
+	(*EditAndResendResponse)(nil),                         // 230: peers_touch.model.agent.v1.EditAndResendResponse
+	(*SelectActiveBranchRequest)(nil),                     // 231: peers_touch.model.agent.v1.SelectActiveBranchRequest
+	(*SelectActiveBranchResponse)(nil),                    // 232: peers_touch.model.agent.v1.SelectActiveBranchResponse
+	(*TombstoneMessageRequest)(nil),                       // 233: peers_touch.model.agent.v1.TombstoneMessageRequest
+	(*TombstoneMessageResponse)(nil),                      // 234: peers_touch.model.agent.v1.TombstoneMessageResponse
+	(*ResetConversationRuntimeRequest)(nil),               // 235: peers_touch.model.agent.v1.ResetConversationRuntimeRequest
+	(*ResetConversationRuntimeResponse)(nil),              // 236: peers_touch.model.agent.v1.ResetConversationRuntimeResponse
+	(*SchedulerStartRequest)(nil),                         // 237: peers_touch.model.agent.v1.SchedulerStartRequest
+	(*SchedulerStartResponse)(nil),                        // 238: peers_touch.model.agent.v1.SchedulerStartResponse
+	(*SchedulerStopRequest)(nil),                          // 239: peers_touch.model.agent.v1.SchedulerStopRequest
+	(*SchedulerStopResponse)(nil),                         // 240: peers_touch.model.agent.v1.SchedulerStopResponse
+	(*SchedulerStatusRequest)(nil),                        // 241: peers_touch.model.agent.v1.SchedulerStatusRequest
+	(*SchedulerStatusResponse)(nil),                       // 242: peers_touch.model.agent.v1.SchedulerStatusResponse
+	(*SchedulerAddJobRequest)(nil),                        // 243: peers_touch.model.agent.v1.SchedulerAddJobRequest
+	(*SchedulerAddJobResponse)(nil),                       // 244: peers_touch.model.agent.v1.SchedulerAddJobResponse
+	(*GetGrowthSnapshotRequest)(nil),                      // 245: peers_touch.model.agent.v1.GetGrowthSnapshotRequest
+	(*GetGrowthSnapshotResponse)(nil),                     // 246: peers_touch.model.agent.v1.GetGrowthSnapshotResponse
+	(*RecordFeedbackRequest)(nil),                         // 247: peers_touch.model.agent.v1.RecordFeedbackRequest
+	(*RecordFeedbackResponse)(nil),                        // 248: peers_touch.model.agent.v1.RecordFeedbackResponse
+	(*ScheduledRuntimeOverride)(nil),                      // 249: peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	(*ScheduledJob)(nil),                                  // 250: peers_touch.model.agent.v1.ScheduledJob
+	(*ScheduledJobRun)(nil),                               // 251: peers_touch.model.agent.v1.ScheduledJobRun
+	(*CreateScheduledJobRequest)(nil),                     // 252: peers_touch.model.agent.v1.CreateScheduledJobRequest
+	(*CreateScheduledJobResponse)(nil),                    // 253: peers_touch.model.agent.v1.CreateScheduledJobResponse
+	(*UpdateScheduledJobRequest)(nil),                     // 254: peers_touch.model.agent.v1.UpdateScheduledJobRequest
+	(*UpdateScheduledJobResponse)(nil),                    // 255: peers_touch.model.agent.v1.UpdateScheduledJobResponse
+	(*DeleteScheduledJobRequest)(nil),                     // 256: peers_touch.model.agent.v1.DeleteScheduledJobRequest
+	(*DeleteScheduledJobResponse)(nil),                    // 257: peers_touch.model.agent.v1.DeleteScheduledJobResponse
+	(*ListScheduledJobsRequest)(nil),                      // 258: peers_touch.model.agent.v1.ListScheduledJobsRequest
+	(*ListScheduledJobsResponse)(nil),                     // 259: peers_touch.model.agent.v1.ListScheduledJobsResponse
+	(*ToggleScheduledJobRequest)(nil),                     // 260: peers_touch.model.agent.v1.ToggleScheduledJobRequest
+	(*ToggleScheduledJobResponse)(nil),                    // 261: peers_touch.model.agent.v1.ToggleScheduledJobResponse
+	(*TriggerScheduledJobRequest)(nil),                    // 262: peers_touch.model.agent.v1.TriggerScheduledJobRequest
+	(*TriggerScheduledJobResponse)(nil),                   // 263: peers_touch.model.agent.v1.TriggerScheduledJobResponse
+	(*ListScheduledJobRunsRequest)(nil),                   // 264: peers_touch.model.agent.v1.ListScheduledJobRunsRequest
+	(*ListScheduledJobRunsResponse)(nil),                  // 265: peers_touch.model.agent.v1.ListScheduledJobRunsResponse
+	(*QuickCompletionRequest)(nil),                        // 266: peers_touch.model.agent.v1.QuickCompletionRequest
+	(*QuickCompletionResponse)(nil),                       // 267: peers_touch.model.agent.v1.QuickCompletionResponse
+	nil,                                                   // 268: peers_touch.model.agent.v1.Conversation.MetaEntry
+	nil,                                                   // 269: peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
+	(*timestamppb.Timestamp)(nil),                         // 270: google.protobuf.Timestamp
 }
 var file_domain_agent_agent_proto_depIdxs = []int32{
 	0,   // 0: peers_touch.model.agent.v1.Turn.status:type_name -> peers_touch.model.agent.v1.TurnStatus
-	244, // 1: peers_touch.model.agent.v1.Turn.started_at:type_name -> google.protobuf.Timestamp
-	244, // 2: peers_touch.model.agent.v1.Turn.ended_at:type_name -> google.protobuf.Timestamp
-	1,   // 3: peers_touch.model.agent.v1.TurnArtifact.kind:type_name -> peers_touch.model.agent.v1.TurnArtifactKind
-	41,  // 4: peers_touch.model.agent.v1.TurnArtifact.locator:type_name -> peers_touch.model.agent.v1.TurnArtifactLocator
-	244, // 5: peers_touch.model.agent.v1.TurnArtifact.created_at:type_name -> google.protobuf.Timestamp
-	42,  // 6: peers_touch.model.agent.v1.ListTurnArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	42,  // 7: peers_touch.model.agent.v1.GetTurnArtifactResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	42,  // 8: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	42,  // 9: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	42,  // 10: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	2,   // 11: peers_touch.model.agent.v1.LogicalArtifact.kind:type_name -> peers_touch.model.agent.v1.LogicalArtifactKind
-	244, // 12: peers_touch.model.agent.v1.LogicalArtifact.created_at:type_name -> google.protobuf.Timestamp
-	244, // 13: peers_touch.model.agent.v1.LogicalArtifact.updated_at:type_name -> google.protobuf.Timestamp
-	3,   // 14: peers_touch.model.agent.v1.ArtifactVersion.origin:type_name -> peers_touch.model.agent.v1.ArtifactVersionOrigin
-	244, // 15: peers_touch.model.agent.v1.ArtifactVersion.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 16: peers_touch.model.agent.v1.ArtifactFeedback.kind:type_name -> peers_touch.model.agent.v1.ArtifactFeedbackKind
-	244, // 17: peers_touch.model.agent.v1.ArtifactFeedback.created_at:type_name -> google.protobuf.Timestamp
-	5,   // 18: peers_touch.model.agent.v1.ArtifactCheck.check_type:type_name -> peers_touch.model.agent.v1.ArtifactCheckType
-	6,   // 19: peers_touch.model.agent.v1.ArtifactCheck.result:type_name -> peers_touch.model.agent.v1.ArtifactCheckResult
-	244, // 20: peers_touch.model.agent.v1.ArtifactCheck.created_at:type_name -> google.protobuf.Timestamp
-	244, // 21: peers_touch.model.agent.v1.ArtifactAcceptance.created_at:type_name -> google.protobuf.Timestamp
-	2,   // 22: peers_touch.model.agent.v1.ClaimArtifactVersionRequest.kind:type_name -> peers_touch.model.agent.v1.LogicalArtifactKind
-	3,   // 23: peers_touch.model.agent.v1.ClaimArtifactVersionRequest.origin:type_name -> peers_touch.model.agent.v1.ArtifactVersionOrigin
-	53,  // 24: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.artifact:type_name -> peers_touch.model.agent.v1.LogicalArtifact
-	54,  // 25: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
-	53,  // 26: peers_touch.model.agent.v1.ListTaskArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.LogicalArtifact
-	54,  // 27: peers_touch.model.agent.v1.ListArtifactVersionsResponse.versions:type_name -> peers_touch.model.agent.v1.ArtifactVersion
-	54,  // 28: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
-	4,   // 29: peers_touch.model.agent.v1.SubmitArtifactFeedbackRequest.kind:type_name -> peers_touch.model.agent.v1.ArtifactFeedbackKind
-	55,  // 30: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
-	55,  // 31: peers_touch.model.agent.v1.ListArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
-	5,   // 32: peers_touch.model.agent.v1.RecordArtifactCheckRequest.check_type:type_name -> peers_touch.model.agent.v1.ArtifactCheckType
-	6,   // 33: peers_touch.model.agent.v1.RecordArtifactCheckRequest.result:type_name -> peers_touch.model.agent.v1.ArtifactCheckResult
-	56,  // 34: peers_touch.model.agent.v1.RecordArtifactCheckResponse.check:type_name -> peers_touch.model.agent.v1.ArtifactCheck
-	56,  // 35: peers_touch.model.agent.v1.ListArtifactChecksResponse.checks:type_name -> peers_touch.model.agent.v1.ArtifactCheck
-	57,  // 36: peers_touch.model.agent.v1.AcceptArtifactVersionResponse.acceptance:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
-	57,  // 37: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse.acceptances:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
-	78,  // 38: peers_touch.model.agent.v1.TurnTrace.tool_calls:type_name -> peers_touch.model.agent.v1.ToolCallRecord
-	79,  // 39: peers_touch.model.agent.v1.TurnTrace.provider_calls:type_name -> peers_touch.model.agent.v1.ProviderCallRecord
-	81,  // 40: peers_touch.model.agent.v1.TurnTrace.errors_classified:type_name -> peers_touch.model.agent.v1.ClassifiedErrorEvent
-	82,  // 41: peers_touch.model.agent.v1.TurnTrace.compression_event:type_name -> peers_touch.model.agent.v1.CompressionEvent
-	83,  // 42: peers_touch.model.agent.v1.TurnTrace.delegation_results:type_name -> peers_touch.model.agent.v1.DelegationResult
-	104, // 43: peers_touch.model.agent.v1.TurnTrace.knowledge_chunks:type_name -> peers_touch.model.agent.v1.KnowledgeChunkReference
-	7,   // 44: peers_touch.model.agent.v1.ClassifiedErrorEvent.reason:type_name -> peers_touch.model.agent.v1.FailoverReason
-	244, // 45: peers_touch.model.agent.v1.ClassifiedErrorEvent.classified_at:type_name -> google.protobuf.Timestamp
-	8,   // 46: peers_touch.model.agent.v1.DelegationResult.status:type_name -> peers_touch.model.agent.v1.DelegationStatus
-	244, // 47: peers_touch.model.agent.v1.DelegationResult.started_at:type_name -> google.protobuf.Timestamp
-	244, // 48: peers_touch.model.agent.v1.DelegationResult.ended_at:type_name -> google.protobuf.Timestamp
-	242, // 49: peers_touch.model.agent.v1.Conversation.meta:type_name -> peers_touch.model.agent.v1.Conversation.MetaEntry
-	244, // 50: peers_touch.model.agent.v1.Conversation.created_at:type_name -> google.protobuf.Timestamp
-	244, // 51: peers_touch.model.agent.v1.Conversation.updated_at:type_name -> google.protobuf.Timestamp
-	131, // 52: peers_touch.model.agent.v1.Conversation.runtime_binding:type_name -> peers_touch.model.agent.v1.ConversationRuntimeBinding
-	244, // 53: peers_touch.model.agent.v1.AgentThread.created_at:type_name -> google.protobuf.Timestamp
-	244, // 54: peers_touch.model.agent.v1.AgentThread.updated_at:type_name -> google.protobuf.Timestamp
-	85,  // 55: peers_touch.model.agent.v1.CreateThreadResponse.thread:type_name -> peers_touch.model.agent.v1.AgentThread
-	85,  // 56: peers_touch.model.agent.v1.ListThreadsResponse.threads:type_name -> peers_touch.model.agent.v1.AgentThread
-	105, // 57: peers_touch.model.agent.v1.ListThreadMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
-	9,   // 58: peers_touch.model.agent.v1.Agent.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	244, // 59: peers_touch.model.agent.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
-	244, // 60: peers_touch.model.agent.v1.Agent.updated_at:type_name -> google.protobuf.Timestamp
-	9,   // 61: peers_touch.model.agent.v1.ListAgentsRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	92,  // 62: peers_touch.model.agent.v1.ListAgentsResponse.agents:type_name -> peers_touch.model.agent.v1.Agent
-	92,  // 63: peers_touch.model.agent.v1.GetAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
-	9,   // 64: peers_touch.model.agent.v1.CreateAgentRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	92,  // 65: peers_touch.model.agent.v1.CreateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
-	9,   // 66: peers_touch.model.agent.v1.UpdateAgentRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	92,  // 67: peers_touch.model.agent.v1.UpdateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
-	10,  // 68: peers_touch.model.agent.v1.KnowledgeResource.type:type_name -> peers_touch.model.agent.v1.KnowledgeResourceType
-	11,  // 69: peers_touch.model.agent.v1.KnowledgeResource.policy:type_name -> peers_touch.model.agent.v1.KnowledgeResourcePolicy
-	12,  // 70: peers_touch.model.agent.v1.KnowledgeResource.status:type_name -> peers_touch.model.agent.v1.KnowledgeResourceStatus
-	244, // 71: peers_touch.model.agent.v1.KnowledgeResource.created_at:type_name -> google.protobuf.Timestamp
-	244, // 72: peers_touch.model.agent.v1.KnowledgeResource.updated_at:type_name -> google.protobuf.Timestamp
-	13,  // 73: peers_touch.model.agent.v1.AgentMessage.role:type_name -> peers_touch.model.agent.v1.MessageRole
-	244, // 74: peers_touch.model.agent.v1.AgentMessage.created_at:type_name -> google.protobuf.Timestamp
-	244, // 75: peers_touch.model.agent.v1.AgentMessage.updated_at:type_name -> google.protobuf.Timestamp
-	20,  // 76: peers_touch.model.agent.v1.AgentMessage.message_status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
-	142, // 77: peers_touch.model.agent.v1.AgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	244, // 78: peers_touch.model.agent.v1.AgentMessage.tombstoned_at:type_name -> google.protobuf.Timestamp
-	142, // 79: peers_touch.model.agent.v1.ExecuteTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	141, // 80: peers_touch.model.agent.v1.ExecuteTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	40,  // 81: peers_touch.model.agent.v1.ExecuteTurnResponse.turn:type_name -> peers_touch.model.agent.v1.Turn
-	80,  // 82: peers_touch.model.agent.v1.ExecuteTurnResponse.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
-	105, // 83: peers_touch.model.agent.v1.ExecuteTurnResponse.response_message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	146, // 84: peers_touch.model.agent.v1.ExecuteTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
-	40,  // 85: peers_touch.model.agent.v1.TurnTraceEntry.turn:type_name -> peers_touch.model.agent.v1.Turn
-	80,  // 86: peers_touch.model.agent.v1.TurnTraceEntry.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
-	108, // 87: peers_touch.model.agent.v1.ListTurnTracesResponse.entries:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
-	108, // 88: peers_touch.model.agent.v1.GetTurnTraceResponse.entry:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
-	29,  // 89: peers_touch.model.agent.v1.ClientCapabilitySession.platform_kind:type_name -> peers_touch.model.agent.v1.ClientPlatform
-	155, // 90: peers_touch.model.agent.v1.ClientCapabilitySession.typed_capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
-	244, // 91: peers_touch.model.agent.v1.ClientCapabilitySession.expires_at:type_name -> google.protobuf.Timestamp
-	113, // 92: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.ClientCapabilitySession
-	14,  // 93: peers_touch.model.agent.v1.ListConversationsRequest.status:type_name -> peers_touch.model.agent.v1.ConversationStatus
-	84,  // 94: peers_touch.model.agent.v1.ListConversationsResponse.conversations:type_name -> peers_touch.model.agent.v1.Conversation
-	84,  // 95: peers_touch.model.agent.v1.GetConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	84,  // 96: peers_touch.model.agent.v1.CreateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	243, // 97: peers_touch.model.agent.v1.UpdateConversationRequest.meta:type_name -> peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
-	84,  // 98: peers_touch.model.agent.v1.UpdateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	84,  // 99: peers_touch.model.agent.v1.RestoreConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	105, // 100: peers_touch.model.agent.v1.ListMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
-	141, // 101: peers_touch.model.agent.v1.AgentDefinition.runtime_budget_policy:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	15,  // 102: peers_touch.model.agent.v1.ConversationRuntimeBinding.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
-	244, // 103: peers_touch.model.agent.v1.ConversationRuntimeBinding.bound_at:type_name -> google.protobuf.Timestamp
-	16,  // 104: peers_touch.model.agent.v1.ConversationRuntimeBinding.state:type_name -> peers_touch.model.agent.v1.ExternalRuntimeBindingState
-	244, // 105: peers_touch.model.agent.v1.ConversationRuntimeBinding.updated_at:type_name -> google.protobuf.Timestamp
-	21,  // 106: peers_touch.model.agent.v1.RuntimeCapability.resolution:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityResolution
-	244, // 107: peers_touch.model.agent.v1.RuntimeCapabilityProvenance.observed_at:type_name -> google.protobuf.Timestamp
-	133, // 108: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.input:type_name -> peers_touch.model.agent.v1.RuntimeInputCapabilities
-	134, // 109: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.output:type_name -> peers_touch.model.agent.v1.RuntimeOutputCapabilities
-	135, // 110: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.runtime:type_name -> peers_touch.model.agent.v1.RuntimeExecutionCapabilities
-	136, // 111: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.agentic:type_name -> peers_touch.model.agent.v1.RuntimeAgenticCapabilities
-	137, // 112: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.limits:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityLimits
-	132, // 113: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.resolution:type_name -> peers_touch.model.agent.v1.RuntimeCapability
-	138, // 114: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.provenance:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityProvenance
-	15,  // 115: peers_touch.model.agent.v1.RuntimeSnapshot.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
-	139, // 116: peers_touch.model.agent.v1.RuntimeSnapshot.capabilities:type_name -> peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
-	141, // 117: peers_touch.model.agent.v1.RuntimeSnapshot.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	244, // 118: peers_touch.model.agent.v1.AgentAttachmentRef.expires_at:type_name -> google.protobuf.Timestamp
-	13,  // 119: peers_touch.model.agent.v1.CanonicalAgentMessage.role:type_name -> peers_touch.model.agent.v1.MessageRole
-	20,  // 120: peers_touch.model.agent.v1.CanonicalAgentMessage.status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
-	142, // 121: peers_touch.model.agent.v1.CanonicalAgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	244, // 122: peers_touch.model.agent.v1.CanonicalAgentMessage.created_at:type_name -> google.protobuf.Timestamp
-	17,  // 123: peers_touch.model.agent.v1.AgentTurn.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
-	140, // 124: peers_touch.model.agent.v1.AgentTurn.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
-	141, // 125: peers_touch.model.agent.v1.AgentTurn.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	244, // 126: peers_touch.model.agent.v1.AgentTurn.submitted_at:type_name -> google.protobuf.Timestamp
-	244, // 127: peers_touch.model.agent.v1.AgentTurn.started_at:type_name -> google.protobuf.Timestamp
-	244, // 128: peers_touch.model.agent.v1.AgentTurn.ended_at:type_name -> google.protobuf.Timestamp
-	19,  // 129: peers_touch.model.agent.v1.TurnQueueEntry.status:type_name -> peers_touch.model.agent.v1.TurnQueueStatus
-	244, // 130: peers_touch.model.agent.v1.TurnQueueEntry.created_at:type_name -> google.protobuf.Timestamp
-	244, // 131: peers_touch.model.agent.v1.TurnQueueEntry.updated_at:type_name -> google.protobuf.Timestamp
-	18,  // 132: peers_touch.model.agent.v1.TurnAdmission.status:type_name -> peers_touch.model.agent.v1.TurnAdmissionStatus
-	145, // 133: peers_touch.model.agent.v1.TurnAdmission.queue_entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
-	140, // 134: peers_touch.model.agent.v1.TurnAttempt.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
-	17,  // 135: peers_touch.model.agent.v1.TurnAttempt.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
-	182, // 136: peers_touch.model.agent.v1.TurnAttempt.usage:type_name -> peers_touch.model.agent.v1.TurnUsage
-	244, // 137: peers_touch.model.agent.v1.TurnAttempt.started_at:type_name -> google.protobuf.Timestamp
-	244, // 138: peers_touch.model.agent.v1.TurnAttempt.ended_at:type_name -> google.protobuf.Timestamp
-	22,  // 139: peers_touch.model.agent.v1.ContextSegment.type:type_name -> peers_touch.model.agent.v1.ContextSegmentType
-	23,  // 140: peers_touch.model.agent.v1.ContextSegment.decision:type_name -> peers_touch.model.agent.v1.ContextSegmentDecision
-	148, // 141: peers_touch.model.agent.v1.ContextLedger.segments:type_name -> peers_touch.model.agent.v1.ContextSegment
-	24,  // 142: peers_touch.model.agent.v1.TurnAttributionEntry.kind:type_name -> peers_touch.model.agent.v1.TurnAttributionKind
-	25,  // 143: peers_touch.model.agent.v1.TurnAttributionEntry.outcome:type_name -> peers_touch.model.agent.v1.TurnAttributionOutcome
-	26,  // 144: peers_touch.model.agent.v1.TurnAttributionProjection.state:type_name -> peers_touch.model.agent.v1.TurnAttributionState
-	150, // 145: peers_touch.model.agent.v1.TurnAttributionProjection.entries:type_name -> peers_touch.model.agent.v1.TurnAttributionEntry
-	151, // 146: peers_touch.model.agent.v1.GetTurnAttributionsResponse.attributions:type_name -> peers_touch.model.agent.v1.TurnAttributionProjection
-	30,  // 147: peers_touch.model.agent.v1.ClientCapability.permission:type_name -> peers_touch.model.agent.v1.CapabilityPermissionState
-	154, // 148: peers_touch.model.agent.v1.ClientCapability.constraints:type_name -> peers_touch.model.agent.v1.CapabilityConstraints
-	31,  // 149: peers_touch.model.agent.v1.ClientCapability.permission_kind:type_name -> peers_touch.model.agent.v1.CapabilityPermissionKind
-	29,  // 150: peers_touch.model.agent.v1.ClientCapabilityLease.platform:type_name -> peers_touch.model.agent.v1.ClientPlatform
-	155, // 151: peers_touch.model.agent.v1.ClientCapabilityLease.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
-	244, // 152: peers_touch.model.agent.v1.ClientCapabilityLease.expires_at:type_name -> google.protobuf.Timestamp
-	244, // 153: peers_touch.model.agent.v1.ClientResourceRef.expires_at:type_name -> google.protobuf.Timestamp
-	244, // 154: peers_touch.model.agent.v1.ReceiptRecoveryCredential.expires_at:type_name -> google.protobuf.Timestamp
-	32,  // 155: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
-	244, // 156: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.execution_deadline:type_name -> google.protobuf.Timestamp
-	244, // 157: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.reconciliation_deadline:type_name -> google.protobuf.Timestamp
-	157, // 158: peers_touch.model.agent.v1.ClientCapabilityRequest.resource_refs:type_name -> peers_touch.model.agent.v1.ClientResourceRef
-	244, // 159: peers_touch.model.agent.v1.ClientCapabilityRequest.execution_deadline:type_name -> google.protobuf.Timestamp
-	32,  // 160: peers_touch.model.agent.v1.ClientCapabilityRequest.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
-	158, // 161: peers_touch.model.agent.v1.ClientCapabilityRequest.recovery_credential:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryCredential
-	244, // 162: peers_touch.model.agent.v1.ClientCapabilityRequest.reconciliation_deadline:type_name -> google.protobuf.Timestamp
-	33,  // 163: peers_touch.model.agent.v1.ClientCapabilityReceipt.status:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceiptStatus
-	244, // 164: peers_touch.model.agent.v1.ClientCapabilityReceipt.occurred_at:type_name -> google.protobuf.Timestamp
-	161, // 165: peers_touch.model.agent.v1.ClientCapabilityReceipt.recovery_proof:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryProof
-	42,  // 166: peers_touch.model.agent.v1.ClientCapabilityReceipt.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	244, // 167: peers_touch.model.agent.v1.ClientCapabilityCommandProof.issued_at:type_name -> google.protobuf.Timestamp
-	34,  // 168: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload.domain:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandDomain
-	244, // 169: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload.issued_at:type_name -> google.protobuf.Timestamp
-	29,  // 170: peers_touch.model.agent.v1.ClientCapabilityAdvertisement.platform:type_name -> peers_touch.model.agent.v1.ClientPlatform
-	155, // 171: peers_touch.model.agent.v1.ClientCapabilityAdvertisement.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
-	166, // 172: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.advertisement:type_name -> peers_touch.model.agent.v1.ClientCapabilityAdvertisement
-	164, // 173: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	156, // 174: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
-	35,  // 175: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	164, // 176: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	156, // 177: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
-	35,  // 178: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	36,  // 179: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest.reason:type_name -> peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
-	164, // 180: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	244, // 181: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	36,  // 182: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.reason:type_name -> peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
-	35,  // 183: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	164, // 184: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	160, // 185: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.requests:type_name -> peers_touch.model.agent.v1.ClientCapabilityRequest
-	35,  // 186: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	157, // 187: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.grants:type_name -> peers_touch.model.agent.v1.ClientResourceRef
-	164, // 188: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	35,  // 189: peers_touch.model.agent.v1.DeclareClientResourceGrantsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	163, // 190: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
-	164, // 191: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	37,  // 192: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceiptErrorCode
-	35,  // 193: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse.command_error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	163, // 194: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
-	178, // 195: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse.result:type_name -> peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
-	27,  // 196: peers_touch.model.agent.v1.ToolCall.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
-	244, // 197: peers_touch.model.agent.v1.ToolCall.dispatch_committed_at:type_name -> google.protobuf.Timestamp
-	244, // 198: peers_touch.model.agent.v1.ToolCall.execution_deadline:type_name -> google.protobuf.Timestamp
-	28,  // 199: peers_touch.model.agent.v1.ToolCall.status:type_name -> peers_touch.model.agent.v1.ToolCallStatus
-	244, // 200: peers_touch.model.agent.v1.ToolCall.cancel_requested_at:type_name -> google.protobuf.Timestamp
-	244, // 201: peers_touch.model.agent.v1.ToolCall.cancel_ack_at:type_name -> google.protobuf.Timestamp
-	244, // 202: peers_touch.model.agent.v1.ToolCall.started_at:type_name -> google.protobuf.Timestamp
-	244, // 203: peers_touch.model.agent.v1.ToolCall.ended_at:type_name -> google.protobuf.Timestamp
-	32,  // 204: peers_touch.model.agent.v1.ToolCall.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
-	244, // 205: peers_touch.model.agent.v1.ToolCall.reconciliation_deadline:type_name -> google.protobuf.Timestamp
-	244, // 206: peers_touch.model.agent.v1.TurnFeedback.created_at:type_name -> google.protobuf.Timestamp
-	244, // 207: peers_touch.model.agent.v1.TurnFeedback.updated_at:type_name -> google.protobuf.Timestamp
-	13,  // 208: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.role:type_name -> peers_touch.model.agent.v1.MessageRole
-	20,  // 209: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
-	244, // 210: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.created_at:type_name -> google.protobuf.Timestamp
-	28,  // 211: peers_touch.model.agent.v1.TurnDiagnosticToolFact.status:type_name -> peers_touch.model.agent.v1.ToolCallStatus
-	27,  // 212: peers_touch.model.agent.v1.TurnDiagnosticToolFact.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
-	244, // 213: peers_touch.model.agent.v1.TurnDiagnosticToolFact.started_at:type_name -> google.protobuf.Timestamp
-	244, // 214: peers_touch.model.agent.v1.TurnDiagnosticToolFact.ended_at:type_name -> google.protobuf.Timestamp
-	244, // 215: peers_touch.model.agent.v1.TurnDiagnosticToolFact.dispatch_committed_at:type_name -> google.protobuf.Timestamp
-	244, // 216: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_effect_started_at:type_name -> google.protobuf.Timestamp
-	244, // 217: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_receipt_committed_at:type_name -> google.protobuf.Timestamp
-	17,  // 218: peers_touch.model.agent.v1.TurnDiagnosticReplay.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
-	147, // 219: peers_touch.model.agent.v1.TurnDiagnosticReplay.attempts:type_name -> peers_touch.model.agent.v1.TurnAttempt
-	149, // 220: peers_touch.model.agent.v1.TurnDiagnosticReplay.context_ledgers:type_name -> peers_touch.model.agent.v1.ContextLedger
-	185, // 221: peers_touch.model.agent.v1.TurnDiagnosticReplay.tool_calls:type_name -> peers_touch.model.agent.v1.TurnDiagnosticToolFact
-	183, // 222: peers_touch.model.agent.v1.TurnDiagnosticReplay.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
-	184, // 223: peers_touch.model.agent.v1.TurnDiagnosticReplay.messages:type_name -> peers_touch.model.agent.v1.TurnDiagnosticMessageFact
-	244, // 224: peers_touch.model.agent.v1.TurnDiagnosticReplay.started_at:type_name -> google.protobuf.Timestamp
-	244, // 225: peers_touch.model.agent.v1.TurnDiagnosticReplay.ended_at:type_name -> google.protobuf.Timestamp
-	244, // 226: peers_touch.model.agent.v1.TurnDiagnosticReplay.generated_at:type_name -> google.protobuf.Timestamp
-	80,  // 227: peers_touch.model.agent.v1.TurnDiagnosticReplay.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
-	183, // 228: peers_touch.model.agent.v1.ListTurnFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
-	186, // 229: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse.replay:type_name -> peers_touch.model.agent.v1.TurnDiagnosticReplay
-	142, // 230: peers_touch.model.agent.v1.SubmitTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	141, // 231: peers_touch.model.agent.v1.SubmitTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	144, // 232: peers_touch.model.agent.v1.SubmitTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	146, // 233: peers_touch.model.agent.v1.SubmitTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
-	145, // 234: peers_touch.model.agent.v1.ListQueuedTurnsResponse.entries:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
-	145, // 235: peers_touch.model.agent.v1.CancelQueuedTurnResponse.entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
-	144, // 236: peers_touch.model.agent.v1.CancelTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	141, // 237: peers_touch.model.agent.v1.RetryTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	144, // 238: peers_touch.model.agent.v1.RetryTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	147, // 239: peers_touch.model.agent.v1.RetryTurnResponse.attempt:type_name -> peers_touch.model.agent.v1.TurnAttempt
-	84,  // 240: peers_touch.model.agent.v1.RetryTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	141, // 241: peers_touch.model.agent.v1.RegenerateTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	144, // 242: peers_touch.model.agent.v1.RegenerateTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	105, // 243: peers_touch.model.agent.v1.RegenerateTurnResponse.assistant_message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	84,  // 244: peers_touch.model.agent.v1.RegenerateTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	142, // 245: peers_touch.model.agent.v1.EditAndResendRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	141, // 246: peers_touch.model.agent.v1.EditAndResendRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	144, // 247: peers_touch.model.agent.v1.EditAndResendResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	105, // 248: peers_touch.model.agent.v1.EditAndResendResponse.user_message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	84,  // 249: peers_touch.model.agent.v1.EditAndResendResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	84,  // 250: peers_touch.model.agent.v1.SelectActiveBranchResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	84,  // 251: peers_touch.model.agent.v1.TombstoneMessageResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	105, // 252: peers_touch.model.agent.v1.TombstoneMessageResponse.message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	84,  // 253: peers_touch.model.agent.v1.ResetConversationRuntimeResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	183, // 254: peers_touch.model.agent.v1.RecordFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
-	38,  // 255: peers_touch.model.agent.v1.ScheduledJob.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	223, // 256: peers_touch.model.agent.v1.ScheduledJob.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	244, // 257: peers_touch.model.agent.v1.ScheduledJob.next_due_at:type_name -> google.protobuf.Timestamp
-	244, // 258: peers_touch.model.agent.v1.ScheduledJob.last_run_at:type_name -> google.protobuf.Timestamp
-	244, // 259: peers_touch.model.agent.v1.ScheduledJob.created_at:type_name -> google.protobuf.Timestamp
-	244, // 260: peers_touch.model.agent.v1.ScheduledJob.updated_at:type_name -> google.protobuf.Timestamp
-	39,  // 261: peers_touch.model.agent.v1.ScheduledJobRun.status:type_name -> peers_touch.model.agent.v1.ScheduledJobRunStatus
-	244, // 262: peers_touch.model.agent.v1.ScheduledJobRun.scheduled_for:type_name -> google.protobuf.Timestamp
-	244, // 263: peers_touch.model.agent.v1.ScheduledJobRun.started_at:type_name -> google.protobuf.Timestamp
-	244, // 264: peers_touch.model.agent.v1.ScheduledJobRun.finished_at:type_name -> google.protobuf.Timestamp
-	38,  // 265: peers_touch.model.agent.v1.CreateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	223, // 266: peers_touch.model.agent.v1.CreateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	224, // 267: peers_touch.model.agent.v1.CreateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	38,  // 268: peers_touch.model.agent.v1.UpdateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	223, // 269: peers_touch.model.agent.v1.UpdateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	224, // 270: peers_touch.model.agent.v1.UpdateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	224, // 271: peers_touch.model.agent.v1.ListScheduledJobsResponse.jobs:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	224, // 272: peers_touch.model.agent.v1.ToggleScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	225, // 273: peers_touch.model.agent.v1.TriggerScheduledJobResponse.run:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
-	225, // 274: peers_touch.model.agent.v1.ListScheduledJobRunsResponse.runs:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
-	275, // [275:275] is the sub-list for method output_type
-	275, // [275:275] is the sub-list for method input_type
-	275, // [275:275] is the sub-list for extension type_name
-	275, // [275:275] is the sub-list for extension extendee
-	0,   // [0:275] is the sub-list for field type_name
+	270, // 1: peers_touch.model.agent.v1.Turn.started_at:type_name -> google.protobuf.Timestamp
+	270, // 2: peers_touch.model.agent.v1.Turn.ended_at:type_name -> google.protobuf.Timestamp
+	2,   // 3: peers_touch.model.agent.v1.ToolArtifactSource.role:type_name -> peers_touch.model.agent.v1.ToolArtifactRole
+	46,  // 4: peers_touch.model.agent.v1.ToolResultContent.resource:type_name -> peers_touch.model.agent.v1.ToolResultResource
+	47,  // 5: peers_touch.model.agent.v1.ToolResultContents.items:type_name -> peers_touch.model.agent.v1.ToolResultContent
+	1,   // 6: peers_touch.model.agent.v1.TurnArtifact.kind:type_name -> peers_touch.model.agent.v1.TurnArtifactKind
+	49,  // 7: peers_touch.model.agent.v1.TurnArtifact.locator:type_name -> peers_touch.model.agent.v1.TurnArtifactLocator
+	270, // 8: peers_touch.model.agent.v1.TurnArtifact.created_at:type_name -> google.protobuf.Timestamp
+	44,  // 9: peers_touch.model.agent.v1.TurnArtifact.browser_source:type_name -> peers_touch.model.agent.v1.BrowserArtifactSource
+	45,  // 10: peers_touch.model.agent.v1.TurnArtifact.tool_source:type_name -> peers_touch.model.agent.v1.ToolArtifactSource
+	50,  // 11: peers_touch.model.agent.v1.ListTurnArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	50,  // 12: peers_touch.model.agent.v1.GetTurnArtifactResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	50,  // 13: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	50,  // 14: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	50,  // 15: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	3,   // 16: peers_touch.model.agent.v1.LogicalArtifact.kind:type_name -> peers_touch.model.agent.v1.LogicalArtifactKind
+	270, // 17: peers_touch.model.agent.v1.LogicalArtifact.created_at:type_name -> google.protobuf.Timestamp
+	270, // 18: peers_touch.model.agent.v1.LogicalArtifact.updated_at:type_name -> google.protobuf.Timestamp
+	4,   // 19: peers_touch.model.agent.v1.ArtifactVersion.origin:type_name -> peers_touch.model.agent.v1.ArtifactVersionOrigin
+	270, // 20: peers_touch.model.agent.v1.ArtifactVersion.created_at:type_name -> google.protobuf.Timestamp
+	5,   // 21: peers_touch.model.agent.v1.ArtifactFeedback.kind:type_name -> peers_touch.model.agent.v1.ArtifactFeedbackKind
+	270, // 22: peers_touch.model.agent.v1.ArtifactFeedback.created_at:type_name -> google.protobuf.Timestamp
+	6,   // 23: peers_touch.model.agent.v1.ArtifactCheck.check_type:type_name -> peers_touch.model.agent.v1.ArtifactCheckType
+	7,   // 24: peers_touch.model.agent.v1.ArtifactCheck.result:type_name -> peers_touch.model.agent.v1.ArtifactCheckResult
+	270, // 25: peers_touch.model.agent.v1.ArtifactCheck.created_at:type_name -> google.protobuf.Timestamp
+	270, // 26: peers_touch.model.agent.v1.ArtifactAcceptance.created_at:type_name -> google.protobuf.Timestamp
+	3,   // 27: peers_touch.model.agent.v1.ClaimArtifactVersionRequest.kind:type_name -> peers_touch.model.agent.v1.LogicalArtifactKind
+	4,   // 28: peers_touch.model.agent.v1.ClaimArtifactVersionRequest.origin:type_name -> peers_touch.model.agent.v1.ArtifactVersionOrigin
+	61,  // 29: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.artifact:type_name -> peers_touch.model.agent.v1.LogicalArtifact
+	62,  // 30: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
+	61,  // 31: peers_touch.model.agent.v1.ListTaskArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.LogicalArtifact
+	62,  // 32: peers_touch.model.agent.v1.ListArtifactVersionsResponse.versions:type_name -> peers_touch.model.agent.v1.ArtifactVersion
+	62,  // 33: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
+	5,   // 34: peers_touch.model.agent.v1.SubmitArtifactFeedbackRequest.kind:type_name -> peers_touch.model.agent.v1.ArtifactFeedbackKind
+	63,  // 35: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
+	63,  // 36: peers_touch.model.agent.v1.ListArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
+	6,   // 37: peers_touch.model.agent.v1.RecordArtifactCheckRequest.check_type:type_name -> peers_touch.model.agent.v1.ArtifactCheckType
+	7,   // 38: peers_touch.model.agent.v1.RecordArtifactCheckRequest.result:type_name -> peers_touch.model.agent.v1.ArtifactCheckResult
+	64,  // 39: peers_touch.model.agent.v1.RecordArtifactCheckResponse.check:type_name -> peers_touch.model.agent.v1.ArtifactCheck
+	64,  // 40: peers_touch.model.agent.v1.ListArtifactChecksResponse.checks:type_name -> peers_touch.model.agent.v1.ArtifactCheck
+	65,  // 41: peers_touch.model.agent.v1.AcceptArtifactVersionResponse.acceptance:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
+	65,  // 42: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse.acceptances:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
+	86,  // 43: peers_touch.model.agent.v1.TurnTrace.tool_calls:type_name -> peers_touch.model.agent.v1.ToolCallRecord
+	87,  // 44: peers_touch.model.agent.v1.TurnTrace.provider_calls:type_name -> peers_touch.model.agent.v1.ProviderCallRecord
+	89,  // 45: peers_touch.model.agent.v1.TurnTrace.errors_classified:type_name -> peers_touch.model.agent.v1.ClassifiedErrorEvent
+	90,  // 46: peers_touch.model.agent.v1.TurnTrace.compression_event:type_name -> peers_touch.model.agent.v1.CompressionEvent
+	91,  // 47: peers_touch.model.agent.v1.TurnTrace.delegation_results:type_name -> peers_touch.model.agent.v1.DelegationResult
+	115, // 48: peers_touch.model.agent.v1.TurnTrace.knowledge_chunks:type_name -> peers_touch.model.agent.v1.KnowledgeChunkReference
+	8,   // 49: peers_touch.model.agent.v1.ClassifiedErrorEvent.reason:type_name -> peers_touch.model.agent.v1.FailoverReason
+	270, // 50: peers_touch.model.agent.v1.ClassifiedErrorEvent.classified_at:type_name -> google.protobuf.Timestamp
+	9,   // 51: peers_touch.model.agent.v1.DelegationResult.status:type_name -> peers_touch.model.agent.v1.DelegationStatus
+	270, // 52: peers_touch.model.agent.v1.DelegationResult.started_at:type_name -> google.protobuf.Timestamp
+	270, // 53: peers_touch.model.agent.v1.DelegationResult.ended_at:type_name -> google.protobuf.Timestamp
+	268, // 54: peers_touch.model.agent.v1.Conversation.meta:type_name -> peers_touch.model.agent.v1.Conversation.MetaEntry
+	270, // 55: peers_touch.model.agent.v1.Conversation.created_at:type_name -> google.protobuf.Timestamp
+	270, // 56: peers_touch.model.agent.v1.Conversation.updated_at:type_name -> google.protobuf.Timestamp
+	149, // 57: peers_touch.model.agent.v1.Conversation.runtime_binding:type_name -> peers_touch.model.agent.v1.ConversationRuntimeBinding
+	270, // 58: peers_touch.model.agent.v1.AgentThread.created_at:type_name -> google.protobuf.Timestamp
+	270, // 59: peers_touch.model.agent.v1.AgentThread.updated_at:type_name -> google.protobuf.Timestamp
+	93,  // 60: peers_touch.model.agent.v1.CreateThreadResponse.thread:type_name -> peers_touch.model.agent.v1.AgentThread
+	93,  // 61: peers_touch.model.agent.v1.ListThreadsResponse.threads:type_name -> peers_touch.model.agent.v1.AgentThread
+	116, // 62: peers_touch.model.agent.v1.ListThreadMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
+	10,  // 63: peers_touch.model.agent.v1.Agent.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
+	270, // 64: peers_touch.model.agent.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
+	270, // 65: peers_touch.model.agent.v1.Agent.updated_at:type_name -> google.protobuf.Timestamp
+	10,  // 66: peers_touch.model.agent.v1.ListAgentsRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
+	100, // 67: peers_touch.model.agent.v1.ListAgentsResponse.agents:type_name -> peers_touch.model.agent.v1.Agent
+	100, // 68: peers_touch.model.agent.v1.GetAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
+	10,  // 69: peers_touch.model.agent.v1.CreateAgentRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
+	100, // 70: peers_touch.model.agent.v1.CreateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
+	10,  // 71: peers_touch.model.agent.v1.UpdateAgentRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
+	100, // 72: peers_touch.model.agent.v1.UpdateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
+	111, // 73: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.blockers:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
+	111, // 74: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.removed:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
+	111, // 75: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.retained:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
+	11,  // 76: peers_touch.model.agent.v1.KnowledgeResource.type:type_name -> peers_touch.model.agent.v1.KnowledgeResourceType
+	12,  // 77: peers_touch.model.agent.v1.KnowledgeResource.policy:type_name -> peers_touch.model.agent.v1.KnowledgeResourcePolicy
+	13,  // 78: peers_touch.model.agent.v1.KnowledgeResource.status:type_name -> peers_touch.model.agent.v1.KnowledgeResourceStatus
+	270, // 79: peers_touch.model.agent.v1.KnowledgeResource.created_at:type_name -> google.protobuf.Timestamp
+	270, // 80: peers_touch.model.agent.v1.KnowledgeResource.updated_at:type_name -> google.protobuf.Timestamp
+	14,  // 81: peers_touch.model.agent.v1.AgentMessage.role:type_name -> peers_touch.model.agent.v1.MessageRole
+	270, // 82: peers_touch.model.agent.v1.AgentMessage.created_at:type_name -> google.protobuf.Timestamp
+	270, // 83: peers_touch.model.agent.v1.AgentMessage.updated_at:type_name -> google.protobuf.Timestamp
+	22,  // 84: peers_touch.model.agent.v1.AgentMessage.message_status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
+	163, // 85: peers_touch.model.agent.v1.AgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	270, // 86: peers_touch.model.agent.v1.AgentMessage.tombstoned_at:type_name -> google.protobuf.Timestamp
+	163, // 87: peers_touch.model.agent.v1.ExecuteTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	161, // 88: peers_touch.model.agent.v1.ExecuteTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	15,  // 89: peers_touch.model.agent.v1.ExecuteTurnRequest.admission_intent:type_name -> peers_touch.model.agent.v1.TurnAdmissionIntent
+	43,  // 90: peers_touch.model.agent.v1.ExecuteTurnResponse.turn:type_name -> peers_touch.model.agent.v1.Turn
+	88,  // 91: peers_touch.model.agent.v1.ExecuteTurnResponse.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
+	116, // 92: peers_touch.model.agent.v1.ExecuteTurnResponse.response_message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	167, // 93: peers_touch.model.agent.v1.ExecuteTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
+	270, // 94: peers_touch.model.agent.v1.TurnDirection.created_at:type_name -> google.protobuf.Timestamp
+	270, // 95: peers_touch.model.agent.v1.TurnDirection.applied_at:type_name -> google.protobuf.Timestamp
+	270, // 96: peers_touch.model.agent.v1.TurnDirection.cancelled_at:type_name -> google.protobuf.Timestamp
+	119, // 97: peers_touch.model.agent.v1.SubmitTurnDirectionResponse.direction:type_name -> peers_touch.model.agent.v1.TurnDirection
+	119, // 98: peers_touch.model.agent.v1.ListTurnDirectionsResponse.directions:type_name -> peers_touch.model.agent.v1.TurnDirection
+	119, // 99: peers_touch.model.agent.v1.CancelTurnDirectionResponse.direction:type_name -> peers_touch.model.agent.v1.TurnDirection
+	43,  // 100: peers_touch.model.agent.v1.TurnTraceEntry.turn:type_name -> peers_touch.model.agent.v1.Turn
+	88,  // 101: peers_touch.model.agent.v1.TurnTraceEntry.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
+	126, // 102: peers_touch.model.agent.v1.ListTurnTracesResponse.entries:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
+	126, // 103: peers_touch.model.agent.v1.GetTurnTraceResponse.entry:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
+	31,  // 104: peers_touch.model.agent.v1.ClientCapabilitySession.platform_kind:type_name -> peers_touch.model.agent.v1.ClientPlatform
+	176, // 105: peers_touch.model.agent.v1.ClientCapabilitySession.typed_capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
+	270, // 106: peers_touch.model.agent.v1.ClientCapabilitySession.expires_at:type_name -> google.protobuf.Timestamp
+	131, // 107: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.ClientCapabilitySession
+	16,  // 108: peers_touch.model.agent.v1.ListConversationsRequest.status:type_name -> peers_touch.model.agent.v1.ConversationStatus
+	92,  // 109: peers_touch.model.agent.v1.ListConversationsResponse.conversations:type_name -> peers_touch.model.agent.v1.Conversation
+	92,  // 110: peers_touch.model.agent.v1.GetConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	92,  // 111: peers_touch.model.agent.v1.CreateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	269, // 112: peers_touch.model.agent.v1.UpdateConversationRequest.meta:type_name -> peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
+	92,  // 113: peers_touch.model.agent.v1.UpdateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	92,  // 114: peers_touch.model.agent.v1.RestoreConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	116, // 115: peers_touch.model.agent.v1.ListMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
+	161, // 116: peers_touch.model.agent.v1.AgentDefinition.runtime_budget_policy:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	17,  // 117: peers_touch.model.agent.v1.ConversationRuntimeBinding.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
+	270, // 118: peers_touch.model.agent.v1.ConversationRuntimeBinding.bound_at:type_name -> google.protobuf.Timestamp
+	18,  // 119: peers_touch.model.agent.v1.ConversationRuntimeBinding.state:type_name -> peers_touch.model.agent.v1.ExternalRuntimeBindingState
+	270, // 120: peers_touch.model.agent.v1.ConversationRuntimeBinding.updated_at:type_name -> google.protobuf.Timestamp
+	23,  // 121: peers_touch.model.agent.v1.RuntimeCapability.resolution:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityResolution
+	270, // 122: peers_touch.model.agent.v1.RuntimeCapabilityProvenance.observed_at:type_name -> google.protobuf.Timestamp
+	151, // 123: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.input:type_name -> peers_touch.model.agent.v1.RuntimeInputCapabilities
+	152, // 124: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.output:type_name -> peers_touch.model.agent.v1.RuntimeOutputCapabilities
+	153, // 125: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.runtime:type_name -> peers_touch.model.agent.v1.RuntimeExecutionCapabilities
+	154, // 126: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.agentic:type_name -> peers_touch.model.agent.v1.RuntimeAgenticCapabilities
+	155, // 127: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.limits:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityLimits
+	150, // 128: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.resolution:type_name -> peers_touch.model.agent.v1.RuntimeCapability
+	156, // 129: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.provenance:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityProvenance
+	17,  // 130: peers_touch.model.agent.v1.RuntimeSnapshot.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
+	157, // 131: peers_touch.model.agent.v1.RuntimeSnapshot.capabilities:type_name -> peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
+	161, // 132: peers_touch.model.agent.v1.RuntimeSnapshot.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	159, // 133: peers_touch.model.agent.v1.RuntimeSnapshot.tool_approval_recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot
+	160, // 134: peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot.denied_tools:type_name -> peers_touch.model.agent.v1.DeniedToolIdentity
+	34,  // 135: peers_touch.model.agent.v1.AgentAttachmentSource.side:type_name -> peers_touch.model.agent.v1.AgentAttachmentSourceSide
+	270, // 136: peers_touch.model.agent.v1.AgentAttachmentRef.expires_at:type_name -> google.protobuf.Timestamp
+	162, // 137: peers_touch.model.agent.v1.AgentAttachmentRef.source:type_name -> peers_touch.model.agent.v1.AgentAttachmentSource
+	14,  // 138: peers_touch.model.agent.v1.CanonicalAgentMessage.role:type_name -> peers_touch.model.agent.v1.MessageRole
+	22,  // 139: peers_touch.model.agent.v1.CanonicalAgentMessage.status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
+	163, // 140: peers_touch.model.agent.v1.CanonicalAgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	270, // 141: peers_touch.model.agent.v1.CanonicalAgentMessage.created_at:type_name -> google.protobuf.Timestamp
+	19,  // 142: peers_touch.model.agent.v1.AgentTurn.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
+	158, // 143: peers_touch.model.agent.v1.AgentTurn.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
+	161, // 144: peers_touch.model.agent.v1.AgentTurn.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	270, // 145: peers_touch.model.agent.v1.AgentTurn.submitted_at:type_name -> google.protobuf.Timestamp
+	270, // 146: peers_touch.model.agent.v1.AgentTurn.started_at:type_name -> google.protobuf.Timestamp
+	270, // 147: peers_touch.model.agent.v1.AgentTurn.ended_at:type_name -> google.protobuf.Timestamp
+	21,  // 148: peers_touch.model.agent.v1.TurnQueueEntry.status:type_name -> peers_touch.model.agent.v1.TurnQueueStatus
+	270, // 149: peers_touch.model.agent.v1.TurnQueueEntry.created_at:type_name -> google.protobuf.Timestamp
+	270, // 150: peers_touch.model.agent.v1.TurnQueueEntry.updated_at:type_name -> google.protobuf.Timestamp
+	20,  // 151: peers_touch.model.agent.v1.TurnAdmission.status:type_name -> peers_touch.model.agent.v1.TurnAdmissionStatus
+	166, // 152: peers_touch.model.agent.v1.TurnAdmission.queue_entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	158, // 153: peers_touch.model.agent.v1.TurnAttempt.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
+	19,  // 154: peers_touch.model.agent.v1.TurnAttempt.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
+	206, // 155: peers_touch.model.agent.v1.TurnAttempt.usage:type_name -> peers_touch.model.agent.v1.TurnUsage
+	270, // 156: peers_touch.model.agent.v1.TurnAttempt.started_at:type_name -> google.protobuf.Timestamp
+	270, // 157: peers_touch.model.agent.v1.TurnAttempt.ended_at:type_name -> google.protobuf.Timestamp
+	24,  // 158: peers_touch.model.agent.v1.ContextSegment.type:type_name -> peers_touch.model.agent.v1.ContextSegmentType
+	25,  // 159: peers_touch.model.agent.v1.ContextSegment.decision:type_name -> peers_touch.model.agent.v1.ContextSegmentDecision
+	169, // 160: peers_touch.model.agent.v1.ContextLedger.segments:type_name -> peers_touch.model.agent.v1.ContextSegment
+	26,  // 161: peers_touch.model.agent.v1.TurnAttributionEntry.kind:type_name -> peers_touch.model.agent.v1.TurnAttributionKind
+	27,  // 162: peers_touch.model.agent.v1.TurnAttributionEntry.outcome:type_name -> peers_touch.model.agent.v1.TurnAttributionOutcome
+	28,  // 163: peers_touch.model.agent.v1.TurnAttributionProjection.state:type_name -> peers_touch.model.agent.v1.TurnAttributionState
+	171, // 164: peers_touch.model.agent.v1.TurnAttributionProjection.entries:type_name -> peers_touch.model.agent.v1.TurnAttributionEntry
+	172, // 165: peers_touch.model.agent.v1.GetTurnAttributionsResponse.attributions:type_name -> peers_touch.model.agent.v1.TurnAttributionProjection
+	32,  // 166: peers_touch.model.agent.v1.ClientCapability.permission:type_name -> peers_touch.model.agent.v1.CapabilityPermissionState
+	175, // 167: peers_touch.model.agent.v1.ClientCapability.constraints:type_name -> peers_touch.model.agent.v1.CapabilityConstraints
+	33,  // 168: peers_touch.model.agent.v1.ClientCapability.permission_kind:type_name -> peers_touch.model.agent.v1.CapabilityPermissionKind
+	31,  // 169: peers_touch.model.agent.v1.ClientCapabilityLease.platform:type_name -> peers_touch.model.agent.v1.ClientPlatform
+	176, // 170: peers_touch.model.agent.v1.ClientCapabilityLease.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
+	270, // 171: peers_touch.model.agent.v1.ClientCapabilityLease.expires_at:type_name -> google.protobuf.Timestamp
+	270, // 172: peers_touch.model.agent.v1.ClientResourceRef.expires_at:type_name -> google.protobuf.Timestamp
+	270, // 173: peers_touch.model.agent.v1.ReceiptRecoveryCredential.expires_at:type_name -> google.protobuf.Timestamp
+	35,  // 174: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
+	270, // 175: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.execution_deadline:type_name -> google.protobuf.Timestamp
+	270, // 176: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.reconciliation_deadline:type_name -> google.protobuf.Timestamp
+	178, // 177: peers_touch.model.agent.v1.ClientCapabilityRequest.resource_refs:type_name -> peers_touch.model.agent.v1.ClientResourceRef
+	270, // 178: peers_touch.model.agent.v1.ClientCapabilityRequest.execution_deadline:type_name -> google.protobuf.Timestamp
+	35,  // 179: peers_touch.model.agent.v1.ClientCapabilityRequest.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
+	179, // 180: peers_touch.model.agent.v1.ClientCapabilityRequest.recovery_credential:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryCredential
+	270, // 181: peers_touch.model.agent.v1.ClientCapabilityRequest.reconciliation_deadline:type_name -> google.protobuf.Timestamp
+	36,  // 182: peers_touch.model.agent.v1.ClientCapabilityReceipt.status:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceiptStatus
+	270, // 183: peers_touch.model.agent.v1.ClientCapabilityReceipt.occurred_at:type_name -> google.protobuf.Timestamp
+	182, // 184: peers_touch.model.agent.v1.ClientCapabilityReceipt.recovery_proof:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryProof
+	50,  // 185: peers_touch.model.agent.v1.ClientCapabilityReceipt.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	270, // 186: peers_touch.model.agent.v1.ClientCapabilityCommandProof.issued_at:type_name -> google.protobuf.Timestamp
+	37,  // 187: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload.domain:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandDomain
+	270, // 188: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload.issued_at:type_name -> google.protobuf.Timestamp
+	31,  // 189: peers_touch.model.agent.v1.ClientCapabilityAdvertisement.platform:type_name -> peers_touch.model.agent.v1.ClientPlatform
+	176, // 190: peers_touch.model.agent.v1.ClientCapabilityAdvertisement.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
+	188, // 191: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.advertisement:type_name -> peers_touch.model.agent.v1.ClientCapabilityAdvertisement
+	186, // 192: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	177, // 193: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
+	38,  // 194: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	186, // 195: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	177, // 196: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
+	38,  // 197: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	39,  // 198: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest.reason:type_name -> peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
+	186, // 199: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	270, // 200: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.revoked_at:type_name -> google.protobuf.Timestamp
+	39,  // 201: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.reason:type_name -> peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
+	38,  // 202: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	186, // 203: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	196, // 204: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.executions:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionState
+	196, // 205: peers_touch.model.agent.v1.ClientCapabilityExecutionControl.execution:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionState
+	181, // 206: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.requests:type_name -> peers_touch.model.agent.v1.ClientCapabilityRequest
+	38,  // 207: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	197, // 208: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.execution_controls:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionControl
+	178, // 209: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.grants:type_name -> peers_touch.model.agent.v1.ClientResourceRef
+	186, // 210: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	38,  // 211: peers_touch.model.agent.v1.DeclareClientResourceGrantsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	185, // 212: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
+	186, // 213: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	40,  // 214: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceiptErrorCode
+	38,  // 215: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse.command_error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	185, // 216: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
+	202, // 217: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse.result:type_name -> peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
+	29,  // 218: peers_touch.model.agent.v1.ToolCall.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
+	270, // 219: peers_touch.model.agent.v1.ToolCall.dispatch_committed_at:type_name -> google.protobuf.Timestamp
+	270, // 220: peers_touch.model.agent.v1.ToolCall.execution_deadline:type_name -> google.protobuf.Timestamp
+	30,  // 221: peers_touch.model.agent.v1.ToolCall.status:type_name -> peers_touch.model.agent.v1.ToolCallStatus
+	270, // 222: peers_touch.model.agent.v1.ToolCall.cancel_requested_at:type_name -> google.protobuf.Timestamp
+	270, // 223: peers_touch.model.agent.v1.ToolCall.cancel_ack_at:type_name -> google.protobuf.Timestamp
+	270, // 224: peers_touch.model.agent.v1.ToolCall.started_at:type_name -> google.protobuf.Timestamp
+	270, // 225: peers_touch.model.agent.v1.ToolCall.ended_at:type_name -> google.protobuf.Timestamp
+	35,  // 226: peers_touch.model.agent.v1.ToolCall.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
+	270, // 227: peers_touch.model.agent.v1.ToolCall.reconciliation_deadline:type_name -> google.protobuf.Timestamp
+	270, // 228: peers_touch.model.agent.v1.TurnFeedback.created_at:type_name -> google.protobuf.Timestamp
+	270, // 229: peers_touch.model.agent.v1.TurnFeedback.updated_at:type_name -> google.protobuf.Timestamp
+	14,  // 230: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.role:type_name -> peers_touch.model.agent.v1.MessageRole
+	22,  // 231: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
+	270, // 232: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.created_at:type_name -> google.protobuf.Timestamp
+	30,  // 233: peers_touch.model.agent.v1.TurnDiagnosticToolFact.status:type_name -> peers_touch.model.agent.v1.ToolCallStatus
+	29,  // 234: peers_touch.model.agent.v1.TurnDiagnosticToolFact.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
+	270, // 235: peers_touch.model.agent.v1.TurnDiagnosticToolFact.started_at:type_name -> google.protobuf.Timestamp
+	270, // 236: peers_touch.model.agent.v1.TurnDiagnosticToolFact.ended_at:type_name -> google.protobuf.Timestamp
+	270, // 237: peers_touch.model.agent.v1.TurnDiagnosticToolFact.dispatch_committed_at:type_name -> google.protobuf.Timestamp
+	270, // 238: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_effect_started_at:type_name -> google.protobuf.Timestamp
+	270, // 239: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_receipt_committed_at:type_name -> google.protobuf.Timestamp
+	270, // 240: peers_touch.model.agent.v1.TurnDiagnosticToolFact.unknown_receipt_abandoned_at:type_name -> google.protobuf.Timestamp
+	19,  // 241: peers_touch.model.agent.v1.TurnDiagnosticReplay.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
+	168, // 242: peers_touch.model.agent.v1.TurnDiagnosticReplay.attempts:type_name -> peers_touch.model.agent.v1.TurnAttempt
+	170, // 243: peers_touch.model.agent.v1.TurnDiagnosticReplay.context_ledgers:type_name -> peers_touch.model.agent.v1.ContextLedger
+	209, // 244: peers_touch.model.agent.v1.TurnDiagnosticReplay.tool_calls:type_name -> peers_touch.model.agent.v1.TurnDiagnosticToolFact
+	207, // 245: peers_touch.model.agent.v1.TurnDiagnosticReplay.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
+	208, // 246: peers_touch.model.agent.v1.TurnDiagnosticReplay.messages:type_name -> peers_touch.model.agent.v1.TurnDiagnosticMessageFact
+	270, // 247: peers_touch.model.agent.v1.TurnDiagnosticReplay.started_at:type_name -> google.protobuf.Timestamp
+	270, // 248: peers_touch.model.agent.v1.TurnDiagnosticReplay.ended_at:type_name -> google.protobuf.Timestamp
+	270, // 249: peers_touch.model.agent.v1.TurnDiagnosticReplay.generated_at:type_name -> google.protobuf.Timestamp
+	88,  // 250: peers_touch.model.agent.v1.TurnDiagnosticReplay.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
+	207, // 251: peers_touch.model.agent.v1.ListTurnFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
+	210, // 252: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse.replay:type_name -> peers_touch.model.agent.v1.TurnDiagnosticReplay
+	163, // 253: peers_touch.model.agent.v1.SubmitTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	161, // 254: peers_touch.model.agent.v1.SubmitTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	165, // 255: peers_touch.model.agent.v1.SubmitTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	167, // 256: peers_touch.model.agent.v1.SubmitTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
+	166, // 257: peers_touch.model.agent.v1.ListQueuedTurnsResponse.entries:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	166, // 258: peers_touch.model.agent.v1.CancelQueuedTurnResponse.entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	166, // 259: peers_touch.model.agent.v1.EditQueuedTurnResponse.entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	165, // 260: peers_touch.model.agent.v1.CancelTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	161, // 261: peers_touch.model.agent.v1.RetryTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	165, // 262: peers_touch.model.agent.v1.RetryTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	168, // 263: peers_touch.model.agent.v1.RetryTurnResponse.attempt:type_name -> peers_touch.model.agent.v1.TurnAttempt
+	92,  // 264: peers_touch.model.agent.v1.RetryTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	161, // 265: peers_touch.model.agent.v1.RegenerateTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	165, // 266: peers_touch.model.agent.v1.RegenerateTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	116, // 267: peers_touch.model.agent.v1.RegenerateTurnResponse.assistant_message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	92,  // 268: peers_touch.model.agent.v1.RegenerateTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	163, // 269: peers_touch.model.agent.v1.EditAndResendRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	161, // 270: peers_touch.model.agent.v1.EditAndResendRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	165, // 271: peers_touch.model.agent.v1.EditAndResendResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	116, // 272: peers_touch.model.agent.v1.EditAndResendResponse.user_message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	92,  // 273: peers_touch.model.agent.v1.EditAndResendResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	92,  // 274: peers_touch.model.agent.v1.SelectActiveBranchResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	92,  // 275: peers_touch.model.agent.v1.TombstoneMessageResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	116, // 276: peers_touch.model.agent.v1.TombstoneMessageResponse.message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	92,  // 277: peers_touch.model.agent.v1.ResetConversationRuntimeResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	207, // 278: peers_touch.model.agent.v1.RecordFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
+	41,  // 279: peers_touch.model.agent.v1.ScheduledJob.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
+	249, // 280: peers_touch.model.agent.v1.ScheduledJob.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	270, // 281: peers_touch.model.agent.v1.ScheduledJob.next_due_at:type_name -> google.protobuf.Timestamp
+	270, // 282: peers_touch.model.agent.v1.ScheduledJob.last_run_at:type_name -> google.protobuf.Timestamp
+	270, // 283: peers_touch.model.agent.v1.ScheduledJob.created_at:type_name -> google.protobuf.Timestamp
+	270, // 284: peers_touch.model.agent.v1.ScheduledJob.updated_at:type_name -> google.protobuf.Timestamp
+	42,  // 285: peers_touch.model.agent.v1.ScheduledJobRun.status:type_name -> peers_touch.model.agent.v1.ScheduledJobRunStatus
+	270, // 286: peers_touch.model.agent.v1.ScheduledJobRun.scheduled_for:type_name -> google.protobuf.Timestamp
+	270, // 287: peers_touch.model.agent.v1.ScheduledJobRun.started_at:type_name -> google.protobuf.Timestamp
+	270, // 288: peers_touch.model.agent.v1.ScheduledJobRun.finished_at:type_name -> google.protobuf.Timestamp
+	41,  // 289: peers_touch.model.agent.v1.CreateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
+	249, // 290: peers_touch.model.agent.v1.CreateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	250, // 291: peers_touch.model.agent.v1.CreateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	41,  // 292: peers_touch.model.agent.v1.UpdateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
+	249, // 293: peers_touch.model.agent.v1.UpdateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	250, // 294: peers_touch.model.agent.v1.UpdateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	250, // 295: peers_touch.model.agent.v1.ListScheduledJobsResponse.jobs:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	250, // 296: peers_touch.model.agent.v1.ToggleScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	251, // 297: peers_touch.model.agent.v1.TriggerScheduledJobResponse.run:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
+	251, // 298: peers_touch.model.agent.v1.ListScheduledJobRunsResponse.runs:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
+	299, // [299:299] is the sub-list for method output_type
+	299, // [299:299] is the sub-list for method input_type
+	299, // [299:299] is the sub-list for extension type_name
+	299, // [299:299] is the sub-list for extension extendee
+	0,   // [0:299] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_agent_proto_init() }
@@ -20976,25 +23301,29 @@ func file_domain_agent_agent_proto_init() {
 	if File_domain_agent_agent_proto != nil {
 		return
 	}
-	file_domain_agent_agent_proto_msgTypes[65].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[66].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[80].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[82].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[88].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[101].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[142].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[151].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[167].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[181].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[183].OneofWrappers = []any{}
-	file_domain_agent_agent_proto_msgTypes[188].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[4].OneofWrappers = []any{
+		(*ToolResultContent_Text)(nil),
+		(*ToolResultContent_Resource)(nil),
+	}
+	file_domain_agent_agent_proto_msgTypes[73].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[74].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[95].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[97].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[103].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[118].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[163].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[172].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[190].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[204].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[206].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[211].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_agent_proto_rawDesc), len(file_domain_agent_agent_proto_rawDesc)),
-			NumEnums:      40,
-			NumMessages:   204,
+			NumEnums:      43,
+			NumMessages:   227,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

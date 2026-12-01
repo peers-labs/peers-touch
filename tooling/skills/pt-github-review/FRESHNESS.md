@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-11-28
-covered_docs_hash: 30559110162d651cc843819075237f64d6abe77180713ec6ddd00b57439f1575
+last_verified_at: 2026-12-01
+covered_docs_hash: 97c729a8b490f87882bdfae25d325ee91f7627d5d5838545176e4ec8da0fab47
 
 covered_docs:
   - AGENTS.md
@@ -27,6 +27,26 @@ covered_docs:
   - docs/knowledge/README.md
 
 ## Freshness Contract
+
+Reviewed the integration checkpoint's committed-source dependency against the
+existing Development Workflow. The same verifier retains the complete manifest,
+requires local builds, behavior, original baseline checks and rendered UI proof,
+and binds checkpoint results and independent review to that phase. Required
+committed-source Journeys run after the local commit and exact-source deployment.
+Reverse-sync, GitHub merge and external evidence packing reject checkpoint
+results; packing rejects either checkpoint result or review before writing.
+Review and conflict Skills now state this boundary. Original Git regressions
+remain intact, with phase, missing local proof and publication-write negatives.
+This rule review supplies no Native Journey or delivery proof.
+
+Reviewed the UI admission policy correction against the same prototype owner.
+Actual user confirmation and philosophy-based Agent admission share one ledger
+and source-bound feedback round, with distinct decision makers. Agent admission
+requires rendered evidence, a judgment and current rule snapshots; explicit user
+review requirements remain binding. Rejection returns to the original Intake
+and updates the owning philosophy from concrete feedback. Existing production
+Vite and pre-implementation readers enforce the same decision without another
+Task, permission store or UI lifecycle. Native and formal proof remain separate.
 
 Reviewed UI feedback as a subflow of the existing Development Workflow.
 The prototype Markdown ledger alone owns the feedback round, review and

@@ -12,6 +12,13 @@ interface AttachmentStageProps {
   onRetry?: (id: string) => void;
 }
 
+const SOURCE_LABELS: Record<NonNullable<AgentAttachmentDraft['source']>['side'], string> = {
+  AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE: 'chat.input.sourceWorktree',
+  AGENT_ATTACHMENT_SOURCE_SIDE_BASE: 'chat.input.sourceBase',
+  AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE: 'chat.input.sourceBefore',
+  AGENT_ATTACHMENT_SOURCE_SIDE_AFTER: 'chat.input.sourceAfter',
+};
+
 /** Returns the appropriate icon component for a given MIME type. */
 function iconForMime(mimeType: string) {
   if (mimeType.startsWith('image/')) return Image;
@@ -84,6 +91,7 @@ export function AttachmentStage({ drafts, onRemove, onRetry }: AttachmentStagePr
             {/* Name + size */}
             <Flexbox style={{ minWidth: 0, flex: 1 }}>
               <span
+                title={draft.source?.workspace_relative_path ?? draft.name}
                 style={{
                   fontSize: 12,
                   color: isFailed ? token.colorError : token.colorText,
@@ -92,8 +100,15 @@ export function AttachmentStage({ drafts, onRemove, onRetry }: AttachmentStagePr
                   whiteSpace: 'nowrap',
                 }}
               >
-                {draft.name}
+                {draft.source
+                  ? `${draft.source.workspace_relative_path}${draft.source.start_line ? `:${draft.source.start_line}–${draft.source.end_line}` : ''}`
+                  : draft.name}
               </span>
+              {draft.source && (
+                <span data-pt-agent-attachment-source-side={draft.source.side}>
+                  {t(SOURCE_LABELS[draft.source.side])}
+                </span>
+              )}
               <span style={{ fontSize: 10, color: token.colorTextTertiary }}>
                 {isUploading
                   ? t('chat.input.attachmentUploading')

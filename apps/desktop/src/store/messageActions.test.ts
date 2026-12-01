@@ -55,6 +55,43 @@ describe('message action registry', () => {
     expect(primary.map((a) => a.key)).toEqual(['retry', 'delete']);
   });
 
+  it.each(['interrupted', 'cancelled', 'failed', 'completed'] as const)(
+    'offers only read-only actions for a %s turn with an unknown effect',
+    (terminalStatus) => {
+      const onTurnDetails = vi.fn();
+      const ctx = createContext({
+        message: {
+          id: 'msg-1', role: 'assistant', content: 'Retained output',
+          turnId: 'original-turn', terminalStatus, timestamp: Date.now(),
+          error: terminalStatus === 'completed' ? undefined : 'interrupted',
+          toolCalls: [{ id: 'original-call', name: 'local_file_write', status: 'unknown_side_effect' }],
+        },
+        onTurnDetails,
+      });
+      const { primary, menu } = buildMessageActions(ctx);
+      expect(primary.map((action) => action.key)).toEqual(['turnDetails']);
+      expect(menu.map((action) => action.key)).toEqual(['copy']);
+      primary[0]?.onClick();
+      expect(onTurnDetails).toHaveBeenCalledTimes(1);
+      expect(ctx.onRetry).not.toHaveBeenCalled();
+      expect(ctx.onRegenerate).not.toHaveBeenCalled();
+      expect(ctx.onDelete).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not replay or delete an unknown effect when its read target is missing', () => {
+    const ctx = createContext({
+      message: {
+        id: 'msg-1', role: 'assistant', content: '', error: 'interrupted',
+        timestamp: Date.now(),
+        toolCalls: [{ id: 'original-call', name: 'local_file_write', status: 'unknown_side_effect' }],
+      },
+    });
+    const { primary, menu } = buildMessageActions(ctx);
+    expect(primary).toEqual([]);
+    expect(menu.every((action) => action.key === 'copy')).toBe(true);
+  });
+
   it('does not retry a non-retryable typed error', () => {
     const onDelete = vi.fn();
     const ctx = createContext({

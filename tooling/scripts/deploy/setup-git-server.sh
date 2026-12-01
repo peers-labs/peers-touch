@@ -12,13 +12,18 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-GIT_SERVER_ENV="$PROJECT_ROOT/.local/deploy/git-server.env"
+GIT_SERVER_ENV="$(python3 - "$PROJECT_ROOT" <<'GIT_CONFIG'
+import os
+from pathlib import Path
+import sys
 
-if [[ ! -f "$GIT_SERVER_ENV" ]]; then
-  echo "[ERROR] Git server config not found: $GIT_SERVER_ENV"
-  echo "        Create it with PT_GIT_SERVER_HOST, PT_GIT_SERVER_USER, PT_GIT_SERVER_BARE_PATH"
-  exit 1
-fi
+root = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(root))
+from tooling.acceptance.core.source_sync import resolve_central_environment
+
+print(resolve_central_environment(root, os.environ))
+GIT_CONFIG
+)"
 
 # shellcheck disable=SC1090
 source "$GIT_SERVER_ENV"

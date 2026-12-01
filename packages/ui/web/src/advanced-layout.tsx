@@ -18,28 +18,31 @@ export function OverflowToolbar({actions,visibleCount=3,label}: {actions:readonl
 }
 export interface ResizablePanelProps extends HTMLAttributes<HTMLDivElement> {
   size?:number;defaultSize?:number;onSizeChange?:(size:number)=>void;minimum?:number;maximum?:number;axis?:'horizontal'|'vertical';label:string;open?:boolean;
+  /** Start grows toward smaller coordinates; end keeps the default right/bottom handle. */
+  resizeEdge?: 'start' | 'end';
   /** App-owned class for the inner body wrapper (layout). */
   bodyClassName?: string;
 }
-export function ResizablePanel({size:supplied,defaultSize=320,onSizeChange:onChange,minimum=180,maximum=600,axis='horizontal',label,children,style,open=true,bodyClassName='',...props}:ResizablePanelProps) {
+export function ResizablePanel({size:supplied,defaultSize=320,onSizeChange:onChange,minimum=180,maximum=600,axis='horizontal',resizeEdge='end',label,children,style,open=true,bodyClassName='',...props}:ResizablePanelProps) {
   const [local,setLocal]=useState(defaultSize),size=supplied??local;
   const onSizeChange=(next:number)=>{setLocal(next);onChange?.(next);};
   const dragging=useRef<{id:number;position:number;size:number}|null>(null), root=useRef<HTMLDivElement>(null), id=useId();
   const clamp=(next:number)=>Math.min(maximum,Math.max(minimum,next));
+  const direction=resizeEdge==='start'?-1:1;
   useEffect(()=>()=>{dragging.current=null;},[]);
   return <div {...props} ref={root} className={`pt-resizable ${props.className??''}`}
     hidden={!open} style={{...(axis==='horizontal'?{width:clamp(size),height:'100%'}:{height:clamp(size),width:'100%'}),...style}}>
     <div id={id} className={`pt-resizable-body ${bodyClassName}`}>{children}</div>
     <div role="separator" tabIndex={0} aria-label={label} aria-controls={id} aria-orientation={axis==='horizontal'?'vertical':'horizontal'}
-      aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={clamp(size)} className="pt-resize-handle" data-axis={axis}
-      onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);dragging.current={id:e.pointerId,position:axis==='horizontal'?e.clientX:e.clientY,size};}}
-      onPointerMove={e=>{const active=dragging.current;if(active?.id!==e.pointerId)return;onSizeChange(clamp(active.size+(axis==='horizontal'?e.clientX:e.clientY)-active.position));}}
+      aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={clamp(size)} className="pt-resize-handle" data-axis={axis} data-edge={resizeEdge}
+      onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);dragging.current={id:e.pointerId,position:axis==='horizontal'?e.clientX:e.clientY,size:clamp(size)};}}
+      onPointerMove={e=>{const active=dragging.current;if(active?.id!==e.pointerId)return;onSizeChange(clamp(active.size+((axis==='horizontal'?e.clientX:e.clientY)-active.position)*direction));}}
       onPointerUp={e=>{if(dragging.current?.id===e.pointerId){dragging.current=null;e.currentTarget.releasePointerCapture(e.pointerId);}}}
       onPointerCancel={()=>{dragging.current=null;}} onLostPointerCapture={()=>{dragging.current=null;}}
       onKeyDown={e=>{
         const backwards=axis==='horizontal'?'ArrowLeft':'ArrowUp', forwards=axis==='horizontal'?'ArrowRight':'ArrowDown';
-        if(![backwards,forwards,'Home','End'].includes(e.key))return;e.preventDefault();
-        onSizeChange(e.key==='Home'?minimum:e.key==='End'?maximum:clamp(size+(e.key===forwards?1:-1)*(e.shiftKey?40:10)));
+        if(![backwards,forwards,'Home','End'].includes(e.key))return;e.preventDefault();e.stopPropagation();
+        onSizeChange(e.key==='Home'?minimum:e.key==='End'?maximum:clamp(clamp(size)+(e.key===forwards?1:-1)*direction*(e.shiftKey?40:10)));
       }}/></div>;
 }
 export function ResizableNavigationRail({size,onSizeChange,resizeLabel,minimum,maximum,...props}:SideNavProps&{size:number;onSizeChange:(size:number)=>void;resizeLabel:string;minimum?:number;maximum?:number}) {

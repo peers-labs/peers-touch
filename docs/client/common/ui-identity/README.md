@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-07
+updated: 2026-11-30
 review-cadence: quarterly
-next-review: 2027-02-07
+next-review: 2027-02-28
 related:
   - docs/architecture/platform/client/ui-system/design.md
   - docs/architecture/platform/client/ui-system/prototype/north-star-frame.md
@@ -124,6 +124,9 @@ Patterns are reusable surface contracts across modules:
   migration list until then.
 - Do not mix component-library defaults directly on one surface.
 - Do not define raw visual values in page code when a token or shared component rule exists.
+- The shared overlay host inherits the current UIProvider theme. A page must not
+  mark or restyle that host with its own skin; a preloaded or retained page may
+  be mounted while another module owns the visible surface.
 - **The app/page/prototype layer composes primitives; it never defines them.**
   It is forbidden outside `packages/ui` to write CSS targeting peers-ui
   classes (`.pt-*`) that restyles a control, or JS that re-implements a

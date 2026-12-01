@@ -19,9 +19,15 @@ const WATCHDOG_BUDGET_MS: u64 = 3_000;
 const MAIN_WINDOW_LABEL: &str = "main";
 
 static ACKED: AtomicBool = AtomicBool::new(true);
+static RENDERER_REGISTERED: AtomicBool = AtomicBool::new(false);
 
 /// Begin a new resume observation window. Called from `RunEvent::Resumed`.
 pub fn arm(app: &AppHandle<Wry>) {
+    // An initial RunEvent::Resumed can precede module loading and listener
+    // registration. Cold-start readiness belongs to the boot pipeline.
+    if !RENDERER_REGISTERED.load(Ordering::Acquire) {
+        return;
+    }
     ACKED.store(false, Ordering::Release);
     let handle = app.clone();
     thread::spawn(move || {
@@ -44,5 +50,6 @@ pub fn arm(app: &AppHandle<Wry>) {
 
 /// Record the renderer liveness ack. Invoked by the `desktop_wake_ack` command.
 pub fn acknowledge() {
+    RENDERER_REGISTERED.store(true, Ordering::Release);
     ACKED.store(true, Ordering::Release);
 }

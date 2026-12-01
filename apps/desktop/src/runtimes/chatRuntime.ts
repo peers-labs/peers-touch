@@ -4,6 +4,7 @@ import { isDocumentHidden, onDocumentForeground } from '../kernel/documentVisibi
 import type { AgentTurnStreamEventPayload } from '../kernel/events/types';
 import {
   classifyAgentTurnTerminalEvent,
+  projectAgentTurnErrorPayload,
   streamAgentTurnReplay,
   type AgentTurnSourceDelivery,
   type StreamEvent,
@@ -16,11 +17,15 @@ import {
 } from '../store/agentTurnRecovery';
 import {
   type RecoveredTurnTerminal,
+  chatComposerDraftOwner,
   useChatStore,
 } from '../store/chat';
 import { isAgentDraftKey } from '../store/agentDraft';
 import { terminalReasonFromStreamData } from '../store/streaming/handler';
 import { log } from '../utils/logger';
+import { createChatTurnReadingOwner } from './chatTurnReading';
+import { useChatQueueEditStore } from '../store/chatQueueEdits';
+import { createChatTurnDirectionsOwner } from './chatTurnDirections';
 
 const RECOVERY_STORAGE_KEY = 'agent-turn-recovery';
 const RECOVERY_RECONCILE_INTERVAL_MS = 15_000;
@@ -33,6 +38,7 @@ const RECOVERY_PHASES = new Set<AgentTurnRecoveryPhase>([
   'RECOVERY_FAILED',
 ]);
 const AUTHORITATIVE_SNAPSHOT_STATUSES = new Set([
+  'queued',
   'running',
   'waiting_local_tool',
   'completed',
@@ -113,6 +119,10 @@ let persistence:
   | null = null;
 let persistenceChain: Promise<void> = Promise.resolve();
 const recoverySubscriptions = new Map<string, RecoverySubscription>();
+const readingOwner = createChatTurnReadingOwner();
+const directionsOwner = createChatTurnDirectionsOwner();
+export const submitCurrentTurnDirection = (originalKey?: string) => directionsOwner.submit(originalKey);
+export const withdrawCurrentTurnDirection = (directionId: string, recordKey?: string) => directionsOwner.withdraw(directionId, recordKey);
 let teardownRecoveryActorId: string | null = null;
 let teardownFailedRecoveryRecords: Record<string, ActiveAgentTurnRecovery> = {};
 
@@ -253,9 +263,12 @@ function terminalFromEvent(event: StreamEvent): RecoveredTurnTerminal | null {
     event.event === 'snapshot' && typeof event.data.text === 'string'
       ? event.data.text
       : undefined;
+  const typedError = status === 'failed' ? projectAgentTurnErrorPayload(event.data) : undefined;
   return {
     status,
-    reason: terminalReasonFromStreamData(event.data).trim() || undefined,
+    reason: typedError?.locale_key || typedError?.error
+      || terminalReasonFromStreamData(event.data).trim() || undefined,
+    ...(typedError ? { typedError } : {}),
     ...(snapshotContent !== undefined ? { content: snapshotContent } : {}),
   };
 }
@@ -586,7 +599,8 @@ function recoverTurn(
     eventChain: Promise.resolve(),
   };
   recoverySubscriptions.set(replaying.conversationId, subscription);
-  subscription.controller = streamAgentTurnReplay(
+  let replayRecord = replaying;
+  const controller = streamAgentTurnReplay(
     {
       conversation_id: replaying.conversationId,
       turn_id: replaying.turnId,
@@ -594,9 +608,9 @@ function recoverTurn(
     },
     (event) => {
       subscription.eventChain = subscription.eventChain
-        .then(() => consumeRecoveryEvent(replaying, recoveryEpoch, event))
+        .then(() => consumeRecoveryEvent(replayRecord, recoveryEpoch, event))
         .catch((error) => failRecovery(
-          replaying,
+          replayRecord,
           recoveryEpoch,
           reason,
           error instanceof Error ? error : new Error(String(error)),
@@ -604,35 +618,65 @@ function recoverTurn(
     },
     (error) => {
       subscription.eventChain = subscription.eventChain
-        .then(() => failRecovery(replaying, recoveryEpoch, reason, error));
+        .then(() => failRecovery(replayRecord, recoveryEpoch, reason, error));
     },
     replaying.actorId,
   );
+  subscription.controller = controller;
+  // Register the transport's actual identity before its asynchronous delivery.
+  // The provisional queue record must never compete with an older live stream
+  // under a fixed unit generation or reuse that stream's operation identity.
+  const adopted = useAgentTurnRecoveryStore.getState().consume(replaying.actorId, {
+    streamId: controller.streamId,
+    streamGeneration: controller.streamGeneration,
+    ptid: replaying.actorId,
+    conversationId: replaying.conversationId,
+    agentId: replaying.agentId,
+    event: 'replaying',
+    data: { turnId: replaying.turnId, conversationId: replaying.conversationId, seq: replaying.cursor },
+    timestampMs: Date.now(),
+  });
+  if (!adopted.accepted || !adopted.record) {
+    stopRecoverySubscription(replaying.conversationId);
+    void failRecovery(replaying, recoveryEpoch, reason, new Error('chat.agentTurnRecovery.snapshotRejected'));
+    return;
+  }
+  replayRecord = adopted.record;
+  subscription.streamGeneration = replayRecord.streamGeneration;
+  void persistActiveRecords();
 }
 
 const admittingTurns = new Set<string>();
 
 /**
  * Tail the Turn pre-bound to a FIFO queue head. The Turn exists from enqueue
- * time on and the replay stream tolerates a not-yet-started Turn (empty
- * snapshot, long poll), so attaching while queued means the first execution
- * event and every approval arrive the moment the queue worker admits it,
- * without an identity-resolution handshake.
+ * time on. The current Turn keeps the conversation's recovery slot until its
+ * original terminal event or snapshot settles it. The FIFO head then catches
+ * up through its own replay, including execution and approval events.
  */
 function followAdmittedTurn(params: {
   conversationId: string;
   agentId: string;
   turnId: string;
+  attemptId?: string;
 }): void {
   const currentActorId = actorId;
   if (!currentActorId) return;
-  const { conversationId, agentId, turnId } = params;
+  const { conversationId, agentId, turnId, attemptId } = params;
   const followKey = `${conversationId}:${turnId}`;
   if (admittingTurns.has(followKey)) return;
   const existing = activeRecords()[conversationId];
-  if (existing?.turnId === turnId) return;
+  // Enqueue binds another Turn, but does not settle the running predecessor.
+  // Its terminal consumer triggers queue sync before the next head attaches.
+  if (existing && existing.turnId !== turnId) return;
+  if (existing?.turnId === turnId && !attemptId) return;
   admittingTurns.add(followKey);
   try {
+    if (attemptId) {
+      stopRecoverySubscription(conversationId);
+      useAgentTurnRecoveryStore.getState().clear(conversationId, turnId);
+      readingOwner.refreshTurn(conversationId, turnId);
+    }
     // Any replay transport opens with a per-session generation greater than
     // the execute stream's, so a unit seed is always older and gets advanced.
     const record = useAgentTurnRecoveryStore.getState().admit({
@@ -643,9 +687,8 @@ function followAdmittedTurn(params: {
       streamGeneration: 1,
     });
     void persistActiveRecords();
-    // A new queue head supersedes any still-open replay subscription the
-    // previous turn's tail left on this conversation; force the switch so its
-    // approval events cannot be projected onto the wrong Turn.
+    // The prior Turn is already settled, or an explicit same-Turn retry has
+    // replaced its attempt. Bind only this original head's replay identity.
     recoverTurn(record, 'queued-admission', true);
   } finally {
     admittingTurns.delete(followKey);
@@ -653,9 +696,9 @@ function followAdmittedTurn(params: {
 }
 
 /**
- * Close the tail of a Turn cancelled while still queued. Station appends no
- * terminal events for such Turns, so the waiting replay stream must be torn
- * down from the cancel result rather than observed.
+ * Close the tail immediately after an explicit queued cancellation. Station
+ * also projects eventless cancellation through the original replay snapshot,
+ * covering admission rejection and cancellation from another client.
  */
 function cancelQueuedTurnFollow(params: {
   conversationId: string;
@@ -695,6 +738,8 @@ async function syncPendingTurnQueues(): Promise<void> {
 }
 
 function consumeLiveEvent(payload: AgentTurnStreamEventPayload): void {
+  readingOwner.consume(payload);
+  directionsOwner.consume(payload);
   if ((payload as Partial<SourceBoundReplayDelivery>).deliveryOnly) return;
   const currentActorId = actorId;
   if (!currentActorId || payload.ptid !== currentActorId) return;
@@ -744,6 +789,8 @@ function reconcileActiveTurns(
 }
 
 function runPeriodicRecoveryReconcile(): void {
+  readingOwner.reconcile();
+  directionsOwner.reconcile();
   reconcileActiveTurns('periodic');
   void syncPendingTurnQueues().catch((error) => {
     log.warn('chatRuntime', 'Periodic turn-queue sync failed', {
@@ -889,6 +936,8 @@ export async function reloadAgentTurnSnapshot(
     if (!reduction.record) {
       throw new Error('chat.agentTurnRecovery.snapshotRejected');
     }
+    recoverTurn(reduction.record, 'user-snapshot-reload', true);
+    await persistActiveRecords();
     return result;
   } catch (error) {
     const reloadError = error instanceof Error ? error : new Error(String(error));
@@ -915,8 +964,8 @@ export const chatRuntime: RuntimeDescriptor = {
     );
     unsubscribeTurnAdmitted = eventBus.subscribe(
       EVENT.AGENT_TURN_ADMITTED,
-      ({ conversationId, agentId, turnId }) => {
-        followAdmittedTurn({ conversationId, agentId, turnId });
+      (admission) => {
+        followAdmittedTurn(admission);
       },
     );
     unsubscribeTurnQueueCancelled = eventBus.subscribe(
@@ -930,6 +979,10 @@ export const chatRuntime: RuntimeDescriptor = {
   teardown() {
     if (!installed) return;
     installed = false;
+    readingOwner.teardown();
+    directionsOwner.teardown();
+    chatComposerDraftOwner.teardown();
+    useChatQueueEditStore.getState().teardown();
     actorBootstrapSequence += 1;
     unsubscribeStream?.();
     unsubscribeStream = null;
@@ -973,6 +1026,10 @@ export const chatRuntime: RuntimeDescriptor = {
       }
     }
     actorId = recoveryActorId;
+    readingOwner.bootstrap();
+    directionsOwner.bootstrap();
+    void chatComposerDraftOwner.bootstrap();
+    void useChatQueueEditStore.getState().bootstrap();
     useAgentTurnRecoveryStore.getState().beginActor(recoveryActorId);
     const repository = createDesktopClientStorageRuntime({
       ptid: recoveryActorId,
@@ -1013,6 +1070,9 @@ export const chatRuntime: RuntimeDescriptor = {
     reconcileActiveTurns('bootstrap', preservedFailedConversations);
   },
   async reconcile(reason) {
+    void chatComposerDraftOwner.bootstrap();
+    void useChatQueueEditStore.getState().bootstrap();
+    readingOwner.reconcile();
     reconcileActiveTurns(reason);
   },
 };

@@ -453,13 +453,89 @@
       "description": "Build and install an acceptance-enabled exact-source Linux AppImage through make desktop-install, then prove one reusable Profile-two Native AgentDefinition, command snapshot, Skill activation, immutable historical attribution, restart readback, and reverse cleanup journey."
     },
     "agent-chat-models-native": {
+      "e2e": {
+        "journeys": [
+          {"id": "models-default", "uses": ["tooling/acceptance/gates/agent/chat_model_scenarios.py#settings_default"]},
+          {"id": "models-cli-discovery", "uses": ["tooling/acceptance/gates/agent/chat_provider_scenarios.py#cli_discovery"]},
+          {"id": "models-topic-isolation", "uses": [
+            "tooling/acceptance/gates/agent/chat_model_scenarios.py#topic_isolation",
+            "tooling/acceptance/gates/agent/chat_composer_scenarios.py#attachments",
+            "tooling/acceptance/gates/agent/chat_live_model_scenarios.py#live_native_drop"
+          ]},
+          {"id": "models-disable-recovery", "uses": ["tooling/acceptance/gates/agent/chat_model_scenarios.py#disable_recovery"]}
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_native_suite.py#main",
+            "purpose": "Reuse the original Models Suite setup, Dashboard, Native login and cleanup",
+            "lifetime": "suite", "dependsOn": [],
+            "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan", "verification-mode"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_live_model_scenarios.py#prepare_live_model",
+            "purpose": "Opt in to the approved existing vendor model and temporary Suite actor grant",
+            "lifetime": "suite",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "environment", "fixture", "client", "session", "verification-mode"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_model_scenarios.py#settings_default",
+            "purpose": "Save the global default and observe its actual Native new-Topic consumer",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_provider_scenarios.py#cli_discovery",
+            "purpose": "Discover the installed CLI directory in the reused Dashboard and Native client",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "toolchain", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_model_scenarios.py#topic_isolation",
+            "purpose": "Select Topic model overrides and verify their original ownership",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_composer_scenarios.py#attachments",
+            "purpose": "Choose, paste, remove, drop and send original Native composer attachments",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main", "tooling/acceptance/gates/agent/chat_composer_scenarios.py#drop_native_file"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_composer_scenarios.py#drop_native_file",
+            "purpose": "Stage and drop original file bytes through the bound OS process and window",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "environment", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_live_model_scenarios.py#live_native_drop",
+            "purpose": "Require a complete live vendor reply containing file-only content and original attachment context",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_live_model_scenarios.py#prepare_live_model", "tooling/acceptance/gates/agent/chat_composer_scenarios.py#drop_native_file"],
+            "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan", "verification-mode"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_model_scenarios.py#disable_recovery",
+            "purpose": "Retain the unavailable model pair and draft until an actual recovered send",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          }
+        ]
+      },
       "requiredRuntimeCells": ["desktop-linux-native"],
       "argv": ["python3", "tooling/acceptance/gates/agent/chat_native_suite.py", "--area", "models"],
       "timeout_seconds": 1800,
       "environment": "home-station", "provisioner": "home-station",
       "tier": "env-evidence", "initial_proof_status": "UNPROVEN",
       "required_artifact_roles": ["receiver-dom", "station-readback", "cleanup", "operation-coverage"],
-      "description": "Suite-reused authenticated Dashboard DM/CLI configuration and discovery, Native model consumption, shared availability and Topic model ownership."
+      "description": "Suite-reused Dashboard DM/CLI management and Native Models; explicit live mode proves approved vendor consumption of original native dropped bytes."
     },
     "agent-chat-topics-native": {
       "requiredRuntimeCells": ["desktop-linux-native"],
@@ -471,6 +547,53 @@
       "description": "Native Topic management, isolated drafts and atomic deletion."
     },
     "agent-chat-conversation-native": {
+      "e2e": {
+        "journeys": [
+          {"id": "conversation-follow-up", "uses": ["tooling/acceptance/gates/agent/chat_conversation_scenarios.py#follow_up"]},
+          {"id": "conversation-send-stop", "uses": ["tooling/acceptance/gates/agent/chat_conversation_scenarios.py#send_stop"]},
+          {"id": "conversation-retry", "uses": ["tooling/acceptance/gates/agent/chat_conversation_scenarios.py#retry"]},
+          {"id": "conversation-tool-approval", "uses": ["tooling/acceptance/gates/agent/chat_conversation_scenarios.py#tool_approval"]},
+          {"id": "conversation-clarification", "uses": ["tooling/acceptance/gates/agent/chat_conversation_scenarios.py#clarification"]}
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_native_suite.py#main",
+            "purpose": "Reuse the original Conversation Suite runtime, authenticated Dashboard, live setup and cleanup",
+            "lifetime": "suite", "dependsOn": [],
+            "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan", "verification-mode"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_conversation_scenarios.py#follow_up",
+            "purpose": "Verify real follow-up suggestions and original artifact context",
+            "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_conversation_scenarios.py#send_stop",
+            "purpose": "Send and Stop through the original Native composer",
+            "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_conversation_scenarios.py#retry",
+            "purpose": "Recover the original failed request while preserving the next draft",
+            "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_conversation_scenarios.py#tool_approval",
+            "purpose": "Approve or explicitly reject and continue, read back original identities and optionally prove a live vendor reply",
+            "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "session", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_conversation_scenarios.py#clarification",
+            "purpose": "Submit the original clarification across a declared client restart",
+            "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "session", "oracle", "action-plan"]
+          }
+        ]
+      },
       "requiredRuntimeCells": ["desktop-linux-native"],
       "argv": ["python3", "tooling/acceptance/gates/agent/chat_native_suite.py", "--area", "conversation"],
       "timeout_seconds": 2400,
@@ -480,6 +603,73 @@
       "description": "Native conversation actions, inline clarification and tool continuation, Stop and typed recovery."
     },
     "agent-chat-layout-native": {
+      "e2e": {
+        "journeys": [
+          {
+            "id": "workspace-wide",
+            "uses": ["tooling/acceptance/gates/agent/chat_layout_scenarios.py#wide"]
+          },
+          {
+            "id": "workspace-compact",
+            "uses": ["tooling/acceptance/gates/agent/chat_layout_scenarios.py#compact"]
+          },
+          {
+            "id": "workspace-task-index",
+            "uses": ["tooling/acceptance/gates/agent/chat_layout_history.py#conversation_index"]
+          },
+          {
+            "id": "workspace-narrow",
+            "uses": [
+              "tooling/acceptance/gates/agent/chat_layout_scenarios.py#narrow",
+              "tooling/acceptance/gates/agent/chat_layout_scenarios.py#reduced_motion"
+            ]
+          }
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_native_suite.py#main",
+            "purpose": "Reuse the original layout Suite setup, Native client, login, evidence and cleanup",
+            "lifetime": "suite",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan", "verification-mode"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_layout_scenarios.py#wide",
+            "purpose": "Resize the original Native window and observe the expanded Agent and Topic rails",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_layout_scenarios.py#compact",
+            "purpose": "Expand compact Topics and prove readable recovery guidance and actual quick-action drafts",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_layout_scenarios.py#narrow",
+            "purpose": "Open the original Topic list and Agent drawer, verify the row menu and restore focus",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_layout_scenarios.py#reduced_motion",
+            "purpose": "Change the isolated Linux OS animation preference and run the existing Send and Stop actions",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "environment", "client", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/chat_layout_history.py#conversation_index",
+            "purpose": "Use the original Native client to magnify and locate tasks in a run-owned long history",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/chat_native_suite.py#main"],
+            "invalidatedBy": ["source", "fixture", "client", "oracle", "action-plan"]
+          }
+        ]
+      },
       "requiredRuntimeCells": ["desktop-linux-native"],
       "argv": ["python3", "tooling/acceptance/gates/agent/chat_native_suite.py", "--area", "layout"],
       "timeout_seconds": 1200,
@@ -3075,6 +3265,496 @@
         "role-schema-report",
         "runner-attestation"
       ]
+    },
+    "agent-first-turn-native-e2e": {
+    "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [
+          {
+            "id": "agent-first-turn",
+            "uses": [
+              "tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.run_first_turn"
+            ]
+          }
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.run_first_turn",
+            "purpose": "Send a live text turn and reenter its persisted Topic through the native UI",
+            "lifetime": "scenario",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "oracle", "action-plan"]
+          }
+        ]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "first-turn"],
+      "timeout_seconds": 1800,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U01 scoped native live text turn and same-Topic reentry; does not close the broader core chat loop."
+    },
+    "agent-workspace-read-native-e2e": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [
+          {
+            "id": "agent-workspace-read",
+            "uses": ["tooling/acceptance/gates/agent/workspace_read_journey.py#run_workspace_read"]
+          }
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/agent/workspace_read_journey.py#run_workspace_read",
+            "purpose": "Select a Standard Desktop workspace, read fixture bytes and verify the out-of-scope denial in one native client",
+            "lifetime": "scenario",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "oracle", "action-plan"]
+          }
+        ]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "workspace-read"],
+      "timeout_seconds": 1200,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U02 bounded native workspace read and permission check."
+    },
+    "agent-workspace-artifact-native-e2e": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [
+          {
+            "id": "agent-workspace-artifact",
+            "uses": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#run_workspace_artifact"]
+          }
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/agent/workspace_artifact_journey.py#run_workspace_artifact",
+            "purpose": "Generate, open and download an actual TurnArtifact from a Standard workspace and distinguish failed writes",
+            "lifetime": "scenario",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "oracle", "action-plan"]
+          }
+        ]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "workspace-artifact"],
+      "timeout_seconds": 1200,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U03 bounded native workspace artifact creation, consumption and failed write check."
+    },
+    "agent-workspace-diff-native-e2e": {
+      "requiredRuntimeCells": [
+        "desktop-linux-native"
+      ],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-workspace-diff",
+          "uses": ["tooling/acceptance/gates/agent/workspace_diff_journey.py#run_workspace_diff"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/workspace_diff_journey.py#run_workspace_diff",
+          "purpose": "Reconstruct actual file changes, then compare the visible and copied text diff and native saves",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
+          "purpose": "Bind the temporary Agent to an isolated Standard workspace",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "workspace-diff"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U04 actual file changes, copied diff and native saves with truncated and unavailable cases."
+    },
+    "agent-workspace-command-native-e2e": {
+      "requiredRuntimeCells": [
+        "desktop-linux-native"
+      ],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-workspace-command",
+          "uses": ["tooling/acceptance/gates/agent/workspace_command_journey.py#run_workspace_command"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/workspace_command_journey.py#run_workspace_command",
+          "purpose": "Run one reviewed command on the real Desktop device and verify revocation and denied path access",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
+          "purpose": "Bind the temporary Agent to an isolated Standard workspace",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "workspace-command"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U05 real allowlisted Desktop workspace command execution and revocation."
+    },
+    "agent-workspace-order-native-e2e": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-workspace-order",
+          "uses": ["tooling/acceptance/gates/agent/workspace_order_journey.py#run_workspace_order"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/workspace_order_journey.py#run_workspace_order",
+          "purpose": "Compare a real mixed text and tool turn with the same Station event sequence",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
+          "purpose": "Bind the temporary Agent to an isolated Standard workspace",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "workspace-order"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U07 default native reading, replay, account and attempt isolation, and original code/feedback identity."
+    },
+    "agent-topic-isolation-native-e2e": {
+    "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-topic-isolation",
+          "uses": ["tooling/acceptance/gates/agent/topic_isolation_journey.py#run_topic_isolation"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/topic_isolation_journey.py#run_topic_isolation",
+          "purpose": "Prove native Topic selection, archive readback and two real authenticated actor scopes",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "topic-isolation"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U08 native Topic, draft, archived history, and actor isolation."
+    },
+    "agent-clarification-restore-native-e2e": {
+      "requiredRuntimeCells": [
+        "desktop-linux-native"
+      ],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-clarification-restore",
+          "uses": ["tooling/acceptance/gates/agent/clarification_restore_journey.py#run_clarification_restore"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/clarification_restore_journey.py#run_clarification_restore",
+          "purpose": "Verify native restoration, continuation and rejection on the same Station question",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/agent/chat_conversation_scenarios.py#clarification"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/chat_conversation_scenarios.py#clarification",
+          "purpose": "Actually answer the restored waiting question in the native desktop",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "clarification-restore"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U10 new, restored, replayed and expired Station clarification decisions."
+    },
+    "agent-mcp-binding-revocation-native-e2e": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-mcp-binding-revocation",
+          "uses": ["tooling/acceptance/gates/agent/mcp_binding_revocation_journey.py#run_mcp_binding_revocation"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/mcp_binding_revocation_journey.py#run_mcp_binding_revocation",
+          "purpose": "Link native MCP schema, binding, receipt and revocation",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/agent/mcp_binding_fixture.py#main"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/mcp_binding_fixture.py#main",
+          "purpose": "Expose one harmless sample label over a real Desktop stdio connection",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "mcp-binding-revocation"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U20 real Desktop MCP receipt and Station rejection after binding revocation."
+    },
+    "agent-rate-limit-retry-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-explicit-rate-limit-retry",
+          "uses": ["tooling/acceptance/gates/agent/rate_limit_retry_journey.py#run_rate_limit_retry",
+                   "tooling/acceptance/gates/agent/receipt_recovery_journey.py#run_receipt_recovery",
+                   "tooling/acceptance/gates/agent/receipt_recovery_journey.py#run_turn_direction_boundary"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/rate_limit_retry_journey.py#run_rate_limit_retry",
+          "purpose": "Check real HTTP 429 and 401 errors, Dashboard credential repair, and native same-Turn retries",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/receipt_recovery_journey.py#run_receipt_recovery",
+          "purpose": "Recover one real file write at an existing receipt fault boundary after native cold restart",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/receipt_recovery_journey.py#run_turn_direction_boundary",
+          "purpose": "Extend original CR-05/CR-06 receipt boundaries to prove same-Turn directions in actual continuation input and real file B",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "rate-limit-retry"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U13 explicit retry and credential repair, or one explicitly selected native file receipt cold-restart boundary."
+    },
+    "agent-queue-edit-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-pending-queue-edit",
+          "uses": ["tooling/acceptance/gates/agent/queue_edit_journey.py#run_queue_edit"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/queue_edit_journey.py#run_queue_edit",
+          "purpose": "Drive original native queue controls and AS-F02 authority readback across offline edit, cancellation and process reopen",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "queue-edit"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U09 native queue in-place edit, cancellation and offline composer recovery through the shared runner."
+    },
+    "agent-topic-model-scope-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-topic-model-scope-baseline",
+          "uses": ["tooling/acceptance/gates/agent/topic_model_scope_journey.py#run_topic_model_scope"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/topic_model_scope_journey.py#run_topic_model_scope",
+          "purpose": "Verify actual same-model routing on owned Providers and model-switch admission on an existing Topic",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "topic-model-scope"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U18 actual Direct Provider routing and existing Topic model switch baseline."
+    },
+    "agent-browser-screenshot-scope-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-browser-screenshot-scope-baseline",
+          "uses": ["tooling/acceptance/gates/agent/browser_screenshot_scope_journey.py#run_browser_screenshot_scope"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/browser_screenshot_scope_journey.py#run_browser_screenshot_scope",
+          "purpose": "Verify the signed original PNG chain, native Save, same-account recovery and image scope; explicitly enabled live-model and negative cases reuse the same Suite",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "browser-screenshot-scope"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U22 original screenshot delivery and scoped recovery, with opt-in U23 live visual action and unsupported or historical image checks."
+    },
+    "agent-browser-dock-input-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-browser-dock-input-baseline",
+          "uses": ["tooling/acceptance/gates/agent/browser_dock_input_journey.py#run_browser_dock_input"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/browser_dock_input_journey.py#run_browser_dock_input",
+          "purpose": "Verify native input, durable same-task handoff and same-origin tab replacement, human login, fresh-image live continuation, duplicate return and stale leases",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "browser-dock-input"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U24 native Dock input and original-task takeover, login, return, live visual continuation and replay fencing."
+    },
+    "agent-skill-zip-scope-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-skill-zip-scope-baseline",
+          "uses": ["tooling/acceptance/gates/agent/skill_zip_scope_journey.py#run_skill_zip_scope"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/skill_zip_scope_journey.py#run_skill_zip_scope",
+          "purpose": "Check the real Settings ZIP import and its visibility to a newly created Agent",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "skill-zip-scope"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U19 actual Skill ZIP import and exact Station and Profile scope baseline."
+    },
+    "agent-context-compaction-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-context-window-reuse-and-publication-recovery",
+          "uses": ["tooling/acceptance/gates/agent/context_compaction_journey.py#run_context_compaction"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/context_compaction_journey.py#run_context_compaction",
+          "purpose": "Check durable context epoch reuse, exact original history, recompression and actual publication failure recovery",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "context-compaction"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U16 durable effective context reuse and atomic publication recovery in native Desktop."
+    },
+    "agent-delete-scope-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-delete-scope-baseline",
+          "uses": ["tooling/acceptance/gates/agent/agent_delete_scope_journey.py#run_agent_delete_scope"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/agent_delete_scope_journey.py#run_agent_delete_scope",
+          "purpose": "Check reviewed ownership, retained versions and same-dialog partial external cleanup recovery",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "agent-delete-scope"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U21 reviewed scoped deletion, retained original versions and real partial external cleanup retry."
+    },
+    "agent-window-close-restore-native-development": {
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-window-close-restore-baseline",
+          "uses": ["tooling/acceptance/gates/agent/window_close_restore_journey.py#run_window_close_restore"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/window_close_restore_journey.py#run_window_close_restore",
+          "purpose": "Check native non-terminal snapshot reload and later original event delivery, then real window closure and reopening without re-dispatch",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "window-close-restore"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U12 native transport loss, non-terminal snapshot reload, renewed tail delivery, and physical window-close restoration without repeated execution."
+    },
+    "agent-workspace-stop-native-e2e": {
+      "requiredRuntimeCells": [
+        "desktop-linux-native"
+      ],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-workspace-stop",
+          "uses": ["tooling/acceptance/gates/agent/workspace_stop_journey.py#run_workspace_stop"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/workspace_stop_journey.py#run_workspace_stop",
+          "purpose": "Prove manual stop and tool budget do not discard receipt-backed files",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
+          "purpose": "Bind the owned native device and its isolated Standard workspace",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "workspace-stop"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "U11 real native cancellation, budget stop and recoverable partial workspace output."
     },
     "agent-core-chat-e2e": {
       "command": "python3 tooling/acceptance/gates/agent/native_agent_runner.py --journey core-chat",

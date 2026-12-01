@@ -196,9 +196,9 @@ function availableExtensions(
   bindings: AgentCapabilityBinding[],
   kind: ExtensionKind,
 ): CapabilityManifest[] {
-  const boundKeys = new Set(
+  const boundCapabilities = new Set(
     newestBindings(bindings).map(
-      (binding) => `${binding.capabilityId}\u0000${binding.capabilityVersion}`,
+      (binding) => binding.capabilityId,
     ),
   );
   const byCapability = new Map<string, CapabilityManifest>();
@@ -209,13 +209,32 @@ function availableExtensions(
       manifest.availability !== CapabilityAvailability.AVAILABLE
       && manifest.availability !== CapabilityAvailability.DEGRADED
     ) continue;
-    const key = `${manifest.capabilityId}\u0000${manifest.version}`;
-    if (boundKeys.has(key)) continue;
+    if (boundCapabilities.has(manifest.capabilityId)) continue;
+    const previous = byCapability.get(manifest.capabilityId);
+    if (kind === 'skill' && previous && BigInt(previous.version) >= BigInt(manifest.version)) continue;
     byCapability.set(manifest.capabilityId, manifest);
   }
   return [...byCapability.values()].sort((left, right) => (
     capabilityLabel(left).localeCompare(capabilityLabel(right))
   ));
+}
+
+function latestSkillVersion(
+  manifests: CapabilityManifest[],
+  extension: BoundExtension,
+): CapabilityManifest | undefined {
+  return manifests
+    .filter((manifest) => (
+      manifest.sourceKind === CapabilitySourceKind.SKILL
+      && manifest.capabilityId === extension.manifest.capabilityId
+      && !manifest.retiredAt
+      && (manifest.availability === CapabilityAvailability.AVAILABLE
+        || manifest.availability === CapabilityAvailability.DEGRADED)
+      && BigInt(manifest.version) > BigInt(extension.binding.capabilityVersion)
+    ))
+    .sort((left, right) => (
+      BigInt(left.version) > BigInt(right.version) ? -1 : 1
+    ))[0];
 }
 
 export function AgentProfilePage({
@@ -454,6 +473,7 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
   const mutateExtension = useCallback(async (
     extension: BoundExtension,
     enabled: boolean,
+    targetVersion = extension.binding.capabilityVersion,
   ) => {
     const currentAgent = useAgentStore.getState().agents.find(
       (item) => item.id === agent.id,
@@ -463,7 +483,7 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
         bindingId: extension.binding.bindingId,
         agentId: agent.id,
         capabilityId: extension.manifest.capabilityId,
-        capabilityVersion: extension.manifest.version,
+        capabilityVersion: targetVersion,
         enabled,
         approvalPolicy: extension.binding.approvalPolicy,
         expectedAgentVersion: currentAgent?.version ?? agent.version,
@@ -748,6 +768,7 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
             onBind={bindExtension}
             onRemove={removeExtension}
             onToggle={mutateExtension}
+            onUpgrade={(extension, version) => mutateExtension(extension, extension.binding.enabled, version)}
             onOpenAtelier={() => useAgentStore.getState().setAgentSurface(agent.name, 'atelier')}
           />
         )}
@@ -846,6 +867,7 @@ function ExtensionsPanel({
   onBind,
   onRemove,
   onToggle,
+  onUpgrade,
   onOpenAtelier,
 }: {
   agentId: string;
@@ -855,6 +877,7 @@ function ExtensionsPanel({
   onBind: (manifest: CapabilityManifest) => Promise<void>;
   onRemove: (extension: BoundExtension) => Promise<void>;
   onToggle: (extension: BoundExtension, enabled: boolean) => Promise<void>;
+  onUpgrade: (extension: BoundExtension, version: string) => Promise<void>;
   onOpenAtelier: () => void;
 }) {
   const { t } = useTranslation('agent');
@@ -996,6 +1019,9 @@ function ExtensionsPanel({
             ) : (
               <Flexbox gap={4} style={{ marginTop: 6 }}>
                 {extensions.map((extension) => {
+                  const upgrade = group.kind === 'skill'
+                    ? latestSkillVersion(manifests, extension)
+                    : undefined;
                   const mutationPending = Boolean(
                     pendingMutations[
                       `upsert:${agentId}:${extension.manifest.capabilityId}`
@@ -1007,6 +1033,7 @@ function ExtensionsPanel({
                   return (
                     <Flexbox
                       data-pt-agent-extension={extension.manifest.capabilityId}
+                      data-pt-agent-extension-version={extension.binding.capabilityVersion}
                       key={extension.binding.bindingId}
                       horizontal
                       align="center"
@@ -1043,6 +1070,27 @@ function ExtensionsPanel({
                           {extension.manifest.displayMetadata?.description}
                         </span>
                       </Flexbox>
+                      {group.kind === 'skill' ? (
+                        <span style={{ color: token.colorTextTertiary, fontSize: 11 }}>
+                          {t('agent.profile.extensions.version', { version: extension.binding.capabilityVersion })}
+                        </span>
+                      ) : null}
+                      {upgrade ? (
+                        <Button
+                          size="small"
+                          variant="text"
+                          data-pt-agent-extension-upgrade={extension.manifest.capabilityId}
+                          data-pt-agent-extension-target-version={upgrade.version}
+                          disabled={mutationPending}
+                          title={t('agent.profile.extensions.upgradeHint', {
+                            current: extension.binding.capabilityVersion,
+                            target: upgrade.version,
+                          })}
+                          onClick={() => void onUpgrade(extension, upgrade.version)}
+                        >
+                          {t('agent.profile.extensions.upgrade', { version: upgrade.version })}
+                        </Button>
+                      ) : null}
                       <Switch
                         size="small"
                         checked={extension.binding.enabled}

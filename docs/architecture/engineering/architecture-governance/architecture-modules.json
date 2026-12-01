@@ -602,6 +602,38 @@
           "evidenceGates": [
             "agent-v2-mcp-lifecycle-e2e"
           ]
+        },
+        {
+          "id": "agent.chat.production",
+          "owner": "agent.station",
+          "contractRoots": [
+            "apps/station/app/subserver/agent",
+            "model/domain/agent"
+          ],
+          "consumers": [
+            "apps/desktop/src-tauri/src/application/agent_turn",
+            "apps/desktop/src-tauri/src/application/desktop_executor_worker",
+            "apps/desktop/src-tauri/src/application/browser",
+            "apps/desktop/src-tauri/src/application/mcp"
+          ],
+          "allowedDependencies": [
+            "desktop.application.agent_turn",
+            "desktop.application.mcp",
+            "model.domain.agent",
+            "station.agent"
+          ],
+          "evidenceGates": [
+            "agent-first-turn-native-e2e", "agent-workspace-read-native-e2e",
+            "agent-workspace-artifact-native-e2e", "agent-workspace-diff-native-e2e",
+            "agent-workspace-command-native-e2e", "agent-workspace-order-native-e2e",
+            "agent-topic-isolation-native-e2e", "agent-clarification-restore-native-e2e",
+            "agent-mcp-binding-revocation-native-e2e", "agent-rate-limit-retry-native-development",
+            "agent-queue-edit-native-development", "agent-topic-model-scope-native-development",
+            "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
+            "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
+            "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
+            "agent-workspace-stop-native-e2e"
+          ]
         }
       ],
       "externalCapabilityRegistries": []

@@ -40,3 +40,14 @@ func (h *TurnQueueHandlers) HandleCancelQueuedTurn(
 	}
 	return response, nil
 }
+
+func (h *TurnQueueHandlers) HandleEditQueuedTurn(
+	ctx context.Context,
+	req *model.EditQueuedTurnRequest,
+) (*model.EditQueuedTurnResponse, error) {
+	response, err := h.admission.Edit(ctx, subjectActorID(ctx), req)
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return response, nil
+}

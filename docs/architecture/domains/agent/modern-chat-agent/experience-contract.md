@@ -50,6 +50,25 @@ Agent Module
 - The inspector is contextual and optional; it is not a permanent dashboard.
 - Narrow containers preserve one dominant conversation rail.
 
+File tool activity starts as one compact disclosure row: action, filename,
+green additions, red deletions and state. The filename consumes the remaining
+width and truncates with the full path available on hover. Opening the row
+reveals the patch and receipt details below; counts stay in the same header.
+Only a successful Desktop receipt with readable before/after bytes establishes
+counts. Desktop computes `diff_stats.added/deleted` from the complete line edit
+script alongside `unified_diff`; preview truncation never truncates counts.
+Unknown counts remain absent, including overwrites of non-text predecessors.
+The `similar` line diff replaces the former quadratic LCS and coarse large-file
+replacement path for both write and edit tools.
+
+The current running activity title uses the shared Text shimmer. Completion,
+approval, failure, cancellation and connection recovery stop it. A real count
+arrival uses the shared Text value entrance without invented intermediate
+numbers. Historical mount and duplicate replay remain static; reduced-motion
+disables both effects.
+The matched Turn operation owns motion eligibility across assistant iterations;
+a finished message's loading flag does not end its still-executing tools.
+
 ## 3. End-To-End Journeys
 
 ### MCA-J01: Reach The First Useful Answer

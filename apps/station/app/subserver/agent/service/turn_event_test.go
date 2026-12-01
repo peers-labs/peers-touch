@@ -236,6 +236,24 @@ func TestToolDecisionTurnEventCarriesManualApprovalProjection(t *testing.T) {
 	}
 }
 
+func TestBrowserHandoffDecisionEventOmitsAbsentExpiry(t *testing.T) {
+	event := toolDecisionTurnEvent(ProposalDecision{
+		ToolCallID: "handoff-1", ToolName: "ask_user", ApprovalID: "approval-1",
+		Status: persistence.ToolCallStatusWaitingApproval,
+	}, 1)
+	raw, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projected map[string]any
+	if err := json.Unmarshal(raw, &projected); err != nil {
+		t.Fatal(err)
+	}
+	if event.ExpiresAt != "" || projected["expiresAt"] != nil {
+		t.Fatalf("durable human wait received a fabricated expiry: %s", raw)
+	}
+}
+
 func TestCancelTurnCancelsRegisteredExecution(t *testing.T) {
 	svc := TurnService{}
 	lifecycleCtx, stopLifecycle := context.WithCancel(context.Background())

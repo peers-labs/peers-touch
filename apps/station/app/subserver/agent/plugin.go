@@ -13,9 +13,10 @@ var agentOptions struct {
 			Server struct {
 				Subserver struct {
 					Agent struct {
-						Enabled bool   `pconf:"enabled"`
-						Path    string `pconf:"path"`
-						Memory  struct {
+						Enabled               bool   `pconf:"enabled"`
+						Path                  string `pconf:"path"`
+						ContextWindowsEnabled bool   `pconf:"context_windows_enabled"`
+						Memory                struct {
 							Embedding struct {
 								ProviderID string `pconf:"provider_id"`
 								Model      string `pconf:"model"`
@@ -37,6 +38,7 @@ func (p *agentPlugin) Options() []option.Option {
 	return []option.Option{
 		WithPath(agentOptions.Peers.Node.Server.Subserver.Agent.Path),
 		WithDBName("agent"),
+		WithContextWindowsEnabled(agentOptions.Peers.Node.Server.Subserver.Agent.ContextWindowsEnabled),
 	}
 }
 

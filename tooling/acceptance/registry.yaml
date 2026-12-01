@@ -261,7 +261,6 @@
         "paths": [
           "tooling/acceptance/gates/agent/agent_definition_roundtrip*",
           "tooling/acceptance/gates/agent/chat_*",
-          "tooling/acceptance/features/agent-chat-production.yaml",
           "model/domain/agent/agent.proto",
           "model/domain/agent/capability.proto",
           "apps/desktop/src-tauri/src/application/agents/mod.rs",
@@ -302,6 +301,35 @@
         "agent-chat-profile-native", "agent-chat-models-native",
         "agent-chat-topics-native", "agent-chat-conversation-native",
         "agent-chat-layout-native", "agent-chat-workspace-native"
+      ]
+    },
+    {
+      "id": "agent-chat-production-bounded-contract",
+      "features": ["agent-chat-production"],
+      "when": {"paths": [
+        "tooling/acceptance/features/agent-chat-production.yaml",
+        "tooling/acceptance/capabilities/agent.yaml",
+        "tooling/acceptance/behavior-rules/agent-chat-production.yaml",
+        "tooling/acceptance/gates/agent/native_agent_runner.py",
+        "tooling/acceptance/gates/agent/native_agent_runner_test.py",
+        "tooling/acceptance/gates/agent/agent_native_static_test.py",
+        "tooling/acceptance/gates/agent/bounded_journey_selection_test.py"
+      ]},
+      "require": [
+        "agent-definition-roundtrip-native-e2e", "agent-slash-command-native-e2e",
+        "agent-context-projection-native-e2e", "agent-depth-linux-native-e2e",
+        "agent-chat-profile-native", "agent-chat-models-native", "agent-chat-topics-native",
+        "agent-chat-conversation-native", "agent-chat-layout-native", "agent-chat-workspace-native",
+        "agent-first-turn-native-e2e", "agent-workspace-read-native-e2e",
+        "agent-workspace-artifact-native-e2e", "agent-workspace-diff-native-e2e",
+        "agent-workspace-command-native-e2e", "agent-workspace-order-native-e2e",
+        "agent-topic-isolation-native-e2e", "agent-clarification-restore-native-e2e",
+        "agent-mcp-binding-revocation-native-e2e", "agent-rate-limit-retry-native-development",
+        "agent-queue-edit-native-development", "agent-topic-model-scope-native-development",
+        "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
+        "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
+        "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
+        "agent-workspace-stop-native-e2e"
       ]
     },
     {

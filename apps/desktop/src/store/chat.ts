@@ -3,6 +3,7 @@ import { replaceEqualDeep } from '@tanstack/query-core';
 import { EVENT, eventBus } from '../kernel/events';
 import { log } from '../utils/logger';
 import i18n, { resolveI18nValue } from '../i18n/index';
+import { parseAgentAttachmentSourceJson } from '../services/agentAttachmentSource';
 import {
   api,
   type AgentConversation,
@@ -16,6 +17,7 @@ import {
   type AgentTypedErrorPayload,
   type AgentTurnStreamError,
   type AgentTurnQueueListOutput,
+  type AgentTurnAdmissionIntent,
   type AgentRuntimeBudgetInput,
   classifyAgentTurnTerminalEvent,
   isAgentLifecycleStaleVersionError,
@@ -24,17 +26,18 @@ import {
   resolveAgentTypedErrorAction,
 } from '../services/desktop_api';
 import { agentService } from '../services/agent-service';
-import { useAgentStore, resolveAvailableModelSelection } from './agent';
+import { useAgentStore } from './agent';
+import { resolveTopicModelSelection } from '../utils/topicModelSelection';
 import { useAgentCapabilityStore } from './agentCapabilities';
 import { useAgentTopicStore } from './agentTopics';
-import { useChatArtifactStore } from './chatArtifacts';
+import { useChatArtifactStore, type ChatFileArtifact } from './chatArtifacts';
 import { bindTurnMessageIdentity } from './chatTurnIdentity';
 import {
   agentTurnRecoveryPhaseForEvent,
   isAgentTurnRecoveryPhaseTransitionAllowed,
   type AgentTurnRecoveryPhase,
 } from './agentTurnRecovery';
-import { currentAuthenticatedActorPtid } from './session';
+import { currentAuthenticatedActorPtid, useSessionStore } from './session';
 import {
   agentIdFromDraftKey,
   conversationIdFromAgentDraftKey,
@@ -42,11 +45,9 @@ import {
   isAgentDraftKey,
 } from './agentDraft';
 import { getDesktopAgentChatCache } from '../storage/desktopAgentChatCache';
-import { deleteAgentAttachment } from '../services/agentAttachments';
-import {
-  readAgentComposerDraftsSync,
-  writeAgentComposerDraftsSync,
-} from '../storage/desktopAgentComposerDrafts';
+import { deleteAgentAttachment, type WorkspaceLineSelection } from '../services/agentAttachments';
+import { prepareToolSnapshotSelection } from '../services/toolSnapshotSelection';
+import { createAgentComposerDraftOwner } from '../storage/desktopAgentComposerDrafts';
 import { toolRuntime } from '../runtimes/toolRuntime';
 import { resolvePinnedClientCapabilitySessionId } from '../runtimes/agentCapabilityRuntime';
 import type { CachedAgentConversation, CachedAgentMessage } from '@peers-touch/client-chat-core';
@@ -72,11 +73,13 @@ export { useAgentStore } from './agent';
 export type { Session } from '../services/desktop_api';
 
 export type ToolCallStatus = 'queued' | 'approval_required' | 'approved' | 'denied' | 'pending' | 'success' | 'error' | 'cancelled' | 'expired' | 'unknown_side_effect';
-export type DelegationTaskStatus = 'completed' | 'failed' | 'timeout' | 'unknown';
+export type DelegationTaskStatus = 'completed' | 'failed' | 'timeout' | 'running' | 'unknown';
 
 export interface DelegationTaskInfo {
   taskId: string;
   parentTurnId?: string;
+  childConversationId?: string;
+  childTurnId?: string;
   taskDescription: string;
   childToolset: string[];
   status: DelegationTaskStatus;
@@ -95,6 +98,7 @@ export interface ToolCallInfo {
   status?: ToolCallStatus;
   progress?: string;
   progressPct?: number;
+  executionProgress?: string;
   approvalId?: string;
   serverName?: string;
   source?: string;
@@ -153,10 +157,11 @@ export interface ChatComposerAttachment {
 }
 
 export interface AgentSendLifecycle {
-  onAccepted?: () => void;
+  onAccepted?: (scope: { sessionKey: string; draftCleared: boolean }) => void;
   onRejected?: (error?: AgentTypedErrorPayload) => void;
   requestedBudget?: AgentRuntimeBudgetInput;
   clientIdempotencyKey?: string;
+  admissionIntent?: AgentTurnAdmissionIntent;
 }
 
 export interface ComposerReferenceRemovalIntent {
@@ -186,6 +191,7 @@ export interface RecoveredTurnTerminal {
   status: 'completed' | 'cancelled' | 'failed' | 'interrupted';
   reason?: string;
   content?: string;
+  typedError?: AgentTypedErrorPayload;
 }
 
 export type ErrorResolutionAction = AgentErrorResolutionAction;
@@ -372,7 +378,8 @@ export function cachedMessageToChatMessage(message: CachedAgentMessage): ChatMes
     model: message.modelName,
     turnId: message.turnId,
     error: isCancelledAssistant ? undefined : typedError?.locale_key
-      ?? (message.role === 'assistant' && persistedStatus === 'failed'
+      || typedError?.error
+      || (message.role === 'assistant' && persistedStatus === 'failed'
         ? 'chat.message.diagnostics.failedTitle'
         : undefined),
     typedError,
@@ -393,6 +400,7 @@ export function cachedMessageToChatMessage(message: CachedAgentMessage): ChatMes
         authorization_scope: attachment.authorizationScope,
         expires_at: attachment.expiresAt,
         extracted_content_ref: attachment.extractedContentRef,
+        source: parseAgentAttachmentSourceJson(attachment.sourceJson),
       },
     })),
   };
@@ -569,6 +577,8 @@ function mergeAssistantTurnLegs(
     ];
   }
   if (leg.content) {
+    // Final persisted-leg bytes and ID support artifacts/feedback. The default
+    // reader consumes chatRuntime's event projection, never this folded body.
     target.content = leg.content;
     // Record which persisted leg owns these bytes for provenance.
     target.contentMessageId = leg.id;
@@ -588,13 +598,15 @@ function mergeAssistantTurnLegs(
   if (leg.images?.length) target.images = leg.images;
   if (leg.model) target.model = leg.model;
   if (leg.terminalStatus) {
+    const completed = leg.terminalStatus === 'completed';
     target.terminalStatus = leg.terminalStatus;
     target.loading = false;
     target.cancelled = leg.terminalStatus === 'cancelled' || leg.cancelled === true;
-    target.typedError = leg.typedError ?? target.typedError;
-    target.errorDetail = leg.errorDetail ?? target.errorDetail;
-    target.resolution = leg.resolution ?? target.resolution;
-    target.error = leg.error ?? target.error;
+    target.typedError = completed ? undefined : leg.typedError ?? target.typedError;
+    target.errorDetail = completed ? undefined : leg.errorDetail ?? target.errorDetail;
+    target.resolution = completed ? null : leg.resolution ?? target.resolution;
+    target.error = completed ? undefined : leg.error ?? target.error;
+    if (completed) target.budgetNotice = undefined;
   } else if (leg.loading) {
     // A later LLM leg of the same Turn is still streaming. An earlier
     // leg's persisted "completed" row only means that leg finished — the
@@ -974,6 +986,7 @@ function normalizeDelegationStatus(value: unknown): DelegationTaskStatus {
   if (normalized === 'completed' || normalized === 'delegation_status_completed') return 'completed';
   if (normalized === 'failed' || normalized === 'delegation_status_failed') return 'failed';
   if (normalized === 'timeout' || normalized === 'delegation_status_timeout') return 'timeout';
+  if (normalized === 'running' || normalized === 'delegation_status_running') return 'running';
   return 'unknown';
 }
 
@@ -990,6 +1003,8 @@ export function parseDelegationResults(value: string): DelegationTaskInfo[] {
     return parsed.map((item) => ({
       taskId: String(item.TaskID || item.taskId || ''),
       parentTurnId: String(item.ParentTurnID || item.parentTurnId || ''),
+      childConversationId: String(item.ChildConversationID || item.childConversationId || ''),
+      childTurnId: String(item.ChildTurnID || item.childTurnId || ''),
       taskDescription: String(item.TaskDescription || item.taskDescription || item.Description || item.description || ''),
       childToolset: stringArrayField(item.ChildToolset || item.childToolset),
       status: normalizeDelegationStatus(item.Status || item.status),
@@ -1098,6 +1113,7 @@ interface ChatState {
   memoryDisabledSessions: Record<string, boolean>;
   draftPromotions: Record<string, string>;
   composerDrafts: Record<string, string>;
+  composerDraftRevisions: Record<string, number>;
   // TW-D2: Station-owned attachment references staged for an unsent Turn,
   // keyed by session key alongside composerDrafts. The binaries live in
   // Station OSS; this map only keeps the refs so staged material survives
@@ -1124,6 +1140,7 @@ interface ChatState {
   selectSession: (key: string, sessionOverride?: Session) => Promise<void>;
   setComposerDraft: (sessionKey: string, value: string) => void;
   setComposerAttachments: (sessionKey: string, refs: AgentAttachmentRefInput[]) => void;
+  stageArtifactSelection: (artifact: ChatFileArtifact, selection: WorkspaceLineSelection, comment: string, diff?: string) => Promise<void>;
   bootstrapSession: () => Promise<void>;
   newSession: () => void;
   deleteSession: (key: string) => Promise<void>;
@@ -1146,7 +1163,7 @@ interface ChatState {
   continueGeneration: (messageId: string) => void;
   deleteMessage: (id: string) => Promise<void>;
   editMessage: (id: string, content: string) => Promise<void>;
-  translateMessage: (id: string) => Promise<void>;
+  translateMessage: (id: string, readingText?: string) => Promise<void>;
   reset: () => void;
 
   syncMessages: () => Promise<void>;
@@ -1215,18 +1232,20 @@ const pendingMessageRetries = new Map<string, Promise<void>>();
 // stream event), errors before admission (so retry works), or the stream
 // closes. Server-side payload-hash conflict remains the cross-client backstop.
 const inFlightSubmissions = new Map<string, string>();
+let chatProjectionEpoch = 0;
 
 function submissionGuardKey(
   sessionKey: string,
   content: string,
   attachments: ChatComposerAttachment[],
+  admissionIntent?: AgentTurnAdmissionIntent,
 ): string {
   const attachmentKey = attachments
     .map((attachment) => attachment.cid || '')
     .filter(Boolean)
     .sort()
     .join(',');
-  return `${sessionKey}\u0000${content}\u0000${attachmentKey}`;
+  return `${sessionKey}\u0000${content}\u0000${attachmentKey}\u0000${admissionIntent ?? ''}`;
 }
 
 function releaseInFlightSubmission(guardKey: string, idempotencyKey: string): void {
@@ -1464,13 +1483,16 @@ function buildAgentTurnInput(
   const agentState = useAgentStore.getState();
   const topic = useAgentTopicStore.getState().getTopicsForAgent(agentId)
     .find((item) => item.key === topicKey);
-  const selection = resolveAvailableModelSelection(
+  const selection = resolveTopicModelSelection(
     agentState.availableModels,
     topic?.model_override || '',
     topic?.provider_override || '',
     agentState.defaultModel,
     agentState.defaultProviderId,
   );
+  if (selection.unavailableReason) {
+    throw new Error(`chat.model.unavailable.${selection.unavailableReason}`);
+  }
   // Pin the live Station session even when the readiness snapshot was computed
   // against a session that has since been orphaned by a renderer reload; the
   // station authority independently rejects pins whose parent auth session
@@ -1487,8 +1509,8 @@ function buildAgentTurnInput(
     conversation_id: conversationId,
     agent_id: agentId,
     user_input: userInput,
-    provider: selection.providerId || undefined,
-    model: selection.modelId || undefined,
+    provider: selection.inherited ? undefined : selection.providerId,
+    model: selection.inherited ? undefined : selection.modelId,
     requested_budget: requestedBudget,
     client_capability_session_id: clientCapabilitySessionId,
     attachments: attachments
@@ -1562,26 +1584,6 @@ function findRecoverableOperationEntry(
   return unbound.length === 1 ? unbound[0] : undefined;
 }
 
-function operationKeyForStreamEvent(
-  operations: Record<string, ChatOperation>,
-  sessionKey: string,
-  event: StreamEvent,
-): string {
-  const streamGeneration = Number(event.data?.streamGeneration || 0);
-  if (streamGeneration > 0) {
-    const match = sessionOperationEntries(operations, sessionKey)
-      .find(([, operation]) => operation.streamGeneration === streamGeneration);
-    if (match) return match[0];
-  }
-  const turnId = typeof event.data?.turnId === 'string' ? event.data.turnId : undefined;
-  if (turnId) {
-    const match = sessionOperationEntries(operations, sessionKey)
-      .find(([, operation]) => operation.turnId === turnId);
-    if (match) return match[0];
-  }
-  return sessionKey;
-}
-
 function completeOperationAtKey(
   operations: Record<string, ChatOperation>,
   operationKey: string,
@@ -1612,7 +1614,9 @@ function settleRecoveredOperation(
   operation: ChatOperation,
   terminal: RecoveredTurnTerminal,
 ): ChatOperation {
-  if (terminal.status === 'completed') return completeOperation(operation);
+  if (terminal.status === 'completed') {
+    return { ...completeOperation(operation), error: undefined };
+  }
   if (terminal.status === 'cancelled') {
     return {
       ...cancelOperation(operation),
@@ -1757,15 +1761,15 @@ export function applyOperationEventIdentity(
   }
   const turnId =
     typeof event.data?.turnId === 'string'
-      ? event.data.turnId
+      ? event.data.turnId.trim() || operation.turnId
       : typeof event.data?.turn_id === 'string'
-        ? event.data.turn_id
+        ? event.data.turn_id.trim() || operation.turnId
         : operation.turnId;
   const conversationId =
     typeof event.data?.conversationId === 'string'
-      ? event.data.conversationId
+      ? event.data.conversationId.trim() || operation.conversationId
       : typeof event.data?.conversation_id === 'string'
-        ? event.data.conversation_id
+        ? event.data.conversation_id.trim() || operation.conversationId
         : operation.conversationId;
   if (
     operation.turnId
@@ -1798,7 +1802,9 @@ export function applyOperationEventIdentity(
       interrupted: 'interrupted',
     } as const)[snapshotStatus]
     ?? operation.runState;
-  const awaitingAdmission = event.event === 'queued'
+  const awaitingAdmission = terminalRunState
+    ? false
+    : event.event === 'queued'
     ? true
     : event.event === 'turn_identity'
       ? false
@@ -1964,10 +1970,6 @@ function releaseAbandonedAttachmentRefs(
   }
 }
 
-// Hydrate task-level composer drafts once, before the store is created, so
-// the first render already seeds the composer text and staged attachments.
-const durableComposerDrafts = readAgentComposerDraftsSync();
-
 export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => ({
   sessions: [],
   currentSessionKey: 'main',
@@ -1980,8 +1982,9 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
   abortController: null,
   memoryDisabledSessions: {},
   draftPromotions: {},
-  composerDrafts: durableComposerDrafts.texts,
-  composerAttachments: durableComposerDrafts.attachments,
+  composerDrafts: {},
+  composerDraftRevisions: {},
+  composerAttachments: {},
   readinessErrorKey: null,
   revisionCommandFailure: null,
   revisionReloadingConversationId: null,
@@ -1995,6 +1998,8 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
   composerFocusNonce: 0,
 
   reset: () => {
+    chatProjectionEpoch += 1;
+    chatComposerDraftOwner.teardown();
     inFlightSubmissions.clear();
     for (const operation of Object.values(get().operations)) {
       if (!operation.abortController.signal.aborted) {
@@ -2014,6 +2019,7 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       memoryDisabledSessions: {},
       draftPromotions: {},
       composerDrafts: {},
+      composerDraftRevisions: {},
       composerAttachments: {},
       readinessErrorKey: null,
       revisionCommandFailure: null,
@@ -2128,7 +2134,13 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       const composerDrafts = { ...state.composerDrafts };
       if (value) composerDrafts[sessionKey] = value;
       else delete composerDrafts[sessionKey];
-      return { composerDrafts };
+      return {
+        composerDrafts,
+        composerDraftRevisions: {
+          ...state.composerDraftRevisions,
+          [sessionKey]: (state.composerDraftRevisions[sessionKey] ?? 0) + 1,
+        },
+      };
     });
   },
 
@@ -2149,6 +2161,27 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       else delete composerAttachments[sessionKey];
       return { composerAttachments };
     });
+  },
+
+  stageArtifactSelection: async (artifact, selection, comment, diff) => {
+    const key = get().currentSessionKey;
+    const epoch = useSessionStore.getState().sessionEpoch;
+    const current = () => get().currentSessionKey === key
+      && key === artifact.conversationId && epoch === useSessionStore.getState().sessionEpoch;
+    const assertCurrent = () => { if (!current()) throw new Error('chat.input.workspaceChanged'); };
+    assertCurrent();
+    const call = get().messages.flatMap((message) => message.toolCalls ?? [])
+      .find((tool) => tool.id === artifact.toolCallId);
+    const ref = await prepareToolSnapshotSelection(artifact, call, selection, assertCurrent, diff);
+    if (!current()) {
+      if (epoch === useSessionStore.getState().sessionEpoch) void deleteAgentAttachment(ref);
+      throw new Error('chat.input.workspaceChanged');
+    }
+    get().setComposerAttachments(key, [...(get().composerAttachments[key] ?? []), ref]);
+    if (comment.trim()) {
+      get().setComposerDraft(key, [get().composerDrafts[key] ?? '', comment].filter(Boolean).join('\n'));
+    }
+    get().requestComposerFocus();
   },
 
   bootstrapSession: async () => {
@@ -2439,7 +2472,9 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
         await agentChatCache.upsertMessage({
           ...assistant,
           status: terminal.status,
-          content: terminal.content ?? assistant.content,
+          ...(terminal.status === 'completed'
+            ? { errorJson: '' }
+            : terminal.typedError ? { errorJson: JSON.stringify(terminal.typedError) } : {}),
           reconciliationSource: 'station-snapshot',
           updatedAt: new Date().toISOString(),
         });
@@ -2478,9 +2513,7 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
             turnId,
             status: terminal.status,
             terminal_reason: terminal.reason,
-            ...(terminal.content !== undefined
-              ? { text: terminal.content }
-              : {}),
+            ...(terminal.typedError ? { outcome_error: terminal.typedError } : {}),
           },
         });
       });
@@ -2685,9 +2718,21 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
 
   syncTurnQueue: async (conversationId) => {
     const key = conversationId || get().currentSessionKey;
+    const session = useSessionStore.getState();
+    const epoch = session.sessionEpoch;
+    const actorPtid = session.currentUser?.actorPtid;
+    const stationPeerId = session.stationPeerId;
+    const sourceIsCurrent = () => {
+      const current = useSessionStore.getState();
+      return current.sessionEpoch === epoch && current.currentUser?.actorPtid === actorPtid
+        && current.stationPeerId === stationPeerId;
+    };
     if (isAgentDraftKey(key)) return;
     try {
       const queue = await api.listAgentTurnQueue(key);
+      if (!sourceIsCurrent()) return;
+      const observed = get().turnQueues[key];
+      if (observed && observed.conversation_version > queue.conversation_version) return;
       // The Turn identity is pre-bound at enqueue time. The execute stream
       // closes on the queued event, so tail the FIFO head via its replay
       // stream now: the stream waits through the queued state and delivers
@@ -2699,13 +2744,6 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       const headEntry = queue.entries.find((entry) =>
         Boolean(entry.admitted_turn_id),
       );
-      if (headEntry?.admitted_turn_id) {
-        eventBus.publish(EVENT.AGENT_TURN_ADMITTED, {
-          conversationId: key,
-          agentId: headEntry.agent_id,
-          turnId: headEntry.admitted_turn_id,
-        });
-      }
       const pendingIdempotencyKeys = new Set(
         queue.entries
           .map((entry) => entry.client_idempotency_key)
@@ -2719,8 +2757,17 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
           .filter((entry) => Boolean(entry.admitted_turn_id))
           .map((entry) => [entry.queue_entry_id, entry.admitted_turn_id]),
       );
-      const bindAdmittedTurn = (message: ChatMessage): ChatMessage => (
-        message.role === 'assistant'
+      const pendingInputs = new Map(queue.entries.map((entry) => [entry.client_idempotency_key, entry.user_input]));
+      const admittedTurnByIdempotencyKey = new Map(
+        queue.entries.filter((entry) => Boolean(entry.admitted_turn_id))
+          .map((entry) => [entry.client_idempotency_key, entry.admitted_turn_id]),
+      );
+      const bindAdmittedTurn = (message: ChatMessage): ChatMessage => {
+        const input = message.clientIdempotencyKey ? pendingInputs.get(message.clientIdempotencyKey) : undefined;
+        if (message.role === 'user' && input !== undefined && message.content !== input) {
+          return { ...message, content: input };
+        }
+        return message.role === 'assistant'
           && message.queued
           && message.queueEntryId
           && !message.turnId
@@ -2729,15 +2776,25 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
               ...message,
               turnId: admittedTurnByQueueEntry.get(message.queueEntryId),
             }
-          : message
-      );
+          : message;
+      };
 
       set((state) => {
         let operations = state.operations;
         for (const [operationKey, operation] of sessionOperationEntries(operations, key)) {
+          const admittedTurnId = operation.clientIdempotencyKey
+            ? admittedTurnByIdempotencyKey.get(operation.clientIdempotencyKey)
+            : undefined;
+          if (operation.awaitingAdmission && admittedTurnId && !operation.turnId) {
+            operations = {
+              ...operations,
+              [operationKey]: { ...operation, conversationId: key, turnId: admittedTurnId },
+            };
+          }
           if (
             operation.awaitingAdmission
             && operation.clientIdempotencyKey
+            && !operation.turnId
             && !pendingIdempotencyKeys.has(operation.clientIdempotencyKey)
           ) {
             operations = completeOperationAtKey(operations, operationKey);
@@ -2763,6 +2820,33 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
             : state.isStreaming,
         };
       });
+      // Leaving the pending list does not prove execution completed: admission
+      // rejection can cancel a pre-bound Turn without an execution event.
+      // Keep its operation alive until the original replay settles the message.
+      const departed = sessionOperationEntries(get().operations, key).find(([, operation]) =>
+        operation.awaitingAdmission
+        && isActiveOperation(operation)
+        && operation.turnId
+        && operation.clientIdempotencyKey
+        && !pendingIdempotencyKeys.has(operation.clientIdempotencyKey),
+      )?.[1];
+      const departedAgentId = departed
+        ? observed?.entries.find((entry) => entry.admitted_turn_id === departed.turnId)?.agent_id
+          ?? get().sessions.find((session) => session.key === key)?.agent_name
+        : undefined;
+      if (departed?.turnId && departedAgentId) {
+        eventBus.publish(EVENT.AGENT_TURN_ADMITTED, {
+          conversationId: key,
+          agentId: departedAgentId,
+          turnId: departed.turnId,
+        });
+      } else if (headEntry?.admitted_turn_id) {
+        eventBus.publish(EVENT.AGENT_TURN_ADMITTED, {
+          conversationId: key,
+          agentId: headEntry.agent_id,
+          turnId: headEntry.admitted_turn_id,
+        });
+      }
     } catch (error) {
       log.warn('chat', 'Failed to reconcile Agent turn queue', {
         conversationId: key,
@@ -2898,12 +2982,27 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       set({ readinessErrorKey: 'chat.agentReadiness.agentRequired' });
       return false;
     }
+    const submittedEpoch = useSessionStore.getState().sessionEpoch;
+    const submittedProjectionEpoch = chatProjectionEpoch;
+    const submittedDraftRevision = get().composerDraftRevisions[currentSessionKey] ?? 0;
+    const isCurrentSubmission = () => submittedEpoch === useSessionStore.getState().sessionEpoch
+      && submittedProjectionEpoch === chatProjectionEpoch;
+    const clientIdempotencyKey = lifecycle?.clientIdempotencyKey || tempId();
+    let turnInput: ReturnType<typeof buildAgentTurnInput>;
+    try {
+      turnInput = buildAgentTurnInput(effectiveConvId, agentId, content, attachments,
+        lifecycle?.requestedBudget, clientIdempotencyKey, currentSessionKey);
+    } catch (error) {
+      set({ readinessErrorKey: error instanceof Error ? error.message : 'chat.model.unavailable.missing' });
+      lifecycle?.onRejected?.();
+      return false;
+    }
     set({ readinessErrorKey: null });
 
     // Suppress a duplicate submission gesture (double Enter/click) before
     // Station admits the first one: two in-flight submissions of the same
     // draft would each mint a different idempotency key and create two Turns.
-    const guardKey = submissionGuardKey(effectiveConvId, content, attachments);
+    const guardKey = submissionGuardKey(effectiveConvId, content, attachments, lifecycle?.admissionIntent);
     if (inFlightSubmissions.has(guardKey)) {
       log.info('chat', 'Suppressed duplicate in-flight submission', {
         sessionKey: effectiveConvId,
@@ -2914,7 +3013,6 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     // One send owns one correlation key from the optimistic rows through the
     // Station admission; snapshot merges join on it so a turn never projects
     // as two assistant messages during the pre-identity connect window.
-    const clientIdempotencyKey = lifecycle?.clientIdempotencyKey || tempId();
     inFlightSubmissions.set(guardKey, clientIdempotencyKey);
 
     const userMsg: ChatMessage = {
@@ -2945,7 +3043,25 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     const notifyAccepted = () => {
       if (acceptedByStation) return;
       acceptedByStation = true;
-      lifecycle?.onAccepted?.();
+      const draftKey = get().draftPromotions[currentSessionKey] || currentSessionKey;
+      let draftCleared = false;
+      set((state) => {
+        const composerDrafts = { ...state.composerDrafts };
+        if ((state.composerDraftRevisions[draftKey] ?? 0) === submittedDraftRevision
+          && (composerDrafts[draftKey] ?? '').trim() === content) {
+          delete composerDrafts[draftKey];
+          draftCleared = true;
+        }
+        const composerAttachments = { ...state.composerAttachments };
+        const retained = (composerAttachments[draftKey] ?? []).filter((ref) => !attachments.some(
+          (item) => item.attachment?.attachment_id === ref.attachment_id
+            && item.attachment.object_ref === ref.object_ref,
+        ));
+        if (retained.length) composerAttachments[draftKey] = retained;
+        else delete composerAttachments[draftKey];
+        return { composerDrafts, composerAttachments };
+      });
+      lifecycle?.onAccepted?.({ sessionKey: draftKey, draftCleared });
     };
     if (attachmentDiagnostic) {
       reportFoundationAttachmentReceiverDebug('N-P', 'stream-started', {
@@ -2960,17 +3076,85 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       });
     }
 
+    let pendingStreamEvents: StreamEvent[] = [];
+    let streamPublicationTimer: ReturnType<typeof setTimeout> | null = null;
+    let streamController: AbortController | undefined;
+    const projectStreamEvents = (events: StreamEvent[]) => {
+      set((initialState) => {
+        let state = initialState;
+        for (const event of events) {
+          const selectedOperationKey = sendOperationKey;
+          if (state.operations[selectedOperationKey]?.clientIdempotencyKey !== clientIdempotencyKey) {
+            continue;
+          }
+          const operationEvent = applyOperationEventIdentity(
+            state.operations,
+            resolvedSessionKey,
+            event,
+            selectedOperationKey,
+          );
+          if (!operationEvent.accepted) continue;
+          toolRuntime.consume(event);
+          const isCurrent = state.currentSessionKey === resolvedSessionKey;
+          const turnId = operationEvent.operations[selectedOperationKey]?.turnId;
+          const applyTo = (list: ChatMessage[]): ChatMessage[] => {
+            list = bindTurnMessageIdentity(
+              list, 'assistant', assistantId, turnId, carryChainOfThoughtFields,
+            );
+            list = bindTurnMessageIdentity(
+              list, 'user', userMsg.id, turnId, carryChainOfThoughtFields,
+            );
+            // Snapshot reconciliation replaces optimistic IDs. The admitted
+            // turn remains the stream's identity after that replacement.
+            const assistantIndex = list.findIndex(
+              (message) => matchesTurnMessage(message, 'assistant', assistantId, turnId),
+            );
+            const userIndex = turnId
+              ? list.findIndex(
+                (message) => matchesTurnMessage(message, 'user', userMsg.id, turnId),
+              )
+              : -1;
+            if (assistantIndex === -1 && userIndex === -1) return list;
+            const next = [...list];
+            if (assistantIndex !== -1) {
+              next[assistantIndex] = applyProjectedStreamEvent(
+                next[assistantIndex],
+                event,
+              );
+            }
+            if (userIndex !== -1 && next[userIndex].turnId !== turnId) {
+              next[userIndex] = { ...next[userIndex], turnId };
+            }
+            return next;
+          };
+          state = {
+            ...state,
+            sessionBuffers: setBuffer(state.sessionBuffers, resolvedSessionKey, applyTo),
+            operations: operationEvent.operations,
+            ...(isCurrent ? { messages: applyTo(state.messages) } : {}),
+          };
+        }
+        return state;
+      });
+    };
+    const flushStreamEvents = () => {
+      if (streamPublicationTimer !== null) clearTimeout(streamPublicationTimer);
+      streamPublicationTimer = null;
+      const events = pendingStreamEvents;
+      pendingStreamEvents = [];
+      // Abort flushes already delivered text before Stop settles the operation.
+      // Reset advances the projection epoch first, so former-account text drops.
+      if (events.length && isCurrentSubmission()) projectStreamEvents(events);
+    };
     const controller = agentService.streamTurn(
-      buildAgentTurnInput(
-        effectiveConvId,
-        agentId,
-        content,
-        attachments,
-        lifecycle?.requestedBudget,
-        clientIdempotencyKey,
-        currentSessionKey,
-      ),
+      {
+        ...turnInput,
+        admission_intent: lifecycle?.admissionIntent,
+      },
       (event: StreamEvent) => {
+        if (!isCurrentSubmission() || streamController?.signal.aborted) return;
+        const deferredText = event.event === 'text' || event.event === 'thinking';
+        if (!deferredText) flushStreamEvents();
         if (event.event !== 'error') {
           notifyAccepted();
           // Station now owns the intent (started or queued); an intentional
@@ -3023,6 +3207,10 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
             delete nextBuffers[currentSessionKey];
             if (draftBuffer) nextBuffers[realConvId] = draftBuffer;
             const nextComposerDrafts = { ...state.composerDrafts };
+            const nextComposerDraftRevisions = { ...state.composerDraftRevisions };
+            const composerDraftRevision = nextComposerDraftRevisions[currentSessionKey];
+            delete nextComposerDraftRevisions[currentSessionKey];
+            if (composerDraftRevision !== undefined) nextComposerDraftRevisions[realConvId] = composerDraftRevision;
             const composerDraft = nextComposerDrafts[currentSessionKey];
             delete nextComposerDrafts[currentSessionKey];
             if (composerDraft) nextComposerDrafts[realConvId] = composerDraft;
@@ -3041,6 +3229,7 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
               operations: nextOps,
               sessionBuffers: nextBuffers,
               composerDrafts: nextComposerDrafts,
+              composerDraftRevisions: nextComposerDraftRevisions,
               composerAttachments: nextComposerAttachments,
               draftPromotions: {
                 ...state.draftPromotions,
@@ -3051,6 +3240,9 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
           });
           resolvedSessionKey =
             get().draftPromotions[currentSessionKey] || resolvedSessionKey;
+          const promotedOperation = sessionOperationEntries(get().operations, resolvedSessionKey)
+            .find(([, operation]) => operation.clientIdempotencyKey === clientIdempotencyKey);
+          if (promotedOperation) sendOperationKey = promotedOperation[0];
           if (promotedSession) {
             log.info('chat', 'Draft session resolved to real conversation', {
               draftKey: currentSessionKey,
@@ -3096,62 +3288,14 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
             };
           });
         } else {
-        set((state) => {
-          const selectedOperationKey = operationKeyForStreamEvent(
-            state.operations,
-            resolvedSessionKey,
-            event,
-          );
-          const operationEvent = applyOperationEventIdentity(
-            state.operations,
-            resolvedSessionKey,
-            event,
-            selectedOperationKey,
-          );
-          if (!operationEvent.accepted) return state;
-          toolRuntime.consume(event);
-          const isCurrent = state.currentSessionKey === resolvedSessionKey;
-          const turnId = operationEvent.operations[selectedOperationKey]?.turnId;
-          const applyTo = (list: ChatMessage[]): ChatMessage[] => {
-            list = bindTurnMessageIdentity(
-              list, 'assistant', assistantId, turnId, carryChainOfThoughtFields,
-            );
-            list = bindTurnMessageIdentity(
-              list, 'user', userMsg.id, turnId, carryChainOfThoughtFields,
-            );
-            // Snapshot reconciliation replaces optimistic IDs. The admitted
-            // turn remains the stream's identity after that replacement.
-            const assistantIndex = list.findIndex(
-              (message) => matchesTurnMessage(message, 'assistant', assistantId, turnId),
-            );
-            const userIndex = turnId
-              ? list.findIndex(
-                (message) => matchesTurnMessage(message, 'user', userMsg.id, turnId),
-              )
-              : -1;
-            if (assistantIndex === -1 && userIndex === -1) return list;
-            const next = [...list];
-            if (assistantIndex !== -1) {
-              next[assistantIndex] = applyProjectedStreamEvent(
-                next[assistantIndex],
-                event,
-              );
-            }
-            if (userIndex !== -1 && next[userIndex].turnId !== turnId) {
-              next[userIndex] = { ...next[userIndex], turnId };
-            }
-            return next;
-          };
-          const sessionBuffers = setBuffer(state.sessionBuffers, resolvedSessionKey, applyTo);
-          if (!isCurrent) {
-            return { sessionBuffers, operations: operationEvent.operations };
+        if (deferredText) {
+          pendingStreamEvents.push(event);
+          if (streamPublicationTimer === null) {
+            streamPublicationTimer = setTimeout(flushStreamEvents, 16);
           }
-          return {
-            sessionBuffers,
-            operations: operationEvent.operations,
-            messages: applyTo(state.messages),
-          };
-        });
+        } else {
+          projectStreamEvents([event]);
+        }
         if (
           event.event === 'queued'
           && !isAgentDraftKey(resolvedSessionKey)
@@ -3164,12 +3308,16 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
         }
       },
       () => {
+        flushStreamEvents();
+        streamController?.signal.removeEventListener('abort', flushStreamEvents);
+        if (!isCurrentSubmission()) return;
         notifyAccepted();
         releaseInFlightSubmission(guardKey, clientIdempotencyKey);
         log.info('chat', 'Stream complete');
         set((state) => {
           const isCurrent = state.currentSessionKey === resolvedSessionKey;
           const operation = state.operations[sendOperationKey];
+          if (operation?.clientIdempotencyKey !== clientIdempotencyKey) return state;
           const stillActive = operation?.awaitingAdmission === true;
           const nextOperations = stillActive
             ? state.operations
@@ -3202,6 +3350,9 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
         reconcileTopicsAfterTurn(resolvedSessionKey);
       },
       (err: AgentTurnStreamError) => {
+        flushStreamEvents();
+        streamController?.signal.removeEventListener('abort', flushStreamEvents);
+        if (!isCurrentSubmission()) return;
         // Release regardless of admission state: post-admission errors are
         // terminal Turn facts from Station (the gesture itself succeeded),
         // and pre-admission errors must allow an immediate retry.
@@ -3241,6 +3392,7 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
             : err.resolution
         );
         set((state) => {
+          if (state.operations[sendOperationKey]?.clientIdempotencyKey !== clientIdempotencyKey) return state;
           const isCurrent = state.currentSessionKey === resolvedSessionKey;
           const turnId = sessionOperationEntries(state.operations, resolvedSessionKey)
             .find(([, operation]) => operation.clientIdempotencyKey === clientIdempotencyKey)
@@ -3324,6 +3476,8 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       },
       currentAuthenticatedActorPtid() || '',
     );
+    streamController = controller;
+    controller.signal.addEventListener('abort', flushStreamEvents, { once: true });
 
     sendOperation = createOperation({
       sessionKey: currentSessionKey,
@@ -3419,6 +3573,14 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
 
   retryMessage: (messageId: string) => {
     const { currentSessionKey, messages, isStreaming } = get();
+    const retrySession = useSessionStore.getState();
+    const agentId = get().sessions.find((session) => session.key === currentSessionKey)?.agent_name;
+    const isCurrentRetrySession = () => {
+      const current = useSessionStore.getState();
+      return current.sessionEpoch === retrySession.sessionEpoch
+        && current.currentUser?.actorPtid === retrySession.currentUser?.actorPtid
+        && current.stationPeerId === retrySession.stationPeerId;
+    };
     const source = messages.find((message) => message.id === messageId);
     const sourceTurnId = source?.turnId;
     const operation = get().operations[currentSessionKey];
@@ -3485,7 +3647,13 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
           source_turn_id: sourceTurnId,
           client_idempotency_key: tempId(),
           expected_conversation_version: version,
+          client_capability_session_id: resolvePinnedClientCapabilitySessionId(
+            agentId
+              ? useAgentCapabilityStore.getState().readinessByAgentId[agentId]?.selectedClientSessionId
+              : undefined,
+          ),
         });
+        if (!isCurrentRetrySession()) return;
         // #region debug-point D:retry-api-complete
         reportApprovalExpiryRetryDebug('D', 'retry-api-complete', {
           hasTurn: Boolean(response.turn),
@@ -3493,13 +3661,37 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
           hasConversation: Boolean(response.conversation),
           turnStatus: (
             response.turn && typeof response.turn === 'object'
-              ? String((response.turn as Record<string, unknown>).status ?? '')
+              ? String(response.turn.status ?? '')
               : ''
           ),
         });
         // #endregion
+        // Retry advances the same Turn to a new attempt. Its prior terminal
+        // snapshot must not outrank the revised Station message list.
+        await agentChatCache.clearConversation(currentSessionKey);
+        if (!isCurrentRetrySession()) return;
+        const attempt = response.attempt;
+        if (agentId && attempt?.attemptId) {
+          eventBus.publish(EVENT.AGENT_TURN_ADMITTED, {
+            conversationId: currentSessionKey,
+            agentId,
+            turnId: sourceTurnId,
+            attemptId: attempt.attemptId,
+          });
+        }
         if (get().currentSessionKey === currentSessionKey) {
           await get().syncMessages();
+          const recovered = get().messages.find((message) => (
+            message.role === 'assistant'
+            && message.turnId === sourceTurnId
+            && Boolean(message.terminalStatus)
+          ));
+          if (recovered?.terminalStatus) {
+            await get().reconcileRecoveredTurn(currentSessionKey, sourceTurnId, {
+              status: recovered.terminalStatus,
+              content: recovered.content,
+            });
+          }
         }
         await get().loadSessions();
       } catch (error) {
@@ -3679,7 +3871,9 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
           });
         });
     }
-    const cancelled = cancelOperation(op);
+    // The transport abort flushes delivered text and its original cursor first.
+    op.abortController.abort();
+    const cancelled = cancelOperation(get().operations[operationKey] ?? op);
     set((state) => {
       const isCurrent = state.currentSessionKey === conversationKey;
       const operations = { ...state.operations, [operationKey]: cancelled };
@@ -3781,32 +3975,33 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     }
   },
 
-  translateMessage: async (id: string) => {
+  translateMessage: async (id: string, readingText?: string) => {
     const { messages } = get();
     const target = messages.find((m) => m.id === id);
-    if (!target || !target.content) return;
+    if (!target || !(readingText ?? target.content)) return;
+    const sourceId = target.contentMessageId ?? id;
     if (target.translation) {
       set((s) => ({
         messages: s.messages.map((m) => m.id === id ? { ...m, translation: undefined } : m),
       }));
       // Clear the persisted translation (no-op for optimistic temp ids).
-      if (!id.startsWith('temp-')) {
-        try { await api.updateMessageTranslate(id, ''); } catch { /* clear best-effort */ }
+      if (!sourceId.startsWith('temp-')) {
+        try { await api.updateMessageTranslate(sourceId, ''); } catch { /* clear best-effort */ }
       }
       return;
     }
     const agentId = useAgentStore.getState().selectedAgent;
     if (!agentId) return;
     const userLang = navigator.language.startsWith('zh') ? 'English' : '中文';
-    const prompt = `Translate the following text to ${userLang}. Return ONLY the translation, no explanation.\n\n${target.content}`;
+    const prompt = `Translate the following text to ${userLang}. Return ONLY the translation, no explanation.\n\n${readingText ?? target.content}`;
     try {
       const result = await api.quickCompletion(agentId, prompt);
       set((s) => ({
         messages: s.messages.map((m) => m.id === id ? { ...m, translation: result } : m),
       }));
       // Persist the translation to Station (metadata_json); skip optimistic temp ids.
-      if (!id.startsWith('temp-')) {
-        try { await api.updateMessageTranslate(id, result); } catch { /* persist best-effort */ }
+      if (!sourceId.startsWith('temp-')) {
+        try { await api.updateMessageTranslate(sourceId, result); } catch { /* persist best-effort */ }
       }
     } catch { /* translation unavailable */ }
   },
@@ -3943,10 +4138,23 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
   },
 }));
 
-// TW-D2: mirror the task-level composer draft tables into the durable
-// actor-scoped client-storage owner. Text and staged attachment refs are
-// persisted together as one document; an empty document removes the key.
-let lastDurableComposerSignature = '';
+export const chatComposerDraftOwner = createAgentComposerDraftOwner({
+  currentScope: () => {
+    const session = useSessionStore.getState();
+    const actorPtid = session.currentUser?.actorPtid;
+    return session.authenticated && actorPtid && session.stationPeerId
+      ? { actorPtid, stationPeerId: session.stationPeerId, epoch: session.sessionEpoch }
+      : null;
+  },
+  getTables: () => ({
+    texts: useChatStore.getState().composerDrafts,
+    attachments: useChatStore.getState().composerAttachments,
+  }),
+  setTables: (tables) => useChatStore.setState({
+    composerDrafts: tables.texts, composerAttachments: tables.attachments,
+  }),
+});
+
 useChatStore.subscribe((state, previousState) => {
   if (
     state.composerDrafts === previousState.composerDrafts
@@ -3954,14 +4162,11 @@ useChatStore.subscribe((state, previousState) => {
   ) {
     return;
   }
-  const signature = JSON.stringify({
+  chatComposerDraftOwner.changed({
     texts: state.composerDrafts,
     attachments: state.composerAttachments,
-  });
-  if (signature === lastDurableComposerSignature) return;
-  lastDurableComposerSignature = signature;
-  writeAgentComposerDraftsSync({
-    texts: state.composerDrafts,
-    attachments: state.composerAttachments,
+  }, {
+    texts: previousState.composerDrafts,
+    attachments: previousState.composerAttachments,
   });
 });

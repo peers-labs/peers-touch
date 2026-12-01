@@ -94,6 +94,23 @@ EDX独立准入没有完成，候选不晋升高保真准入、pending-review或
 `docs/knowledge/pitfalls/prototype-embedded-control-chrome-leak.md`。
 旧入口 `eles=northstar` / `eles=directions` 兼容指向桌面原型，不再存在平行窗框。
 
+### Agent 文件选行反馈
+
+在同一桌面窗框进入 Agent，打开“查看执行与产出示例”。工具写入记录提供
+修改前、修改后原文；File Workbench 的有差异文件提供 Git 基线与工作文件。
+选行或填写行号后，“加入所选行”将路径、版本、原文和备注交给现有 Topic
+草稿。原草稿和附件保留，发送仍使用原 Composer；子执行查看保持只读。
+
+共享业务组合为 `agent/conversation/SourceFeedback.tsx`，普通工具记录和时间线
+都通过原 `ToolCallView` 接线，File Dock 复用同一组合。它只消费现有公共字段、
+动作和代码读者，没有另一套控件样式、草稿存储或自动发送流程。
+
+当前浏览器已观察工具前后选行、备注、草稿聚焦、刷新保留、提交引用、无效行号
+禁用及窄窗口控件边界；File Dock 的 Git 基线选行和返回当前草稿也已观察。
+原型仍属当前 drafting 候选，
+不晋升 confirmed。原生精确字节、Git hunk、真实模型与完整 Experience Review
+保持 `UNPROVEN`，原型结果不能替代这些证明。
+
 ## Frontend Eles 六个工位（自训练 UI/UX）
 
 Frontend Eles 是「原型提需求、基础层出产物、人审决定晋升」的自训练系统，
@@ -113,4 +130,3 @@ north-star 候选令牌 + 真实能力登记册）、套件（`kits`，产品任
 外部 UI 参考只作为离线、脱敏的视觉机制输入，不在仓库中保存其名称、
 链接、图像或业务对象；旧 Agent 材质与 20 项基础样本可通过
 `?site=frontend-eles&eles=expression`、`?site=frontend-eles&eles=basics` 查看。
-

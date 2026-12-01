@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifySurfaceAdapters } from './ui-surface-adapters.mjs';
 import { containedFile, reject, surfaceSourceFiles } from './ui-surface-source.mjs';
 import { verifySurfaceStyles } from './ui-surface-styles.mjs';
+import { philosophyReviewCurrent, validatePhilosophyReview } from './ui-surface-philosophy.mjs';
 
 export const SURFACE_LEDGER = 'docs/architecture/engineering/prototypes/README.md';
 export const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -67,17 +68,38 @@ export function readSurfaceLedger(root = sourceRoot, { optional = false, text } 
       reject('UI_SURFACE_OWNER_INVALID', surface.id);
     }
     if (surface.confirmation !== null) {
-      exactKeys(surface.confirmation, ['by', 'request', 'sourceDigest', 'evidence', 'feedbackId', 'prototypeId'], 'confirmation');
-      if (!/^user:[a-zA-Z0-9_-]+$/.test(surface.confirmation.by)
+      const agentAdmission = /^agent:[a-zA-Z0-9_-]+$/.test(surface.confirmation.by);
+      if (agentAdmission && !surface.confirmation.philosophyReview) {
+        reject('UI_SURFACE_CONFIRMATION_INVALID', `${surface.id}: Agent admission requires philosophy review`);
+      }
+      exactKeys(surface.confirmation, [
+        'by', 'request', 'sourceDigest', 'evidence', 'feedbackId', 'prototypeId',
+        ...(agentAdmission ? ['philosophyReview'] : []),
+      ], 'confirmation');
+      if (!/^(?:user|agent):[a-zA-Z0-9_-]+$/.test(surface.confirmation.by)
         || !surface.confirmation.request?.trim()
         || !/^[a-f0-9]{64}$/.test(surface.confirmation.sourceDigest)
         || !surface.confirmation.evidence?.trim()) {
         reject('UI_SURFACE_CONFIRMATION_INVALID', surface.id);
       }
+      if (agentAdmission && (!surface.confirmation.philosophyReview
+        || surface.feedback?.userConfirmationRequired)) {
+        reject('UI_SURFACE_CONFIRMATION_INVALID', `${surface.id}: Agent judgment cannot replace required user review`);
+      }
+      if (agentAdmission) validatePhilosophyReview(root, surface.confirmation.philosophyReview, { current: false });
+      if (agentAdmission && !surface.confirmation.philosophyReview.refs.includes(surface.contract)) {
+        reject('UI_SURFACE_PHILOSOPHY_INVALID', `${surface.id}: review the owning surface contract`);
+      }
     }
     if (surface.feedback !== null) {
       const feedback = surface.feedback;
-      exactKeys(feedback, ['id', 'revision', 'request', 'requestRef', 'review'], 'feedback');
+      exactKeys(feedback, [
+        'id', 'revision', 'request', 'requestRef', 'review',
+        ...(Object.hasOwn(feedback, 'userConfirmationRequired') ? ['userConfirmationRequired'] : []),
+      ], 'feedback');
+      if (Object.hasOwn(feedback, 'userConfirmationRequired') && feedback.userConfirmationRequired !== true) {
+        reject('UI_SURFACE_FEEDBACK_INVALID', surface.id);
+      }
       if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(feedback.id)
         || !Number.isSafeInteger(feedback.revision) || feedback.revision < 1
         || typeof feedback.request !== 'string' || !feedback.request.trim()
@@ -132,9 +154,11 @@ export function surfaceContext(root, targets, { optional = false } = {}) {
       presentationRoots: surface.presentationRoots, status: surface.status, currentDigest,
       feedback: surface.feedback,
       confirmedDigest: surface.confirmation?.sourceDigest ?? null,
+      admissionBy: surface.confirmation?.by ?? null,
       productionAdmitted: ['confirmed', 'landed'].includes(surface.status)
-        && surface.confirmation?.sourceDigest === currentDigest,
-      nextAction: 'UI feedback or visible adjustment: review/show the prototype, adjust shared presentation if needed, obtain user confirmation of this repair target, then edit production and run the original Journey. Implementation defects and small fixes cannot bypass confirmation; a correct prototype may remain unchanged.',
+        && surface.confirmation?.sourceDigest === currentDigest
+        && philosophyReviewCurrent(root, surface.confirmation),
+      nextAction: 'UI feedback or visible adjustment: review/show the prototype, adjust shared presentation if needed, then record user confirmation or Agent admission based on the current design philosophy before production edits and the original Journey. Implementation defects and small fixes cannot bypass prototype review and current admission. Explicitly required user review cannot be replaced. User rejection returns to Intake and updates the philosophy from concrete feedback; a correct prototype may remain unchanged.',
     }];
   });
 }
@@ -147,10 +171,13 @@ export function verifySurfaceAuthority(root = sourceRoot, { surfaceIds } = {}) {
   const results = surfaces.map(surface => {
     const currentDigest = surfaceSourceDigest(root, surface);
     if (!['confirmed', 'landed'].includes(surface.status) || !surface.confirmation) {
-      reject('UI_SURFACE_CONFIRMATION_REQUIRED', `${surface.id}: adjust and confirm the prototype first`);
+      reject('UI_SURFACE_CONFIRMATION_REQUIRED', `${surface.id}: review the prototype and record user confirmation or philosophy-based Agent admission`);
     }
     if (surface.confirmation.sourceDigest !== currentDigest) {
       reject('UI_SURFACE_CONFIRMATION_STALE', `${surface.id}: current ${currentDigest}; confirm this prototype revision`);
+    }
+    if (surface.confirmation.by.startsWith('agent:')) {
+      validatePhilosophyReview(root, surface.confirmation.philosophyReview);
     }
     return { id: surface.id, sourceDigest: currentDigest };
   });
@@ -183,16 +210,21 @@ export function updateSurfaceFeedback(root, action, input) {
       return value;
     };
     if (action === 'feedback' && surface.feedback?.id === input.feedbackId) {
-      if (surface.feedback.request !== input.request || surface.feedback.requestRef !== input.requestRef) {
+      if (surface.feedback.request !== input.request || surface.feedback.requestRef !== input.requestRef
+        || Boolean(surface.feedback.userConfirmationRequired) !== (input.requireUserConfirmation === 'true')) {
         reject('UI_SURFACE_FEEDBACK_CONFLICT', input.feedbackId);
       }
       return surface; // Retry never reopens an already reviewed/confirmed round.
     }
     if (Number(input.expectedRevision) !== revision) reject('UI_SURFACE_REVISION_CONFLICT', surface.id);
     if (action === 'feedback') {
+      if (input.requireUserConfirmation !== undefined && input.requireUserConfirmation !== 'true') {
+        reject('UI_SURFACE_ARGUMENT_INVALID', 'require-user-confirmation must be true');
+      }
       surface.feedback = {
         id: required(input.feedbackId, 'feedbackId'), revision: revision + 1,
         request: required(input.request, 'request'), requestRef: required(input.requestRef, 'requestRef'), review: null,
+        ...(input.requireUserConfirmation === 'true' ? { userConfirmationRequired: true } : {}),
       };
       surface.status = 'drafting';
       surface.confirmation = null;
@@ -206,7 +238,7 @@ export function updateSurfaceFeedback(root, action, input) {
         };
         surface.status = 'pending-review';
         surface.confirmation = null;
-      } else if (action === 'confirm') {
+      } else if (action === 'confirm' || action === 'admit') {
         if (surface.status !== 'pending-review' || !surface.feedback.review) reject('UI_SURFACE_REVIEW_REQUIRED', surface.id);
         if (input.sourceDigest !== surface.feedback.review.sourceDigest || input.sourceDigest !== currentDigest) {
           reject('UI_SURFACE_CONFIRMATION_STALE', surface.id);
@@ -216,6 +248,13 @@ export function updateSurfaceFeedback(root, action, input) {
           evidence: required(input.evidence, 'evidence'), sourceDigest: currentDigest,
           feedbackId: surface.feedback.id, prototypeId: surface.prototypeId,
         };
+        const identity = action === 'admit' ? /^agent:[a-zA-Z0-9_-]+$/ : /^user:[a-zA-Z0-9_-]+$/;
+        if (!identity.test(surface.confirmation.by)) reject('UI_SURFACE_CONFIRMATION_INVALID', surface.id);
+        if (action === 'admit') {
+          if (surface.feedback.userConfirmationRequired) reject('UI_SURFACE_USER_CONFIRMATION_REQUIRED', surface.id);
+          validatePhilosophyReview(root, input.philosophyReview);
+          surface.confirmation.philosophyReview = input.philosophyReview;
+        }
         surface.status = 'confirmed';
       } else reject('UI_SURFACE_ARGUMENT_INVALID', action);
       surface.feedback.revision++;
