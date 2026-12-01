@@ -53,6 +53,25 @@ installer, signing, or package-only validation.
 6. Keep equipment, framework checks, product Journey and formal Acceptance
    evidence distinct. Native panel selection alone does not prove receiver
    content or product closure. Product assertions remain with their Gate.
+   Linux acceptance-only clipboard permission handling uses WebKit's actual
+   permission request on the native app origin. Keep the original clipboard
+   write and browser read oracle; replacing the API or its returned bytes
+   cannot supply proof. The equipped exclusive Linux binding routes the
+   original Selenium element click through X11 after DOM hit and exact-PID
+   window checks. The hit point must lie within the intersection of the
+   element, viewport and every ancestor overflow clip. An empty intersection
+   permits one immediate scroll and a fresh geometry read; continued clipping
+   fails closed. Partial visibility uses its actual visible center. Foreign
+   DOM occlusion remains a refusal and never triggers a scroll workaround.
+   Re-read the original element geometry after the native window probes:
+   remote probes can span a real layout transition. A moved target permits
+   at most three pre-input qualifications, with scrolling only on the first
+   geometry read. Continued movement, lost visibility or occlusion fails
+   before input. Post the native action once; never replay an unknown outcome.
+   DOM click alone cannot establish WebKit transient activation.
+   Input failure must not fall back to synthetic events. Shared Harness timeouts must restore script and
+   transport values after every call, including failure, before DOM polling
+   after navigation.
 7. Release only owned processes, staging directories, storage and leases.
    Diagnose cleanup failure before further dispatch.
 

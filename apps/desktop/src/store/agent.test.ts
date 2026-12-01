@@ -227,7 +227,7 @@ describe('Agent profile capability reconciliation', () => {
     });
   });
 
-  it('removes disabled models from the composer projection', async () => {
+  it('retains disabled catalog identity without inventing an account default', async () => {
     api.listAvailableModels.mockResolvedValueOnce({
       default: 'model-disabled',
       models: [
@@ -255,9 +255,12 @@ describe('Agent profile capability reconciliation', () => {
     await useAgentStore.getState().loadModels();
 
     expect(useAgentStore.getState()).toMatchObject({
-      availableModels: [expect.objectContaining({ id: 'model-ready' })],
-      defaultModel: 'model-ready',
-      defaultProviderId: 'provider-2',
+      availableModels: [
+        expect.objectContaining({ id: 'model-disabled', enabled: false }),
+        expect.objectContaining({ id: 'model-ready', enabled: true }),
+      ],
+      defaultModel: '',
+      defaultProviderId: '',
     });
   });
 
@@ -344,6 +347,19 @@ describe('Agent profile capability reconciliation', () => {
 
     expect(useAgentStore.getState().defaultModel).toBe('model-2');
     expect(useAgentStore.getState().defaultProviderId).toBe('provider-2');
+  });
+
+  it('preserves a removed or incomplete account default instead of the catalog suggestion', async () => {
+    api.listAvailableModels.mockResolvedValue({
+      default: 'suggestion',
+      models: [{ id: 'suggestion', provider_id: 'catalog', enabled: true }],
+    });
+    api.getRuntimeDefault.mockResolvedValueOnce({ providerId: 'removed', modelId: 'original', revision: 3 });
+    await useAgentStore.getState().loadModels();
+    expect(useAgentStore.getState()).toMatchObject({ defaultProviderId: 'removed', defaultModel: 'original' });
+    api.getRuntimeDefault.mockResolvedValueOnce({ providerId: 'removed', modelId: '', revision: 4 });
+    await useAgentStore.getState().loadModels();
+    expect(useAgentStore.getState()).toMatchObject({ defaultProviderId: 'removed', defaultModel: '' });
   });
 
   it('creates exactly one Agent and selects the authoritative result', async () => {
@@ -455,9 +471,9 @@ describe('Agent profile capability reconciliation', () => {
       selectedAgent: fallback.name,
     });
 
-    await useAgentStore.getState().deleteAgent(agent.id);
+    await useAgentStore.getState().deleteAgent(agent.id, 'reviewed-scope');
 
-    expect(api.deleteAgent).toHaveBeenCalledWith(agent.id);
+    expect(api.deleteAgent).toHaveBeenCalledWith(agent.id, 'reviewed-scope');
     expect(useAgentStore.getState()).toMatchObject({
       selectedAgent: fallback.name,
       defaultAgent: fallback.name,

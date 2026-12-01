@@ -2,11 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const submitAgentToolDecision = vi.hoisted(() => vi.fn());
 const exportAgentTurnDiagnostics = vi.hoisted(() => vi.fn());
+const cancelAgentTurn = vi.hoisted(() => vi.fn());
+const getAgentConversation = vi.hoisted(() => vi.fn());
+const publishEvent = vi.hoisted(() => vi.fn());
+
+vi.mock('../kernel/events/bus', () => ({ eventBus: { publish: publishEvent } }));
 
 vi.mock('../services/desktop_api', () => ({
   api: {
     exportAgentTurnDiagnostics,
     submitAgentToolDecision,
+    cancelAgentTurn,
+    getAgentConversation,
   },
 }));
 
@@ -22,6 +29,7 @@ import {
   type ToolProjection,
   type ToolProjectionState,
 } from './toolRuntime';
+import { EVENT } from '../kernel/events/catalog';
 
 const approvalRequired = {
   event: 'tool_approval_required',
@@ -37,9 +45,69 @@ const approvalRequired = {
 };
 
 describe('toolRuntime projection authority', () => {
+  it('keeps signed execution counters on their original tool and rejects stale progress', () => {
+    let state: ToolProjectionState = {};
+    for (const id of ['call-1', 'call-2']) {
+      state = reduceToolProjection(state, {
+        event: 'tool_call',
+        data: { turnId: 'turn-1', toolCallId: id, toolName: 'local_shell_exec', arguments: '{}' },
+      });
+    }
+    const payload = {
+      request_id: 'request-1', tool_call_id: 'call-1', fencing_token: '3',
+      dispatch_sequence: '7', payload_hash: 'original', stdout_total_bytes: '9007199254740993',
+      stderr_total_bytes: '11',
+    };
+    const event = {
+      event: 'progress',
+      data: { turnId: 'turn-1', toolCallId: 'call-1', execution_progress: payload },
+    };
+    const updated = reduceToolProjection(state, event);
+    expect(updated['call-1'].executionProgress).toBe(JSON.stringify(payload));
+    expect(updated['call-2']).toBe(state['call-2']);
+    expect(resolveToolCallProjection({ id: 'call-1', name: 'local_shell_exec' }, updated['call-1'])
+      .executionProgress).toBe(JSON.stringify(payload));
+    for (const changed of [
+      { ...payload, stdout_total_bytes: '3' },
+      { ...payload, request_id: 'foreign' },
+      { ...payload, tool_call_id: 'foreign' },
+      { ...payload, fencing_token: '4' },
+      { ...payload, payload_hash: 'changed' },
+    ]) {
+      expect(reduceToolProjection(updated, { ...event,
+        data: { ...event.data, execution_progress: changed } })).toBe(updated);
+    }
+    const cancelled = reduceToolProjection(updated, {
+      event: 'cancelled', data: { turnId: 'turn-1' },
+    });
+    expect(reduceToolProjection(cancelled, event)).toBe(cancelled);
+  });
+  it('projects the original device failure even when a replay lacks a separate error field', () => {
+    const pending = reduceToolProjection({}, {
+      event: 'tool_call',
+      data: { turnId: 'turn-1', toolCallId: 'call-1', toolName: 'local_file_write', arguments: '{}' },
+    });
+    const result = JSON.stringify({
+      ok: false, toolName: 'local_file_write', callId: 'call-1',
+      failure: {
+        code: 'CLIENT_CAPABILITY_EXECUTION_FAILED',
+        message: "parent 'docs' is a file",
+        recovery_hint: 'Choose another workspace directory.',
+      },
+    });
+    const settled = reduceToolProjection(pending, {
+      event: 'tool_result', data: { toolCallId: 'call-1', result },
+    });
+    expect(settled['call-1']).toMatchObject({
+      status: 'error', pending: false, error: 'CLIENT_CAPABILITY_EXECUTION_FAILED', result,
+    });
+  });
   beforeEach(async () => {
     exportAgentTurnDiagnostics.mockReset();
     submitAgentToolDecision.mockReset();
+    cancelAgentTurn.mockReset();
+    getAgentConversation.mockReset();
+    publishEvent.mockReset();
     vi.stubGlobal('fetch', vi.fn());
     vi.stubGlobal('crypto', { randomUUID: () => 'decision-generated-1' });
     await toolRuntime.bootstrap(null);
@@ -75,6 +143,27 @@ describe('toolRuntime projection authority', () => {
       decisionRevision: 0,
       expiresAt: '2026-09-16T12:00:00Z',
     });
+  });
+
+  it('retains an unresolved answer through proposal replay and clears it only at settlement', async () => {
+    const identity = {
+      actor: 'actor', station: 'station', epoch: 1, topic: 'topic',
+      toolCall: 'tool-call-1', revision: 0, payloadHash: 'question',
+    };
+    const draft = { answer: 'unfinished answer', other: true };
+    toolRuntime.questionDrafts.save(identity, draft);
+    toolRuntime.consume({
+      event: 'tool_call',
+      data: { turnId: 'turn-1', toolCallId: identity.toolCall, toolName: 'ask_user', arguments: '{}' },
+    });
+    expect(await toolRuntime.questionDrafts.load(identity)).toEqual(draft);
+    toolRuntime.consume(approvalRequired);
+    expect(await toolRuntime.questionDrafts.load(identity)).toEqual(draft);
+    toolRuntime.consume({
+      event: 'tool_result',
+      data: { turnId: 'turn-1', toolCallId: identity.toolCall, result: 'answered' },
+    });
+    expect(await toolRuntime.questionDrafts.load(identity)).toBeNull();
   });
 
   it('does not infer ToolCall success from the terminal turn event', () => {
@@ -391,6 +480,48 @@ describe('toolRuntime projection authority', () => {
     });
   });
 
+  it('restores pending approval after seeding a completed assistant tool-call leg', async () => {
+    const source = {
+      id: 'tool-call-1', name: 'ask_user', args: '{"prompt":"Original question"}',
+      pending: false,
+    };
+    exportAgentTurnDiagnostics.mockResolvedValue({
+      replay: {
+        turnId: 'turn-1',
+        toolCalls: [{
+          toolCallId: source.id, toolName: source.name, redactedArguments: source.args,
+          status: AgentToolCallStatus.WAITING_APPROVAL,
+          approvalId: 'approval-1', decisionRevision: 0n,
+        }],
+      },
+    });
+    toolRuntime.reduceToolCalls([source], {
+      event: 'tool_call',
+      data: { turnId: 'turn-1', toolCallId: source.id, toolName: source.name },
+    });
+    await toolRuntime.reconcileMessages([{ turnId: 'turn-1', toolCalls: [source] }]);
+    expect(toolRuntime.getProjection(source.id)).toMatchObject({
+      status: 'approval_required', pending: true,
+      approvalId: 'approval-1', decisionRevision: 0,
+    });
+    expect(resolveToolCallProjection(source, toolRuntime.getProjection(source.id)))
+      .toMatchObject({ status: 'approval_required', approvalId: 'approval-1' });
+  });
+
+  it('preserves a persisted execution receipt against a late approval replay', async () => {
+    const source = {
+      id: 'tool-call-1', name: 'ask_user', args: '{}',
+      status: 'success' as const, pending: false, result: 'Original answer',
+    };
+    toolRuntime.reduceToolCalls([source], approvalRequired);
+    await toolRuntime.reconcileMessages([{ turnId: 'turn-1', toolCalls: [source] }]);
+    expect(toolRuntime.getProjection(source.id)).toMatchObject({
+      status: 'success', pending: false, result: source.result,
+      approvalId: undefined,
+    });
+    expect(exportAgentTurnDiagnostics).not.toHaveBeenCalled();
+  });
+
   it('projects Station approval denial as a localized terminal error', async () => {
     exportAgentTurnDiagnostics.mockResolvedValue({
       replay: {
@@ -546,6 +677,41 @@ describe('toolRuntime projection authority', () => {
     });
   });
 
+  it('retains an explicit unknown receipt disposition across stale readback', async () => {
+    toolRuntime.consume({ event: 'tool_call', data: {
+      turnId: 'turn-1', toolCallId: 'tool-call-1', toolName: 'local_file_write', arguments: '{}',
+    } });
+    const fact = {
+      toolCallId: 'tool-call-1', toolName: 'local_file_write',
+      status: AgentToolCallStatus.UNKNOWN_SIDE_EFFECT, decisionRevision: 1n,
+      unknownReceiptAbandonedAt: { seconds: 1n, nanos: 0 },
+    };
+    exportAgentTurnDiagnostics.mockResolvedValue({ replay: { turnId: 'turn-1', toolCalls: [fact] } });
+    cancelAgentTurn.mockResolvedValue({ turn_id: 'turn-1', status: 'unknown_receipt_abandoned' });
+    await toolRuntime.abandonUnknownReceipts('turn-1');
+    expect(toolRuntime.getProjection('tool-call-1')).toMatchObject({
+      unknownReceiptAbandoned: true, status: 'unknown_side_effect', pending: false,
+    });
+    exportAgentTurnDiagnostics.mockResolvedValue({ replay: {
+      turnId: 'turn-1', toolCalls: [{ ...fact, unknownReceiptAbandonedAt: undefined }],
+    } });
+    await toolRuntime.reconcile('stale-readback');
+    expect(toolRuntime.getProjection('tool-call-1')?.unknownReceiptAbandoned).toBe(true);
+    expect(submitAgentToolDecision).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unconfirmed or retired-session receipt decision', async () => {
+    cancelAgentTurn.mockResolvedValue({ turn_id: 'turn-other', status: 'unknown_receipt_abandoned' });
+    await expect(toolRuntime.abandonUnknownReceipts('turn-1')).rejects.toThrow('Station did not confirm');
+    let acknowledge!: (value: { turn_id: string; status: string }) => void;
+    cancelAgentTurn.mockReturnValue(new Promise((resolve) => { acknowledge = resolve; }));
+    const command = toolRuntime.abandonUnknownReceipts('turn-1');
+    await toolRuntime.bootstrap('another-actor');
+    acknowledge({ turn_id: 'turn-1', status: 'unknown_receipt_abandoned' });
+    await expect(command).rejects.toThrow('session changed');
+    expect(exportAgentTurnDiagnostics).not.toHaveBeenCalled();
+  });
+
   it('submits one complete CAS intent for concurrent duplicate actions', async () => {
     let resolveRequest: ((value: {
       accepted: boolean;
@@ -595,6 +761,90 @@ describe('toolRuntime projection authority', () => {
       decisionRevision: 1,
       payloadHash: 'decision-hash-1',
     });
+  });
+
+  const recoveryIntent = {
+    conversation_id: 'conversation-1', turn_id: 'turn-1',
+    source_attempt_id: 'attempt-1', expected_conversation_version: 7,
+  };
+  const recoveryResponse = {
+    accepted: true, approved: false, decision_revision: 1,
+    approval_id: 'approval-1', tool_call_id: 'tool-call-1', decision_id: 'decision-generated-1',
+    idempotency_key: 'decision-generated-1', payload_hash: 'recovery-hash',
+    error_code: 'TOOL_APPROVAL_DECISION_ERROR_CODE_UNSPECIFIED',
+    recovery: {
+      agent_id: 'agent-1',
+      conversation_id: 'conversation-1', turn_id: 'turn-1', source_attempt_id: 'attempt-1',
+      attempt_id: 'attempt-2', continuation_id: 'continuation-1', conversation_version: 8,
+    },
+  };
+
+  function prepareRecoverySource() {
+    exportAgentTurnDiagnostics.mockResolvedValue({
+      replay: {
+        conversationId: 'conversation-1', turnId: 'turn-1',
+        toolCalls: [{
+          toolCallId: 'tool-call-1', attemptId: 'attempt-1', approvalId: 'approval-1',
+          decisionRevision: 0n, status: AgentToolCallStatus.WAITING_APPROVAL,
+        }],
+      },
+    });
+    getAgentConversation.mockResolvedValue({ conversation_id: 'conversation-1', version: 7 });
+    toolRuntime.consume(approvalRequired);
+  }
+
+  it('submits rejection and recovery in one command after reading original source', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockResolvedValue(recoveryResponse);
+    const first = toolRuntime.submitDecision('tool-call-1', false, undefined, true);
+    expect(toolRuntime.submitDecision('tool-call-1', false, undefined, true)).toBe(first);
+    await first;
+    expect(submitAgentToolDecision).toHaveBeenCalledTimes(1);
+    expect(submitAgentToolDecision).toHaveBeenCalledWith(expect.objectContaining({
+      approved: false, recovery: recoveryIntent,
+    }));
+    expect(cancelAgentTurn).not.toHaveBeenCalled();
+    expect(toolRuntime.getProjection('tool-call-1')?.status).toBe('denied');
+    expect(publishEvent).toHaveBeenCalledWith(EVENT.AGENT_TURN_ADMITTED, {
+      conversationId: 'conversation-1', agentId: 'agent-1', turnId: 'turn-1', attemptId: 'attempt-2',
+    });
+  });
+
+  it('replays the exact recovery intent after a lost acknowledgement', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce(recoveryResponse);
+    await expect(toolRuntime.submitDecision('tool-call-1', false, undefined, true)).rejects.toThrow('connection lost');
+    const firstInput = submitAgentToolDecision.mock.calls[0][0];
+    getAgentConversation.mockResolvedValue({ version: 99 });
+    const reads = getAgentConversation.mock.calls.length;
+    await toolRuntime.submitDecision('tool-call-1', false, undefined, true);
+    expect(submitAgentToolDecision.mock.calls[1][0]).toEqual(firstInput);
+    expect(getAgentConversation).toHaveBeenCalledTimes(reads);
+  });
+
+  it.each([
+    null,
+    { ...recoveryResponse.recovery, attempt_id: 'attempt-1' },
+    { ...recoveryResponse.recovery, source_attempt_id: 'foreign' },
+    { ...recoveryResponse.recovery, conversation_version: 7 },
+  ])('rejects missing or contradictory recovery acknowledgement %s', async (recovery) => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockResolvedValue({ ...recoveryResponse, recovery });
+    await expect(toolRuntime.submitDecision('tool-call-1', false, undefined, true))
+      .rejects.toThrow('agent.toolDecisionResponseMismatch');
+    expect(toolRuntime.getProjection('tool-call-1')?.status).toBe('approval_required');
+  });
+
+  it('does not submit recovery when its actor scope changes during source lookup', async () => {
+    prepareRecoverySource();
+    let resolveConversation: ((value: { version: number }) => void) | undefined;
+    getAgentConversation.mockImplementation(() => new Promise((resolve) => { resolveConversation = resolve; }));
+    const command = toolRuntime.submitDecision('tool-call-1', false, undefined, true);
+    await vi.waitFor(() => expect(getAgentConversation).toHaveBeenCalledTimes(1));
+    toolRuntime.reset();
+    resolveConversation?.({ version: 7 });
+    await expect(command).rejects.toThrow('agent.toolDecisionUnavailable');
+    expect(submitAgentToolDecision).not.toHaveBeenCalled();
   });
 
   it('binds clarification answers to the decision and deduplicates identical submits', async () => {

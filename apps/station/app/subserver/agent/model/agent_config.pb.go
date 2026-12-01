@@ -279,7 +279,9 @@ type SubmitToolApprovalDecisionRequest struct {
 	IdempotencyKey   string                 `protobuf:"bytes,6,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	PayloadHash      string                 `protobuf:"bytes,7,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
 	// Required only when approving the ask_user clarification tool.
-	Answer        string `protobuf:"bytes,8,opt,name=answer,proto3" json:"answer,omitempty"`
+	Answer string `protobuf:"bytes,8,opt,name=answer,proto3" json:"answer,omitempty"`
+	// Explicit rejection and continuation admission; absent means ordinary denial.
+	Recovery      *ToolApprovalRecoveryIntent `protobuf:"bytes,9,opt,name=recovery,proto3" json:"recovery,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -370,25 +372,193 @@ func (x *SubmitToolApprovalDecisionRequest) GetAnswer() string {
 	return ""
 }
 
+func (x *SubmitToolApprovalDecisionRequest) GetRecovery() *ToolApprovalRecoveryIntent {
+	if x != nil {
+		return x.Recovery
+	}
+	return nil
+}
+
+type ToolApprovalRecoveryIntent struct {
+	state                       protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId              string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId                      string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	SourceAttemptId             string                 `protobuf:"bytes,3,opt,name=source_attempt_id,json=sourceAttemptId,proto3" json:"source_attempt_id,omitempty"`
+	ExpectedConversationVersion uint64                 `protobuf:"varint,4,opt,name=expected_conversation_version,json=expectedConversationVersion,proto3" json:"expected_conversation_version,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *ToolApprovalRecoveryIntent) Reset() {
+	*x = ToolApprovalRecoveryIntent{}
+	mi := &file_domain_agent_agent_config_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolApprovalRecoveryIntent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolApprovalRecoveryIntent) ProtoMessage() {}
+
+func (x *ToolApprovalRecoveryIntent) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_config_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolApprovalRecoveryIntent.ProtoReflect.Descriptor instead.
+func (*ToolApprovalRecoveryIntent) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ToolApprovalRecoveryIntent) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryIntent) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryIntent) GetSourceAttemptId() string {
+	if x != nil {
+		return x.SourceAttemptId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryIntent) GetExpectedConversationVersion() uint64 {
+	if x != nil {
+		return x.ExpectedConversationVersion
+	}
+	return 0
+}
+
+type ToolApprovalRecoveryAcknowledgement struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId      string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId              string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	SourceAttemptId     string                 `protobuf:"bytes,3,opt,name=source_attempt_id,json=sourceAttemptId,proto3" json:"source_attempt_id,omitempty"`
+	AttemptId           string                 `protobuf:"bytes,4,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ContinuationId      string                 `protobuf:"bytes,5,opt,name=continuation_id,json=continuationId,proto3" json:"continuation_id,omitempty"`
+	ConversationVersion uint64                 `protobuf:"varint,6,opt,name=conversation_version,json=conversationVersion,proto3" json:"conversation_version,omitempty"`
+	AgentId             string                 `protobuf:"bytes,7,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) Reset() {
+	*x = ToolApprovalRecoveryAcknowledgement{}
+	mi := &file_domain_agent_agent_config_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolApprovalRecoveryAcknowledgement) ProtoMessage() {}
+
+func (x *ToolApprovalRecoveryAcknowledgement) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_config_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolApprovalRecoveryAcknowledgement.ProtoReflect.Descriptor instead.
+func (*ToolApprovalRecoveryAcknowledgement) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) GetSourceAttemptId() string {
+	if x != nil {
+		return x.SourceAttemptId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) GetContinuationId() string {
+	if x != nil {
+		return x.ContinuationId
+	}
+	return ""
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) GetConversationVersion() uint64 {
+	if x != nil {
+		return x.ConversationVersion
+	}
+	return 0
+}
+
+func (x *ToolApprovalRecoveryAcknowledgement) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
 type SubmitToolApprovalDecisionResponse struct {
-	state            protoimpl.MessageState        `protogen:"open.v1"`
-	Accepted         bool                          `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
-	DecisionRevision uint64                        `protobuf:"varint,2,opt,name=decision_revision,json=decisionRevision,proto3" json:"decision_revision,omitempty"`
-	ApprovalId       string                        `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
-	ToolCallId       string                        `protobuf:"bytes,4,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
-	DecisionId       string                        `protobuf:"bytes,5,opt,name=decision_id,json=decisionId,proto3" json:"decision_id,omitempty"`
-	Approved         bool                          `protobuf:"varint,6,opt,name=approved,proto3" json:"approved,omitempty"`
-	IdempotencyKey   string                        `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	PayloadHash      string                        `protobuf:"bytes,8,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
-	ErrorCode        ToolApprovalDecisionErrorCode `protobuf:"varint,9,opt,name=error_code,json=errorCode,proto3,enum=peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode" json:"error_code,omitempty"`
-	OutcomeError     *ErrorPayload                 `protobuf:"bytes,10,opt,name=outcome_error,json=outcomeError,proto3" json:"outcome_error,omitempty"`
+	state            protoimpl.MessageState               `protogen:"open.v1"`
+	Accepted         bool                                 `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	DecisionRevision uint64                               `protobuf:"varint,2,opt,name=decision_revision,json=decisionRevision,proto3" json:"decision_revision,omitempty"`
+	ApprovalId       string                               `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	ToolCallId       string                               `protobuf:"bytes,4,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	DecisionId       string                               `protobuf:"bytes,5,opt,name=decision_id,json=decisionId,proto3" json:"decision_id,omitempty"`
+	Approved         bool                                 `protobuf:"varint,6,opt,name=approved,proto3" json:"approved,omitempty"`
+	IdempotencyKey   string                               `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	PayloadHash      string                               `protobuf:"bytes,8,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
+	ErrorCode        ToolApprovalDecisionErrorCode        `protobuf:"varint,9,opt,name=error_code,json=errorCode,proto3,enum=peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode" json:"error_code,omitempty"`
+	OutcomeError     *ErrorPayload                        `protobuf:"bytes,10,opt,name=outcome_error,json=outcomeError,proto3" json:"outcome_error,omitempty"`
+	Recovery         *ToolApprovalRecoveryAcknowledgement `protobuf:"bytes,11,opt,name=recovery,proto3" json:"recovery,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SubmitToolApprovalDecisionResponse) Reset() {
 	*x = SubmitToolApprovalDecisionResponse{}
-	mi := &file_domain_agent_agent_config_proto_msgTypes[5]
+	mi := &file_domain_agent_agent_config_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -400,7 +570,7 @@ func (x *SubmitToolApprovalDecisionResponse) String() string {
 func (*SubmitToolApprovalDecisionResponse) ProtoMessage() {}
 
 func (x *SubmitToolApprovalDecisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_agent_config_proto_msgTypes[5]
+	mi := &file_domain_agent_agent_config_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -413,7 +583,7 @@ func (x *SubmitToolApprovalDecisionResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SubmitToolApprovalDecisionResponse.ProtoReflect.Descriptor instead.
 func (*SubmitToolApprovalDecisionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{5}
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SubmitToolApprovalDecisionResponse) GetAccepted() bool {
@@ -486,6 +656,13 @@ func (x *SubmitToolApprovalDecisionResponse) GetOutcomeError() *ErrorPayload {
 	return nil
 }
 
+func (x *SubmitToolApprovalDecisionResponse) GetRecovery() *ToolApprovalRecoveryAcknowledgement {
+	if x != nil {
+		return x.Recovery
+	}
+	return nil
+}
+
 var File_domain_agent_agent_config_proto protoreflect.FileDescriptor
 
 const file_domain_agent_agent_config_proto_rawDesc = "" +
@@ -501,7 +678,7 @@ const file_domain_agent_agent_config_proto_rawDesc = "" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\">\n" +
 	"\x17GetHiddenModelsResponse\x12#\n" +
-	"\rhidden_models\x18\x01 \x03(\tR\fhiddenModels\"\xb4\x02\n" +
+	"\rhidden_models\x18\x01 \x03(\tR\fhiddenModels\"\x88\x03\n" +
 	"!SubmitToolApprovalDecisionRequest\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12 \n" +
@@ -513,7 +690,22 @@ const file_domain_agent_agent_config_proto_rawDesc = "" +
 	"\bapproved\x18\x05 \x01(\bR\bapproved\x12'\n" +
 	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\x12!\n" +
 	"\fpayload_hash\x18\a \x01(\tR\vpayloadHash\x12\x16\n" +
-	"\x06answer\x18\b \x01(\tR\x06answer\"\xe2\x03\n" +
+	"\x06answer\x18\b \x01(\tR\x06answer\x12R\n" +
+	"\brecovery\x18\t \x01(\v26.peers_touch.model.agent.v1.ToolApprovalRecoveryIntentR\brecovery\"\xce\x01\n" +
+	"\x1aToolApprovalRecoveryIntent\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12*\n" +
+	"\x11source_attempt_id\x18\x03 \x01(\tR\x0fsourceAttemptId\x12B\n" +
+	"\x1dexpected_conversation_version\x18\x04 \x01(\x04R\x1bexpectedConversationVersion\"\xa9\x02\n" +
+	"#ToolApprovalRecoveryAcknowledgement\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12*\n" +
+	"\x11source_attempt_id\x18\x03 \x01(\tR\x0fsourceAttemptId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x04 \x01(\tR\tattemptId\x12'\n" +
+	"\x0fcontinuation_id\x18\x05 \x01(\tR\x0econtinuationId\x121\n" +
+	"\x14conversation_version\x18\x06 \x01(\x04R\x13conversationVersion\x12\x19\n" +
+	"\bagent_id\x18\a \x01(\tR\aagentId\"\xbf\x04\n" +
 	"\"SubmitToolApprovalDecisionResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12+\n" +
 	"\x11decision_revision\x18\x02 \x01(\x04R\x10decisionRevision\x12\x1f\n" +
@@ -529,7 +721,8 @@ const file_domain_agent_agent_config_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\t \x01(\x0e29.peers_touch.model.agent.v1.ToolApprovalDecisionErrorCodeR\terrorCode\x12M\n" +
 	"\routcome_error\x18\n" +
-	" \x01(\v2(.peers_touch.model.agent.v1.ErrorPayloadR\foutcomeError*\x9d\x03\n" +
+	" \x01(\v2(.peers_touch.model.agent.v1.ErrorPayloadR\foutcomeError\x12[\n" +
+	"\brecovery\x18\v \x01(\v2?.peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgementR\brecovery*\x9d\x03\n" +
 	"\x1dToolApprovalDecisionErrorCode\x121\n" +
 	"-TOOL_APPROVAL_DECISION_ERROR_CODE_UNSPECIFIED\x10\x00\x124\n" +
 	"0TOOL_APPROVAL_DECISION_ERROR_CODE_STALE_REVISION\x10\x01\x12:\n" +
@@ -552,25 +745,29 @@ func file_domain_agent_agent_config_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_agent_agent_config_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_domain_agent_agent_config_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_domain_agent_agent_config_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_domain_agent_agent_config_proto_goTypes = []any{
-	(ToolApprovalDecisionErrorCode)(0),         // 0: peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode
-	(*HideModelRequest)(nil),                   // 1: peers_touch.model.agent.v1.HideModelRequest
-	(*HideModelResponse)(nil),                  // 2: peers_touch.model.agent.v1.HideModelResponse
-	(*GetHiddenModelsRequest)(nil),             // 3: peers_touch.model.agent.v1.GetHiddenModelsRequest
-	(*GetHiddenModelsResponse)(nil),            // 4: peers_touch.model.agent.v1.GetHiddenModelsResponse
-	(*SubmitToolApprovalDecisionRequest)(nil),  // 5: peers_touch.model.agent.v1.SubmitToolApprovalDecisionRequest
-	(*SubmitToolApprovalDecisionResponse)(nil), // 6: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse
-	(*ErrorPayload)(nil),                       // 7: peers_touch.model.agent.v1.ErrorPayload
+	(ToolApprovalDecisionErrorCode)(0),          // 0: peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode
+	(*HideModelRequest)(nil),                    // 1: peers_touch.model.agent.v1.HideModelRequest
+	(*HideModelResponse)(nil),                   // 2: peers_touch.model.agent.v1.HideModelResponse
+	(*GetHiddenModelsRequest)(nil),              // 3: peers_touch.model.agent.v1.GetHiddenModelsRequest
+	(*GetHiddenModelsResponse)(nil),             // 4: peers_touch.model.agent.v1.GetHiddenModelsResponse
+	(*SubmitToolApprovalDecisionRequest)(nil),   // 5: peers_touch.model.agent.v1.SubmitToolApprovalDecisionRequest
+	(*ToolApprovalRecoveryIntent)(nil),          // 6: peers_touch.model.agent.v1.ToolApprovalRecoveryIntent
+	(*ToolApprovalRecoveryAcknowledgement)(nil), // 7: peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement
+	(*SubmitToolApprovalDecisionResponse)(nil),  // 8: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse
+	(*ErrorPayload)(nil),                        // 9: peers_touch.model.agent.v1.ErrorPayload
 }
 var file_domain_agent_agent_config_proto_depIdxs = []int32{
-	0, // 0: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.error_code:type_name -> peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode
-	7, // 1: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.outcome_error:type_name -> peers_touch.model.agent.v1.ErrorPayload
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	6, // 0: peers_touch.model.agent.v1.SubmitToolApprovalDecisionRequest.recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoveryIntent
+	0, // 1: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.error_code:type_name -> peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode
+	9, // 2: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.outcome_error:type_name -> peers_touch.model.agent.v1.ErrorPayload
+	7, // 3: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_agent_config_proto_init() }
@@ -585,7 +782,7 @@ func file_domain_agent_agent_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_agent_config_proto_rawDesc), len(file_domain_agent_agent_config_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

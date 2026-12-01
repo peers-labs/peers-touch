@@ -56,7 +56,11 @@ class AgentToolCallStateMachineTest(unittest.TestCase):
         dispatch = _read("apps/station/app/subserver/agent/service/tool_dispatch_service.go")
         redaction = _read("apps/station/app/subserver/agent/service/diagnostic_redaction.go")
         coverage = _read("apps/station/app/subserver/agent/service/turn_evidence_test.go")
-        self.assertIn("redactArguments(string(call.Arguments))", dispatch)
+        self.assertRegex(
+            dispatch,
+            r"RedactedArguments:\s*redactArguments\(string\(boundedArguments\)\)",
+        )
+        self.assertRegex(dispatch, r"ArgumentsHash:\s*hashBytes\(boundedArguments\)")
         self.assertIn("func TestRedactArgumentsSanitizesDiagnosticPayload", coverage)
         for keyword in ("api_key", "token", "password", "secret", "credential"):
             with self.subTest(keyword=keyword):
@@ -263,9 +267,20 @@ class AgentAttachmentTest(unittest.TestCase):
 
     def test_mime_type_whitelist(self) -> None:
         source = _read("apps/station/app/subserver/agent/service/attachment_admission_service.go")
-        self.assertIn("func attachmentMimeAllowed", source)
-        self.assertIn('"image/png", "application/pdf"', source)
-        self.assertIn("attachmentContentMatches", source)
+        expected = {"image/png", "image/jpeg", "application/pdf", "text/plain"}
+        for function in ("attachmentMimeAllowed", "attachmentContentMatches"):
+            with self.subTest(function=function):
+                body = re.search(
+                    rf"func {function}\([^)]*\)[^{{]*\{{(.*?)\n\}}",
+                    source, re.DOTALL,
+                )
+                self.assertIsNotNone(body)
+                cases = re.findall(r"case ([^:]+):", body.group(1))
+                actual = {
+                    mime for case in cases for mime in re.findall(r'"([^"]+)"', case)
+                }
+                self.assertEqual(actual, expected)
+                self.assertRegex(body.group(1), r"default:\s*return false")
 
 
 class AgentDiagnosticsTest(unittest.TestCase):
@@ -300,14 +315,22 @@ class AgentDiagnosticsTest(unittest.TestCase):
             "turn details/export must expose the stable turn-details selector",
         )
 
-    def test_source_attribution_badges_in_assistant_message(self) -> None:
+    def test_turn_attribution_in_assistant_message(self) -> None:
         source = _read("apps/desktop/src/components/messages/AssistantMessage.tsx")
+        attribution = _read("apps/desktop/src/components/messages/TurnAttribution.tsx")
         self.assertIn(
-            "data-source-badges",
+            "isTurnTail && <TurnAttribution projection={message.turnAttribution}",
             source,
-            "assistant messages must expose the stable source-badge group selector",
+            "the final assistant message must consume the original Turn attribution",
         )
-        self.assertIn("data-source-badge", source)
+        for selector in (
+            "data-turn-attribution",
+            "data-turn-attribution-turn-id={projection.turnId}",
+            "data-turn-attribution-attempt-id={projection.attemptId}",
+            "data-attribution-kind={meta.localeKey}",
+        ):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, attribution)
 
     def test_capability_warning_in_chat_input(self) -> None:
         source = _read("apps/desktop/src/components/ChatInput.tsx")
@@ -365,7 +388,23 @@ class AgentToolRuntimeTest(unittest.TestCase):
 
     def test_tool_runtime_handles_approve_and_deny(self) -> None:
         source = _read("apps/desktop/src/runtimes/toolRuntime.ts")
-        self.assertIn("submitDecision(toolCallId: string, approved: boolean)", source)
+        self.assertRegex(
+            source,
+            r"submitDecision\(toolCallId: string, approved: boolean, answer\?: string\)"
+            r": Promise<AgentToolDecisionIntentResponse>",
+        )
+        for field in (
+            "approval_id: projection.approvalId",
+            "tool_call_id: projection.toolCallId",
+            "decision_id: decisionId",
+            "expected_revision: projection.decisionRevision",
+            "idempotency_key: decisionId",
+            "...(answer !== undefined ? { answer } : {})",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, source)
+        self.assertIn("api.submitAgentToolDecision(input)", source)
+        self.assertIn("approved: response.approved", source)
         self.assertIn("status: approved ? 'approved' : 'denied'", source)
         self.assertIn("event.event === 'tool_approval_required'", source)
 

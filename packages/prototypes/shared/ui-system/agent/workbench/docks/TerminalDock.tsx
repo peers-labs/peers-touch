@@ -1,200 +1,183 @@
 /**
- * TerminalDock — device-held shell sessions rendered inside the work area.
+ * TerminalDock — one shell per tab, opened directly in the task workspace.
  *
- * Parity with production TerminalPanel: a shell tab strip (dead shells keep
- * their exit output until the tab closes), an add menu for a new shell or a
- * custom command, and a read-only output surface. The output itself is the
- * peers-ui TerminalSurface primitive — this dock owns no PTY and spawns no
- * process, it only feeds the seeded append-only line stream.
+ * The only chrome is the zsh tab strip and the shell prompt. There is no
+ * start form, command/argument launcher, status tag, cwd header or kill
+ * button: `+` opens another shell in the same workspace, and the current
+ * directory is expressed by the prompt itself. Each shell keeps its own
+ * output and draft while the Workbench stays mounted. The dock owns no PTY;
+ * the deterministic line stream only demonstrates in-shell typing.
  */
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
-  Button, Empty, Flex, Icon, IconButton, Popover, ScrollArea, TerminalSurface, Text, TextField,
+  Button, Flex, Icon, IconButton, ScrollArea, TerminalSurface, TextArea, type TerminalLine,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../../prefs';
-import { SEED_TERMINAL_SESSIONS, TERMINAL_PLACEMENT_ROOT } from '../workbench-data';
-import type { TerminalSessionSeed, TerminalSessionStatus } from '../types';
+import type { WorkspaceChoice } from '../../conversation/composer-data';
+import { SEED_FILE_TREE } from '../workbench-data';
 
-let sessionSeq = 100;
-
-function shellLabel(command: string): string {
-  return command.split('/').filter(Boolean).pop() ?? command;
+interface PreviewShell {
+  sessionId: string;
+  cwd: string;
+  lines: TerminalLine[];
+  draft: string;
 }
 
-export function TerminalDock() {
+export interface TerminalWorkspaceState {
+  sessions: PreviewShell[];
+  activeId: string;
+  nextNumber: number;
+}
+
+function basename(path: string): string {
+  return path.split('/').filter(Boolean).pop() ?? path;
+}
+
+function shellCwd(workspace: WorkspaceChoice): string {
+  return workspace.kind === 'local' ? workspace.detail : '/workspace';
+}
+
+function makeShell(workspace: WorkspaceChoice, number: number): PreviewShell {
+  return { sessionId: `${workspace.id}-shell-${number}`, cwd: shellCwd(workspace), lines: [], draft: '' };
+}
+
+/** Opening the terminal already means one shell in the selected workspace. */
+export function createTerminalWorkspace(workspace: WorkspaceChoice): TerminalWorkspaceState {
+  const shell = makeShell(workspace, 1);
+  return { sessions: [shell], activeId: shell.sessionId, nextNumber: 2 };
+}
+
+export function TerminalDock({ workspace, state, onChange }: {
+  workspace: WorkspaceChoice;
+  state: TerminalWorkspaceState;
+  onChange: (state: TerminalWorkspaceState) => void;
+}) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
-  const [sessions, setSessions] = useState<readonly TerminalSessionSeed[]>(SEED_TERMINAL_SESSIONS);
-  const [activeId, setActiveId] = useState<string>(SEED_TERMINAL_SESSIONS[0].sessionId);
-  const [customOpen, setCustomOpen] = useState(false);
-  const [command, setCommand] = useState('');
-  const [args, setArgs] = useState('');
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const active = state.sessions.find(item => item.sessionId === state.activeId) ?? state.sessions[0];
 
-  const active = sessions.find(session => session.sessionId === activeId) ?? null;
+  useEffect(() => { inputRef.current?.focus(); }, [active.sessionId]);
 
-  const addSession = (rawCommand: string, status: TerminalSessionStatus = 'running') => {
-    const id = `term-${(sessionSeq += 1)}`;
-    const session: TerminalSessionSeed = {
-      sessionId: id,
-      command: rawCommand,
-      cwd: TERMINAL_PLACEMENT_ROOT,
-      placement: 'desktop',
-      status,
-      lines: status === 'running'
-        ? [{ id: `${id}-l1`, stream: 'system', text: `spawned · ${rawCommand}` }]
-        : [{ id: `${id}-l1`, stream: 'system', text: `exited · ${rawCommand}` }],
-    };
-    setSessions(previous => [...previous, session]);
-    setActiveId(id);
+  const patchActive = (patch: Partial<PreviewShell>) => onChange({
+    ...state,
+    sessions: state.sessions.map(item => (item.sessionId === active.sessionId ? { ...item, ...patch } : item)),
+  });
+
+  const newShell = () => {
+    const shell = makeShell(workspace, state.nextNumber);
+    onChange({ sessions: [...state.sessions, shell], activeId: shell.sessionId, nextNumber: state.nextNumber + 1 });
   };
 
-  const startCustom = () => {
-    const value = command.trim();
-    if (!value) return;
-    addSession([value, args.trim()].filter(Boolean).join(' '));
-    setCommand('');
-    setArgs('');
-    setCustomOpen(false);
-  };
-
-  const kill = (sessionId: string) => {
-    setSessions(previous => previous.map(session => (
-      session.sessionId === sessionId
-        ? {
-          ...session,
-          status: 'killed',
-          lines: [...session.lines, { id: `${sessionId}-kill`, stream: 'system', text: t('agent.wb.terminal.killedLine') }],
-        }
-        : session
-    )));
-  };
-
-  const close = (sessionId: string) => {
-    setSessions((previous) => {
-      const next = previous.filter(session => session.sessionId !== sessionId);
-      if (sessionId === activeId) setActiveId(next[next.length - 1]?.sessionId ?? '');
-      return next;
+  const closeShell = (id: string) => {
+    if (state.sessions.length === 1) return;
+    const sessions = state.sessions.filter(item => item.sessionId !== id);
+    onChange({
+      ...state,
+      sessions,
+      activeId: state.activeId === id ? sessions[sessions.length - 1].sessionId : state.activeId,
     });
   };
 
-  const addMenu = (
-    <div className="pa-pop-panel pa-wb-term__menu" data-pt-wb-terminal-menu>
-      <Button actionId="wb.terminal.new-shell" emphasis="quiet" fullWidth
-        label={t('agent.wb.terminal.newShell')}
-        leading={<Icon iconId="plus" size={14} />}
-        onActivate={() => { addSession('zsh'); setCustomOpen(false); }} />
-      <Button actionId="wb.terminal.custom-toggle" emphasis="quiet" fullWidth
-        label={t('agent.wb.terminal.customCommand')}
-        leading={<Icon iconId="terminal" size={14} />}
-        onActivate={() => setCustomOpen(open => !open)} />
-      {customOpen && (
-        <Flex direction="row" gap={6} className="pa-wb-term__custom">
-          <TextField
-            value={command}
-            aria-label={t('agent.wb.terminal.command')}
-            placeholder={t('agent.wb.terminal.command')}
-            data-pt-wb-terminal-command
-            onValueChange={setCommand}
-            onEnter={startCustom}
-          />
-          <TextField
-            value={args}
-            aria-label={t('agent.wb.terminal.args')}
-            placeholder={t('agent.wb.terminal.args')}
-            data-pt-wb-terminal-args
-            onValueChange={setArgs}
-            onEnter={startCustom}
-          />
-          <Button actionId="wb.terminal.start" emphasis="primary" density="compact"
-            label={t('agent.wb.terminal.start')} data-pt-wb-terminal-start
-            availability={command.trim() ? undefined : { kind: 'disabled', reason: t('agent.wb.terminal.command') }}
-            onActivate={startCustom} />
-        </Flex>
-      )}
-    </div>
-  );
+  const runCommand = () => {
+    const command = active.draft.trim();
+    if (!command) return;
+    if (command === 'clear') { patchActive({ lines: [], draft: '' }); return; }
+    const output = command === 'pwd'
+      ? active.cwd
+      : command === 'ls' && workspace.kind === 'local'
+        ? SEED_FILE_TREE.filter(item => item.status !== 'D').map(item => item.name).join('  ')
+        : command.startsWith('echo ')
+          ? command.slice(5)
+          : t('agent.wb.terminal.previewCommand');
+    const base = `${active.sessionId}-${active.lines.length}`;
+    patchActive({
+      draft: '',
+      lines: [
+        ...active.lines,
+        { id: `${base}-in`, stream: 'stdin', text: command },
+        { id: `${base}-out`, stream: 'stdout', text: output },
+      ],
+    });
+  };
 
   return (
-    <div className="pa-wb-dock pa-wb-term" data-pt-wb-terminal-panel>
+    <div className="pa-wb-dock pa-wb-term" data-pt-wb-terminal-panel data-pt-terminal-workspace={workspace.id}>
       <Flex direction="row" align="center" gap={2} className="pa-wb-term__strip">
         <ScrollArea className="pa-wb-term__tabs">
-          {sessions.map(session => {
-            const dead = session.status !== 'running';
-            return (
+          <Flex direction="row" align="center" gap={2}>
+            {state.sessions.map((session, index) => (
               <Flex key={session.sessionId} direction="row" align="center"
-                className="pa-wb-term__tab-wrap" data-pt-wb-terminal-session={session.sessionId}
-                data-pt-wb-terminal-status={session.status}>
+                className="pa-wb-term__tab-wrap" data-pt-wb-terminal-session={session.sessionId}>
                 <Button
                   actionId={`wb.terminal.tab.${session.sessionId}`}
-                  emphasis="quiet"
+                  emphasis={session.sessionId === active.sessionId ? 'secondary' : 'quiet'}
                   density="compact"
                   className="pa-wb-term__tab"
-                  aria-current={session.sessionId === activeId ? 'page' : undefined}
-                  title={`${t(`agent.wb.terminal.placement.${session.placement}`)} · ${session.cwd}`}
-                  onActivate={() => setActiveId(session.sessionId)}
-                >
-                  <span data-pt-wb-terminal-tab-name>{shellLabel(session.command)}</span>
-                  {dead && (
-                    <Icon
-                      iconId="circle-slash"
-                      size={12}
-                      className="pa-wb-term__dead"
-                      data-pt-wb-terminal-exit-mark
-                    />
-                  )}
-                </Button>
-                <IconButton
-                  actionId={`wb.terminal.close.${session.sessionId}`}
-                  iconId="close"
-                  iconSize={12}
-                  label={t('agent.common.cancel')}
-                  emphasis="quiet"
-                  density="compact"
-                  data-pt-wb-terminal-close={session.sessionId}
-                  onActivate={() => close(session.sessionId)}
+                  aria-current={session.sessionId === active.sessionId ? 'page' : undefined}
+                  leading={<Icon iconId="terminal" size={13} />}
+                  label={`zsh ${index + 1}`}
+                  onActivate={() => onChange({ ...state, activeId: session.sessionId })}
                 />
+                {state.sessions.length > 1 && (
+                  <IconButton
+                    actionId={`wb.terminal.close.${session.sessionId}`}
+                    iconId="close"
+                    iconSize={11}
+                    label={t('agent.wb.terminal.closeShell')}
+                    emphasis="quiet"
+                    density="compact"
+                    className="pa-wb-term__tab-close"
+                    onActivate={() => closeShell(session.sessionId)}
+                  />
+                )}
               </Flex>
-            );
-          })}
+            ))}
+          </Flex>
         </ScrollArea>
-        <Popover label={t('agent.wb.terminal.newShell')} placement="bottom" content={addMenu}>
-          <IconButton actionId="wb.terminal.add" iconId="plus" iconSize={14}
-            label={t('agent.wb.terminal.newShell')} emphasis="quiet" density="compact"
-            data-pt-wb-terminal-add />
-        </Popover>
+        <IconButton
+          actionId="wb.terminal.add"
+          iconId="plus"
+          iconSize={15}
+          label={t('agent.wb.terminal.newShell')}
+          emphasis="quiet"
+          density="compact"
+          data-pt-wb-terminal-add
+          onActivate={newShell}
+        />
       </Flex>
 
-      {active ? (
-        <TerminalSurface
-          className="pa-wb-term__surface"
-          viewportClassName="pa-wb-term__viewport"
-          lines={active.lines}
-          status={active.status}
-          exitCode={active.exitCode}
-          command={active.command}
-          cwd={active.cwd}
-          maxHeight="100%"
-          runningLabel={t('agent.wb.terminal.running')}
-          exitedLabel={t('agent.wb.terminal.exited')}
-          killedLabel={t('agent.wb.terminal.killed')}
-          unknownLabel={t('agent.wb.terminal.unknown')}
-          exitLabel={t('agent.wb.terminal.exit')}
-          emptyLabel={t('agent.wb.terminal.empty')}
-          data-pt-wb-terminal-surface
-          actions={active.status === 'running' ? (
-            <IconButton actionId={`wb.terminal.kill.${active.sessionId}`} iconId="square"
-              iconSize={13} label={t('agent.wb.terminal.kill')} emphasis="quiet" density="compact"
-              tone="danger" onActivate={() => kill(active.sessionId)} />
-          ) : undefined}
-        />
-      ) : (
-        <div className="pa-wb-dock--centered" data-pt-wb-terminal-empty>
-          <Empty description={t('agent.wb.terminal.noSession')} />
-        </div>
-      )}
-      <Text tone="muted" className="pa-wb-term__placement">
-        {t(`agent.wb.terminal.placement.${active?.placement ?? 'desktop'}`)} · {active?.cwd ?? TERMINAL_PLACEMENT_ROOT}
-      </Text>
+      <TerminalSurface
+        className="pa-wb-term__surface"
+        appearance="embedded"
+        chrome={false}
+        lines={active.lines}
+        status="running"
+        maxHeight="100%"
+        emptyLabel=""
+        data-pt-wb-terminal-surface
+        input={(
+          <Flex direction="row" align="center" gap={6} className="pa-wb-term__prompt-row">
+            <span className="pa-wb-term__prompt" aria-hidden="true"
+              title={`peers@agent ${basename(active.cwd)} %`}>
+              peers@agent {basename(active.cwd)} %
+            </span>
+            <TextArea
+              ref={inputRef}
+              value={active.draft}
+              framing="embedded"
+              minimumRows={1}
+              maximumRows={4}
+              density="compact"
+              aria-label={t('agent.wb.terminal.input')}
+              data-pt-terminal-input
+              className="pa-wb-term__input"
+              onValueChange={draft => patchActive({ draft })}
+              onEnter={event => { if (event.shiftKey) return; event.preventDefault(); runCommand(); }}
+            />
+          </Flex>
+        )}
+      />
     </div>
   );
 }

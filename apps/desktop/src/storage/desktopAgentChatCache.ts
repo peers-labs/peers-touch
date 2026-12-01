@@ -69,7 +69,7 @@ function toCachedConversation(conversation: {
   };
 }
 
-function toCachedMessage(message: {
+export function toCachedMessage(message: {
   message_id: string;
   conversation_id: string;
   turn_id?: string;
@@ -113,6 +113,7 @@ function toCachedMessage(message: {
       authorizationScope: attachment.authorization_scope,
       expiresAt: attachment.expires_at,
       extractedContentRef: attachment.extracted_content_ref,
+      sourceJson: attachment.source ? JSON.stringify(attachment.source) : undefined,
     })),
     reconciliationSource: 'station-list',
     createdAt: message.created_at,

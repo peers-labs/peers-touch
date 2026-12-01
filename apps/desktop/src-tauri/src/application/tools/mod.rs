@@ -4,9 +4,16 @@ use crate::error::{AppResult, ErrorCode};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+pub(crate) mod shell_process;
+mod workspace_file;
+use shell_process::{spawn_shell, ExecutionControl};
+use workspace_file::WorkspaceFile;
+pub(crate) mod result_failure;
+mod file_diff;
+use file_diff::bounded_unified_diff;
 
 /// Typed device execution failure codes surfaced verbatim through the
 /// capability receipt error_code. Keep in sync with
@@ -24,10 +31,13 @@ pub(crate) struct ToolError {
 
 impl ToolError {
     fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self {
+            code,
+            message: message.into(),
+        }
     }
 
-    fn execution_failed(message: impl Into<String>) -> Self {
+    pub(crate) fn execution_failed(message: impl Into<String>) -> Self {
         Self::new(ERR_EXECUTION_FAILED, message)
     }
 
@@ -99,10 +109,6 @@ impl ShellMode {
         }
     }
 }
-/// Maximum unified diff surfaced in a tool result / artifact receipt.
-const DIFF_CAP_CHARS: usize = 16_000;
-/// Refuse quadratic LCS work on pathological files.
-const DIFF_MAX_LCS_CELLS: usize = 2_000_000;
 
 fn success_payload(command: &str, data: serde_json::Value) -> AppResult<StubPayload> {
     AppResult::success(StubPayload {
@@ -218,7 +224,7 @@ pub fn builtin_tool_registry_entries() -> Vec<Value> {
         builtin_tool(
             "local_file_write",
             "filesystem",
-            "Create or overwrite a UTF-8 file inside the approved workspace after user approval.",
+            "Create or overwrite a UTF-8 file, including missing parent directories, inside the approved workspace after user approval.",
             "high",
             true,
             "desktop-rust",
@@ -339,6 +345,26 @@ pub fn execute_builtin_local_tool(
     call_id: Option<&str>,
     shell_mode: ShellMode,
 ) -> Result<Value, ToolError> {
+    execute_builtin_local_tool_with_control(
+        tool_name,
+        arguments,
+        workspace_root,
+        allowed_roots,
+        call_id,
+        shell_mode,
+        None,
+    )
+}
+
+pub(crate) fn execute_builtin_local_tool_with_control(
+    tool_name: &str,
+    arguments: Value,
+    workspace_root: Option<&str>,
+    allowed_roots: Option<&[String]>,
+    call_id: Option<&str>,
+    shell_mode: ShellMode,
+    control: Option<std::sync::Arc<ExecutionControl>>,
+) -> Result<Value, ToolError> {
     let started = Instant::now();
     let output = match tool_name {
         "local_file_read" => execute_file_read(&arguments, workspace_root, allowed_roots),
@@ -346,16 +372,26 @@ pub fn execute_builtin_local_tool(
         "local_clipboard_read" => execute_clipboard_read(),
         "local_clipboard_write" => execute_clipboard_write(&arguments),
         "local_shell_safe" => execute_shell_safe(&arguments, workspace_root, allowed_roots),
-        "local_file_write" => execute_file_write(&arguments, workspace_root, allowed_roots),
-        "local_file_edit" => execute_file_edit(&arguments, workspace_root, allowed_roots),
-        "local_shell_exec" => {
-            execute_shell_command(&arguments, workspace_root, allowed_roots, shell_mode)
-        }
+        "local_file_write" => execute_file_write(
+            &arguments, workspace_root, allowed_roots,
+            control.as_deref().ok_or_else(|| ToolError::execution_failed("CLIENT_TOOL_RESOURCE_CAPTURE_REQUIRED"))?,
+        ),
+        "local_file_edit" => execute_file_edit(
+            &arguments, workspace_root, allowed_roots,
+            control.as_deref().ok_or_else(|| ToolError::execution_failed("CLIENT_TOOL_RESOURCE_CAPTURE_REQUIRED"))?,
+        ),
+        "local_shell_exec" => execute_shell_command(
+            &arguments,
+            workspace_root,
+            allowed_roots,
+            shell_mode,
+            control,
+        ),
         other => Err(ToolError::execution_failed(format!(
             "unsupported builtin local tool: {other}"
         ))),
     }?;
-    Ok(json!({
+    let mut result = json!({
         "ok": true,
         "toolName": tool_name,
         "callId": call_id.unwrap_or_default(),
@@ -370,7 +406,27 @@ pub fn execute_builtin_local_tool(
             "shellAccess": if shell_mode == ShellMode::FullAccess { "full" } else { "standard" },
             "executedAt": now_rfc3339()
         }
-    }))
+    });
+    if tool_name == "local_shell_exec" && result["output"]["exit_code"] != 0 {
+        let output = &result["output"];
+        let reason = output["failure_reason"]
+            .as_str()
+            .unwrap_or("command failed");
+        let error = ToolError::new(
+            if output["timed_out"] == true {
+                ERR_COMMAND_TIMEOUT
+            } else {
+                ERR_EXECUTION_FAILED
+            },
+            reason,
+        );
+        result["ok"] = Value::Bool(false);
+        result["failure"] =
+            result_failure::builtin_failure_result(tool_name, call_id.unwrap_or_default(), &error)
+                ["failure"]
+                .clone();
+    }
+    Ok(result)
 }
 
 fn execute_file_read(
@@ -427,16 +483,18 @@ fn execute_workspace_list(
         )));
     }
     let mut entries = Vec::new();
-    for entry in
-        fs::read_dir(&resolved).map_err(|error| ToolError::execution_failed(format!("failed to list directory: {error}")))?
-    {
+    for entry in fs::read_dir(&resolved).map_err(|error| {
+        ToolError::execution_failed(format!("failed to list directory: {error}"))
+    })? {
         if entries.len() >= limit {
             break;
         }
-        let entry = entry.map_err(|error| ToolError::execution_failed(format!("failed to read directory entry: {error}")))?;
-        let metadata = entry
-            .metadata()
-            .map_err(|error| ToolError::execution_failed(format!("failed to read entry metadata: {error}")))?;
+        let entry = entry.map_err(|error| {
+            ToolError::execution_failed(format!("failed to read directory entry: {error}"))
+        })?;
+        let metadata = entry.metadata().map_err(|error| {
+            ToolError::execution_failed(format!("failed to read entry metadata: {error}"))
+        })?;
         entries.push(json!({
             "name": entry.file_name().to_string_lossy(),
             "path": entry.path().display().to_string(),
@@ -451,21 +509,23 @@ fn execute_workspace_list(
 }
 
 fn execute_clipboard_read() -> Result<Value, ToolError> {
-    let mut clipboard = arboard::Clipboard::new()
-        .map_err(|error| ToolError::execution_failed(format!("native clipboard is unavailable: {error}")))?;
-    let text = clipboard
-        .get_text()
-        .map_err(|error| ToolError::execution_failed(format!("native clipboard read failed: {error}")))?;
+    let mut clipboard = arboard::Clipboard::new().map_err(|error| {
+        ToolError::execution_failed(format!("native clipboard is unavailable: {error}"))
+    })?;
+    let text = clipboard.get_text().map_err(|error| {
+        ToolError::execution_failed(format!("native clipboard read failed: {error}"))
+    })?;
     Ok(json!({ "text": text }))
 }
 
 fn execute_clipboard_write(arguments: &Value) -> Result<Value, ToolError> {
     let text = required_string(arguments, "text").map_err(ToolError::execution_failed)?;
-    let mut clipboard = arboard::Clipboard::new()
-        .map_err(|error| ToolError::execution_failed(format!("native clipboard is unavailable: {error}")))?;
-    clipboard
-        .set_text(text.clone())
-        .map_err(|error| ToolError::execution_failed(format!("native clipboard write failed: {error}")))?;
+    let mut clipboard = arboard::Clipboard::new().map_err(|error| {
+        ToolError::execution_failed(format!("native clipboard is unavailable: {error}"))
+    })?;
+    clipboard.set_text(text.clone()).map_err(|error| {
+        ToolError::execution_failed(format!("native clipboard write failed: {error}"))
+    })?;
     Ok(json!({ "written": true, "bytes": text.len() }))
 }
 
@@ -474,8 +534,7 @@ fn execute_shell_safe(
     workspace_root: Option<&str>,
     allowed_roots: Option<&[String]>,
 ) -> Result<Value, ToolError> {
-    let operation =
-        required_string(arguments, "operation").map_err(ToolError::execution_failed)?;
+    let operation = required_string(arguments, "operation").map_err(ToolError::execution_failed)?;
     match operation.as_str() {
         "pwd" => Ok(json!({
             "workspace": workspace_base(workspace_root)
@@ -494,64 +553,63 @@ fn execute_shell_safe(
 /// blobs need a dedicated chunked protocol and must fail closed here.
 const MAX_WRITE_BYTES: usize = 64 * 1024;
 
-fn hash_file(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    Some(hex::encode(Sha256::digest(bytes)))
-}
-
 fn execute_file_write(
     arguments: &Value,
     workspace_root: Option<&str>,
-    allowed_roots: Option<&[String]>,
+    _allowed_roots: Option<&[String]>,
+    control: &ExecutionControl,
 ) -> Result<Value, ToolError> {
     let path = required_string(arguments, "path").map_err(ToolError::execution_failed)?;
-    let content = required_string(arguments, "content").map_err(ToolError::execution_failed)?;
+    let content = required_file_text(arguments, "content")?;
     if content.len() > MAX_WRITE_BYTES {
         return Err(ToolError::execution_failed(format!(
             "file content exceeds {MAX_WRITE_BYTES} bytes; chunked writes are not supported"
         )));
     }
-    let resolved = resolve_guarded_path_for_write(workspace_root, allowed_roots, &path)?;
-    if let Some(parent) = resolved.parent() {
-        if !parent.is_dir() {
-            return Err(ToolError::execution_failed(
-                "parent directory does not exist",
-            ));
-        }
-    }
-    let before_text = fs::read_to_string(&resolved).ok();
-    let before_hash = hash_file(&resolved);
-    let before_size = fs::metadata(&resolved).map(|meta| meta.len()).ok();
-    let created = before_hash.is_none();
-    let temp_path = resolved.with_extension(format!(
-        "{}.tmp",
-        resolved
-            .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or("part")
-    ));
-    {
-        let mut temp = fs::File::create(&temp_path)
-            .map_err(|error| ToolError::execution_failed(format!("failed to create temporary file: {error}")))?;
-        temp.write_all(content.as_bytes())
-            .map_err(|error| ToolError::execution_failed(format!("failed to write temporary file: {error}")))?;
-        temp.sync_all()
-            .map_err(|error| ToolError::execution_failed(format!("failed to sync temporary file: {error}")))?;
-    }
-    fs::rename(&temp_path, &resolved)
-        .map_err(|error| ToolError::execution_failed(format!("failed to atomically replace file: {error}")))?;
-    let after_size = fs::metadata(&resolved)
-        .map_err(|error| ToolError::execution_failed(format!("failed to stat written file: {error}")))?
-        .len();
-    let after_hash = hash_file(&resolved)
-        .ok_or_else(|| ToolError::execution_failed("failed to hash written file"))?;
-    let name = resolved
-        .file_name()
-        .and_then(|value| value.to_str())
+    let base = workspace_base(workspace_root).map_err(ToolError::execution_failed)?;
+    let target = WorkspaceFile::prepare(&base, &path, true)?;
+    let before_bytes = target.previous_bytes()?;
+    let before_text = before_bytes
+        .as_deref()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
+    let before_hash = before_bytes
+        .as_ref()
+        .map(|bytes| hex::encode(Sha256::digest(bytes)));
+    let before_size = before_bytes.as_ref().map(Vec::len);
+    let created = before_bytes.is_none();
+    let resolved = target.locator();
+    let name = resolved.file_name().and_then(|value| value.to_str())
         .ok_or_else(|| ToolError::execution_failed("written file name is not valid UTF-8"))?;
-    let (unified_diff, diff_truncated) =
-        bounded_unified_diff(before_text.as_deref().unwrap_or(""), &content, &path);
+    let mut artifacts = Vec::new();
+    if let Some(bytes) = &before_bytes {
+        artifacts.push(control.retain_resource(
+            name, "text/plain", crate::model::agent::ToolArtifactRole::Before, bytes,
+        ).map_err(ToolError::execution_failed)?);
+    }
+    if control.cancelled.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(ToolError::execution_failed("CLIENT_CAPABILITY_EXECUTION_CANCELLED"));
+    }
+    target.replace(content.as_bytes())?;
+    let mut after_artifact = control.retain_resource(
+        name, "text/plain", crate::model::agent::ToolArtifactRole::After, content.as_bytes(),
+    ).map_err(ToolError::execution_failed)?;
+    let after_size = content.len();
+    let after_hash = hash_string(content);
+    let (unified_diff, diff_truncated, diff_stats) = match (created, before_text) {
+        (_, Some(before)) => bounded_unified_diff(before, content, &path),
+        (true, None) => bounded_unified_diff("", content, &path),
+        // An unreadable text predecessor still has a digest. Treating it as
+        // an empty file would turn an overwrite into a fabricated diff.
+        (false, None) => (String::new(), false, None),
+    };
     let change_type = if created { "created" } else { "modified" };
+    after_artifact["change_type"] = json!(change_type);
+    after_artifact["before_sha256"] = json!(before_hash);
+    after_artifact["before_size"] = json!(before_size);
+    after_artifact["unified_diff"] = json!(unified_diff);
+    after_artifact["diff_truncated"] = json!(diff_truncated);
+    after_artifact["diff_stats"] = json!(diff_stats);
+    artifacts.push(after_artifact);
     Ok(json!({
         "path": resolved.display().to_string(),
         "before_hash": before_hash,
@@ -562,29 +620,20 @@ fn execute_file_write(
         "change_type": change_type,
         "unified_diff": unified_diff,
         "diff_truncated": diff_truncated,
-        "artifacts": [{
-            "kind": "file",
-            "name": name,
-            "size": after_size,
-            "sha256": after_hash,
-            "before_sha256": before_hash,
-            "before_size": before_size,
-            "change_type": change_type,
-            "unified_diff": unified_diff,
-            "diff_truncated": diff_truncated,
-            "client_local_ref": resolved.display().to_string(),
-        }],
+        "diff_stats": diff_stats,
+        "artifacts": artifacts,
     }))
 }
 
 fn execute_file_edit(
     arguments: &Value,
     workspace_root: Option<&str>,
-    allowed_roots: Option<&[String]>,
+    _allowed_roots: Option<&[String]>,
+    control: &ExecutionControl,
 ) -> Result<Value, ToolError> {
     let path = required_string(arguments, "path").map_err(ToolError::execution_failed)?;
-    let old_string = required_string(arguments, "old_string").map_err(ToolError::execution_failed)?;
-    let new_string = required_string(arguments, "new_string").map_err(ToolError::execution_failed)?;
+    let old_string = required_file_text(arguments, "old_string")?;
+    let new_string = required_file_text(arguments, "new_string")?;
     if old_string.is_empty() {
         return Err(ToolError::execution_failed(
             "old_string must not be empty; use local_file_write to create files",
@@ -595,20 +644,21 @@ fn execute_file_edit(
             "edit payload exceeds {MAX_WRITE_BYTES} bytes"
         )));
     }
-    let resolved = resolve_guarded_path_for_write(workspace_root, allowed_roots, &path)?;
-    if !resolved.is_file() {
-        return Err(ToolError::execution_failed(format!(
-            "path is not a file: {}",
-            resolved.display()
-        )));
-    }
-    let before = fs::read_to_string(&resolved)
-        .map_err(|error| ToolError::execution_failed(format!("failed to read file as UTF-8: {error}")))?;
-    let matches = before.matches(&old_string).count();
+    let base = workspace_base(workspace_root).map_err(ToolError::execution_failed)?;
+    let target = WorkspaceFile::prepare(&base, &path, false)?;
+    let before_bytes = target.previous_bytes()?.ok_or_else(|| {
+        ToolError::execution_failed(format!(
+            "file '{path}' does not exist; use local_file_write to create it"
+        ))
+    })?;
+    let before = std::str::from_utf8(&before_bytes).map_err(|_| {
+        ToolError::execution_failed(format!(
+            "file '{path}' is not UTF-8; use a binary file tool"
+        ))
+    })?;
+    let matches = before.matches(old_string).count();
     if matches == 0 {
-        return Err(ToolError::execution_failed(
-            "old_string not found in file",
-        ));
+        return Err(ToolError::execution_failed("old_string not found in file"));
     }
     if matches > 1 {
         return Err(ToolError::execution_failed(
@@ -620,19 +670,31 @@ fn execute_file_edit(
             "resulting file would exceed {MAX_WRITE_BYTES} bytes"
         )));
     }
-    let after = before.replacen(&old_string, &new_string, 1);
-    let temp_path = resolved.with_extension("edit.tmp");
-    fs::write(&temp_path, after.as_bytes())
-        .map_err(|error| ToolError::execution_failed(format!("failed to stage edit: {error}")))?;
-    fs::rename(&temp_path, &resolved)
-        .map_err(|error| ToolError::execution_failed(format!("failed to atomically apply edit: {error}")))?;
+    let after = before.replacen(old_string, new_string, 1);
+    let resolved = target.locator();
     let name = resolved
         .file_name()
         .and_then(|value| value.to_str())
         .ok_or_else(|| ToolError::execution_failed("edited file name is not valid UTF-8"))?;
-    let before_hash = hash_string(&before);
+    let before_artifact = control.retain_resource(
+        name, "text/plain", crate::model::agent::ToolArtifactRole::Before, &before_bytes,
+    ).map_err(ToolError::execution_failed)?;
+    if control.cancelled.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(ToolError::execution_failed("CLIENT_CAPABILITY_EXECUTION_CANCELLED"));
+    }
+    target.replace(after.as_bytes())?;
+    let mut after_artifact = control.retain_resource(
+        name, "text/plain", crate::model::agent::ToolArtifactRole::After, after.as_bytes(),
+    ).map_err(ToolError::execution_failed)?;
+    let before_hash = hash_string(before);
     let after_hash = hash_string(&after);
-    let (unified_diff, diff_truncated) = bounded_unified_diff(&before, &after, &path);
+    let (unified_diff, diff_truncated, diff_stats) = bounded_unified_diff(before, &after, &path);
+    after_artifact["change_type"] = json!("modified");
+    after_artifact["before_sha256"] = json!(before_hash);
+    after_artifact["before_size"] = json!(before.len());
+    after_artifact["unified_diff"] = json!(unified_diff);
+    after_artifact["diff_truncated"] = json!(diff_truncated);
+    after_artifact["diff_stats"] = json!(diff_stats);
     Ok(json!({
         "path": resolved.display().to_string(),
         "before_hash": before_hash,
@@ -643,178 +705,13 @@ fn execute_file_edit(
         "change_type": "modified",
         "unified_diff": unified_diff,
         "diff_truncated": diff_truncated,
-        "artifacts": [{
-            "kind": "file",
-            "name": name,
-            "size": after.len(),
-            "sha256": after_hash,
-            "before_sha256": before_hash,
-            "before_size": before.len(),
-            "change_type": "modified",
-            "unified_diff": unified_diff,
-            "diff_truncated": diff_truncated,
-            "client_local_ref": resolved.display().to_string(),
-        }],
+        "diff_stats": diff_stats,
+        "artifacts": [before_artifact, after_artifact],
     }))
-}
-
-/// resolve_guarded_path canonicalizes the target, which fails before a
-/// write creates the file. Resolve and validate the parent instead.
-fn resolve_guarded_path_for_write(
-    workspace_root: Option<&str>,
-    allowed_roots: Option<&[String]>,
-    path: &str,
-) -> Result<PathBuf, ToolError> {
-    let base = workspace_base(workspace_root).map_err(ToolError::execution_failed)?;
-    let candidate = Path::new(path);
-    if candidate.is_absolute() {
-        return Err(ToolError::outside_root(
-            "absolute paths are not allowed; use workspace-relative paths",
-        ));
-    }
-    if path
-        .split(['/', '\\'])
-        .any(|segment| segment == ".." || segment == ".")
-    {
-        return Err(ToolError::outside_root(
-            "path must stay inside the workspace without . or .. segments",
-        ));
-    }
-    let joined = base.join(candidate);
-    let parent = joined
-        .parent()
-        .ok_or_else(|| ToolError::execution_failed("file path has no parent directory"))?;
-    let canonical_parent = parent
-        .canonicalize()
-        .map_err(|error| ToolError::execution_failed(format!("failed to resolve parent directory: {error}")))?;
-    let allowed = approved_roots(&base, allowed_roots).map_err(ToolError::execution_failed)?;
-    if !allowed
-        .iter()
-        .any(|root| canonical_parent.starts_with(root))
-    {
-        return Err(ToolError::outside_root(
-            "path is outside the approved Agent access roots",
-        ));
-    }
-    Ok(canonical_parent.join(
-        joined
-            .file_name()
-            .ok_or_else(|| ToolError::execution_failed("path must reference a file"))?,
-    ))
 }
 
 fn hash_string(value: &str) -> String {
     hex::encode(Sha256::digest(value.as_bytes()))
-}
-
-/// Bounded unified diff over real before/after bytes. Output is capped at
-/// DIFF_CAP_CHARS; when the LCS table would be too large, fall back to a
-/// full-content replacement hunk. Headers reference the workspace-relative
-/// path supplied by the model, never the resolved absolute path.
-fn bounded_unified_diff(before: &str, after: &str, display_path: &str) -> (String, bool) {
-    let old: Vec<&str> = before.lines().collect();
-    let new: Vec<&str> = after.lines().collect();
-    let mut hunks: Vec<(usize, usize, Vec<String>)> = Vec::new();
-    let mut truncated = false;
-
-    if old.len().saturating_mul(new.len()) > DIFF_MAX_LCS_CELLS {
-        // Bounded fallback: show both sides as one replacement block.
-        let mut block = Vec::new();
-        for line in &old {
-            block.push(format!("-{line}"));
-        }
-        for line in &new {
-            block.push(format!("+{line}"));
-        }
-        hunks.push((old.len(), new.len(), block));
-    } else {
-        let rows = old.len();
-        let cols = new.len();
-        let mut lcs = vec![0usize; (rows + 1) * (cols + 1)];
-        for i in 1..=rows {
-            for j in 1..=cols {
-                lcs[i * (cols + 1) + j] = if old[i - 1] == new[j - 1] {
-                    lcs[(i - 1) * (cols + 1) + j - 1] + 1
-                } else {
-                    lcs[(i - 1) * (cols + 1) + j]
-                        .max(lcs[i * (cols + 1) + j - 1])
-                };
-            }
-        }
-        // Backtrack into tagged edit script, then split into hunks.
-        let mut script: Vec<(char, &str, usize, usize)> = Vec::new();
-        let (mut i, mut j) = (rows, cols);
-        while i > 0 || j > 0 {
-            if i > 0
-                && j > 0
-                && old[i - 1] == new[j - 1]
-                && lcs[i * (cols + 1) + j] == lcs[(i - 1) * (cols + 1) + j - 1] + 1
-            {
-                script.push((' ', old[i - 1], i, j));
-                i -= 1;
-                j -= 1;
-            } else if j > 0
-                && (i == 0 || lcs[i * (cols + 1) + j] > lcs[(i) * (cols + 1) + j - 1])
-            {
-                script.push(('+', new[j - 1], i, j));
-                j -= 1;
-            } else {
-                script.push(('-', old[i - 1], i, j));
-                i -= 1;
-            }
-        }
-        script.reverse();
-
-        // Group into hunks with one context line on each side.
-        let mut idx = 0;
-        while idx < script.len() {
-            if script[idx].0 == ' ' {
-                idx += 1;
-                continue;
-            }
-            let start = idx.saturating_sub(1);
-            let mut end = idx;
-            let mut gap = 0;
-            while end + 1 < script.len() {
-                if script[end + 1].0 == ' ' {
-                    if gap >= 2 {
-                        break;
-                    }
-                    gap += 1;
-                } else {
-                    gap = 0;
-                }
-                end += 1;
-            }
-            let end = (end + 1).min(script.len() - 1);
-            let old_start = script[start].2;
-            let new_start = script[start].3;
-            let lines = script[start..=end]
-                .iter()
-                .map(|(tag, line, _, _)| format!("{tag}{line}"))
-                .collect::<Vec<_>>();
-            hunks.push((old_start.max(1), new_start.max(1), lines));
-            idx = end + 1;
-        }
-    }
-
-    let mut diff = format!("--- a/{display_path}\n+++ b/{display_path}\n");
-    for (old_start, new_start, lines) in &hunks {
-        let old_count = lines.iter().filter(|l| !l.starts_with('+')).count();
-        let new_count = lines.iter().filter(|l| !l.starts_with('-')).count();
-        diff.push_str(&format!("@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"));
-        for line in lines {
-            diff.push_str(line);
-            diff.push('\n');
-        }
-        if diff.chars().count() > DIFF_CAP_CHARS {
-            truncated = true;
-            diff = diff.chars().take(DIFF_CAP_CHARS).collect();
-            diff.push_str("\n… diff truncated\n");
-            break;
-        }
-    }
-    (diff, truncated)
 }
 
 /// Allowed top-level shell commands (executed without a shell).
@@ -880,9 +777,9 @@ fn execute_shell_command(
     workspace_root: Option<&str>,
     _allowed_roots: Option<&[String]>,
     shell_mode: ShellMode,
+    control: Option<std::sync::Arc<ExecutionControl>>,
 ) -> Result<Value, ToolError> {
-    let command =
-        required_string(arguments, "command").map_err(ToolError::execution_failed)?;
+    let command = required_string(arguments, "command").map_err(ToolError::execution_failed)?;
     let cwd = workspace_base(workspace_root).map_err(ToolError::execution_failed)?;
     if shell_mode == ShellMode::FullAccess {
         if command.trim().is_empty() {
@@ -897,7 +794,7 @@ fn execute_shell_command(
             .and_then(Value::as_u64)
             .unwrap_or(FULL_ACCESS_SHELL_TIMEOUT_MS)
             .min(FULL_ACCESS_SHELL_TIMEOUT_MS);
-        return spawn_shell(&command, &full_args, &cwd, shell_mode, timeout_ms);
+        return spawn_shell(&command, &full_args, &cwd, shell_mode, timeout_ms, control);
     }
     if !is_allowlisted_shell_command(&command) {
         return Err(ToolError::command_not_allowed(format!(
@@ -971,107 +868,26 @@ fn execute_shell_command(
         .and_then(Value::as_u64)
         .unwrap_or(SHELL_TIMEOUT_MS)
         .min(SHELL_TIMEOUT_MS);
-    spawn_shell(&command, &raw_args, &cwd, ShellMode::Standard, timeout_ms)
-}
-
-fn spawn_shell(
-    command: &str,
-    raw_args: &[String],
-    cwd: &Path,
-    shell_mode: ShellMode,
-    timeout_ms: u64,
-) -> Result<Value, ToolError> {
-    let output_cap = shell_mode.output_cap_bytes();
-    let started = Instant::now();
-    let mut child = std::process::Command::new(&command)
-        .args(raw_args)
-        .current_dir(&cwd)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|error| ToolError::execution_failed(format!("failed to execute {command}: {error}")))?;
-    // Drain pipes on dedicated threads so a chatty build cannot deadlock
-    // against the OS pipe buffer while we enforce the wall-time bound.
-    let mut stdout_handle = child.stdout.take();
-    let mut stderr_handle = child.stderr.take();
-    let stdout_thread = stdout_handle
-        .take()
-        .map(|mut pipe| std::thread::spawn(move || read_to_end_bounded_cap(&mut pipe, output_cap)));
-    let stderr_thread = stderr_handle
-        .take()
-        .map(|mut pipe| std::thread::spawn(move || read_to_end_bounded_cap(&mut pipe, output_cap)));
-    let timeout = Duration::from_millis(timeout_ms);
-    let exit_code = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status.code().unwrap_or(-1),
-            Ok(None) => {
-                if started.elapsed() >= timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    if let Some(handle) = stdout_thread {
-                        let _ = handle.join();
-                    }
-                    if let Some(handle) = stderr_thread {
-                        let _ = handle.join();
-                    }
-                    return Err(ToolError::new(
-                        ERR_COMMAND_TIMEOUT,
-                        format!(
-                            "command '{command}' exceeded {}ms and was killed",
-                            timeout.as_millis()
-                        ),
-                    ));
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(error) => {
-                let _ = child.kill();
-                return Err(ToolError::execution_failed(format!(
-                    "failed while awaiting {command}: {error}"
-                )));
-            }
-        }
-    };
-    let stdout_bytes = stdout_thread
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    let stderr_bytes = stderr_thread
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    let stdout_truncated = stdout_bytes.len() > output_cap;
-    let stderr_truncated = stderr_bytes.len() > output_cap;
-    let stdout_total = stdout_bytes.len();
-    let stderr_total = stderr_bytes.len();
-    let stdout = String::from_utf8_lossy(&stdout_bytes[..stdout_bytes.len().min(output_cap)])
-        .to_string();
-    let stderr = String::from_utf8_lossy(&stderr_bytes[..stderr_bytes.len().min(output_cap)])
-        .to_string();
-    let duration_ms = started.elapsed().as_millis() as u64;
-    let timed_out = false;
-    let failure_reason = if exit_code == 0 {
-        ""
-    } else {
-        "non-zero exit code"
-    };
-    Ok(json!({
-        "command": command,
-        "args": raw_args,
-        "cwd": cwd.display().to_string(),
-        "exit_code": exit_code,
-        "stdout": stdout,
-        "stderr": stderr,
-        "stdout_truncated": stdout_truncated,
-        "stderr_truncated": stderr_truncated,
-        "stdout_total_bytes": stdout_total,
-        "stderr_total_bytes": stderr_total,
-        "duration_ms": duration_ms,
-        "timed_out": timed_out,
-        "failure_reason": failure_reason,
-    }))
+    spawn_shell(
+        &command,
+        &raw_args,
+        &cwd,
+        ShellMode::Standard,
+        timeout_ms,
+        control,
+    )
 }
 
 fn required_string(arguments: &Value, key: &str) -> Result<String, String> {
     optional_string(arguments, key).ok_or_else(|| format!("{key} is required"))
+}
+
+// Unlike identifiers, file content and edit operands are byte-sensitive.
+fn required_file_text<'a>(arguments: &'a Value, key: &str) -> Result<&'a str, ToolError> {
+    arguments
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| ToolError::execution_failed(format!("{key} must be a string")))
 }
 
 fn optional_string(arguments: &Value, key: &str) -> Option<String> {
@@ -1081,30 +897,6 @@ fn optional_string(arguments: &Value, key: &str) -> Option<String> {
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string)
-}
-
-fn read_to_end_bounded_cap<R: std::io::Read>(reader: &mut R, cap: usize) -> Vec<u8> {
-    // Read one byte beyond the cap so callers can detect truncation, but
-    // bound memory regardless of how chatty the command is.
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 4096];
-    while buf.len() <= cap {
-        match reader.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                let remaining = cap + 1 - buf.len();
-                buf.extend_from_slice(&chunk[..n.min(remaining)]);
-                if n > remaining {
-                    // Drain and discard the rest so the child can exit.
-                    let mut throwaway = vec![0u8; 16 * 1024];
-                    while reader.read(&mut throwaway).unwrap_or(0) > 0 {}
-                    break;
-                }
-            }
-            Err(_) => break,
-        }
-    }
-    buf
 }
 
 fn resolve_guarded_path(
@@ -1208,6 +1000,30 @@ fn now_rfc3339() -> String {
 mod tests {
     use super::*;
 
+    // Exercise dispatch through the same real resource capture as the worker.
+    fn execute_builtin_local_tool(
+        tool_name: &str, arguments: Value, workspace_root: Option<&str>,
+        allowed_roots: Option<&[String]>, call_id: Option<&str>, shell_mode: ShellMode,
+    ) -> Result<Value, ToolError> {
+        use crate::application::desktop_executor_worker::resource_registry::{RegistryOutputCapture, ResourceRegistry};
+        use crate::model::agent::{ToolArtifactRole, ToolArtifactSource};
+        use std::sync::Arc;
+        let storage = unique_temp_dir("agent-tools-capture");
+        let registry = ResourceRegistry::open_test(&storage.join("registry.sqlite"), "ptid:test:one", "device").unwrap();
+        let control = Arc::new(ExecutionControl::default());
+        control.retain_output(Arc::new(RegistryOutputCapture::new(registry, ToolArtifactSource {
+            conversation_id: "topic".into(), turn_id: "turn".into(), attempt_id: "attempt".into(),
+            tool_call_id: call_id.unwrap_or("call").into(), device_id: "device".into(),
+            capability_session_id: "session".into(), request_id: "request".into(), fencing_token: 7,
+            role: ToolArtifactRole::Output as i32,
+        }))).unwrap();
+        let result = super::execute_builtin_local_tool_with_control(
+            tool_name, arguments, workspace_root, allowed_roots, call_id, shell_mode, Some(control),
+        );
+        fs::remove_dir_all(storage).unwrap();
+        result
+    }
+
     #[test]
     fn builtin_registry_exposes_policy_metadata() {
         let tools = builtin_tool_registry_entries();
@@ -1259,7 +1075,7 @@ mod tests {
             Some(base.to_str().expect("temp path should be utf8")),
             None,
             Some("call_1"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("workspace file should be readable");
         assert_eq!(result.get("ok").and_then(Value::as_bool), Some(true));
@@ -1282,11 +1098,13 @@ mod tests {
             Some(base.to_str().expect("temp path should be utf8")),
             None,
             Some("call_2"),
-            ShellMode::Standard
+            ShellMode::Standard,
         );
         let denial = denied.expect_err("outside file must be denied");
         assert_eq!(denial.code, ERR_PATH_OUTSIDE_ROOT);
-        assert!(denial.message.contains("outside the approved Agent access roots"));
+        assert!(denial
+            .message
+            .contains("outside the approved Agent access roots"));
 
         let _ = fs::remove_file(outside);
         let _ = fs::remove_dir_all(base);
@@ -1306,7 +1124,7 @@ mod tests {
             Some(base.to_str().expect("temp path should be utf8")),
             Some(&[extra.to_string_lossy().to_string()]),
             Some("call_3"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("configured extra root should be readable");
         assert_eq!(
@@ -1324,7 +1142,7 @@ mod tests {
     #[test]
     fn file_write_and_edit_stay_inside_workspace() {
         let base = unique_temp_dir("agent-tools-write");
-        fs::create_dir_all(&base).expect("temp workspace");
+        fs::create_dir_all(base.join("docs")).expect("temp workspace");
 
         let write = execute_builtin_local_tool(
             "local_file_write",
@@ -1332,7 +1150,7 @@ mod tests {
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call_write"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("write inside workspace");
         assert_eq!(
@@ -1353,7 +1171,7 @@ mod tests {
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call_edit"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("exact edit should apply");
         let after = edit
@@ -1374,7 +1192,7 @@ mod tests {
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call_travel"),
-            ShellMode::Standard
+            ShellMode::Standard,
         );
         assert!(traversal.is_err(), "parent traversal must be rejected");
         let absolute = execute_builtin_local_tool(
@@ -1383,7 +1201,7 @@ mod tests {
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call_abs"),
-            ShellMode::Standard
+            ShellMode::Standard,
         );
         assert!(absolute.is_err(), "absolute paths must be rejected");
         // Nothing escaped.
@@ -1397,7 +1215,7 @@ mod tests {
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call_dup"),
-            ShellMode::Standard
+            ShellMode::Standard,
         );
         assert!(ambiguous.is_err());
 
@@ -1418,8 +1236,8 @@ mod tests {
                 root,
                 Some(&[]),
                 Some("call"),
-            ShellMode::Standard
-        );
+                ShellMode::Standard,
+            );
             assert!(result.is_err(), "{command} must be rejected");
         }
         assert!(execute_builtin_local_tool(
@@ -1484,7 +1302,7 @@ mod tests {
             root,
             Some(&[]),
             Some("call"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("ls is allowlisted");
         assert_eq!(
@@ -1509,7 +1327,7 @@ mod tests {
             root,
             Some(&[]),
             Some("call"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect_err("traversal rejected");
         assert_eq!(traversal.code, ERR_PATH_OUTSIDE_ROOT);
@@ -1520,7 +1338,7 @@ mod tests {
             root,
             Some(&[]),
             Some("call"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect_err("bash rejected");
         assert_eq!(unknown.code, ERR_COMMAND_NOT_ALLOWED);
@@ -1540,7 +1358,7 @@ mod tests {
             root,
             Some(&[]),
             Some("call"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("ls runs");
         let output = ok.get("output").expect("output object");
@@ -1551,7 +1369,10 @@ mod tests {
             .unwrap_or_default()
             .contains("agent-tools-shell-facts"));
         assert!(output.get("duration_ms").and_then(Value::as_u64).is_some());
-        assert_eq!(output.get("failure_reason").and_then(Value::as_str), Some(""));
+        assert_eq!(
+            output.get("failure_reason").and_then(Value::as_str),
+            Some("")
+        );
 
         // Non-zero exit is a bounded fact, not an error.
         let failed = execute_builtin_local_tool(
@@ -1560,22 +1381,53 @@ mod tests {
             root,
             Some(&[]),
             Some("call"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("non-zero exit still returns a result");
         let failed_output = failed.get("output").unwrap();
         assert!(
-            failed_output.get("exit_code").and_then(Value::as_i64).unwrap_or(0) > 0
+            failed_output
+                .get("exit_code")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                > 0
         );
         assert_eq!(
             failed_output.get("failure_reason").and_then(Value::as_str),
             Some("non-zero exit code")
         );
         assert_eq!(
-            failed_output.get("stderr_truncated").and_then(Value::as_bool),
+            failed_output
+                .get("stderr_truncated")
+                .and_then(Value::as_bool),
             Some(false)
         );
 
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn write_over_non_utf8_preserves_digest_without_inventing_text_diff() {
+        let base = unique_temp_dir("agent-tools-binary-predecessor");
+        fs::create_dir_all(&base).unwrap();
+        let file = base.join("converted.txt");
+        let original = [0xff, 0xfe, 0x00, 0x90];
+        fs::write(&file, original).unwrap();
+        let result = execute_builtin_local_tool(
+            "local_file_write",
+            json!({"path": "converted.txt", "content": "converted\n"}),
+            Some(base.to_str().unwrap()),
+            Some(&[]),
+            Some("call"),
+            ShellMode::Standard,
+        )
+        .expect("conversion succeeds");
+        let output = &result["output"];
+        assert_eq!(output["change_type"], "modified");
+        assert_eq!(output["before_hash"], hex::encode(Sha256::digest(original)));
+        assert_eq!(output["unified_diff"], "");
+        assert_eq!(output["diff_truncated"], false);
+        assert_eq!(fs::read(&file).unwrap(), b"converted\n");
         let _ = fs::remove_dir_all(base);
     }
 
@@ -1595,11 +1447,14 @@ mod tests {
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("edit applies");
         let output = edited.get("output").unwrap();
-        assert_eq!(output.get("change_type").and_then(Value::as_str), Some("modified"));
+        assert_eq!(
+            output.get("change_type").and_then(Value::as_str),
+            Some("modified")
+        );
         let diff = output
             .get("unified_diff")
             .and_then(Value::as_str)
@@ -1607,14 +1462,23 @@ mod tests {
         assert!(diff.contains("--- a/docs/note.txt"));
         assert!(diff.contains("-line two"));
         assert!(diff.contains("+line three"));
-        assert_eq!(output.get("before_hash").and_then(Value::as_str).is_some(), true);
+        assert_eq!(
+            output.get("before_hash").and_then(Value::as_str).is_some(),
+            true
+        );
         let artifact = output
             .get("artifacts")
             .and_then(Value::as_array)
-            .and_then(|items| items.first())
+            .and_then(|items| items.iter().find(|item| item.get("change_type").is_some()))
             .expect("artifact entry");
-        assert_eq!(artifact.get("change_type").and_then(Value::as_str), Some("modified"));
-        assert!(artifact.get("before_sha256").and_then(Value::as_str).is_some());
+        assert_eq!(
+            artifact.get("change_type").and_then(Value::as_str),
+            Some("modified")
+        );
+        assert!(artifact
+            .get("before_sha256")
+            .and_then(Value::as_str)
+            .is_some());
 
         let created = execute_builtin_local_tool(
             "local_file_write",
@@ -1622,7 +1486,7 @@ mod tests {
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call2"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
         .expect("create applies");
         assert_eq!(
@@ -1637,6 +1501,72 @@ mod tests {
     }
 
     #[test]
+    fn workspace_mutations_preserve_whitespace_and_show_eof_change() {
+        use crate::application::desktop_executor_worker::resource_registry::{
+            RegistryOutputCapture, ResourceRegistry,
+        };
+        use crate::model::agent::{ToolArtifactRole, ToolArtifactSource};
+        use std::sync::Arc;
+        let base = unique_temp_dir("agent-tools-exact-text");
+        fs::create_dir_all(&base).unwrap();
+        let registry = ResourceRegistry::open_test(
+            &base.join("registry.sqlite"), "ptid:test:one", "device",
+        ).unwrap();
+        let control = ExecutionControl::default();
+        control.retain_output(Arc::new(RegistryOutputCapture::new(
+            registry.clone(),
+            ToolArtifactSource {
+                conversation_id: "topic".into(), turn_id: "turn".into(),
+                attempt_id: "attempt".into(), tool_call_id: "call".into(),
+                device_id: "device".into(), capability_session_id: "session".into(),
+                request_id: "request".into(), fencing_token: 7,
+                role: ToolArtifactRole::Output as i32,
+            },
+        ))).unwrap();
+        let root = Some(base.to_str().unwrap());
+        let original = b"  first\r\n  last  \n";
+        let written = execute_file_write(
+            &json!({"path":"note.txt", "content":std::str::from_utf8(original).unwrap()}),
+            root,
+            None,
+            &control,
+        )
+        .unwrap();
+        assert_eq!(fs::read(base.join("note.txt")).unwrap(), original);
+        assert_eq!(written["after_hash"], hex::encode(Sha256::digest(original)));
+        assert_eq!(
+            written["unified_diff"],
+            "--- a/note.txt\n+++ b/note.txt\n@@ -0,0 +1,2 @@\n+  first\r\n+  last  \n"
+        );
+
+        let edited = execute_file_edit(
+            &json!({"path":"note.txt", "old_string":"  \n", "new_string":"  "}),
+            root,
+            None,
+            &control,
+        )
+        .unwrap();
+        let replaced = b"  first\r\n  last  ";
+        assert_eq!(fs::read(base.join("note.txt")).unwrap(), replaced);
+        assert_eq!(edited["after_hash"], hex::encode(Sha256::digest(replaced)));
+        assert_eq!(
+            edited["unified_diff"],
+            "--- a/note.txt\n+++ b/note.txt\n@@ -1,2 +1,2 @@\n   first\r\n-  last  \n+  last  \n\\ No newline at end of file\n"
+        );
+        // Later workspace changes cannot rewrite either selected snapshot.
+        fs::write(base.join("note.txt"), b"subsequent user edit").unwrap();
+        let created = registry.resolve_artifact(written["artifacts"][0]["client_local_ref"].as_str().unwrap()).unwrap();
+        assert_eq!(registry.read_tool_artifact(&created).unwrap(), original);
+        let before = registry.resolve_artifact(edited["artifacts"][0]["client_local_ref"].as_str().unwrap()).unwrap();
+        let after = registry.resolve_artifact(edited["artifacts"][1]["client_local_ref"].as_str().unwrap()).unwrap();
+        assert_eq!(before.tool_source.as_ref().unwrap().role, ToolArtifactRole::Before as i32);
+        assert_eq!(after.tool_source.as_ref().unwrap().role, ToolArtifactRole::After as i32);
+        assert_eq!(registry.read_tool_artifact(&before).unwrap(), original);
+        assert_eq!(registry.read_tool_artifact(&after).unwrap(), replaced);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn shell_command_is_killed_after_timeout() {
         let base = unique_temp_dir("agent-tools-shell-timeout");
         fs::create_dir_all(&base).expect("temp workspace");
@@ -1645,16 +1575,21 @@ mod tests {
             .arg(base.join("blocked.fifo"))
             .status()
             .expect("mkfifo available on linux test hosts");
-        let error = execute_builtin_local_tool(
+        let started = Instant::now();
+        let result = execute_builtin_local_tool(
             "local_shell_exec",
             json!({"command": "cat", "args": ["blocked.fifo"], "timeout_ms": 200}),
             Some(base.to_str().unwrap()),
             Some(&[]),
             Some("call"),
-            ShellMode::Standard
+            ShellMode::Standard,
         )
-        .expect_err("blocked command must be killed");
-        assert_eq!(error.code, ERR_COMMAND_TIMEOUT);
+        .expect("timeout must retain its qualified failure and partial output");
+        assert_eq!(result["ok"], false);
+        assert_eq!(result["failure"]["code"], ERR_COMMAND_TIMEOUT);
+        assert_eq!(result["output"]["timed_out"], true);
+        assert_eq!(result["output"]["exit_code"], -1);
+        assert!(started.elapsed() < Duration::from_secs(3));
 
         let _ = fs::remove_dir_all(base);
     }

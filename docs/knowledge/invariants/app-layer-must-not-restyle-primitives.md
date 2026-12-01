@@ -66,6 +66,22 @@ Promote it once, at the primitive layer: token/variant in `packages/ui` →
 contract entry (`packages/ui/contracts`) → deterministic guard → specimen
 evidence. Until then the page does not workaround it with local CSS.
 
+### Reading content inside non-selectable chrome
+
+CodeBlock, CodeDiff and document code bodies own native text selection.
+They restore both `user-select: text` and `-webkit-user-select: text` when a
+Desktop shell disables selection. Toolbars, line numbers and diff markers
+explicitly remain non-selectable; selecting source must not include chrome.
+Pages must not restore selection with local `.pt-*` overrides.
+
+The original Agent workspace Diff Journey exposed this inherited restriction:
+visible source and a programmatically created Range both existed, but a real
+mouse drag produced empty selected text and left both line fields at `1`.
+Keep its original before/after mouse-selection and selected-line assertions.
+A DOM Range or a manually filled line field cannot serve as a positive control.
+After changing shared reading styles, reprove that Journey and the workspace
+artifact Journey against the same committed Native source.
+
 ## Why this is non-negotiable
 
 The frame had 112 app-layer CSS rules overriding `.pt-*` classes (32 on

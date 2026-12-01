@@ -6,10 +6,12 @@
 import i18n from './index';
 
 export function resolveError(code: number | string, fallbackMessage?: string): string {
-  const key = `error.${code}`;
-  const resolved = i18n.t(key, { ns: 'errors', defaultValue: '' });
-
-  if (resolved && resolved !== key) return resolved;
+  for (const candidate of [String(code), fallbackMessage]) {
+    if (!candidate) continue;
+    const key = candidate.startsWith('error.') ? candidate : `error.${candidate}`;
+    const resolved = i18n.t(key, { ns: 'errors', defaultValue: '' });
+    if (resolved && resolved !== key) return resolved;
+  }
 
   if (fallbackMessage) {
     return i18n.t('error.generic', { ns: 'errors', message: fallbackMessage });

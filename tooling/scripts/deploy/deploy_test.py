@@ -15,6 +15,30 @@ SCRIPT = Path(__file__).resolve().parent / "deploy.sh"
 
 
 class DeployOrchestrationTest(unittest.TestCase):
+    def test_context_window_setting_reaches_remote_restart_as_a_boolean(self) -> None:
+        source = SCRIPT.read_text()
+        function = source.split("context_window_env_prefix() {", 1)[1].split("\n}\n", 1)[0]
+        script = "context_window_env_prefix() {" + function + "\n}\ncontext_window_env_prefix\n"
+        for role, value, expected in (
+            ("station", "true", "PT_AGENT_CONTEXT_WINDOWS=true "),
+            ("station", "false", "PT_AGENT_CONTEXT_WINDOWS=false "),
+            ("station", "", ""),
+            ("relay", "true", None),
+            ("station", "$(false)", None),
+        ):
+            with self.subTest(role=role, value=value):
+                result = subprocess.run(
+                    ["/bin/bash", "-c", script],
+                    env={**os.environ, "PT_DEPLOY_ROLE": role, "PT_AGENT_CONTEXT_WINDOWS": value},
+                    capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(result.returncode == 0, expected is not None)
+                if expected is not None:
+                    self.assertEqual(result.stdout, expected)
+        restart = next(line for line in source.splitlines()
+                       if line.strip().startswith('ssh_run "') and "${PT_DEPLOY_RESTART_CMD}" in line)
+        self.assertIn("${CONTEXT_WINDOW_ENV_PREFIX}", restart)
+
     def test_social_control_prefix_fences_scope_and_clears_ordinary_runtime(self) -> None:
         source = SCRIPT.read_text()
         function = source.split("social_acceptance_env_prefix() {", 1)[1].split(

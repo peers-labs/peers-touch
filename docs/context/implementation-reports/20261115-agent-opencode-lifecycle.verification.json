@@ -1,0 +1,690 @@
+{
+  "date": "2026-11-15",
+  "verification_scope": "Document references, source commits, whole-file SHA-256 and exact excerpt integrity only.",
+  "product_runtime_tests": "NOT_RUN",
+  "proposed_comparison_experiments": "NOT_RUN",
+  "source_heads": {
+    "Peers-Touch": "78f349a8955e40be5b8e4fd2e4cdbb7a1cbcb44a",
+    "opencode": "024a1462f55aa64243b859729b2d0816b42b17e3"
+  },
+  "source_entries": 111,
+  "unique_source_files": 109,
+  "excerpt_ranges": 170,
+  "citation_closure": "PASS",
+  "commit_blob_integrity": "PASS",
+  "local_link_targets": "PASS",
+  "portable_paths": "PASS",
+  "checks": [
+    {
+      "key": "P01",
+      "sha256": "1c1bc7c46df656731c2966ee428851d68a09eb7df1f514d9d65e05360371267d",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P02",
+      "sha256": "dadd1abc22897f4dad7b5f000995f17d2b5cf0234dd0d98099d2b0933dbbc6be",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P03",
+      "sha256": "8e7bc64355a69046e61bf94716f02755fe567c6b1b71fe27b35fda6ce2148903",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P04",
+      "sha256": "01e36abfe4b6f71312f3a0f961aa844e7997ad11f22fdd7368946acecd34df84",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P05",
+      "sha256": "de4b98972622c83bca9da09d925bb1c8b116bc89dfda857bfed26cbf9abdaedd",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P06",
+      "sha256": "b31845416f59fa57a5f9b45caa3175d23d1bf6a9cdcf2e81afe4adb6cdf86ea0",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P07",
+      "sha256": "01e36abfe4b6f71312f3a0f961aa844e7997ad11f22fdd7368946acecd34df84",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P08",
+      "sha256": "ebd50b58a3f153c76ce32ea9cad91ebb4efe2ff76b1313c4e003dc5504f72166",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P09",
+      "sha256": "41e1bc2d3367073229b2d42a09000a46d54223a35f07a2180728df010b5f3f8c",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P10",
+      "sha256": "81b549c35cfc304e2e346743857493d3f9b5f030fad9ab24060941186f6780d2",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P11",
+      "sha256": "4ebad6fc3c9eae6494d3eb6f7c68a115f772236ba8159941eb78fda0fdcd2d5e",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P12",
+      "sha256": "01e36abfe4b6f71312f3a0f961aa844e7997ad11f22fdd7368946acecd34df84",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P13",
+      "sha256": "4da5c69e6315e1ec6a81dcf55738f717645d3e049e272b89bee6969710c078cc",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P14",
+      "sha256": "153189ea6b5488b9a8035c098dc8b7ad1c23e9a7482f9287134622a7ba5dd15b",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P15",
+      "sha256": "4bb80c54796e22d3a8e8d289f0593a6aa79ddc8a3c16ff617976ee595cb7e8b9",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P16",
+      "sha256": "c9c579918aa502f2487e9667a98518ea06e3050f49ff33914a39bfb2d5a280d9",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P17",
+      "sha256": "0999d335fc1273e45314a57bf4ab6583ae69b5844096bcbd4cd3fe5f3635f34a",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P18",
+      "sha256": "813349a5584e2c3dd0c48b1b2bb0aa11a7f9e73e85c5c3909c08e746b90bec21",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P19",
+      "sha256": "0061b6b96f9bc1d73510fede1d86148c1173a749a08f86741fbf7b1eaf013d66",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P20",
+      "sha256": "9b9a3ee40fa20febbe553d02e1bee17e8d89a8864cd58d067520a56e446a561f",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P21",
+      "sha256": "9e164a2d79b15d2c8be6a58f183bf66c5912e416f45b3047990f66ae0142273b",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P22",
+      "sha256": "ba77591a2ad7c09ccd778845debcb66b615041623f0ad83e13656ff6ba293b9d",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P23",
+      "sha256": "6f15d0f9e97506328d57adcdff0669cde7431aeb877e9d46ead79aac39eea744",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P24",
+      "sha256": "a2f398100743e6fb5b239e8385384930cbbd79529210589861601a7d5fb34ff9",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P25",
+      "sha256": "9b0d273f1d6d109cea823e92658f6e16faaf7842663448a9165b0fd34e0f747c",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P26",
+      "sha256": "86386c4ffeb5f0c0fe18ca84515b77b9e545c9bb09c5cbca9a31f73358b36748",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P27",
+      "sha256": "765ccd3f27198564eb05f82b44f97e1d6f46c40be3af411316e13a7cdbc91f0b",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P28",
+      "sha256": "e430997eb1071127981456dea534df44f04ff652b2b56550b3e7cbd0290c1118",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P29",
+      "sha256": "46c747f9fc12c1ff4deb06d176692697559f125cda439011c0f341071e355c8f",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P30",
+      "sha256": "d8c806507202dedd63b1a9e52e19a080abb94d994db15e3d54c5de0365fd2c62",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P31",
+      "sha256": "470e42324a133a77d5e5a409960e4aac34600a936c167cd04bcbfafb23a7bf10",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P32",
+      "sha256": "b1496162ab8ab7b263eba9679fa4ba49732b6b79f2427205d3fff21d139ca079",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P33",
+      "sha256": "820ebbbc4761d4604f471db69b0fab52cf13bde292b18a86000605cc2bdd317c",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P34",
+      "sha256": "89101d83423d8f97be9d68e16bde3dabdd4d356bd103019efd2124007339ddd9",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P35",
+      "sha256": "30e72d12274a796a8a45d4f4529d2a1def1bc7db848516c2f74651d2c05d9369",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P36",
+      "sha256": "6a99bdf24528267e31f0dc08c305c9ff6d30b3e3505746c64aa3fbe58312bbbb",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P37",
+      "sha256": "b50ddf0eda8311a0eaa87e5cca1d5a93f83bfdb6b87e1b1df6c085cdcbb1025d",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P38",
+      "sha256": "3cdeb240c82e4412e911ac1871bde3b9b48808c145b9d7f56cfae85cccd628e7",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P39",
+      "sha256": "d4279f5cc2a87d5fccd28b6c8af4bae8539095b734d58946f32fc2a03c6592b6",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P40",
+      "sha256": "898ed962e67ef0226f2c140e5938405bfdbd751b769bcdbcc564547a83d4e210",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P41",
+      "sha256": "f5ed3f0d975bf824c2969dea24953fe6a9f68f878f50965f45705599dcda44d1",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P42",
+      "sha256": "0f3fa8ca491856136fc95a846c5ba8eaf8f00a1b4bc812d96cfb200cd02c5753",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P43",
+      "sha256": "9d7e8f9518de6fbea71d49a7e2a73f274ff4c4b355bc6337f23dbf5258c426e0",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P44",
+      "sha256": "77f568f1e69350b45b16dddcea31b0799b22a9c634f2e0e65ac1e5200738c5ea",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P45",
+      "sha256": "79dbc599fd78efdbf2a81f3db8c82d86fcdd9b351938081d28f4d5cdeb83b7b1",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P46",
+      "sha256": "821fa5353ead9007bed9000c15a9cbf87076b6dd18c35ac6e96f35e59e9999cf",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P47",
+      "sha256": "502135701aac5d5e9cbc558d46d66df2470ba9e3e79fa4ceab182a7c89ffcd68",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P48",
+      "sha256": "eea53a772d806a7acc7de837bb1cbaeeae775ce29e845728b49eeb7333dd18bc",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P49",
+      "sha256": "941d6532c939c5a2c0f27dbc1cdb1278b45078cc7fcd58b9c417a46576267079",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P50",
+      "sha256": "aa79d4fb3a1a482b252c546297e5a6f03b1b3d5457f083602e65ef9555de2806",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P51",
+      "sha256": "6d5756110f51365afa601bb95c62bd1912156ad3a449c7c671c45041f7be532f",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P52",
+      "sha256": "5a9c783f4fd6682bb39243ad98cfde5b89b22b5d3d0ac26f77763032e26b289f",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P53",
+      "sha256": "6d05bc938654bd40684875b12acc48c3ebd965fc4ce77be62149521c9070e8b0",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P54",
+      "sha256": "dc9241b31f79e1d54723c05773b5199af3cfc555783c982ef9c8d618631542c6",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P55",
+      "sha256": "4b10daba7ba1613a7ef39600bbeb442cb670d476fce064d9b7ab983d71f2447e",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P56",
+      "sha256": "1ec3f2a5145bc86bd5464cb8e828001ea66117ca7a6b843e0a588a4b40916bb6",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P57",
+      "sha256": "e7b3b9e488495b9c92832b0464b5d4fc54b3b68b79e006db6d2d3dff7866d827",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O01",
+      "sha256": "cae29f26087f32183b9a7bc62b7738daf8f48df36703ec60064c3bd7a0968024",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O02",
+      "sha256": "2438abf1f8bbcc8ebad533b81035d739db4117b9df739a906d0113e851c0737e",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O03",
+      "sha256": "7581c231cf4d9436a348390daa9022b029ad3b5ab231a9c513a704fbd51c253a",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O04",
+      "sha256": "11c8cf10c3043286dd3823ba666ff4ab9f584fc2dcd01b525493c82356aec065",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O05",
+      "sha256": "27c5bc687b216fe6e8591ed152abf700a67b294ede82c3703c067972794a31d9",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O06",
+      "sha256": "0a0cc4ee22b0c732e8810ad79dd03cdce3f637e5a7d05e6ae41e0f6d69bb7462",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O07",
+      "sha256": "0a78168af96f8253567edc88938dd2476625abfe75ca901e4927469a047a7cbc",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O08",
+      "sha256": "98adf0f19cb049450b2ce6af15cee0f3e13b268d379a77a0431addbe0d30e98e",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O09",
+      "sha256": "158c3721a9ad3974a0add78ee4c7cdf69a2b0fd75d7cee3dfff96b555ed8dbfc",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O10",
+      "sha256": "b2887dc1169f1f16b7b883d9e2a12513c493ae6830dd21ca3aa229c6c0453d37",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O11",
+      "sha256": "346b6116cea6aaa0d3aaf569e054f0f2dba2fd10351741820d76921fa0ab6ad9",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O12",
+      "sha256": "39869059555020a934b55479da00ce86425089e5b22b33587e57946ac08ccffb",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O13",
+      "sha256": "01690dfdd9565eba46ebfd0ce22109665bea2790ea78a4bde5cc43f60970988a",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O14",
+      "sha256": "b5d8d43a4c0b00a74ae6b0779d38908eee5156be8bb2ce402aa861b9af98df8e",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O15",
+      "sha256": "e7eebb1a00f48889eb35907a9d8f2080e3ac09b7d0365b50d0450abffd004213",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O16",
+      "sha256": "02393226c3446c7df0ef22af4ab231cacb4653d70e295f4c59089e109131b4e8",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O17",
+      "sha256": "a1e3b691301a137a211059538a6360e8d4548c13493c40174141fe8c16733357",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O18",
+      "sha256": "950eef7a5aa948a984e3428038a17ecc2bc2dd5a67949e5a3485b5805a6f82c6",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O19",
+      "sha256": "0932ae8c45861e7ccfbf52ffabc3f2102114736df7c4e6e9dfe9d475114a2c29",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O20",
+      "sha256": "f9a780c13fd3ed6d1e33e06e12cf945f65a4c72b7cb8ef9218be456bba6673b5",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O21",
+      "sha256": "c56b06f9b772976d9145c060521cf630884ba1071d5fd2c4fde8da956dea20dc",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O22",
+      "sha256": "56b02b373dc25963e1df700d8786879b4114542e1dbd192d6fe8a790c30812e8",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O23",
+      "sha256": "5c39b93c2d92a5cff0c58062c01c3a6406b9337084d500c6bb76e27a8b621bfc",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O24",
+      "sha256": "af2ab2812dcefa131d3d6986d17a3e302892792d1d9a979578eaf72f31e1d115",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O25",
+      "sha256": "b408afd829def2965aa0fff57b5136803f82e90bf1239f8d70a587f9985bfd08",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O26",
+      "sha256": "2e475ccada7437c648d81c16403671deeb2de74517e4b05a397c5c2513cbbe48",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O27",
+      "sha256": "e66e051e49e3144f3b13979b9651c88280b30a8bc59c365aca6dac72327ec198",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O28",
+      "sha256": "4a4608df439bfd3fd1f548b283282e3fc2994ffe1c09c54aaadde61208cb0b08",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O29",
+      "sha256": "75a1036c51f78ac227805ac7867886f3827ffd7cdc1c5e3c9a82ec78b2f6aa58",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O30",
+      "sha256": "371a14ca31ee0b2f4d3142b3161e082df7f1bf42c611350e0281da081bec49ae",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O31",
+      "sha256": "eead09dddf29082187cc293e63510b578b568d0cc489fd5a6f366cac51e3ca34",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O32",
+      "sha256": "1613079f3d679a5ee9548ccf1e95d10ff652054858f4358ed20253b88804bb6d",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O33",
+      "sha256": "84d56eb2e9d32597d0c9c0b710164eb2d07f2f26b54c58b219cbe2db631db30c",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O34",
+      "sha256": "e223c0970e54d81ad6c37e3e6bf93c8804a772503d7df64b8fb48765e63d3b72",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O35",
+      "sha256": "1a4b38c335f594071b9127cecfbd1dea435eea5a2e84c10b8eee8d2b1ff5d579",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O36",
+      "sha256": "c9aaab8329bb4104186043b7872f56c03116d39739ee76c0818bde1b5d338199",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O37",
+      "sha256": "103a8cb78161dbacef495bcb6a726e4a99ecb8e62c11e07bbd39cff7bcc5e8c2",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O38",
+      "sha256": "8a15fb6284e6753b3bd8aa5fbc604e32e5fe271df690008d2179a78aaa9de555",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O39",
+      "sha256": "b761199a4b3ea26ff4042b3220db26475d518ec43b18bd5327b79f29dc8c2653",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O40",
+      "sha256": "f26fa15d9267f1559f2aa3a205a29af19061ac04fd3133aef721122e40a2f107",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O41",
+      "sha256": "fb3c9eb5226761074e9f4f293b215e99a345a232d7fe88a6584667f6a9e48e40",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O42",
+      "sha256": "7478eda9e61c6839871c4a400089282dae0db57ae1e1810c05e743a672dc6898",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O43",
+      "sha256": "7417ecb37a2ea9faeccc5fee5f6bf68e552ec83cabc643a5f3dc23e4ffd254a2",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O44",
+      "sha256": "3408d4e34d24599504b16d8360356c367c9ce285bf757a41f8be0ca7561836e0",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O45",
+      "sha256": "bda724babd81adfd63cf13d349178c614e8bd84641c158b31a45d72a2bfba251",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O46",
+      "sha256": "bad179fbf890c61330f95fd5ded45d573bc660b5229ee9f52334b489afd28418",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O47",
+      "sha256": "f75877a34d0e196a92c9d7ffc2584a0deb71786a1f652b2fe66f53ca305abaeb",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O48",
+      "sha256": "65b63f11d6bfa5b85e2bd707de1f6b48b81e64d5af35bbb58d85fcb09ee81053",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O49",
+      "sha256": "62923024b613a2d85c00c32a330814eddac3d5830a20d0c641f6f5ce6dd06653",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O50",
+      "sha256": "2fd51d2f3891c66d8a6d590b456534f621856fd289b7523f0271f931d024f775",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O51",
+      "sha256": "44fe5f0bf7a863e5afe4a3ffb6f109c4a5eae1940eb6bbcecd26d09d0c5696a7",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "O52",
+      "sha256": "7f5b64b4c6ee9c7d401041c68a1223b73b316ab2524fa9ee8158569d2ac6c72a",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P58",
+      "sha256": "773487f71b6f703f9e8a9c79f7e7050e7d9697f933687d0718ffe166add2ffdb",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    },
+    {
+      "key": "P59",
+      "sha256": "757e0fb7d7e6617f8e495e7b4583f62d5f5f5f41ce34e9667cfbc46b9047b7c7",
+      "file_sha_and_excerpts": "PASS",
+      "commit_blob_match": "PASS"
+    }
+  ],
+  "artifacts": {
+    "20261115-agent-opencode-lifecycle.md": "eba9f8de8af4cf0f80e9320fcddd35b324a46583cf5afef363d16c18667ea1eb",
+    "20261115-agent-opencode-lifecycle.sources.md": "2a988f15dcd2894749d8ce4f0028af03a415a1260e0bae429480d038e52cb523",
+    "20261115-agent-opencode-lifecycle.sources.json": "8c6365ed62c1de28832394719b21b08dffacc71bb617ad32dfde44bd7de8d41b"
+  }
+}

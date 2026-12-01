@@ -72,7 +72,11 @@ Enter/Space展开；可选header箭头/Home/End定位；隐藏内容inert；触�
 
 ### 图形、几何与动效
 
-所有header共享indicator/title/action轨；panel normal开合；reduced即时；不固定高度裁内容。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+所有 header 共享 Collapsible 的起边 14px indicator / small gap / 左对齐可换行 title 轨；
+panel 与父内容起边一致、shared top inset；reduced 即时；不固定高度裁内容。
+Web 当前 `Accordion` 支持独立多开，使用 `items/expanded/defaultExpanded/onExpandedChange`
+及每项 `keepMounted`；single 模式仍为目标能力。页面不重复定义折叠 chrome。
+轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)。
 
 ### 极端数据与生命周期
 
@@ -114,12 +118,16 @@ UI Owner管Disclosure；内容owner管状态。人员映射：OWNER_UNASSIGNED�
 - purpose=details/advanced-controls；默认 details。
 - initial=open/closed；默认 closed，关键任务不得隐藏。
 - content=passive/interactive；默认 passive，interactive有焦点与draft政策。
+- `density="compact"` 用于密集详情行；`motion="height"` 显式启用局部高度过渡，其他调用保持即时显隐。
+- `appearance="inline"` 用于正文中的详情：标签和展开内容共用阅读起边，指示图标外悬一个图标槽。不增加面板填充、描边或额外内容缩进。
 
 禁止：关键错误默认藏、hover才展开、收起取消任务、无label chevron。
 
 ### 状态转换与可执行恢复
 
 closed↔open；内部loading独立；收起不吞失败与正在审批状态。
+
+启用高度过渡时，触发器的状态立即变化。连续反向操作从当前高度继续；收起时立即归还焦点并停用内部控件，退场结束才卸载非保留内容。减少动态效果时直接到位，语义与焦点不变。工具组退场期间，组内步骤保持最后可见形态，由组完成一次收起；工具结果追加保持自然高度，不重播入场。
 
 ### 具体使用场景
 
@@ -157,7 +165,11 @@ Enter/Space；aria-expanded/controls；panel隐藏退出Tab；触摸trigger；�
 
 ### 图形、几何与动效
 
-chevron自有glyph与title同轨；normal高度变化，reduced即时；不整条message缩放。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+chevron 使用自有 glyph，在起边占 14px 固定轨；title 左对齐、以 shared small gap 分隔，
+长标题换行。panel 与父内容起边一致，顶部使用 shared small inset；reduced 即时；
+不整条 message 缩放。Web API 为 `title/open/defaultOpen/onOpenChange/keepMounted/triggerProps`，
+默认保留挂载；收起隐藏输入并返回子焦点，保留内容 owner 的草稿。
+轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)。
 
 ### 极端数据与生命周期
 
@@ -176,4 +188,3 @@ label/open/onOpenChange/contentPurpose/mountPolicy。这是语义字段提案，
 反例至少包括本项所有禁止组合；极端数据使用本项边界，再叠加总入口的主题、文字放大、RTL、输入模式和 reduced-motion 条件。生命周期验证本项资源释放与身份切换，不只验证默认截图。
 
 specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、原生或业务 Journey PASS。业务事实与 receiver 侧结果仍需对应业务 Gate。
-

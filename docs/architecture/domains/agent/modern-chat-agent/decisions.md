@@ -18,6 +18,7 @@
 | MCA-D05 | Negotiate capabilities before turn admission | approved |
 | MCA-D06 | Use one active turn plus a bounded per-conversation queue | approved |
 | MCA-D07 | Deliver sequenced, replayable, at-least-once turn events | approved |
+| MCA-D07A | Read text and tools through one attempt-scoped event projection | approved |
 | MCA-D08 | Preserve retry/regenerate as immutable message lineage | approved |
 | MCA-D08A | Close immutable message revision commands | approved |
 | MCA-D09 | Enforce runtime budgets and loop detection | approved |
@@ -50,6 +51,18 @@
 | MCA-D29 | Run stateful external Agents through a Station-owned session lifecycle | approved |
 
 ---
+
+## MCA-D07A: Ordered Turn Reading
+
+Approved by user confirmation on 2026-11-25. Station's existing authorized
+replay owner supplies attempt identity, first/last sequence and total event
+count. Desktop `chatRuntime` consumes live, recovery and visible-history facts
+into one headless scope-bound projection. Snapshot body never replaces ordered
+text. Repeated delivery is idempotent; incomplete new records remain loading or
+unavailable. Only verified eventless history uses an explained legacy view.
+Markdown and code actions bind segment bytes; copy/export bind row order;
+feedback and artifact versions bind persistent message IDs. The U06 temporary
+comparison stream and flag are removed during this cutover.
 
 ## MCA-D01: Station Owns The Canonical Single-Agent Kernel
 
@@ -1077,6 +1090,18 @@ separate explicit recovery command. A Station worker owns continuation
 execution through a durable lease. Restart may reclaim a pre-emission claim or
 an emitted claim protected by provider idempotency; an ambiguous
 non-idempotent post-emission crash becomes `reconciliation_required`.
+
+Explicit rejection and continuation uses one typed decision intent and one
+transaction. RevisionService creates a new attempt under the same Turn;
+ToolDispatch retains the denied source batch and enqueues the existing
+continuation owner with the new attempt identity. The snapshot records original
+denial feedback and the tools/capabilities excluded for this attempt. Dispatch
+rechecks current authority and original feedback before consuming its lease.
+This follows the explicit state-resume model of OpenAI Agents SDK and LangGraph
+and the single `rejected_continue` command in the inspected LobeHub reference.
+It rejects a client-side deny followed by Retry, which can race and replay the
+original user input. The consequence is an explicit source/version requirement:
+unresolved batch members require settlement before recovery can be admitted.
 
 ### Rationale
 

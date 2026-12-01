@@ -27,11 +27,16 @@ export interface ListSectionProps extends Omit<HTMLAttributes<HTMLElement>, 'tit
   icon?: ReactNode;
   /** Wrap the rows in one subtle well (grouped, macOS-style). Default flat. */
   inset?: boolean;
+  /** Filters/search and related actions share one in-body toolbar. */
+  toolbar?: ReactNode;
+  actions?: ReactNode;
+  /** Trailing actions stay inside the well with library-owned edge insets. */
+  footer?: ReactNode;
 }
-export function ListSection({ title, description, icon, inset = false, children, className = '', ...props }: ListSectionProps) {
+export function ListSection({ title, description, icon, inset = false, toolbar, actions, footer, children, className = '', ...props }: ListSectionProps) {
   const hasHeading = title != null || description != null || icon != null;
   return (
-    <section {...props} className={`pt-list-section ${className}`} data-inset={inset || undefined} aria-label={typeof title === 'string' ? title : undefined}>
+    <section {...props} className={`pt-list-section ${className}`} data-inset={inset || undefined} aria-label={props['aria-label'] ?? (typeof title === 'string' ? title : undefined)}>
       {hasHeading && (
         <header className="pt-list-heading" data-icon={icon ? true : undefined}>
           {icon && <span className="pt-list-heading-icon" aria-hidden="true">{icon}</span>}
@@ -41,7 +46,14 @@ export function ListSection({ title, description, icon, inset = false, children,
           </span>
         </header>
       )}
-      <div className="pt-list-body">{children}</div>
+      <div className="pt-list-body">
+        {(toolbar != null || actions != null) && <div className="pt-list-toolbar">
+          {toolbar != null && <div className="pt-list-toolbar-main">{toolbar}</div>}
+          {actions != null && <div className="pt-list-toolbar-actions">{actions}</div>}
+        </div>}
+        {children}
+        {footer != null && <footer className="pt-list-footer">{footer}</footer>}
+      </div>
     </section>
   );
 }
@@ -53,10 +65,13 @@ export interface ListRowProps extends HTMLAttributes<HTMLDivElement> {
   icon?: ReactNode;
   /** The owning primitive: Switch, ghost Select, Button, Link, Tag … */
   control?: ReactNode;
+  layout?: 'row' | 'stacked';
+  /** Compact file/result rows retain their trailing counters in one line. */
+  wrap?: 'auto' | 'never';
 }
-export function ListRow({ label, description, icon, control, children, className = '', ...props }: ListRowProps) {
+export function ListRow({ label, description, icon, control, children, layout = 'row', wrap = 'auto', className = '', ...props }: ListRowProps) {
   return (
-    <div {...props} className={`pt-list-row ${className}`}>
+    <div {...props} className={`pt-list-row ${className}`} data-layout={layout} data-wrap={wrap}>
       <div className="pt-list-row-main">
         {icon && <span className="pt-list-row-icon" aria-hidden="true">{icon}</span>}
         <span className="pt-list-row-text">
@@ -64,7 +79,7 @@ export function ListRow({ label, description, icon, control, children, className
           {description && <span className="pt-list-row-desc">{description}</span>}
         </span>
       </div>
-      {(control ?? children) != null && <span className="pt-list-row-control">{control ?? children}</span>}
+      {(control ?? children) != null && <div className="pt-list-row-control">{control ?? children}</div>}
     </div>
   );
 }

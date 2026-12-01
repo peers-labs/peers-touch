@@ -55,6 +55,7 @@
 
   "error.agent.notFound": "Agent not found",
   "error.agent.storeAccessFailed": "Failed to access agent store",
+  "error.agent.workspacePathNotFound": "This file no longer exists in the current workspace. Restore it before opening this location.",
 
   "error.applets.capabilityDenied": "Applet capability denied",
   "error.applets.unsupportedCommand": "Unsupported applet command",

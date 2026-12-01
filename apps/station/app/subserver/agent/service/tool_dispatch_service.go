@@ -33,6 +33,7 @@ const (
 	defaultToolDeadline       = 2 * time.Minute
 	defaultReconciliationTTL  = 10 * time.Minute
 	maxCapabilityPullLimit    = 100
+	maxContinuationRecovery   = 100
 )
 
 type ToolPolicy string
@@ -105,6 +106,7 @@ type ToolDispatchService struct {
 	now                 func() time.Time
 	capabilityProof     *ClientCapabilityProofService
 	conversations       *ConversationService
+	revisions           *RevisionService
 	acceptanceScenarios *CapabilityAcceptanceScenarioService
 }
 
@@ -118,6 +120,10 @@ func (s *ToolDispatchService) SetCapabilityProofService(proof *ClientCapabilityP
 
 func (s *ToolDispatchService) SetConversationService(conversations *ConversationService) {
 	s.conversations = conversations
+}
+
+func (s *ToolDispatchService) SetRevisionService(revisions *RevisionService) {
+	s.revisions = revisions
 }
 
 func (s *ToolDispatchService) SetAcceptanceScenarioService(
@@ -1543,6 +1549,30 @@ func (s *ToolDispatchService) SubmitDecision(
 			return nil
 		}
 
+		if intent := request.GetRecovery(); intent != nil {
+			if _, err := lockDirectionTurnTx(tx, actorID, intent.GetConversationId(), intent.GetTurnId()); err != nil {
+				return err
+			}
+			if s.revisions == nil {
+				return invalidToolState("tool recovery revision owner is unavailable")
+			}
+		}
+
+		var pending persistence.ToolCall
+		if err := tx.Where("actor_id = ? AND tool_call_id = ?", actorID, request.GetToolCallId()).
+			First(&pending).Error; err == nil && pending.ToolName == clarificationToolName {
+			var question clarificationQuestion
+			if json.Unmarshal(pending.BoundedArguments, &question) == nil && question.Browser != nil {
+				var browser persistence.BrowserSession
+				if err := tx.Where("actor_ptid = ? AND handoff_request_id = ?",
+					actorID, pending.ToolCallID).First(&browser).Error; err != nil {
+					return invalidToolState("original browser handoff is unavailable")
+				}
+				if _, err := lockBrowserHandoffCallTx(tx, actorID, browserHandoff(&browser)); err != nil {
+					return err
+				}
+			}
+		}
 		var call persistence.ToolCall
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("actor_id = ? AND tool_call_id = ?", actorID, request.GetToolCallId()).
@@ -1768,6 +1798,17 @@ func (s *ToolDispatchService) SubmitDecision(
 		if call.ToolName == clarificationToolName && request.GetApproved() {
 			update["clarification_answer"] = request.GetAnswer()
 		}
+		if call.ToolName == clarificationToolName {
+			answer, err := browserHandoffAnswerTx(tx, &call, request.GetApproved())
+			if err != nil {
+				return err
+			}
+			if answer != "" {
+				update["clarification_answer"] = answer
+				update["execution_deadline"] = now.Add(defaultToolDeadline)
+				update["reconciliation_deadline"] = now.Add(defaultToolDeadline + defaultReconciliationTTL)
+			}
+		}
 		if !request.GetApproved() {
 			update["ended_at"] = now
 			update["error_code"] = string(errcode.AgentToolApprovalDenied)
@@ -1828,6 +1869,12 @@ func (s *ToolDispatchService) SubmitDecision(
 			IdempotencyKey:   request.GetIdempotencyKey(),
 			PayloadHash:      canonicalHash,
 			OutcomeError:     outcomeError,
+		}
+		if request.GetRecovery() != nil {
+			response.Recovery, err = s.revisions.admitToolRecoveryTx(ctx, tx, actorID, request, &call, now)
+			if err != nil {
+				return err
+			}
 		}
 		return persistDecisionAcknowledgementTx(
 			tx,
@@ -1893,7 +1940,7 @@ func (s *ToolDispatchService) refreshStaleLeaseDispatchTx(
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where(
 			"actor_id = ? AND capability_session_id = ? AND target_device_id = ? "+
-				"AND invalidated_at IS NULL "+
+				"AND invalidated_at IS NULL AND acknowledged_at IS NULL "+
 				"AND execution_deadline > ? AND capability_lease_revision < ?",
 			actorID,
 			leaseRow.SessionID,
@@ -1998,6 +2045,7 @@ func (s *ToolDispatchService) PullCapabilityRequests(
 	var rows []persistence.ToolDispatchOutbox
 	var leaseExpiredError *errcode.BizError
 	var notifications []clientLeaseExpiredTurn
+	var executionControls []*model.ClientCapabilityExecutionControl
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		command, replayed, err := bindCapabilityCommandTx(
 			tx,
@@ -2111,6 +2159,20 @@ func (s *ToolDispatchService) PullCapabilityRequests(
 	if leaseExpiredError != nil {
 		return nil, leaseExpiredError
 	}
+	if len(request.GetExecutions()) > 0 {
+		var progressNotifications []clientLeaseExpiredTurn
+		err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			executionControls, err = s.clientExecutionControlsTx(tx, actorID, deviceID,
+				request.GetCapabilitySessionId(), request.GetExecutions(), &progressNotifications, s.now())
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, notification := range progressNotifications {
+			s.conversations.notifyTurnEvent(notification.conversationID, notification.turnID)
+		}
+	}
 	if len(rows) > 0 {
 		interrupted, barrierErr := s.reachAcceptanceBarrier(
 			ctx,
@@ -2125,7 +2187,7 @@ func (s *ToolDispatchService) PullCapabilityRequests(
 		}
 	}
 
-	response := &model.PullClientCapabilityRequestsResponse{}
+	response := &model.PullClientCapabilityRequestsResponse{ExecutionControls: executionControls}
 	for _, row := range rows {
 		var envelope model.ClientCapabilityRequest
 		if err := proto.Unmarshal(row.Envelope, &envelope); err != nil {
@@ -2494,24 +2556,6 @@ func (s *ToolDispatchService) SubmitReceipt(
 			break
 		}
 	}
-	if err == nil &&
-		response.GetAccepted() &&
-		receipt.GetStatus() !=
-			model.ClientCapabilityReceiptStatus_CLIENT_CAPABILITY_RECEIPT_STATUS_PREPARED &&
-		!s.matchesAcceptanceBarrier(
-			actorID,
-			capabilityBarrierResultBeforeContinue,
-		) {
-		continuationID, ensureErr := s.EnsureReadyContinuationForToolCall(
-			ctx,
-			actorID,
-			receipt.GetToolCallId(),
-		)
-		if ensureErr != nil {
-			return nil, ensureErr
-		}
-		response.ContinuationId = continuationID
-	}
 	return response, err
 }
 
@@ -2588,24 +2632,21 @@ func (s *ToolDispatchService) ReleaseContinuationClaim(
 	return nil
 }
 
-func (s *ToolDispatchService) EnsureReadyContinuationForToolCall(
-	ctx context.Context,
-	actorPTID string,
-	toolCallID string,
-) (string, error) {
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return "", err
-	}
-	var call persistence.ToolCall
-	if err := db.WithContext(ctx).
-		Where("actor_id = ? AND tool_call_id = ?", actorPTID, toolCallID).
-		First(&call).Error; err != nil {
-		return "", notFoundToolError("tool call", err)
-	}
-	return s.ensureReadyContinuation(ctx, call.ToolBatchID)
+// A settled batch is historical tool truth, not a queue item. Any existing
+// continuation, including completed or reconciliation_required, excludes it.
+func missingToolBatchContinuation(db *gorm.DB) *gorm.DB {
+	return db.Where("status = ?", persistence.ToolBatchStatusReadyForContinuation).
+		Where(`NOT EXISTS (
+			SELECT 1 FROM agent_tool_continuations
+			WHERE turn_id = agent_tool_batches.turn_id
+			  AND attempt_id = agent_tool_batches.attempt_id
+			  AND tool_batch_id = agent_tool_batches.id
+		)`)
 }
 
+// ReconcileReadyContinuations repairs pre-existing gaps and the acceptance-only
+// result-before-continuation interruption. Normal results enqueue in their own
+// transaction. Idle recovery performs one read and never locks historical rows.
 func (s *ToolDispatchService) ReconcileReadyContinuations(
 	ctx context.Context,
 ) (int64, error) {
@@ -2613,85 +2654,103 @@ func (s *ToolDispatchService) ReconcileReadyContinuations(
 	if err != nil {
 		return 0, err
 	}
-	var batches []persistence.ToolBatch
-	if err := db.WithContext(ctx).
-		Where("status = ?", persistence.ToolBatchStatusReadyForContinuation).
-		Order("updated_at ASC, id ASC").
-		Find(&batches).Error; err != nil {
-		return 0, internalToolError("load ready tool batches", err)
-	}
 	var affected int64
-	for i := range batches {
-		interrupted, err := s.reachAcceptanceBarrier(
-			ctx,
-			batches[i].ActorID,
-			capabilityBarrierResultBeforeContinue,
-		)
+	var deferred []persistence.ToolBatch
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var batches []persistence.ToolBatch
+		if err := missingToolBatchContinuation(tx).
+			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Order("updated_at ASC, id ASC").
+			Limit(maxContinuationRecovery).
+			Find(&batches).Error; err != nil {
+			return internalToolError("load missing tool batch continuations", err)
+		}
+		for i := range batches {
+			if s.matchesAcceptanceBarrier(batches[i].ActorID, capabilityBarrierResultBeforeContinue) {
+				deferred = append(deferred, batches[i])
+				continue
+			}
+			_, inserted, err := ensureToolBatchContinuationTx(tx, &batches[i], s.now())
+			if err != nil {
+				return err
+			}
+			if inserted {
+				affected++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	// A controlled boundary may wait for cancellation or another external
+	// operation. Release all row locks before waiting, then revalidate the batch.
+	for i := range deferred {
+		interrupted, err := s.acceptanceScenarios.ReachToolBatchContinuationBarrier(ctx, &deferred[i])
 		if err != nil {
 			return affected, err
 		}
 		if interrupted {
 			return affected, errCapabilityAcceptanceWorkerInterrupted
 		}
-		continuationID, err := s.ensureReadyContinuation(ctx, batches[i].ID)
+		inserted := false
+		err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			var batch persistence.ToolBatch
+			err := missingToolBatchContinuation(tx).
+				Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+				Where("id = ?", deferred[i].ID).
+				First(&batch).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			if err != nil {
+				return internalToolError("revalidate controlled tool batch continuation", err)
+			}
+			_, inserted, err = ensureToolBatchContinuationTx(tx, &batch, s.now())
+			return err
+		})
 		if err != nil {
 			return affected, err
 		}
-		if continuationID != "" {
+		if inserted {
 			affected++
 		}
 	}
 	return affected, nil
 }
 
-func (s *ToolDispatchService) ensureReadyContinuation(
-	ctx context.Context,
-	toolBatchID string,
-) (string, error) {
-	if strings.TrimSpace(toolBatchID) == "" {
-		return "", invalidToolRequest("tool batch is required")
+// The caller holds the batch row lock. The durable unique tuple is the final
+// insertion fence; a duplicate never changes a continuation's lifecycle.
+func ensureToolBatchContinuationTx(
+	tx *gorm.DB,
+	batch *persistence.ToolBatch,
+	now time.Time,
+) (string, bool, error) {
+	if batch.Status != persistence.ToolBatchStatusReadyForContinuation {
+		return "", false, nil
 	}
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return "", err
+	continuation := &persistence.ToolContinuation{
+		ID: generateID("tool_continuation"), TurnID: batch.TurnID,
+		AttemptID: batch.AttemptID, ToolBatchID: batch.ID,
+		Status: persistence.ToolContinuationStatusReady, CreatedAt: now, UpdatedAt: now,
 	}
-	var continuationID string
-	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var batch persistence.ToolBatch
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", toolBatchID).
-			First(&batch).Error; err != nil {
-			return notFoundToolError("tool batch", err)
-		}
-		if batch.Status != persistence.ToolBatchStatusReadyForContinuation {
-			return nil
-		}
-		var existing persistence.ToolContinuation
-		err := tx.Where("tool_batch_id = ?", toolBatchID).First(&existing).Error
-		if err == nil {
-			continuationID = existing.ID
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return internalToolError("load tool batch continuation", err)
-		}
-		now := s.now()
-		continuation := &persistence.ToolContinuation{
-			ID:          generateID("tool_continuation"),
-			TurnID:      batch.TurnID,
-			AttemptID:   batch.AttemptID,
-			ToolBatchID: batch.ID,
-			Status:      persistence.ToolContinuationStatusReady,
-			CreatedAt:   now,
-			UpdatedAt:   now,
-		}
-		if err := tx.Create(continuation).Error; err != nil {
-			return internalToolError("persist tool batch continuation", err)
-		}
-		continuationID = continuation.ID
-		return nil
-	})
-	return continuationID, err
+	result := tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "turn_id"}, {Name: "attempt_id"}, {Name: "tool_batch_id"}},
+		DoNothing: true,
+	}).Create(continuation)
+	if result.Error != nil {
+		return "", false, internalToolError("persist tool batch continuation", result.Error)
+	}
+	if result.RowsAffected == 1 {
+		return continuation.ID, true, nil
+	}
+	var existing persistence.ToolContinuation
+	if err := tx.Select("id").
+		Where("turn_id = ? AND attempt_id = ? AND tool_batch_id = ?", batch.TurnID, batch.AttemptID, batch.ID).
+		First(&existing).Error; err != nil {
+		return "", false, internalToolError("load existing tool batch continuation", err)
+	}
+	return existing.ID, false, nil
 }
 
 func (s *ToolDispatchService) AwaitAndClaimBatchContinuation(
@@ -3502,7 +3561,7 @@ func (s *ToolDispatchService) CompleteStationToolExecution(
 			}
 			return nil
 		}
-		committed, err := commitNewToolResultTx(
+		committed, err := s.commitNewToolResultTx(
 			tx,
 			&current,
 			toolTerminalResult{
@@ -3522,20 +3581,6 @@ func (s *ToolDispatchService) CompleteStationToolExecution(
 		completion.ContinuationID = committed.ContinuationID
 		return nil
 	})
-	if err == nil && !s.matchesAcceptanceBarrier(
-		claim.ActorID,
-		capabilityBarrierResultBeforeContinue,
-	) {
-		continuationID, ensureErr := s.EnsureReadyContinuationForToolCall(
-			ctx,
-			claim.ActorID,
-			claim.ToolCallID,
-		)
-		if ensureErr != nil {
-			return nil, ensureErr
-		}
-		completion.ContinuationID = continuationID
-	}
 	return completion, err
 }
 
@@ -3688,6 +3733,14 @@ func (s *ToolDispatchService) proposeCallTx(
 		CreatedAt:              now,
 		UpdatedAt:              now,
 	}
+	var question clarificationQuestion
+	if call.ToolName == clarificationToolName && json.Unmarshal(boundedArguments, &question) == nil &&
+		question.Browser != nil && policy == ToolPolicyManual {
+		// The human wait is durable and does not expire with the two-minute
+		// execution budget. Approval restores a fresh execution deadline.
+		row.ExecutionDeadline, row.ReconciliationDeadline = nil, nil
+		deadline = time.Time{}
+	}
 	if s.acceptanceScenarios != nil {
 		replayPolicy, externalKey, configured :=
 			s.acceptanceScenarios.ToolReplayPolicy(proposal.ActorID)
@@ -3718,6 +3771,9 @@ func (s *ToolDispatchService) proposeCallTx(
 	}
 	if err := tx.Create(row).Error; err != nil {
 		return ProposalDecision{}, internalToolError("persist tool call", err)
+	}
+	if err := prepareBrowserHandoffTx(tx, row); err != nil {
+		return ProposalDecision{}, err
 	}
 	return ProposalDecision{
 		ToolCallID:       call.ToolCallID,
@@ -3863,7 +3919,16 @@ func resolveToolCapabilityAuthorizationTx(
 		return nil, invalidToolState("capability readiness snapshot expiry mismatch")
 	}
 	if selected := snapshot.GetSelectedClientSessionId(); selected != "" && selected != proposal.ClientCapabilitySessionID {
-		return nil, invalidToolState("capability readiness selected client session is stale")
+		current, err := resolveContinuationCapabilitySession(
+			tx, proposal.ActorID, proposal.AgentID, proposal.TurnID,
+			proposal.AttemptID, selected, now,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if current != proposal.ClientCapabilitySessionID {
+			return nil, invalidToolState("capability readiness selected client session is stale")
+		}
 	}
 
 	ready := false
@@ -3906,7 +3971,16 @@ func capabilityManifestMatchesToolCall(
 ) bool {
 	if model.CapabilitySourceKind(manifest.SourceKind) !=
 		model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_SKILL {
-		return manifest.SourceInstanceID == call.ToolName
+		for _, name := range capabilityManifestToolNames(
+			model.CapabilitySourceKind(manifest.SourceKind),
+			model.ToolExecutionOwner(manifest.ExecutionOwner),
+			manifest.CapabilityID, manifest.SourceInstanceID,
+		) {
+			if name == call.ToolName {
+				return true
+			}
+		}
+		return false
 	}
 	if call.ToolName != "skill_view" {
 		return false
@@ -4174,6 +4248,24 @@ func (s *ToolDispatchService) issueCapabilityRequestTx(
 		ConversationId:          call.ConversationID,
 		ToolName:                call.ToolName,
 	}
+	if strings.HasPrefix(call.ToolName, "browser_") {
+		var arguments struct {
+			SessionID string `json:"session_id"`
+		}
+		if json.Unmarshal(call.BoundedArguments, &arguments) != nil {
+			return invalidToolRequest("invalid browser dispatch arguments")
+		}
+		if arguments.SessionID != "" {
+			var browser persistence.BrowserSession
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id = ? AND actor_ptid = ? AND conversation_id = ? AND device_id = ?",
+					arguments.SessionID, call.ActorID, call.ConversationID, call.TargetDeviceID).
+				First(&browser).Error; err != nil {
+				return unauthorizedToolRequest("browser dispatch must use the original owned session")
+			}
+			envelope.BrowserLeaseVersion = browser.LeaseVersion
+		}
+	}
 	envelope.PayloadHash = protoPayloadHash(envelope)
 	nonce := make([]byte, clientCapabilityCommandNonceSize)
 	if _, err := rand.Read(nonce); err != nil {
@@ -4338,6 +4430,9 @@ func (s *ToolDispatchService) commitTerminalReceiptTx(
 		resultStatus = persistence.ToolReceiptStatusReconciledUnknown
 	}
 	if resultStatus == persistence.ToolReceiptStatusReconciledUnknown {
+		if err := persistTurnArtifactsTx(tx, call, receipt, now); err != nil {
+			return err
+		}
 		if err := commitUnknownToolSideEffectTx(
 			tx,
 			call,
@@ -4349,7 +4444,7 @@ func (s *ToolDispatchService) commitTerminalReceiptTx(
 		response.Accepted = true
 		return nil
 	}
-	commit, err := commitNewToolResultTx(
+	commit, err := s.commitNewToolResultTx(
 		tx,
 		call,
 		toolTerminalResult{
@@ -4365,7 +4460,7 @@ func (s *ToolDispatchService) commitTerminalReceiptTx(
 	if err != nil {
 		return err
 	}
-	if resultStatus == persistence.ToolReceiptStatusApplied {
+	if resultStatus == persistence.ToolReceiptStatusApplied || resultStatus == persistence.ToolReceiptStatusFailed {
 		if err := persistTurnArtifactsTx(tx, call, receipt, now); err != nil {
 			return err
 		}
@@ -4386,8 +4481,9 @@ func persistTurnArtifactsTx(
 	if len(artifacts) == 0 {
 		return nil
 	}
-	if call.ToolName != "local_file_write" && call.ToolName != "local_file_edit" {
-		return invalidToolRequest("only successful filesystem write/edit receipts may declare artifacts")
+	isScreenshot := call.CapabilityID == "browser.observe" && call.ToolName == "browser_screenshot"
+	if isScreenshot && len(artifacts) != 1 {
+		return invalidToolRequest("browser screenshot receipt requires one original image")
 	}
 	var batch persistence.ToolBatch
 	if err := tx.Where("id = ?", call.ToolBatchID).First(&batch).Error; err != nil {
@@ -4397,11 +4493,15 @@ func persistTurnArtifactsTx(
 		if artifact == nil || artifact.GetLocator() == nil {
 			return invalidToolRequest("turn artifact metadata is incomplete")
 		}
+		kind, expectedKind := "file", model.TurnArtifactKind_TURN_ARTIFACT_KIND_FILE
+		if isScreenshot || (artifact.GetToolSource() != nil && isToolImageMIME(artifact.GetMimeType())) {
+			kind, expectedKind = "image", model.TurnArtifactKind_TURN_ARTIFACT_KIND_IMAGE
+		}
 		name := strings.TrimSpace(artifact.GetName())
 		sha := strings.ToLower(strings.TrimSpace(artifact.GetSha256()))
 		localRef := strings.TrimSpace(artifact.GetLocator().GetClientLocalRef())
 		if strings.TrimSpace(artifact.GetArtifactId()) == "" ||
-			artifact.GetKind() != model.TurnArtifactKind_TURN_ARTIFACT_KIND_FILE ||
+			artifact.GetKind() != expectedKind ||
 			name == "" ||
 			strings.ContainsAny(name, `/\`) ||
 			len(sha) != 64 ||
@@ -4412,6 +4512,26 @@ func persistTurnArtifactsTx(
 		}
 		if _, err := hex.DecodeString(sha); err != nil {
 			return invalidToolRequest("turn artifact sha256 is invalid")
+		}
+		browserSourceJSON := ""
+		toolSourceJSON := ""
+		if isScreenshot {
+			var err error
+			browserSourceJSON, err = validateBrowserArtifactSourceTx(tx, call, &batch, receipt, artifact)
+			if err != nil {
+				return err
+			}
+		} else if artifact.GetBrowserSource() != nil {
+			return invalidToolRequest("filesystem artifact cannot claim browser screenshot source")
+		}
+		if source := artifact.GetToolSource(); source != nil {
+			encoded, err := validateToolArtifactSource(call, &batch, receipt.GetRequestId(), artifact)
+			if err != nil {
+				return err
+			}
+			toolSourceJSON = encoded
+		} else if !isScreenshot && call.ToolName != "local_file_write" && call.ToolName != "local_file_edit" {
+			return invalidToolRequest("tool resources require an original typed source")
 		}
 		changeType := strings.TrimSpace(artifact.GetChangeType())
 		if changeType != "" && changeType != "created" && changeType != "modified" {
@@ -4440,31 +4560,102 @@ func persistTurnArtifactsTx(
 			createdAt = artifact.GetCreatedAt().AsTime().UTC()
 		}
 		row := &persistence.TurnArtifact{
-			ID:             artifact.GetArtifactId(),
-			ActorPTID:      call.ActorID,
-			ConversationID: batch.ConversationID,
-			TurnID:         call.TurnID,
-			AgentID:        batch.AgentID,
-			ToolCallID:     call.ToolCallID,
-			Kind:           "file",
-			Name:           name,
-			Size:           artifact.GetSize(),
-			SHA256:         sha,
-			ClientLocalRef: localRef,
-			ClientDeviceID: call.TargetDeviceID,
-			ChangeType:     changeType,
-			BeforeSHA256:   beforeSHA,
-			BeforeSize:     artifact.GetBeforeSize(),
-			UnifiedDiff:    artifact.GetUnifiedDiff(),
-			DiffTruncated:  artifact.GetDiffTruncated(),
-			CreatedAt:      createdAt,
-			UpdatedAt:      now,
+			ID:                artifact.GetArtifactId(),
+			ActorPTID:         call.ActorID,
+			ConversationID:    batch.ConversationID,
+			TurnID:            call.TurnID,
+			AgentID:           batch.AgentID,
+			ToolCallID:        call.ToolCallID,
+			Kind:              kind,
+			MIMEType:          artifact.GetMimeType(),
+			BrowserSourceJSON: browserSourceJSON,
+			ToolSourceJSON:    toolSourceJSON,
+			Name:              name,
+			Size:              artifact.GetSize(),
+			SHA256:            sha,
+			ClientLocalRef:    localRef,
+			ClientDeviceID:    call.TargetDeviceID,
+			ChangeType:        changeType,
+			BeforeSHA256:      beforeSHA,
+			BeforeSize:        artifact.GetBeforeSize(),
+			UnifiedDiff:       artifact.GetUnifiedDiff(),
+			DiffTruncated:     artifact.GetDiffTruncated(),
+			CreatedAt:         createdAt,
+			UpdatedAt:         now,
+		}
+		var existing persistence.TurnArtifact
+		err := tx.Where("id = ?", row.ID).First(&existing).Error
+		if err == nil {
+			// A replay of an unknown receipt retains the same originals.
+			// Time of replay cannot replace the original publication time.
+			expected, actual := turnArtifactToProto(row), turnArtifactToProto(&existing)
+			expected.CreatedAt, actual.CreatedAt = nil, nil
+			if existing.ActorPTID != row.ActorPTID || !proto.Equal(expected, actual) {
+				return invalidToolRequest("turn artifact replay changed its original source")
+			}
+			continue
+		}
+		if err != gorm.ErrRecordNotFound {
+			return internalToolError("read original turn artifact", err)
 		}
 		if err := tx.Create(row).Error; err != nil {
 			return internalToolError("persist turn artifact", err)
 		}
 	}
 	return nil
+}
+
+func validateBrowserArtifactSourceTx(
+	tx *gorm.DB, call *persistence.ToolCall, batch *persistence.ToolBatch,
+	receipt *model.ClientCapabilityReceipt, artifact *model.TurnArtifact,
+) (string, error) {
+	source, locator := artifact.GetBrowserSource(), artifact.GetLocator()
+	if call.CapabilityID != "browser.observe" || call.ToolName != "browser_screenshot" ||
+		batch.ActorID != call.ActorID || batch.TurnID != call.TurnID ||
+		batch.AttemptID != call.AttemptID || batch.ConversationID != call.ConversationID ||
+		receipt.GetStatus() != model.ClientCapabilityReceiptStatus_CLIENT_CAPABILITY_RECEIPT_STATUS_APPLIED ||
+		receipt.GetCapabilitySessionId() != call.CapabilitySessionID ||
+		receipt.GetTargetDeviceId() != call.TargetDeviceID ||
+		source == nil || locator == nil ||
+		source.GetConversationId() != batch.ConversationID || source.GetTurnId() != call.TurnID ||
+		source.GetAttemptId() != call.AttemptID || source.GetToolCallId() != call.ToolCallID ||
+		source.GetDeviceId() != call.TargetDeviceID ||
+		source.GetCapabilitySessionId() != call.CapabilitySessionID ||
+		strings.TrimSpace(source.GetBrowserSessionId()) == "" || strings.TrimSpace(source.GetTabId()) == "" ||
+		source.GetGeneration() == 0 || artifact.GetConversationId() != batch.ConversationID ||
+		artifact.GetKind() != model.TurnArtifactKind_TURN_ARTIFACT_KIND_IMAGE ||
+		artifact.GetMimeType() != "image/png" || artifact.GetSize() == 0 || artifact.GetSize() > 20*1024*1024 ||
+		locator.GetClientDeviceId() != call.TargetDeviceID || locator.GetClientLocalRef() != artifact.GetArtifactId() ||
+		locator.GetStationObjectRef() != "" || artifact.GetChangeType() != "" ||
+		artifact.GetBeforeSha256() != "" || artifact.GetBeforeSize() != 0 ||
+		artifact.GetUnifiedDiff() != "" || artifact.GetDiffTruncated() {
+		return "", invalidToolRequest("browser screenshot source does not match the signed call")
+	}
+	var session persistence.BrowserSession
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+		Where("id = ? AND actor_ptid = ? AND conversation_id = ? AND device_id = ?",
+			source.GetBrowserSessionId(), call.ActorID, batch.ConversationID, call.TargetDeviceID).
+		First(&session).Error; err != nil {
+		return "", invalidToolRequest("browser screenshot session is unavailable in this task")
+	}
+	if session.Status != "active" || session.Lease != "agent" {
+		return "", invalidToolRequest("browser screenshot session is not held by the agent")
+	}
+	matches := false
+	for _, tab := range browserTabsProto(session.TabsJSON) {
+		if tab.GetTabId() == source.GetTabId() && tab.GetGeneration() == source.GetGeneration() {
+			matches = true
+			break
+		}
+	}
+	if !matches {
+		return "", invalidToolRequest("browser screenshot tab generation is stale")
+	}
+	body, err := protojson.Marshal(source)
+	if err != nil {
+		return "", invalidToolRequest("browser screenshot source is invalid")
+	}
+	return string(body), nil
 }
 
 type toolTerminalResult struct {
@@ -4509,7 +4700,7 @@ func commitUnknownToolSideEffectTx(
 	return blockToolBatchTx(tx, call.ToolBatchID, now)
 }
 
-func commitNewToolResultTx(
+func (s *ToolDispatchService) commitNewToolResultTx(
 	tx *gorm.DB,
 	call *persistence.ToolCall,
 	terminal toolTerminalResult,
@@ -4630,6 +4821,15 @@ func commitNewToolResultTx(
 	if err := tx.Save(&batch).Error; err != nil {
 		return nil, internalToolError("settle tool batch", err)
 	}
+	// Only the explicit crash-scenario hook defers enqueueing so its original
+	// recovery Journey can interrupt between durable result and continuation.
+	if !s.matchesAcceptanceBarrier(batch.ActorID, capabilityBarrierResultBeforeContinue) {
+		continuationID, _, err := ensureToolBatchContinuationTx(tx, &batch, now)
+		if err != nil {
+			return nil, err
+		}
+		commit.ContinuationID = continuationID
+	}
 	return commit, nil
 }
 
@@ -4671,6 +4871,15 @@ func validateDecisionRequest(actorID string, request *model.SubmitToolApprovalDe
 		strings.TrimSpace(request.GetIdempotencyKey()) == "" ||
 		strings.TrimSpace(request.GetPayloadHash()) == "" {
 		return invalidToolRequest("complete tool decision identity is required")
+	}
+	if intent := request.GetRecovery(); intent != nil {
+		if request.GetApproved() || request.GetAnswer() != "" ||
+			strings.TrimSpace(intent.GetConversationId()) == "" ||
+			strings.TrimSpace(intent.GetTurnId()) == "" ||
+			strings.TrimSpace(intent.GetSourceAttemptId()) == "" ||
+			intent.GetExpectedConversationVersion() == 0 {
+			return invalidToolRequest("explicit tool recovery requires a denial and exact conversation/turn/attempt/version")
+		}
 	}
 	return nil
 }
@@ -5025,6 +5234,10 @@ func decisionPayloadHash(request *model.SubmitToolApprovalDecisionRequest) strin
 	)
 	if request.GetAnswer() != "" {
 		canonical += "\x00" + request.GetAnswer()
+	}
+	if intent := request.GetRecovery(); intent != nil {
+		canonical += fmt.Sprintf("\x00recovery\x00%s\x00%s\x00%s\x00%d",
+			intent.GetConversationId(), intent.GetTurnId(), intent.GetSourceAttemptId(), intent.GetExpectedConversationVersion())
 	}
 	return hashString(canonical)
 }

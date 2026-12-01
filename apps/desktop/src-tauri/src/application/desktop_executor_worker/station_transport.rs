@@ -4,11 +4,11 @@ use crate::application::station_runtime::client::{
 };
 use crate::model::agent::{
     ClientCapabilityAdvertisement, ClientCapabilityCommandDomain, ClientCapabilityCommandErrorCode,
-    ClientCapabilityCommandProof, ClientCapabilityCommandSigningPayload, ClientCapabilityLease,
-    ClientCapabilityLeaseRevokeReason, ClientCapabilityReceipt, ClientResourceRef,
-    DeclareClientResourceGrantsRequest, DeclareClientResourceGrantsResponse,
-    PullClientCapabilityRequestsRequest, PullClientCapabilityRequestsResponse,
-    ReachCapabilityAcceptanceExecutorBarrierRequest,
+    ClientCapabilityCommandProof, ClientCapabilityCommandSigningPayload,
+    ClientCapabilityExecutionState, ClientCapabilityLease, ClientCapabilityLeaseRevokeReason,
+    ClientCapabilityReceipt, ClientResourceRef, DeclareClientResourceGrantsRequest,
+    DeclareClientResourceGrantsResponse, PullClientCapabilityRequestsRequest,
+    PullClientCapabilityRequestsResponse, ReachCapabilityAcceptanceExecutorBarrierRequest,
     ReachCapabilityAcceptanceExecutorBarrierResponse, RegisterClientCapabilityLeaseRequest,
     RegisterClientCapabilityLeaseResponse, RenewClientCapabilityLeaseRequest,
     RenewClientCapabilityLeaseResponse, RevokeClientCapabilityLeaseRequest,
@@ -214,12 +214,23 @@ impl<'a> CapabilityStationTransport<'a> {
         after_sequence: u64,
         limit: u32,
     ) -> Result<PullClientCapabilityRequestsResponse, String> {
+        self.pull_with_executions(capability_session_id, after_sequence, limit, Vec::new())
+    }
+
+    pub fn pull_with_executions(
+        &self,
+        capability_session_id: &str,
+        after_sequence: u64,
+        limit: u32,
+        executions: Vec<ClientCapabilityExecutionState>,
+    ) -> Result<PullClientCapabilityRequestsResponse, String> {
         let mut request = PullClientCapabilityRequestsRequest {
             capability_session_id: capability_session_id.to_string(),
             device_id: self.device_id.to_string(),
             after_sequence,
             limit,
             command_proof: None,
+            executions,
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,
@@ -381,6 +392,7 @@ impl<'a> CapabilityStationTransport<'a> {
             after_sequence,
             limit,
             command_proof: None,
+            executions: Vec::new(),
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,
@@ -530,6 +542,32 @@ impl ReceiptReporter for CapabilityStationTransport<'_> {
             self.submit_recovery(receipt)?;
         } else {
             self.submit_active(receipt)?;
+        }
+        // The signed receipt owns creation of the original artifact row. Only
+        // after it is accepted can the existing private upload owner link bytes.
+        // A failure keeps this receipt in the original recovery outbox.
+        for artifact in &receipt.artifacts {
+            if artifact.kind != crate::model::agent::TurnArtifactKind::Image as i32 && artifact.tool_source.is_none() {
+                continue;
+            }
+            let uploaded = crate::application::agent_turn::agent_turn_artifact_upload(
+                self.station_client,
+                self.actor_ptid,
+                crate::contracts::AgentTurnArtifactInput {
+                    artifact_id: artifact.artifact_id.clone(),
+                    conversation_id: artifact.conversation_id.clone(),
+                    expected_browser_source: artifact.browser_source.as_ref().map(Message::encode_to_vec).unwrap_or_default(),
+                    expected_tool_source: artifact.tool_source.as_ref().map(Message::encode_to_vec).unwrap_or_default(),
+                    byte_offset: None, byte_limit: None,
+                },
+                self.token,
+            );
+            if !uploaded.ok {
+                return Err(uploaded
+                    .error
+                    .map(|error| error.message)
+                    .unwrap_or_else(|| "Browser screenshot original upload failed".to_string()));
+            }
         }
         Ok(())
     }

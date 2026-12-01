@@ -36,6 +36,18 @@ message BrowserTab {
   string title = 4;
 }
 
+// Task-bound wait metadata only. Login inputs, cookies and page content never
+// belong to this record; the original ask_user ToolCall owns the decision.
+message BrowserHandoff {
+  string request_id = 1;
+  string turn_id = 2;
+  string attempt_id = 3;
+  string tab_id = 4;
+  string origin = 5;
+  // waiting | human | returned | ended
+  string state = 6;
+}
+
 message BrowserSession {
   string session_id = 1;
   string conversation_id = 2;
@@ -49,6 +61,8 @@ message BrowserSession {
   repeated BrowserTab tabs = 8;
   google.protobuf.Timestamp created_at = 9;
   google.protobuf.Timestamp ended_at = 10;
+  uint64 lease_version = 11;
+  BrowserHandoff handoff = 12;
 }
 
 message CreateBrowserSessionRequest {
@@ -70,6 +84,13 @@ message UpdateBrowserSessionRequest {
   BrowserSessionStatus status = 2;
   BrowserControlLease lease = 3;
   repeated BrowserTab tabs = 4;
+  uint64 expected_lease_version = 5;
+  // Empty is a lifecycle report. Explicit actions are takeover, return,
+  // replace and end; only the original durable question can authorize them.
+  string control_action = 6;
+  string handoff_request_id = 7;
+  string tab_id = 8;
+  string replacement_session_id = 9;
 }
 
 message UpdateBrowserSessionResponse {

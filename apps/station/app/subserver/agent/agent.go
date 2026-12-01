@@ -53,6 +53,17 @@ type ossFileServiceProvider interface {
 	FileService() ossservice.FileService
 }
 
+func resolveOSSAttachmentReader() ossservice.AttachmentReader {
+	opts := server.GetOptions()
+	if opts == nil {
+		return nil
+	}
+	if provider, ok := opts.SubserverInstances["oss"].(ossFileServiceProvider); ok {
+		return provider.FileService()
+	}
+	return nil
+}
+
 type agentSubServer struct {
 	lifecycleMu            sync.RWMutex
 	opts                   *Options
@@ -221,16 +232,8 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 		logger.Warnf(ctx, "bot turn projection worker was already running in this process")
 	}
 	if s.turnService != nil {
-		serverOptions := server.GetOptions()
-		if serverOptions != nil {
-			if ossSubserver := serverOptions.SubserverInstances["oss"]; ossSubserver != nil {
-				if provider, ok := ossSubserver.(ossFileServiceProvider); ok {
-					reader, _ := provider.FileService().(ossservice.AttachmentReader)
-					s.turnService.SetAttachmentAdmissionService(
-						service.NewAttachmentAdmissionService(reader),
-					)
-				}
-			}
+		if reader := resolveOSSAttachmentReader(); reader != nil {
+			s.turnService.SetAttachmentAdmissionService(service.NewAttachmentAdmissionService(reader).WithTurnArtifactSources(s.turnService))
 		}
 		if !s.turnService.RunExecutionWorker(s.turnService.RunToolContinuationWorker) ||
 			!s.turnService.RunExecutionWorker(s.turnService.RunTurnQueueWorker) ||
@@ -418,6 +421,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		convSvc,
 	)
 	turnSvc.SetEventBus(eventBus)
+	service.RegisterTurnArtifactReadTool(toolRegistrySvc, turnSvc, resolveOSSAttachmentReader)
+	turnSvc.SetContextWindowsEnabled(s.opts.ContextWindowsEnabled)
 	turnSvc.SetExternalRuntimeService(externalRuntimeSvc)
 	reviewSvc.SetAuxiliaryDispatchReserver(turnSvc.ReserveAuxiliaryProviderDispatch)
 
@@ -444,9 +449,10 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	turnAdmissionSvc := service.NewTurnAdmissionService()
 	turnHandlers.SetAdmissionService(turnAdmissionSvc)
 	turnSvc.SetTurnAdmissionService(turnAdmissionSvc)
-	turnAdmissionSvc.SetRequestPreflight(turnSvc.PreflightTurn)
+	turnAdmissionSvc.SetRequestPreflight(turnSvc.ResolveTurnAdmission)
 	turnQueueHandlers := handler.NewTurnQueueHandlers(turnAdmissionSvc)
 	logicalArtifactSvc := service.NewLogicalArtifactService()
+	logicalArtifactSvc.SetAttachmentReaderResolver(resolveOSSAttachmentReader)
 	logicalArtifactHandlers := handler.NewLogicalArtifactHandlers(logicalArtifactSvc)
 	terminalSessionSvc := service.NewTerminalSessionService()
 	// WE-S6: proxy interactive terminals into provisioner sandboxes.
@@ -462,20 +468,15 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		externalRuntimeSvc,
 	)
 	convHandlers.SetChatTaskIdentityResolver(chatTaskSvc.TaskIDsForConversations)
-	revisionHandlers := handler.NewRevisionHandlers(service.NewRevisionService(convSvc, turnSvc))
+	revisionSvc := service.NewRevisionService(convSvc, turnSvc)
+	revisionHandlers := handler.NewRevisionHandlers(revisionSvc)
 	threadHandlers := handler.NewThreadHandlers(service.NewThreadService())
 	memoryHandlers := handler.NewMemoryHandlers(memorySvc)
 	workspaceHandlers := handler.NewWorkspaceHandlers(workspaceSvc)
-	var artifactFileService ossservice.FileService
-	if serverOptions := server.GetOptions(); serverOptions != nil {
-		if ossSubserver := serverOptions.SubserverInstances["oss"]; ossSubserver != nil {
-			if provider, ok := ossSubserver.(ossFileServiceProvider); ok {
-				artifactFileService = provider.FileService()
-			}
-		}
-	}
+	// Handlers are registered during Init, before the OSS sibling is registered.
+	// Resolve its reader on request, after the Station has initialized.
 	workspaceOSSHandlers := handler.NewWorkspaceOSSHandlers(
-		service.NewWorkspaceOSSService(turnSvc, artifactFileService),
+		service.NewWorkspaceOSSService(turnSvc, resolveOSSAttachmentReader),
 	)
 	offlineQueueHandlers := handler.NewOfflineQueueHandlers(offlineQueueSvc)
 	eventStreamHandlers := handler.NewEventStreamHandlers(eventStreamSvc)
@@ -521,8 +522,10 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		func() time.Time { return time.Now().UTC() },
 	)
 	toolDispatchSvc := service.NewToolDispatchService()
+	turnAdmissionSvc.SetQueueCapabilityAuthority(toolDispatchSvc)
 	toolDispatchSvc.SetCapabilityProofService(proofSvc)
 	toolDispatchSvc.SetConversationService(convSvc)
+	toolDispatchSvc.SetRevisionService(revisionSvc)
 	capabilityAuthoritySvc := service.NewCapabilityAuthorityService(s.agentDB)
 	capabilityAuthoritySvc.SetEventBus(eventBus)
 	skillSvc.SetCapabilityAuthority(capabilityAuthoritySvc)
@@ -632,6 +635,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewHTTPHandler("agent-create", "/agent/create", server.POST, agentHandlers.HandleCreateAgentRaw, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-update", "/agent/update", server.POST, agentHandlers.HandleUpdateAgent, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-delete", "/agent/delete", server.POST, agentHandlers.HandleDeleteAgent, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-delete-preview", "/agent/delete/preview", server.POST, agentHandlers.HandlePreviewAgentDeletion, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-export", "/agent/package/export", server.POST, agentPackageHandlers.HandleExport, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-import", "/agent/package/import", server.POST, agentPackageHandlers.HandleImport, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-catalog-official", "/agent/package-catalog/official", server.GET, packageCatalogHandlers.HandleOfficial, logIDWrapper, jwtWrapper),
@@ -644,6 +648,10 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewHTTPHandler("agent-turn-cancel", "/agent/turn/cancel", server.POST, turnHandlers.HandleCancelTurn, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-list", "/agent/turn/queue/list", server.POST, turnQueueHandlers.HandleListQueuedTurns, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-cancel", "/agent/turn/queue/cancel", server.POST, turnQueueHandlers.HandleCancelQueuedTurn, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-queue-edit", "/agent/turn/queue/edit", server.POST, turnQueueHandlers.HandleEditQueuedTurn, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-direction-submit", "/agent/turn/direction/submit", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleSubmit, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-direction-list", "/agent/turn/direction/list", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleList, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-direction-cancel", "/agent/turn/direction/cancel", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleCancel, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-tool-decision", "/agent/tool/decision", server.POST, turnHandlers.HandleSubmitToolDecision, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-capability-lease-register", "/agent/capability/lease/register", server.POST, turnHandlers.HandleRegisterClientCapabilityLease, logIDWrapper, deviceIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-capability-session-list", "/agent/capability/session/list", server.POST, turnHandlers.HandleListClientCapabilitySessions, logIDWrapper, jwtWrapper),

@@ -19,6 +19,7 @@ import {
   useWorkspaceFsStore,
 } from '../../../../store/workspaceFs';
 import type { AgentWorkspaceEntry } from '../../../../services/desktop_api';
+import { WorkspaceFileContent } from './WorkspaceFileContent';
 
 function statusColor(status: string, token: ReturnType<typeof theme.useToken>['token']): string {
   if (status === '??' || status === 'A') return token.colorSuccess;
@@ -183,45 +184,6 @@ function TreeRow({
   );
 }
 
-function DiffView({ diff, token }: { diff: string; token: ReturnType<typeof theme.useToken>['token'] }) {
-  const lines = diff.split('\n');
-  return (
-    <pre
-      data-pt-workspace-file-diff
-      style={{
-        margin: 0,
-        padding: '8px 10px',
-        fontFamily: 'monospace',
-        fontSize: 11,
-        lineHeight: 1.55,
-        whiteSpace: 'pre-wrap',
-        wordBreak: 'break-all',
-      }}
-    >
-      {lines.map((line, index) => {
-        let color = token.colorTextSecondary;
-        let background = 'transparent';
-        if (line.startsWith('+') && !line.startsWith('+++')) {
-          color = token.colorSuccess;
-          background = token.colorSuccessBg;
-        } else if (line.startsWith('-') && !line.startsWith('---')) {
-          color = token.colorError;
-          background = token.colorErrorBg;
-        } else if (line.startsWith('@@')) {
-          color = token.colorInfo;
-        } else if (line.startsWith('diff ') || line.startsWith('index ')) {
-          color = token.colorTextQuaternary;
-        }
-        return (
-          <div key={index} style={{ color, background, borderRadius: 2 }}>
-            {line || ' '}
-          </div>
-        );
-      })}
-    </pre>
-  );
-}
-
 export function FileDock() {
   const { token } = theme.useToken();
   const { t } = useTranslation('chat');
@@ -321,49 +283,7 @@ export function FileDock() {
               {t('chat.workbench.file.binary')}
             </div>
           ) : (
-            <>
-              {opened.diff && (
-                <div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: token.colorTextTertiary,
-                      padding: '8px 10px 4px',
-                    }}
-                  >
-                    {t('chat.workbench.file.changes')}
-                  </div>
-                  <DiffView diff={opened.diff} token={token} />
-                </div>
-              )}
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: token.colorTextTertiary,
-                  padding: '10px 10px 4px',
-                  borderTop: opened.diff ? `1px solid ${token.colorBorderSecondary}` : 'none',
-                }}
-              >
-                {t('chat.workbench.file.contents')}
-              </div>
-              <pre
-                data-pt-workspace-file-content
-                style={{
-                  margin: 0,
-                  padding: '8px 10px 20px',
-                  fontFamily: 'monospace',
-                  fontSize: 11,
-                  lineHeight: 1.55,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  color: token.colorText,
-                }}
-              >
-                {opened.content}
-              </pre>
-            </>
+            <WorkspaceFileContent key={`${opened.root}:${opened.path}:${opened.sha256}`} opened={opened} />
           )}
         </div>
       </div>

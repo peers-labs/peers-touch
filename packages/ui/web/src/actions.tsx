@@ -19,12 +19,14 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   leading?: ReactNode;
   trailing?: ReactNode;
   fullWidth?: boolean;
+  /** Align a list action's content on the shared plane; centered by default. */
+  contentAlign?: 'start' | 'center';
   onActivate?: ButtonHTMLAttributes<HTMLButtonElement>['onClick'];
 }
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
   actionId, label, children, emphasis = 'secondary', tone = 'neutral', density = 'normal',
   appearance = 'control', behavior = 'action', availability, execution = 'idle', executionLabel,
-  leading, trailing, fullWidth, onActivate, onClick, className = '', ...props
+  leading, trailing, fullWidth, contentAlign = 'center', onActivate, onClick, className = '', ...props
 }, ref) {
   const reason = disabledReason(availability);
   const allowed = activationAllowed(availability, execution);
@@ -36,6 +38,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <button {...props} ref={ref} type={behavior === 'action' ? 'button' : behavior}
       className={`pt-button ${className}`} data-action-id={actionId} data-emphasis={emphasis}
+      data-content-align={contentAlign}
       data-tone={tone} data-density={density} data-execution={execution}
       data-appearance={appearance}
       data-full-width={fullWidth || undefined}
@@ -57,16 +60,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     </button>
   );
 });
-export interface IconButtonProps extends Omit<ButtonProps, 'label' | 'children' | 'leading' | 'trailing'> {
+export interface IconButtonProps extends Omit<ButtonProps, 'label' | 'children' | 'leading' | 'trailing' | 'appearance'> {
   iconId: IconId;
   iconSize?: number;
   label: string;
+  /** control/identity inherit the Button contract; composer adds writing-dock geometry. */
+  appearance?: 'control' | 'identity' | 'composer';
 }
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton({
-  iconId, iconSize, label, className = '', ...props
+  iconId, iconSize, label, appearance, className = '', ...props
 }, ref) {
   if (!label.trim()) throw new Error('IconButton requires a visible or accessible action label.');
   return <Button {...props} ref={ref} label={undefined} aria-label={label} title={props.title ?? label}
+    data-appearance={appearance}
     className={`pt-icon-button ${className}`}><Icon iconId={iconId} size={iconSize} /></Button>;
 });
 export interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> { emphasis?: 'inline' | 'quiet'; truncate?: boolean }
@@ -84,11 +90,39 @@ export function Toggle({ selected, onSelectedChange, ...props }: ToggleProps) {
 export interface CopyButtonProps extends Omit<ButtonProps, 'onActivate'> {
   text: string;
   copiedLabel: string;
+  /** Use the shared icon action geometry while keeping spoken feedback. */
+  iconOnly?: boolean;
   copiedDurationMs?: number;
   clipboardPort?: { writeText: (text: string) => Promise<void> };
   onCopyError?: (error: unknown) => void;
 }
-export function CopyButton({ text, copiedLabel, copiedDurationMs = 2500, label, onCopyError, clipboardPort, ...props }: CopyButtonProps) {
+async function writeClipboardText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  // HTTP previews lack the Clipboard API. Keep fallback and focus in the primitive.
+  const focused = document.activeElement;
+  const selection = document.getSelection();
+  const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index).cloneRange()) : [];
+  const input = document.createElement('textarea');
+  input.value = text;
+  input.setAttribute('readonly', '');
+  input.setAttribute('aria-hidden', 'true');
+  input.style.position = 'fixed';
+  input.style.opacity = '0';
+  document.body.append(input);
+  try {
+    input.select();
+    if (!document.execCommand('copy')) throw new Error('Clipboard copy was denied.');
+  } finally {
+    input.remove();
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    if (selection) { selection.removeAllRanges(); for (const range of ranges) selection.addRange(range); }
+  }
+}
+export function CopyButton({ text, copiedLabel, copiedDurationMs = 2500, label, onCopyError, clipboardPort,
+  iconOnly, className = '', ...props }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   // B07: success is a transient confirmation, not a permanent relabel; the
   // timer is owned by the control and cleared on unmount/re-copy.
@@ -97,12 +131,14 @@ export function CopyButton({ text, copiedLabel, copiedDurationMs = 2500, label, 
     const timer = window.setTimeout(() => setCopied(false), copiedDurationMs);
     return () => window.clearTimeout(timer);
   }, [copied, copiedDurationMs]);
-  return <Button {...props} aria-live="polite" leading={<Icon iconId={copied ? 'check' : 'copy'} />}
+  return <Button {...props} aria-live="polite" aria-label={iconOnly ? copied ? copiedLabel : props['aria-label'] ?? label : props['aria-label']}
+    className={`${iconOnly ? 'pt-icon-button' : ''} ${className}`}
+    leading={<Icon iconId={copied ? 'check' : 'copy'} />}
     onActivate={async () => {
-      try { await (clipboardPort ?? navigator.clipboard).writeText(text); setCopied(true); }
+      try { await (clipboardPort ? clipboardPort.writeText(text) : writeClipboardText(text)); setCopied(true); }
       catch (error) { setCopied(false); onCopyError?.(error); }
     }}>
-    <span className="pt-copy-label">
+    <span className={iconOnly ? 'pt-sr-only' : 'pt-copy-label'}>
       <span className={copied ? 'pt-copy-permanent pt-is-hidden-visually' : 'pt-copy-permanent'}>{label}</span>
       {copied && <span className="pt-copy-transient" role="status">{copiedLabel}</span>}
     </span>

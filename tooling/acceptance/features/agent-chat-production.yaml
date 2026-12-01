@@ -15,13 +15,16 @@
       "Terminal Turn attribution is derived only from historical ContextLedger and ToolCall lineage and remains unchanged after current binding edits",
       "Settings owns the global model default and Topic owns the providerId/modelId override; Agent does not own ordinary Chat model settings",
       "Agent deletion and Topic batch deletion atomically remove owned Station resources and clear associated client drafts, attachments and run projections",
-      "Station-owned ask_user persists the submitted answer and continues the original ToolBatch across restart"
+      "Station-owned ask_user persists the submitted answer and continues the original ToolBatch across restart",
+      "Explicit rejection and continuation atomically records the original denied tool feedback and one successor attempt in the same Turn; ordinary denial retains a blocked batch and cannot resume automatically"
     ],
     "visible": [
       "Every active operation has real UI actions, receiver assertions and source-bound artifacts; 18 retired Desktop Provider actions from the 136-operation historical baseline are replaced by Dashboard management actions",
       "Creation enters Profile immediately and Profile autosaves identity, documents, avatar and bound extensions",
       "A rejected concurrent document save leaves the exact local draft visible with failure feedback",
       "DM and CLI share the Dashboard Provider editor; installation, credentials, read-only CLI discovery, model availability and user grants feed Native Desktop Models and actual conversation",
+      "With PT_ACCEPTANCE_CHAT_LIVE_MODELS=1, the original Models Suite drops a file through Native Desktop and requires the approved vendor model to return file-only content, with original bytes, Turn trace, included Attachment ContextLedger and matching visible/persisted response",
+      "With PT_ACCEPTANCE_CHAT_LIVE_MODELS=1, the original Conversation approval scenario also rejects a real vendor skills_list request and requires same-Turn continuation, original denied identity with zero execution, durable feedback and preserved unsent draft; Suite cleanup restores its temporary live configuration and grants",
       "Topic navigation, isolated drafts, conversation search, quick replies, attachments, artifacts, approval, clarification, Stop and typed recovery follow the confirmed scope",
       "Across two real periodic reconciliation cycles, empty and historical Topics retain message and action nodes, composer focus and unsent draft; changed Station Topic titles still become visible",
       "Wide, compact and ultra-narrow navigation retain access and restore overlay trigger focus",
@@ -37,6 +40,7 @@
     "Atelier is hidden from Desktop navigation and launcher until its product design is accepted; restored Atelier routes enter Agent Chat",
     "API-only, Harness-only, prototype or source checks cannot prove a Native operation",
     "Missing, stale or failed operation evidence remains UNPROVEN",
+    "Controlled Provider fixtures cannot prove live vendor responses; without the explicit live option that scope is NOT_RUN",
     "Scenarios cannot provision, launch or login independently of their Suite; one Dashboard browser and login is reused alongside the existing Native client budget",
     "Agent display metadata and retired config_json prompt aliases cannot enter Provider identity or instruction layers",
     "Command projection never falls back to localStorage or grants execution authority",

@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, Bell, Bot as BotIcon, Brain, ChevronRight, Clock3, Command as CommandIcon,
-  Database, Globe, Hash, Info, Lock, MessageCircle, MonitorSmartphone, Network, Plug,
+  Database, Globe, Hash, Info, Lock, MessageCircle, Network, Plug,
   Radio, Search as SearchIcon, Server, SlidersHorizontal,
   Sparkles, User, Users, Wrench, X,
 } from 'lucide-react';
@@ -27,6 +27,7 @@ import type { StringKey } from '../prefs';
 import { CONVERSATIONS, PEOPLE, SEED_MESSAGES } from '../chat/chat-data';
 import { MOMENT_SEEDS } from '../moments/moments-data';
 import type { SettingsGroup, SettingsSectionKey } from '../settings/SettingsFeature';
+import type { AgentCommandCatalog } from '../agent/types';
 import './global-search.css';
 
 export type GlobalSearchTarget =
@@ -34,9 +35,11 @@ export type GlobalSearchTarget =
   | { kind: 'person'; personId: string }
   | { kind: 'moment'; momentId: string }
   | { kind: 'settings'; group: SettingsGroup; section: SettingsSectionKey }
-  | { kind: 'action'; action: 'new-chat' | 'new-moment' };
+  | { kind: 'action'; action: 'new-chat' | 'new-moment' | 'create-agent' }
+  | { kind: 'page'; page: 'chat' | 'agent' | 'moments' | 'settings' }
+  | { kind: 'agent'; agentId: string; topicId?: string };
 
-type ResultKind = 'person' | 'conversation' | 'message' | 'moment' | 'function';
+type ResultKind = 'person' | 'conversation' | 'message' | 'moment' | 'function' | 'page' | 'agent' | 'topic' | 'action';
 
 interface ResultRow {
   id: string;
@@ -48,7 +51,8 @@ interface ResultRow {
   icon?: LucideIcon;
 }
 
-const KIND_ORDER: ResultKind[] = ['person', 'conversation', 'message', 'moment', 'function'];
+const KIND_ORDER: ResultKind[] = ['person', 'conversation', 'message', 'moment', 'function', 'page', 'agent', 'topic', 'action'];
+const COMMAND_ORDER: ResultKind[] = ['page', 'agent', 'topic', 'action'];
 
 const KIND_ICON: Record<ResultKind, LucideIcon> = {
   person: Users,
@@ -56,6 +60,7 @@ const KIND_ICON: Record<ResultKind, LucideIcon> = {
   message: MessageCircle,
   moment: Sparkles,
   function: Wrench,
+  page: Globe, agent: BotIcon, topic: MessageCircle, action: CommandIcon,
 };
 
 /* Settings function index (keyed by the real IA destinations). */
@@ -76,11 +81,12 @@ const SETTINGS_FUNCTIONS: { titleKey: StringKey; group: SettingsGroup; section: 
   { titleKey: 'sec.bots', group: 'channels', section: 'bots', icon: BotIcon, keywords: '机器人 bots' },
   { titleKey: 'sec.lark', group: 'channels', section: 'lark', icon: Radio, keywords: '飞书 lark 通道' },
   { titleKey: 'sec.dataStorage', group: 'advanced', section: 'storage', icon: Database, keywords: '存储 缓存 导出 storage cache' },
-  { titleKey: 'sec.statistics', group: 'advanced', section: 'statistics', icon: MonitorSmartphone, keywords: '统计 热力图 statistics' },
+  { titleKey: 'sec.files', group: 'advanced', section: 'files', icon: Database, keywords: '文件 上传 有效期 files upload expiry' },
+  { titleKey: 'sec.tools', group: 'advanced', section: 'tools', icon: Wrench, keywords: '工具 审批 tools approval' },
   { titleKey: 'sec.logs', group: 'advanced', section: 'logs', icon: Clock3, keywords: '日志 logs 诊断' },
   { titleKey: 'sec.cron', group: 'ai', section: 'cron', icon: Clock3, keywords: '定时任务 scheduled tasks agent 调度' },
   { titleKey: 'sec.commandMenu', group: 'advanced', section: 'command-menu', icon: CommandIcon, keywords: '命令面板 command palette' },
-  { titleKey: 'sec.about', group: 'advanced', section: 'about', icon: Info, keywords: '关于 about 版本' },
+  { titleKey: 'help.title', group: 'advanced', section: 'about', icon: Info, keywords: '帮助 关于 about help 版本' },
 ];
 
 const RECENT_IDS = ['recent-1', 'recent-2', 'recent-3', 'recent-5'];
@@ -148,8 +154,35 @@ function highlight(text: string, query: string) {
 
 export type CommandGrammar = 'glass' | 'linear-light' | 'linear-dark';
 
-export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNavigate }: {
+function buildCommands(t: (key: StringKey) => string, catalog?: AgentCommandCatalog): ResultRow[] {
+  const rows: ResultRow[] = [
+    { id: 'page-chat', kind: 'page', title: t('tab.chats'), meta: '', target: { kind: 'page', page: 'chat' } },
+    { id: 'page-agent', kind: 'page', title: t('nav.agent'), meta: '', target: { kind: 'page', page: 'agent' } },
+    { id: 'page-moments', kind: 'page', title: t('nav.moments'), meta: '', target: { kind: 'page', page: 'moments' } },
+    { id: 'page-settings', kind: 'page', title: t('palette.cmd.openSettings.title'), meta: '', target: { kind: 'page', page: 'settings' } },
+  ];
+  for (const agent of catalog?.agents ?? []) rows.push({
+    id: `agent-${agent.id}`, kind: 'agent', title: agent.name, snippet: agent.description, meta: '',
+    target: { kind: 'agent', agentId: agent.id },
+  });
+  for (const topic of [...(catalog?.topics ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 20)) rows.push({
+    id: `topic-${topic.id}`, kind: 'topic', title: topic.title,
+    snippet: catalog?.agents.find(agent => agent.id === topic.agentId)?.name, meta: '',
+    target: { kind: 'agent', agentId: topic.agentId, topicId: topic.id },
+  });
+  rows.push(
+    { id: 'action-chat', kind: 'action', title: t('palette.cmd.newChat.title'), meta: '', target: { kind: 'action', action: 'new-chat' } },
+    { id: 'action-create', kind: 'action', title: t('commands.createAgent'), meta: '', target: { kind: 'action', action: 'create-agent' } },
+    { id: 'action-settings', kind: 'action', title: t('palette.cmd.openSettings.title'), meta: '', target: { kind: 'settings', group: 'general', section: 'account' } },
+    { id: 'action-discover', kind: 'action', title: t('commands.discover'), meta: '', target: { kind: 'settings', group: 'ai', section: 'discover' } },
+  );
+  return rows;
+}
+
+export function GlobalSearchOverlay({ open, grammar = 'glass', mode = 'search', commandCatalog, onClose, onNavigate }: {
   open: boolean;
+  mode?: 'search' | 'commands';
+  commandCatalog?: AgentCommandCatalog;
   /** Prototype-only line-grammar experiment; 'glass' keeps the shipped look. */
   grammar?: CommandGrammar;
   onClose: () => void;
@@ -165,7 +198,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
   const inputRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<Element | null>(null);
 
-  const index = useMemo(() => buildIndex(t), [t]);
+  const index = useMemo(() => mode === 'commands' ? buildCommands(t, commandCatalog) : buildIndex(t), [t, mode, commandCatalog]);
 
   useEffect(() => {
     if (!open) return;
@@ -179,15 +212,15 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         openerRef.current.focus();
       }
     };
-  }, [open]);
+  }, [open, mode]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
+    if (!q) return mode === 'commands' ? index : [];
     const matched = index.filter(row =>
       `${row.title} ${row.snippet ?? ''} ${row.meta}`.toLowerCase().includes(q));
-    return KIND_ORDER.flatMap(kind => matched.filter(r => r.kind === kind));
-  }, [query, index]);
+    return (mode === 'commands' ? COMMAND_ORDER : KIND_ORDER).flatMap(kind => matched.filter(r => r.kind === kind));
+  }, [query, index, mode]);
 
   const recents = useMemo(() => {
     const picks: ResultRow[] = [];
@@ -232,7 +265,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
 
   if (!mounted) return null;
 
-  const flat = results;
+  const flat = mode === 'search' && !query.trim() ? [...recents, ...quickFunctions] : results;
   const openTarget = (target: GlobalSearchTarget) => {
     onNavigate(target);
     onClose();
@@ -256,20 +289,23 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
     }
   };
 
-  const grouped = KIND_ORDER.map(kind => ({ kind, items: results.filter(r => r.kind === kind) }))
+  const grouped = (mode === 'commands' ? COMMAND_ORDER : KIND_ORDER).map(kind => ({ kind, items: results.filter(r => r.kind === kind) }))
     .filter(g => g.items.length > 0);
   let flatIndex = -1;
 
   const kindLabel = (kind: ResultKind): string =>
-    t(kind === 'person' ? 'search.kind.people'
+    t(kind === 'page' ? 'commands.pages' : kind === 'agent' ? 'commands.agents'
+      : kind === 'topic' ? 'commands.topics' : kind === 'action' ? 'commands.actions'
+      : kind === 'person' ? 'search.kind.people'
       : kind === 'conversation' ? 'search.kind.conversations'
       : kind === 'message' ? 'search.kind.messages'
       : kind === 'moment' ? 'search.kind.moments' : 'search.kind.functions');
 
   return (
     <div className="sk-search-overlay" data-grammar={grammar}
+      data-command-palette={mode === 'commands' || undefined}
       data-closing={closing ? 'true' : undefined}
-      role="dialog" aria-modal="true" aria-label={t('search.title')}>
+      role="dialog" aria-modal="true" aria-label={t(mode === 'commands' ? 'palette.dialogTitle' : 'search.title')}>
       <div className="sk-search-scrim" onClick={onClose} />
       <div className="sk-search-panel" data-search-open>
         <div className="sk-search-input-row">
@@ -279,8 +315,8 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
             className="sk-search-input"
             data-global-search
             type="search"
-            placeholder={t('search.placeholder')}
-            aria-label={t('search.title')}
+            placeholder={t(mode === 'commands' ? 'palette.placeholder' : 'search.placeholder')}
+            aria-label={t(mode === 'commands' ? 'palette.dialogTitle' : 'search.title')}
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
@@ -296,7 +332,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
         </div>
 
         <div className="sk-search-body" id="sk-search-results" role="listbox">
-          {!query.trim() && (
+          {mode === 'search' && !query.trim() && (
             <>
               <div className="sk-search-group" data-search-group="recent">
                 <div className="sk-search-group-title">{t('search.recent')}</div>
@@ -335,7 +371,7 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', onClose, onNaviga
             </>
           )}
 
-          {query.trim() && grouped.map(group => (
+          {(mode === 'commands' || query.trim()) && grouped.map(group => (
             <div className="sk-search-group" key={group.kind} data-search-group={group.kind}>
               <div className="sk-search-group-title">
                 {kindLabel(group.kind)}

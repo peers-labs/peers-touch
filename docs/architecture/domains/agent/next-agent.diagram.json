@@ -1,0 +1,58 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.next-agent-module-map",
+  "module": "agent",
+  "viewpoint": "logical-layer",
+  "layout": "layers",
+  "output": "next-agent.svg",
+  "title": "Peers Agent — Proposed Module Boundaries",
+  "canvas": { "width": 1440, "height": 840 },
+  "edgeMeaning": "Bands group responsibilities; calls are in design.md.",
+  "scene": {
+    "bands": [
+      {
+        "id": "presentation", "title": "DESKTOP USER / MODEL ADMIN", "y": 100, "height": 150, "tone": "muted",
+        "modules": [
+          { "id":"m01","role":"module","x":70,"y":156,"width":300,"height":78,"title":"M01 Desktop User","caption":"my Skills / MCP / Plugins / Hooks","tone":"neutral" },
+          { "id":"client-gateway","role":"module","x":388,"y":156,"width":300,"height":78,"title":"Client Gateway","caption":"typed commands and projections","tone":"neutral" },
+          { "id":"dashboard","role":"module","x":706,"y":156,"width":300,"height":78,"title":"Dashboard","caption":"Provider / Model only","tone":"neutral" }
+        ]
+      },
+      {
+        "id": "application", "title": "STATION APPLICATION", "y": 275, "height": 150, "tone": "secondary",
+        "modules": [
+          { "id":"m02","role":"module","x":70,"y":331,"width":300,"height":78,"title":"M02 Task / Session","caption":"intent / inbox / admission","tone":"neutral" },
+          { "id":"m03","role":"module","x":388,"y":331,"width":300,"height":78,"title":"M03 Native Execution","caption":"one execution owner per turn","tone":"neutral" },
+          { "id":"m11","role":"module","x":706,"y":331,"width":300,"height":78,"title":"M11 External Adapter","caption":"optional; owns its own loop","tone":"external" }
+        ]
+      },
+      {
+        "id": "execution", "title": "NATIVE EXECUTION PORTS", "y": 450, "height": 150, "tone": "primary",
+        "modules": [
+          { "id":"m04","role":"module","x":70,"y":506,"width":300,"height":78,"title":"M04 Model Gateway","caption":"protocol / typed stream / usage","tone":"neutral" },
+          { "id":"m05","role":"module","x":388,"y":506,"width":300,"height":78,"title":"M05 Context Assembly","caption":"persistent effective window","tone":"neutral" },
+          { "id":"m06","role":"module","x":706,"y":506,"width":300,"height":78,"title":"M06 Tools / Extensions","caption":"catalog / dispatch / hooks","tone":"neutral" }
+        ]
+      },
+      {
+        "id": "resources", "title": "EXECUTION RESOURCES", "y": 625, "height": 150, "tone": "state",
+        "modules": [
+          { "id":"m07","role":"module","x":70,"y":681,"width":300,"height":78,"title":"M07 Environment","caption":"files / PTY / browser / receipts","tone":"neutral" },
+          { "id":"m08","role":"module","x":388,"y":681,"width":300,"height":78,"title":"M08 Delegation","caption":"bounded child sessions","tone":"neutral" },
+          { "id":"authority","role":"module","x":706,"y":681,"width":300,"height":78,"title":"Existing Authority","caption":"Actor / Station / device","tone":"neutral" }
+        ]
+      }
+    ],
+    "rail": {
+      "id":"domain","title":"DOMAIN / CONTRACT OWNERS","x":1090,"y":100,"width":306,"height":675,"tone":"muted",
+      "items":[
+        { "id":"m09","role":"rail-item","x":1120,"y":156,"width":246,"height":98,"title":"M09 User Resources","caption":"knowledge / memory","tone":"neutral" },
+        { "id":"m10","role":"rail-item","x":1120,"y":310,"width":246,"height":98,"title":"M10 Results","caption":"bytes / checks / adoption","tone":"neutral" },
+        { "id":"persistence","role":"rail-item","x":1120,"y":464,"width":246,"height":98,"title":"Persistence","caption":"checkpoint / outbox","tone":"neutral" },
+        { "id":"shared-contract","role":"rail-item","x":1120,"y":618,"width":246,"height":98,"title":"Shared Proto","caption":"substrate; never a hop","tone":"neutral" }
+      ]
+    },
+    "relations":[]
+  }
+}

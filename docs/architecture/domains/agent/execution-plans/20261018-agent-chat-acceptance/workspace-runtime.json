@@ -10,6 +10,8 @@
     "workspace-wide",
     "workspace-compact",
     "workspace-narrow",
+    "workspace-reduced-motion",
+    "workspace-task-index",
     "topics-rename-cancel",
     "topics-pin",
     "topics-batch-delete",

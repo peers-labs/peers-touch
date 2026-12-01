@@ -23,9 +23,83 @@ function activeTurn(overrides: Partial<ActiveAgentTurnRecovery> = {}): ActiveAge
   };
 }
 
+function queuedCancellationSnapshot(
+  current: ActiveAgentTurnRecovery,
+  data: Record<string, unknown> = {},
+) {
+  return {
+    streamId: current.streamId,
+    ptid: current.actorId,
+    streamGeneration: current.streamGeneration,
+    conversationId: current.conversationId,
+    agentId: current.agentId,
+    event: 'snapshot',
+    data: {
+      turnId: current.turnId,
+      conversationId: current.conversationId,
+      status: 'cancelled',
+      seq: 0,
+      firstSequence: 0,
+      eventCount: 0,
+      attemptId: '',
+      ...data,
+    },
+    timestampMs: 300,
+  };
+}
+
 describe('Agent turn recovery projection', () => {
   beforeEach(() => {
     useAgentTurnRecoveryStore.getState().reset();
+  });
+
+  it('settles an authoritative eventless queued cancellation and fences delayed hydration', () => {
+    const current = activeTurn({ cursor: 0 });
+    const store = useAgentTurnRecoveryStore.getState();
+    store.beginActor(current.actorId);
+    store.mergePersisted(current.actorId, { [current.conversationId]: current });
+    const result = store.consume(current.actorId, queuedCancellationSnapshot(current));
+
+    expect(result).toEqual({ accepted: true, terminal: true });
+    expect(useAgentTurnRecoveryStore.getState().active[current.conversationId]).toBeUndefined();
+    expect(useAgentTurnRecoveryStore.getState().watermarks[current.conversationId]).toMatchObject({
+      turnId: current.turnId,
+      cursor: 0,
+      terminal: true,
+    });
+    store.mergePersisted(current.actorId, {
+      [current.conversationId]: { ...current, updatedAt: 400 },
+    });
+    expect(useAgentTurnRecoveryStore.getState().active[current.conversationId]).toBeUndefined();
+  });
+
+  it.each([
+    { name: 'completed', data: { status: 'completed' } },
+    { name: 'failed', data: { status: 'failed' } },
+    { name: 'missing event count', data: { eventCount: undefined } },
+    { name: 'missing first sequence', data: { firstSequence: undefined } },
+    { name: 'missing attempt identity', data: { attemptId: undefined } },
+    { name: 'execution events', data: { eventCount: 1 } },
+    { name: 'execution cursor', data: { firstSequence: 1 } },
+    { name: 'bound attempt', data: { attemptId: 'attempt-1' } },
+    { name: 'null sequence', data: { seq: null } },
+    { name: 'negative sequence', data: { seq: -1 } },
+    { name: 'different turn', data: { turnId: 'other-turn' } },
+    { name: 'different conversation', data: { conversationId: 'other-conversation' } },
+  ])('rejects an invalid eventless terminal snapshot: $name', ({ data }) => {
+    const current = activeTurn({ cursor: 0 });
+    expect(reduceAgentTurnRecovery(
+      current.actorId,
+      current,
+      queuedCancellationSnapshot(current, data),
+    )).toMatchObject({ accepted: false, terminal: false });
+  });
+
+  it('rejects eventless cancellation after execution even from a newer stream', () => {
+    const current = activeTurn({ cursor: 4 });
+    const event = queuedCancellationSnapshot(current);
+    event.streamGeneration++;
+    expect(reduceAgentTurnRecovery(current.actorId, current, event).accepted).toBe(false);
   });
 
   it('deduplicates replay by turn_id and sequence', () => {

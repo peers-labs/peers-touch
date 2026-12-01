@@ -10,10 +10,12 @@ type TurnQueueEntry struct {
 	ClientIdempotencyKey      string     `gorm:"not null;type:varchar(100);uniqueIndex:idx_turn_queue_idempotency,priority:2"`
 	AdmissionPayloadHash      string     `gorm:"not null;type:varchar(64)"`
 	RequestPayload            []byte     `gorm:"not null;type:bytea"`
+	Revision                  uint64     `gorm:"not null;default:1"`
 	QueueSequence             uint64     `gorm:"not null;index:idx_turn_queue_pending,priority:3"`
 	Status                    string     `gorm:"not null;type:varchar(20);index:idx_turn_queue_pending,priority:2"`
 	AdmittedTurnID            string     `gorm:"not null;type:varchar(36);default:''"`
 	ClientCapabilitySessionID string     `gorm:"not null;type:varchar(128);default:'';index"`
+	CapabilityAuthority       []byte     `gorm:"type:bytea"`
 	CancelIdempotencyKey      string     `gorm:"not null;type:varchar(100);default:''"`
 	CreatedAt                 time.Time  `gorm:"not null"`
 	UpdatedAt                 time.Time  `gorm:"not null"`

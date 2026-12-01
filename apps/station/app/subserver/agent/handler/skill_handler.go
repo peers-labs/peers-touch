@@ -31,11 +31,12 @@ func NewSkillHandlers(skillService *service.SkillService) *SkillHandlers {
 
 // HandleListSkills returns Tier 1 skill listing: name + description only.
 func (h *SkillHandlers) HandleListSkills(ctx context.Context, req *model.ListSkillsRequest) (*model.ListSkillsResponse, error) {
-	if req.GetAgentId() == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.GetAgentId(), req.GetLibraryScope())
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
 
-	manifests, err := h.skillService.ListSkills(ctx, req.GetAgentId())
+	manifests, err := h.skillService.ListSkills(ctx, agentID)
 	if err != nil {
 		logger.Errorf(ctx, "HandleListSkills failed: agent_id=%s, err=%v", req.GetAgentId(), err)
 		return nil, toHandlerError(err)
@@ -64,14 +65,15 @@ func (h *SkillHandlers) HandleListSkills(ctx context.Context, req *model.ListSki
 // HandleGetSkill returns Tier 2 full skill content.
 // SkillID in the request is treated as the skill name.
 func (h *SkillHandlers) HandleGetSkill(ctx context.Context, req *model.GetSkillRequest) (*model.GetSkillResponse, error) {
-	if req.GetAgentId() == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.GetAgentId(), req.GetLibraryScope())
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
 	if req.GetSkillId() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "skill_id is required", nil))
 	}
 
-	manifest, err := h.skillService.GetSkillByID(ctx, req.GetAgentId(), req.GetSkillId())
+	manifest, err := h.skillService.GetSkillByID(ctx, agentID, req.GetSkillId())
 	if err != nil {
 		logger.Errorf(ctx, "HandleGetSkill failed: agent_id=%s, skill_id=%s, err=%v",
 			req.GetAgentId(), req.GetSkillId(), err)
@@ -80,7 +82,7 @@ func (h *SkillHandlers) HandleGetSkill(ctx context.Context, req *model.GetSkillR
 
 	protoManifest := skillManifestToProto(manifest)
 	resources, err := h.skillService.ListSkillResources(
-		ctx, req.GetAgentId(), req.GetSkillId(), manifest.Version,
+		ctx, agentID, req.GetSkillId(), manifest.Version,
 	)
 	if err != nil {
 		return nil, toHandlerError(err)
@@ -96,12 +98,16 @@ func (h *SkillHandlers) HandleReadSkillResource(
 	ctx context.Context,
 	req *model.ReadSkillResourceRequest,
 ) (*model.ReadSkillResourceResponse, error) {
-	if req.GetAgentId() == "" || req.GetSkillId() == "" || req.GetPath() == "" {
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.GetAgentId(), req.GetLibraryScope())
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	if req.GetSkillId() == "" || req.GetPath() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400,
-			"agent_id, skill_id and path are required", nil))
+			"skill_id and path are required", nil))
 	}
 	resource, content, err := h.skillService.ReadSkillResource(
-		ctx, req.GetAgentId(), req.GetSkillId(), int(req.GetVersion()), req.GetPath(),
+		ctx, agentID, req.GetSkillId(), int(req.GetVersion()), req.GetPath(),
 	)
 	if err != nil {
 		return nil, toHandlerError(err)
@@ -111,8 +117,9 @@ func (h *SkillHandlers) HandleReadSkillResource(
 
 // HandleInstallSkill creates a new skill with security scanning.
 func (h *SkillHandlers) HandleInstallSkill(ctx context.Context, req *model.InstallSkillRequest) (*model.InstallSkillResponse, error) {
-	if req.GetAgentId() == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.GetAgentId(), req.GetLibraryScope())
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
 	if req.GetName() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "name is required", nil))
@@ -125,7 +132,7 @@ func (h *SkillHandlers) HandleInstallSkill(ctx context.Context, req *model.Insta
 
 	manifest, scanResult, err := h.skillService.CreateSkill(
 		ctx,
-		req.GetAgentId(),
+		agentID,
 		req.GetName(),
 		"",
 		req.GetContent(),
@@ -154,8 +161,9 @@ func (h *SkillHandlers) HandleInstallSkill(ctx context.Context, req *model.Insta
 
 // HandleUpdateSkill updates durable Station-backed skill state.
 func (h *SkillHandlers) HandleUpdateSkill(ctx context.Context, req *model.UpdateSkillRequest) (*model.UpdateSkillResponse, error) {
-	if req.GetAgentId() == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.GetAgentId(), req.GetLibraryScope())
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
 	if req.GetSkillId() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "skill_id is required", nil))
@@ -177,7 +185,7 @@ func (h *SkillHandlers) HandleUpdateSkill(ctx context.Context, req *model.Update
 	}
 	manifest, scanResult, err := update(
 		ctx,
-		req.GetAgentId(),
+		agentID,
 		req.GetSkillId(),
 		req.Name,
 		req.Description,
@@ -198,14 +206,15 @@ func (h *SkillHandlers) HandleUpdateSkill(ctx context.Context, req *model.Update
 
 // HandleDeleteSkill removes a Station-backed skill by durable ID.
 func (h *SkillHandlers) HandleDeleteSkill(ctx context.Context, req *model.DeleteSkillRequest) (*model.DeleteSkillResponse, error) {
-	if req.GetAgentId() == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.GetAgentId(), req.GetLibraryScope())
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
 	if req.GetSkillId() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "skill_id is required", nil))
 	}
 
-	if err := h.skillService.DeleteSkillByID(ctx, req.GetAgentId(), req.GetSkillId()); err != nil {
+	if err := h.skillService.DeleteSkillByID(ctx, agentID, req.GetSkillId()); err != nil {
 		logger.Errorf(ctx, "HandleDeleteSkill failed: agent_id=%s skill_id=%s err=%v",
 			req.GetAgentId(), req.GetSkillId(), err)
 		return nil, toHandlerError(err)
@@ -219,18 +228,23 @@ func skillManifestToProto(m *domain.SkillManifest) *model.SkillManifest {
 		return nil
 	}
 	out := &model.SkillManifest{
-		SkillId:     m.SkillID,
-		AgentId:     m.AgentID,
-		Name:        m.Name,
-		Description: m.Description,
-		Category:    m.Category,
-		Platforms:   append([]string(nil), m.Platforms...),
-		Content:     m.Content,
-		Source:      m.Source,
-		TrustLevel:  string(m.TrustLevel),
-		ScanVerdict: string(m.ScanVerdict),
-		Version:     int32(m.Version),
-		Enabled:     m.Enabled,
+		SkillId:      m.SkillID,
+		AgentId:      m.AgentID,
+		Name:         m.Name,
+		Description:  m.Description,
+		Category:     m.Category,
+		Platforms:    append([]string(nil), m.Platforms...),
+		Content:      m.Content,
+		Source:       m.Source,
+		TrustLevel:   string(m.TrustLevel),
+		ScanVerdict:  string(m.ScanVerdict),
+		Version:      int32(m.Version),
+		Enabled:      m.Enabled,
+		OwnerPtid:    m.OwnerPtid,
+		LibraryScope: model.SkillLibraryScope_SKILL_LIBRARY_SCOPE_AGENT_PRIVATE,
+	}
+	if m.LibraryScope == "personal" {
+		out.LibraryScope = model.SkillLibraryScope_SKILL_LIBRARY_SCOPE_PERSONAL
 	}
 	if m.Conditions != nil {
 		out.Conditions = &model.SkillConditions{

@@ -4,6 +4,8 @@ const listAgentSessions = vi.hoisted(() => vi.fn());
 const getAgentConversation = vi.hoisted(() => vi.fn());
 const updateAgentConversation = vi.hoisted(() => vi.fn());
 const deleteSessions = vi.hoisted(() => vi.fn());
+const identity = vi.hoisted(() => ({ sessionEpoch: 1 }));
+vi.mock('./session', () => ({ useSessionStore: { getState: () => identity } }));
 
 vi.mock('../services/desktop_api', () => ({
   api: { getAgentConversation, updateAgentConversation },
@@ -49,6 +51,7 @@ const acceptedTopic = {
 describe('agentTopics authoritative load failure', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    identity.sessionEpoch = 1;
     useAgentTopicStore.getState().resetProjection();
     useAgentTopicStore.setState({
       topicsByAgentId: { 'agent-1': [acceptedTopic] },
@@ -179,5 +182,49 @@ describe('agentTopics authoritative load failure', () => {
     await first;
     expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0])
       .toMatchObject({ model_override: 'default', provider_override: 'cli-one' });
+  });
+
+  it('clears both override fields with the original Conversation CAS', async () => {
+    getAgentConversation.mockResolvedValueOnce({ version: 5 });
+    updateAgentConversation.mockResolvedValueOnce({});
+    await useAgentTopicStore.getState().setTopicModel('topic', '', '');
+    expect(updateAgentConversation).toHaveBeenCalledWith({
+      conversation_id: 'topic', expected_version: 5, model_name: '', provider_id: '',
+    });
+    expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0])
+      .toMatchObject({ model_override: undefined, provider_override: undefined });
+  });
+
+  it('does not send a model mutation after account teardown while reading its CAS version', async () => {
+    let accept!: (value: object) => void;
+    getAgentConversation.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
+    const pending = useAgentTopicStore.getState().setTopicModel('topic', 'shared', 'a');
+    identity.sessionEpoch += 1;
+    accept({ version: 5 });
+    await pending;
+    expect(updateAgentConversation).not.toHaveBeenCalled();
+    expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0]).toEqual(acceptedTopic);
+  });
+
+  it('rejects an old reply after reset without retiring the new same-Topic mutation', async () => {
+    let oldAccept!: (value: object) => void;
+    let newAccept!: (value: object) => void;
+    getAgentConversation.mockResolvedValue({ version: 5 });
+    updateAgentConversation.mockReturnValueOnce(new Promise((resolve) => { oldAccept = resolve; }));
+    const old = useAgentTopicStore.getState().setTopicModel('topic', 'shared', 'a');
+    await vi.waitFor(() => expect(updateAgentConversation).toHaveBeenCalledOnce());
+    useAgentTopicStore.getState().resetProjection();
+    useAgentTopicStore.setState({ topicsByAgentId: { 'agent-1': [acceptedTopic] } });
+    updateAgentConversation.mockReturnValueOnce(new Promise((resolve) => { newAccept = resolve; }));
+    const current = useAgentTopicStore.getState().setTopicModel('topic', 'shared', 'b');
+    await vi.waitFor(() => expect(updateAgentConversation).toHaveBeenCalledTimes(2));
+    oldAccept({});
+    await old;
+    await expect(useAgentTopicStore.getState().setTopicModel('topic', 'shared', 'a'))
+      .rejects.toThrow('already being saved');
+    newAccept({});
+    await current;
+    expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0])
+      .toMatchObject({ model_override: 'shared', provider_override: 'b' });
   });
 });

@@ -105,14 +105,15 @@ function selfReloadOnce(reason: string): void {
 }
 
 function armResumeWatchdog(reason: string): void {
-  if (watchdogInFlight) return;
-  watchdogInFlight = true;
-
   // The native watchdog only needs to know the JS loop is alive; do this
   // before any await so a slow paint probe never causes a native reload.
   api.desktopWakeAck({ reason }).catch((error) => {
     log.warn('wake', 'native wake ack failed', { error: String(error) });
   });
+  if (!shellEverPainted && !shellIsPainted()) return;
+  shellEverPainted = true;
+  if (watchdogInFlight) return;
+  watchdogInFlight = true;
   nudgeRepaint();
 
   void (async () => {
@@ -173,7 +174,13 @@ export function installWakeRecovery(): () => void {
     armResumeWatchdog('desktop-resume');
   }).then((unlisten) => {
     if (disposed) unlisten();
-    else unlisteners.push(unlisten);
+    else {
+      unlisteners.push(unlisten);
+      // Only now can the native watchdog expect a future resume to be acked.
+      void api.desktopWakeAck({ reason: 'wake-listener-ready' }).catch((error) => {
+        log.warn('wake', 'native wake listener registration failed', { error: String(error) });
+      });
+    }
   }).catch((error) => {
     log.warn('wake', 'listen desktop:resume failed', { error: String(error) });
   });

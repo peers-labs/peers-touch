@@ -22,7 +22,7 @@ export function MemorySection() {
   return (
     <Flex direction="column" gap={12}>
       <SettingsSection iconId="brain" title={t('agent.ai.memory.title')}
-        subtitle={t('agent.ai.memory.subtitle')} testId="memory-core">
+        showHeading={false} testId="memory-core">
         <SettingsRow label={t('agent.ai.memory.enable')} description={t('agent.ai.memory.enableDesc')}>
           <Switch checked={enabled} label={t('agent.ai.memory.enable')}
             data-pt-memory="enabled" onCheckedChange={setEnabled} />
@@ -40,7 +40,7 @@ export function MemorySection() {
       </SettingsSection>
 
       <SettingsSection iconId="hard-drive" title={t('agent.ai.memory.backend')}
-        subtitle={t('agent.ai.memory.backendDesc')} testId="memory-backend">
+        showHeading={false} testId="memory-backend">
         <SettingsRow label={t('agent.ai.memory.backend')}>
           <Segmented<MemoryBackend>
             value={backend}
@@ -120,7 +120,7 @@ export function VoiceSection() {
 
   return (
     <SettingsSection iconId="mic" title={t('agent.ai.voice.title')}
-      subtitle={t('agent.ai.voice.subtitle')} testId="voice">
+      showHeading={false} testId="voice">
       <SettingsRow label={t('agent.ai.voice.provider')} description={t('agent.ai.voice.providerDesc')}>
         <Select<SttProvider>
           aria-label={t('agent.ai.voice.provider')}
@@ -133,7 +133,7 @@ export function VoiceSection() {
           onValueChange={value => setProvider((Array.isArray(value) ? value[0] : value) ?? 'browser')}
         />
       </SettingsRow>
-      <SettingsRow label={t('agent.ai.voice.language')} description={t('agent.ai.voice.languageDesc')}>
+      <SettingsRow label={t('agent.ai.voice.language')}>
         <Select<SttLanguage>
           aria-label={t('agent.ai.voice.language')}
           value={language}

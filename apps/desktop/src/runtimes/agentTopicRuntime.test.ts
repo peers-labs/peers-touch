@@ -39,6 +39,22 @@ const syncTurnQueue = vi.hoisted(() => vi.fn());
 const selectSession = vi.hoisted(() => vi.fn());
 const ensureDraftTopic = vi.hoisted(() => vi.fn());
 const subscribe = vi.hoisted(() => vi.fn());
+const closePortal = vi.hoisted(() => vi.fn());
+vi.mock('../store/portal', () => ({ usePortalStore: { getState: () => ({ close: closePortal }) } }));
+const artifacts = vi.hoisted(() => ({
+  openArtifactId: null as string | null,
+  openConversationId: null as string | null,
+  loadArtifacts: vi.fn(),
+  loadDetail: vi.fn(),
+  reset: vi.fn(),
+}));
+
+vi.mock('../store/taskArtifacts', () => ({
+  useTaskArtifactStore: { getState: () => artifacts },
+}));
+vi.mock('../store/chatArtifacts', () => ({
+  useChatArtifactStore: { getState: () => ({ load: vi.fn().mockResolvedValue([]), clear: vi.fn() }) },
+}));
 
 vi.mock('../store/agent', () => ({
   useAgentStore: {
@@ -60,6 +76,7 @@ vi.mock('../store/agentTopics', () => ({
 
 vi.mock('../store/chat', () => ({
   useChatStore: {
+    subscribe: vi.fn(() => vi.fn()),
     getState: () => ({
       sessions: [currentSession],
       currentSessionKey: currentSession.key,
@@ -98,6 +115,10 @@ describe('agentTopicRuntime', () => {
     syncTurnQueue.mockResolvedValue(undefined);
     selectSession.mockResolvedValue(undefined);
     ensureDraftTopic.mockReturnValue(firstTopic);
+    artifacts.openArtifactId = null;
+    artifacts.openConversationId = null;
+    artifacts.loadArtifacts.mockResolvedValue([]);
+    artifacts.loadDetail.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -119,6 +140,15 @@ describe('agentTopicRuntime', () => {
     await agentTopicRuntime.bootstrap('actor');
     expect(bootstrapSession).toHaveBeenCalledOnce();
     expect(syncMessages).toHaveBeenCalledOnce();
+  });
+
+  it('recovers current Topic artifacts and open version feedback through periodic reconciliation', async () => {
+    artifacts.openArtifactId = 'artifact-1';
+    artifacts.openConversationId = currentSession.key;
+    await agentTopicRuntime.reconcile?.('periodic');
+    expect(artifacts.loadArtifacts).toHaveBeenCalledWith(currentSession.key);
+    expect(artifacts.loadDetail).toHaveBeenCalledWith('artifact-1');
+    expect(bootstrapSession).not.toHaveBeenCalled();
   });
 
   it('coalesces concurrent topic reconciliation into one authoritative history read', async () => {

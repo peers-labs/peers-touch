@@ -1,7 +1,8 @@
 use crate::domain::storage::database::{DatabaseOpenSpec, EncryptionLevel};
 use crate::infrastructure::storage;
 use crate::infrastructure::storage::key_provider::PlatformKeyProvider;
-use crate::model::agent::ClientResourceRef;
+use crate::model::agent::{BrowserArtifactSource, ClientResourceRef, ToolArtifactSource};
+use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 #[cfg(test)]
@@ -9,6 +10,11 @@ use std::path::Path;
 use std::path::PathBuf;
 
 const RESOURCE_REGISTRY_SCHEMA_VERSION: i32 = 1;
+pub(crate) const MAX_BROWSER_PNG_BYTES: usize = 20 * 1024 * 1024;
+mod retained;
+pub(crate) mod media;
+pub(crate) use retained::RegistryOutputCapture;
+pub use retained::ToolArtifactReader;
 
 /// One-shot resource claims pinned onto a single envelope are deleted when
 /// that envelope settles. Lease grants are reusable across every call in the
@@ -51,13 +57,16 @@ pub struct RegisterResource<'a> {
     pub resource_kind: &'a str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LocalArtifact {
     pub artifact_ref: String,
     pub locator: String,
     pub name: String,
     pub sha256: String,
     pub size: u64,
+    pub mime_type: String,
+    pub browser_source: Option<BrowserArtifactSource>,
+    pub tool_source: Option<ToolArtifactSource>,
 }
 
 impl ResourceRegistry {
@@ -170,11 +179,7 @@ impl ResourceRegistry {
                  WHERE resource_ref = ?1
                    AND capability_session_id = ?2
                    AND capability_id = ?3",
-                params![
-                    reference.resource_ref,
-                    capability_session_id,
-                    capability_id
-                ],
+                params![reference.resource_ref, capability_session_id, capability_id],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
@@ -282,18 +287,26 @@ impl ResourceRegistry {
         {
             return Err("CLIENT_ARTIFACT_REGISTRATION_INVALID".to_string());
         }
-        self.connection()?
+        if artifact.browser_source.is_some() && artifact.mime_type != "image/png" {
+            return Err("CLIENT_BROWSER_ARTIFACT_SOURCE_INVALID".to_string());
+        }
+        let source = artifact.browser_source.as_ref().map(Message::encode_to_vec);
+        let tool_source = artifact.tool_source.as_ref().map(Message::encode_to_vec);
+        if let Ok(existing) = self.resolve_artifact(&artifact.artifact_ref) {
+            return if existing == *artifact && artifact.browser_source.is_none() {
+                Ok(())
+            } else {
+                Err("CLIENT_ARTIFACT_IMMUTABLE".to_string())
+            };
+        }
+        let written = self
+            .connection()?
             .execute(
                 "INSERT INTO client_artifact_refs(
-                    artifact_ref, actor_ptid, device_id, locator, name, sha256, size
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                 ON CONFLICT(artifact_ref) DO UPDATE SET
-                    actor_ptid = excluded.actor_ptid,
-                    device_id = excluded.device_id,
-                    locator = excluded.locator,
-                    name = excluded.name,
-                    sha256 = excluded.sha256,
-                    size = excluded.size",
+                    artifact_ref, actor_ptid, device_id, locator, name, sha256, size,
+                    mime_type, browser_source, tool_source
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(artifact_ref) DO NOTHING",
                 params![
                     artifact.artifact_ref,
                     self.actor_ptid,
@@ -302,16 +315,22 @@ impl ResourceRegistry {
                     artifact.name,
                     artifact.sha256,
                     artifact.size,
+                    artifact.mime_type,
+                    source,
+                    tool_source,
                 ],
             )
             .map_err(|error| format!("persist opaque client artifact: {error}"))?;
+        if written != 1 {
+            return Err("CLIENT_ARTIFACT_IMMUTABLE".to_string());
+        }
         Ok(())
     }
 
     pub fn resolve_artifact(&self, artifact_ref: &str) -> Result<LocalArtifact, String> {
         self.connection()?
             .query_row(
-                "SELECT artifact_ref, locator, name, sha256, size
+                "SELECT artifact_ref, locator, name, sha256, size, mime_type, browser_source, tool_source
                  FROM client_artifact_refs
                  WHERE artifact_ref = ?1 AND actor_ptid = ?2 AND device_id = ?3",
                 params![artifact_ref, self.actor_ptid, self.device_id],
@@ -322,12 +341,146 @@ impl ResourceRegistry {
                         name: row.get(2)?,
                         sha256: row.get(3)?,
                         size: row.get(4)?,
+                        mime_type: row.get(5)?,
+                        browser_source: row
+                            .get::<_, Option<Vec<u8>>>(6)?
+                            .map(|bytes| {
+                                BrowserArtifactSource::decode(bytes.as_slice()).map_err(|error| {
+                                    rusqlite::Error::FromSqlConversionFailure(
+                                        6,
+                                        rusqlite::types::Type::Blob,
+                                        Box::new(error),
+                                    )
+                                })
+                            })
+                            .transpose()?,
+                        tool_source: row.get::<_, Option<Vec<u8>>>(7)?
+                            .map(|bytes| ToolArtifactSource::decode(bytes.as_slice()).map_err(|error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    7, rusqlite::types::Type::Blob, Box::new(error),
+                                )
+                            })).transpose()?,
                     })
                 },
             )
             .optional()
             .map_err(|error| format!("resolve opaque client artifact: {error}"))?
             .ok_or_else(|| "CLIENT_ARTIFACT_REF_NOT_FOUND".to_string())
+    }
+
+    pub fn store_browser_artifact(
+        &self,
+        bytes: &[u8],
+        source: BrowserArtifactSource,
+    ) -> Result<LocalArtifact, String> {
+        validate_browser_png(bytes)?;
+        if source.device_id != self.device_id
+            || source.conversation_id.is_empty()
+            || source.turn_id.is_empty()
+            || source.attempt_id.is_empty()
+            || source.tool_call_id.is_empty()
+            || source.capability_session_id.is_empty()
+            || source.browser_session_id.is_empty()
+            || source.tab_id.is_empty()
+            || source.generation == 0
+        {
+            return Err("CLIENT_BROWSER_ARTIFACT_SOURCE_INVALID".to_string());
+        }
+        let actor = scope_hash(&self.actor_ptid);
+        let device = scope_hash(&self.device_id);
+        let root = match &self.storage {
+            RegistryStorage::Encrypted(spec) => storage::app_file_path(
+                &spec.app_name,
+                storage::StorageKind::Data,
+                &["agent-browser-artifacts", &actor, &device],
+            )
+            .map_err(|error| format!("resolve managed browser artifact directory: {error}"))?,
+            RegistryStorage::PlainTest(path) => path
+                .with_extension("browser-artifacts")
+                .join(&actor)
+                .join(&device),
+        };
+        std::fs::create_dir_all(&root)
+            .map_err(|error| format!("create managed browser artifact directory: {error}"))?;
+        if !std::fs::symlink_metadata(&root).is_ok_and(|meta| meta.is_dir()) {
+            return Err("CLIENT_BROWSER_ARTIFACT_DIRECTORY_INVALID".to_string());
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700))
+                .map_err(|error| format!("protect managed browser artifact directory: {error}"))?;
+        }
+        let id = format!("artifact_{}", ulid::Ulid::new());
+        let name = format!("screenshot-{}.png", ulid::Ulid::new());
+        let path = root.join(format!("{id}.png"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&path)
+            .map_err(|error| format!("create immutable browser artifact: {error}"))?;
+        if let Err(error) =
+            std::io::Write::write_all(&mut file, bytes).and_then(|_| file.sync_all())
+        {
+            let _ = std::fs::remove_file(&path);
+            return Err(format!("store immutable browser artifact: {error}"));
+        }
+        let artifact = LocalArtifact {
+            artifact_ref: id,
+            locator: path.to_string_lossy().to_string(),
+            name,
+            sha256: hex::encode(Sha256::digest(bytes)),
+            size: bytes.len() as u64,
+            mime_type: "image/png".to_string(),
+            browser_source: Some(source),
+            tool_source: None,
+        };
+        if let Err(error) = self.register_artifact(&artifact) {
+            let _ = std::fs::remove_file(path);
+            return Err(error);
+        }
+        Ok(artifact)
+    }
+
+    pub fn read_browser_artifact(&self, artifact: &LocalArtifact) -> Result<Vec<u8>, String> {
+        let registered = self.resolve_artifact(&artifact.artifact_ref)?;
+        if &registered != artifact
+            || !artifact
+                .browser_source
+                .as_ref()
+                .is_some_and(|source| source.device_id == self.device_id)
+        {
+            return Err("CLIENT_BROWSER_ARTIFACT_SOURCE_MISMATCH".to_string());
+        }
+        if artifact.browser_source.is_none() || artifact.mime_type != "image/png" {
+            return Err("CLIENT_BROWSER_ARTIFACT_SOURCE_INVALID".to_string());
+        }
+        let path = std::path::Path::new(&artifact.locator);
+        if !std::fs::symlink_metadata(path)
+            .is_ok_and(|meta| meta.is_file() && meta.len() == artifact.size)
+        {
+            return Err("CLIENT_BROWSER_ARTIFACT_MISSING".to_string());
+        }
+        let file =
+            std::fs::File::open(path).map_err(|_| "CLIENT_BROWSER_ARTIFACT_MISSING".to_string())?;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(file, MAX_BROWSER_PNG_BYTES as u64 + 1),
+            &mut bytes,
+        )
+        .map_err(|_| "CLIENT_BROWSER_ARTIFACT_READ_FAILED".to_string())?;
+        if bytes.len() as u64 != artifact.size
+            || hex::encode(Sha256::digest(&bytes)) != artifact.sha256
+        {
+            return Err("CLIENT_BROWSER_ARTIFACT_INTEGRITY_MISMATCH".to_string());
+        }
+        validate_browser_png(&bytes)?;
+        Ok(bytes)
     }
 
     fn initialize(&self) -> Result<(), String> {
@@ -357,6 +510,22 @@ impl ResourceRegistry {
                     name TEXT NOT NULL,
                     sha256 TEXT NOT NULL,
                     size INTEGER NOT NULL
+                 );
+                 CREATE TABLE IF NOT EXISTS client_artifact_chunks (
+                    artifact_ref TEXT NOT NULL,
+                    actor_ptid TEXT NOT NULL,
+                    device_id TEXT NOT NULL,
+                    byte_offset INTEGER NOT NULL,
+                    content BLOB NOT NULL,
+                    PRIMARY KEY (artifact_ref, actor_ptid, device_id, byte_offset)
+                 );
+                 CREATE TABLE IF NOT EXISTS client_artifact_writes (
+                    artifact_ref TEXT PRIMARY KEY,
+                    actor_ptid TEXT NOT NULL,
+                    device_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    tool_source BLOB NOT NULL
                  );",
             )
             .map_err(|error| format!("initialize encrypted client resource registry: {error}"))?;
@@ -375,6 +544,26 @@ impl ResourceRegistry {
                     [],
                 )
                 .map_err(|error| format!("migrate resource registry kind column: {error}"))?;
+        }
+        for (column, declaration) in [
+            ("mime_type", "TEXT NOT NULL DEFAULT ''"),
+            ("browser_source", "BLOB"),
+            ("tool_source", "BLOB"),
+        ] {
+            let exists = connection
+                .prepare("SELECT 1 FROM pragma_table_info('client_artifact_refs') WHERE name = ?1")
+                .and_then(|mut statement| statement.exists([column]))
+                .map_err(|error| format!("inspect artifact registry schema: {error}"))?;
+            if !exists {
+                connection
+                    .execute(
+                        &format!(
+                            "ALTER TABLE client_artifact_refs ADD COLUMN {column} {declaration}"
+                        ),
+                        [],
+                    )
+                    .map_err(|error| format!("migrate artifact registry schema: {error}"))?;
+            }
         }
         Ok(())
     }
@@ -396,6 +585,25 @@ impl ResourceRegistry {
             }
         }
     }
+}
+
+pub(crate) fn validate_browser_png(bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() < 33
+        || bytes.len() > MAX_BROWSER_PNG_BYTES
+        || !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes[8..12] != 13u32.to_be_bytes()
+        || &bytes[12..16] != b"IHDR"
+    {
+        return Err("CLIENT_BROWSER_ARTIFACT_PNG_INVALID".to_string());
+    }
+    let width = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
+    let height = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 20_000_000 {
+        return Err("CLIENT_BROWSER_ARTIFACT_PNG_DIMENSIONS_INVALID".to_string());
+    }
+    tauri::image::Image::from_bytes(bytes)
+        .map_err(|_| "CLIENT_BROWSER_ARTIFACT_PNG_INVALID".to_string())?;
+    Ok(())
 }
 
 fn validate_wire_scope(
@@ -472,8 +680,7 @@ mod tests {
             "peers-local-resource-registry-{}.sqlite3",
             ulid::Ulid::new()
         ));
-        let registry =
-            ResourceRegistry::open_test(&path, "ptid:person:test", "device-a").unwrap();
+        let registry = ResourceRegistry::open_test(&path, "ptid:person:test", "device-a").unwrap();
         let future = now_unix_ms() + 60_000;
         for session in ["capability_session_a", "capability_session_b"] {
             registry
@@ -551,8 +758,7 @@ mod tests {
             "peers-local-resource-registry-grants-{}.sqlite3",
             ulid::Ulid::new()
         ));
-        let registry =
-            ResourceRegistry::open_test(&path, "ptid:person:test", "device-a").unwrap();
+        let registry = ResourceRegistry::open_test(&path, "ptid:person:test", "device-a").unwrap();
         let future = now_unix_ms() + 60_000;
         let grant_ref = ClientResourceRef {
             resource_ref: "wks-root".to_string(),
@@ -684,8 +890,7 @@ mod tests {
                 )
                 .unwrap();
         }
-        let registry =
-            ResourceRegistry::open_test(&path, "ptid:person:test", "device-a").unwrap();
+        let registry = ResourceRegistry::open_test(&path, "ptid:person:test", "device-a").unwrap();
         let future = now_unix_ms() + 60_000;
         // Pre-existing rows default to one-shot claims: envelope cleanup
         // removes them exactly like before the migration.
@@ -743,6 +948,9 @@ mod tests {
             name: "report.md".to_string(),
             sha256: "a".repeat(64),
             size: 42,
+            mime_type: String::new(),
+            browser_source: None,
+            tool_source: None,
         };
         registry.register_artifact(&artifact).unwrap();
         assert_eq!(registry.resolve_artifact("artifact-1").unwrap(), artifact);
@@ -753,5 +961,61 @@ mod tests {
             "CLIENT_ARTIFACT_REF_NOT_FOUND"
         );
         let _ = std::fs::remove_file(path);
+    }
+
+    fn image_source() -> BrowserArtifactSource {
+        BrowserArtifactSource {
+            conversation_id: "topic-image".to_string(), turn_id: "turn-image".to_string(),
+            attempt_id: "attempt-image".to_string(), tool_call_id: "call-image".to_string(),
+            device_id: "device-a".to_string(), capability_session_id: "cap-session-image".to_string(),
+            browser_session_id: "browser-image".to_string(), tab_id: "tab-image".to_string(),
+            generation: 7,
+        }
+    }
+
+    #[test]
+    fn managed_browser_image_preserves_original_bytes_and_rejects_foreign_or_changed_reads() {
+        let directory = std::env::temp_dir().join(format!("pt-browser-image-{}", ulid::Ulid::new()));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("registry.sqlite3");
+        let registry = ResourceRegistry::open_test(&path, "ptid:person:test", "device-a").unwrap();
+        let bytes = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("icons/32x32.png")).unwrap();
+        let artifact = registry.store_browser_artifact(&bytes, image_source()).unwrap();
+        assert_eq!(registry.read_browser_artifact(&artifact).unwrap(), bytes);
+        assert_eq!(registry.resolve_artifact(&artifact.artifact_ref).unwrap(), artifact);
+        assert_eq!(artifact.browser_source, Some(image_source()));
+        assert_ne!(artifact.artifact_ref, artifact.locator);
+        assert!(registry.register_artifact(&artifact).is_err());
+        for (actor, device) in [("ptid:person:other", "device-a"), ("ptid:person:test", "device-b")] {
+            let other = ResourceRegistry::open_test(&path, actor, device).unwrap();
+            assert!(other.resolve_artifact(&artifact.artifact_ref).is_err());
+            assert!(other.read_browser_artifact(&artifact).is_err());
+        }
+        let mut forged = artifact.clone();
+        forged.locator = directory.join("foreign.png").to_string_lossy().to_string();
+        assert!(registry.read_browser_artifact(&forged).is_err());
+        let mut corrupted = bytes;
+        corrupted[24] ^= 1;
+        std::fs::write(&artifact.locator, corrupted).unwrap();
+        assert_eq!(registry.read_browser_artifact(&artifact).unwrap_err(), "CLIENT_BROWSER_ARTIFACT_INTEGRITY_MISMATCH");
+        std::fs::remove_file(&artifact.locator).unwrap();
+        assert_eq!(registry.read_browser_artifact(&artifact).unwrap_err(), "CLIENT_BROWSER_ARTIFACT_MISSING");
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn managed_browser_image_rejects_executable_bytes_and_incomplete_source() {
+        let directory = std::env::temp_dir().join(format!("pt-browser-image-{}", ulid::Ulid::new()));
+        std::fs::create_dir(&directory).unwrap();
+        let registry = ResourceRegistry::open_test(&directory.join("registry.sqlite3"), "ptid:person:test", "device-a").unwrap();
+        assert!(registry.store_browser_artifact(b"<svg onload='alert(1)'/>", image_source()).is_err());
+        let bytes = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("icons/32x32.png")).unwrap();
+        let mut source = image_source();
+        source.attempt_id.clear();
+        assert!(registry.store_browser_artifact(&bytes, source).is_err());
+        let mut oversized = bytes;
+        oversized.resize(MAX_BROWSER_PNG_BYTES + 1, 0);
+        assert!(registry.store_browser_artifact(&oversized, image_source()).is_err());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }

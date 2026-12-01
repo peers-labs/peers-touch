@@ -21,21 +21,31 @@ pnpm --filter @peers-touch/prototype-ui-system peer-only-gate
 
 | 文件 | 职责 |
 | --- | --- |
-| `AgentFeature.tsx` | 模块入口：表面级导航状态（roster/topic/conversation/workbench、profile） |
-| `AgentRoster.tsx` | 唯一左轨外壳：头部“我的 Agent”文本标题（对齐生产 myAgents）+ 可展开搜索 + 加号 Menu，230/48 几何与 dock 只此一份，列表恒定为 Agent 列表 |
+| `AgentFeature.tsx` | 模块入口：roster/topic/conversation/workbench 导航与共用 Profile 的创建草稿、按 Agent ID 保存的文档和扩展状态 |
+| `AgentRoster.tsx` | 唯一左轨外壳：头部“我的 Agent”文本标题（对齐生产 myAgents）+ 可展开搜索 + 直接新建加号，230/48 几何与 dock 只此一份，列表恒定为 Agent 列表 |
 | `AgentListBody.tsx` | 列表体：置顶/全部分组、行选择 Button 与兄弟溢出 Menu（行点击不开菜单） |
-| `CreateAgentDialog.tsx` | Roster 加号的工作目标：新建 Agent 的名称/描述/默认模型，头像留待 Profile 三态编辑器 |
 | `TopicRail.tsx` | 话题 rail：选择与溢出 Menu 为兄弟控件，行点击只负责选择；“开始一项工作”即在此新建会话话题 |
 | `types.ts` | 原型本地视图模型，对齐生产 Agent→Topic→Turn 词汇表 |
 | `agent-data.ts` | 确定性 seed 数据与工作面工具元数据 |
 | `agent.css` | 仅 `--pt-*` 令牌的域布局，hairline 分栏 |
-| `conversation/` | 消息族视图模型、seed 与组件：`ConversationPane` 轮次状态机、`MessageBubble`、`ToolCallView`（含 `TerminalSurface`/`CodeDiff`/审批/澄清）、`ClarificationView`、`TurnAttributionView`、`Composer` |
-| `workbench/` | 右侧工作面：`Workbench` 三态外壳（浮动 rail/启动器/ResizablePanel 标签页）、`useWorkbench` 标签状态机、确定性 seed，以及 `docks/` 六 dock（summary/file/browser/terminal/memory/branches） |
-| `profile/` | Agent Profile：`AgentProfile` 身份网格 + 双 Tabs、`AvatarPickerDialog`（initial/emoji/image 三态）、`IdentitySection`（SOUL.md/AGENTS.md）、`ExtensionsSection` + 懒加载 `ExtensionPickerDialog` |
+| `conversation/` | `useConversations` / `workspace-state` / `queue-state` 唯一所有话题、草稿、编辑、队列与模拟计时器；`ConversationPane` 投影，`MessageBubble` 排版，`ResultView` / `result-state` 聚合成果和操作，`ToolCallView` / `ClarificationView` / `TurnAttributionView` 表达执行细节；`Composer` 保留原输入路径 |
+| `workbench/` | 右侧覆盖式工作面：浮动 rail/启动器/ResizablePanel 标签页；共享左边界拖拽，最大覆盖整个对话且不挤压；`useWorkbench` 保留尺寸与标签，docks 投影各自工作内容 |
+| `profile/` | 共用创建/编辑 Profile：身份网格 + 双 Tabs、`AvatarPickerDialog`（initial/emoji/image 三态）、`IdentitySection`（SOUL.md/AGENTS.md）、`ExtensionsSection` + 懒加载 `ExtensionPickerDialog` |
 | `settings/` | **已从 Agent rail 入口下线**（模型/provider 等运营配置归全局/dashboard，不在 Agent 模块内）。`AgentAiSettings` 八节组件与 `sections/` 源码保留、可独立编译，但当前无路由挂载、无入口 |
+
+当前外层 `DesignDirections` 持有 `ai-catalog.ts` 的 Provider 目录和账号默认，
+并将同一个目录传给全局 `SettingsFeature` 与 `AgentFeature`。输入框只保存
+Topic 的可选覆盖；空值跟随账号默认，选项和已提交请求使用完整 Provider／模型
+pair。新 Topic 不另设默认。停用后保留选择、草稿及待发内容，输入框显示生产
+共用的本地化 inline Alert；恢复可用模型后才允许提交。聊天组件内不保留第二份目录。
 | `peer-only-gate.mjs` | 零外部元素机器门禁 |
 
 ## 批次
+
+当前新建流程：Roster 加号一次点击打开空白 Profile，在同页配置名称、
+描述、头像、SOUL/AGENTS 和扩展，点击页内创建后仍留在该 Profile。
+未完成的创建草稿、文档和扩展由模块保存，返回原对话不丢输入；没有单独
+创建弹窗或模型选择表单。下述批次记录描述当时的实现，入口以本节为准。
 
 - B0（完成）peers-ui `TerminalSurface` 原语、模块脚手架、DesignDirections
   rail 接入、seed 模型、peer-only 门禁
@@ -64,7 +74,17 @@ pnpm --filter @peers-touch/prototype-ui-system peer-only-gate
 
 ## 合同来源
 
+- Modern Chat Agent 的 G01–G13 同步继续使用本目录和唯一北极星窗框。
+  `ToolCallView` 的读取卡显示当时的正文、读取字节数与截断提示；
+  “打开当前位置”经模块工作面导航交给原 `Workbench` 文件选择 Owner，
+  不把历史正文覆盖成当前文件。委派入口只读取关联的子执行消息与工具，
+  关闭后仍保留父话题。通用 MCP 文本与资源复用 `OutputCollection`；
+  媒体拒绝默认展开具体原因，保留原资源，文本继续动作交给原话题队列。
+  这些是本地交互样例，当前文件与子执行都使用显式 fixture；
+  生产设备读取、真实子执行和模型媒体输入仍须 Native Journey 证明。
+  本同步沿已接受的生产合同补齐现有表达，没有晋升新皮肤、token 或另立原型。
 - `docs/client/common/ui-identity/modules/agent/README.md`
 - `docs/client/common/ui-identity/`（foundations/tokens/layout/components/craft）
 - `docs/architecture/domains/agent/task-workbench/`
 - `docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md`
+- `docs/architecture/domains/agent/modern-chat-agent/`

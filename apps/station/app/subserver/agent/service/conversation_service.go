@@ -157,7 +157,7 @@ func (s *ConversationService) SubscribeTurnAttemptEvents(
 	boundaryQuery := db.WithContext(ctx).Model(&persistence.TurnEvent{}).
 		Where("conversation_id = ? AND turn_id = ?", conversationID, turnID).
 		Select("COALESCE(MAX(event_seq), 0) AS max_sequence")
-	boundaryQuery = applyTurnEventFence(boundaryQuery, "agent_turn_events", fence)
+	boundaryQuery = applyTurnReadingFence(boundaryQuery, "agent_turn_events", fence)
 	if err := boundaryQuery.
 		Scan(&boundary).Error; err != nil {
 		return nil, 0, nil, nil, errcode.New(
@@ -1140,7 +1140,7 @@ func (s *ConversationService) replayTurnEventsThroughFence(
 			throughSeq,
 			ptid,
 		)
-	query = applyTurnEventFence(query, "event", fence)
+	query = applyTurnReadingFence(query, "event", fence)
 	if afterSeq > 0 {
 		query = query.Where("event.event_seq > ?", afterSeq)
 	}
@@ -1155,14 +1155,18 @@ func (s *ConversationService) replayTurnEventsThroughFence(
 }
 
 type TurnEventSnapshot struct {
-	TurnID         string
-	ConversationID string
-	AgentID        string
-	Status         string
-	Text           string
-	LastSequence   int64
-	TerminalReason string
-	UpdatedAt      time.Time
+	TurnID           string
+	ConversationID   string
+	AgentID          string
+	Status           string
+	Text             string
+	LastSequence     int64
+	TerminalReason   string
+	UpdatedAt        time.Time
+	AttemptID        string
+	FirstSequence    int64
+	EventCount       int64
+	SourceAttemptIDs []string
 }
 
 func (s *ConversationService) GetTurnEventSnapshot(ctx context.Context, ptid, conversationID, turnID string) (*TurnEventSnapshot, error) {
@@ -1232,12 +1236,16 @@ func (s *ConversationService) getTurnEventSnapshotAtFence(
 		First(&turn).Error; err != nil {
 		return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound, "turn snapshot not found", err)
 	}
-	var maxSeq struct{ MaxSeq int64 }
+	var maxSeq struct {
+		MaxSeq   int64
+		FirstSeq int64
+		Count    int64
+	}
 	maxSequenceQuery := db.WithContext(ctx).Model(&persistence.TurnEvent{}).
 		Where("turn_id = ? AND event_seq <= ?", turnID, throughSeq)
-	maxSequenceQuery = applyTurnEventFence(maxSequenceQuery, "agent_turn_events", fence)
+	maxSequenceQuery = applyTurnReadingFence(maxSequenceQuery, "agent_turn_events", fence)
 	if err := maxSequenceQuery.
-		Select("COALESCE(MAX(event_seq), 0) AS max_seq").
+		Select("COALESCE(MAX(event_seq), 0) AS max_seq, COALESCE(MIN(event_seq), 0) AS first_seq, COUNT(*) AS count").
 		Scan(&maxSeq).Error; err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to load turn snapshot cursor", err)
 	}
@@ -1285,16 +1293,23 @@ func (s *ConversationService) getTurnEventSnapshotAtFence(
 		}
 		status = attempt.Status
 	}
-	if terminalEventCount == 0 && isTerminalTurnDomainStatus(domain.TurnStatus(status)) {
+	eventlessCancellation, err := isEventlessQueuedCancellation(db.WithContext(ctx), &turn, fence, maxSeq.Count)
+	if err != nil {
+		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "verify queued cancellation snapshot", err)
+	}
+	if terminalEventCount == 0 && !eventlessCancellation && isTerminalTurnDomainStatus(domain.TurnStatus(status)) {
 		status = string(domain.TurnStatusRunning)
 	}
 	updatedAt := turn.StartedAt
+	if eventlessCancellation {
+		updatedAt = *turn.EndedAt
+	}
 	var lastEvent persistence.TurnEvent
 	if maxSeq.MaxSeq > 0 {
 		lastEventQuery := db.WithContext(ctx).
 			Where("turn_id = ? AND event_seq = ?", turnID, maxSeq.MaxSeq).
 			Model(&persistence.TurnEvent{})
-		lastEventQuery = applyTurnEventFence(lastEventQuery, "agent_turn_events", fence)
+		lastEventQuery = applyTurnReadingFence(lastEventQuery, "agent_turn_events", fence)
 		if err := lastEventQuery.
 			First(&lastEvent).Error; err != nil {
 			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to load turn snapshot timestamp", err)
@@ -1307,7 +1322,13 @@ func (s *ConversationService) getTurnEventSnapshotAtFence(
 		AgentID:        turn.AgentID,
 		Status:         status,
 		LastSequence:   maxSeq.MaxSeq,
+		FirstSequence:  maxSeq.FirstSeq,
+		EventCount:     maxSeq.Count,
 		UpdatedAt:      updatedAt,
+	}
+	if fence != nil {
+		snapshot.AttemptID = fence.attemptID
+		snapshot.SourceAttemptIDs = append([]string{}, fence.sourceAttemptIDs...)
 	}
 	if fence == nil &&
 		terminalEventCount > 0 &&
@@ -1339,7 +1360,7 @@ func (s *ConversationService) getTurnEventSnapshotAtFence(
 		}
 		snapshot.Text = text.String()
 	}
-	if terminalEventCount > 0 && (status == string(domain.TurnStatusFailed) ||
+	if (terminalEventCount > 0 || eventlessCancellation) && (status == string(domain.TurnStatusFailed) ||
 		status == string(domain.TurnStatusCancelled) ||
 		status == string(domain.TurnStatusInterrupted)) {
 		if fence == nil {
@@ -1364,15 +1385,22 @@ func (s *ConversationService) getTurnEventSnapshotAtFence(
 }
 
 type TurnEventReplayFence struct {
-	attemptID      string
-	startedAt      time.Time
-	includeUnbound bool
+	attemptID        string
+	startedAt        time.Time
+	includeUnbound   bool
+	sourceAttemptIDs []string
+}
+
+// IsCurrentEvent excludes retained recovery-source terminal events from the
+// active stream's execution state.
+func (f *TurnEventReplayFence) IsCurrentEvent(event *persistence.TurnEvent) bool {
+	return f == nil || f.attemptID == "" || event.AttemptID == f.attemptID ||
+		(f.includeUnbound && event.AttemptID == "" && !event.CreatedAt.Before(f.startedAt))
 }
 
 func loadCurrentTurnEventFence(db *gorm.DB, turnID string) (*TurnEventReplayFence, error) {
 	var attempt persistence.TurnAttempt
 	if err := db.
-		Select("id", "started_at").
 		Where("turn_id = ?", turnID).
 		Order("attempt_index DESC").
 		First(&attempt).Error; err != nil {
@@ -1381,10 +1409,15 @@ func loadCurrentTurnEventFence(db *gorm.DB, turnID string) (*TurnEventReplayFenc
 		}
 		return nil, err
 	}
+	sources, err := toolRecoveryReadingSources(db, attempt)
+	if err != nil {
+		return nil, err
+	}
 	return &TurnEventReplayFence{
-		attemptID:      strings.TrimSpace(attempt.ID),
-		startedAt:      attempt.StartedAt,
-		includeUnbound: true,
+		attemptID:        strings.TrimSpace(attempt.ID),
+		startedAt:        attempt.StartedAt,
+		includeUnbound:   true,
+		sourceAttemptIDs: sources,
 	}, nil
 }
 
@@ -1399,15 +1432,34 @@ func loadTurnEventFence(
 	}
 	var attempt persistence.TurnAttempt
 	if err := db.
-		Select("id", "started_at").
 		Where("id = ? AND turn_id = ?", attemptID, turnID).
 		First(&attempt).Error; err != nil {
 		return nil, err
 	}
+	sources, err := toolRecoveryReadingSources(db, attempt)
+	if err != nil {
+		return nil, err
+	}
 	return &TurnEventReplayFence{
-		attemptID: strings.TrimSpace(attempt.ID),
-		startedAt: attempt.StartedAt,
+		attemptID:        strings.TrimSpace(attempt.ID),
+		startedAt:        attempt.StartedAt,
+		sourceAttemptIDs: sources,
 	}, nil
+}
+
+func applyTurnReadingFence(query *gorm.DB, table string, fence *TurnEventReplayFence) *gorm.DB {
+	if fence == nil || len(fence.sourceAttemptIDs) == 0 {
+		return applyTurnEventFence(query, table, fence)
+	}
+	attempts := append([]string{fence.attemptID}, fence.sourceAttemptIDs...)
+	prefix := table + "."
+	if !fence.includeUnbound {
+		return query.Where(prefix+"attempt_id IN ?", attempts)
+	}
+	return query.Where(
+		"("+prefix+"attempt_id IN ? OR ("+prefix+"attempt_id = '' AND "+prefix+"created_at >= ?))",
+		attempts, fence.startedAt,
+	)
 }
 
 func applyTurnEventFence(query *gorm.DB, table string, fence *TurnEventReplayFence) *gorm.DB {

@@ -9,6 +9,12 @@ type AgentTurn struct {
 	AgentID                   string     `gorm:"not null;type:varchar(36);index:idx_turns_agent_id"`
 	ClientIdempotencyKey      *string    `gorm:"type:varchar(100);uniqueIndex:idx_turn_idempotency,priority:2"`
 	AdmissionPayloadHash      string     `gorm:"not null;type:varchar(64);default:''"`
+	AdmittedProviderID        string     `gorm:"not null;type:varchar(128);default:''"`
+	AdmittedModelID           string     `gorm:"not null;type:varchar(255);default:''"`
+	AdmittedSelectionSource   string     `gorm:"not null;type:varchar(30);default:''"`
+	ContextInputHeadID        string     `gorm:"not null;type:varchar(36);default:''"`
+	ContextInputBranchID      string     `gorm:"not null;type:varchar(36);default:''"`
+	ContextInputAnchored      bool       `gorm:"not null;default:false"`
 	UserInput                 *string    `gorm:"type:text"`
 	FinalResponse             *string    `gorm:"type:text"`
 	ProviderAttemptCount      uint32     `gorm:"not null;default:0"`

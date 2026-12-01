@@ -140,8 +140,13 @@ class NativeKey(str, Enum):
     COMMA = "comma"
     DELETE = "delete"
     ENTER = "enter"
+    SPACE = "space"
     TAB = "tab"
     ESCAPE = "escape"
+    HOME = "home"
+    END = "end"
+    ARROW_UP = "arrow-up"
+    ARROW_DOWN = "arrow-down"
 
 
 class NativeModifier(str, Enum):
@@ -590,6 +595,24 @@ class NativeDesktopAdapter(ABC):
         del process_id
         raise DriverError("Process-scoped native file chooser observation is unavailable")
 
+    def save_file_dialog_present(self, process_id: int) -> bool:
+        raise DriverError("Native Save dialog observation is unavailable")
+
+    def select_save_file_path_to_process(self, process_id: int, path: str) -> None:
+        raise DriverError("Native Save destination selection is unavailable")
+
+    def window_ids(self, *, process_id: int | None = None, title: str = "") -> tuple[str, ...]:
+        raise DriverError("Native window enumeration is unavailable")
+
+    def copy_window_text(self, window_id: str) -> bytes:
+        raise DriverError("Native document text copy is unavailable")
+
+    def close_window(self, window_id: str) -> None:
+        raise DriverError("Native window close is unavailable")
+
+    def open_file_to_process(self, process_id: int, path: str) -> None:
+        raise DriverError("Native file open is unavailable")
+
     def verify_focused_text(
         self,
         expected: str,
@@ -647,6 +670,23 @@ class NativeDesktopAdapter(ABC):
     @abstractmethod
     def write_clipboard(self, value: bytes) -> None:
         ...
+
+    def write_clipboard_content(self, value: bytes, *, mime_type: str) -> None:
+        """Publish native clipboard content without converting its bytes."""
+        self.require_exclusive_input("write native clipboard content")
+        if mime_type == "text/plain":
+            self.write_clipboard(value)
+            return
+        raise DriverError(
+            f"Native clipboard type {mime_type!r} is unavailable on {self.platform}"
+        )
+
+    def drop_files_to_process(
+        self, process_id: int, paths: tuple[str, ...], point: tuple[float, float],
+    ) -> None:
+        """Offer staged actor files through the platform's native drop protocol."""
+        self.require_exclusive_input("drop native files to process")
+        raise DriverError(f"Native file drop is unavailable on {self.platform}")
 
     def release_stuck_mouse_button(self, point: tuple[float, float]) -> bool:
         if not self.mouse_button_down():

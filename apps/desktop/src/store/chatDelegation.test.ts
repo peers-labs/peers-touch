@@ -22,6 +22,8 @@ describe('chat delegation diagnostics', () => {
     const results = parseDelegationResults(JSON.stringify([{
       TaskID: 'research',
       ParentTurnID: 'turn-parent',
+      ChildConversationID: 'conv-child',
+      ChildTurnID: 'turn-child',
       TaskDescription: 'Research provider fallback',
       ChildToolset: ['skill_view', 'local_file_read'],
       Status: 'completed',
@@ -35,12 +37,21 @@ describe('chat delegation diagnostics', () => {
     expect(results[0]).toMatchObject({
       taskId: 'research',
       parentTurnId: 'turn-parent',
+      childConversationId: 'conv-child',
+      childTurnId: 'turn-child',
       taskDescription: 'Research provider fallback',
       childToolset: ['skill_view', 'local_file_read'],
       status: 'completed',
       resultSummary: 'Fallback path is covered.',
       toolIterations: 2,
     });
+  });
+
+  it('retains a real still-running child instead of declaring its result complete', () => {
+    expect(parseDelegationResults(JSON.stringify([{
+      TaskID: 'read', ParentTurnID: 'parent', ChildConversationID: 'child',
+      ChildTurnID: 'child-turn', TaskDescription: 'Read source', Status: 'running',
+    }]))[0]).toMatchObject({ status: 'running', childConversationId: 'child', childTurnId: 'child-turn' });
   });
 
   it('projects delegate_task tool results onto the parent assistant message', () => {

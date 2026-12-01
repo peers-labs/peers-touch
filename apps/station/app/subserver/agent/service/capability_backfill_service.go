@@ -941,6 +941,7 @@ func capabilitySkillManifestSeed(skill persistence.Skill) capabilityManifestSeed
 		sourceID: skill.ID,
 		manifest: &model.CapabilityManifest{
 			CapabilityId:          "skill:" + skill.ID,
+			OwnerPtid:             skill.OwnerPtid,
 			Version:               strconv.Itoa(skill.Version),
 			SourceKind:            model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_SKILL,
 			SourceInstanceId:      skill.Name,

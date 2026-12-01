@@ -1369,6 +1369,87 @@ func TestSaveFile_MimeBlocklistRejectsExt(t *testing.T) {
 	}
 }
 
+func TestSaveFilePreservesExplicitResourceContentType(t *testing.T) {
+	for _, strategy := range []KeyStrategy{KeyStrategyRandom, KeyStrategyCAS} {
+		t.Run(string(strategy), func(t *testing.T) {
+			_, svc := newSvcFull(t, strategy, "local", nil)
+			body := []byte("label,count\r\nmaple,2\r\n")
+			file, header := makePart(t, "catalogue.bin", body)
+			header.Header.Set("Content-Type", "text/csv")
+			meta, err := svc.SaveFile(context.Background(), defaultAttr(testActorA), file, header)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if meta.Mime != "text/csv" || meta.Size != int64(len(body)) ||
+				meta.Sha256 != fmt.Sprintf("%x", sha256.Sum256(body)) {
+				t.Fatalf("original resource metadata changed during upload: %+v", meta)
+			}
+		})
+	}
+}
+
+func TestSaveFileMultipartMimeSafety(t *testing.T) {
+	for _, strategy := range []KeyStrategy{KeyStrategyRandom, KeyStrategyCAS} {
+		for _, tc := range []struct {
+			name, filename, declared, want string
+			blocklist                      []string
+			rejected                       bool
+		}{
+			{name: "generic text", filename: "note.txt", declared: "application/octet-stream", want: detectMime(".txt")},
+			{name: "missing type", filename: "note.txt", want: detectMime(".txt")},
+			{name: "executable canonical", filename: "evil.EXE", declared: "text/plain", want: "application/x-msdownload"},
+			{name: "hidden executable", filename: "evil.EXE", declared: "text/plain", blocklist: []string{"application/x-msdownload"}, rejected: true},
+			{name: "declared blocked", filename: "payload.bin", declared: "Application/X-Msdownload", blocklist: []string{"application/x-msdownload"}, rejected: true},
+			{name: "invalid type", filename: "payload.bin", declared: "text/csv\r\nX-Injected: true", rejected: true},
+		} {
+			t.Run(string(strategy)+"/"+tc.name, func(t *testing.T) {
+				deps, svc := newSvcFull(t, strategy, "local", func(c *Config) {
+					c.MimeBlocklist = tc.blocklist
+				})
+				file, header := makePart(t, tc.filename, []byte("original bytes"))
+				header.Header.Set("Content-Type", tc.declared)
+				meta, err := svc.SaveFile(context.Background(), defaultAttr(testActorA), file, header)
+				if tc.rejected {
+					if !errors.Is(err, ErrMimeBlocked) {
+						t.Fatalf("expected MIME rejection, got %v", err)
+					}
+					if deps.backend.saveCount() != 0 || len(deps.blobs.rows) != 0 || len(deps.files.byPK) != 0 {
+						t.Fatal("rejected MIME changed object state")
+					}
+					if _, err := deps.buckets.FindByOwnerName(context.Background(), testActorA, ossmodel.SystemBucketChat); err == nil {
+						t.Fatal("rejected MIME created a bucket")
+					}
+					return
+				}
+				if err != nil || meta.Mime != tc.want {
+					t.Fatalf("want MIME %q, got %+v, %v", tc.want, meta, err)
+				}
+			})
+		}
+	}
+}
+
+func TestSaveFileCASRetainsExistingResourceMime(t *testing.T) {
+	deps, svc := newSvcFull(t, KeyStrategyCAS, "local", nil)
+	ctx := context.Background()
+	body := []byte("label,count\r\nmaple,2\r\n")
+	file, header := makePart(t, "catalogue.bin", body)
+	header.Header.Set("Content-Type", "text/csv")
+	first, err := svc.SaveFile(ctx, defaultAttr(testActorA), file, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, header = makePart(t, "catalogue.bin", body)
+	header.Header.Set("Content-Type", "application/json")
+	second, err := svc.SaveFile(ctx, defaultAttr(testActorA), file, header)
+	if err != nil || second.ID != first.ID || second.Mime != "text/csv" {
+		t.Fatalf("CAS replay overwrote original metadata: %+v, %v", second, err)
+	}
+	if deps.backend.saveCount() != 1 || len(deps.files.byPK) != 1 {
+		t.Fatal("CAS replay duplicated the original upload")
+	}
+}
+
 // TestDetectMimeCanonicalizesExecutables is host-independent: regardless of
 // whether the local shared-mime DB calls a PE file x-msdownload or
 // x-ms-dos-executable (or has no entry at all), the dangerous family must

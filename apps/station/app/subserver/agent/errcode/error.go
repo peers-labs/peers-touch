@@ -13,23 +13,23 @@ import (
 type Code string
 
 const (
-	AgentInvalidRequest                   Code = "AGENT_4001"
-	AgentUnauthorized                     Code = "AGENT_4002"
-	AgentNotFound                         Code = "AGENT_4004"
-	AgentVersionConflict                  Code = "AGENT_4009"
-	AgentNameConflict                     Code = "AGENT_NAME_CONFLICT"
-	AgentIdempotencyConflict              Code = "IDEMPOTENCY_CONFLICT"
-	AgentInvalidSourceState               Code = "INVALID_SOURCE_STATE"
-	AgentActiveDependency                 Code = "ACTIVE_DEPENDENCY"
-	AgentOwnershipForbiddenActor          Code = "OWNERSHIP_FORBIDDEN_ACTOR"
-	AgentQueueFull                        Code = "ADMISSION_QUEUE_FULL"
-	AgentAttachmentRejected               Code = "CONTEXT_ATTACHMENT_REJECTED"
-	AgentRuntimeUnavailable               Code = "RUNTIME_UNAVAILABLE"
-	AgentRuntimeResumeUnavailable         Code = "RUNTIME_RESUME_UNAVAILABLE"
+	AgentInvalidRequest           Code = "AGENT_4001"
+	AgentUnauthorized             Code = "AGENT_4002"
+	AgentNotFound                 Code = "AGENT_4004"
+	AgentVersionConflict          Code = "AGENT_4009"
+	AgentNameConflict             Code = "AGENT_NAME_CONFLICT"
+	AgentIdempotencyConflict      Code = "IDEMPOTENCY_CONFLICT"
+	AgentInvalidSourceState       Code = "INVALID_SOURCE_STATE"
+	AgentActiveDependency         Code = "ACTIVE_DEPENDENCY"
+	AgentOwnershipForbiddenActor  Code = "OWNERSHIP_FORBIDDEN_ACTOR"
+	AgentQueueFull                Code = "ADMISSION_QUEUE_FULL"
+	AgentAttachmentRejected       Code = "CONTEXT_ATTACHMENT_REJECTED"
+	AgentRuntimeUnavailable       Code = "RUNTIME_UNAVAILABLE"
+	AgentRuntimeResumeUnavailable Code = "RUNTIME_RESUME_UNAVAILABLE"
 	// AgentRuntimeBindingStale marks a conversation whose bound provider/model
 	// no longer exists in the actor catalog. It is recoverable through an
 	// explicit runtime rebind, unlike a config/capability version conflict.
-	AgentRuntimeBindingStale Code = "RUNTIME_BINDING_STALE"
+	AgentRuntimeBindingStale              Code = "RUNTIME_BINDING_STALE"
 	AgentRuntimeIncompatibleCapability    Code = "RUNTIME_INCOMPATIBLE_CAPABILITY"
 	AgentCapabilityManifestNotFound       Code = "CAPABILITY_MANIFEST_NOT_FOUND"
 	AgentCapabilityManifestVersionStale   Code = "CAPABILITY_MANIFEST_VERSION_STALE"
@@ -101,7 +101,7 @@ const (
 	AgentClientExecutorUnavailableLocaleKey        = "agent.errors.executorUnavailable"
 	AgentClientLeaseExpiredLocaleKey               = "agent.errors.clientLeaseExpired"
 	AgentClientPermissionDeniedLocaleKey           = "agent.errors.clientPermissionDenied"
-	AgentToolBudgetExhaustedLocaleKey              = "agent.errors.toolLoopBudgetExhaust"
+	AgentToolBudgetExhaustedLocaleKey              = "agent.errors.toolLoopBudgetExhausted"
 	AgentSandboxUnavailableLocaleKey               = "agent.errors.sandboxUnavailable"
 	AgentSandboxNotReadyLocaleKey                  = "agent.errors.sandboxNotReady"
 	AgentSandboxPermissionDeniedLocaleKey          = "agent.errors.sandboxPermissionDenied"
@@ -376,6 +376,30 @@ func NewProviderTimeout(providerID, modelID string, deadline time.Time) *BizErro
 				"provider_id": providerID,
 				"model_id":    modelID,
 				"deadline":    deadline.UTC().Format(time.RFC3339Nano),
+			},
+		},
+	}
+}
+
+// NewProviderFailed preserves the recovery owner's decision after automatic
+// retries finish. The cause remains unwrap-able but never enters public details.
+func NewProviderFailed(providerID, modelID, reasonCode string, retryable bool, cause error) *BizError {
+	const localeKey = "agent.errors.providerFailed"
+	return &BizError{
+		Code:       AgentProviderFailed,
+		HTTPStatus: http.StatusBadGateway,
+		Message:    localeKey,
+		Cause:      cause,
+		Payload: &model.ErrorPayload{
+			Error:     localeKey,
+			ErrorType: string(AgentProviderFailed),
+			LocaleKey: localeKey,
+			Retryable: retryable,
+			Terminal:  true,
+			Details: map[string]string{
+				"provider_id": providerID,
+				"model_id":    modelID,
+				"reason_code": reasonCode,
 			},
 		},
 	}

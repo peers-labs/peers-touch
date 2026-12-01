@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -20,7 +22,8 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[4]
 if str(ROOT) not in sys.path:
@@ -127,6 +130,27 @@ def require_mapping(value: object, label: str) -> Mapping[str, Any]:
     return value
 
 
+def _provider_evidence_messages(messages: object) -> list[object]:
+    """Retain request structure while excluding original media bytes."""
+    def block_evidence(block: object) -> object:
+        if isinstance(block, Mapping):
+            if block.get("type") == "image_url":
+                return {"type": "image_url", "image_url": {"url": "[image bytes omitted]"}}
+            if block.get("type") == "input_audio":
+                audio = block.get("input_audio")
+                return {"type": "input_audio", "input_audio": {
+                    "data": "[audio bytes omitted]",
+                    "format": audio.get("format") if isinstance(audio, Mapping) else None,
+                }}
+        return block
+
+    return [
+        {**message, "content": [block_evidence(block) for block in message["content"]]}
+        if isinstance(message, Mapping) and isinstance(message.get("content"), list)
+        else message for message in (messages if isinstance(messages, list) else [])
+    ]
+
+
 class _ProviderFixtureServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -150,10 +174,25 @@ class _ProviderFixtureServer(ThreadingHTTPServer):
         self.terminal_content = terminal_content
         self.tool_name_prefix = tool_name_prefix
         self.terminal_only = terminal_only
+        self.terminal_chunk_chars = 0
+        self.terminal_chunk_delay_seconds = 0.0
         self.follow_up_suggestions: list[str] = []
         self.response_gate: threading.Event | None = None
+        self.response_gate_timeout_seconds = 30
+        self.response_sent = threading.Event()
+        self.response_gate_phase = "all"
+        self.continuation_tool_arguments: dict[str, Any] | Callable[[Mapping[str, Any]], dict[str, Any]] | None = None
+        self.repeat_tool_once_after_result = False
+        self.terminal_user_prompts: set[str] = set()
         self.failure_status: int | None = None
+        self.rate_limit_retry_after_seconds: int | None = None
+        self.last_rate_limit_sent_monotonic: float | None = None
+        self.reject_invalid_credentials_with_401 = False
+        self.context_probe: Callable[[Mapping[str, Any]], tuple[str, dict[str, Any]]] | None = None
         self.disconnect_requests = False
+        # Explicit Suite mode: forward the original request to the configured
+        # vendor. Credentials and image bodies stay only in memory.
+        self.live_upstream_url: str | None = None
         self.expected_system_documents = dict(expected_system_documents or {})
         self.selected_tool_name = ""
         self.request_lock = threading.Lock()
@@ -167,6 +206,10 @@ class _ProviderFixtureServer(ThreadingHTTPServer):
     def snapshot(self) -> list[dict[str, Any]]:
         with self.request_lock:
             return [dict(request) for request in self.requests]
+
+    def record_response(self, request_number: int, tool_name: str) -> None:
+        with self.request_lock:
+            self.requests[request_number - 1]["responseToolName"] = tool_name
 
     def resolve_tool_name(
         self,
@@ -221,12 +264,17 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
             self.send_error(413)
             return
         try:
-            payload = json.loads(self.rfile.read(content_length))
+            request_body = self.rfile.read(content_length)
+            payload = json.loads(request_body)
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_error(400)
             return
         if not isinstance(payload, Mapping):
             self.send_error(400)
+            return
+
+        if self.fixture.context_probe is not None and self.fixture.live_upstream_url is None:
+            self.send_context_probe_reply(payload)
             return
 
         messages = payload.get("messages")
@@ -268,10 +316,8 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
             ),
             "",
         ) if isinstance(messages, list) else ""
-        selected_tool_name = self.fixture.resolve_tool_name(
-            tool_names,
-            user_prompt,
-        )
+        live_upstream = self.fixture.live_upstream_url
+        selected_tool_name = "" if live_upstream else self.fixture.resolve_tool_name(tool_names, user_prompt)
         follow_up = any(
             isinstance(message, Mapping) and message.get("role") == "system"
             and str(message.get("content") or "").startswith(
@@ -279,26 +325,86 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
             )
             for message in (messages if isinstance(messages, list) else [])
         )
+        has_tool_result = bool(tool_result_messages)
+        has_expected_tool_result = any(
+            self.fixture.expected_tool_result in str(message.get("content") or "")
+            for message in tool_result_messages
+        )
+        bounded_repeat = (
+            self.fixture.repeat_tool_once_after_result
+            and len(tool_result_messages) == 1
+            and has_expected_tool_result
+            and not follow_up
+            and user_prompt not in self.fixture.terminal_user_prompts
+        )
+        image_inputs = []
+        audio_inputs = []
+        for message_index, message in enumerate(messages if isinstance(messages, list) else []):
+            if not isinstance(message, Mapping) or not isinstance(message.get("content"), list):
+                continue
+            for block in message["content"]:
+                if isinstance(block, Mapping) and block.get("type") == "input_audio":
+                    audio = block.get("input_audio")
+                    if not isinstance(audio, Mapping) or audio.get("format") != "wav":
+                        continue
+                    wav_bytes = base64.b64decode(audio.get("data", ""), validate=True)
+                    audio_inputs.append({
+                        "messageIndex": message_index,
+                        "role": message.get("role"),
+                        "byteSize": len(wav_bytes),
+                        "sha256": hashlib.sha256(wav_bytes).hexdigest(),
+                        "precedingToolCallIds": [
+                            row.get("tool_call_id") for row in messages[:message_index]
+                            if isinstance(row, Mapping) and row.get("role") == "tool"
+                        ],
+                    })
+                    continue
+                if not isinstance(block, Mapping) or block.get("type") != "image_url":
+                    continue
+                image_url = block.get("image_url")
+                uri = image_url.get("url", "") if isinstance(image_url, Mapping) else ""
+                if not isinstance(uri, str) or not uri.startswith("data:image/png;base64,"):
+                    continue
+                png_bytes = base64.b64decode(uri.split(",", 1)[1], validate=True)
+                image_inputs.append({
+                    "messageIndex": message_index,
+                    "role": message.get("role"),
+                    "byteSize": len(png_bytes),
+                    "sha256": hashlib.sha256(png_bytes).hexdigest(),
+                    "precedingToolCallIds": [
+                        row.get("tool_call_id") for row in messages[:message_index]
+                        if isinstance(row, Mapping) and row.get("role") == "tool"
+                    ],
+                })
         request_number = self.fixture.record_request(
             {
                 "path": self.path,
+                **({"receivedMonotonic": time.monotonic()}
+                   if self.fixture.rate_limit_retry_after_seconds is not None else {}),
                 "stream": payload.get("stream") is True,
                 "model": str(payload.get("model") or ""),
                 "messageRoles": message_roles,
                 "toolNames": tool_names,
                 "selectedToolName": selected_tool_name,
-                "hasToolResult": "tool" in message_roles,
-                "hasExpectedToolResult": any(
-                    self.fixture.expected_tool_result
-                    in str(message.get("content") or "")
-                    for message in tool_result_messages
-                ),
+                "hasToolResult": has_tool_result,
+                **({"imageInputs": image_inputs} if image_inputs else {}),
+                **({"audioInputs": audio_inputs} if audio_inputs else {}),
+                "lastUserContentSha256": hashlib.sha256(user_prompt.encode("utf-8")).hexdigest(),
+                "hasExpectedToolResult": has_expected_tool_result,
                 "repeatUntilStopped": repeat_until_stopped,
                 "followUpRequest": follow_up,
                 "authorizationPresent": (
-                    self.headers.get("Authorization")
-                    == f"Bearer {self.fixture.api_key}"
+                    bool(self.headers.get("Authorization")) if live_upstream else
+                    self.headers.get("Authorization") == f"Bearer {self.fixture.api_key}"
                 ),
+                **({
+                    "liveUpstream": True,
+                    "requestBodySha256": hashlib.sha256(request_body).hexdigest(),
+                    "nonImageInputs": _provider_evidence_messages(messages),
+                } if live_upstream else {}),
+                **({"inputMessages": _provider_evidence_messages(messages)}
+                   if (callable(self.fixture.continuation_tool_arguments)
+                       or callable(self.fixture.terminal_content)) else {}),
                 "systemDocuments": {
                     name: bool(content) and any(
                         isinstance(message, Mapping)
@@ -310,11 +416,19 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
                 },
             }
         )
+        if live_upstream:
+            self.forward_live_request(live_upstream, request_body, request_number)
+            return
+        if (self.fixture.reject_invalid_credentials_with_401
+            and self.headers.get("Authorization") != f"Bearer {self.fixture.api_key}"):
+            self.send_error(401, "Credential revoked")
+            return
         if (
             payload.get("stream") is not True
             or (
                 not self.fixture.terminal_only
                 and not follow_up
+                and not has_tool_result
                 and (not selected_tool_name or selected_tool_name not in tool_names)
             )
             or self.headers.get("Authorization")
@@ -322,8 +436,11 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
         ):
             self.send_error(422)
             return
-        if self.fixture.response_gate is not None and not follow_up:
-            if not self.fixture.response_gate.wait(timeout=30):
+        response_gate = self.fixture.response_gate
+        if self.fixture.response_gate_phase == "continuation" and not has_tool_result:
+            response_gate = None
+        if response_gate is not None and not follow_up:
+            if not response_gate.wait(timeout=self.fixture.response_gate_timeout_seconds):
                 self.send_error(504)
                 return
         if self.fixture.disconnect_requests and not follow_up:
@@ -332,34 +449,66 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         if self.fixture.failure_status is not None and not follow_up:
+            delay = self.fixture.rate_limit_retry_after_seconds
+            if self.fixture.failure_status == 429 and delay is not None:
+                encoded = b'{"error":{"code":"rate_limit_exceeded","message":"rate limit exceeded"}}'
+                self.send_response(429)
+                self.send_header("Retry-After", str(delay))
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(encoded)
+                self.wfile.flush()
+                self.fixture.last_rate_limit_sent_monotonic = time.monotonic()
+                self.close_connection = True
+                return
             self.send_error(self.fixture.failure_status)
             return
 
         model = str(payload.get("model") or "mca-j03-model")
-        has_tool_result = "tool" in message_roles
-        if follow_up or self.fixture.terminal_only or (has_tool_result and not repeat_until_stopped):
-            chunks = [
-                {
+        response_tool_name = ""
+        if follow_up or self.fixture.terminal_only or user_prompt in self.fixture.terminal_user_prompts or (
+            has_tool_result and not (repeat_until_stopped or bounded_repeat)
+        ):
+            terminal_content = self.fixture.terminal_content
+            if not follow_up and callable(terminal_content):
+                try:
+                    terminal_content = terminal_content(payload)
+                except (ValueError, TypeError, KeyError):
+                    self.send_error(422, "The original terminal tool input is incomplete")
+                    return
+            content = json.dumps(self.fixture.follow_up_suggestions) if follow_up else terminal_content
+            width = self.fixture.terminal_chunk_chars if not follow_up else 0
+            parts = [content] if width <= 0 else [
+                content[index:index + width] for index in range(0, len(content), width)
+            ]
+            chunks = [{
                     "model": model,
                     "choices": [{
                         "index": 0,
-                        "delta": {
-                            "content": json.dumps(self.fixture.follow_up_suggestions)
-                            if follow_up else self.fixture.terminal_content,
-                        },
+                        "delta": {"content": part},
                         "finish_reason": None,
                     }],
-                },
-                {
+                } for part in parts] + [{
                     "model": model,
                     "choices": [{
                         "index": 0,
                         "delta": {},
                         "finish_reason": "stop",
                     }],
-                },
-            ]
+                }]
         else:
+            response_tool_name = selected_tool_name
+            arguments = self.fixture.tool_arguments
+            if has_tool_result and self.fixture.continuation_tool_arguments is not None:
+                arguments = self.fixture.continuation_tool_arguments
+                if callable(arguments):
+                    try:
+                        arguments = arguments(payload)
+                    except (ValueError, TypeError, KeyError):
+                        self.send_error(422, "The original continuation input is incomplete")
+                        return
             chunks = [{
                 "model": model,
                 "choices": [{
@@ -372,7 +521,7 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
                             "function": {
                                 "name": selected_tool_name,
                                 "arguments": json.dumps(
-                                    self.fixture.tool_arguments,
+                                    arguments,
                                     separators=(",", ":"),
                                     sort_keys=True,
                                 ),
@@ -392,6 +541,96 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
         self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        if self.fixture.terminal_chunk_chars > 0 and not follow_up and not response_tool_name:
+            started = time.monotonic_ns()
+            for chunk in chunks:
+                self.wfile.write(f"data: {json.dumps(chunk, separators=(',', ':'))}\n\n".encode())
+                self.wfile.flush()
+                if self.fixture.terminal_chunk_delay_seconds:
+                    time.sleep(self.fixture.terminal_chunk_delay_seconds)
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            with self.fixture.request_lock:
+                self.fixture.requests[request_number - 1].update(
+                    terminalDeltaCount=len(chunks) - 1,
+                    terminalStreamDurationMs=(time.monotonic_ns() - started) / 1_000_000,
+                )
+        else:
+            self.wfile.write(encoded)
+            self.wfile.flush()
+        if self.fixture.repeat_tool_once_after_result:
+            self.fixture.record_response(request_number, response_tool_name)
+        if response_gate is not None and not follow_up:
+            self.fixture.response_sent.set()
+        self.close_connection = True
+
+    def forward_live_request(self, endpoint: str, request_body: bytes, request_number: int) -> None:
+        target = urlsplit(endpoint)
+        if target.scheme not in {"https", "http"} or not target.hostname or (
+            target.username or target.password or target.query or target.fragment
+        ):
+            self.send_error(422, "The Suite upstream endpoint is invalid")
+            return
+        if target.scheme == "http" and target.hostname not in {"127.0.0.1", "::1", "localhost"}:
+            self.send_error(422, "Plain HTTP upstream must be local")
+            return
+        connection_type = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
+        connection = connection_type(target.hostname, target.port, timeout=120)
+        digest = hashlib.sha256()
+        try:
+            # HTTPConnection never follows redirects or copies credentials to
+            # another host. The vendor request body is forwarded byte for byte.
+            connection.request("POST", target.path.rstrip("/") + "/chat/completions", request_body, {
+                "Content-Type": "application/json",
+                "Authorization": self.headers.get("Authorization", ""),
+                "Accept": "text/event-stream",
+            })
+            response = connection.getresponse()
+            with self.fixture.request_lock:
+                self.fixture.requests[request_number - 1]["upstreamStatus"] = response.status
+            self.send_response(response.status)
+            self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while chunk := response.read1(65536):
+                digest.update(chunk)
+                self.wfile.write(chunk)
+                self.wfile.flush()
+            with self.fixture.request_lock:
+                self.fixture.requests[request_number - 1]["upstreamResponseSha256"] = digest.hexdigest()
+        finally:
+            connection.close()
+            self.close_connection = True
+
+    def send_context_probe_reply(self, payload: Mapping[str, Any]) -> None:
+        if self.headers.get("Authorization") != f"Bearer {self.fixture.api_key}":
+            self.send_error(401)
+            return
+        probe = self.fixture.context_probe
+        assert probe is not None
+        reply, evidence = probe(payload)
+        self.fixture.record_request(evidence)
+        model = str(payload.get("model") or "")
+        if payload.get("stream") is True:
+            encoded = "".join(
+                f"data: {json.dumps(chunk)}\n\n"
+                for chunk in (
+                    {"model": model, "choices": [{"index": 0, "delta": {"content": reply}}]},
+                    {"model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+                )
+            ).encode() + b"data: [DONE]\n\n"
+            media_type = "text/event-stream"
+        else:
+            encoded = json.dumps({
+                "model": model, "choices": [{"index": 0, "message": {"role": "assistant", "content": reply},
+                                              "finish_reason": "stop"}],
+            }).encode()
+            media_type = "application/json"
+        self.send_response(200)
+        self.send_header("Content-Type", media_type)
+        self.send_header("Content-Length", str(len(encoded)))
+        self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(encoded)
         self.wfile.flush()

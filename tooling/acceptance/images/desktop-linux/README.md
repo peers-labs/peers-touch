@@ -5,16 +5,37 @@ This image provides the supported userland for `desktop-linux-native`:
 - Ubuntu 24.04 base pinned by OCI digest.
 - WebKitGTK 4.1 and the Tauri Linux build dependencies.
 - Node, pnpm, Rust, Cargo, Python, and protobuf build tools.
+- Chrome for Testing with a pinned version and archive SHA-256, installed under
+  `/opt/chrome-for-testing` and exposed as `google-chrome` on the actor's PATH.
+  The archive uses the npm distribution mirror; `CHROME_DIST_URL` may select
+  another source while retaining the declared version and checksum.
 - A persistent Xorg dummy output at `1920x1080`.
-- Openbox, DBus, GNOME Keyring, XTest/EWMH tools, screenshots, and x11vnc.
+- Openbox, DBus, GNOME Keyring, XSettings, XTest/EWMH tools, screenshots, and x11vnc.
 - Zenity as the native file chooser fallback when no desktop portal service is
   available in the isolated Xorg session.
+- Mousepad as the real system text editor, with MIME defaults for plain text,
+  Markdown and CSV. Product file opening continues through `xdg-open`; native
+  Journeys observe the opened document window and copy its actual text.
+- Noto CJK fonts for Chinese text in the Desktop and system editor. The image
+  build checks the installed Chinese font catalog with `fc-list`.
 
 `entrypoint.sh` is the in-container process supervisor. It starts Xorg, DBus,
-keyring, Openbox, and the loopback-only observer, then terminates them in
+keyring, Openbox, XSettings, and the loopback-only observer, then terminates them in
 reverse order. `remote_control.py` launches actor-scoped Desktop processes and
 injects the same run-owned D-Bus session address into Native adapter commands so
 AT-SPI observes the actor windows in that Xorg session.
+
+The same session owns `xsettings.conf` and the settings process recorded in
+`ready.json`. GTK consumes its real `Gtk/EnableAnimations` value. Changing
+the configuration and sending SIGHUP updates running GTK clients; the caller
+restores the previous value after its check. GSettings does not publish this
+preference in an Openbox session. Settings readiness and process liveness are
+part of the original session supervisor and container cleanup.
+
+The image checks the real Chrome executable version and the installed editor's
+Markdown file association during its build. Browser
+journeys launch that executable through the existing Desktop browser host and
+CDP session; the browser's availability check remains owned by the product.
 
 `remote_control.py` is copied from the exact Git checkout into the run directory
 before it starts the detached TTL reaper. The run-bound copy owns the lease,

@@ -503,6 +503,7 @@ class RemoteSourceSynchronizer:
         *,
         source_lease_held: bool = False,
         source_lease_owner: str = "",
+        connection_environment: Mapping[str, str] | None = None,
     ) -> None:
         from tooling.acceptance.transports.ssh import SshTarget, SshTransport
 
@@ -516,6 +517,7 @@ class RemoteSourceSynchronizer:
         self.request = request
         self.source_lease_held = source_lease_held
         self.source_lease_owner = normalized_owner
+        self._connection_environment = connection_environment
         self.transport = SshTransport(
             SshTarget(
                 host=request.host,
@@ -523,7 +525,8 @@ class RemoteSourceSynchronizer:
                 port=request.ssh_port,
                 known_hosts_file=request.known_hosts_file,
                 remote_platform=request.remote_platform,
-            )
+            ),
+            connection_environment=connection_environment,
         )
 
     def preflight(self) -> tuple[str, str]:
@@ -709,7 +712,8 @@ class RemoteSourceSynchronizer:
                     user=request.central_user,
                     port=request.central_ssh_port,
                     known_hosts_file=request.central_known_hosts_file,
-                )
+                ),
+                connection_environment=self._connection_environment,
             )
             self._push(
                 f"{request.central_user}@{request.central_host}:{bare_path}",

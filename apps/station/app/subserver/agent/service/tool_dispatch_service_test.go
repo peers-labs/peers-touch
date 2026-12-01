@@ -57,6 +57,9 @@ func newToolDispatchFixtureWithDB(t *testing.T, db *gorm.DB) toolDispatchFixture
 		&persistence.ToolReceiptAttempt{},
 		&persistence.ToolResult{},
 		&persistence.ToolContinuation{},
+		&persistence.TurnArtifact{},
+		&persistence.TaskEvent{},
+		&persistence.AgentTurnDirection{},
 		&persistence.TurnAttempt{},
 		&persistence.TurnTrace{},
 		&persistence.ExecutionStep{},
@@ -1543,6 +1546,14 @@ func TestTurnServiceExecutesAuthorizedStationToolExactlyOnce(t *testing.T) {
 }
 
 func TestTurnServicePersistsAppliedSkillBodyInContextLedger(t *testing.T) {
+	for _, scope := range []string{skillLibraryPrivate, skillLibraryPersonal} {
+		t.Run(scope, func(t *testing.T) {
+			testTurnServicePersistsAppliedSkillBodyInContextLedger(t, scope)
+		})
+	}
+}
+
+func testTurnServicePersistsAppliedSkillBodyInContextLedger(t *testing.T, scope string) {
 	fixture := newToolDispatchFixture(t)
 	restore := setupTestCatalog()
 	t.Cleanup(restore)
@@ -1622,9 +1633,20 @@ func TestTurnServicePersistsAppliedSkillBodyInContextLedger(t *testing.T) {
 	call.CapabilityID = skillCapabilityID
 	call.Arguments = []byte(fmt.Sprintf(`{"name":%q}`, skillName))
 
+	sourceID := proposal.AgentID
+	if scope == skillLibraryPersonal {
+		sourceID = personalSkillSourceID(proposal.ActorID)
+	}
 	now := fixture.now
+	if err := fixture.db.Create(&persistence.Agent{
+		ID: proposal.AgentID, Name: "Skill context fixture", OwnerActorPTID: proposal.ActorID,
+		Version: 1, CreatedAt: now, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatalf("persist owned executing Agent: %v", err)
+	}
 	if err := fixture.db.Create(&persistence.Skill{
-		ID: skillID, AgentID: proposal.AgentID, Name: skillName,
+		ID: skillID, AgentID: sourceID, Name: skillName,
+		LibraryScope: scope, OwnerPtid: proposal.ActorID,
 		Description: "ContextLedger regression fixture", Content: skillContent,
 		TrustLevel: string(domain.TrustLevelCommunity), Version: 1,
 		CreatedAt: now, UpdatedAt: now,
@@ -1633,7 +1655,7 @@ func TestTurnServicePersistsAppliedSkillBodyInContextLedger(t *testing.T) {
 	}
 	if err := fixture.db.Create(&persistence.SkillVersion{
 		ID: "skill-version-context-ledger", SkillID: skillID,
-		AgentID: proposal.AgentID, Version: 1, Content: skillContent,
+		AgentID: sourceID, Version: 1, Content: skillContent,
 		Trigger: "create", CreatedAt: now,
 	}).Error; err != nil {
 		t.Fatalf("persist Skill version: %v", err)
@@ -1665,12 +1687,21 @@ func TestTurnServicePersistsAppliedSkillBodyInContextLedger(t *testing.T) {
 	skills := NewSkillService(NewSkillsGuardService(), nil)
 	skills.db = fixture.db
 	turnService := &TurnService{
+		skillService:      skills,
 		toolDispatch:      fixture.service,
 		toolRegistry:      NewToolRegistryService(nil, skills),
 		admissionResolver: resolver,
 	}
 	if err := turnService.executeReadyStationTools(context.Background()); err != nil {
 		t.Fatalf("execute Skill tool: %v", err)
+	}
+	var result persistence.ToolResult
+	if err := fixture.db.Where("tool_call_id = ?", call.ToolCallID).First(&result).Error; err != nil {
+		t.Fatalf("original Skill receipt did not settle: %v", err)
+	}
+	if result.Status != persistence.ToolReceiptStatusApplied ||
+		!strings.Contains(string(result.BoundedResult), skillContent) {
+		t.Fatalf("original successful Skill result lost pinned bytes: %+v", result)
 	}
 
 	var attempt persistence.TurnAttempt
@@ -4545,6 +4576,7 @@ func TestTurnServiceResumeReadyToolContinuation(t *testing.T) {
 	pinnedBudget := &model.RuntimeBudget{
 		MaxAttempts:           3,
 		MaxAgentSteps:         50,
+		MaxInputTokens:        32000,
 		MaxToolCalls:          7,
 		MaxIdenticalToolCalls: 2,
 	}
@@ -4910,6 +4942,7 @@ func TestTurnServiceLifecycleCancellationPreservesResumedContinuation(t *testing
 	pinnedBudget := &model.RuntimeBudget{
 		MaxAttempts:           3,
 		MaxAgentSteps:         50,
+		MaxInputTokens:        32000,
 		MaxToolCalls:          7,
 		MaxIdenticalToolCalls: 2,
 	}
