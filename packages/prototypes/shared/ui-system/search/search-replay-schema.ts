@@ -132,6 +132,7 @@ const conversation = object({
   id, name: text, last: text, lastAt: text, lastTs: opt(number()), unread: number(0, true),
   tone: passiveCss, kind: choices('person', 'group'), selfDirect: opt(boolean), online: opt(boolean),
   pinned: opt(boolean), muted: opt(boolean), myNickname: opt(text),
+  avatarImage: opt(text),
   members: opt(array(object({ name: text, tone: passiveCss, role: opt(choices('owner', 'admin', 'member')) }), 512)),
 });
 const message = object({

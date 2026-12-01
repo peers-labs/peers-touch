@@ -342,6 +342,7 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
                 {m.from === 'peer' ? (
                   <Avatar name={m.senderName ?? conversation.name}
                     background={m.senderTone ?? conversation.tone} size={32}
+                    source={conversation.kind === 'person' ? conversation.avatarImage : undefined}
                     className="sk-msg-avatar" style={{ borderRadius: avatarRadius }} />
                 ) : (
                   <Avatar name={VIEWER_NAME} background={VIEWER_TONE} size={32}
@@ -386,6 +387,7 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
                     ? <Avatar name={m.senderName} background={m.senderTone ?? conversation.tone} size={32}
                         className="sk-msg-avatar" style={{ borderRadius: 8 }} />
                     : <Avatar name={conversation.name} background={conversation.tone} size={32}
+                        source={conversation.avatarImage}
                         className="sk-msg-avatar" style={{ borderRadius: 'var(--sk-avatar-radius)' }} />}
                 </ChatAvatarTrigger>
               ) : (
@@ -482,6 +484,7 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
         {peerTyping && (
           <div className="sk-typing-row" data-chat-typing aria-label={t('conv.typingAria')}>
             <Avatar name={conversation.name} background={conversation.tone} size={32}
+              source={conversation.avatarImage}
               style={{ borderRadius: 'var(--sk-avatar-radius)' }} />
             <span className="sk-typing-bubble">
               <i /><i /><i />

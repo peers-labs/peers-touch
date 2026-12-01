@@ -312,6 +312,7 @@ export function DetailSheet({ conversation, messages, people, active = true, onC
             </div>
           ) : (
             <Avatar name={isSelf ? VIEWER_NAME : conversation.name} background={conversation.tone} size={72}
+              source={conversation.avatarImage}
               style={{ borderRadius: 18 }} />
           )}
           {isGroup && editingName ? (

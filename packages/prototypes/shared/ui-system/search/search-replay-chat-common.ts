@@ -253,6 +253,13 @@ export function originalMessagingFields(observed: JsonObject, texts: Map<string,
   const previewSender = senders.find(sender => sender.id === preview.senderPtid);
   ensure(previewSender && typeof previewSender.name === 'string',
     'INVALID_MESSAGING_OBSERVATION', 'original preview sender');
+  const avatar = display.avatar === undefined ? undefined : object(display.avatar, 'conversation image');
+  ensure(!nativeConversation.avatar || avatar?.status === 'acquired',
+    'MISSING_MESSAGING_DISPLAY', 'conversation image');
+  const avatarImage = avatar?.status === 'acquired' ? known(avatar, 'conversation image') : undefined;
+  ensure(avatarImage === undefined || typeof avatarImage === 'string'
+    && avatarImage === nativeConversation.avatar && avatarImage.startsWith('data:image/'),
+  'WRONG_MESSAGING_AVATAR', 'original inline conversation image');
   return {
     conversation: {
       id: nativeConversation.id, kind: nativeConversation.kind === 'group' ? 'group' : 'person',
@@ -261,6 +268,7 @@ export function originalMessagingFields(observed: JsonObject, texts: Map<string,
       lastAt: known(display.lastAt, 'conversation time'), lastTs: nativeConversation.lastActivityMs,
       unread: known(display.unread, 'conversation unread'), tone: known(display.tone, 'conversation avatar'),
       pinned: known(display.pinned, 'conversation pinned'), muted: nativeConversation.muted,
+      ...(avatarImage === undefined ? {} : { avatarImage }),
       ...(nativeConversation.selfDirect !== undefined ? { selfDirect: nativeConversation.selfDirect } : {}),
     },
     timeEvidence: [timeEvidence],
