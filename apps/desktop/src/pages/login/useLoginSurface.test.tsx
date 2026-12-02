@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthSurface } from '@peers-touch/ui-composite/auth';
 import { useLoginSurface } from './useLoginSurface';
 import type { LoginPageProps } from './useLoginController';
 
@@ -24,9 +25,13 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ i18n: { resolvedLanguage: 'zh', changeLanguage: vi.fn() }, t: (key: string) => key }),
 }));
 let root: Root;
+let container: HTMLDivElement;
 let surface: ReturnType<typeof useLoginSurface>;
 const props = {} as LoginPageProps;
-function Host() { surface = useLoginSurface(props); return null; }
+function Host({ renderSurface = false }: { renderSurface?: boolean }) {
+  surface = useLoginSurface(props);
+  return renderSurface ? <AuthSurface {...surface} brand={{ logoSrc: '/app-icon.png', name: 'Peers' }} /> : null;
+}
 async function action(id: Parameters<typeof surface.intents.onAction>[0]) {
   await act(async () => surface.intents.onAction(id));
 }
@@ -51,10 +56,16 @@ beforeEach(async () => {
       handleRemove: vi.fn().mockResolvedValue(undefined) },
   };
   mocks.api.stationList.mockResolvedValue({ entries: [entry] });
-  root = createRoot(document.createElement('div'));
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
   await act(async () => root.render(<Host />));
 });
-afterEach(async () => { await act(async () => root.unmount()); });
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
 describe('login adapter business intents', () => {
   it('checks a Station without saving or switching; confirmation binds the verified identity', async () => {
     mocks.api.stationProbe.mockResolvedValue({ canonical_origin: 'https://new.example',
@@ -106,5 +117,23 @@ describe('login adapter business intents', () => {
     await action('back');
     expect(mocks.controller.handleOAuthCancel).toHaveBeenCalledOnce();
     expect(mocks.controller.handleBackToWelcome).not.toHaveBeenCalled();
+  });
+  it.each(['google', 'github'])('restores keyboard focus to %s after the focused cancel button disappears', async provider => {
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 0; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    mocks.controller.authState = 'waiting';
+    mocks.controller.connectProvider = { id: provider };
+    mocks.controller.handleOAuthCancel.mockImplementation(() => {
+      mocks.controller.authState = 'idle';
+      mocks.controller.connectProvider = null;
+    });
+    await act(async () => root.render(<Host renderSurface />));
+    const cancel = container.querySelector<HTMLButtonElement>(`[data-auth-focus="cancel.${provider}"]`)!;
+    expect(document.activeElement).toBe(cancel);
+    await act(async () => cancel.click());
+    await act(async () => root.render(<Host renderSurface />));
+    expect(container.querySelector(`[data-auth-focus="cancel.${provider}"]`)).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector(`[data-auth-focus="provider.${provider}"]`));
+    expect(mocks.controller.handleOAuthCancel).toHaveBeenCalledOnce();
   });
 });

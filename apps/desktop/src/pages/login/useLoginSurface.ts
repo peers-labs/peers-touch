@@ -45,6 +45,7 @@ export function useLoginSurface(props: LoginPageProps) {
   const pendingRef = useRef(false);
   const [notice, setNotice] = useState<AuthSurfaceModel['notice']>();
   const [focus, setFocus] = useState({ target: 'heading', sequence: 0 });
+  const previousOAuthProvider = useRef<string | null>(null);
   const nextViewFocus = useRef<string | null>(null);
   const stationOrigin = useRef<{ view: AuthView; accountId?: string }>({ view: 'signin' });
   const stationChanged = useRef(false);
@@ -102,11 +103,19 @@ export function useLoginSurface(props: LoginPageProps) {
   }, [view, c.expiredAccount?.accountId]);
 
   useEffect(() => {
-    if (!c.connectProvider) return;
+    if (!c.connectProvider) {
+      const previous = previousOAuthProvider.current;
+      previousOAuthProvider.current = null;
+      if (previous && view === 'signin' && c.authState === 'idle') {
+        setFocus(f => ({ target: `provider.${previous}`, sequence: f.sequence + 1 }));
+      }
+      return;
+    }
+    previousOAuthProvider.current = c.connectProvider.id;
     const target = c.authState === 'error' ? `provider.${c.connectProvider.id}`
       : ['opening', 'waiting'].includes(c.authState) ? `cancel.${c.connectProvider.id}` : 'heading';
     setFocus(f => ({ target, sequence: f.sequence + 1 }));
-  }, [c.authState, c.connectProvider]);
+  }, [c.authState, c.connectProvider, view]);
 
   const perform = async (operation: () => Promise<void>) => {
     if (pendingRef.current) return;
