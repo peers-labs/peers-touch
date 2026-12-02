@@ -644,7 +644,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                 )
         finally:
             self.receiver.execute_script(search_capture.CAPTURE_END_JS)
-        capture["infoPresentation"] = info_presentation
+        capture["infoPresentation"] = {**info_presentation, "content": info}
         copyable = [row for group in capture["model"]["groups"] for row in group["rows"]
                     if row.get("copyable")]
         if copyable:

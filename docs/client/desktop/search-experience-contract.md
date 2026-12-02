@@ -40,6 +40,12 @@ a suspended WebView animation must not retain an invisible Search surface.
   themes and actual wide/narrow containers, including long metadata, before
   confirming this target. Native data projection and destination verification
   remain separate from the prototype's local sample index.
+- The shared result region and explanation reserve a stable scrollbar lane.
+  Both hosts use the existing quiet grammar: a transparent 10px WebKit gutter
+  with a 4px inset neutral thumb, resting alpha .16 and hover .30.
+  Standard `thin` and color properties apply only where WebKit scrollbar
+  selectors are unavailable; host resets cannot replace this shared lane.
+  Short and scrolling result lists retain the same content and metadata widths.
 - Input admission is debounced by 120 ms. Enter submits the current draft
   immediately.
 - Until the newest response arrives, keep the previous readable results,
