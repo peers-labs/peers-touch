@@ -307,7 +307,14 @@ class Gate(AcceptanceGate):
                 desktop_id,
                 desktop_post_id,
             )
-            mobile_comment_id = self._private_comment_id(desktop_comments, mobile_comment)
+            comment_ui.open_thread(desktop_post_id)
+            mobile_comment_id = self._private_comment_id(
+                desktop_comments, mobile_comment,
+                visible_comment_id=comment_ui.attribute(
+                    comment_ui.row(desktop_post_id, mobile_comment, 0),
+                    "data-comment-id", "received Mobile comment",
+                ),
+            )
             desktop_reply = f"as25-desktop-reply-{time.time_ns()}"
             desktop_reply_id = comment_ui.submit(
                 desktop_post_id, desktop_reply, reply_to=mobile_comment,
@@ -321,10 +328,18 @@ class Gate(AcceptanceGate):
             mobile_reply_page = self._wait_for_desktop_comment(
                 desktop_id, mobile_post_id, mobile_reply,
             )
+            comment_ui.open_thread(mobile_post_id)
+            mobile_reply_id = self._private_comment_id(
+                mobile_reply_page, mobile_reply,
+                visible_comment_id=comment_ui.attribute(
+                    comment_ui.row(mobile_post_id, mobile_reply, 1),
+                    "data-comment-id", "received Mobile reply",
+                ),
+            )
             for post_id, root_text, root_id, reply_text, reply_id in (
                 (desktop_post_id, mobile_comment, mobile_comment_id, desktop_reply, desktop_reply_id),
                 (mobile_post_id, desktop_comment, desktop_comment_id, mobile_reply,
-                 self._private_comment_id(mobile_reply_page, mobile_reply)),
+                 mobile_reply_id),
             ):
                 comment_ui.open_thread(post_id)
                 for text, comment_id, depth in ((root_text, root_id, 0), (reply_text, reply_id, 1)):
@@ -1056,9 +1071,21 @@ class Gate(AcceptanceGate):
         return thread
 
     @classmethod
-    def _private_comment_id(cls, comments: list[dict[str, Any]], text: str) -> str:
-        for comment in comments:
-            if comment.get("textSha256") == cls._sha256(text) and comment.get("commentId"):
+    def _private_comment_id(
+        cls, comments: list[dict[str, Any]], text: str,
+        *, visible_comment_id: str | None = None,
+    ) -> str:
+        matches = [comment for comment in comments if comment.get("textSha256") == cls._sha256(text)]
+        if len(matches) == 1:
+            comment = matches[0]
+            if visible_comment_id is not None:
+                token = cls._selector_token(visible_comment_id, "Comment")
+                if (
+                    comment.get("commentIdSha256") == cls._sha256(token)
+                    and comment.get("commentId") in {None, token}
+                ):
+                    return token
+            elif comment.get("commentId"):
                 return cls._selector_token(str(comment["commentId"]), "Comment")
         raise GateError("Private comment identity is not bound to the expected text")
 

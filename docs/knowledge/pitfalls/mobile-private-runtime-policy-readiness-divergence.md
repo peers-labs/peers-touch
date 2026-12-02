@@ -18,6 +18,7 @@ owns:
   - apps/mobile/src/services/mobileCommands.ts
   - apps/station/app/subserver/social/application/federated_private_interaction.go
   - tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py
+  - tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py
 referenced-by:
   - docs/knowledge/README.md
 related:
@@ -367,6 +368,10 @@ briefly while Session refresh or Social ingress reconciliation completes.
   exists. The mixed Gate requests only the collection it observes. Native
   reconciliation, stored history, global readiness and original UI/receiver
   assertions remain complete. Unfiltered calls retain their existing result.
+- Desktop private Comment readback returns `commentIdSha256`. Mixed Gates
+  read the canonical ID from the real visible Comment row and require its digest
+  to match the unique readback row with the expected text digest. A digest is
+  never used as a Comment ID; mismatched IDs and duplicate text rows fail.
 - The Mobile Moments Gateway checks its current authenticated session and exact
   Native activation before observing a matching `DELETED_OR_REVOKED` projection.
   It returns a payload-free `PostDetailOutcome.DELETED` without another private

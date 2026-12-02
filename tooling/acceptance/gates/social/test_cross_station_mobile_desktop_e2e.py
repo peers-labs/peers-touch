@@ -574,6 +574,31 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
         self.assertEqual(calls, ['button[data-route-id="tab:moments"]'])
         self.assertGreaterEqual(clock["now"], 0.5)
 
+    def test_desktop_comment_identity_binds_visible_id_to_unique_sanitized_row(self) -> None:
+        row = {
+            "textSha256": hashlib.sha256(b"hello").hexdigest(),
+            "commentIdSha256": hashlib.sha256(b"comment-1").hexdigest(),
+        }
+        self.assertEqual(
+            Gate._private_comment_id([row], "hello", visible_comment_id="comment-1"),
+            "comment-1",
+        )
+        for rows, text, visible_id in (
+            ([row], "other text", "comment-1"),
+            ([row], "hello", "comment-2"),
+            ([row, row], "hello", "comment-1"),
+            ([{**row, "commentId": "comment-2"}], "hello", "comment-1"),
+        ):
+            with self.subTest(rows=rows, text=text, visible_id=visible_id):
+                with self.assertRaisesRegex(GateError, "identity is not bound"):
+                    Gate._private_comment_id(rows, text, visible_comment_id=visible_id)
+        with self.assertRaisesRegex(GateError, "identity is not bound"):
+            Gate._private_comment_id([row], "hello")
+        self.assertEqual(
+            Gate._private_comment_id([{**row, "commentId": "comment-1"}], "hello"),
+            "comment-1",
+        )
+
     def test_revocation_restart_accepts_any_terminal_absence_state(self) -> None:
         self.assertTrue(
             revocation_restart_no_resurrection(

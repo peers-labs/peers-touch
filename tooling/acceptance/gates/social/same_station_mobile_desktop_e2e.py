@@ -129,10 +129,14 @@ class Gate(MixedSocialGate):
             self._submit_mobile_comment_via_ui(mobile_id, desktop_post, mobile_comment)
             desktop_rows = self._wait_for_desktop_comment(desktop_id, desktop_post, mobile_comment)
             ui.open_thread(desktop_post)
-            desktop_row_id = self._private_comment_id(desktop_rows, mobile_comment)
+            visible_comment_id = ui.attribute(
+                ui.row(desktop_post, mobile_comment, 0), "data-comment-id", "received iOS comment",
+            )
+            desktop_row_id = self._private_comment_id(
+                desktop_rows, mobile_comment, visible_comment_id=visible_comment_id,
+            )
             self.assert_condition("ios_comment_desktop_receiver",
-                ui.attribute(ui.row(desktop_post, mobile_comment, 0), "data-comment-id", "received iOS comment")
-                == desktop_row_id)
+                visible_comment_id == desktop_row_id)
             desktop_comment = f"single-station-desktop-comment-{sample}"
             desktop_comment_id = ui.submit(mobile_post, desktop_comment)
             mobile_rows = self._wait_for_mobile_comment(mobile_id, mobile_post, desktop_comment)
