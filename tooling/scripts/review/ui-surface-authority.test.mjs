@@ -14,7 +14,7 @@ import {
 import { uiSurfaceAuthorityPlugin } from './ui-surface-vite.mjs';
 import { scan } from './primitive-layer-guard.mjs';
 import { DESIGN_PHILOSOPHY, philosophySourceDigest } from './ui-surface-philosophy.mjs';
-import { parseSource, sourceChecker } from './ui-surface-source.mjs';
+import { parseSource, sourceChecker, sourceImports } from './ui-surface-source.mjs';
 
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 const { build, createServer } = await import(pathToFileURL(require.resolve('vite')));
@@ -219,6 +219,41 @@ test('warm source parsing and binding reject same-size edits with unchanged time
   assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_ADAPTER_REIMPLEMENTED/);
   f.write(f.surface.production.adapter, f.adapter);
   assert.equal(verifySurfaceAuthority(f.root).length, 1);
+});
+
+test('warm import discovery isolates modes and caller mutations; resolution uses current files', t => {
+  const f = fixture(t);
+  f.write(f.surface.production.entryChain[0],
+    "import type { Value } from './types'; import { Adapter } from './Adapter'; console.log(Adapter());");
+  const ast = parseSource(f.root, f.surface.production.entryChain[0]);
+  assert.deepEqual(sourceImports(ast, { runtimeOnly: true }), ['./Adapter']);
+  assert.deepEqual(sourceImports(ast), ['./types', './Adapter']);
+  sourceImports(ast, { runtimeOnly: true }).push('./private');
+  assert.deepEqual(sourceImports(ast, { runtimeOnly: true }), ['./Adapter']);
+  verifySurfaceAuthority(f.root);
+  f.write('apps/desktop/src/Adapter', '// a new higher-priority resolution target');
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_ENTRY_DISCONNECTED/);
+  fs.unlinkSync(path.join(f.root, 'apps/desktop/src/Adapter'));
+  f.write(f.surface.production.entryChain[0], '// original import removed');
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_ENTRY_DISCONNECTED/);
+});
+
+test('warm style facts remain bound to current AST and dedicated host role', t => {
+  const f = fixture(t);
+  f.surface.production.entryChain[0] = 'apps/desktop/src/entry.tsx';
+  const entry = f.surface.production.entryChain[0];
+  f.write(entry, "import { Adapter } from './Adapter'; const shell = <div style={{color:'red'}} />; console.log(Adapter());");
+  f.approveSynthetic();
+  verifySurfaceAuthority(f.root); // General shell styles are allowed.
+  f.surface.production.entryChain.unshift('apps/desktop/src/shell.ts');
+  f.write('apps/desktop/src/shell.ts', "import './entry';");
+  f.save();
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_LOCAL_STYLE/);
+  f.surface.production.entryChain.shift();
+  f.save();
+  verifySurfaceAuthority(f.root);
+  f.write(entry, "import { Adapter } from './Adapter'; const shell = <style />; console.log(Adapter());");
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_LOCAL_STYLE/);
 });
 
 test('warm CSS audits reject same-size edits with unchanged timestamps on every retry', t => {
