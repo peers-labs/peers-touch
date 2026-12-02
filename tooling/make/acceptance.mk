@@ -118,7 +118,7 @@ acceptance-run-nightly:
 	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG) --tier nightly
 
 acceptance-report:
-	python3 tooling/scripts/acceptance-report.py
+	python3 tooling/scripts/acceptance-report.py $(ACCEPTANCE_RUN_PLAN_ARG) $(if $(ACCEPTANCE_RUN),--run "$(ACCEPTANCE_RUN)",)
 
 acceptance:
 	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG)

@@ -32,7 +32,7 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         self.root = self.fixture.root
         self.env = self.fixture.env
         self.env.pop("PT_EXECUTION_PLAN", None)
-        for name in ("acceptance-gap-detect.py", "execution-plan.py"):
+        for name in ("acceptance-gap-detect.py", "acceptance-report.py", "execution-plan.py"):
             shutil.copy2(ROOT / "tooling/scripts" / name, self.root / "tooling/scripts" / name)
         (self.root / ".gitignore").write_text("*.executed\n.local/\n**/node_modules\n")
         self.commit("entry fixture")
@@ -159,7 +159,7 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         self.assertNotIn("--active-plan", result.stderr)
         self.assertFalse((self.root / "a.executed").exists())
 
-    def test_nested_make_submit_consumes_original_complete_run(self) -> None:
+    def prepare_submit_fixture(self) -> None:
         review = self.root / "tooling/scripts/review"
         review.mkdir()
         for name in ("submit-pipeline.sh",):
@@ -168,18 +168,21 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         (review / "run.sh").write_text("#!/bin/sh\nexit 0\n")
         (review / "run.sh").chmod(0o755)
         shutil.copy2(ROOT / "tooling/make/review.mk", self.root / "tooling/make/review.mk")
-        # Exercise real submit routing, Planner, Runner, and Gap. Unrelated
+        # Exercise real submit routing, Planner, Runner, Reporter, and Gap. Unrelated
         # quality/structure owners and integration topology have their own suites.
         with (self.root / "Makefile").open("a") as handle:
             handle.write(
                 "\ninclude tooling/make/review.mk\n"
                 "quality-evidence acceptance-validate acceptance-infra-validate "
-                "acceptance-coverage-report acceptance-report:\n\t@true\n"
+                "acceptance-coverage-report:\n\t@true\n"
             )
         self.fixture.definitions["b"]["tier"] = "local-evidence"
         self.fixture.write_catalog()
         self.commit("nested submit fixture")
         self.baseline = self.fixture.git("rev-parse", "HEAD")
+
+    def test_nested_make_submit_consumes_original_complete_run(self) -> None:
+        self.prepare_submit_fixture()
         plan = self.legacy_plan()
         self.rewrite_block(
             Path(plan), "## Acceptance Execution",
@@ -206,6 +209,79 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         self.assertIn("submit-pipeline: pass", result.stdout)
         self.assertNotIn("cannot be combined", result.stderr)
         self.assertIn('"proofState": "PROVEN"', result.stdout)
+        self.assertIn("diagnostic status: COMPLETE", result.stdout)
+
+    def test_submit_without_original_run_reports_exact_generated_plan(self) -> None:
+        self.prepare_submit_fixture()
+        # Publish a real unrelated run after the selected CI Runner emits its
+        # reference. Both Reporter and Gap must retain the selected run.
+        with (self.root / "Makefile").open("a") as handle:
+            handle.write(
+                "\nacceptance-run-ci:\n"
+                f"\t{shlex.quote(sys.executable)} tooling/scripts/acceptance-run.py "
+                '--plan "$(PLAN)" --tier ci-structure --tier ci-cheap\n'
+                f"\t@{shlex.quote(sys.executable)} tooling/scripts/acceptance-run.py "
+                "--gate b >/dev/null\n"
+            )
+        self.commit("unrelated latest run fixture")
+        (self.root / "a.txt").write_text("current change\n")
+        result = self.call(
+            "make", "review-submit", "REVIEW_BASE=HEAD", "REVIEW_RANGE=HEAD",
+            "INTEGRATION_PLAN=fixture", "INTEGRATION_RESULTS=fixture",
+            "INTEGRATION_REVIEW=fixture",
+        )
+        self.assert_ok(result)
+        self.assertIn("submit-pipeline: pass", result.stdout)
+        self.assertIn("diagnostic status: COMPLETE", result.stdout)
+        self.assertTrue((self.root / "a.executed").exists())
+        self.assertTrue((self.root / "b.executed").exists())
+        self.assertEqual(len(re.findall(r"^run: ", result.stdout, re.MULTILINE)), 1)
+        report = self.call(
+            sys.executable, "-c",
+            "from pathlib import Path; from tooling.acceptance.core import EvidenceStore; "
+            "s=EvidenceStore.from_environment(repo_root=Path.cwd()); "
+            "print(s.resolve(s.latest_artifact_ref('acceptance-report','report')).read_text())",
+        )
+        self.assert_ok(report)
+        self.assertIn("- `a`: `passed`", report.stdout)
+        self.assertNotIn("- `b`: `passed`", report.stdout)
+
+    def test_submit_empty_diff_has_no_run_or_report(self) -> None:
+        self.prepare_submit_fixture()
+        result = self.call(
+            "make", "review-submit", "REVIEW_BASE=HEAD", "REVIEW_RANGE=HEAD",
+            "INTEGRATION_PLAN=fixture", "INTEGRATION_RESULTS=fixture",
+            "INTEGRATION_REVIEW=fixture",
+        )
+        self.assert_ok(result)
+        self.assertIn('"proofState": "NOT_APPLICABLE"', result.stdout)
+        self.assertNotIn("diagnostic status:", result.stdout)
+        self.assertNotIn("run: ", result.stdout)
+        self.assertFalse((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
+
+    def test_submit_rejects_missing_or_incomplete_original_run(self) -> None:
+        self.prepare_submit_fixture()
+        plan = self.legacy_plan()
+        self.rewrite_block(
+            Path(plan), "## Acceptance Execution",
+            lambda value: value.update(completion=["a", "b"]),
+        )
+        original = Path(self.fixture.temporary.name) / "original-run.json"
+        arguments = (
+            "make", "review-submit", f"EXECUTION_PLAN={plan}",
+            "REVIEW_BASE=HEAD", "REVIEW_RANGE=HEAD",
+            "INTEGRATION_PLAN=fixture", "INTEGRATION_RESULTS=fixture",
+            "INTEGRATION_REVIEW=fixture", f"ACCEPTANCE_RUN={original}",
+        )
+        for content in (None, {"results": []}):
+            if content is not None:
+                original.write_text(json.dumps(content))
+            result = self.call(*arguments)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("submit-pipeline: pass", result.stdout)
+            self.assertIn("diagnostic status: COMPLETE", result.stdout)
+            self.assertFalse((self.root / "b.executed").exists())
 
     def skill_commands(self, skill: str, replacements: dict[str, str]) -> list[list[str]]:
         text = (ROOT / "tooling/skills" / skill / "SKILL.md").read_text()

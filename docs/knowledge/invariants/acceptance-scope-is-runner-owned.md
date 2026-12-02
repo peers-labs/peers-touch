@@ -45,6 +45,12 @@ mapping remain `UNPROVEN` with `BUSINESS_INJECTION_REQUIRED`.
 The Gap Detector also rebuilds the selected mode's prerequisite closure from
 the current formal plan. A cached projection cannot replace those obligations;
 `candidate_gates` records diff impact and does not prove completion or full scope.
+Submit passes the generated Plan and its CI Runner's exact emitted ArtifactRef
+to Reporter. The final Gap Detector uses that Plan and the explicitly supplied
+complete original Run, or the current CI Run if none was supplied. Invalid
+explicit proof blocks submission; latest pointers do not bind submit inputs.
+Gap's historical proof check cannot replace Runner's current-input and
+prerequisite validation for fixed-session reuse.
 
 No separate Acceptance Admission state, adapter, Development Session, task
 record, or Hook receipt may select or authorize the scope. Functional
@@ -73,6 +79,8 @@ weakening Gate assertions, current-source evidence, or runtime admission.
 - `python3 tooling/scripts/acceptance-flow-consistency-test.py` verifies real
   formal CLI selection, staged drift, frozen baselines, Make forwarding,
   empty obligations and missing business injection in independent Git repos.
+  Submit cases use the real Reporter, reject missing or incomplete original
+  proof, and preserve complete obligations beyond the current CI tier.
 - `rg -n 'acceptance[_-]admission|require_acceptance_admission' tooling`
   finds no live implementation or import.
 - Broad Acceptance with no executable selected Gate fails before a run begins.

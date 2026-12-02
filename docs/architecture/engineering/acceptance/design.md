@@ -68,6 +68,11 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
     由原静态 Gate 验证，不因文件名或领域归属自动拉起原生旅程。
     同时包含自验与业务实现的改动仍保留业务义务；显式 completion/full 或
     固定 Session 的义务不随普通增量映射缩减。
+    提交入口把生成的显式 Plan 和这次 CI Runner 输出的原始 ArtifactRef
+    交给 Reporter。最终 Gap Detector 使用同一份 Plan，以及明确提供的
+    完整原始 Run；未提供时使用这次 CI Run。无效或不完整的显式 Run
+    阻止提交，不通过 latest pointer 推断本次输入。Gap 的历史证明核验
+    不替代 Runner 对固定 Session 的当前输入和依赖引用复核。
 11. **Suite lifecycle before Scenario execution** — 共享服务、Actor、客户端、
     设备、存储或登录态的多场景 Task 必须声明 `runtimeReuse`。昂贵资源在
     Task/Suite scope 创建一次，Scenario attach-only，并以真实产品动作和
