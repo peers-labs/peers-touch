@@ -1109,7 +1109,7 @@ class DeviceSearchGate(NativeTwoClientGate):
             self.visible("attachment_filename", lambda: source.name in self.rows())
 
     def open_target(self, name: str, query: str, target: str, attribute: str) -> None:
-        self.submit(query)
+        self.submit(query, replay_name="thread_open_search" if name == "thread_open" else None)
         row_key = self.receiver.find_element(".pt-search-row", 20).get_attribute("data-search-row-key")
         # Real roving input establishes the selected row before the original click.
         rows = self.receiver.find_elements(".pt-search-row")
@@ -1621,9 +1621,11 @@ class DeviceSearchGate(NativeTwoClientGate):
             self.prove_responsive_geometry()
             self.open_target("historical_open", self.query, self.message, "data-message-ulid")
             self.open_target("thread_open", f"线程 {self.token}", self.reply, "data-thread-message-id")
+            # Keep the recorded input/Open/Return path continuous before the
+            # original attachment and mutation steps change its result owner.
+            self.prove_states()
             self.upload()
             self.prove_mutations()
-            self.prove_states()
             self.prove_account_scope()
             for actor in ("alice", "bob"):
                 self.collect_client_evidence(actor)
