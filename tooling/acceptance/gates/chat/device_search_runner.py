@@ -560,6 +560,10 @@ class DeviceSearchGate(NativeTwoClientGate):
                     groupTitleKey: 'search.results',
                     selectedKey: selected?.dataset.searchRowKey || null,
                     scrollTop: modal.querySelector('.ptc-search-body').scrollTop,
+                    info: (() => {
+                        const serialized = modal.querySelector('.ptc-search-info')?.dataset.searchInfo;
+                        return serialized ? JSON.parse(serialized) : undefined;
+                    })(),
                 },
                 text: modal.innerText,
                 accessibleNames: [...modal.querySelectorAll('input, button')].map(node => ({
@@ -582,6 +586,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                      'search.coverage.pending': text('.ptc-search-status-pending'),
                      'search.copy.label': text('.ptc-search-visuallyhidden'),
                      'search.moreInfo': modal.querySelector('.ptc-search-info')?.getAttribute('aria-label'),
+                     'search.keyboard.escape': text('.ptc-search-kbd'),
                      'search.quickFunctions': groups.find(group => group.key === 'quick')?.labelKey || '',
                      'search.recent': groups.find(group => group.key === 'recent')?.labelKey || '',
                      'search.results': modal.querySelector('.ptc-search-list')?.getAttribute('aria-label') || '',
@@ -639,7 +644,6 @@ class DeviceSearchGate(NativeTwoClientGate):
                 )
         finally:
             self.receiver.execute_script(search_capture.CAPTURE_END_JS)
-        capture["model"]["info"] = info
         capture["infoPresentation"] = info_presentation
         copyable = [row for group in capture["model"]["groups"] for row in group["rows"]
                     if row.get("copyable")]
