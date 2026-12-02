@@ -226,6 +226,9 @@ test('warm import discovery isolates modes and caller mutations; resolution uses
   f.write(f.surface.production.entryChain[0],
     "import type { Value } from './types'; import { Adapter } from './Adapter'; console.log(Adapter());");
   const ast = parseSource(f.root, f.surface.production.entryChain[0]);
+  const first = sourceImports(ast, { runtimeOnly: true });
+  assert.deepEqual(first, ['./Adapter']);
+  first.push('./private');
   assert.deepEqual(sourceImports(ast, { runtimeOnly: true }), ['./Adapter']);
   assert.deepEqual(sourceImports(ast), ['./types', './Adapter']);
   sourceImports(ast, { runtimeOnly: true }).push('./private');
