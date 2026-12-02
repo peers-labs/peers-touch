@@ -1396,7 +1396,7 @@ class Gate(AcceptanceGate):
     def _open_mobile_moments(self, client_id: str) -> None:
         self._mobile_click(
             client_id,
-            '.mobile-tabbar button[data-route-id="tab:moments"]',
+            'button[data-route-id="tab:moments"]',
             "Mobile Moments tab",
         )
         settled_since: float | None = None
@@ -1406,7 +1406,7 @@ class Gate(AcceptanceGate):
             if not (
                 self._mobile_observe(
                     client_id,
-                    '.mobile-tabbar button[data-route-id="tab:moments"].active',
+                    'button[data-route-id="tab:moments"][aria-current="page"]',
                 )
                 and self._mobile_observe(
                     client_id,
@@ -1529,7 +1529,7 @@ class Gate(AcceptanceGate):
             nonlocal settled_since
             if not self._mobile_observe(
                 client_id,
-                '.mobile-tabbar button[data-route-id="tab:moments"].active',
+                'button[data-route-id="tab:moments"][aria-current="page"]',
             ):
                 settled_since = None
                 return None

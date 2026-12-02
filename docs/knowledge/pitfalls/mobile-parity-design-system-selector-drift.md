@@ -8,6 +8,8 @@ owns:
   - tooling/acceptance/gates/mobile/moments_cutover.py
   - tooling/acceptance/gates/mobile/moments_cutover_test.py
   - tooling/acceptance/gates/mobile/android_social_e2e.py
+  - tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py
+  - tooling/acceptance/gates/social/test_cross_station_mobile_desktop_e2e.py
   - packages/ui/web/src/actions.tsx
   - packages/ui/web/src/selection.tsx
   - apps/mobile/src/pages/moments/SocialSearchPage.tsx
@@ -61,6 +63,11 @@ tests so a future component migration fails fast without a device run.
 Federation radios are waited for before selection so an empty directory is
 distinguished from a failed click, and convergence failures emit the live
 radio/fieldset/button state instead of a generic timeout.
+
+Mixed Social navigation uses `button[data-route-id="tab:moments"]` and observes
+`aria-current="page"` before proving the mounted feed. Shared `MobileTabBar`
+emits `.pt-mobile-tabbar` and ARIA current state; the former `.mobile-tabbar`
+and `.active` selectors cannot identify its controls.
 
 ## Follow-up defect: RadioGroup inputs rendered without a value attribute
 

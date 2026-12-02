@@ -546,6 +546,34 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
             "Mobile FRIENDS audience", "hello", "Mobile Moment publish",
         ])
 
+    def test_mobile_moments_navigation_uses_shared_route_and_current_page(self) -> None:
+        calls = []
+        clock = {"now": 0.0}
+        gate = object.__new__(Gate)
+
+        def wait_until(predicate, *_args, **_kwargs):
+            for _ in range(4):
+                value = predicate()
+                if value:
+                    return value
+                clock["now"] += 0.25
+            raise AssertionError("shared Mobile Moments navigation did not settle")
+
+        gate.runtime = SimpleNamespace(wait_until=wait_until)
+        gate._mobile_click = lambda client, selector, description: calls.append(selector)
+        expected = {
+            'button[data-route-id="tab:moments"][aria-current="page"]',
+            '[data-acceptance-id="social-moments-page"]',
+        }
+        gate._mobile_observe = lambda client, selector: selector in expected
+        with patch(
+            "tooling.acceptance.gates.social.cross_station_mobile_desktop_e2e.time.monotonic",
+            side_effect=lambda: clock["now"],
+        ):
+            gate._open_mobile_moments("sim-ios")
+        self.assertEqual(calls, ['button[data-route-id="tab:moments"]'])
+        self.assertGreaterEqual(clock["now"], 0.5)
+
     def test_revocation_restart_accepts_any_terminal_absence_state(self) -> None:
         self.assertTrue(
             revocation_restart_no_resurrection(
