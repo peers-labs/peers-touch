@@ -2,16 +2,16 @@ import type { CapabilityRecord } from './index';
 /** Contract presence and source implementation are never product proof. */
 export const capabilityCatalogue: readonly CapabilityRecord[] = [
   {
-    id: 'ui.spec.drawerassembly', title: 'DrawerAssembly / DrawerRailResizer',
+    id: 'ui.spec.drawerassembly', title: 'DrawerAssembly / DrawerRailResizer / ChatLeafSurface',
     category: 'layout', owner: 'Client Platform / UI System',
     specRef: 'docs/architecture/platform/client/ui-system/specs/layout.md#ui.spec.drawerassembly',
-    exports: ['useDrawerAssembly', 'resolveDrawerAssembly', 'DrawerRailResizer'],
-    implementationRefs: ['packages/ui/web/src/drawer-assembly.ts', 'packages/ui/web/src/use-drawer-assembly.ts', 'packages/ui/web/src/drawer-resizer.tsx'],
+    exports: ['useDrawerAssembly', 'resolveDrawerAssembly', 'DrawerRailResizer', '@peers-touch/ui-composite/chat#ChatLeafSurface'],
+    implementationRefs: ['packages/ui/web/src/drawer-assembly.ts', 'packages/ui/web/src/use-drawer-assembly.ts', 'packages/ui/web/src/drawer-resizer.tsx', 'packages/ui/composite/src/chat/ChatLeafSurface.tsx'],
     specimenRef: 'packages/prototypes/shared/ui-system/chat/ChatFeature.tsx; frontend-eles desktop drawer assembly',
     platformSupport: [{ renderer: 'web', status: 'implemented' }, { renderer: 'lynx', status: 'unsupported', reason: 'No Lynx guide adapter implemented' }],
     evidenceStatus: 'UNPROVEN', implementationStatus: 'PRESENTATION_IMPLEMENTED',
     ownerBoundary: 'Shared UI owns measured guides and gestures; hosts own object selection, commands, content and preference storage.',
-    anatomy: 'Fixed frame / finite catalogue paper / exposed catalogue / main work bay / one current inner task.',
+    anatomy: 'Fixed frame / finite catalogue paper / exposed catalogue / main work bay / one current inner task; shared leaf envelope owns one full-height 1px neutral edge inside its allocated width.',
     statePolicy: 'Pressure changes exposure, gesture changes preference, selection changes navigation. Back retains business selection.',
     invalidCombinations: 'Viewport breakpoint pane swaps, unbounded catalogue, snapping during pointer movement, child admitted before parent, covered input.',
     lifecycleAndCleanup: 'One observer and cancellable RAF guides per host; current leaf retained for closing travel/draft; observer and frames release on unmount.',

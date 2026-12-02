@@ -11,6 +11,7 @@ import {
   readStoredChatRailWidth,
 } from '../components/chat/chatRailWidth';
 import { ChatDetailPanel } from '../components/chat/ChatDetailPanel';
+import { ChatLeafFrame } from '../components/chat/ChatLeafFrame';
 import { ChatContactsDetailPanel } from '../components/chat/ChatContactsDetailPanel';
 import { ChatThreadPanel } from '../components/chat/ChatThreadPanel';
 import { AttachmentDetailHost } from '../components/chat/AttachmentDetailHost';
@@ -321,8 +322,6 @@ export function SocialChatPage() {
         '--sc-catalog-exposure': `${pose.exposure}px`,
         '--sc-work-width': `${pose.workWidth}px`,
         '--sc-work-x': `${pose.mainX}px`,
-        '--sc-leaf-width': `${pose.leafWidth}px`,
-        '--sc-leaf-x': `${pose.leafX}px`,
         '--sc-composer-budget': `${pose.composerBudget}px`,
       } as React.CSSProperties}
       onKeyDown={(event) => {
@@ -394,14 +393,14 @@ export function SocialChatPage() {
         />
       )}
       </div>
-      <div className="sc-chat-leaf" data-visible={!!assembly.leaf || assembly.leafProgress > 0}
-        inert={!assembly.leaf || assembly.leafProgress < 1}
-        aria-hidden={!assembly.leaf || assembly.leafProgress < 1}>
-        {assembly.leafContent?.kind === 'thread'
+      <ChatLeafFrame width={pose.leafWidth} offset={pose.leafX}
+        visible={!!assembly.leaf || assembly.leafProgress > 0}
+        interactive={!!assembly.leaf && assembly.leafProgress >= 1}
+        kind={assembly.leafContent?.kind}
+        content={assembly.leafContent?.kind === 'thread'
           ? <ChatThreadPanel rootUlid={assembly.leafContent.messageId}
               inputReady={assembly.open && assembly.navigation >= 1 && !!assembly.leaf && assembly.leafProgress >= 1} />
-          : assembly.leafContent?.kind === 'detail' && <ChatDetailPanel />}
-      </div>
+          : assembly.leafContent?.kind === 'detail' && <ChatDetailPanel />} />
       </div>
       {!assembly.open && assembly.navigation === 0 && (
         // self: the empty work-area background drags the window, while the

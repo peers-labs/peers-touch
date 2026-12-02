@@ -32,7 +32,7 @@ function inactiveThreadTracks(pane: HTMLElement, conversation: HTMLElement, pane
   const main = pane.closest<HTMLElement>('.sc-chat-work__body');
   const catalog = conversation.closest<HTMLElement>('[data-drawer-catalog]');
   const work = main?.parentElement;
-  const leaf = panel.closest<HTMLElement>('.sc-chat-leaf');
+  const leaf = panel.closest<HTMLElement>('[data-drawer-leaf]');
   if (!layout || layout.dataset.drawerAssembly !== 'shared'
     || layout.dataset.chatSidePanelOpen !== 'true'
     || layout.dataset.navigationProgress !== '1' || layout.dataset.leafProgress !== '1'

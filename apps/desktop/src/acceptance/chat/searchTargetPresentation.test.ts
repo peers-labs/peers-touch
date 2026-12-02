@@ -37,11 +37,11 @@ function renderLeaf() {
   layout.innerHTML = `<div class="sc-catalog-guide" data-drawer-catalog="true" inert aria-hidden="true"></div>
     <div data-drawer-work="true" data-visible="true" aria-hidden="false">
       <div class="sc-chat-work__body" inert aria-hidden="true"></div></div>
-    <div class="sc-chat-leaf" data-visible="true" aria-hidden="false"></div>`;
+    <div data-drawer-leaf data-visible="true" aria-hidden="false"></div>`;
   document.body.append(layout);
   layout.querySelector('[data-drawer-catalog]')!.append(conversation);
   layout.querySelector('.sc-chat-work__body')!.append(pane);
-  layout.querySelector('.sc-chat-leaf')!.append(panel);
+  layout.querySelector('[data-drawer-leaf]')!.append(panel);
   return layout;
 }
 afterEach(() => { root.sentAtMs = 12; document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -100,7 +100,7 @@ describe('original Chat display and formatter evidence (SOURCE_CHECK)', () => {
       const layout = renderLeaf();
       const pane = layout.querySelector<HTMLElement>('section')!;
       const row = pane.firstElementChild as HTMLElement;
-      const leaf = layout.querySelector<HTMLElement>('.sc-chat-leaf')!;
+      const leaf = layout.querySelector<HTMLElement>('[data-drawer-leaf]')!;
       const main = layout.querySelector<HTMLElement>('.sc-chat-work__body')!;
       const catalog = layout.querySelector<HTMLElement>('[data-drawer-catalog]')!;
       if (change === 'moving-leaf') layout.dataset.leafProgress = '0.5';

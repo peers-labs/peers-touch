@@ -273,20 +273,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-4be43c11fb0c14bec5d6fa5a",
-        "revision": 92,
+        "revision": 94,
         "request": "UI-AC02 的 20px 双端测量已通过；将共享搜索行圆角精确还原为 11px，复核原型后进入最终当前源码验收。",
         "requestRef": "pr193-search-source-radius-restored:e861702f5dbc06a7d87760ed116cd2d697ebcaa4",
         "review": {
           "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
-          "evidence": ".local/pr193-search-20261202/portal-review-restored-e861/evidence.json",
-          "target": "UI-AC02 恢复确认基线：共享搜索行圆角已还原为 11px，继续最终当前源码验证"
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
+          "target": "共享 Search 呈现保持精确 11px 基线，新增内叶边界规则后复核当前原型与原有搜索交互"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:trae-search",
-        "request": "按已确认 UI-AC02 执行可还原的单一共享源码测量，并保持同一原型总账管理",
-        "evidence": ".local/pr193-search-20261202/portal-review-restored-e861/evidence.json",
+        "request": "按当前设计哲学复核未改变的 Search 基线，继续原始验收",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
         "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
         "feedbackId": "feedback-4be43c11fb0c14bec5d6fa5a",
         "prototypeId": "ui-system",
@@ -296,8 +296,70 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/search-experience-contract.md",
             "docs/client/common/ui-identity/README.md"
           ],
-          "sourceDigest": "59f0ce09fcc939724cf58c107578fdbd76805d54b5c7947773d15e1a14d06c7d",
-          "judgment": "已复核原完整搜索原型证据，本次 restored 阶段实际 Portal 宽窄窗口、明暗主题均已取证。只有结果行圆角变化，44px 行高、键盘选中和扫光、无底部常驻控件及窗口边界保持。实验使用同一共享 UI 和已有数据/动作 owner；20px 仅为已授权的同源验证，最终基线必须恢复 11px。该准入允许原生测量，不替代真实业务和正式 Acceptance，也不声称用户已验收。"
+          "sourceDigest": "b97d70bad3b8ba013ca6fe90eee3918a68507a538dc8bc45d051caa46018f584",
+          "judgment": "当前 Portal 已重验 1024/360 宽度明暗主题，完整混合类型搜索仍是 44px 紧凑行、11px 圆角、单一键盘选中和临时浮层，无底部常驻工具或横向溢出。此次哲学仅补详情/线程同色阅读面边界，Search 源码和原有已还原基线字节未变；不得把内叶规则推广为搜索或目录的新描边。当前观察是原型支持证据，原始 Native Search 四 Gate 和三阶段同源测量仍分别执行。"
+        }
+      }
+    },
+    {
+      "id": "desktop-chat-leaf-frame",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md",
+      "component": "ChatLeafSurface",
+      "package": "@peers-touch/ui-composite/chat",
+      "exportFile": "packages/ui/composite/src/chat/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/chat/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/chat/ChatLeafFrame.tsx",
+        "symbol": "ChatLeafFrame",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/chat/ConversationView.tsx",
+          "packages/prototypes/shared/ui-system/chat/ChatLeafFrame.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/chat/ChatLeafFrame.tsx",
+        "symbol": "ChatLeafFrame",
+        "entryChain": [
+          "apps/desktop/src/pages/SocialChatPage.tsx",
+          "apps/desktop/src/components/chat/ChatLeafFrame.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-chat-leaf"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:trae-search",
+        "request": "依据当前哲学和实际原型放行单一内叶外框接入，继续当前源码 Native 验证",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
+        "sourceDigest": "357386114b1079b34b3d312e56035c648629d8c942982b173de44fe4d260ef20",
+        "feedbackId": "feedback-1302fec2e6a366a454a74a37",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md",
+            "docs/client/desktop/chat-layout-contract.md",
+            "docs/client/common/ui-identity/README.md"
+          ],
+          "sourceDigest": "228c5954f278532aa9e5e1f596f9d1a161ae5aa40aad5fe7cdbc9f07120466f5",
+          "judgment": "已检查 1600/1024/720 三档宽度的明暗主题，详情与线程共十二个真实 Portal 状态；顶部、中段和底部均观测到唯一 1px 中性线，内容填满扣除边框后的内盒，无横向溢出。关闭详情保留主草稿和滚动；线程回程保留线程草稿。宽湾停靠和窄湾覆盖沿现有 assembly，外框不改变数据、调用、事件或动画 owner。实际打开浅色宽窗详情和深色窄窗线程截图进行视觉评审；本轮只校准同色阅读面内叶边界规则，不为目录新增线。此为 Agent 准入，当前 Native 和正式 Search 验收仍独立待证。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-1302fec2e6a366a454a74a37",
+        "revision": 5,
+        "request": "用户截图反馈：消息区与 Details 之间仍缺少贯穿全高的边界；恢复共享详情/线程外框的单一 1px 中性分隔线。",
+        "requestRef": "paste-files/396a3338-3fc9-4b18-9017-af4442f3ac3b_image.png",
+        "review": {
+          "sourceDigest": "357386114b1079b34b3d312e56035c648629d8c942982b173de44fe4d260ef20",
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
+          "target": "详情和线程共用完整外框，在已分配宽度内绘制唯一贯穿标题、内容、底部的 1px 中性线；业务内容与开合几何保持原 owner"
         }
       }
     }
@@ -307,7 +369,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
 
 检查入口：`node tooling/scripts/review/ui-surface-authority.mjs context <目标路径>`、
 `digest`、`verify`。本地 review 和 CI 的 `review/run.sh` 使用同一守卫。
-本节当前覆盖 Desktop 完整 Search；其余界面须逐面登记，不能从 Search
+本节当前覆盖 Desktop 完整 Search 和详情/线程的外框呈现；后者仅约束外框，
+不声称覆盖其内部业务内容。其余界面须逐面登记，不能从 Search
 的通过结果推导全项目已受到同样的机器保护。
 
 ## 5. 一级站点全屏预览

@@ -20,6 +20,7 @@ import { MessageAttachments } from './MessageAttachments';
 import { ActivityCard } from './ActivityCard';
 import { VoicePlayer } from './VoiceNote';
 import { ChatComposer, type ComposerPayload } from './ChatComposer';
+import { ChatLeafFrame } from './ChatLeafFrame';
 import { CallOverlay, type CallKind } from './CallOverlay';
 import { ChatAvatarTrigger } from './ChatIdentity';
 import { useT } from '../prefs';
@@ -539,8 +540,9 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
 
       {toast && <div className="sk-chat-toast" role="status">{toast}</div>}
 
-      <div ref={leafRef} className="sk-leaf-guide" data-drawn={!!leaf || leafProgress > 0}
-        data-leaf-kind={leafContent?.kind} inert={!leaf || leafProgress < 1} aria-hidden={!leaf}>
+      <ChatLeafFrame elementRef={leafRef} width={presentation.leafWidth} offset={presentation.leafX}
+        visible={!!leaf || leafProgress > 0} interactive={!!leaf && leafProgress >= 1}
+        kind={leafContent?.kind} content={<>
       {leafContent?.kind === 'detail' && (
         <DetailSheet key={`detail-${conversation.id}`} active={infoOpen}
           conversation={conversation} messages={messages} people={people}
@@ -582,7 +584,7 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
           onClose={() => setThreadId(null)}
           onReply={replyInThread} />
       )}
-      </div>
+      </>} />
       <MessageSearchDialog open={searchOpen} messages={messages}
         conversationName={conversation.selfDirect ? t('contacts.savedMessages') : conversation.name}
         onClose={() => setSearchOpen(false)}
