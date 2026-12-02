@@ -2,7 +2,7 @@
 
 > Status: Mobile platform-level contract.
 > Audience: Mobile Chat implementers, reviewers, and AI agents.
-> Updated: 2026-06-19.
+> Updated: 2026-12-02.
 
 ## 1. Purpose
 
@@ -93,6 +93,10 @@ State rules:
 - Camera and document selection stage real encrypted attachments. Recording
   finishes into a playable voice draft; removing it discards the stage.
   Submission clears the draft only after authoritative message projection.
+- Draft and received voice use the same audio renderer. Native attachment bytes
+  retain grant and Range validation before browser Blob decoding. The media
+  policy permits these Blob URLs. Hidden frames cancel pending reads; loaded
+  audio survives suspension and is released on actual page or message disposal.
 - Editing temporarily retains the unsent text, reply and attachment draft;
   cancel or successful edit restores it. Duplicate submission is fenced while
   the command is in flight, and results from an old conversation cannot

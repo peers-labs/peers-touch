@@ -22,6 +22,7 @@ import { Button, Icon, IconButton, Text } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
 import { MobileAvatar } from '../../components/MobileAvatar';
+import { MobileChatAudio } from '../../features/chat/MobileChatAudio';
 import type { MobileChatAttachmentDraft } from '../../features/chat/chatAttachmentDraftState';
 import type { ChatMessageCommandOutcome } from '../../features/chat/messageCommandState';
 import type { MessageDeliveryDisplayState } from '../../features/chat/messageProjection';
@@ -162,8 +163,9 @@ export function AttachmentDraftChip({
         availability={disabled ? { kind: 'disabled', reason: t('mobile.chat.waitForAttachments') } : undefined}
         onActivate={onRemove} />
       </div>
-      {audioReady ? <audio className="attachment-draft-audio" src={draft.previewUrl}
-        controls preload="metadata" aria-label={label} /> : null}
+      {audioReady ? <MobileChatAudio identity={draft.id} className="attachment-draft-audio"
+        src={draft.previewUrl} size={draft.file?.size ?? draft.attachment?.plaintextSize ?? 0}
+        mimeType={draft.mimeType} label={label} /> : null}
     </div>
   );
 }
@@ -315,6 +317,8 @@ export function MessageAttachmentPresentation({
   filename,
   stateLabel,
   sourceUrl,
+  size,
+  mimeType,
   voiceDurationLabel,
   disabled,
   onOpen,
@@ -324,6 +328,8 @@ export function MessageAttachmentPresentation({
   readonly filename: string;
   readonly stateLabel: string;
   readonly sourceUrl: string;
+  readonly size: number;
+  readonly mimeType: string;
   readonly voiceDurationLabel?: string;
   readonly disabled: boolean;
   readonly onOpen: () => void;
@@ -341,14 +347,14 @@ export function MessageAttachmentPresentation({
       />
     );
   }
-  if (kind === 'audio' && sourceUrl && voiceDurationLabel) {
+  if (kind === 'audio' && voiceDurationLabel) {
     return (
       <div className="mobile-attachment-audio" data-attachment-id={attachmentId}>
         <span className="mobile-attachment-audio-heading">
           <Mic size={15} />
           <span>{voiceDurationLabel || filename}</span>
         </span>
-        <audio src={sourceUrl} controls preload="metadata" />
+        <MobileChatAudio identity={attachmentId} src={sourceUrl} size={size} mimeType={mimeType} />
       </div>
     );
   }
