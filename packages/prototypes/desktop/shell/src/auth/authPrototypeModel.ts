@@ -17,6 +17,7 @@ interface Driver {
   model: AuthSurfaceModel;
   origin: { view: AuthView; focus: string };
   stationOperation: 'existing' | 'add';
+  stationChanged: boolean;
   pendingKind?: 'station' | 'email' | 'pin' | 'approval' | 'providers';
 }
 type Event = { type: 'action'; action: AuthAction }
@@ -34,8 +35,8 @@ function initial(scenario = 'accounts'): Driver {
     { id: 'backup', name: '备用 Station', address: 'https://backup.peers.example', online: false },
   ];
   const accounts = [
-    { id: 'shuxian', name: 'shuxian', handle: 'shuxian@github', stationId: 'home', provider: 'github' as const, hasPin: true },
-    { id: 'lin', name: '林', handle: 'lin@example.com', stationId: 'studio', provider: 'google' as const, hasPin: true, expired: true },
+    { id: 'shuxian', name: 'shuxian', handle: 'shuxian@github', provider: 'github' as const, hasPin: true },
+    { id: 'lin', name: '林', handle: 'lin@example.com', provider: 'google' as const, hasPin: true, expired: true },
   ];
   const model: AuthSurfaceModel = {
     view: 'accounts', signinMode: 'quick', accounts, stations, station: stations[0],
@@ -74,7 +75,7 @@ function initial(scenario = 'accounts'): Driver {
     model.view = 'signin';
     model.oauth = { provider: 'github', phase: scenario.slice(6) as AuthSurfaceModel['oauth']['phase'] };
   }
-  return { model, origin: { view: 'accounts', focus: 'station' }, stationOperation: 'add',
+  return { model, origin: { view: 'accounts', focus: 'station' }, stationOperation: 'add', stationChanged: false,
     pendingKind: scenario === 'approval' ? 'approval' : undefined };
 }
 function reducer(state: Driver, e: Event): Driver {
@@ -87,13 +88,23 @@ function reducer(state: Driver, e: Event): Driver {
     if (view !== 'signin') m.oauth = { phase: 'idle' };
     focus(target);
   };
+  const returnFromStations = () => {
+    const changed = d.stationChanged;
+    move(m.firstStation || changed ? 'signin' : d.origin.view, m.firstStation ? 'heading' : d.origin.focus);
+    m.firstStation = false;
+    if (changed) {
+      m.account = undefined; m.reauth = false;
+      notice('stationChanged', 'neutral');
+    }
+    d.stationChanged = false;
+  };
   if (e.type === 'language' || (e.type === 'action' && e.action === 'toggle-language')) {
     m.language = m.language === 'zh' ? 'en' : 'zh'; return d;
   }
   if (e.type === 'field') { m.drafts[e.field] = e.value; m.notice = undefined; return d; }
   if (e.type === 'account') {
     const account = m.accounts.find(a => a.id === e.id); if (!account) return state;
-    m.account = account; m.station = m.stations.find(s => s.id === account.stationId);
+    m.account = account;
     m.reauth = !!account.expired; m.drafts.pin = '';
     move(account.expired ? 'signin' : account.hasPin ? 'pin' : 'set-pin', account.expired ? account.provider === 'email' ? 'email' : `provider.${account.provider}` : 'pin');
     m.signinMode = account.provider === 'email' ? 'email' : 'quick'; return d;
@@ -119,7 +130,7 @@ function reducer(state: Driver, e: Event): Driver {
       if (m.oauth.phase !== 'success') return state;
       const provider = m.oauth.provider ?? 'github';
       m.account ??= { id: 'connected', name: 'shuxian', handle: provider === 'github' ? 'shuxian@github' : 'shuxian@example.com',
-        stationId: m.station?.id ?? 'home', provider, hasPin: false };
+        provider, hasPin: false };
       m.oauth = { phase: 'idle' }; move(m.account.hasPin && !m.reauth ? 'pin' : 'set-pin', 'pin'); return d;
     }
     if (busy || m.oauth.phase === 'error') {
@@ -140,14 +151,16 @@ function reducer(state: Driver, e: Event): Driver {
       if (d.pendingKind === 'pin') m.drafts.pin = '';
       focus(d.pendingKind === 'station' ? 'address' : d.pendingKind === 'pin' ? 'pin' : 'email');
     } else if (d.pendingKind === 'station') {
-      m.stationCandidate = { id: 'new-station', name: '我的 Station', address: m.drafts.address, online: true };
+      m.stationCandidate = { id: 'new-station', name: '我的 Station',
+        address: /^(ptc1:|peers-touch:\/\/connect#)/.test(m.drafts.address)
+          ? 'https://private.peers.example' : m.drafts.address, online: true };
       d.stationOperation = 'add'; move('station-preview');
     } else if (m.view === 'reset') {
       move('signin', 'email'); m.signinMode = 'email'; notice('resetSent', 'success');
     } else if (d.pendingKind === 'pin') move('done');
     else {
       m.account ??= { id: 'email-connected', name: m.drafts.name || m.drafts.email.split('@')[0],
-        handle: m.drafts.email, stationId: m.station?.id ?? 'home', provider: 'email', hasPin: false };
+        handle: m.drafts.email, provider: 'email', hasPin: false };
       move('set-pin', 'pin');
     }
     d.pendingKind = undefined; return d;
@@ -155,7 +168,7 @@ function reducer(state: Driver, e: Event): Driver {
   if (e.type !== 'action') return d;
   const a = e.action;
   if (busy && !['cancel', 'back'].includes(a)) return state;
-  if (a === 'cancel' || (a === 'back' && busy)) {
+  if (a === 'cancel' || (a === 'back' && (busy || m.oauth.phase === 'error'))) {
     const provider = m.oauth.provider;
     m.oauth = { phase: 'idle' }; m.notice = undefined; m.pending = false;
     if (provider) focus(`provider.${provider}`); else { move('pin', 'approval'); }
@@ -163,21 +176,15 @@ function reducer(state: Driver, e: Event): Driver {
   }
   if (a === 'back') {
     if (m.view === 'station-preview') move(d.stationOperation === 'add' ? 'station-add' : 'stations', d.stationOperation === 'add' ? 'address' : `station.${m.stationCandidate?.id}`);
-    else if (m.view === 'station-added') {
-      if (m.firstStation) move('station-add', 'address');
-      else {
-        const mismatch = m.account && m.account.stationId !== m.station?.id;
-        move(mismatch ? 'signin' : d.origin.view, d.origin.focus);
-        if (mismatch) { m.reauth = true; notice('stationChanged', 'neutral'); }
-      }
-    } else if (m.view === 'stations') move(d.origin.view, d.origin.focus);
+    else if (m.view === 'station-added') returnFromStations();
+    else if (m.view === 'stations') move(d.origin.view, d.origin.focus);
     else if (m.view === 'station-add') {
       if (!m.firstStation) move('stations', 'add-station');
     } else if (m.view === 'pin' || m.view === 'set-pin' || m.reauth) { move('accounts', `account.${m.account?.id}`); m.reauth = false; }
     else if (m.view === 'register' || m.view === 'reset') { move('signin', a === 'back' ? 'email' : 'heading'); m.signinMode = 'email'; }
     else if (m.view === 'approval') move('pin', 'approval');
     else move('accounts', 'other-account');
-  } else if (a === 'stations') { d.origin = { view: m.view, focus: 'station' }; move('stations'); }
+  } else if (a === 'stations') { d.origin = { view: m.view, focus: 'station' }; d.stationChanged = false; move('stations'); }
   else if (a === 'other-account') { m.account = undefined; m.reauth = false; move('signin'); }
   else if (a === 'quick' || a === 'email') { m.signinMode = a; m.notice = undefined; if (m.oauth.phase === 'error') m.oauth = { phase: 'idle' }; }
   else if (a === 'register' || a === 'reset') move(a, 'email');
@@ -186,25 +193,26 @@ function reducer(state: Driver, e: Event): Driver {
   else if (a === 'edit-station') move('station-add', 'address');
   else if (a === 'check-station') {
     try {
-      const url = new URL(m.drafts.address.trim());
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
-      m.drafts.address = url.href.replace(/\/$/, ''); m.pending = true; d.pendingKind = 'station'; m.notice = undefined;
+      const input = m.drafts.address.trim();
+      if (!/^(ptc1:.+|peers-touch:\/\/connect#.+)$/.test(input)) {
+        const url = new URL(input);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+      }
+      m.drafts.address = input; m.pending = true; d.pendingKind = 'station'; m.notice = undefined;
     } catch { notice('addressInvalid'); focus('address'); }
   } else if (a === 'use-station' || a === 'add-confirm') {
     if (!m.stationCandidate) return state;
+    d.stationChanged = !!m.station?.id && m.station.id !== m.stationCandidate.id;
     m.station = m.stationCandidate;
     if (a === 'add-confirm') {
       if (!m.stations.some(s => s.id === m.stationCandidate!.id)) m.stations = [...m.stations, m.stationCandidate];
       move('station-added');
     } else {
-      const mismatch = m.account && m.account.stationId !== m.station.id;
-      move(m.firstStation ? 'station-added' : mismatch ? 'signin' : d.origin.view, d.origin.focus);
-      if (mismatch) { m.reauth = true; notice('stationChanged', 'neutral'); }
+      if (m.firstStation) move('station-added');
+      else returnFromStations();
     }
   } else if (a === 'station-continue') {
-    const mismatch = m.account && m.account.stationId !== m.station?.id;
-    move(m.firstStation || mismatch ? 'signin' : d.origin.view, m.firstStation ? 'heading' : d.origin.focus); m.firstStation = false;
-    if (mismatch) { m.reauth = true; notice('stationChanged', 'neutral'); }
+    returnFromStations();
   } else if (a === 'forgot-pin') { m.reauth = true; move('signin', m.account?.provider === 'email' ? 'email' : `provider.${m.account?.provider ?? 'github'}`); m.signinMode = m.account?.provider === 'email' ? 'email' : 'quick'; }
   else if (a === 'approval') { move('approval'); m.pending = true; d.pendingKind = 'approval'; }
   else if (a === 'submit') {

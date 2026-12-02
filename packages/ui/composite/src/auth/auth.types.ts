@@ -14,7 +14,7 @@ export interface AuthAccount {
   id: string;
   name: string;
   handle: string;
-  stationId: string;
+  stationId?: string;
   provider: AuthProvider | 'email';
   hasPin: boolean;
   expired?: boolean;

@@ -19,6 +19,9 @@ and motion constraints for implementing it.
 原型宿主提供模拟数据；生产宿主接现有账号、PIN、访问条件与 OAuth 运行时。
 宿主不重画 DOM 或 CSS。完整界面在原型总账登记为 `desktop-auth`。
 
+Settings Identity 的资料头像以白色边框与封面、卡片分隔，使用 `--pt-white`。
+图片、姓名后备和加载态共享该边框；不得跟随卡片底色或通用灰色边框。
+
 ## 2. Desktop Auth Layout
 
 Desktop Auth uses **one full-bleed surface that is the window content**. There
@@ -93,6 +96,12 @@ Rules:
   Station. The user checks the preview, explicitly adds it, then continues to
   sign-in. Back from Station management restores the originating view,
   account, drafts and focus. Existing Station routes and removal remain available.
+  With saved accounts, changing a known current Station shows a re-login warning
+  before activation; another route of the same Station does not. Saved account
+  identities have no Station association and must not inherit the current Station.
+  Address checking accepts Native-supported HTTP origins and private connection
+  material. Preview displays discovered addresses; confirmation retains the exact
+  checked material and the verified Station identity.
   Short windows scroll without clipping; the layout is size-independent.
 - Do not split the window into two equally-weighted halves. A side-by-side
   "illustration panel + form panel" reads as two products and is forbidden.

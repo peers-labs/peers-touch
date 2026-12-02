@@ -293,23 +293,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-a9510601fa7a81a2cbe83d13",
-        "revision": 19,
-        "request": "Restore the confirmed OAuth cancellation focus in the production adapter.",
-        "requestRef": "auth-mr-independent-focus-review-20261203",
+        "id": "feedback-94084173382b8bc4b358c013",
+        "revision": 22,
+        "request": "Correct current-Station switch warnings, private connection input preservation and local OAuth error cancellation; preserve original branding and footer geometry.",
+        "requestRef": "auth-mr-independent-station-recovery-20261203",
         "review": {
-          "sourceDigest": "ffcd0310571d8e21436227b1628d5a5cf76b7d66467e4f70e453a22c0e2689fb",
-          "evidence": "Existing prototype authPrototypeModel.ts cancellation explicitly focuses the original provider; shared AuthSurface renders the named focus targets. Independent AUTH-IR003 confirms the production null-provider transition omits that intent. Layout/branding remains covered by /tmp/pt-auth-layout-20261203/result.json.",
-          "target": "Retain the original provider through opening/waiting cancellation and focus its rendered action when the attempt returns to idle; keep the confirmed shared presentation."
+          "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
+          "evidence": "Independent AUTH-IR002/004: saved account identity has no Station association; known current Station and candidate provide the real switch warning. The Native parser owns HTTP and private connection inputs. Prototype and shared presentation now reflect these contracts. OAuth cancellation stays on the initiating provider even after failure. Existing original logo/footer geometry is retained.",
+          "target": "Warn before changing a known current Station with saved accounts, retain account identities, accept Native-supported connection material unchanged, cancel failed OAuth locally."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:gpt-6",
-        "request": "Restore the existing admitted keyboard recovery at its adapter owner.",
-        "evidence": "Existing prototype authPrototypeModel.ts cancellation explicitly focuses the original provider; shared AuthSurface renders the named focus targets. Independent AUTH-IR003 confirms the production null-provider transition omits that intent. Layout/branding remains covered by /tmp/pt-auth-layout-20261203/result.json.",
-        "sourceDigest": "ffcd0310571d8e21436227b1628d5a5cf76b7d66467e4f70e453a22c0e2689fb",
-        "feedbackId": "feedback-a9510601fa7a81a2cbe83d13",
+        "request": "Apply independently reviewed corrections at the shared surface and its existing adapter.",
+        "evidence": "Independent AUTH-IR002/004: saved account identity has no Station association; known current Station and candidate provide the real switch warning. The Native parser owns HTTP and private connection inputs. Prototype and shared presentation now reflect these contracts. OAuth cancellation stays on the initiating provider even after failure. Existing original logo/footer geometry is retained.",
+        "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
+        "feedbackId": "feedback-94084173382b8bc4b358c013",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
@@ -317,8 +317,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/modules/auth/desktop.md",
             "docs/client/common/ui-identity/layout.md"
           ],
-          "sourceDigest": "82e9e202a658b1f24852f3844d24f6151ab0f9127814260653b09cf69f9fae84",
-          "judgment": "The accepted prototype returns cancellation to the same provider action. Retaining the previous provider only for focus recovery preserves keyboard continuity without changing auth state ownership, adding UI elements, or altering the approved logo/footer/Back geometry. A rendered regression will exercise the null-provider transition and the actual focused cancel button."
+          "sourceDigest": "046057b94009875810f490c0546a0cdcef3d9ede839399dad9e7613a67fd245b",
+          "judgment": "The warning names the actual current Station change without inventing account ownership. Private connection material retains its original capability data and the verified Station identity fence. Error cancellation preserves keyboard continuity. All changes use the existing shared renderer and Native owners; no extra UI controls, storage or lifecycle are introduced, and the approved centered logo, symmetric footer and right Back remain intact."
         }
       }
     },

@@ -26,7 +26,7 @@ function accountModel(account: SessionUser): AuthAccount {
   return {
     id: account.accountId ?? '', name: account.name,
     handle: account.email || (account.providerUserId ? `${account.providerUserId}@${provider}` : ''),
-    stationId: '', provider: provider === 'google' || provider === 'github' ? provider : 'email',
+    provider: provider === 'google' || provider === 'github' ? provider : 'email',
     hasPin: !!account.hasPin, expired: !account.hasSession, avatarUrl: asset?.src ?? undefined,
   };
 }
@@ -41,6 +41,7 @@ export function useLoginSurface(props: LoginPageProps) {
   const [stationView, setStationView] = useState<AuthView | null>(null);
   const [candidate, setCandidate] = useState<AuthStation>();
   const [probeCandidates, setProbeCandidates] = useState<AuthStation[]>([]);
+  const checkedStationInput = useRef('');
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const [notice, setNotice] = useState<AuthSurfaceModel['notice']>();
@@ -91,7 +92,7 @@ export function useLoginSurface(props: LoginPageProps) {
   useEffect(() => {
     setDrafts(d => ({ ...d, pin: '', confirmPin: '',
       ...(c.expiredAccount ? { email: c.expiredAccount.email ?? '' } : {}) }));
-    setNotice(undefined);
+    setNotice(current => current?.key === 'stationChanged' && view === 'signin' ? current : undefined);
     const target = nextViewFocus.current ?? (view === 'signin' && c.expiredAccount
       ? c.tab === 'email' ? 'password' : `provider.${c.expiredAccount.provider?.toLowerCase()}`
       : ['pin', 'relink-pin', 'set-pin'].includes(view) ? 'pin'
@@ -146,9 +147,9 @@ export function useLoginSurface(props: LoginPageProps) {
   };
   const chooseStation = async (add: boolean) => {
     if (!candidate) return;
-    const changed = station?.id !== candidate.id;
+    const changed = !!station?.id && station.id !== candidate.id;
     stationChanged.current = changed;
-    if (add) await api.stationAdd(drafts.address, candidate.id);
+    if (add) await api.stationAdd(checkedStationInput.current, candidate.id);
     const listed = await api.stationList();
     const entry = listed.entries.find(e => e.station_peer_id === candidate.id);
     const route = entry?.routes.find(r => r.route_id === candidate.routeId);
@@ -182,7 +183,9 @@ export function useLoginSurface(props: LoginPageProps) {
     if (action === 'toggle-language') { void i18n.changeLanguage(language === 'zh' ? 'en' : 'zh'); return; }
     if (action === 'cancel' || action === 'back') {
       if (approvedWaiting) { void loginApprovalActions.cancelClaimant(); return; }
-      if (['opening', 'waiting', 'initializing'].includes(c.authState)) { c.handleOAuthCancel(); return; }
+      if (['opening', 'waiting', 'initializing', 'error'].includes(c.authState) && c.connectProvider) {
+        c.handleOAuthCancel(); return;
+      }
       if (pendingRef.current) return;
       setNotice(undefined);
       if (c.gateDecision) { void perform(c.handleCancelGate); return; }
@@ -207,18 +210,15 @@ export function useLoginSurface(props: LoginPageProps) {
     } else if (action === 'add-station' || action === 'edit-station') {
       setStationView('station-add'); setProbeCandidates([]); moveFocus('address');
     } else if (action === 'check-station') void perform(async () => {
-      let address: URL;
-      try {
-        address = new URL(drafts.address.trim());
-        if (!['http:', 'https:'].includes(address.protocol) || address.username || address.password) throw new Error();
-      } catch { error('addressInvalid', undefined, 'address'); return; }
-      const result = await api.stationProbe(address.href);
+      const input = drafts.address.trim();
+      if (!input) { error('addressInvalid', undefined, 'address'); return; }
+      const result = await api.stationProbe(input);
       const candidates = result.stations.map(s => ({
         id: s.station_peer_id, routeId: s.route_id, name: s.display_name || t('chooseStation'),
         address: s.endpoint_origin, online: true,
       }));
       if (!candidates.length) throw new Error(t('stationError'));
-      setDrafts(d => ({ ...d, address: result.canonical_origin }));
+      checkedStationInput.current = input;
       setProbeCandidates(candidates); setCandidate(candidates[0]);
       setStationView(candidates.length === 1 ? 'station-preview' : 'stations');
     });

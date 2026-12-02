@@ -219,7 +219,8 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
       </div>; break;
     case 'station-preview':
       body = <>{preview}
-        {m.account?.stationId && candidate?.id !== m.account.stationId && <p className="ptc-auth-detail-help">{t('changeAccountStation')}</p>}
+        {(m.accounts.length > 0 || m.account) && m.station?.id && candidate?.id
+          && candidate.id !== m.station.id && <p className="ptc-auth-detail-help">{t('changeCurrentStation')}</p>}
         {action(m.stations.some(s => s.id === candidate?.id && s.routeId === candidate?.routeId) ? 'use-station' : 'add-confirm',
           t(m.stations.some(s => s.id === candidate?.id) ? 'useStation' : 'addConfirm'), true)}
         {!m.stations.some(s => s.id === candidate?.id) && action('edit-station', t('editAddress'))}
