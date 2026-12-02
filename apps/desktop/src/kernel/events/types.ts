@@ -349,12 +349,23 @@ export interface AgentTurnStreamEventPayload {
   timestampMs: number;
 }
 
+/** A scoped wake-up hint; Station history and Turn replay remain authoritative. */
+export interface AgentTopicProjectionInvalidatedPayload {
+  actorPtid: string;
+  stationPeerId: string;
+  sessionEpoch: number;
+  agentId: string;
+  event: string;
+  conversationId?: string;
+}
+
 export interface EventPayloadMap {
   [EVENT.AUTH_IDENTITY_CHANGED]: void;
   [EVENT.AUTH_SESSION_REVOKED]: SessionRevokedPayload;
   [EVENT.OAUTH_CONNECTIONS_CHANGED]: void;
   [EVENT.NAVIGATION_REQUESTED]: NavigationLink;
   [EVENT.AGENT_BUILDER_STREAM_ENDED]: void;
+  [EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED]: AgentTopicProjectionInvalidatedPayload;
   [EVENT.AGENT_TURN_STREAM_EVENT]: AgentTurnStreamEventPayload;
   [EVENT.AGENT_TURN_RECOVERY_RETRY_REQUESTED]: { conversationId: string };
   [EVENT.AGENT_TURN_ADMITTED]: {

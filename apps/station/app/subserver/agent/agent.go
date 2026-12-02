@@ -455,6 +455,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	logicalArtifactSvc.SetAttachmentReaderResolver(resolveOSSAttachmentReader)
 	logicalArtifactHandlers := handler.NewLogicalArtifactHandlers(logicalArtifactSvc)
 	terminalSessionSvc := service.NewTerminalSessionService()
+	terminalSessionSvc.SetTurnAdmissionService(turnAdmissionSvc)
 	// WE-S6: proxy interactive terminals into provisioner sandboxes.
 	terminalSessionSvc.SetSandboxPtyBridge(sandbox.NewStationTerminalBridgeFromEnv(s.agentDB))
 	// WE-S6: read-only allocation view for the terminal placement picker.
@@ -522,12 +523,17 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		func() time.Time { return time.Now().UTC() },
 	)
 	toolDispatchSvc := service.NewToolDispatchService()
+	toolDispatchSvc.SetTerminalSessionService(terminalSessionSvc)
 	turnAdmissionSvc.SetQueueCapabilityAuthority(toolDispatchSvc)
 	toolDispatchSvc.SetCapabilityProofService(proofSvc)
 	toolDispatchSvc.SetConversationService(convSvc)
 	toolDispatchSvc.SetRevisionService(revisionSvc)
 	capabilityAuthoritySvc := service.NewCapabilityAuthorityService(s.agentDB)
 	capabilityAuthoritySvc.SetEventBus(eventBus)
+	toolDispatchSvc.SetPluginCatalog(capabilityAuthoritySvc, toolRegistrySvc)
+	if err := toolDispatchSvc.RestorePluginDefinitions(context.Background()); err != nil {
+		logger.Warnf(context.Background(), "plugin definitions unavailable until signed lease registration: %v", err)
+	}
 	skillSvc.SetCapabilityAuthority(capabilityAuthoritySvc)
 	capabilityReadinessSvc := service.NewCapabilityAuthorityReadinessService(
 		capabilityAuthoritySvc,

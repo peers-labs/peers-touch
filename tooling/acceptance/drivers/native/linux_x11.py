@@ -121,7 +121,7 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
             from Xlib import X
             from Xlib.ext import xtest
 
-            x, y = (int(round(point[0])), int(round(point[1])))
+            x, y = self._screen_point(display, point)
             if actions:
                 xtest.fake_input(display, X.MotionNotify, x=x, y=y)
             for action in actions:
@@ -140,6 +140,26 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
             raise DriverError(f"Linux Native mouse input failed: {error}") from error
         finally:
             display.close()
+
+    @staticmethod
+    def _screen_point(
+        display: Any, point: tuple[float, float],
+    ) -> tuple[int, int]:
+        if not all(math.isfinite(value) for value in point):
+            raise DriverError("Linux Native mouse point must be finite")
+        geometry = display.screen().root.get_geometry()
+        x, y = (int(round(value)) for value in point)
+        if not (
+            0 <= point[0] < geometry.width
+            and 0 <= point[1] < geometry.height
+            and 0 <= x < geometry.width
+            and 0 <= y < geometry.height
+        ):
+            raise DriverError(
+                f"Linux Native mouse point {point} is outside screen "
+                f"{geometry.width}x{geometry.height}"
+            )
+        return x, y
 
     def post_key(
         self,
@@ -531,7 +551,7 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
     ) -> NativeWindowStack:
         display = self._open_display()
         try:
-            x, y = point
+            x, y = self._screen_point(display, point)
             snapshots: list[NativeWindowSnapshot] = []
             for index, window in enumerate(
                 reversed(self._client_windows(display))

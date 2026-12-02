@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Flexbox } from 'react-layout-kit';
-import { ConversationIndex } from '@peers-touch/ui';
+import { RequestIndex } from '../components/chat/RequestIndex';
 
 import { ChatInput } from '../components/ChatInput';
 import { MessageList, type MessageListHandle } from '../components/MessageList';
@@ -267,7 +267,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
       {conversationIndex.length > 0 && <div
         style={{ width: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
-        <ConversationIndex key={currentSessionKey}
+        <RequestIndex key={currentSessionKey}
           items={conversationIndex} activeId={readingMessageId}
           label={t('agent.chat.navigation.label')}
           listLabel={t('agent.chat.navigation.list')}

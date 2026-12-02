@@ -158,6 +158,7 @@ Pick one based on intent:
 
 ### Invariants (active)
 
+- [`invariants/unified-tool-owner-boundaries.md`](invariants/unified-tool-owner-boundaries.md) — shared Tool definitions, workspace fixtures, process observations and plugin adapters retain their original execution owners.
 - [runtime-diagnostics-local-boundary](invariants/runtime-diagnostics-local-boundary.md) — Local diagnostics, exact operation identity and offline fault observation.
 - [`invariants/profile-resources-use-machine-owner.md`](invariants/profile-resources-use-machine-owner.md) — Profile resource callers consume the existing machine owner; physical allocation, recovery and data-scope checks cannot drift into launchers.
 - [`invariants/provider-execution-owner-boundary.md`](invariants/provider-execution-owner-boundary.md) — Provider resources, grants, credentials and shared binaries preserve the requesting actor's execution boundary.

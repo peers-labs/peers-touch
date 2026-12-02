@@ -63,16 +63,16 @@ export function createChatTurnReadingOwner() {
     useChatTurnReadingStore.setState({ records });
   }
 
-  function update(key: string, record: TurnReadingRecord, deferText = false) {
+  function update(key: string, record: TurnReadingRecord, deferPublication = false) {
     if (!sameScope(scope, currentScope())) return;
     if (currentRecord(key) === record) {
-      if (!deferText) publish();
+      if (!deferPublication) publish();
       return;
     }
     buffered.set(key, record);
-    // Consume every original event, but publish live text once per paint budget.
-    // Tool/attempt/terminal and replay fences flush the preceding text first.
-    if (!deferText) {
+    // Retain every original event. Text and events that leave reading rows and
+    // lifecycle unchanged share one publication per paint budget.
+    if (!deferPublication) {
       publish();
     } else if (publicationTimer === null) {
       publicationTimer = setTimeout(publish, LIVE_TEXT_PUBLICATION_INTERVAL_MS);
@@ -195,7 +195,12 @@ export function createChatTurnReadingOwner() {
         return;
       }
       const record = consumeTurnReading(current, delivery);
-      update(key, record, delivery.rawPayload.eventType === 'text' && !record.terminal);
+      const deferPublication = !record.terminal && (
+        delivery.rawPayload.eventType === 'text'
+        || (record.rows === current.rows && record.phase === current.phase
+          && record.attemptId === current.attemptId)
+      );
+      update(key, record, deferPublication);
       if (record !== current && (record.phase !== 'ready' || record.terminal)) {
         request(delivery.conversationId, delivery.turnId, true);
       }

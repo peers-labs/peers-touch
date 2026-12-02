@@ -50,7 +50,7 @@ func TestSandboxToolManifestSeedIsStationOwned(t *testing.T) {
 	if m.GetSourceInstanceId() != "local_shell_exec" {
 		t.Fatalf("source instance=%q (tool name must be unchanged)", m.GetSourceInstanceId())
 	}
-	if m.GetCapabilityId() != sandbox.SandboxCapabilityShellAllowlist || m.GetVersion() != "1" {
+	if m.GetCapabilityId() != sandbox.SandboxCapabilityShellAllowlist || m.GetVersion() != "2" {
 		t.Fatalf("identity=%s@%s", m.GetCapabilityId(), m.GetVersion())
 	}
 }

@@ -234,7 +234,7 @@ func (s *TurnService) reconcileRuntimeAdmissionTx(
 	if config.ExistingTurnID != "" {
 		var source persistence.TurnAttempt
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("turn_id = ? AND id <> ?", config.ExistingTurnID, config.AttemptID).
+			Where("turn_id = ? AND id <> ? AND runtime_snapshot IS NOT NULL", config.ExistingTurnID, config.AttemptID).
 			Order("attempt_index DESC").First(&source).Error
 		if err != nil || config.TurnID != config.ExistingTurnID {
 			return nil, nil, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,

@@ -538,7 +538,8 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
     try {
       await retryMessage(message.id);
     } catch (error) {
-      const recovery = normalizeAgentTurnStreamError(error).resolution;
+      const failure = normalizeAgentTurnStreamError(error);
+      const recovery = failure.resolution;
       const retryAfterMs = recovery?.retryAfterMs ?? 0;
       if (recovery?.type === 'retryLater' && retryAfterMs > 0) {
         notifyWarning(t('agent.recovery.retryAfterSeconds', {
@@ -547,7 +548,7 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
         }));
         return;
       }
-      throw error;
+      notifyError(t(failure.typedError?.locale_key || failure.message));
     }
   }, [handleInspectReceipt, unknownToolSideEffect, retryMessage, message.id, t]);
 

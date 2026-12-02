@@ -25,6 +25,7 @@ func TestProviderRetryExhaustionPreservesRecoveryAndCause(t *testing.T) {
 	}{
 		{"disconnect", fmt.Errorf("upstream response: %w", io.EOF), true, 2},
 		{"format", &ProviderHTTPError{StatusCode: http.StatusUnprocessableEntity, Body: "invalid request format"}, false, 1},
+		{"rotation_exhausted", &ProviderHTTPError{StatusCode: http.StatusUnauthorized, Body: "invalid API key"}, true, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service, config, db := setupPinnedProviderExecution(t, "retry_recovery_"+test.name)

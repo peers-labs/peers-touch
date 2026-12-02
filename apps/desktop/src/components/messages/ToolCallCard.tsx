@@ -623,6 +623,11 @@ export function ToolCallItem({
         && item.version === tool.manifestVersion,
     );
   });
+  const manifestName = manifest?.displayMetadata?.name;
+  const toolDisplayName = manifestName === manifest?.sourceInstanceId
+    && tool.name !== manifest?.sourceInstanceId
+    ? tool.name
+    : manifestName || tool.name;
   const target =
     tool.targetDeviceId
     || tool.serverName
@@ -700,10 +705,10 @@ export function ToolCallItem({
       data-pt-agent-tool-message={messageId}
       title={<span className="sc-tool-item__heading">
         <Text tone="secondary" shimmer={running} className="sc-tool-item__name">{fileChanges
-          ? t(`chat.message.toolCall.workspace.${tool.name === 'local_file_edit' ? 'edit' : 'write'}`)
+          ? t(`chat.message.toolCall.workspace.${tool.name === 'local_file_write' ? 'write' : 'edit'}`)
           : tool.name === 'ask_user'
           ? t('chat.clarification.title')
-          : manifest?.displayMetadata?.name || tool.name}</Text>
+          : toolDisplayName}</Text>
         {fileChanges?.path && <Text tone="muted" truncate className="sc-tool-item__file" title={fileChanges.path}>
           {fileChanges.path}
         </Text>}
@@ -757,7 +762,7 @@ export function ToolCallItem({
           )}
           {tool.args && !workspacePresentation && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
             tool.name !== 'todo_update' && tool.name !== 'web_fetch' &&
-            tool.name !== 'local_file_write' && tool.name !== 'local_file_edit' &&
+            tool.name !== 'local_file_write' && tool.name !== 'local_file_edit' && tool.name !== 'local_file_patch' &&
             tool.name !== 'local_shell_exec' && (
             <div className="sc-tool-block">
               <div className="sc-tool-block__label">{t('chat.message.toolCall.arguments')}</div>
@@ -936,7 +941,7 @@ export function ToolCallItem({
           )}
           {tool.result && !workspacePresentation && !resultContents && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
             tool.name !== 'todo_update' && tool.name !== 'web_fetch' &&
-            tool.name !== 'local_file_write' && tool.name !== 'local_file_edit' &&
+            tool.name !== 'local_file_write' && tool.name !== 'local_file_edit' && tool.name !== 'local_file_patch' &&
             tool.name !== 'local_shell_exec' && (
             <div className="sc-tool-block">
               <div className="sc-tool-block__label">{t('chat.message.toolCall.result')}</div>
@@ -1006,6 +1011,7 @@ export function ToolCallsBlock({
   const includesWorkspaceTool = toolCalls.some((toolCall) =>
     toolCall.name === 'local_file_write'
       || toolCall.name === 'local_file_edit'
+      || toolCall.name === 'local_file_patch'
       || toolCall.name === 'local_shell_exec');
   const failedIds = projectedToolCalls.filter(isFailedTool).map((tool) => tool.id);
   const [previousFailedIds, setPreviousFailedIds] = useState(failedIds);

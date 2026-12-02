@@ -29,3 +29,8 @@ export type {
   SearchSurfaceCapture,
 } from './search/search-data.types';
 export { searchFixtures } from './search/search.fixtures';
+
+export { ThreadConversationSurface } from './agent/ThreadConversationSurface';
+export type {
+  ThreadConversationSurfaceProps, ThreadConversationMessage,
+} from './agent/ThreadConversationSurface';

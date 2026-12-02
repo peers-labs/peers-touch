@@ -864,7 +864,7 @@ func TestCapabilityToolManifestSeedUsesCanonicalExecutionRequirements(t *testing
 		JSONSchema:  json.RawMessage(`{"type":"object"}`),
 	}).manifest
 	if fileRead.GetCapabilityId() != "filesystem.read" ||
-		fileRead.GetVersion() != "1" ||
+		fileRead.GetVersion() != builtinContract("local_file_read").Version ||
 		fileRead.GetExecutionOwner() !=
 			model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY ||
 		len(fileRead.GetRequiredRuntimeCapabilities()) != 0 ||

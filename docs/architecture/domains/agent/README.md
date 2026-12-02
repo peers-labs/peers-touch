@@ -13,6 +13,9 @@
 本目录是 Peers-Touch Agent 架构层正式入口，定义跨 Desktop embedded
 WebView renderer、Desktop Rust、Station 的 Agent 能力边界、设计目标、执行计划和历史参考。
 
+内建工具的唯一静态定义、功能模块及后台完成准入合同见
+[统一工具合同](modern-chat-agent/unified-tool-contracts.md)。
+
 本目录不定义：
 
 - Desktop 页面具体组件写法，见 `docs/client/desktop/`。

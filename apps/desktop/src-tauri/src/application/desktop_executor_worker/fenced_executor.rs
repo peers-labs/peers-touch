@@ -419,6 +419,17 @@ impl<'a> FencedExecutor<'a> {
         control.retain_output(Arc::new(RegistryOutputCapture::new(
             self.resources.clone(), tool_source(envelope, ToolArtifactRole::Output),
         )))?;
+        if envelope.tool_name == "local_process_start" {
+            let ledger = self.ledger.clone();
+            let original = envelope.clone();
+            control.retain_applied_receipt_check(move || {
+                ledger.load(&original.tool_call_id, original.fencing_token)
+                    .ok().flatten().is_some_and(|record| {
+                        record.envelope == original
+                            && record.receipt.status == ClientCapabilityReceiptStatus::Applied as i32
+                    })
+            })?;
+        }
         let mut record_side_effect_start = || {
             // The durable latch orders Stop/revoke and admission. Renewal only
             // extends this same targeted lease; it never rewrites the envelope.
@@ -545,7 +556,7 @@ impl<'a> FencedExecutor<'a> {
         }
         let mut payload: serde_json::Value = match serde_json::from_slice(result) {
             Ok(payload) => payload,
-            Err(_) if !matches!(envelope.capability_id.as_str(), "filesystem.write" | "filesystem.edit") => {
+            Err(_) if !matches!(envelope.capability_id.as_str(), "filesystem.write" | "filesystem.edit" | "filesystem.patch") => {
                 return Ok(Vec::new());
             }
             Err(_) => return Err("CLIENT_CAPABILITY_ARTIFACT_RESULT_INVALID".into()),
@@ -966,8 +977,8 @@ impl InvalidResourceReference {
 
 fn required_resource_kind(capability_id: &str) -> Option<&'static str> {
     match capability_id {
-        "filesystem.read" | "filesystem.write" | "filesystem.edit" => Some("file"),
-        "filesystem.list" => Some("folder"),
+        "filesystem.read" | "filesystem.write" | "filesystem.edit" | "filesystem.patch" => Some("file"),
+        "filesystem.list" | "filesystem.glob" | "filesystem.search" => Some("folder"),
         "shell.execute" | "shell.allowlist" => Some("workspace"),
         _ => None,
     }
@@ -1390,12 +1401,39 @@ mod tests {
         resource_refs: Vec<ClientResourceRef>,
         bounded_arguments: &[u8],
     ) -> ClientCapabilityRequest {
-        envelope_for_at(capability_id, tool_name, tool_call_id, resource_refs,
-            bounded_arguments, TEST_NOW_MS)
+        envelope_for_version(capability_id, "1", tool_name, tool_call_id, resource_refs, bounded_arguments)
+    }
+
+    fn envelope_for_version(
+        capability_id: &str,
+        schema_version: &str,
+        tool_name: &str,
+        tool_call_id: &str,
+        resource_refs: Vec<ClientResourceRef>,
+        bounded_arguments: &[u8],
+    ) -> ClientCapabilityRequest {
+        envelope_for_version_at(
+            capability_id, schema_version, tool_name, tool_call_id, resource_refs,
+            bounded_arguments, TEST_NOW_MS,
+        )
     }
 
     fn envelope_for_at(
         capability_id: &str,
+        tool_name: &str,
+        tool_call_id: &str,
+        resource_refs: Vec<ClientResourceRef>,
+        bounded_arguments: &[u8],
+        now_ms: i64,
+    ) -> ClientCapabilityRequest {
+        envelope_for_version_at(
+            capability_id, "1", tool_name, tool_call_id, resource_refs, bounded_arguments, now_ms,
+        )
+    }
+
+    fn envelope_for_version_at(
+        capability_id: &str,
+        schema_version: &str,
         tool_name: &str,
         tool_call_id: &str,
         resource_refs: Vec<ClientResourceRef>,
@@ -1410,7 +1448,7 @@ mod tests {
             tool_call_id: tool_call_id.to_string(),
             capability_session_id: SESSION_ID.to_string(),
             capability_id: capability_id.to_string(),
-            schema_version: "1".to_string(),
+            schema_version: schema_version.to_string(),
             resource_refs,
             bounded_arguments: bounded_arguments.to_vec(),
             approval_id: "approval-1".to_string(),
@@ -1471,6 +1509,43 @@ mod tests {
             ResourceRegistry::open_test(&storage.path("resources.sqlite"), ACTOR_PTID, DEVICE_ID)
                 .unwrap(),
         )
+    }
+
+    #[test]
+    fn installed_plugin_executes_only_through_original_fence_and_reuses_receipt() {
+        use crate::application::plugins;
+        use super::super::local_executor::LocalCapabilityExecutor;
+        use std::sync::atomic::AtomicU8;
+        plugins::tests::with_temp_storage_root(|| {
+            assert!(plugins::install_plugin_from_content(
+                &plugins::tests::sample_plugin(), "test", Some("market".into()), Some("demo".into())
+            ).ok);
+            let item = plugins::capabilities(ACTOR_PTID).unwrap().remove(0);
+            let local = LocalCapabilityExecutor::new(ACTOR_PTID, [CapabilityContract {
+                capability_id: item.capability_id.clone(), schema_version: item.version.clone(),
+                max_argument_bytes: 4096, max_result_bytes: 256 * 1024, supports_external_idempotency: false,
+            }], None, Arc::new(AtomicU8::new(0))).unwrap();
+            let storage = TestStorage::new();
+            let (ledger, resources) = open_stores(&storage);
+            let lease = lease();
+            let signer = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
+            let reporter = RecordingReporter::default();
+            let fenced = FencedExecutor::new(&lease, &ledger, &resources, "signing-key-1", &signer, &local, &reporter);
+            let call = envelope_for_version(&item.capability_id, &item.version, &item.tool_name,
+                "plugin-original", vec![], br#"{"text":"actual input"}"#);
+            let first = fenced.consume_at(call.clone(), TEST_NOW_MS).unwrap();
+            assert_eq!(first.receipt.status, ClientCapabilityReceiptStatus::Applied as i32);
+            let result: serde_json::Value = serde_json::from_slice(&first.receipt.bounded_result).unwrap();
+            assert_eq!(result["output"]["summary"], "ok");
+            assert_eq!(result["audit"]["actorPtid"], ACTOR_PTID);
+            let replay = fenced.consume_at(call, TEST_NOW_MS + 1).unwrap();
+            assert_eq!(replay.receipt.bounded_result, first.receipt.bounded_result);
+            assert_eq!(local.execution_attempt_count(), 1);
+            let changed = envelope_for_version(&item.capability_id, "changed", &item.tool_name,
+                "plugin-wrong-schema", vec![], br#"{}"#);
+            assert!(fenced.consume_at(changed, TEST_NOW_MS).is_err());
+            assert_eq!(local.execution_attempt_count(), 1, "schema refusal must precede execution");
+        });
     }
 
     fn executor<'a>(
@@ -1689,6 +1764,89 @@ mod tests {
         }
         assert_eq!(reporter.receipts().len(), 0);
         assert_eq!(capability_executor.execution_count.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn process_start_cancellation_uses_original_applied_receipt_before_station_ack() {
+        use crate::application::terminal::background;
+        use crate::model::agent::{TerminalProcessControl, TerminalSessionStatus};
+        use base64::Engine;
+        use std::time::Duration;
+
+        for (boundary, expected) in [
+            (ACCEPTANCE_BARRIER_EFFECT_BEFORE_APPLIED, TerminalSessionStatus::Killed),
+            (ACCEPTANCE_BARRIER_APPLIED_BEFORE_RESULT, TerminalSessionStatus::Running),
+        ] {
+            let storage = TestStorage::new();
+            let (ledger, resources) = open_stores(&storage);
+            let workspace = storage.path("workspace");
+            fs::create_dir_all(&workspace).unwrap();
+            let mut reference = resource_reference("process-workspace");
+            reference.capability_id = "shell.allowlist".into();
+            resources.register(RegisterResource {
+                opaque_ref: &reference.resource_ref,
+                capability_session_id: &reference.capability_session_id,
+                capability_id: &reference.capability_id,
+                permission_grant_id: &reference.permission_grant_id,
+                integrity_hash: &reference.integrity_hash,
+                locator: workspace.to_str().unwrap(),
+                expires_at_ms: TEST_NOW_MS + 30_000,
+                resource_kind: RESOURCE_KIND_GRANT,
+            }).unwrap();
+            let request = envelope_for_version("shell.allowlist", "2",
+                "local_process_start", boundary, vec![reference],
+                br#"{"command":"sh","args":["-c","printf ready; sleep 30 & wait"],"timeout_ms":3000}"#);
+            let local = LocalCapabilityExecutor::new(ACTOR_PTID, [CapabilityContract {
+                capability_id: "shell.allowlist".into(), schema_version: "2".into(),
+                max_argument_bytes: 32_768, max_result_bytes: 32_768,
+                supports_external_idempotency: false,
+            }], None, Arc::new(AtomicU8::new(ShellMode::FullAccess.as_u8()))).unwrap();
+            let lease = lease();
+            let signing_key = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+            let reporter = RecordingReporter::default();
+            let revision = AtomicU64::new(1);
+            let revoked = AtomicBool::new(false);
+            let control = Arc::new(ExecutionControl::default());
+            let fenced = FencedExecutor::new(
+                &lease, &ledger, &resources, "signing-key-1", &signing_key, &local, &reporter)
+                .with_live_execution(control.clone(), &revision, &revoked);
+            let outcome = fenced.consume_at_with_scenario_hook(request.clone(), TEST_NOW_MS,
+                &mut |barrier, _| {
+                    if barrier == boundary {
+                        assert_eq!(reporter.receipts().len(), 1, "only PREPARED reached Station");
+                        control.cancelled.store(true, Ordering::Release);
+                        std::thread::sleep(Duration::from_millis(120));
+                        let observation = background::observations(ACTOR_PTID, SESSION_ID)
+                            .into_iter().find(|item| item.identity.as_ref()
+                                .is_some_and(|id| id.tool_call_id == request.tool_call_id)).unwrap();
+                        assert_eq!(observation.status, expected as i32);
+                        let identity = observation.identity.unwrap();
+                        let mut read = request.clone();
+                        read.tool_name = "local_process_read".into();
+                        let read_control = Arc::new(ExecutionControl::default());
+                        read_control.bind_execution_deadline(10_000, 0).unwrap();
+                        let result = background::execute(ACTOR_PTID, &read,
+                            &serde_json::json!({"session_id":identity.session_id}),
+                            workspace.to_str().unwrap(), "process-workspace",
+                            ShellMode::FullAccess, read_control).unwrap();
+                        let bytes = base64::engine::general_purpose::STANDARD.decode(
+                            result["output"]["chunk_b64"].as_str().unwrap()).unwrap();
+                        assert_eq!(bytes, b"ready");
+                        if expected == TerminalSessionStatus::Running {
+                            background::apply_controls(ACTOR_PTID, &[TerminalProcessControl {
+                                identity: Some(identity), stop_requested: true,
+                                ..Default::default()
+                            }]).unwrap();
+                        }
+                    }
+                    Ok(false)
+                }).unwrap();
+            assert_eq!(outcome.receipt.status, ClientCapabilityReceiptStatus::Applied as i32);
+            assert_eq!(ledger.load(&request.tool_call_id, request.fencing_token)
+                .unwrap().unwrap().receipt, outcome.receipt);
+            background::shutdown(ACTOR_PTID, SESSION_ID);
+        }
     }
 
     #[test]

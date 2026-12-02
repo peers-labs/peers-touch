@@ -837,6 +837,7 @@ func (s *CapabilityBackfillService) scanRetiredExtensionEndpoints(
 }
 
 func capabilityToolManifestSeed(definition *domain.ToolDefinition) capabilityManifestSeed {
+	definition = builtinCapabilityPrimary(definition)
 	sourceKind := model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_BUILTIN_TOOL
 	owner := model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION
 	availability := model.CapabilityAvailability_CAPABILITY_AVAILABILITY_AVAILABLE
@@ -873,6 +874,9 @@ func capabilityToolManifestSeed(definition *domain.ToolDefinition) capabilityMan
 		if mappedID := capabilityIDForTool(definition.Name); mappedID != "" {
 			capabilityID = mappedID
 			version = "1"
+			if contract, ok := builtinContracts[definition.Name]; ok {
+				version = contract.Version
+			}
 		}
 	}
 	if version == "" {
@@ -919,7 +923,7 @@ func sandboxToolManifestSeed(definition *domain.ToolDefinition, capabilityID str
 	base := capabilityToolManifestSeed(definition)
 	manifest := proto.Clone(base.manifest).(*model.CapabilityManifest)
 	manifest.CapabilityId = capabilityID
-	manifest.Version = "1"
+	manifest.Version = base.manifest.GetVersion()
 	manifest.SourceKind = model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_BUILTIN_TOOL
 	manifest.SourceInstanceId = definition.Name
 	manifest.ExecutionOwner = model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION

@@ -1,6 +1,14 @@
 # Device tools
 
-`mod.rs` owns builtin tool dispatch and authorized workspace resolution.
+`mod.rs` owns builtin dispatch. `definition.rs` reads the shared builtin catalog.
+`workspace_path.rs` resolves approved roots and terminal working directories.
+`filesystem.rs` implements bounded UTF-8 line pages, listing and exact mutations.
+`file_search.rs` uses globset, regex and WalkDir with bounded traversal and output.
+`file_patch.rs` validates all original digests and non-overlapping edits before
+writing. It retains original snapshots and reports each applied, failed or
+unapplied member; the filesystem offers per-file replacement, not a transaction.
+`shell_command.rs` applies machine-local argv policy; `clipboard.rs` owns native
+clipboard access. The dispatcher grants no authority of its own.
 `workspace_file.rs` implements reads and atomic writes through the granted directory.
 `result_failure.rs` maps actual failures to the original typed tool receipt.
 

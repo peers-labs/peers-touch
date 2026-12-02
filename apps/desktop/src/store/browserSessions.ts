@@ -31,6 +31,8 @@ import {
 } from '../services/desktop_api';
 import { api } from '../services/desktop_api';
 import { log } from '../utils/logger';
+import { useChatStore } from './chat';
+import { isAgentDraftKey } from './agentDraft';
 
 // TW-D6: device-held real browser sessions. One headless Chromium per
 // session is driven by two planes over CDP: the agent's structured tools
@@ -107,6 +109,8 @@ interface BrowserSessionState {
   activeSessionByConversation: Record<string, string>;
   activeTabByConversation: Record<string, string>;
   frameByTab: Record<string, BrowserFrameView>;
+  addressDraftByTab: Record<string, { url: string; value: string }>;
+  closedTabUrlsByConversation: Record<string, string[]>;
   hostChecked: boolean;
   deviceId: string;
   setDeviceId: (deviceId: string) => void;
@@ -114,6 +118,8 @@ interface BrowserSessionState {
   initConversation: (conversationId: string, deviceId: string) => Promise<void>;
   selectSession: (conversationId: string, sessionId: string) => void;
   selectTab: (conversationId: string, tabId: string) => void;
+  setAddressDraft: (tabId: string, url: string, value: string) => void;
+  reopenTab: (conversationId: string) => Promise<void>;
   createSession: (input: {
     conversationId: string;
     turnId?: string;
@@ -287,6 +293,8 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   activeSessionByConversation: {},
   activeTabByConversation: {},
   frameByTab: {},
+  addressDraftByTab: {},
+  closedTabUrlsByConversation: {},
   hostChecked: false,
   deviceId: '',
 
@@ -306,31 +314,79 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   },
 
   initConversation: async (conversationId, deviceId) => {
+    // A browser opened before the first message belongs to that exact draft.
+    // Bind it through the existing registration owner when Chat promotes the
+    // draft, retaining the original worker/page rather than creating a copy.
+    const promotions = useChatStore.getState().draftPromotions;
+    const promotedDrafts = Object.entries(promotions)
+      .filter(([, target]) => target === conversationId)
+      .map(([draft]) => draft);
+    for (const draft of promotedDrafts) {
+      for (const session of get().sessionsByConversation[draft] ?? []) {
+        if (session.status !== 'active') continue;
+        await browserStationCreate({
+          sessionId: session.sessionId, conversationId, deviceId, engine: session.engine,
+        });
+      }
+      set(state => {
+        const sessions = { ...state.sessionsByConversation };
+        const activeSessions = { ...state.activeSessionByConversation };
+        const activeTabs = { ...state.activeTabByConversation };
+        const closedTabs = { ...state.closedTabUrlsByConversation };
+        const targetViews = sessions[conversationId] ?? [];
+        const targetIds = new Set(targetViews.map(session => session.sessionId));
+        sessions[conversationId] = [...targetViews, ...(sessions[draft] ?? [])
+          .filter(session => !targetIds.has(session.sessionId))
+          .map(session => ({ ...session, conversationId }))];
+        activeSessions[conversationId] = activeSessions[conversationId] || activeSessions[draft] || '';
+        activeTabs[conversationId] = activeTabs[conversationId] || activeTabs[draft] || '';
+        closedTabs[conversationId] = closedTabs[conversationId] ?? closedTabs[draft] ?? [];
+        delete sessions[draft];
+        delete activeSessions[draft];
+        delete activeTabs[draft];
+        delete closedTabs[draft];
+        return {
+          sessionsByConversation: sessions,
+          activeSessionByConversation: activeSessions,
+          activeTabByConversation: activeTabs,
+          closedTabUrlsByConversation: closedTabs,
+        };
+      });
+    }
     const [liveList, stationRows] = await Promise.all([
-      browserWorkerList().catch(() => [] as BrowserSessionMeta[]),
-      browserStationList(conversationId).catch(() => [] as BrowserStationSession[]),
+      browserWorkerList(),
+      browserStationList(conversationId),
     ]);
     const liveMap = new Map(liveList.map((meta) => [meta.sessionId, meta]));
     const views = mergeSessions(conversationId, stationRows, liveMap);
+    if (isAgentDraftKey(conversationId)) {
+      // Station stores drafts unbound; the original local draft map supplies
+      // only ownership while the worker inventory supplies liveness and tabs.
+      for (const view of get().sessionsByConversation[conversationId] ?? []) {
+        const live = liveMap.get(view.sessionId);
+        if (live) views.push({ ...view, tabs: live.tabs, live: true });
+      }
+    }
     if (deviceId) {
       const liveIds = liveList.map((meta) => meta.sessionId);
       const reconciled = await browserStationReconcile(deviceId, liveIds).catch(
         () => [] as BrowserStationSession[],
       );
-      if (reconciled.length > 0) {
+      if (reconciled.length > 0 && !isAgentDraftKey(conversationId)) {
         const reMap = new Map(liveList.map((meta) => [meta.sessionId, meta]));
         views.splice(0, views.length, ...mergeSessions(conversationId,
           reconciled.filter((row) => row.conversationId === conversationId), reMap));
       }
     }
     set((state) => {
+      const selected = state.activeSessionByConversation[conversationId];
       const activeSession =
-        state.activeSessionByConversation[conversationId]
+        views.find(session => session.sessionId === selected)?.sessionId
         ?? views.find((session) => session.status === 'active')?.sessionId
         ?? '';
       const sessionView = views.find((session) => session.sessionId === activeSession) ?? null;
       const activeTab =
-        state.activeTabByConversation[conversationId]
+        sessionView?.tabs.find(tab => tab.tabId === state.activeTabByConversation[conversationId])?.tabId
         ?? sessionView?.tabs[0]?.tabId
         ?? '';
       return {
@@ -366,6 +422,24 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
     }));
   },
 
+  setAddressDraft: (tabId, url, value) => set(state => ({
+    addressDraftByTab: { ...state.addressDraftByTab, [tabId]: { url, value } },
+  })),
+
+  reopenTab: async conversationId => {
+    const urls = get().closedTabUrlsByConversation[conversationId] ?? [];
+    const url = urls[urls.length - 1];
+    if (!url) return;
+    const active = get().sessionsByConversation[conversationId]?.find(
+      session => session.sessionId === get().activeSessionByConversation[conversationId] && session.live,
+    );
+    if (active) await get().openTab(conversationId, url);
+    else await get().createSession({ conversationId, deviceId: get().deviceId, initialUrl: url });
+    set(state => ({ closedTabUrlsByConversation: {
+      ...state.closedTabUrlsByConversation, [conversationId]: urls.slice(0, -1),
+    } }));
+  },
+
   createSession: async ({ conversationId, turnId, initialUrl, deviceId }) => {
     const sessionId = newBrowserSessionId();
     const workerMeta = await browserWorkerCreate(sessionId);
@@ -381,42 +455,26 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
       await browserWorkerRemove(sessionId).catch(() => undefined);
       throw error;
     }
+    // Registration commits ownership before navigation. A navigation failure
+    // leaves this original page editable instead of losing an unbound draft.
+    set(state => ({
+      deviceId,
+      sessionsByConversation: { ...state.sessionsByConversation,
+        [conversationId]: [...(state.sessionsByConversation[conversationId] ?? []), {
+          sessionId, conversationId, engine: workerMeta.engine,
+          status: 'active', lease: workerMeta.lease as BrowserSessionView['lease'],
+          tabs: workerMeta.tabs, live: true,
+        }],
+      },
+      activeSessionByConversation: { ...state.activeSessionByConversation, [conversationId]: sessionId },
+      activeTabByConversation: { ...state.activeTabByConversation, [conversationId]: workerMeta.tabs[0]?.tabId ?? '' },
+    }));
     let meta = workerMeta;
     if (initialUrl && meta.tabs[0]?.tabId) {
       await browserWorkerNavigate(sessionId, meta.tabs[0].tabId, initialUrl);
       meta = await browserWorkerInspect(sessionId);
     }
     await get().initConversation(conversationId, deviceId);
-    // Station list can lag right after create; the worker inventory is the
-    // authority for existence, so make sure the new live session is present.
-    set((state) => {
-      const views = state.sessionsByConversation[conversationId] ?? [];
-      const merged = views.some((view) => view.sessionId === sessionId)
-        ? views
-        : [
-            ...views,
-            {
-              sessionId,
-              conversationId,
-              engine: meta.engine,
-              status: 'active' as const,
-              lease: (meta.lease as BrowserSessionView['lease']) ?? 'agent',
-              tabs: meta.tabs,
-              live: true,
-            },
-          ];
-      return {
-        sessionsByConversation: { ...state.sessionsByConversation, [conversationId]: merged },
-        activeSessionByConversation: {
-          ...state.activeSessionByConversation,
-          [conversationId]: sessionId,
-        },
-        activeTabByConversation: {
-          ...state.activeTabByConversation,
-          [conversationId]: meta.tabs[0]?.tabId ?? '',
-        },
-      };
-    });
     void reportSession(meta);
     return (
       get().sessionsByConversation[conversationId]?.find((s) => s.sessionId === sessionId)
@@ -445,18 +503,26 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   closeTab: async (conversationId, tabId) => {
     const sessionId = get().activeSessionByConversation[conversationId];
     if (!sessionId) return;
+    const session = get().sessionsByConversation[conversationId]?.find(view => view.sessionId === sessionId);
+    const closedTab = session?.tabs.find(tab => tab.tabId === tabId);
     await get().stopStream(sessionId, tabId).catch(() => undefined);
     await browserWorkerCloseTab(sessionId, tabId);
     const meta = await browserWorkerInspect(sessionId);
     set((state) => {
       const nextFrames = { ...state.frameByTab };
+      const drafts = { ...state.addressDraftByTab };
       delete nextFrames[tabId];
+      delete drafts[tabId];
       const remaining = meta.tabs.map((tab) => tab.tabId);
       const nextActive =
         state.activeTabByConversation[conversationId] === tabId
           ? remaining[0] ?? ''
           : state.activeTabByConversation[conversationId];
-      return { frameByTab: nextFrames,
+      return { frameByTab: nextFrames, addressDraftByTab: drafts,
+        closedTabUrlsByConversation: { ...state.closedTabUrlsByConversation,
+          [conversationId]: closedTab ? [...(state.closedTabUrlsByConversation[conversationId] ?? []), closedTab.url].slice(-20)
+            : state.closedTabUrlsByConversation[conversationId] ?? [],
+        },
         activeTabByConversation: {
           ...state.activeTabByConversation,
           [conversationId]: nextActive,
