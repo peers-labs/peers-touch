@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => {
     purgeMoment: vi.fn<() => Promise<void>>(),
   };
   const privateComments = {
+    threadsByPost: {} as Record<string, { loaded: boolean; loading: boolean; nextCursor?: string; hasMore?: boolean }>,
     setCommentTarget: vi.fn(),
     activateActor: vi.fn(),
     deactivate: vi.fn(),
@@ -168,6 +169,7 @@ import {
   captureMomentsRuntimeScope,
   MomentsRuntimeScopeChangedError,
   momentsRuntime,
+  observeMomentCommentsAcquisition,
   preparePrivateAudience,
   prepareRemotePrivateRecipient,
 } from './momentsRuntime';
@@ -236,6 +238,7 @@ beforeEach(() => {
   mocks.moments.circles = [];
   mocks.moments.circleMembers = {};
   mocks.privateMoments.postsById = {};
+  mocks.privateComments.threadsByPost = {};
   mocks.moments.syncProjection.mockResolvedValue(undefined);
   feedMocks.resume.mockReset().mockResolvedValue(undefined);
   mocks.moments.hydratePrivateMoments.mockClear();
@@ -279,6 +282,56 @@ afterEach(() => {
 });
 
 describe('momentsRuntime identity fence', () => {
+  it('observes the original viewport work through completion without starting another read', async () => {
+    momentsRuntime.install();
+    await flushRuntime();
+    mocks.moments.postsById = { inline: { id: 'inline', audience: { kind: 1 } } };
+    mocks.moments.loadComments.mockClear();
+    await expect(observeMomentCommentsAcquisition('inline')).resolves.toEqual({
+      postId: 'inline', acquired: false,
+    });
+    expect(mocks.moments.loadComments).not.toHaveBeenCalled();
+    let finish!: () => void;
+    mocks.moments.loadComments.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const release = acquireMomentComments('inline');
+    let observed = false;
+    const completion = observeMomentCommentsAcquisition('inline').then(result => {
+      observed = true;
+      return result;
+    });
+    await vi.waitFor(() => expect(mocks.moments.loadComments).toHaveBeenCalledTimes(1));
+    expect(observed).toBe(false);
+    finish();
+    await expect(completion).resolves.toMatchObject({ postId: 'inline', acquired: true, generation: expect.any(Number) });
+    expect(mocks.moments.loadComments).toHaveBeenCalledTimes(1);
+    release();
+  });
+
+  it('refuses viewport completion after its original lease is released', async () => {
+    momentsRuntime.install();
+    await flushRuntime();
+    mocks.moments.postsById = { inline: { id: 'inline', audience: { kind: 1 } } };
+    let finish!: () => void;
+    mocks.moments.loadComments.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const release = acquireMomentComments('inline');
+    const completion = observeMomentCommentsAcquisition('inline');
+    const rejected = expect(completion).rejects.toBeInstanceOf(MomentsRuntimeScopeChangedError);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    release();
+    finish();
+    await rejected;
+  });
+
+  it('propagates the original acquisition failure to its observer', async () => {
+    momentsRuntime.install();
+    await flushRuntime();
+    mocks.moments.postsById = { inline: { id: 'inline', audience: { kind: 1 } } };
+    mocks.moments.loadComments.mockRejectedValueOnce(new Error('original read failed'));
+    const release = acquireMomentComments('inline');
+    await expect(observeMomentCommentsAcquisition('inline')).rejects.toThrow('original read failed');
+    release();
+  });
+
   it('shares visible thread acquisition and reconciles only while a viewport lease survives', async () => {
     momentsRuntime.install();
     await flushRuntime();
@@ -317,6 +370,25 @@ describe('momentsRuntime identity fence', () => {
     await vi.waitFor(() => expect(mocks.privateComments.loadComments).toHaveBeenCalledWith('private'));
     expect(mocks.moments.loadComments).not.toHaveBeenCalled();
     release();
+  });
+
+  it.each([
+    { loaded: true, loading: false, nextCursor: '', hasMore: false },
+    { loaded: true, loading: false, nextCursor: 'next-page', hasMore: true },
+    { loaded: false, loading: true },
+  ])('does not paginate or supersede an acquired private thread on viewport reentry: %j', async thread => {
+    momentsRuntime.install();
+    await flushRuntime();
+    mocks.moments.postsById = { private: { id: 'private', audience: { kind: 2 } } };
+    mocks.privateComments.threadsByPost = { private: thread };
+    mocks.privateComments.loadComments.mockClear();
+    const first = acquireMomentComments('private');
+    await flushRuntime();
+    first();
+    const second = acquireMomentComments('private');
+    await flushRuntime();
+    expect(mocks.privateComments.loadComments).not.toHaveBeenCalled();
+    second();
   });
 
   it('prevents an outgoing Actor thread lease from releasing a replacement Actor thread', async () => {

@@ -2348,7 +2348,7 @@
       "implementationRefs": [
         "packages/ui/web/src/data.tsx"
       ],
-      "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#text",
+      "specimenRef": "packages/prototypes/shared/ui-system/agent/conversation/ToolCallView.tsx#ToolCallView",
       "platformSupport": [
         {
           "renderer": "web",
@@ -2366,14 +2366,16 @@
       "anatomy": "SemanticElement/Role/Content/Overflow/optionalFullValue；视觉role不取代heading层级。",
       "statePolicy": "值变更保持阅读；截断有完整可读路径；缺值由业务显式给文案，不统一“—”。",
       "invalidCombinations": "fontSize当heading、clip关键错误、metadata低对比、Text onclick假按钮。",
-      "lifecycleAndCleanup": "无请求或timer；复制/selectable政策保留；不在Text解析业务对象。",
+      "lifecycleAndCleanup": "无请求或timer；值入场动画在替换和卸载时取消；reduced-motion 动态取消；不在Text解析业务对象。",
       "accessibility": "静态不Tab；heading层级连续；全文展开是具名按钮/Popover；触摸不能只hover全值。",
       "variantAxes": [
         "role=pageTitle/sectionTitle/body/meta/caption/code；默认 body。",
         "overflow=wrap/ellipsis/clip-approved；默认 wrap。",
-        "semantics=heading/paragraph/inline；按内容明确。"
+        "semantics=heading/paragraph/inline；按内容明确。",
+        "shimmer=false/true；默认 false，只由业务运行状态开启。",
+        "transition=none/value；默认 none，挂载静态，真实值变化后短暂入场。"
       ],
-      "geometryAndMotion": "唯一type scale、line-height、weight；中文英文200%不硬截高；纯文不动效。",
+      "geometryAndMotion": "唯一type scale、line-height、weight；中文英文200%不硬截高；可选运行扫光与180ms值入场，reduced-motion关闭。",
       "extremeData": "长URL、数字、双向文本、emoji、换行、200%文字和超长标题。",
       "publicContractFields": "role/semanticLevel/content/overflow/fullValueAccess/selectable/locale"
     },
@@ -5336,6 +5338,40 @@
       "geometryAndMotion": "label/help/control/status共享track；窄屏按同意图堆叠；pending占status槽不挤label。",
       "extremeData": "长说明、复合地址、disabled、未知远端值、立即设置和大表单并存。",
       "publicContractFields": "settingId/label/help/commitPolicy/controlContract/availability/saveView/recoveryActions"
+    },
+    {
+      "id": "ui.comp.search-surface",
+      "title": "GlobalSearchSurface 全局搜索命令浮层（复合件）",
+      "category": "navigation",
+      "owner": "Client Platform / UI System",
+      "specRef": "docs/architecture/platform/client/ui-system/composite-promotion/data-model.md#2-globalsearchsurface",
+      "exports": ["GlobalSearchSurface"],
+      "implementationRefs": [
+        "packages/ui/composite/src/search/GlobalSearchSurface.tsx",
+        "packages/ui/composite/src/search/search.types.ts",
+        "packages/prototypes/shared/ui-system/search/GlobalSearchOverlay.tsx",
+        "apps/desktop/src/components/search/SearchOverlay.tsx"
+      ],
+      "specimenRef": null,
+      "platformSupport": [
+        { "renderer": "web", "status": "implemented" },
+        { "renderer": "lynx", "status": "unsupported", "reason": "Composite pilot scopes web hosts (prototype + Desktop); Lynx reuse unassessed" }
+      ],
+      "evidenceStatus": "SOURCE_CHECK",
+      "implementationStatus": "EXISTING_CONSUMER_CUTOVER",
+      "ownerBoundary": "复合件只管 UI 瞬时态（roving/IME/进出相位）与纯渲染；宿主经 SearchSurfaceModel 供数据、经 SearchSurfaceIntents 回传副作用，store/runtime/seed 不进包。",
+      "anatomy": "overlay/scrim/panel/field/input/intents/body/group/row/footer 具名区域；SurfaceHooks 注入宿主 legacy 类名与 data 钩子；model.info 为共享 coverage Popover 提供纯数据。",
+      "statePolicy": "status=idle/loading/ready/error 判别联合；isProgressive/opening/pendingSources 由宿主收敛成普通字段；组件不持业务 Promise。",
+      "invalidCombinations": "把 store/runtime 实例传入 model、组件内发请求、app 层重绘 .ptc-*、包内 import antd/zustand/react-i18next/lucide。",
+      "lifecycleAndCleanup": "open/close 相位与 opener 焦点还原由组件管理；查询缓存/请求取消归宿主 searchRuntime，组件卸载不冒充取消。",
+      "accessibility": "dialog 内 searchbox 与结果 list/button；↑↓ 移动实际焦点，Enter 打开，含空格的可打印字符回输入框，Esc 关闭，IME keyCode229 守卫；筛选 tab 使用 aria-selected；data-search-* 与 pt-search-* 选择器保留。",
+      "variantAxes": [
+        "宿主=prototype(sk-* 注入)/desktop(pt-search-* 注入)，同一 ptc-* 组件实现",
+        "空查询=recent/quick；非空=分组结果；functions 模式独立分组"
+      ],
+      "geometryAndMotion": "panel 660px/r18/200ms，6px blur scrim；固定 coverage/action 轨道；原型与生产消费同一 search.css 和 --pt-* 主题。",
+      "extremeData": "零结果空态、错误重试、progressive pending、超长 query 256 scalar 边界、IME 合成态、窄面板横向省略。",
+      "publicContractFields": "open/model(SearchSurfaceModel)/intents(SearchSurfaceIntents)/t(CompositeTranslate)/hooks(SurfaceHooks)"
     }
   ]
 }

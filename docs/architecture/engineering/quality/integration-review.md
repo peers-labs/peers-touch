@@ -72,6 +72,22 @@ and independent review bind the complete manifest; this first implementation
 invalidates all evidence conservatively, rather than guessing which subset
 survives.
 
+A local integration checkpoint follows the existing Development Workflow
+checkpoint rule: it makes source addressable for remote deployment and is not
+delivery or runtime proof. The complete manifest retains every delivery check.
+Only a required functional Journey that depends on committed source may declare
+`requiredBefore: "delivery"`, `checkpointDependency: "committed-source"` and a
+specific `deferReason`. Original baseline checks, builds and unit tests cannot
+be deferred this way. Checkpoint admission still requires affected builds,
+behavior checks, actual rendered UI interactions and independent standards review.
+
+`run`, `verify` and `integration_gate.py commit` accept `--phase checkpoint` for
+that local boundary. Results and independent review explicitly bind the phase.
+After committing, deploy the exact source and run the same complete manifest
+with the default `delivery` phase. Reverse-sync, evidence publication and GitHub
+merge require delivery results; checkpoint evidence is rejected. A blocked or
+failed Journey remains unproven until its actual delivery run passes.
+
 ## Independent judgment
 
 The executor states both branch intentions. A separate reviewer reads the

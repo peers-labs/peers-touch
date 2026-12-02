@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { emptyDraft } from './composer-state';
+import {
+  createTopic, createWorkspace, discardTopics, forkTopic, relatedTopics, restoreWorkspace, selectTopic, sessionKey,
+} from './workspace-state';
+
+const agentId = 'agent-dogfood';
+const topicId = 'topic-dogfood';
+const key = sessionKey(agentId, topicId);
+const active = (state: ReturnType<typeof createWorkspace>) =>
+  state.sessions[sessionKey(agentId, state.selectedByAgent[agentId]!)];
+
+function fixture() {
+  const state = createWorkspace();
+  state.sessions[key] = {
+    ...state.sessions[key], draft: { ...emptyDraft(['current']), text: 'source unsent draft' },
+    queue: [{ id: 'pending', draft: { ...emptyDraft([]), text: 'source pending' } }],
+    running: { id: 'a2', draft: emptyDraft([]) },
+    messages: [
+      { id: 'u1', turnId: 't1', role: 'user', status: 'completed', timestamp: '10:00', content: 'first' },
+      { id: 'a1', turnId: 't1', role: 'assistant', status: 'completed', timestamp: '10:01', content: 'first answer',
+        tools: [{ id: 'tool', kind: 'shell', title: 'test', status: 'completed',
+          lines: [{ id: 'line', stream: 'stdout', text: 'ok' }] }] },
+      { id: 'u2', turnId: 't2', role: 'user', status: 'completed', timestamp: '10:02', content: 'second',
+        attachments: [{ id: 'att', name: 'notes.md', kind: 'file', sizeLabel: '1 KB', path: '/notes.md' }],
+        requestDraft: { ...emptyDraft(['sent-skill']), text: 'second', workspaceId: 'sent-workspace',
+          fullAccess: true, modelId: 'sent-model' } },
+      { id: 'a2', turnId: 't2', role: 'assistant', status: 'streaming', timestamp: '10:03', content: 'second answer' },
+    ],
+  };
+  return state;
+}
+
+describe('independent conversation forks', () => {
+  it('excludes the selected user and all later messages, restoring send-time context', () => {
+    const state = fixture();
+    const next = forkTopic(state, agentId, topicId, 'u2');
+    const child = active(next);
+    expect(child.messages.map(message => message.content)).toEqual(['first', 'first answer']);
+    expect(child.draft).toMatchObject({
+      text: 'second', workspaceId: 'sent-workspace', modelId: 'sent-model', fullAccess: true,
+      extensionIds: ['sent-skill'], attachments: [{ name: 'notes.md', path: '/notes.md' }],
+    });
+    expect(child.queue).toEqual([]);
+    expect(child.running).toBeNull();
+    expect(child.paused).toBe(false);
+    expect(next.sessions[key]).toBe(state.sessions[key]);
+  });
+
+  it('forking before the first prompt creates an empty conversation without seed fallback', () => {
+    const next = forkTopic(fixture(), agentId, topicId, 'u1');
+    expect(active(next).messages).toEqual([]);
+    expect(active(next).draft.text).toBe('first');
+    expect(restoreWorkspace(JSON.stringify(next)).sessions).toHaveProperty(sessionKey(agentId, next.selectedByAgent[agentId]!));
+  });
+
+  it('copies full history with new coherent message/turn/tool/line identities and no shared payloads', () => {
+    const state = fixture();
+    const next = forkTopic(state, agentId, topicId);
+    const copied = active(next).messages;
+    expect(copied).toHaveLength(4);
+    expect(copied[0].id).not.toBe('u1');
+    expect(copied[0].turnId).toBe(copied[1].turnId);
+    expect(copied[0].turnId).not.toBe('t1');
+    expect(copied[1].tools![0].id).not.toBe('tool');
+    expect(copied[1].tools![0].lines![0].id).not.toBe('line');
+    copied[1].tools![0].lines![0].text = 'changed';
+    copied[2].attachments![0].name = 'changed.md';
+    expect(state.sessions[key].messages[1].tools![0].lines![0].text).toBe('ok');
+    expect(state.sessions[key].messages[2].attachments![0].name).toBe('notes.md');
+    expect(copied[3].status).toBe('cancelled');
+    expect(active(next).draft.text).toBe('');
+  });
+
+  it('keeps nested forks in one family even when their source is removed', () => {
+    let state = forkTopic(fixture(), agentId, topicId, 'u2');
+    const childId = state.selectedByAgent[agentId]!;
+    state = forkTopic(state, agentId, childId, active(state).messages[0].id);
+    const nestedId = state.selectedByAgent[agentId]!;
+    expect(relatedTopics(state, nestedId)).toHaveLength(3);
+    state = discardTopics(state, [], [childId, topicId]);
+    expect(state.selectedByAgent[agentId]).toBe(nestedId);
+    expect(active(state).draft.text).toBe('first');
+    expect(relatedTopics(state, nestedId).map(topic => topic.id)).toEqual([nestedId]);
+  });
+
+  it('switches complete sessions without altering either draft, queue or history', () => {
+    const state = fixture();
+    const fork = forkTopic(state, agentId, topicId, 'u2');
+    const child = active(fork);
+    const source = selectTopic(fork, agentId, topicId);
+    expect(active(source).draft.text).toBe('source unsent draft');
+    expect(active(source).queue[0].draft.text).toBe('source pending');
+    expect(active(selectTopic(source, agentId, fork.selectedByAgent[agentId]!))).toBe(child);
+    expect(selectTopic(source, 'agent-assistant', topicId)).toBe(source);
+  });
+
+  it('deletes only the selected conversation and returns to its surviving source', () => {
+    const state = forkTopic(fixture(), agentId, topicId, 'u2');
+    const childId = state.selectedByAgent[agentId]!;
+    const deleted = discardTopics(state, [], [childId]);
+    expect(deleted.selectedByAgent[agentId]).toBe(topicId);
+    expect(deleted.sessions[sessionKey(agentId, childId)]).toBeUndefined();
+    expect(deleted.sessions[key]).toBe(state.sessions[key]);
+  });
+
+  it('refresh restores history, selection, attachments and drafts but pauses pending operations', () => {
+    const state = forkTopic(fixture(), agentId, topicId, 'u2');
+    const restored = restoreWorkspace(JSON.stringify(state));
+    expect(restored.selectedByAgent).toEqual(state.selectedByAgent);
+    expect(active(restored)).toEqual(active(state));
+    expect(restored.sessions[key].queue).toEqual(state.sessions[key].queue);
+    expect(restored.sessions[key].running).toBeNull();
+    expect(restored.sessions[key].paused).toBe(true);
+    expect(restored.sessions[key].messages[3].status).toBe('cancelled');
+  });
+
+  it('rejects invalid boundaries without creating a topic or touching its source', () => {
+    const state = fixture();
+    expect(forkTopic(state, agentId, topicId, 'a1')).toBe(state);
+    expect(forkTopic(state, agentId, topicId, 'missing')).toBe(state);
+    expect(forkTopic(state, 'agent-assistant', topicId, 'u1')).toBe(state);
+  });
+
+  it('new topics are genuinely empty and invalid stored versions fall back safely', () => {
+    const state = createTopic(fixture(), agentId, 'New', emptyDraft(['skill']));
+    expect(active(state).messages).toEqual([]);
+    expect(active(state).draft.extensionIds).toEqual(['skill']);
+    expect(restoreWorkspace('{bad').version).toBe(1);
+    expect(restoreWorkspace('{"version":0}').topics).toHaveLength(createWorkspace().topics.length);
+  });
+});

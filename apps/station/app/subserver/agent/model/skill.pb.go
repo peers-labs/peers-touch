@@ -22,6 +22,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type SkillLibraryScope int32
+
+const (
+	SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED   SkillLibraryScope = 0
+	SkillLibraryScope_SKILL_LIBRARY_SCOPE_AGENT_PRIVATE SkillLibraryScope = 1
+	SkillLibraryScope_SKILL_LIBRARY_SCOPE_PERSONAL      SkillLibraryScope = 2
+)
+
+// Enum value maps for SkillLibraryScope.
+var (
+	SkillLibraryScope_name = map[int32]string{
+		0: "SKILL_LIBRARY_SCOPE_UNSPECIFIED",
+		1: "SKILL_LIBRARY_SCOPE_AGENT_PRIVATE",
+		2: "SKILL_LIBRARY_SCOPE_PERSONAL",
+	}
+	SkillLibraryScope_value = map[string]int32{
+		"SKILL_LIBRARY_SCOPE_UNSPECIFIED":   0,
+		"SKILL_LIBRARY_SCOPE_AGENT_PRIVATE": 1,
+		"SKILL_LIBRARY_SCOPE_PERSONAL":      2,
+	}
+)
+
+func (x SkillLibraryScope) Enum() *SkillLibraryScope {
+	p := new(SkillLibraryScope)
+	*p = x
+	return p
+}
+
+func (x SkillLibraryScope) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SkillLibraryScope) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_skill_proto_enumTypes[0].Descriptor()
+}
+
+func (SkillLibraryScope) Type() protoreflect.EnumType {
+	return &file_domain_agent_skill_proto_enumTypes[0]
+}
+
+func (x SkillLibraryScope) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SkillLibraryScope.Descriptor instead.
+func (SkillLibraryScope) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{0}
+}
+
 type SkillResourceKind int32
 
 const (
@@ -64,11 +113,11 @@ func (x SkillResourceKind) String() string {
 }
 
 func (SkillResourceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_skill_proto_enumTypes[0].Descriptor()
+	return file_domain_agent_skill_proto_enumTypes[1].Descriptor()
 }
 
 func (SkillResourceKind) Type() protoreflect.EnumType {
-	return &file_domain_agent_skill_proto_enumTypes[0]
+	return &file_domain_agent_skill_proto_enumTypes[1]
 }
 
 func (x SkillResourceKind) Number() protoreflect.EnumNumber {
@@ -77,7 +126,7 @@ func (x SkillResourceKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SkillResourceKind.Descriptor instead.
 func (SkillResourceKind) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{0}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{1}
 }
 
 type SkillManifest struct {
@@ -98,6 +147,8 @@ type SkillManifest struct {
 	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	Enabled       bool                   `protobuf:"varint,15,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	Resources     []*SkillResource       `protobuf:"bytes,16,rep,name=resources,proto3" json:"resources,omitempty"`
+	LibraryScope  SkillLibraryScope      `protobuf:"varint,17,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
+	OwnerPtid     string                 `protobuf:"bytes,18,opt,name=owner_ptid,json=ownerPtid,proto3" json:"owner_ptid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -242,6 +293,20 @@ func (x *SkillManifest) GetResources() []*SkillResource {
 		return x.Resources
 	}
 	return nil
+}
+
+func (x *SkillManifest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
+}
+
+func (x *SkillManifest) GetOwnerPtid() string {
+	if x != nil {
+		return x.OwnerPtid
+	}
+	return ""
 }
 
 type SkillConditions struct {
@@ -628,6 +693,7 @@ type ListSkillsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	Category      string                 `protobuf:"bytes,2,opt,name=category,proto3" json:"category,omitempty"`
+	LibraryScope  SkillLibraryScope      `protobuf:"varint,3,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -674,6 +740,13 @@ func (x *ListSkillsRequest) GetCategory() string {
 		return x.Category
 	}
 	return ""
+}
+
+func (x *ListSkillsRequest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
 }
 
 type ListSkillsResponse struct {
@@ -725,7 +798,8 @@ type GetSkillRequest struct {
 	SkillId  string                 `protobuf:"bytes,1,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
 	FilePath string                 `protobuf:"bytes,2,opt,name=file_path,json=filePath,proto3" json:"file_path,omitempty"`
 	// Required for Station lookup; optional for file-only clients.
-	AgentId       string `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	AgentId       string            `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	LibraryScope  SkillLibraryScope `protobuf:"varint,4,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -781,6 +855,13 @@ func (x *GetSkillRequest) GetAgentId() string {
 	return ""
 }
 
+func (x *GetSkillRequest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
+}
+
 type GetSkillResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Skill         *SkillManifest         `protobuf:"bytes,1,opt,name=skill,proto3" json:"skill,omitempty"`
@@ -833,19 +914,96 @@ func (x *GetSkillResponse) GetFileContent() string {
 	return ""
 }
 
+type ListSkillVersionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	LibraryScope  SkillLibraryScope      `protobuf:"varint,2,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
+	SkillId       string                 `protobuf:"bytes,3,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
+	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSkillVersionsRequest) Reset() {
+	*x = ListSkillVersionsRequest{}
+	mi := &file_domain_agent_skill_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSkillVersionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSkillVersionsRequest) ProtoMessage() {}
+
+func (x *ListSkillVersionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_skill_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSkillVersionsRequest.ProtoReflect.Descriptor instead.
+func (*ListSkillVersionsRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListSkillVersionsRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *ListSkillVersionsRequest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
+}
+
+func (x *ListSkillVersionsRequest) GetSkillId() string {
+	if x != nil {
+		return x.SkillId
+	}
+	return ""
+}
+
+func (x *ListSkillVersionsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListSkillVersionsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
 type ReadSkillResourceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	SkillId       string                 `protobuf:"bytes,2,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
 	Version       int32                  `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
 	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	LibraryScope  SkillLibraryScope      `protobuf:"varint,5,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReadSkillResourceRequest) Reset() {
 	*x = ReadSkillResourceRequest{}
-	mi := &file_domain_agent_skill_proto_msgTypes[10]
+	mi := &file_domain_agent_skill_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -857,7 +1015,7 @@ func (x *ReadSkillResourceRequest) String() string {
 func (*ReadSkillResourceRequest) ProtoMessage() {}
 
 func (x *ReadSkillResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[10]
+	mi := &file_domain_agent_skill_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -870,7 +1028,7 @@ func (x *ReadSkillResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSkillResourceRequest.ProtoReflect.Descriptor instead.
 func (*ReadSkillResourceRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{10}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ReadSkillResourceRequest) GetAgentId() string {
@@ -901,6 +1059,13 @@ func (x *ReadSkillResourceRequest) GetPath() string {
 	return ""
 }
 
+func (x *ReadSkillResourceRequest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
+}
+
 type ReadSkillResourceResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Resource      *SkillResource         `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
@@ -911,7 +1076,7 @@ type ReadSkillResourceResponse struct {
 
 func (x *ReadSkillResourceResponse) Reset() {
 	*x = ReadSkillResourceResponse{}
-	mi := &file_domain_agent_skill_proto_msgTypes[11]
+	mi := &file_domain_agent_skill_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -923,7 +1088,7 @@ func (x *ReadSkillResourceResponse) String() string {
 func (*ReadSkillResourceResponse) ProtoMessage() {}
 
 func (x *ReadSkillResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[11]
+	mi := &file_domain_agent_skill_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -936,7 +1101,7 @@ func (x *ReadSkillResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSkillResourceResponse.ProtoReflect.Descriptor instead.
 func (*ReadSkillResourceResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{11}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ReadSkillResourceResponse) GetResource() *SkillResource {
@@ -961,13 +1126,14 @@ type InstallSkillRequest struct {
 	Content       string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
 	TrustLevel    string                 `protobuf:"bytes,5,opt,name=trust_level,json=trustLevel,proto3" json:"trust_level,omitempty"`
 	Resources     []*SkillResourceInput  `protobuf:"bytes,6,rep,name=resources,proto3" json:"resources,omitempty"`
+	LibraryScope  SkillLibraryScope      `protobuf:"varint,7,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InstallSkillRequest) Reset() {
 	*x = InstallSkillRequest{}
-	mi := &file_domain_agent_skill_proto_msgTypes[12]
+	mi := &file_domain_agent_skill_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -979,7 +1145,7 @@ func (x *InstallSkillRequest) String() string {
 func (*InstallSkillRequest) ProtoMessage() {}
 
 func (x *InstallSkillRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[12]
+	mi := &file_domain_agent_skill_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -992,7 +1158,7 @@ func (x *InstallSkillRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallSkillRequest.ProtoReflect.Descriptor instead.
 func (*InstallSkillRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{12}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *InstallSkillRequest) GetAgentId() string {
@@ -1037,6 +1203,13 @@ func (x *InstallSkillRequest) GetResources() []*SkillResourceInput {
 	return nil
 }
 
+func (x *InstallSkillRequest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
+}
+
 type InstallSkillResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SkillId       string                 `protobuf:"bytes,1,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
@@ -1049,7 +1222,7 @@ type InstallSkillResponse struct {
 
 func (x *InstallSkillResponse) Reset() {
 	*x = InstallSkillResponse{}
-	mi := &file_domain_agent_skill_proto_msgTypes[13]
+	mi := &file_domain_agent_skill_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1061,7 +1234,7 @@ func (x *InstallSkillResponse) String() string {
 func (*InstallSkillResponse) ProtoMessage() {}
 
 func (x *InstallSkillResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[13]
+	mi := &file_domain_agent_skill_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1074,7 +1247,7 @@ func (x *InstallSkillResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallSkillResponse.ProtoReflect.Descriptor instead.
 func (*InstallSkillResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{13}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *InstallSkillResponse) GetSkillId() string {
@@ -1113,13 +1286,14 @@ type UpdateSkillRequest struct {
 	Description   *string                `protobuf:"bytes,4,opt,name=description,proto3,oneof" json:"description,omitempty"`
 	Content       *string                `protobuf:"bytes,5,opt,name=content,proto3,oneof" json:"content,omitempty"`
 	Resources     []*SkillResourceInput  `protobuf:"bytes,8,rep,name=resources,proto3" json:"resources,omitempty"`
+	LibraryScope  SkillLibraryScope      `protobuf:"varint,9,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateSkillRequest) Reset() {
 	*x = UpdateSkillRequest{}
-	mi := &file_domain_agent_skill_proto_msgTypes[14]
+	mi := &file_domain_agent_skill_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1131,7 +1305,7 @@ func (x *UpdateSkillRequest) String() string {
 func (*UpdateSkillRequest) ProtoMessage() {}
 
 func (x *UpdateSkillRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[14]
+	mi := &file_domain_agent_skill_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1144,7 +1318,7 @@ func (x *UpdateSkillRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSkillRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSkillRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{14}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateSkillRequest) GetAgentId() string {
@@ -1189,6 +1363,13 @@ func (x *UpdateSkillRequest) GetResources() []*SkillResourceInput {
 	return nil
 }
 
+func (x *UpdateSkillRequest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
+}
+
 type UpdateSkillResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Skill         *SkillManifest         `protobuf:"bytes,1,opt,name=skill,proto3" json:"skill,omitempty"`
@@ -1200,7 +1381,7 @@ type UpdateSkillResponse struct {
 
 func (x *UpdateSkillResponse) Reset() {
 	*x = UpdateSkillResponse{}
-	mi := &file_domain_agent_skill_proto_msgTypes[15]
+	mi := &file_domain_agent_skill_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1212,7 +1393,7 @@ func (x *UpdateSkillResponse) String() string {
 func (*UpdateSkillResponse) ProtoMessage() {}
 
 func (x *UpdateSkillResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[15]
+	mi := &file_domain_agent_skill_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1225,7 +1406,7 @@ func (x *UpdateSkillResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSkillResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSkillResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{15}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UpdateSkillResponse) GetSkill() *SkillManifest {
@@ -1253,13 +1434,14 @@ type DeleteSkillRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	SkillId       string                 `protobuf:"bytes,2,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
+	LibraryScope  SkillLibraryScope      `protobuf:"varint,3,opt,name=library_scope,json=libraryScope,proto3,enum=peers_touch.model.agent.v1.SkillLibraryScope" json:"library_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteSkillRequest) Reset() {
 	*x = DeleteSkillRequest{}
-	mi := &file_domain_agent_skill_proto_msgTypes[16]
+	mi := &file_domain_agent_skill_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1453,7 @@ func (x *DeleteSkillRequest) String() string {
 func (*DeleteSkillRequest) ProtoMessage() {}
 
 func (x *DeleteSkillRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[16]
+	mi := &file_domain_agent_skill_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,7 +1466,7 @@ func (x *DeleteSkillRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSkillRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSkillRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{16}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeleteSkillRequest) GetAgentId() string {
@@ -1301,6 +1483,13 @@ func (x *DeleteSkillRequest) GetSkillId() string {
 	return ""
 }
 
+func (x *DeleteSkillRequest) GetLibraryScope() SkillLibraryScope {
+	if x != nil {
+		return x.LibraryScope
+	}
+	return SkillLibraryScope_SKILL_LIBRARY_SCOPE_UNSPECIFIED
+}
+
 type DeleteSkillResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
@@ -1310,7 +1499,7 @@ type DeleteSkillResponse struct {
 
 func (x *DeleteSkillResponse) Reset() {
 	*x = DeleteSkillResponse{}
-	mi := &file_domain_agent_skill_proto_msgTypes[17]
+	mi := &file_domain_agent_skill_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1322,7 +1511,7 @@ func (x *DeleteSkillResponse) String() string {
 func (*DeleteSkillResponse) ProtoMessage() {}
 
 func (x *DeleteSkillResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[17]
+	mi := &file_domain_agent_skill_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1335,7 +1524,7 @@ func (x *DeleteSkillResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSkillResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSkillResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{17}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteSkillResponse) GetSuccess() bool {
@@ -1356,7 +1545,7 @@ type PatchSkillRequest struct {
 
 func (x *PatchSkillRequest) Reset() {
 	*x = PatchSkillRequest{}
-	mi := &file_domain_agent_skill_proto_msgTypes[18]
+	mi := &file_domain_agent_skill_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1368,7 +1557,7 @@ func (x *PatchSkillRequest) String() string {
 func (*PatchSkillRequest) ProtoMessage() {}
 
 func (x *PatchSkillRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[18]
+	mi := &file_domain_agent_skill_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1381,7 +1570,7 @@ func (x *PatchSkillRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PatchSkillRequest.ProtoReflect.Descriptor instead.
 func (*PatchSkillRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{18}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PatchSkillRequest) GetSkillId() string {
@@ -1415,7 +1604,7 @@ type PatchSkillResponse struct {
 
 func (x *PatchSkillResponse) Reset() {
 	*x = PatchSkillResponse{}
-	mi := &file_domain_agent_skill_proto_msgTypes[19]
+	mi := &file_domain_agent_skill_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1427,7 +1616,7 @@ func (x *PatchSkillResponse) String() string {
 func (*PatchSkillResponse) ProtoMessage() {}
 
 func (x *PatchSkillResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_skill_proto_msgTypes[19]
+	mi := &file_domain_agent_skill_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1440,7 +1629,7 @@ func (x *PatchSkillResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PatchSkillResponse.ProtoReflect.Descriptor instead.
 func (*PatchSkillResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_skill_proto_rawDescGZIP(), []int{19}
+	return file_domain_agent_skill_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PatchSkillResponse) GetSkill() *SkillManifest {
@@ -1461,7 +1650,7 @@ var File_domain_agent_skill_proto protoreflect.FileDescriptor
 
 const file_domain_agent_skill_proto_rawDesc = "" +
 	"\n" +
-	"\x18domain/agent/skill.proto\x12\x1apeers_touch.model.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18domain/agent/agent.proto\"\xeb\x04\n" +
+	"\x18domain/agent/skill.proto\x12\x1apeers_touch.model.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18domain/agent/agent.proto\"\xde\x05\n" +
 	"\rSkillManifest\x12\x19\n" +
 	"\bskill_id\x18\x01 \x01(\tR\askillId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x12\n" +
@@ -1484,7 +1673,10 @@ const file_domain_agent_skill_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x18\n" +
 	"\aenabled\x18\x0f \x01(\bR\aenabled\x12G\n" +
-	"\tresources\x18\x10 \x03(\v2).peers_touch.model.agent.v1.SkillResourceR\tresources\"l\n" +
+	"\tresources\x18\x10 \x03(\v2).peers_touch.model.agent.v1.SkillResourceR\tresources\x12R\n" +
+	"\rlibrary_scope\x18\x11 \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScope\x12\x1d\n" +
+	"\n" +
+	"owner_ptid\x18\x12 \x01(\tR\townerPtid\"l\n" +
 	"\x0fSkillConditions\x122\n" +
 	"\x15fallback_for_toolsets\x18\x01 \x03(\tR\x13fallbackForToolsets\x12%\n" +
 	"\x0erequires_tools\x18\x02 \x03(\tR\rrequiresTools\"\xf6\x01\n" +
@@ -1518,27 +1710,36 @@ const file_domain_agent_skill_proto_rawDesc = "" +
 	"\bfindings\x18\x05 \x03(\v2(.peers_touch.model.agent.v1.SkillFindingR\bfindings\x129\n" +
 	"\n" +
 	"scanned_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tscannedAt\x12\x18\n" +
-	"\asummary\x18\a \x01(\tR\asummary\"J\n" +
+	"\asummary\x18\a \x01(\tR\asummary\"\x9e\x01\n" +
 	"\x11ListSkillsRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1a\n" +
-	"\bcategory\x18\x02 \x01(\tR\bcategory\"W\n" +
+	"\bcategory\x18\x02 \x01(\tR\bcategory\x12R\n" +
+	"\rlibrary_scope\x18\x03 \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScope\"W\n" +
 	"\x12ListSkillsResponse\x12A\n" +
-	"\x06skills\x18\x01 \x03(\v2).peers_touch.model.agent.v1.SkillManifestR\x06skills\"d\n" +
+	"\x06skills\x18\x01 \x03(\v2).peers_touch.model.agent.v1.SkillManifestR\x06skills\"\xb8\x01\n" +
 	"\x0fGetSkillRequest\x12\x19\n" +
 	"\bskill_id\x18\x01 \x01(\tR\askillId\x12\x1b\n" +
 	"\tfile_path\x18\x02 \x01(\tR\bfilePath\x12\x19\n" +
-	"\bagent_id\x18\x03 \x01(\tR\aagentId\"v\n" +
+	"\bagent_id\x18\x03 \x01(\tR\aagentId\x12R\n" +
+	"\rlibrary_scope\x18\x04 \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScope\"v\n" +
 	"\x10GetSkillResponse\x12?\n" +
 	"\x05skill\x18\x01 \x01(\v2).peers_touch.model.agent.v1.SkillManifestR\x05skill\x12!\n" +
-	"\ffile_content\x18\x02 \x01(\tR\vfileContent\"~\n" +
+	"\ffile_content\x18\x02 \x01(\tR\vfileContent\"\xd2\x01\n" +
+	"\x18ListSkillVersionsRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12R\n" +
+	"\rlibrary_scope\x18\x02 \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScope\x12\x19\n" +
+	"\bskill_id\x18\x03 \x01(\tR\askillId\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x05 \x01(\x05R\x06offset\"\xd2\x01\n" +
 	"\x18ReadSkillResourceRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x19\n" +
 	"\bskill_id\x18\x02 \x01(\tR\askillId\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\x05R\aversion\x12\x12\n" +
-	"\x04path\x18\x04 \x01(\tR\x04path\"|\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12R\n" +
+	"\rlibrary_scope\x18\x05 \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScope\"|\n" +
 	"\x19ReadSkillResourceResponse\x12E\n" +
 	"\bresource\x18\x01 \x01(\v2).peers_touch.model.agent.v1.SkillResourceR\bresource\x12\x18\n" +
-	"\acontent\x18\x02 \x01(\fR\acontent\"\xe5\x01\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\"\xb9\x02\n" +
 	"\x13InstallSkillRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
@@ -1546,20 +1747,22 @@ const file_domain_agent_skill_proto_rawDesc = "" +
 	"\acontent\x18\x04 \x01(\tR\acontent\x12\x1f\n" +
 	"\vtrust_level\x18\x05 \x01(\tR\n" +
 	"trustLevel\x12L\n" +
-	"\tresources\x18\x06 \x03(\v2..peers_touch.model.agent.v1.SkillResourceInputR\tresources\"\xb7\x01\n" +
+	"\tresources\x18\x06 \x03(\v2..peers_touch.model.agent.v1.SkillResourceInputR\tresources\x12R\n" +
+	"\rlibrary_scope\x18\a \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScope\"\xb7\x01\n" +
 	"\x14InstallSkillResponse\x12\x19\n" +
 	"\bskill_id\x18\x01 \x01(\tR\askillId\x12\x18\n" +
 	"\averdict\x18\x02 \x01(\tR\averdict\x12L\n" +
 	"\vscan_result\x18\x03 \x01(\v2+.peers_touch.model.agent.v1.SkillScanResultR\n" +
 	"scanResult\x12\x1c\n" +
-	"\tinstalled\x18\x04 \x01(\bR\tinstalled\"\xab\x02\n" +
+	"\tinstalled\x18\x04 \x01(\bR\tinstalled\"\xff\x02\n" +
 	"\x12UpdateSkillRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x19\n" +
 	"\bskill_id\x18\x02 \x01(\tR\askillId\x12\x17\n" +
 	"\x04name\x18\x03 \x01(\tH\x00R\x04name\x88\x01\x01\x12%\n" +
 	"\vdescription\x18\x04 \x01(\tH\x01R\vdescription\x88\x01\x01\x12\x1d\n" +
 	"\acontent\x18\x05 \x01(\tH\x02R\acontent\x88\x01\x01\x12L\n" +
-	"\tresources\x18\b \x03(\v2..peers_touch.model.agent.v1.SkillResourceInputR\tresourcesB\a\n" +
+	"\tresources\x18\b \x03(\v2..peers_touch.model.agent.v1.SkillResourceInputR\tresources\x12R\n" +
+	"\rlibrary_scope\x18\t \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScopeB\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_descriptionB\n" +
 	"\n" +
@@ -1568,10 +1771,11 @@ const file_domain_agent_skill_proto_rawDesc = "" +
 	"\x05skill\x18\x01 \x01(\v2).peers_touch.model.agent.v1.SkillManifestR\x05skill\x12L\n" +
 	"\vscan_result\x18\x02 \x01(\v2+.peers_touch.model.agent.v1.SkillScanResultR\n" +
 	"scanResult\x12\x18\n" +
-	"\asuccess\x18\x03 \x01(\bR\asuccess\"J\n" +
+	"\asuccess\x18\x03 \x01(\bR\asuccess\"\x9e\x01\n" +
 	"\x12DeleteSkillRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x19\n" +
-	"\bskill_id\x18\x02 \x01(\tR\askillId\"/\n" +
+	"\bskill_id\x18\x02 \x01(\tR\askillId\x12R\n" +
+	"\rlibrary_scope\x18\x03 \x01(\x0e2-.peers_touch.model.agent.v1.SkillLibraryScopeR\flibraryScope\"/\n" +
 	"\x13DeleteSkillResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"l\n" +
 	"\x11PatchSkillRequest\x12\x19\n" +
@@ -1582,7 +1786,11 @@ const file_domain_agent_skill_proto_rawDesc = "" +
 	"new_string\x18\x03 \x01(\tR\tnewString\"o\n" +
 	"\x12PatchSkillResponse\x12?\n" +
 	"\x05skill\x18\x01 \x01(\v2).peers_touch.model.agent.v1.SkillManifestR\x05skill\x12\x18\n" +
-	"\asuccess\x18\x02 \x01(\bR\asuccess*\xde\x01\n" +
+	"\asuccess\x18\x02 \x01(\bR\asuccess*\x81\x01\n" +
+	"\x11SkillLibraryScope\x12#\n" +
+	"\x1fSKILL_LIBRARY_SCOPE_UNSPECIFIED\x10\x00\x12%\n" +
+	"!SKILL_LIBRARY_SCOPE_AGENT_PRIVATE\x10\x01\x12 \n" +
+	"\x1cSKILL_LIBRARY_SCOPE_PERSONAL\x10\x02*\xde\x01\n" +
 	"\x11SkillResourceKind\x12#\n" +
 	"\x1fSKILL_RESOURCE_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cSKILL_RESOURCE_KIND_DOCUMENT\x10\x01\x12!\n" +
@@ -1603,58 +1811,68 @@ func file_domain_agent_skill_proto_rawDescGZIP() []byte {
 	return file_domain_agent_skill_proto_rawDescData
 }
 
-var file_domain_agent_skill_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_domain_agent_skill_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_domain_agent_skill_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_domain_agent_skill_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_domain_agent_skill_proto_goTypes = []any{
-	(SkillResourceKind)(0),            // 0: peers_touch.model.agent.v1.SkillResourceKind
-	(*SkillManifest)(nil),             // 1: peers_touch.model.agent.v1.SkillManifest
-	(*SkillConditions)(nil),           // 2: peers_touch.model.agent.v1.SkillConditions
-	(*SkillResource)(nil),             // 3: peers_touch.model.agent.v1.SkillResource
-	(*SkillResourceInput)(nil),        // 4: peers_touch.model.agent.v1.SkillResourceInput
-	(*SkillFinding)(nil),              // 5: peers_touch.model.agent.v1.SkillFinding
-	(*SkillScanResult)(nil),           // 6: peers_touch.model.agent.v1.SkillScanResult
-	(*ListSkillsRequest)(nil),         // 7: peers_touch.model.agent.v1.ListSkillsRequest
-	(*ListSkillsResponse)(nil),        // 8: peers_touch.model.agent.v1.ListSkillsResponse
-	(*GetSkillRequest)(nil),           // 9: peers_touch.model.agent.v1.GetSkillRequest
-	(*GetSkillResponse)(nil),          // 10: peers_touch.model.agent.v1.GetSkillResponse
-	(*ReadSkillResourceRequest)(nil),  // 11: peers_touch.model.agent.v1.ReadSkillResourceRequest
-	(*ReadSkillResourceResponse)(nil), // 12: peers_touch.model.agent.v1.ReadSkillResourceResponse
-	(*InstallSkillRequest)(nil),       // 13: peers_touch.model.agent.v1.InstallSkillRequest
-	(*InstallSkillResponse)(nil),      // 14: peers_touch.model.agent.v1.InstallSkillResponse
-	(*UpdateSkillRequest)(nil),        // 15: peers_touch.model.agent.v1.UpdateSkillRequest
-	(*UpdateSkillResponse)(nil),       // 16: peers_touch.model.agent.v1.UpdateSkillResponse
-	(*DeleteSkillRequest)(nil),        // 17: peers_touch.model.agent.v1.DeleteSkillRequest
-	(*DeleteSkillResponse)(nil),       // 18: peers_touch.model.agent.v1.DeleteSkillResponse
-	(*PatchSkillRequest)(nil),         // 19: peers_touch.model.agent.v1.PatchSkillRequest
-	(*PatchSkillResponse)(nil),        // 20: peers_touch.model.agent.v1.PatchSkillResponse
-	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
-	(ToolExecutionOwner)(0),           // 22: peers_touch.model.agent.v1.ToolExecutionOwner
+	(SkillLibraryScope)(0),            // 0: peers_touch.model.agent.v1.SkillLibraryScope
+	(SkillResourceKind)(0),            // 1: peers_touch.model.agent.v1.SkillResourceKind
+	(*SkillManifest)(nil),             // 2: peers_touch.model.agent.v1.SkillManifest
+	(*SkillConditions)(nil),           // 3: peers_touch.model.agent.v1.SkillConditions
+	(*SkillResource)(nil),             // 4: peers_touch.model.agent.v1.SkillResource
+	(*SkillResourceInput)(nil),        // 5: peers_touch.model.agent.v1.SkillResourceInput
+	(*SkillFinding)(nil),              // 6: peers_touch.model.agent.v1.SkillFinding
+	(*SkillScanResult)(nil),           // 7: peers_touch.model.agent.v1.SkillScanResult
+	(*ListSkillsRequest)(nil),         // 8: peers_touch.model.agent.v1.ListSkillsRequest
+	(*ListSkillsResponse)(nil),        // 9: peers_touch.model.agent.v1.ListSkillsResponse
+	(*GetSkillRequest)(nil),           // 10: peers_touch.model.agent.v1.GetSkillRequest
+	(*GetSkillResponse)(nil),          // 11: peers_touch.model.agent.v1.GetSkillResponse
+	(*ListSkillVersionsRequest)(nil),  // 12: peers_touch.model.agent.v1.ListSkillVersionsRequest
+	(*ReadSkillResourceRequest)(nil),  // 13: peers_touch.model.agent.v1.ReadSkillResourceRequest
+	(*ReadSkillResourceResponse)(nil), // 14: peers_touch.model.agent.v1.ReadSkillResourceResponse
+	(*InstallSkillRequest)(nil),       // 15: peers_touch.model.agent.v1.InstallSkillRequest
+	(*InstallSkillResponse)(nil),      // 16: peers_touch.model.agent.v1.InstallSkillResponse
+	(*UpdateSkillRequest)(nil),        // 17: peers_touch.model.agent.v1.UpdateSkillRequest
+	(*UpdateSkillResponse)(nil),       // 18: peers_touch.model.agent.v1.UpdateSkillResponse
+	(*DeleteSkillRequest)(nil),        // 19: peers_touch.model.agent.v1.DeleteSkillRequest
+	(*DeleteSkillResponse)(nil),       // 20: peers_touch.model.agent.v1.DeleteSkillResponse
+	(*PatchSkillRequest)(nil),         // 21: peers_touch.model.agent.v1.PatchSkillRequest
+	(*PatchSkillResponse)(nil),        // 22: peers_touch.model.agent.v1.PatchSkillResponse
+	(*timestamppb.Timestamp)(nil),     // 23: google.protobuf.Timestamp
+	(ToolExecutionOwner)(0),           // 24: peers_touch.model.agent.v1.ToolExecutionOwner
 }
 var file_domain_agent_skill_proto_depIdxs = []int32{
-	2,  // 0: peers_touch.model.agent.v1.SkillManifest.conditions:type_name -> peers_touch.model.agent.v1.SkillConditions
-	21, // 1: peers_touch.model.agent.v1.SkillManifest.created_at:type_name -> google.protobuf.Timestamp
-	21, // 2: peers_touch.model.agent.v1.SkillManifest.updated_at:type_name -> google.protobuf.Timestamp
-	3,  // 3: peers_touch.model.agent.v1.SkillManifest.resources:type_name -> peers_touch.model.agent.v1.SkillResource
-	0,  // 4: peers_touch.model.agent.v1.SkillResource.kind:type_name -> peers_touch.model.agent.v1.SkillResourceKind
-	22, // 5: peers_touch.model.agent.v1.SkillResource.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
-	0,  // 6: peers_touch.model.agent.v1.SkillResourceInput.kind:type_name -> peers_touch.model.agent.v1.SkillResourceKind
-	22, // 7: peers_touch.model.agent.v1.SkillResourceInput.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
-	5,  // 8: peers_touch.model.agent.v1.SkillScanResult.findings:type_name -> peers_touch.model.agent.v1.SkillFinding
-	21, // 9: peers_touch.model.agent.v1.SkillScanResult.scanned_at:type_name -> google.protobuf.Timestamp
-	1,  // 10: peers_touch.model.agent.v1.ListSkillsResponse.skills:type_name -> peers_touch.model.agent.v1.SkillManifest
-	1,  // 11: peers_touch.model.agent.v1.GetSkillResponse.skill:type_name -> peers_touch.model.agent.v1.SkillManifest
-	3,  // 12: peers_touch.model.agent.v1.ReadSkillResourceResponse.resource:type_name -> peers_touch.model.agent.v1.SkillResource
-	4,  // 13: peers_touch.model.agent.v1.InstallSkillRequest.resources:type_name -> peers_touch.model.agent.v1.SkillResourceInput
-	6,  // 14: peers_touch.model.agent.v1.InstallSkillResponse.scan_result:type_name -> peers_touch.model.agent.v1.SkillScanResult
-	4,  // 15: peers_touch.model.agent.v1.UpdateSkillRequest.resources:type_name -> peers_touch.model.agent.v1.SkillResourceInput
-	1,  // 16: peers_touch.model.agent.v1.UpdateSkillResponse.skill:type_name -> peers_touch.model.agent.v1.SkillManifest
-	6,  // 17: peers_touch.model.agent.v1.UpdateSkillResponse.scan_result:type_name -> peers_touch.model.agent.v1.SkillScanResult
-	1,  // 18: peers_touch.model.agent.v1.PatchSkillResponse.skill:type_name -> peers_touch.model.agent.v1.SkillManifest
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	3,  // 0: peers_touch.model.agent.v1.SkillManifest.conditions:type_name -> peers_touch.model.agent.v1.SkillConditions
+	23, // 1: peers_touch.model.agent.v1.SkillManifest.created_at:type_name -> google.protobuf.Timestamp
+	23, // 2: peers_touch.model.agent.v1.SkillManifest.updated_at:type_name -> google.protobuf.Timestamp
+	4,  // 3: peers_touch.model.agent.v1.SkillManifest.resources:type_name -> peers_touch.model.agent.v1.SkillResource
+	0,  // 4: peers_touch.model.agent.v1.SkillManifest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	1,  // 5: peers_touch.model.agent.v1.SkillResource.kind:type_name -> peers_touch.model.agent.v1.SkillResourceKind
+	24, // 6: peers_touch.model.agent.v1.SkillResource.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
+	1,  // 7: peers_touch.model.agent.v1.SkillResourceInput.kind:type_name -> peers_touch.model.agent.v1.SkillResourceKind
+	24, // 8: peers_touch.model.agent.v1.SkillResourceInput.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
+	6,  // 9: peers_touch.model.agent.v1.SkillScanResult.findings:type_name -> peers_touch.model.agent.v1.SkillFinding
+	23, // 10: peers_touch.model.agent.v1.SkillScanResult.scanned_at:type_name -> google.protobuf.Timestamp
+	0,  // 11: peers_touch.model.agent.v1.ListSkillsRequest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	2,  // 12: peers_touch.model.agent.v1.ListSkillsResponse.skills:type_name -> peers_touch.model.agent.v1.SkillManifest
+	0,  // 13: peers_touch.model.agent.v1.GetSkillRequest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	2,  // 14: peers_touch.model.agent.v1.GetSkillResponse.skill:type_name -> peers_touch.model.agent.v1.SkillManifest
+	0,  // 15: peers_touch.model.agent.v1.ListSkillVersionsRequest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	0,  // 16: peers_touch.model.agent.v1.ReadSkillResourceRequest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	4,  // 17: peers_touch.model.agent.v1.ReadSkillResourceResponse.resource:type_name -> peers_touch.model.agent.v1.SkillResource
+	5,  // 18: peers_touch.model.agent.v1.InstallSkillRequest.resources:type_name -> peers_touch.model.agent.v1.SkillResourceInput
+	0,  // 19: peers_touch.model.agent.v1.InstallSkillRequest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	7,  // 20: peers_touch.model.agent.v1.InstallSkillResponse.scan_result:type_name -> peers_touch.model.agent.v1.SkillScanResult
+	5,  // 21: peers_touch.model.agent.v1.UpdateSkillRequest.resources:type_name -> peers_touch.model.agent.v1.SkillResourceInput
+	0,  // 22: peers_touch.model.agent.v1.UpdateSkillRequest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	2,  // 23: peers_touch.model.agent.v1.UpdateSkillResponse.skill:type_name -> peers_touch.model.agent.v1.SkillManifest
+	7,  // 24: peers_touch.model.agent.v1.UpdateSkillResponse.scan_result:type_name -> peers_touch.model.agent.v1.SkillScanResult
+	0,  // 25: peers_touch.model.agent.v1.DeleteSkillRequest.library_scope:type_name -> peers_touch.model.agent.v1.SkillLibraryScope
+	2,  // 26: peers_touch.model.agent.v1.PatchSkillResponse.skill:type_name -> peers_touch.model.agent.v1.SkillManifest
+	27, // [27:27] is the sub-list for method output_type
+	27, // [27:27] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_skill_proto_init() }
@@ -1663,14 +1881,14 @@ func file_domain_agent_skill_proto_init() {
 		return
 	}
 	file_domain_agent_agent_proto_init()
-	file_domain_agent_skill_proto_msgTypes[14].OneofWrappers = []any{}
+	file_domain_agent_skill_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_skill_proto_rawDesc), len(file_domain_agent_skill_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   20,
+			NumEnums:      2,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

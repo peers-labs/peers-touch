@@ -39,6 +39,12 @@ Document Owner管原文；UI Code renderer管高亮。人员映射：OWNER_UNASS
 
 parse→highlighted/plain-fallback；语言未知显示plain text；复制结果独立。
 
+高亮只改变颜色，保留原始空白、CRLF/LF、空行与末尾换行。高亮结果省略 CRLF
+中的 CR 时由 renderer 按原文恢复；一行 token 无法还原该行原文时显示该行
+plain text。源码、语言或主题变更后不显示旧 token；异步完成的结果只适用于
+生成时的原文、语言和配色。高亮配色读取共享主题 token 身份，不用背景色常量
+猜测主题。复制始终使用原文并排除显示行号。
+
 ### 具体使用场景
 
 <a id="ui.spec.highlighter.case.01"></a>
@@ -282,6 +288,10 @@ Old/NewLabels/LineChanges/HunkNav/ContextExpand/CopySource；PatchDiff是输入�
 
 Document/Review Owner管版本；UI engine管diff。人员映射：OWNER_UNASSIGNED。
 
+当前 web 公共 `summarizeCodeDiff(before, after)` 返回新增/删除行数；
+与 `CodeDiff` 共同使用 `diffLines`，支持空文件和末行无换行。
+调用方只提供已保留的前后内容；缺失或截断不能伪装成完整统计。
+
 ### 正交轴、默认值与非法组合
 
 - layout=split/unified；默认 unified，宽屏split。
@@ -434,4 +444,3 @@ sourceText/sourceDigest/summary/renderPolicy/viewMode/exportCapability。这是�
 反例至少包括本项所有禁止组合；极端数据使用本项边界，再叠加总入口的主题、文字放大、RTL、输入模式和 reduced-motion 条件。生命周期验证本项资源释放与身份切换，不只验证默认截图。
 
 specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、原生或业务 Journey PASS。业务事实与 receiver 侧结果仍需对应业务 Gate。
-

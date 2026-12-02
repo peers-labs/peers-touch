@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ type RevisionRequest struct {
 	Content                     string
 	AttachmentsJSON             json.RawMessage
 	RequestedBudgetJSON         json.RawMessage
+	ClientCapabilitySessionID   string
 	IdempotencyKey              string
 	ExpectedConversationVersion uint64
 	DestructiveConfirmed        bool
@@ -159,6 +161,20 @@ func loadRevisionSourceTurnTx(
 	tx *gorm.DB,
 	request RevisionRequest,
 ) (*persistence.AgentTurn, error) {
+	turn, err := lockRevisionSourceTurnTx(tx, request)
+	if err != nil {
+		return nil, err
+	}
+	if turn.Status != string(domain.TurnStatusFailed) &&
+		turn.Status != string(domain.TurnStatusCancelled) &&
+		turn.Status != string(domain.TurnStatusInterrupted) {
+		return nil, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+			"source turn is not retryable", nil)
+	}
+	return turn, nil
+}
+
+func lockRevisionSourceTurnTx(tx *gorm.DB, request RevisionRequest) (*persistence.AgentTurn, error) {
 	var turn persistence.AgentTurn
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
 		"id = ? AND conversation_id = ?",
@@ -172,13 +188,68 @@ func loadRevisionSourceTurnTx(
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
 			"failed to load source turn", err)
 	}
-	if turn.Status != string(domain.TurnStatusFailed) &&
-		turn.Status != string(domain.TurnStatusCancelled) &&
-		turn.Status != string(domain.TurnStatusInterrupted) {
-		return nil, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
-			"source turn is not retryable", nil)
-	}
 	return &turn, nil
+}
+
+// The source Turn is locked by retry admission. Inspect every attempt's
+// durable ToolCall, since a later failed attempt or a missing message
+// projection cannot make an earlier unknown side effect safe to replay.
+func checkRevisionUnknownToolSideEffectTx(tx *gorm.DB, turn *persistence.AgentTurn) error {
+	var call persistence.ToolCall
+	err := tx.Select("id").Where(
+		"turn_id = ? AND status = ?",
+		turn.ID, persistence.ToolCallStatusUnknownSideEffect,
+	).Take(&call).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil
+	}
+	if err != nil {
+		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+			"failed to inspect source turn tool receipts", err)
+	}
+	return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+		"source turn has an unknown tool side effect; reconcile the original receipt before retrying", nil)
+}
+
+// Read the terminal failure for this attempt while the source Turn is locked.
+// A projected or tombstoned message must not control retry admission.
+func checkRevisionRetryAfterTx(tx *gorm.DB, turn *persistence.AgentTurn, now time.Time) error {
+	if turn.Status != string(domain.TurnStatusFailed) {
+		return nil
+	}
+	attemptID, err := currentTurnAttemptIDTx(tx, turn.ID)
+	if err != nil {
+		return err
+	}
+	var failure persistence.TurnEvent
+	err = tx.Select("payload", "created_at").
+		Where("conversation_id = ? AND turn_id = ? AND attempt_id = ? AND event_type = ?",
+			turn.ConversationID, turn.ID, attemptID, "error").
+		Order("event_seq DESC").First(&failure).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var event TurnEvent
+	if err := json.Unmarshal([]byte(failure.Payload), &event); err != nil {
+		return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+			"source turn failure is invalid", err)
+	}
+	if event.ErrorType != string(errcode.AgentProviderRateLimit) {
+		return nil
+	}
+	delay, err := strconv.ParseInt(event.Details["retry_after_ms"], 10, 64)
+	if err != nil || delay < 0 || failure.CreatedAt.IsZero() {
+		return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+			"source turn retry window is invalid", err)
+	}
+	elapsed := max(int64(0), now.Sub(failure.CreatedAt).Milliseconds())
+	if elapsed < delay {
+		return errcode.NewProviderRateLimit(event.Details["provider_id"], delay-elapsed)
+	}
+	return nil
 }
 
 func loadRevisionSourceThinkingModeTx(
@@ -371,6 +442,11 @@ func (s *RevisionService) admitAndExecute(
 			replay = true
 			return nil
 		}
+		if kind == revisionRetry {
+			if _, err := lockRevisionSourceTurnTx(tx, request); err != nil {
+				return err
+			}
+		}
 		conversation, err := loadOwnedConversationTx(tx, request)
 		if err != nil {
 			return err
@@ -388,6 +464,12 @@ func (s *RevisionService) admitAndExecute(
 		case revisionRetry:
 			sourceTurn, err := loadRevisionSourceTurnTx(tx, request)
 			if err != nil {
+				return err
+			}
+			if err := checkRevisionUnknownToolSideEffectTx(tx, sourceTurn); err != nil {
+				return err
+			}
+			if err := checkRevisionRetryAfterTx(tx, sourceTurn, time.Now()); err != nil {
 				return err
 			}
 			sourceThinkingMode, err = loadRevisionSourceThinkingModeTx(
@@ -626,17 +708,18 @@ func (s *RevisionService) admitAndExecute(
 			}
 		} else {
 			config = TurnConfig{
-				ExistingTurnID:      turnID,
-				AgentID:             conversation.AgentID,
-				ActorID:             request.Ptid,
-				ConversationID:      request.ConversationID,
-				SkipUserMessage:     true,
-				ContextBranchHeadID: parentMessage.ID,
-				AssistantBranchID:   revisionStringValue(retryAssistantMessage.BranchID),
-				AssistantParentID:   parentMessage.ID,
-				RequestedBudgetJSON: request.RequestedBudgetJSON,
-				AttemptID:           admission.AttemptID,
-				ThinkingMode:        sourceThinkingMode,
+				ExistingTurnID:            turnID,
+				ClientCapabilitySessionID: strings.TrimSpace(request.ClientCapabilitySessionID),
+				AgentID:                   conversation.AgentID,
+				ActorID:                   request.Ptid,
+				ConversationID:            request.ConversationID,
+				SkipUserMessage:           true,
+				ContextBranchHeadID:       parentMessage.ID,
+				AssistantBranchID:         revisionStringValue(retryAssistantMessage.BranchID),
+				AssistantParentID:         parentMessage.ID,
+				RequestedBudgetJSON:       request.RequestedBudgetJSON,
+				AttemptID:                 admission.AttemptID,
+				ThinkingMode:              sourceThinkingMode,
 			}
 			if retryAssistantMessage.ID != "" {
 				config.AssistantMessageID = retryAssistantMessage.ID

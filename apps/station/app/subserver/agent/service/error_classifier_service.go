@@ -1,7 +1,7 @@
 // Change History:
 //   - 2026-04-11: Initial implementation — complete error classification pipeline
 //     for LLM provider failover. Classifies upstream errors by HTTP status, provider
-//     error code, message pattern matching, and transport heuristics; maps each
+//     error code, message pattern matching, and typed transport errors; maps each
 //     FailoverReason to recovery action flags (retryable, compress, rotate, fallback).
 //   - 2026-04-11: Added ProviderHTTPError type assertion in extractHTTPStatus so
 //     that HTTP status codes from provider_service's non-2xx responses flow into
@@ -11,9 +11,11 @@ package service
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
@@ -151,6 +153,9 @@ func (s *ErrorClassifierService) Classify(
 	code := extractErrorCode(err)
 
 	reason := s.runPipeline(httpStatus, code, msg, approxTokens, contextLength)
+	if transportReason, matched := classifyProviderTransportError(err); matched {
+		reason = transportReason
+	}
 
 	action := recoveryActionTable[reason]
 
@@ -204,12 +209,7 @@ func (s *ErrorClassifierService) runPipeline(
 		return reason
 	}
 
-	// Priority 4: Transport / timeout heuristic
-	if reason, matched := s.classifyByTransport(msg); matched {
-		return reason
-	}
-
-	// Priority 5: Server disconnect + large session → infer context overflow
+	// Infer context overflow only when no explicit typed transport fact exists.
 	if s.inferContextOverflow(httpStatus, approxTokens, contextLength) {
 		return domain.FailoverReasonContextOverflow
 	}
@@ -318,35 +318,20 @@ func (s *ErrorClassifierService) classifyByMessagePattern(msg string) (domain.Fa
 	return domain.FailoverReasonUnknown, false
 }
 
-// Priority 4: Transport and timeout heuristics.
-func (s *ErrorClassifierService) classifyByTransport(msg string) (domain.FailoverReason, bool) {
-	timeoutSignals := []string{
-		"timeout",
-		"deadline exceeded",
-		"context deadline",
-		"connection timed out",
-		"tls handshake timeout",
-	}
-	if containsAny(msg, timeoutSignals) {
+// Inspect standard error identities through wrappers. A diagnostic containing
+// "timeout" cannot turn EOF into a deadline or invent deadline metadata.
+func classifyProviderTransportError(err error) (domain.FailoverReason, bool) {
+	if isTimeoutError(err) || errors.Is(err, context.DeadlineExceeded) {
 		return domain.FailoverReasonTimeout, true
 	}
-
-	dnsSignals := []string{
-		"no such host",
-		"dns",
-		"name resolution",
-	}
-	if containsAny(msg, dnsSignals) {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.EPIPE) {
 		return domain.FailoverReasonServerError, true
 	}
-
-	connSignals := []string{
-		"connection refused",
-		"connection reset",
-		"broken pipe",
-		"eof",
-	}
-	if containsAny(msg, connSignals) {
+	var dnsErr *net.DNSError
+	var opErr *net.OpError
+	if errors.As(err, &dnsErr) || errors.As(err, &opErr) {
 		return domain.FailoverReasonServerError, true
 	}
 

@@ -31,6 +31,7 @@ from tooling.acceptance.core._paths import ENVIRONMENTS_DIR
 from tooling.acceptance.core.provisioner import (
     resolve_reviewed_profile_environment,
 )
+from tooling.acceptance.core.provisioning import require_runtime_client_service
 from tooling.acceptance.provisioners import (
     HomeStationProvisioner,
     MobileNativeProvisioner,
@@ -717,6 +718,15 @@ class ProfileResolutionTests(unittest.TestCase):
                     provisioner._resolve_active_profile()
 
 class ProvisionerBlockingTests(unittest.TestCase):
+    def test_queue_edit_resets_one_actor_without_profile_provider(self):
+        gate = "agent-queue-edit-native-development"
+        self.assertIn(gate, AGENT_NATIVE_GATES)
+        self.assertIn(gate, HOME_SINGLE_NATIVE_GATES)
+        self.assertEqual(GATE_ROLES[gate], ("charlie",))
+        self.assertTrue(agent_native_requires_disposable_fixture(gate))
+        self.assertFalse(agent_native_requires_provider(gate))
+        self.assertTrue(agent_native_requires_runtime_binding(gate))
+
     @staticmethod
     def _station_attestation(commit: str = "abc1234") -> ServiceAttestation:
         return ServiceAttestation(
@@ -827,6 +837,66 @@ class ProvisionerBlockingTests(unittest.TestCase):
             cleanup,
             ("agent-v2-scenario-control:parent-run-id",),
         )
+
+    def test_agent_v2_scenario_control_restores_after_partial_deploy_failure(self):
+        provisioner = HomeStationProvisioner(
+            EnvironmentContract.from_yaml(ENVIRONMENTS_DIR / "home-station.yaml")
+        )
+        failed = subprocess.CompletedProcess(
+            args=["make", "station"], returncode=2,
+            stdout="Station restarted, health failed", stderr="",
+        )
+        restored = subprocess.CompletedProcess(
+            args=["make", "station"], returncode=0, stdout="Station ready", stderr="",
+        )
+        with patch.dict(os.environ, {"PT_ACCEPTANCE_RUN_ID": "partial-run"}, clear=True), patch(
+            "tooling.acceptance.provisioners.home_station.subprocess.run",
+            side_effect=(failed, restored),
+        ) as run:
+            with self.assertRaises(BlockedError):
+                provisioner._deploy_agent_v2_scenario_control(
+                    gate_id="agent-v2-governed-tool-loop-e2e",
+                    profile_env={"PT_DEV_PROFILE": "two"},
+                )
+            cleanup = provisioner.cleanup()
+        self.assertEqual(len(run.call_args_list), 2)
+        self.assertEqual(cleanup, ("agent-v2-scenario-control:partial-run",))
+        self.assertEqual(run.call_args_list[0].kwargs["env"]["PT_STATION_RECREATE_RUNTIME"], "true")
+        self.assertEqual(run.call_args_list[1].kwargs["env"]["PT_STATION_RECREATE_RUNTIME"], "true")
+        self.assertEqual(run.call_args_list[1].kwargs["env"]["PT_AGENT_CAPABILITY_SCENARIO_CONTROL"], "")
+
+    def test_context_window_development_restores_reviewed_profile_value(self):
+        for prior in ("false", "true"):
+            for deploy_code in (0, 2):
+                with self.subTest(prior=prior, deploy_code=deploy_code):
+                    provisioner = HomeStationProvisioner(
+                        EnvironmentContract.from_yaml(ENVIRONMENTS_DIR / "home-station.yaml")
+                    )
+                    results = (
+                        subprocess.CompletedProcess(["make", "station"], deploy_code, "deploy", ""),
+                        subprocess.CompletedProcess(["make", "station"], 0, "restore", ""),
+                    )
+                    with patch.dict(os.environ, {"PT_ACCEPTANCE_RUN_ID": "context-run"}, clear=True), patch(
+                        "tooling.acceptance.provisioners.home_station.subprocess.run",
+                        side_effect=results,
+                    ) as run:
+                        invoke = lambda: provisioner._deploy_agent_v2_scenario_control(
+                            gate_id="agent-context-compaction-native-development",
+                            profile_env={"PT_DEV_PROFILE": "two", "PT_AGENT_CONTEXT_WINDOWS": prior},
+                        )
+                        if deploy_code:
+                            with self.assertRaises(BlockedError):
+                                invoke()
+                        else:
+                            invoke()
+                        provisioner.cleanup()
+                    self.assertEqual(len(run.call_args_list), 2)
+                    self.assertEqual(
+                        run.call_args_list[0].kwargs["env"]["PT_AGENT_CONTEXT_WINDOWS"], "true",
+                    )
+                    self.assertEqual(
+                        run.call_args_list[1].kwargs["env"]["PT_AGENT_CONTEXT_WINDOWS"], prior,
+                    )
 
     def test_native_clients_receive_distinct_webdriver_ports(self):
         provisioner = HomeStationProvisioner(
@@ -1435,6 +1505,97 @@ class ProvisionerBlockingTests(unittest.TestCase):
             self.assertFalse(runtime_root.exists())
             self.assertEqual(len(cleanup), 1)
 
+    def test_receipt_restart_prepares_fresh_suite_identity(self):
+        self._assert_receipt_scenario_prepares_fresh_identity("receipt-cold-restart")
+
+    def test_turn_direction_boundary_prepares_fresh_suite_identity(self):
+        self._assert_receipt_scenario_prepares_fresh_identity("turn-direction-boundary")
+
+    def test_receipt_scenarios_prepare_control_before_station_attestation(self):
+        gate = "agent-rate-limit-retry-native-development"
+        for scenario in ("receipt-cold-restart", "turn-direction-boundary"):
+            for profile in (self._one_profile(), self._two_profile()):
+                with self.subTest(scenario=scenario, profile=profile[0]):
+                    provisioner = HomeStationProvisioner(
+                        EnvironmentContract.from_yaml(ENVIRONMENTS_DIR / "home-station.yaml")
+                    )
+                    with patch.dict(
+                        os.environ, {
+                            "PT_U13_SCENARIO": scenario,
+                            "PT_ACCEPTANCE_APPROVED_PROFILE": profile[0],
+                        }, clear=True,
+                    ), patch(
+                        "tooling.acceptance.provisioners.home_station.AGENT_V2_PROFILE",
+                        profile[0],
+                    ), patch.object(
+                        provisioner, "_resolve_active_profile", return_value=profile,
+                    ), patch.object(
+                        provisioner, "_git_commit", return_value="abc1234",
+                    ), patch.object(
+                        provisioner, "_git_workspace_digest", return_value="clean",
+                    ), patch.object(
+                        provisioner, "acquire_profile_lease",
+                    ), patch.object(
+                        provisioner, "_deploy_agent_v2_scenario_control",
+                        side_effect=BlockedError(
+                            reason="Prepared scenario control test boundary",
+                            resource="test:scenario-control-prepared",
+                        ),
+                    ) as deploy, patch.object(
+                        provisioner, "_station_ready",
+                    ) as health:
+                        manifest = provisioner.provision(gate)
+                    self.assertEqual(manifest.state, ProvisioningState.BLOCKED)
+                    health.assert_not_called()
+                    if profile[0] == "two":
+                        self.assertEqual(
+                            manifest.blocked_resource, "test:scenario-control-prepared",
+                            manifest.blocked_reason,
+                        )
+                        deploy.assert_called_once_with(gate_id=gate, profile_env=profile[3])
+                    else:
+                        deploy.assert_not_called()
+                        self.assertEqual(manifest.blocked_resource, "profile:two")
+
+    def _assert_receipt_scenario_prepares_fresh_identity(self, scenario):
+        gate = "agent-rate-limit-retry-native-development"
+        provisioner = HomeStationProvisioner(EnvironmentContract(id="home-station"))
+        with patch.object(provisioner, "_git_commit", return_value="abc1234"), patch.object(
+            provisioner, "_git_workspace_digest", return_value="clean",
+        ):
+            manifest = provisioner._new_base_manifest(gate)
+        manifest = dataclasses.replace(
+            manifest, profile_slot=2, services={"station": self._station_attestation()},
+        )
+        with patch.dict(os.environ, {"PT_U13_SCENARIO": scenario}, clear=True), patch(
+            "tooling.acceptance.provisioners.home_station.resolve_public_actor_identity",
+            side_effect=BlockedError(reason="stale retained identity", resource="fixture-identity:charlie"),
+        ) as public_resolve, patch(
+            "tooling.acceptance.provisioners.home_station.resolve_existing_actor_identity",
+            side_effect=BlockedError(reason="stale retained identity", resource="fixture-identity:charlie"),
+        ) as resolve, patch(
+            "tooling.acceptance.provisioners.home_station.produce_actor_manifest",
+            return_value=(None, None, {}),
+        ) as produce, patch(
+            "tooling.acceptance.provisioners.home_station.AGENT_V2_PROFILE", "two",
+        ), patch.object(provisioner, "_assert_client_ports_available"):
+            prepared = provisioner._agent_native_manifest(
+                manifest, gate_id=gate, station_url="http://station.example:18080",
+                deployment_environment="station-two",
+                profile_env={
+                    "CHAT_NATIVE_DEMO_PASSWORD": "fixture-password",
+                    "CHAT_ACCEPTANCE_RESET": "1",
+                },
+            )
+        resolve.assert_not_called()
+        public_resolve.assert_not_called()
+        produce.assert_called_once()
+        self.assertTrue(produce.call_args.kwargs["reset_authorized"])
+        self.assertEqual(produce.call_args.kwargs["roles"], ("charlie",))
+        self.assertEqual(prepared.retained_fixtures, ())
+        self.assertFalse(prepared.clients[0].actor_identity_root)
+        self.assertEqual(prepared.clients[0].profile, "two")
+
     def test_agent_core_lifecycle_uses_reviewed_two_profile(self):
         provisioner = HomeStationProvisioner(
             EnvironmentContract(id="home-station")
@@ -1534,6 +1695,150 @@ class ProvisionerBlockingTests(unittest.TestCase):
         self.assertTrue(
             agent_native_requires_provider("agent-stream-resilience-e2e")
         )
+
+    def test_optional_native_provider_key_is_registered_for_redaction_before_reset(self):
+        for key in ("", "fixture-live-credential"):
+            with self.subTest(supplied=bool(key)), patch.dict(os.environ, {}, clear=True):
+                provisioner = HomeStationProvisioner(EnvironmentContract(id="home-station"))
+                gate_id = "agent-workspace-diff-native-e2e"
+                manifest = dataclasses.replace(
+                    provisioner._new_base_manifest(gate_id),
+                    profile_slot=2,
+                    services={"station": self._station_attestation()},
+                )
+                actor_ref = {
+                    "artifactKind": "acceptance-artifact-ref",
+                    "workspaceId": "0" * 16, "gateId": gate_id, "runId": manifest.run_id,
+                    "path": "runtime/actors.json", "sha256": "0" * 64,
+                    "mediaType": "application/json",
+                }
+
+                def reset(**kwargs):
+                    self.assertEqual(
+                        key in provisioner._resolved_credential_values if key else False,
+                        bool(key),
+                    )
+                    return None, None, actor_ref
+
+                with patch(
+                    "tooling.acceptance.provisioners.home_station.produce_actor_manifest",
+                    side_effect=reset,
+                ), patch.object(provisioner, "_assert_client_ports_available"):
+                    bound = provisioner._agent_native_manifest(
+                        manifest, gate_id=gate_id,
+                        station_url="http://station.example:18080",
+                        deployment_environment="station-two",
+                        profile_env={
+                            "CHAT_ACCEPTANCE_RESET": "1",
+                            "CHAT_NATIVE_DEMO_PASSWORD": "abc",
+                            "PT_AGENT_PROVIDER_API_KEY": key,
+                            "PT_DESKTOP_APP_GATEWAY_PORT": "3230",
+                            "PT_DESKTOP_APP_WEB_PORT": "3410",
+                        },
+                    )
+                self.assertEqual(
+                    "profile:PT_AGENT_PROVIDER_API_KEY" in bound.credential_refs, bool(key),
+                )
+                if key:
+                    self.assertNotIn(key, json.dumps(bound.to_dict()))
+
+    def test_agent_lifecycle_native_manifests_resolve_declared_station_binding(self):
+        for gate_id in (
+            "agent-chat-profile-native",
+            "agent-chat-models-native",
+            "agent-chat-topics-native",
+            "agent-chat-conversation-native",
+            "agent-chat-layout-native",
+            "agent-chat-workspace-native",
+            "agent-workspace-read-native-e2e",
+            "agent-workspace-diff-native-e2e",
+            "agent-workspace-command-native-e2e",
+            "agent-workspace-stop-native-e2e",
+            "agent-clarification-restore-native-e2e",
+            "agent-mcp-binding-revocation-native-e2e",
+            "agent-workspace-order-native-e2e",
+            "agent-queue-edit-native-development",
+            "agent-window-close-restore-native-development",
+            "agent-rate-limit-retry-native-development",
+            "agent-context-compaction-native-development",
+            "agent-workspace-artifact-native-e2e",
+            "agent-topic-model-scope-native-development",
+            "agent-skill-zip-scope-native-development",
+            "agent-delete-scope-native-development",
+            "agent-browser-screenshot-scope-native-development",
+            "agent-browser-dock-input-native-development",
+        ):
+            with self.subTest(gate_id=gate_id), patch.dict(
+                os.environ, {}, clear=True,
+            ):
+                provisioner = HomeStationProvisioner(
+                    EnvironmentContract(id="home-station")
+                )
+                manifest = dataclasses.replace(
+                    provisioner._new_base_manifest(gate_id),
+                    profile_slot=2,
+                    services={"station": self._station_attestation()},
+                )
+                actor_ref = {
+                    "artifactKind": "acceptance-artifact-ref",
+                    "workspaceId": "0" * 16,
+                    "gateId": gate_id,
+                    "runId": manifest.run_id,
+                    "path": "runtime/actors.json",
+                    "sha256": "0" * 64,
+                    "mediaType": "application/json",
+                }
+                with patch(
+                    "tooling.acceptance.provisioners.home_station."
+                    "resolve_existing_actor",
+                    return_value=MagicMock(),
+                ), patch(
+                    "tooling.acceptance.provisioners.home_station."
+                    "produce_actor_manifest",
+                    return_value=(None, None, actor_ref),
+                ) as produce, patch.object(
+                    provisioner, "_assert_client_ports_available",
+                ):
+                    bound_manifest = provisioner._agent_native_manifest(
+                        manifest,
+                        gate_id=gate_id,
+                        station_url="http://station.example:18080",
+                        deployment_environment="station-two",
+                        profile_env={
+                            "CHAT_ACCEPTANCE_RESET": "1",
+                            "CHAT_NATIVE_DEMO_PASSWORD": "fixture-password",
+                            "PT_DESKTOP_APP_GATEWAY_PORT": "3230",
+                            "PT_DESKTOP_APP_WEB_PORT": "3410",
+                        },
+                    )
+                produce.assert_called_once()
+                self.assertTrue(produce.call_args.kwargs["reset_authorized"])
+                self.assertEqual(produce.call_args.kwargs["roles"], GATE_ROLES[gate_id])
+                self.assertEqual(bound_manifest.retained_fixtures, ())
+                self.assertFalse(bound_manifest.clients[0].actor_identity_root)
+                client = bound_manifest.clients[0]
+                serialized = bound_manifest.to_dict()
+                service_id, service = require_runtime_client_service(
+                    serialized, client.id, "station",
+                )
+                self.assertTrue(client.id)
+                self.assertEqual(client.required_service_roles, ("station",))
+                self.assertEqual(service_id, "station")
+                self.assertEqual(service["endpoint"], "http://station.example:18080")
+                with self.assertRaises(ProvisioningError):
+                    require_runtime_client_service(
+                        serialized, "undeclared-client", "station",
+                    )
+
+    def test_receipt_and_direction_scenarios_reset_only_at_suite_preparation(self):
+        gate_id = "agent-rate-limit-retry-native-development"
+        for scenario in ("receipt-cold-restart", "turn-direction-boundary"):
+            with self.subTest(scenario=scenario), patch.dict(
+                os.environ, {"PT_U13_SCENARIO": scenario}, clear=True,
+            ):
+                self.assertTrue(agent_native_requires_disposable_fixture(gate_id))
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertTrue(agent_native_requires_disposable_fixture(gate_id))
 
     def test_agent_depth_gates_use_two_with_one_existing_actor(self):
         for gate_id in (

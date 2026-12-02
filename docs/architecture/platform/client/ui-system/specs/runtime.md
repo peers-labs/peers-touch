@@ -103,6 +103,11 @@ specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、
 
 合同 ID：`ui.spec.focusscope`。来源记录：[FocusScope](../component-catalog.md#ui.family.focusscope)。
 
+Web renderer 的 `ReadingAnchor` 是同一焦点能力下的被动内容目标：用于显式
+导航后定位消息或回复，不进入 Tab 顺序、不提供 Button 动作或焦点 trap。
+它在原内容节点上消费 `--pt-radius-sm` 和 `--pt-focus`，绘制即时的单层内描
+焦点线；宿主只提供对象标识和读取位置，不再另画 focus 样式。
+
 ### 意图、选择与边界
 
 管理局部焦点与焦点恢复。Dialog trap；Popover 键盘进入；关闭回到发起控制。相邻选择：普通 Surface 不 trap；非模态不能隔离整个应用。
@@ -607,4 +612,3 @@ themeState/tokenProjection/approvedOverrideIds/bootstrapPolicy。这是语义字
 反例至少包括本项所有禁止组合；极端数据使用本项边界，再叠加总入口的主题、文字放大、RTL、输入模式和 reduced-motion 条件。生命周期验证本项资源释放与身份切换，不只验证默认截图。
 
 specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、原生或业务 Journey PASS。业务事实与 receiver 侧结果仍需对应业务 Gate。
-

@@ -1,11 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentAttachmentRefInput } from '../services/desktop_api';
 import {
   buildAgentComposerDraftDocument,
+  createAgentComposerDraftOwner,
+  type AgentComposerDraftScope,
+  type AgentComposerDraftTables,
   parseAgentAttachmentRef,
   parseAgentComposerDraftDocument,
 } from './desktopAgentComposerDrafts';
+import { createDesktopClientStorageRuntime, createDesktopAppStorageRuntime } from './desktopClientStorage';
 
 const NOW = Date.UTC(2026, 10, 2, 12, 0, 0);
 
@@ -25,6 +29,16 @@ function makeRef(overrides: Partial<AgentAttachmentRefInput> = {}): AgentAttachm
 }
 
 describe('parseAgentAttachmentRef', () => {
+  it('retains exact source coordinates through save and reload of the original draft', () => {
+    const source: NonNullable<AgentAttachmentRefInput['source']> = {
+      workspace_relative_path: 'src/a.rs', source_sha256: 'a'.repeat(64),
+      side: 'AGENT_ATTACHMENT_SOURCE_SIDE_BASE', source_revision: 'b'.repeat(40), start_line: 5, end_line: 7,
+    };
+    const ref = makeRef({ source });
+    const document = buildAgentComposerDraftDocument({ texts: {}, attachments: { convA: [ref] } }, null, NOW);
+    const restored = parseAgentComposerDraftDocument(JSON.parse(JSON.stringify(document)), NOW);
+    expect(restored?.drafts.convA.attachments[0].source).toEqual(source);
+  });
   it('accepts a complete unexpired ref', () => {
     const ref = parseAgentAttachmentRef(
       makeRef({ expires_at: new Date(NOW + 60_000).toISOString() }),
@@ -166,5 +180,146 @@ describe('buildAgentComposerDraftDocument', () => {
     expect(document.drafts.convA).toBeUndefined();
     expect(document.drafts.convB.attachments).toHaveLength(1);
     expect(document.drafts.convC.attachments).toHaveLength(10);
+  });
+});
+
+describe('authenticated composer persistence through the original storage kernel', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function setup() {
+    const values = new Map<string, string>();
+    const storage: Storage = {
+      get length() { return values.size; },
+      key: (index) => Array.from(values.keys())[index] ?? null,
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => { values.set(key, value); },
+      removeItem: (key) => { values.delete(key); },
+      clear: () => values.clear(),
+    };
+    vi.stubGlobal('window', { localStorage: storage });
+    let scope: AgentComposerDraftScope | null = { actorPtid: 'actor-a', stationPeerId: 'station-a', epoch: 1 };
+    let tables: AgentComposerDraftTables = { texts: {}, attachments: {} };
+    const apply = (next: AgentComposerDraftTables) => {
+      const before = tables;
+      tables = next;
+      owner.changed(next, before);
+    };
+    const owner = createAgentComposerDraftOwner({
+      currentScope: () => scope,
+      getTables: () => tables,
+      setTables: apply,
+    });
+    const repository = (actor = 'actor-a', station = 'station-a') => (
+      createDesktopClientStorageRuntime({ ptid: actor, stationPeerId: station }).repositories.agentComposerDrafts
+    );
+    return {
+      owner, apply, repository, storage, values,
+      tables: () => tables,
+      switchScope: (next: AgentComposerDraftScope | null) => { scope = next; },
+    };
+  }
+
+  it('restores text and attachments after close without exposing them to another Actor or Station', async () => {
+    const env = setup();
+    await env.owner.bootstrap();
+    env.apply({ texts: { conv: 'original unsent' }, attachments: { conv: [makeRef()] } });
+    // Close before the pending write settles; teardown must not delete it.
+    env.owner.teardown();
+    await env.owner.flush();
+    expect(env.tables()).toEqual({ texts: {}, attachments: {} });
+    for (const next of [
+      { actorPtid: 'actor-b', stationPeerId: 'station-a', epoch: 2 },
+      { actorPtid: 'actor-a', stationPeerId: 'station-b', epoch: 3 },
+    ]) {
+      env.switchScope(next);
+      await env.owner.bootstrap();
+      expect(env.tables()).toEqual({ texts: {}, attachments: {} });
+    }
+    env.switchScope({ actorPtid: 'actor-a', stationPeerId: 'station-a', epoch: 4 });
+    await env.owner.bootstrap();
+    expect(env.tables().texts.conv).toBe('original unsent');
+    expect(env.tables().attachments.conv).toEqual([makeRef()]);
+  });
+
+  it('rejects late hydration from the previous Session epoch', async () => {
+    const env = setup();
+    await env.repository().write('task-composer', buildAgentComposerDraftDocument({
+      texts: { conv: 'old account data' }, attachments: {},
+    }, null));
+    const oldHydration = env.owner.bootstrap();
+    env.switchScope({ actorPtid: 'actor-b', stationPeerId: 'station-a', epoch: 2 });
+    const newHydration = env.owner.bootstrap();
+    await Promise.all([oldHydration, newHydration]);
+    expect(env.tables().texts).toEqual({});
+  });
+
+  it('preserves typing and explicit clearing while saved drafts are being read', async () => {
+    const env = setup();
+    await env.repository().write('task-composer', buildAgentComposerDraftDocument({
+      texts: { conv: 'saved', untouched: 'keep' }, attachments: { conv: [makeRef()] },
+    }, null));
+    const hydration = env.owner.bootstrap();
+    env.apply({ texts: { conv: 'typed now' }, attachments: { conv: [makeRef()] } });
+    env.apply({ texts: { conv: 'typed now' }, attachments: {} });
+    await hydration;
+    await env.owner.flush();
+    expect(env.tables()).toEqual({ texts: { conv: 'typed now', untouched: 'keep' }, attachments: {} });
+    env.owner.teardown();
+    await env.owner.bootstrap();
+    expect(env.tables().texts.conv).toBe('typed now');
+    expect(env.tables().attachments.conv).toBeUndefined();
+  });
+
+  it('ignores unscoped legacy drafts and removes only a deliberately emptied scoped draft', async () => {
+    const env = setup();
+    const legacy = createDesktopAppStorageRuntime().repositories.agentComposerDrafts;
+    const legacyText = 'unattributed legacy';
+    await legacy.write('task-composer', buildAgentComposerDraftDocument({
+      texts: { secret: legacyText }, attachments: {},
+    }, null));
+    await env.owner.bootstrap();
+    expect(env.tables().texts).toEqual({});
+    env.apply({ texts: { conv: 'draft' }, attachments: {} });
+    await env.owner.flush();
+    env.apply({ texts: {}, attachments: {} });
+    await env.owner.flush();
+    expect(await env.repository().readValue('task-composer')).toBeNull();
+    expect(await legacy.readValue('task-composer')).not.toBeNull();
+  });
+
+  it('never persists before authentication or into the newly selected scope', async () => {
+    const env = setup();
+    env.switchScope(null);
+    await env.owner.bootstrap();
+    env.apply({ texts: { conv: 'unauthenticated' }, attachments: {} });
+    expect(env.values.size).toBe(0);
+    env.switchScope({ actorPtid: 'actor-a', stationPeerId: 'station-a', epoch: 1 });
+    await env.owner.bootstrap();
+    env.apply({ texts: { conv: 'account a' }, attachments: {} });
+    env.switchScope({ actorPtid: 'actor-b', stationPeerId: 'station-a', epoch: 2 });
+    env.apply({ texts: { conv: 'late a change' }, attachments: {} });
+    await env.owner.bootstrap();
+    await env.owner.flush();
+    expect(await env.repository('actor-b').readValue('task-composer')).toBeNull();
+    const saved = parseAgentComposerDraftDocument(await env.repository().readValue('task-composer'));
+    expect(saved?.drafts.conv.text).toBe('account a');
+  });
+
+  it('keeps live edits and saved data when storage cannot be read, then retries hydration', async () => {
+    const env = setup();
+    await env.repository().write('task-composer', buildAgentComposerDraftDocument({
+      texts: { untouched: 'saved original' }, attachments: {},
+    }, null));
+    const original = env.storage.getItem;
+    env.storage.getItem = () => { throw new Error('temporarily unreadable'); };
+    await env.owner.bootstrap();
+    env.apply({ texts: { live: 'keep typing' }, attachments: {} });
+    await env.owner.flush();
+    env.storage.getItem = original;
+    expect(parseAgentComposerDraftDocument(
+      await env.repository().readValue('task-composer'),
+    )?.drafts.untouched.text).toBe('saved original');
+    await env.owner.bootstrap();
+    expect(env.tables().texts).toEqual({ untouched: 'saved original', live: 'keep typing' });
   });
 });

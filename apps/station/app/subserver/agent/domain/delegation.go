@@ -21,6 +21,7 @@ const (
 	DelegationStatusCompleted DelegationStatus = "completed"
 	DelegationStatusFailed    DelegationStatus = "failed"
 	DelegationStatusTimeout   DelegationStatus = "timeout"
+	DelegationStatusRunning   DelegationStatus = "running"
 )
 
 type DelegationTask struct {
@@ -32,15 +33,17 @@ type DelegationTask struct {
 }
 
 type DelegationResult struct {
-	TaskID          string
-	ParentTurnID    string
-	TaskDescription string
-	ChildToolset    []string
-	Status          DelegationStatus
-	ResultSummary   string
-	ToolIterations  int
-	StartedAt       time.Time
-	EndedAt         *time.Time
+	TaskID              string
+	ParentTurnID        string
+	ChildConversationID string
+	ChildTurnID         string
+	TaskDescription     string
+	ChildToolset        []string
+	Status              DelegationStatus
+	ResultSummary       string
+	ToolIterations      int
+	StartedAt           time.Time
+	EndedAt             *time.Time
 }
 
 func ComputeChildToolset(parentTools, requestedTools []string) []string {

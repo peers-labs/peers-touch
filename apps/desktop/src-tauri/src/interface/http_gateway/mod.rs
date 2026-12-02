@@ -1654,6 +1654,8 @@ struct GwBrowserNavigateInput {
     session_id: String,
     tab_id: String,
     url: String,
+    #[serde(default)]
+    expected_lease_version: u64,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1667,6 +1669,8 @@ struct GwBrowserElementInput {
     session_id: String,
     tab_id: String,
     element_ref: String,
+    #[serde(default)]
+    expected_lease_version: u64,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1675,6 +1679,8 @@ struct GwBrowserFillInput {
     tab_id: String,
     element_ref: String,
     value: String,
+    #[serde(default)]
+    expected_lease_version: u64,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1702,6 +1708,8 @@ struct GwBrowserStationUpdateInput {
     lease: i32,
     #[serde(default)]
     tabs: Vec<GwBrowserTabInput>,
+    #[serde(default)]
+    expected_lease_version: u64,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -3724,7 +3732,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
             ))
         }
         "agents_delete" => {
-            let input = match parse_args::<AgentIdInput>(args) {
+            let input = match parse_args::<AgentDeleteInput>(args) {
                 Ok(v) => v,
                 Err(e) => return e,
             };
@@ -3738,6 +3746,17 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 &token,
                 input,
             ))
+        }
+        "agents_delete_preview" => {
+            let input = match parse_args::<AgentIdInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let (_, _, token) = match gateway_access_context(state) {
+                Ok(context) => context,
+                Err(error) => return error,
+            };
+            to_json(app_agents::agents_delete_preview(state.station.client(), &token, input))
         }
         "agents_duplicate" => {
             let input = match parse_args::<AgentDuplicateInput>(args) {
@@ -4182,6 +4201,42 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 input,
                 &token,
             ))
+        }
+        "agent_turn_queue_edit" => {
+            let input = match parse_args::<AgentTurnQueueEditInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_turn_queue_edit(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
+        "agent_turn_direction_submit" | "agent_turn_direction_list" | "agent_turn_direction_cancel" => {
+            let input = match parse_args::<app_agent_turn::EncodedTurnDirectionRequest>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            match cmd {
+                "agent_turn_direction_submit" => to_json(app_agent_turn::agent_turn_direction_submit(
+                    state.station.client(), input, &token,
+                )),
+                "agent_turn_direction_list" => to_json(app_agent_turn::agent_turn_direction_list(
+                    state.station.client(), input, &token,
+                )),
+                _ => to_json(app_agent_turn::agent_turn_direction_cancel(
+                    state.station.client(), input, &token,
+                )),
+            }
         }
         "agent_submit_tool_decision" => {
             let input = match parse_args::<AgentToolDecisionIntentInput>(args) {
@@ -5408,6 +5463,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
             let token = http_gateway_bearer_token(state).unwrap_or_default();
             to_json(app_skills_market::skills_market_sync(
                 state.station.client(),
+                &actor_ptid_from_state(state).unwrap_or_default(),
                 input,
                 &token,
             ))
@@ -5417,14 +5473,18 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Ok(v) => v,
                 Err(e) => return e,
             };
-            to_json(app_skills_market::skills_market_list_skills(input))
+            to_json(app_skills_market::skills_market_list_skills(
+                &actor_ptid_from_state(state).unwrap_or_default(), input,
+            ))
         }
         "skills_market_detail" => {
             let input = match parse_args::<SkillMarketDetailInput>(args) {
                 Ok(v) => v,
                 Err(e) => return e,
             };
-            to_json(app_skills_market::skills_market_detail(input))
+            to_json(app_skills_market::skills_market_detail(
+                &actor_ptid_from_state(state).unwrap_or_default(), input,
+            ))
         }
         "skills_market_install" => {
             let input = match parse_args::<SkillMarketDetailInput>(args) {
@@ -8710,12 +8770,31 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Ok(app) => app,
                 Err(e) => return e,
             };
-            match tauri::async_runtime::block_on(
-                crate::application::browser::navigate(app, &input.session_id, input.tab_id, input.url),
-            ) {
+            match tauri::async_runtime::block_on(async {
+                let _control = crate::application::browser::acquire_agent_control(
+                    &input.session_id, input.expected_lease_version, true,
+                ).await?;
+                crate::application::browser::navigate(app, &input.session_id, input.tab_id, input.url).await
+            }) {
                 Ok(meta) => to_json(AppResult::success(meta)),
                 Err(error) => browser_app_failure(&error),
             }
+        }
+        "browser_control" => {
+            let input = match parse_args::<crate::interface::tauri_commands::browser::BrowserControlInput>(args) {
+                Ok(value) => value, Err(error) => return error,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(token) => token, None => return to_json(unauthorized_error()),
+            };
+            let app = match runtime.app_handle("browser_control") {
+                Ok(app) => app, Err(error) => return error,
+            };
+            to_json(tauri::async_runtime::block_on(
+                crate::interface::tauri_commands::browser::browser_control_with_station(
+                    app, input, state.station.client().clone(), token,
+                ),
+            ))
         }
         "browser_inspect" => {
             let input = match parse_args::<GwBrowserSessionInput>(args) {
@@ -8750,15 +8829,18 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Ok(app) => app,
                 Err(e) => return e,
             };
-            match tauri::async_runtime::block_on(
+            match tauri::async_runtime::block_on(async {
+                let _control = crate::application::browser::acquire_agent_control(
+                    &input.session_id, input.expected_lease_version, true,
+                ).await?;
                 crate::application::browser::fill(
                     app,
                     &input.session_id,
                     input.tab_id,
                     input.element_ref,
                     input.value,
-                ),
-            ) {
+                ).await
+            }) {
                 Ok(meta) => to_json(AppResult::success(meta)),
                 Err(error) => browser_app_failure(&error),
             }
@@ -8772,14 +8854,17 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Ok(app) => app,
                 Err(e) => return e,
             };
-            match tauri::async_runtime::block_on(
+            match tauri::async_runtime::block_on(async {
+                let _control = crate::application::browser::acquire_agent_control(
+                    &input.session_id, input.expected_lease_version, true,
+                ).await?;
                 crate::application::browser::submit(
                     app,
                     &input.session_id,
                     input.tab_id,
                     input.element_ref,
-                ),
-            ) {
+                ).await
+            }) {
                 Ok(meta) => to_json(AppResult::success(meta)),
                 Err(error) => browser_app_failure(&error),
             }
@@ -8863,6 +8948,8 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                     status: input.status,
                     lease: input.lease,
                     tabs,
+                    expected_lease_version: input.expected_lease_version,
+                    ..Default::default()
                 },
             ))
         }
@@ -9154,6 +9241,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 adopted_attachment_refs: input.adopted_attachment_refs,
                 client_idempotency_key: input.client_idempotency_key,
                 source_tool_call_id: input.source_tool_call_id,
+                source_turn_artifact_id: input.source_turn_artifact_id,
             };
             to_json_proto(app_logical_artifact::claim_version(
                 state.station.client(),

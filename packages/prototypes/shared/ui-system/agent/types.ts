@@ -17,7 +17,6 @@ export interface AgentRecord {
   avatarMode: AvatarMode;
   avatarValue: string;
   status: AgentStatus;
-  defaultModel: string;
   topicCount: number;
   pinned?: boolean;
   /** Production keeps the built-in assistant undeletable. */
@@ -33,6 +32,16 @@ export interface TopicRecord {
   updatedAt: string;
   messageCount: number;
   draft: string;
+  /** Independent conversation ancestry; never a sub-agent or superseded leg. */
+  fork?: {
+    sourceTopicId: string;
+    sourceTitle: string;
+    beforeMessageId?: string;
+    afterMessageId?: string;
+    prompt: string;
+    rootTopicId: string;
+    createdAt: string;
+  };
 }
 
 /** Right work-area tools, identical id set to the production workbench. */
@@ -42,20 +51,36 @@ export type WorkbenchToolId =
   | 'browser'
   | 'terminal'
   | 'memory'
-  | 'branches';
+  | 'branches'
+  | 'schedule';
 
-export type AgentSurface = 'chat' | 'profile';
+export type AgentSurface = 'chat' | 'profile' | 'create-profile';
 
 export interface AgentNavigationRequest {
   nonce: number;
-  kind: 'agent' | 'topic' | 'profile';
+  kind: 'agent' | 'topic' | 'profile' | 'create';
   agentId?: string;
   topicId?: string;
 }
 
+/** Read-only projection for shell commands; writable state stays in AgentFeature. */
+export type AgentCommandCatalog = {
+  agents: readonly Pick<AgentRecord, 'id' | 'name' | 'description'>[];
+  topics: readonly Pick<TopicRecord, 'id' | 'agentId' | 'title' | 'updatedAt'>[];
+};
+
 /** Mirrors deriveAgentWorkbenchLayout breakpoints (900 / 560). */
 export const NARROW_WIDTH = 900;
 export const ULTRA_NARROW_WIDTH = 560;
+
+/* Left rails yield to the reading floor. Workbench width is an independent
+   overlay preference and never consumes this layout budget. */
+export const ROSTER_WIDTH = 230;
+export const ROSTER_COLLAPSED_WIDTH = 48;
+export const TOPIC_WIDTH = 238;
+export const TOPIC_COLLAPSED_WIDTH = 48;
+export const WORKBENCH_PANEL_WIDTH = 420;
+export const CONVERSATION_FLOOR_WIDTH = 400;
 
 export type RailState = 'expanded' | 'collapsed' | 'hidden';
 
@@ -64,5 +89,6 @@ export interface WorkbenchLayout {
   ultraNarrow: boolean;
   agentRail: RailState;
   topicRail: RailState;
+  /** The workbench component is mounted (floating rail entry always exists). */
   workbenchVisible: boolean;
 }

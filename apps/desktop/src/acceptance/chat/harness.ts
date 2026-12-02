@@ -9,9 +9,10 @@ import {
 } from '../../runtimes/chatStorageRuntime';
 import { installAuthenticatedCriticalRuntimes } from '../../services/appRuntime';
 import { api, RustCommandException } from '../../services/desktop_api';
-import { searchService } from '../../services/search';
+import { captureSearchIdentity, searchService } from '../../services/search';
 import {
   ResourceRefSchema, ResolvedResourceSchema, SearchKind, SearchReadStateSchema, SearchResponseSchema,
+  SourceReadStateSchema,
 } from '../../gen/proto/domain/search/search_pb';
 import { dispatchRealtimeFrameForAcceptance } from '../../services/eventStream';
 import { imServiceV1 } from '../../services/im-service';
@@ -23,7 +24,8 @@ import {
 import { useRelationshipsStore } from '../../store/relationships';
 import { useMessagingRecoveryStore } from '../../store/messagingRecovery';
 import { useSessionStore } from '../../store/session';
-import { useSearchStore } from '../../store/search';
+import { useSearchStore, type SearchActionObservation, type SearchReadOperation, type SearchRowReadAssociation } from '../../store/search';
+import { findSearchRowRead } from '../../runtimes/searchFrames';
 import { socialThreadKey, useSocialChatStore } from '../../store/socialChat';
 import { messageGroupSeq, type SocialMessage } from '../../store/socialProjection';
 import { useNavigationBadgeStore } from '../../store/navigationBadges';
@@ -41,6 +43,8 @@ import { registerAcceptanceHarness } from '../registry';
 import { requireCanonicalAcceptancePtid } from './identity';
 import { nativeAcceptanceBridge } from './nativeBridge';
 import { runChatPasswordLogin } from './passwordLogin';
+import { observeSearchFunctionNavigation, observeSearchTextDigests } from './searchPresentation';
+import { observeSearchMessagingTarget } from './searchTargetObservation';
 
 interface LoginInput {
   account: string;
@@ -72,6 +76,20 @@ interface SearchMessagesInput {
 }
 
 type StorageBatchScenarioInput = ChatStorageBatchAcceptanceScenario;
+
+function searchReadJson(read: SearchReadOperation) {
+  return { ...read, sources: read.sources.map(source => toJson(SourceReadStateSchema, source)) };
+}
+
+function searchActionJson(action: SearchActionObservation) {
+  return structuredClone({ ...action, calls: action.calls.map(call => ({
+    ...call, responseRead: call.responseRead ? searchReadJson(call.responseRead) : null,
+  })) });
+}
+
+function searchRowReadJson(row: SearchRowReadAssociation) {
+  return { ...row, resource: toJson(ResourceRefSchema, row.resource) };
+}
 
 interface CreateGroupInput {
   name: string;
@@ -642,15 +660,72 @@ export function installAcceptanceHarness(): void {
       return toJson(SearchReadStateSchema, await searchService.readState());
     },
 
-    async deviceSearchPresentation() {
+    async deviceSearchPresentation({ includeTextDigests = false }: { includeTextDigests?: boolean } = {}) {
       const view = useSearchStore.getState();
+      const identity = captureSearchIdentity();
+      const observation = view.readObservation;
+      const missingRows = (view.response?.items ?? []).flatMap(item => {
+        const row = findSearchRowRead(item, observation);
+        const read = observation?.reads.find(operation => operation.requestId === row?.requestId);
+        return row && read && read.identity === identity && read.query === view.displayedQuery
+          && read.mode === view.displayedMode && read.filter === view.displayedFilter
+          ? [] : [{ sourceId: item.sourceId, resource: item.resource ? toJson(ResourceRefSchema, item.resource) : null }];
+      });
+      const textDigests = includeTextDigests && view.response
+        ? await observeSearchTextDigests(view, identity) : undefined;
+      if (textDigests && !textDigests.accepted) return textDigests;
       return {
         open: view.open,
         status: view.status,
         query: view.displayedQuery,
+        mode: view.displayedMode,
         filter: view.displayedFilter,
+        identity,
+        draft: { query: view.query, mode: view.mode, filter: view.contentFilter },
+        actionObservation: view.actionObservation?.identity === identity
+          ? searchActionJson(view.actionObservation) : null,
+        actionHistory: view.actionHistory.filter(action => action.identity === identity).map(searchActionJson),
+        actionHistoryFloor: view.actionHistoryFloor,
+        openRequestId: view.openObservation?.identity === identity
+          ? view.openObservation.requestId : null,
+        functionNavigationSequence: view.functionNavigationObservation?.identity === identity
+          ? view.functionNavigationObservation.sequence : null,
+        currentIntent: view.query.trim() === view.displayedQuery && view.mode === view.displayedMode
+          && view.contentFilter === view.displayedFilter,
+        readObservation: view.response && observation ? {
+          responseRead: observation.responseRead ? searchReadJson(observation.responseRead) : null,
+          reads: observation.reads.map(searchReadJson),
+          rows: observation.rows.map(searchRowReadJson),
+          missingRows,
+        } : null,
         page: view.response ? toJson(SearchResponseSchema, view.response) : null,
+        ...(textDigests ? { textDigests } : {}),
       };
+    },
+
+    // Reads the one already performed Open. Never resolves or reads its target again.
+    async deviceSearchOpenObservation({ requestId }: { requestId: string }) {
+      const observation = useSearchStore.getState().openObservation;
+      if (!observation) return { accepted: false, reason: 'missing' };
+      if (observation.requestId !== requestId) return { accepted: false, reason: 'superseded' };
+      if (observation.identity !== captureSearchIdentity()) return { accepted: false, reason: 'scope-changed' };
+      return {
+        accepted: true,
+        observation: {
+          ...observation,
+          resource: toJson(ResourceRefSchema, observation.resource),
+          rowRead: observation.rowRead ? searchRowReadJson(observation.rowRead) : null,
+          read: observation.read ? searchReadJson(observation.read) : null,
+          resolved: observation.resolved ? toJson(ResolvedResourceSchema, observation.resolved) : null,
+        },
+      };
+    },
+
+    observeSearchTarget: observeSearchMessagingTarget,
+
+    // Local function navigation is observed separately from content Open.
+    async deviceSearchFunctionNavigation({ sequence }: { sequence: number }) {
+      return observeSearchFunctionNavigation(sequence);
     },
 
     async deviceSearchPage({ query, requestId, cursor = '', kinds = [SearchKind.MESSAGE] }: {
@@ -887,9 +962,12 @@ export function installAcceptanceHarness(): void {
         },
       );
       await refreshConversation(kind, conversationId);
+      if (threadRootMessageId) {
+        await useSocialChatStore.getState().loadThreadMessages(conversationId, threadRootMessageId, kind);
+      }
       return {
         ...outcome,
-        projection: interactionProjection(kind, conversationId, outcome.messageId),
+        projection: interactionProjection(kind, conversationId, outcome.messageId, threadRootMessageId),
       };
     },
 

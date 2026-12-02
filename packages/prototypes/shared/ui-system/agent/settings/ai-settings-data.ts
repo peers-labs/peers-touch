@@ -8,8 +8,7 @@
 import type { IconId } from '@peers-touch/ui-assets';
 import type { StringKey } from '../../prefs';
 import type {
-  CatalogPackage, CronJobRecord, McpServerRecord, ProviderRecord,
-  SkillRecord, AiSectionId,
+  CatalogPackage, CronJobRecord, ProviderRecord, AiSectionId,
 } from './types';
 
 export const AI_SECTIONS: ReadonlyArray<{ id: AiSectionId; iconId: IconId; labelKey: StringKey; descKey: StringKey }> = [
@@ -58,33 +57,6 @@ export const SEED_CATALOG: readonly CatalogPackage[] = [
   { id: 'pkg-source-reader', name: 'Source Reader', publisher: 'Peers', type: 'Skill', installed: true },
   { id: 'pkg-browser-tools', name: 'Browser Tools', publisher: 'Peers', type: 'MCP', installed: false },
   { id: 'pkg-coverage-audit', name: 'Coverage Audit', publisher: 'Peers', type: 'Skill', installed: false },
-];
-
-export const SEED_SKILLS: readonly SkillRecord[] = [
-  { id: 'sk-meeting-digest', name: '会议纪要', desc: '自动生成会议纪要与行动项', source: 'peers', scan: 'passed', enabled: true, installed: true },
-  { id: 'sk-commit-helper', name: '提交助手', desc: '生成规范提交信息', source: 'peers', scan: 'warning', enabled: true, installed: true },
-  { id: 'sk-builtin-search', name: '内置检索', desc: '工作区语义检索', source: 'builtin', scan: 'passed', enabled: true, installed: true },
-  { id: 'sk-code-reviewer', name: 'Code Reviewer', desc: '差异审查与风险提示', source: 'peers', scan: 'passed', enabled: false, installed: false },
-];
-
-export const SEED_MCP: readonly McpServerRecord[] = [
-  {
-    id: 'mcp-fs', name: 'filesystem', transport: 'stdio',
-    endpoint: 'npx -y @modelcontextprotocol/server-filesystem /docs',
-    enabled: true, toolCount: 6, reachable: 'ok',
-    tools: ['read', 'write', 'list', 'move', 'search', 'delete'],
-  },
-  {
-    id: 'mcp-browser', name: 'integrated_browser', transport: 'http',
-    endpoint: 'http://127.0.0.1:9222/mcp',
-    enabled: true, toolCount: 3, reachable: 'ok',
-    tools: ['navigate', 'click', 'snapshot'],
-  },
-  {
-    id: 'mcp-github', name: 'github', transport: 'sse',
-    endpoint: 'https://mcp.example.com/github/sse',
-    enabled: false, toolCount: 0, reachable: 'idle', tools: [],
-  },
 ];
 
 const DAY = 86_400_000;

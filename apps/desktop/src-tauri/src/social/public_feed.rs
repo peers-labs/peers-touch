@@ -180,9 +180,8 @@ pub fn social_public_feed_submit(state: State<'_, Arc<AppState>>, window: Window
     }
     let head = response.head.as_ref().ok_or("FEED_INVALID")?;
     p.store.confirm(&p.actor, &p.root, &input.command_id, head)?;
-    // Network success may arrive after logout, account switch, device restart
-    // or Station replacement. Such an ACK cannot touch the new session.
-    let _identity = state.identity_transition.lock().map_err(|_| "FEED_SESSION_CHANGED")?;
+    // The ACK guard remains held through confirmation and this final check.
+    // Acquiring the same non-reentrant mutex again would block this command.
     validate_prepared(&state, &window, &p)?;
     let result = json!({"commandId": input.command_id, "state": "COMMITTED",
         "sourceState": "COMMITTED", "duplicate": response.duplicate,

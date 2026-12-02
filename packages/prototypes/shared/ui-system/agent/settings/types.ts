@@ -28,6 +28,8 @@ export interface ProviderRecord {
   name: string;
   kind: ProviderKind;
   enabled: boolean;
+  /** Connection administration is dashboard-owned; the Agent client receives
+      these values but never renders or edits them in its AI settings. */
   apiKey: string;
   baseUrl: string;
   models: ModelRecord[];
@@ -45,32 +47,6 @@ export interface CatalogPackage {
   publisher: string;
   type: CatalogPackageType;
   installed: boolean;
-}
-
-export type SkillSource = 'builtin' | 'peers' | 'user';
-export type ScanState = 'passed' | 'warning';
-
-export interface SkillRecord {
-  id: string;
-  name: string;
-  desc: string;
-  source: SkillSource;
-  scan: ScanState;
-  enabled: boolean;
-  installed: boolean;
-}
-
-export type McpTransport = 'stdio' | 'http' | 'sse';
-
-export interface McpServerRecord {
-  id: string;
-  name: string;
-  transport: McpTransport;
-  endpoint: string;
-  enabled: boolean;
-  toolCount: number;
-  tools: string[];
-  reachable: Reachability;
 }
 
 /* ---- memory ----------------------------------------------------------- */

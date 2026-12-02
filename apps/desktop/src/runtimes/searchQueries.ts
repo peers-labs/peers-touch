@@ -6,11 +6,13 @@ import {
   searchResponseCurrent, searchResponseDeadline, searchRowKey, sourceStateIdentity,
   subscribeSearchFrames,
 } from '../services/search';
-import { useSearchStore, type SearchContentFilter, type SearchMode, type SearchTraversal } from '../store/search';
+import { useSearchStore, type SearchContentFilter, type SearchMode, type SearchTraversal, type SearchReadObservation, type SearchReadOperation } from '../store/search';
 import {
   isSameProgressiveItem, mergeProgressiveFrame, retainTransientlyUnavailableSources,
+  selectSearchReadObservation,
 } from './searchFrames';
 import { structuralEqual } from '../utils/structuralEqual';
+import { finishSearchAction, finishSearchCall, observeSearchCall } from './searchOperationObservation';
 
 const MAX_FRAMES = 32;
 const MAX_ITEMS = 640;
@@ -22,6 +24,11 @@ type ContentMode = Exclude<SearchMode, 'functions'>;
 interface Frame {
   query: string; mode: ContentMode; filter: SearchContentFilter;
   response: SearchResponse; traversal: SearchTraversal;
+  readObservation: SearchReadObservation;
+}
+interface ReadFrame {
+  response: SearchResponse;
+  readObservation: SearchReadObservation;
 }
 const client = new QueryClient({ defaultOptions: { queries: {
   retry: false, gcTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
@@ -45,8 +52,12 @@ interface ActiveFlight {
   query: string;
   mode: ContentMode;
   filter: SearchContentFilter;
-  finalPromise: Promise<SearchResponse>;
-  resolveFinal: (response: SearchResponse) => void;
+  identity: string;
+  locale: string;
+  cursor: string;
+  refresh: boolean;
+  finalPromise: Promise<ReadFrame>;
+  resolveFinal: (frame: ReadFrame) => void;
   rejectFinal: (error: unknown) => void;
   settled: boolean;
 }
@@ -60,7 +71,10 @@ export function activeFlightDraft(): { query: string; filter: SearchContentFilte
 /// When `item` belongs to the current progressive observation, await the same
 /// request's final frame and return that item's authoritative final version.
 /// Never sends another query. Returns null when there is nothing to wait for.
-export async function progressiveFinalItem(item: ResultItem): Promise<ResultItem | null> {
+export async function progressiveFinalItem(item: ResultItem): Promise<{
+  item: ResultItem | null;
+  readObservation: SearchReadObservation | null;
+} | null> {
   const current = flight;
   if (!current || current.mode !== 'submit') return null;
   const progressive = useSearchStore.getState().progressive;
@@ -70,11 +84,30 @@ export async function progressiveFinalItem(item: ResultItem): Promise<ResultItem
     return null;
   }
   try {
-    const response = await current.finalPromise;
-    return response.items.find(final => isSameProgressiveItem(final, item)) ?? null;
+    const frame = await current.finalPromise;
+    return {
+      item: frame.response.items.find(final => isSameProgressiveItem(final, item)) ?? null,
+      readObservation: frame.readObservation,
+    };
   } catch {
-    return null;
+    return { item: null, readObservation: null };
   }
+}
+
+function observeRead(
+  response: SearchResponse,
+  operation: Omit<SearchReadOperation, 'partition' | 'sources'>,
+  stage: 'progressive' | 'final',
+): SearchReadObservation {
+  const read = { ...operation, partition: response.partition, sources: structuredClone(response.sources) };
+  return {
+    responseRead: read,
+    reads: [read],
+    rows: response.items.flatMap(item => item.resource ? [{
+      requestId: operation.requestId, rowKey: searchRowKey(item.resource), sourceId: item.sourceId,
+      resource: structuredClone(item.resource), stage,
+    }] : []),
+  };
 }
 
 function deadline(response: SearchResponse): number {
@@ -116,7 +149,9 @@ function hide(): void {
   expiryTimer = null;
   useSearchStore.setState({
     response: null, displayedQuery: '', displayedMode: 'suggest',
+    readObservation: null,
     progressive: null, progressiveRequestId: null, progressiveSources: [],
+    progressiveReadObservation: null,
   });
 }
 
@@ -131,6 +166,7 @@ function failFlight(error: unknown): void {
 function clearProgressiveObservation(): void {
   useSearchStore.setState({
     progressive: null, progressiveRequestId: null, progressiveSources: [],
+    progressiveReadObservation: null,
   });
 }
 
@@ -143,26 +179,27 @@ async function attachFrameListener(current: () => boolean): Promise<void> {
       if (!activeFlight || decoded.requestId !== activeFlight.id || !current()) return;
       const view = useSearchStore.getState();
       if (view.progressiveRequestId && view.progressiveRequestId !== activeFlight.id) return;
-      // Background refresh of the SAME intent must keep the qualified frame
-      // until the final fused frame arrives. A per-source progressive frame
-      // (public rows while private is still in flight or transiently failed)
-      // would otherwise temporarily erase qualified rows and move the anchor.
-      // Progressive delivery stays live for first-load intents with no
-      // committed frame.
-      const committed = view.response;
-      if (committed && committed.items.length > 0
-        && view.displayedQuery === activeFlight.query
-        && view.displayedMode === 'submit' && view.displayedFilter === activeFlight.filter) {
-        return;
-      }
+      // Keep the qualified displayed frame, including an empty result, until
+      // the newest fused response commits its rows and query together.
+      // Per-source delivery is for first loading or authority concealment,
+      // when the original owner has removed the committed frame.
+      if (view.response) return;
       const previous = view.progressiveRequestId === activeFlight.id ? view.progressive : null;
       const merged = mergeProgressiveFrame(
         previous, decoded.response, decoded.sourceId, view.progressiveSources,
       );
+      const readObservation = observeRead(decoded.response, {
+        requestId: activeFlight.id, identity: activeFlight.identity,
+        query: activeFlight.query, mode: activeFlight.mode, filter: activeFlight.filter,
+        locale: activeFlight.locale, cursor: activeFlight.cursor, refresh: activeFlight.refresh,
+      }, 'progressive');
       useSearchStore.setState({
         progressive: merged.response,
         progressiveRequestId: activeFlight.id,
         progressiveSources: merged.deliveredSources,
+        progressiveReadObservation: selectSearchReadObservation(
+          merged.response, readObservation.responseRead, readObservation, view.progressiveReadObservation,
+        ),
       });
     });
   } catch {
@@ -197,7 +234,10 @@ export function clearSearchQueries(): void {
   ownerState = null;
   stateFlight = null;
   reconcileInFlight = null;
-  useSearchStore.setState({ traversal: null, selectedKey: null, scrollTop: 0 });
+  useSearchStore.setState({
+    traversal: null, selectedKey: null, scrollTop: 0,
+    actionObservation: null, actionHistory: [], actionHistoryFloor: 0,
+  });
   hide();
 }
 
@@ -213,7 +253,11 @@ function presentationPosition(keys: string[], previousKeys: string[]) {
 
 function conceal(response: SearchResponse | null): void {
   // Temporary loss of read authority is not a qualified empty-page observation.
-  useSearchStore.setState({ response });
+  useSearchStore.setState({
+    response,
+    readObservation: response
+      ? selectSearchReadObservation(response, null, useSearchStore.getState().readObservation) : null,
+  });
 }
 
 export function invalidateSearchSources(sourceIds: readonly string[]): boolean {
@@ -236,6 +280,9 @@ export function invalidateSearchSources(sourceIds: readonly string[]): boolean {
   observer?.destroy(); observer = null;
   ownerState = null;
   stateFlight = null;
+  // The prior epoch's shared check cannot satisfy this invalidation wake.
+  // Its finalizer is identity-fenced and cannot clear the replacement flight.
+  reconcileInFlight = null;
   if (response) conceal({
     ...response, items: response.items.filter(item => !affected.has(item.sourceId)),
     nextCursor: '', hasMore: false,
@@ -320,9 +367,13 @@ function publish(frame: Frame): void {
   };
   useSearchStore.setState({
     response, displayedQuery: frame.query, displayedMode: frame.mode,
+    readObservation: selectSearchReadObservation(
+      response, frame.readObservation.responseRead, frame.readObservation, sameContext ? previous.readObservation : null,
+    ),
     displayedFilter: frame.filter,
     traversal: { ...frame.traversal, rowKeys },
     progressive: null, progressiveRequestId: null, progressiveSources: [],
+    progressiveReadObservation: null,
     ...(changed ? { selectedKey: null, scrollTop: 0 }
       : presentationPosition(rowKeys, context.rowKeys)),
   });
@@ -341,26 +392,37 @@ function publish(frame: Frame): void {
   }
 }
 
-export async function runSearchQuery(locale: string, refresh = false, more = false): Promise<void> {
-  if (useSearchStore.getState().opening) return;
+export async function runSearchQuery(locale: string, refresh = false, more = false, action?: number): Promise<void> {
+  if (useSearchStore.getState().opening) {
+    finishSearchAction(action, 'denied');
+    return;
+  }
   stopSearchQuery();
   activeLocale = locale;
   const view = useSearchStore.getState();
-  if (!view.open || view.mode === 'functions' || (!view.query.trim() && view.mode === 'submit')) return;
+  if (!view.open || view.mode === 'functions' || (!view.query.trim() && view.mode === 'submit')) {
+    finishSearchAction(action, view.open && view.mode === 'functions' ? 'settled' : 'denied');
+    return;
+  }
   const identity = captureSearchIdentity();
   const query = view.query.trim();
   const mode = view.mode;
   const context = view.traversal;
   const sameTraversal = !!context && context.identity === identity && context.query === query
     && context.mode === mode && context.filter === view.contentFilter && context.locale === locale;
-  const freshTraversal = !more && sameTraversal && context.noStore && mode === 'submit';
+  const freshTraversal = !more && sameTraversal && mode === 'submit'
+    && (context.noStore || context.ordinal > 0);
   const ordinal = more ? (sameTraversal ? context.ordinal : 0) + 1
     : freshTraversal ? context.ordinal : 0;
   const cursor = more ? view.response?.nextCursor ?? '' : '';
   if (more && (!cursor || view.displayedQuery !== query || view.displayedMode !== mode
-    || view.displayedFilter !== view.contentFilter)) return;
+    || view.displayedFilter !== view.contentFilter)) {
+    finishSearchAction(action, 'denied');
+    return;
+  }
   if (ordinal >= MAX_TRAVERSAL_PAGES) {
     useSearchStore.setState({ status: 'error', errorKey: 'search.error.cursorExpired' });
+    finishSearchAction(action, 'retryable', 'search.error.cursorExpired');
     return;
   }
   let id: string | null = null;
@@ -370,9 +432,9 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
   const progressiveFlight = !more && mode === 'submit';
   let activeFlight: ActiveFlight | null = null;
   if (progressiveFlight) {
-    let resolveFinal!: (response: SearchResponse) => void;
+    let resolveFinal!: (frame: ReadFrame) => void;
     let rejectFinal!: (error: unknown) => void;
-    const finalPromise = new Promise<SearchResponse>((resolve, reject) => {
+    const finalPromise = new Promise<ReadFrame>((resolve, reject) => {
       resolveFinal = resolve;
       rejectFinal = reject;
     });
@@ -381,15 +443,16 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
     finalPromise.catch(() => {});
     activeFlight = {
       id: crypto.randomUUID(), query, mode, filter: view.contentFilter,
+      identity, locale, cursor, refresh: refresh || freshTraversal,
       finalPromise, resolveFinal, rejectFinal, settled: false,
     };
     id = activeFlight.id;
     flight = activeFlight;
   }
-  const settleFlight = (response: SearchResponse): void => {
+  const settleFlight = (frame: ReadFrame): void => {
     if (activeFlight && !activeFlight.settled) {
       activeFlight.settled = true;
-      activeFlight.resolveFinal(response);
+      activeFlight.resolveFinal(frame);
     }
     if (flight === activeFlight) flight = null;
   };
@@ -415,6 +478,7 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
     }));
   }, TRAVERSAL_DEADLINE_MS);
   const token = { cancel: () => {
+    finishSearchAction(action, 'cancelled');
     clearTimeout(timeout);
     cancelNative();
     rejectDeadline(new Error('search_cancelled'));
@@ -433,7 +497,7 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
       conceal(concealChangedSearchSources(view.response, ownerState!));
     }
     const queryKey = [epoch, sourceStateIdentity(ownerState!), mode, view.contentFilter, query, locale,
-      freshTraversal ? `fresh:${ordinal}` : cursor];
+      freshTraversal && context.noStore ? `fresh:${ordinal}` : cursor];
     const baseKey = [...queryKey.slice(0, -1), ''];
     const cached = client.getQueryData<Frame>(queryKey);
     if (cached && !reusable(cached.response)) {
@@ -455,50 +519,87 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
             code: 'CONFLICT', message: 'search traversal failed', details: { search_error_code: code },
           });
         };
-        const read = async (nextCursor: string, force: boolean, requestId?: string): Promise<SearchResponse> => {
+        const read = async (nextCursor: string, force: boolean, requestId?: string): Promise<ReadFrame> => {
           if (timedOut || Date.now() >= until) failure(SearchErrorCode.SOURCE_TIMEOUT);
           if (signal.aborted || !current()) throw new Error('search_cancelled');
-          id = requestId ?? crypto.randomUUID();
-          const response = await Promise.race([expired, mode === 'suggest'
-            ? searchService.suggest(query, id, kinds(view.contentFilter), view.contentFilter === 'attachments')
-            : searchService.submit(query, id, locale, nextCursor, force, kinds(view.contentFilter), view.contentFilter === 'attachments')]);
-          await Promise.race([readState(), expired]);
-          if (signal.aborted || !current()) throw new Error('search_cancelled');
-          if (timedOut || Date.now() >= until) failure(SearchErrorCode.SOURCE_TIMEOUT);
-          if (!valid(response)) failure(SearchErrorCode.SOURCE_CHANGED);
-          return response;
+          const actualId = requestId ?? crypto.randomUUID();
+          id = actualId;
+          const operation = {
+            requestId: actualId, identity, query, mode, filter: view.contentFilter,
+            locale, cursor: nextCursor, refresh: force,
+          };
+          observeSearchCall(action, operation);
+          try {
+            const response = await Promise.race([expired, mode === 'suggest'
+              ? searchService.suggest(query, actualId, kinds(view.contentFilter), view.contentFilter === 'attachments')
+              : searchService.submit(query, actualId, locale, nextCursor, force, kinds(view.contentFilter), view.contentFilter === 'attachments')]);
+            await Promise.race([readState(), expired]);
+            if (signal.aborted || !current()) throw new Error('search_cancelled');
+            if (timedOut || Date.now() >= until) failure(SearchErrorCode.SOURCE_TIMEOUT);
+            if (!valid(response)) failure(SearchErrorCode.SOURCE_CHANGED);
+            const readObservation = observeRead(response, operation, 'final');
+            finishSearchCall(action, actualId, 'succeeded', readObservation.responseRead);
+            return { response, readObservation };
+          } catch (error) {
+            finishSearchCall(action, actualId, 'failed');
+            throw error;
+          }
         };
         try {
-          let response = await read(cursor, refresh || freshTraversal, activeFlight?.id);
-          // Only freshly issued continuations are consumed; intermediate no-store
-          // pages never enter Query storage or the visible projection.
+          const appendPage = (previous: ReadFrame, next: ReadFrame): ReadFrame => {
+            if (next.response.sources.some(source => source.noStore)) return next;
+            const seen = new Set(previous.response.items.map(item => resourceIdentity(item.resource)));
+            const combined = {
+              ...next.response,
+              items: [...previous.response.items, ...next.response.items.filter(item => !seen.has(resourceIdentity(item.resource)))]
+                .slice(0, MAX_VISIBLE_ITEMS),
+              expiresAtUnixMs: next.response.expiresAtUnixMs < previous.response.expiresAtUnixMs
+                ? next.response.expiresAtUnixMs : previous.response.expiresAtUnixMs,
+            };
+            if (combined.items.length >= MAX_VISIBLE_ITEMS) {
+              combined.hasMore = false;
+              combined.nextCursor = '';
+            }
+            return {
+              response: combined,
+              readObservation: selectSearchReadObservation(
+                combined, next.readObservation.responseRead, previous.readObservation, next.readObservation,
+              ),
+            };
+          };
+          let readFrame = await read(cursor, refresh || freshTraversal, activeFlight?.id);
+          let completedOrdinal = freshTraversal ? 0 : ordinal;
+          // Reconstruct the addressed display using newly issued cursors. Stored
+          // results accumulate fresh pages; no-store results retain only the
+          // addressed page. No intermediate page replaces the qualified display.
           for (let page = 0; freshTraversal && page < ordinal; page++) {
-            if (!response.hasMore || !response.nextCursor) failure(SearchErrorCode.SOURCE_CHANGED);
-            response = await read(response.nextCursor, false);
+            if (!readFrame.response.hasMore || !readFrame.response.nextCursor) {
+              if (context.noStore) failure(SearchErrorCode.SOURCE_CHANGED);
+              break;
+            }
+            readFrame = appendPage(readFrame, await read(readFrame.response.nextCursor, false));
+            completedOrdinal++;
           }
           if (more && view.response && !valid(view.response)) failure(SearchErrorCode.SOURCE_CHANGED);
-          const frame = (value: SearchResponse): Frame => ({
-            query, mode, filter: view.contentFilter, response: value,
+          const frame = (value: ReadFrame): Frame => ({
+            ...value, query, mode, filter: view.contentFilter,
             traversal: {
-              identity, query, mode, filter: view.contentFilter, locale, ordinal,
-              noStore: value.sources.some(source => source.noStore),
-              rowKeys: value.items.map(item => searchRowKey(item.resource)),
+              identity, query, mode, filter: view.contentFilter, locale, ordinal: completedOrdinal,
+              noStore: value.response.sources.some(source => source.noStore),
+              rowKeys: value.response.items.map(item => searchRowKey(item.resource)),
             },
           });
-          if (ordinal + 1 >= MAX_TRAVERSAL_PAGES) response = { ...response, hasMore: false, nextCursor: '' };
-          if (!more || !view.response || response.sources.some(source => source.noStore)) {
-            settleFlight(response);
-            return frame(response);
+          if (completedOrdinal + 1 >= MAX_TRAVERSAL_PAGES) {
+            readFrame = { ...readFrame, response: { ...readFrame.response, hasMore: false, nextCursor: '' } };
           }
-          const seen = new Set(view.response.items.map(item => resourceIdentity(item.resource)));
-          const combined = {
-            ...response,
-            items: [...view.response.items, ...response.items.filter(item => !seen.has(resourceIdentity(item.resource)))]
-              .slice(0, MAX_VISIBLE_ITEMS),
-            expiresAtUnixMs: response.expiresAtUnixMs < view.response.expiresAtUnixMs
-              ? response.expiresAtUnixMs : view.response.expiresAtUnixMs,
-          };
-          if (combined.items.length >= MAX_VISIBLE_ITEMS) combined.hasMore = false;
+          if (!more || !view.response || readFrame.response.sources.some(source => source.noStore)) {
+            settleFlight(readFrame);
+            return frame(readFrame);
+          }
+          const combined = appendPage({
+            response: view.response,
+            readObservation: view.readObservation ?? { responseRead: null, reads: [], rows: [] },
+          }, readFrame);
           settleFlight(combined);
           return frame(combined);
         } catch (error) {
@@ -531,8 +632,10 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
           status: result.isError ? 'error' : 'ready', stalled: false,
           errorKey: result.isError ? searchErrorKey(result.error) : null,
         });
+        finishSearchAction(action, result.isError ? 'retryable' : 'settled',
+          result.isError ? searchErrorKey(result.error) : null);
         if (!current()) return;
-        if (result.isError && freshTraversal) hide();
+        if (result.isError && freshTraversal && context.noStore) hide();
         if (more && result.isSuccess && result.data && reusable(result.data.response)) client.setQueryData(baseKey, result.data);
         if (result.isSuccess && result.data?.traversal.noStore) {
           unsubscribe?.(); unsubscribe = null;
@@ -546,7 +649,7 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
     // An explicit native read-state check always precedes Query cache admission.
     const saved = client.getQueryData<Frame>(queryKey);
     if (!refresh && saved && reusable(saved.response)) {
-      settleFlight(saved.response);
+      settleFlight(saved);
       project(observer.getCurrentResult());
     } else {
       // Register the request-scoped native channel before invoking FIND so a
@@ -575,6 +678,8 @@ export async function runSearchQuery(locale: string, refresh = false, more = fal
     useSearchStore.setState(cancelled && hasQualifiedFrame
       ? { status: 'ready', stalled: false, errorKey: null }
       : { status: 'error', stalled: false, errorKey: searchErrorKey(error) });
+    finishSearchAction(action, cancelled ? 'cancelled' : 'retryable',
+      cancelled ? null : searchErrorKey(error));
   }
 }
 
@@ -608,7 +713,9 @@ async function reconcileSearchQueryOnce(locale: string): Promise<void> {
   const view = useSearchStore.getState();
   if (!view.open || view.opening || view.mode === 'functions') return;
   if (view.status === 'loading') {
-    await runSearchQuery(locale);
+    // The current request owns its read-state checks and deadline. A focus
+    // wake cannot cancel a continuation and replace it with the first page.
+    if (!active) await runSearchQuery(locale);
     return;
   }
   const capturedEpoch = epoch;
@@ -616,6 +723,7 @@ async function reconcileSearchQueryOnce(locale: string): Promise<void> {
     await readState();
     let latest = useSearchStore.getState();
     if (capturedEpoch !== epoch || !latest.open || latest.opening) return;
+    if (latest.status === 'loading' && active) return;
     if (latest.response && !valid(latest.response)) {
       conceal(concealChangedSearchSources(latest.response, ownerState!));
       latest = useSearchStore.getState();

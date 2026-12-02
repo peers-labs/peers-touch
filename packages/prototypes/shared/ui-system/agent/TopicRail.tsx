@@ -3,11 +3,10 @@
  * dominant conversation rail.
  *
  * Behavior parity with the production AgentSidebar/TopicRail:
- *  - one selected-Agent name projection (no avatar, no description);
- *  - three equal action slots (new topic / Agent Profile / search); search
- *    replaces the slots in place, Esc/Cancel restores them without shifting
- *    the list;
- *  - a Topics <count> label owns batch selection and destructive delete;
+ *  - no duplicated Agent-name/action header above the topic list;
+ *  - on-demand title search uses the roster's shared search-row geometry;
+ *  - one fixed top toolbar owns count, creation, search and batch organization;
+ *  - only the collapse control stays at the bottom;
  *  - pinned topics precede quiet date groups (today / yesterday / this week
  *    / this month / older month);
  *  - each row exposes pin / rename / delete through an overflow Menu and
@@ -32,7 +31,6 @@ interface TopicRailProps {
   onToggle: () => void;
   onSelect: (id: string) => void;
   onNewTopic: () => void;
-  onOpenProfile: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onDelete: (ids: readonly string[]) => void;
@@ -85,7 +83,7 @@ function groupByDate(topics: readonly TopicRecord[], t: Translate): DateGroup[] 
 
 export function TopicRail({
   agent, topics, selectedTopicId, collapsed, fullWidth = false, onToggle,
-  onSelect, onNewTopic, onOpenProfile, onRename, onPin, onDelete,
+  onSelect, onNewTopic, onRename, onPin, onDelete,
 }: TopicRailProps) {
   const { t } = usePrefsTranslation();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -116,6 +114,20 @@ export function TopicRail({
   const toggleSelected = (id: string) => {
     setSelectedIds(previous =>
       previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]);
+  };
+
+  // Select-all acts on the currently visible (search-filtered) topics,
+  // including rows inside collapsed groups; selections outside that scope are
+  // preserved on uncheck.
+  const selectableIds = useMemo(() => filtered.map(item => item.id), [filtered]);
+  const allSelected = selectableIds.length > 0
+    && selectableIds.every(id => selectedIds.includes(id));
+  const someSelected = !allSelected && selectableIds.some(id => selectedIds.includes(id));
+
+  const toggleSelectAll = (checked: boolean) => {
+    setSelectedIds(previous => (checked
+      ? Array.from(new Set([...previous, ...selectableIds]))
+      : previous.filter(id => !selectableIds.includes(id))));
   };
 
   const startRename = (topic: TopicRecord) => {
@@ -168,7 +180,8 @@ export function TopicRail({
             iconSize={15}
             label={t('agent.common.expand')}
             emphasis="quiet"
-            className="pa-rail__dock"
+            density="compact"
+            className="pa-rail__toggle"
             onActivate={onToggle}
           />
         )}
@@ -185,84 +198,25 @@ export function TopicRail({
       aria-label={t('agent.topic.title')}
       data-pt-topic-rail="expanded"
     >
-      <Flex direction="row" align="center" className="pa-topics__name">
-        <Text strong truncate>{agent.name}</Text>
-      </Flex>
-
-      <Flex direction="row" align="center" gap={4} className="pa-topics__slots">
-        {searchOpen ? (
-          <TextField
-            value={query}
-            aria-label={t('agent.topic.search')}
-            placeholder={t('agent.topic.search')}
-            autoFocus
-            clearable
-            onClear={() => setQuery('')}
-            onValueChange={setQuery}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                setQuery('');
-                setSearchOpen(false);
-              }
-            }}
-            trailing={(
-              <IconButton
-                actionId="agent.topic.search-cancel"
-                iconId="close"
-                iconSize={14}
-                label={t('agent.common.cancel')}
-                emphasis="quiet"
-                density="compact"
-                onActivate={() => {
-                  setQuery('');
-                  setSearchOpen(false);
-                }}
-              />
-            )}
-          />
-        ) : (
-          <>
-            <IconButton
-              actionId="agent.topic.slot-new"
-              iconId="message-square-plus"
-              iconSize={15}
-              label={t('agent.topic.new')}
-              emphasis="quiet"
-              className="pa-slot"
-              onActivate={onNewTopic}
-            />
-            <IconButton
-              actionId="agent.topic.slot-profile"
-              iconId="user"
-              iconSize={15}
-              label={t('agent.common.profile')}
-              emphasis="quiet"
-              className="pa-slot"
-              onActivate={() => onOpenProfile(agent.id)}
-            />
-            <IconButton
-              actionId="agent.topic.slot-search"
-              iconId="search"
-              iconSize={15}
-              label={t('agent.topic.search')}
-              emphasis="quiet"
-              className="pa-slot"
-              onActivate={() => setSearchOpen(true)}
-            />
-          </>
-        )}
-      </Flex>
-
-      <Flex direction="row" align="center" className="pa-topics__count-bar">
-        <Text tone="secondary" className="pa-topics__count">
-          {t('agent.topic.count', { count: topics.length })}
-        </Text>
-        <span className="pa-topics__count-actions">
+      {/* List actions belong above their topics. Search and batch selection
+          use the same reserved header rather than moving the action rail. */}
+      {(!searchOpen || selectionMode) && (
+        <Flex direction="row" align="center" gap={4} className="pa-rail__head pa-topics__toolbar">
           {selectionMode ? (
             <>
-              <Text tone="muted" className="pa-topics__selected-count">
-                {selectedIds.length}
-              </Text>
+              <Checkbox
+                className="pa-topics__select-all"
+                checked={allSelected}
+                indeterminate={someSelected}
+                disabled={selectableIds.length === 0}
+                aria-label={t('agent.topic.batch.selectAll')}
+                data-pt-topic-select-all
+                onCheckedChange={toggleSelectAll}
+              >
+                <span className="pa-topics__select-all-label">{t('agent.topic.batch.selectAll')}</span>
+              </Checkbox>
+              <Text tone="muted" className="pa-topics__selected-count">{selectedIds.length}</Text>
+              <span className="pa-topics__bar-spacer" />
               <IconButton
                 actionId="agent.topic.batch-delete"
                 iconId="delete"
@@ -286,18 +240,89 @@ export function TopicRail({
               />
             </>
           ) : (
-            <IconButton
-              actionId="agent.topic.batch-select"
-              iconId="list-checks"
-              iconSize={14}
-              label={t('agent.topic.batch.select')}
-              emphasis="quiet"
-              density="compact"
-              onActivate={() => setSelectionMode(true)}
-            />
+            <>
+              <Text tone="secondary" className="pa-topics__count">
+                {t('agent.topic.count', { count: topics.length })}
+              </Text>
+              <span className="pa-topics__bar-spacer" />
+              <IconButton
+                actionId="agent.topic.search-open"
+                iconId="search"
+                iconSize={15}
+                label={t('agent.topic.search')}
+                emphasis="quiet"
+                density="compact"
+                onActivate={() => setSearchOpen(true)}
+              />
+              <IconButton
+                actionId="agent.topic.batch-select"
+                iconId="list-checks"
+                iconSize={15}
+                label={t('agent.topic.batch.select')}
+                emphasis="quiet"
+                density="compact"
+                onActivate={() => setSelectionMode(true)}
+              />
+              <IconButton
+                actionId="agent.topic.create"
+                iconId="message-square-plus"
+                iconSize={15}
+                label={t('agent.topic.new')}
+                emphasis="quiet"
+                density="compact"
+                onActivate={onNewTopic}
+              />
+            </>
           )}
-        </span>
-      </Flex>
+        </Flex>
+      )}
+      {searchOpen && !selectionMode && (
+        <Flex direction="row" align="center" className="pa-rail__head pa-topics__search-row">
+          <span className="pa-rail__search-field">
+            <TextField
+              density="compact"
+              clearable
+              autoFocus
+              frameClassName="pa-rail__search-frame"
+              className="pa-rail__search-input"
+              leading={<Icon iconId="search" size={15} />}
+              aria-label={t('agent.topic.search')}
+              placeholder={t('agent.topic.search')}
+              value={query}
+              onClear={() => setQuery('')}
+              onValueChange={setQuery}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation();
+                  setQuery('');
+                  setSearchOpen(false);
+                }
+              }}
+            />
+          </span>
+          <IconButton
+            actionId="agent.topic.batch-select"
+            iconId="list-checks"
+            iconSize={15}
+            label={t('agent.topic.batch.select')}
+            emphasis="quiet"
+            density="compact"
+            onActivate={() => setSelectionMode(true)}
+          />
+          <IconButton
+            actionId="agent.topic.search-cancel"
+            iconId="close"
+            iconSize={15}
+            label={t('agent.common.cancel')}
+            emphasis="quiet"
+            density="compact"
+            onActivate={() => {
+              setQuery('');
+              setSearchOpen(false);
+            }}
+          />
+        </Flex>
+      )}
 
       <ScrollArea className="pa-rail__list">
         {filtered.length === 0
@@ -343,7 +368,8 @@ export function TopicRail({
           iconSize={15}
           label={t('agent.common.collapse')}
           emphasis="quiet"
-          className="pa-rail__dock"
+          density="compact"
+          className="pa-rail__toggle"
           onActivate={onToggle}
         />
       )}
@@ -411,6 +437,7 @@ function TopicGroup({
         actionId={`agent.topic.group.${label}`}
         emphasis="quiet"
         fullWidth
+        contentAlign="start"
         className="pa-date-group__head"
         aria-expanded={!collapsed}
         onActivate={onToggleGroup}
@@ -525,21 +552,15 @@ function TopicRow({
   if (selectionMode) {
     return (
       <Checkbox
-        className="pa-topic-row pa-topic-row--select"
+        presentation="row"
+        labelClassName="pa-topic-row--select"
         data-pt-agent-topic-row={topic.id}
         data-active={active || undefined}
         checked={selected}
         aria-label={topic.title}
         onCheckedChange={onToggleSelected}
       >
-        <span className="pa-topic-row__select-body">
-          <Icon
-            iconId={selected ? 'square-check' : 'square'}
-            size={14}
-            className="pa-topic-row__glyph"
-          />
-          {title}
-        </span>
+        {title}
       </Checkbox>
     );
   }
@@ -553,6 +574,7 @@ function TopicRow({
         actionId={`agent.topic.select.${topic.id}`}
         emphasis="quiet"
         fullWidth
+        contentAlign="start"
         className="pa-topic-row"
         data-active={active || undefined}
         aria-current={active ? 'page' : undefined}

@@ -28,6 +28,25 @@ message SubmitToolApprovalDecisionRequest {
   string payload_hash = 7;
   // Required only when approving the ask_user clarification tool.
   string answer = 8;
+  // Explicit rejection and continuation admission; absent means ordinary denial.
+  ToolApprovalRecoveryIntent recovery = 9;
+}
+
+message ToolApprovalRecoveryIntent {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string source_attempt_id = 3;
+  uint64 expected_conversation_version = 4;
+}
+
+message ToolApprovalRecoveryAcknowledgement {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string source_attempt_id = 3;
+  string attempt_id = 4;
+  string continuation_id = 5;
+  uint64 conversation_version = 6;
+  string agent_id = 7;
 }
 
 enum ToolApprovalDecisionErrorCode {
@@ -51,4 +70,5 @@ message SubmitToolApprovalDecisionResponse {
   string payload_hash = 8;
   ToolApprovalDecisionErrorCode error_code = 9;
   ErrorPayload outcome_error = 10;
+  ToolApprovalRecoveryAcknowledgement recovery = 11;
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import time
 import uuid
@@ -15,6 +16,7 @@ from tooling.acceptance.core import (
     SuiteRuntimeLedger, call_async_harness,
 )
 from tooling.acceptance.gates.chat.device_search_runner import DeviceSearchGate
+from tooling.acceptance.gates.chat.device_search_fixture import social_samples
 from tooling.acceptance.gates.chat.native_support import (
     async_harness, is_native_tauri_url, runtime_station_service,
 )
@@ -31,21 +33,143 @@ REUSE = RuntimeReuseContract.from_dict({
     "allowClientReplacement": False,
 })
 
-RETURN_CONTEXT_JS = """
-const root = document.querySelector('.pt-search-body');
-const rows = root ? [...root.querySelectorAll('.pt-search-row')] : [];
-const anchor = rows.find(row => row.getBoundingClientRect().bottom
-  > root.getBoundingClientRect().top);
-return {
-  query: document.querySelector('.pt-search-field input')?.value || '',
-  filter: document.querySelector('[data-search-filter][aria-selected="true"]')?.dataset.searchFilter || '',
-  selected: root?.querySelector('[aria-selected="true"]')?.dataset.resourceId || '',
-  activeDescendant: document.querySelector('.pt-search-field input')?.getAttribute('aria-activedescendant') || '',
-  items: rows.map(row => ({id: row.dataset.resourceId, sourceId: row.dataset.sourceId})),
-  scrollTop: root?.scrollTop ?? null,
-  anchor: anchor?.dataset.resourceId || '', anchorTop: anchor?.getBoundingClientRect().top ?? null,
+ORIGINAL_COMMENT_AUDIT_JS = """
+const postId = arguments[0], commentId = arguments[1];
+if (window.__PT_ORIGINAL_COMMENT_AUDIT__) throw new Error('comment audit already active');
+const started = performance.now(), records = [];
+let frame = 0, dropped = 0, previous = '', stopped = false;
+const rect = node => node ? Object.fromEntries(
+  ['top', 'bottom', 'left', 'right', 'width', 'height'].map(key => [
+    key, Math.round(node.getBoundingClientRect()[key] * 100) / 100,
+  ]),
+) : null;
+const sample = reason => {
+  const thread = [...document.querySelectorAll('[data-moments-comment-thread]')]
+    .find(node => node.dataset.momentsCommentThread === postId);
+  const target = [...(thread?.querySelectorAll('[data-moments-comment]') || [])]
+    .find(node => node.dataset.momentsComment === commentId);
+  const scroller = document.querySelector('[data-moments-scroller]');
+  const ancestors = [];
+  for (let node = target?.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    ancestors.push({
+      tag: node.tagName, classes: [...node.classList], rect: rect(node),
+      scrollTop: node.scrollTop, scrollHeight: node.scrollHeight,
+      clientHeight: node.clientHeight, overflowY: style.overflowY,
+      scrollBehavior: style.scrollBehavior, overflowAnchor: style.overflowAnchor,
+    });
+  }
+  const state = {
+    visibilityState: document.visibilityState, searchOpen: !!document.querySelector('.pt-search-field'),
+    targetPresent: !!target, highlighted: target?.dataset.highlighted === 'true',
+    focused: !!target && document.activeElement === target,
+    target: rect(target), thread: rect(thread), commentCount:
+      thread?.querySelectorAll('[data-moments-comment]').length || 0,
+    pending: !!thread?.querySelector('[aria-busy="true"]'),
+    scroller: scroller ? {rect: rect(scroller), scrollTop: scroller.scrollTop,
+      scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight} : null,
+    ancestors,
+  };
+  const signature = JSON.stringify(state);
+  if (reason !== 'frame' || signature !== previous) {
+    const record = {elapsedMs: Math.round(performance.now() - started), reason, ...state};
+    if (records.length < 512) records.push(record);
+    else dropped += 1;
+    previous = signature;
+    return record;
+  }
+};
+const onFocus = () => sample('focusin');
+const onScroll = () => sample('scroll');
+const observer = new MutationObserver(() => sample('mutation'));
+observer.observe(document.body, {subtree: true, childList: true, attributes: true,
+  attributeFilter: ['class', 'data-highlighted', 'aria-busy']});
+document.addEventListener('focusin', onFocus, true);
+document.addEventListener('scroll', onScroll, true);
+const tick = () => {
+  if (stopped) return;
+  sample('frame');
+  frame = requestAnimationFrame(tick);
+};
+sample('before-open');
+frame = requestAnimationFrame(tick);
+window.__PT_ORIGINAL_COMMENT_AUDIT__ = {
+  acquired(receipt) {
+    this.acquisition = receipt;
+    sample('acquisition-complete');
+  },
+  stop() {
+    stopped = true;
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    document.removeEventListener('focusin', onFocus, true);
+    document.removeEventListener('scroll', onScroll, true);
+    const final = sample('final');
+    delete window.__PT_ORIGINAL_COMMENT_AUDIT__;
+    return {postId, commentId, records, final, dropped,
+      acquisition: this.acquisition, cleanupComplete: true};
+  },
 };
 """
+
+
+def original_comment_audit_violation(audit: Any) -> str | None:
+    """Judge every destination observation, including failures before recovery."""
+    if not isinstance(audit, dict) or audit.get("cleanupComplete") is not True:
+        return "comment audit cleanup is incomplete"
+    if audit.get("dropped") != 0:
+        return "comment audit dropped observations"
+    records = audit.get("records")
+    final = audit.get("final")
+    if not isinstance(records, list) or not isinstance(final, dict):
+        return "comment audit observations are missing"
+    start = next((index for index, record in enumerate(records)
+                  if isinstance(record, dict) and record.get("focused")
+                  and record.get("searchOpen") is False), None)
+    if start is None:
+        return "comment audit never observed the original focused target"
+
+    def valid_rect(rect: Any) -> bool:
+        return isinstance(rect, dict) and all(
+            isinstance(rect.get(key), (int, float)) and math.isfinite(rect[key])
+            for key in ("top", "bottom", "left", "right", "height", "width")
+        ) and rect["height"] > 0 and rect["width"] > 0
+
+    observed = [*records[start:], final]
+    for record in observed:
+        when = record.get("elapsedMs") if isinstance(record, dict) else None
+        if not isinstance(record, dict) or not all((
+            record.get("visibilityState") == "visible", record.get("searchOpen") is False,
+            record.get("targetPresent"), record.get("highlighted"), record.get("focused"),
+        )):
+            return f"original comment target or focus was lost at {when}ms"
+        scroller = record.get("scroller") or {}
+        stage = next((node for node in record.get("ancestors", [])
+                      if "ds-stage" in node.get("classes", [])), {})
+        bounds, viewport, target = scroller.get("rect"), stage.get("rect"), record.get("target")
+        if not all(map(valid_rect, (bounds, viewport, target))):
+            return f"original comment viewport geometry is missing at {when}ms"
+        client_height = scroller.get("clientHeight")
+        if not isinstance(client_height, (int, float)) or not math.isfinite(client_height):
+            return f"original comment scroller height is missing at {when}ms"
+        if not all((
+            bounds["top"] >= viewport["top"] - 1, bounds["bottom"] <= viewport["bottom"] + 1,
+            bounds["left"] >= viewport["left"] - 1, bounds["right"] <= viewport["right"] + 1,
+            client_height <= viewport["height"] + 1,
+        )):
+            return f"original comment scroller escaped its container at {when}ms"
+        if not all((
+            target["top"] >= bounds["top"] - 1, target["bottom"] <= bounds["bottom"] + 1,
+            target["left"] >= bounds["left"] - 1, target["right"] <= bounds["right"] + 1,
+        )):
+            return f"original comment target was clipped at {when}ms"
+    acquisition = audit.get("acquisition") or {}
+    if acquisition.get("acquired") is not True or acquisition.get("postId") != audit.get("postId") \
+            or not isinstance(acquisition.get("generation"), int):
+        return "original viewport acquisition completion is missing"
+    if not any(record.get("reason") == "acquisition-complete" for record in observed):
+        return "comment audit ended before viewport acquisition completed"
+    return None
 
 
 class SocialContentSearchDesktopGate(DeviceSearchGate):
@@ -57,6 +181,32 @@ class SocialContentSearchDesktopGate(DeviceSearchGate):
     # The session fence replays a real cursor from the inherited Search owner.
     # Its 20-row page needs 21 committed rows; no Chat pagination Gate is run.
     history_count = 21
+    replay_required_operations = (
+        {"id": "public_post", "kind": "content-open", "sampleKey": "public-post"},
+        {"id": "private_post", "kind": "content-open", "sampleKey": "private-post"},
+        {"id": "public_old_comment", "kind": "content-open", "sampleKey": "public-comment"},
+        {"id": "private_old_comment", "kind": "content-open", "sampleKey": "private-comment"},
+    )
+    replay_required_assertions = {
+        "native_runtime", "source_build_runtime_identity", "mixed_public_private_messages",
+        "social_source_coverage", "messages_filter", "social_filter", "social_pagination",
+        "public_post_open", "private_post_open", "public_old_comment_open", "private_old_comment_open",
+        "public_post_return", "private_post_return", "public_old_comment_return", "private_old_comment_return",
+        "public_post_issued_binding", "private_post_issued_binding",
+        "public_old_comment_issued_binding", "private_old_comment_issued_binding",
+        "public_old_comment_continuous_viewport", "private_old_comment_continuous_viewport",
+        "private_old_comment_internal_scroll", "block_fixture_references", "block_fixture_visible",
+        "relationship_before_block", "blocked_social_source",
+        "blocked_reference_0", "blocked_reference_1", "blocked_reference_2", "blocked_reference_3",
+        "social_source_partial", "social_source_recovered", "private_parent_delete",
+        "deleted_private_reference", "public_parent_delete", "deleted_public_reference",
+        "private_account_before_switch", "private_account_after_switch", "private_account_reference",
+        "social_logout_concealment", "logout_search_scope", "social_resources_released",
+    }
+
+    @property
+    def common_social_samples(self) -> tuple:
+        return social_samples(self.query, self.token)
 
     def surface(self) -> dict[str, Any]:
         rendering = super().surface()
@@ -145,7 +295,7 @@ return [...document.querySelectorAll('.pt-search-row')].map(row => row.dataset.r
         self.receiver.semantic_key_sequence(self.field(), *roving_keys)
         try:
             self.wait_js(
-                "document.querySelector('.pt-search-row[aria-selected=\"true\"]')"
+                "document.querySelector('.pt-search-row.is-active')"
                 f"?.dataset.resourceId === {json.dumps(resource_id)}",
                 "selected original resource before Open",
             )
@@ -159,25 +309,13 @@ return {
   inputValue: document.querySelector('.pt-search-field input')?.value || '',
   rows: [...document.querySelectorAll('.pt-search-row')].map(row => ({
     resourceId: row.dataset.resourceId,
-    ariaSelected: row.getAttribute('aria-selected'),
+    selected: row.classList.contains('is-active'),
+    tabIndex: row.tabIndex,
   })),
 };
 """)
             raise
-        return self.receiver.execute_script(RETURN_CONTEXT_JS)
-
-    @staticmethod
-    def return_context_matches(before: dict, after: dict) -> bool:
-        return bool(
-            before.get("selected") and before.get("items") and before.get("anchor")
-            and all(before.get(key) == after.get(key) for key in (
-                "query", "filter", "selected", "activeDescendant", "items", "anchor",
-            ))
-            and before.get("scrollTop") is not None and after.get("scrollTop") is not None
-            and abs(before["scrollTop"] - after["scrollTop"]) <= 1
-            and before.get("anchorTop") is not None and after.get("anchorTop") is not None
-            and abs(before["anchorTop"] - after["anchorTop"]) <= 1
-        )
+        return self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS)
 
     def return_search(self, name: str, before: dict, text: str) -> None:
         context = self.report.runtime["search"].setdefault("returnContext", {}).setdefault(
@@ -192,13 +330,13 @@ return {
                 self.surface()["query"] == self.query
                 and self.receiver.find_element('[data-search-filter="social"]')
                 .get_attribute("aria-selected") == "true" and text in self.rows()
-                and self.return_context_matches(
-                    before, self.receiver.execute_script(RETURN_CONTEXT_JS),
+                and search_capture.search_return_context_matches(
+                    before, self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS),
                 )
-            ))
+            ), observation=self.replay.observe_frame)
         finally:
             try:
-                context["after"] = self.receiver.execute_script(RETURN_CONTEXT_JS)
+                context["after"] = self.receiver.execute_script(search_capture.SEARCH_RETURN_CONTEXT_JS)
             except Exception as error:
                 context["afterDiagnosticError"] = str(error)
         self.reconcile_continuity(name + "_return")
@@ -244,14 +382,25 @@ return {
             raise GateError("native Social Search has no current presented result page")
         return result["page"]
 
-    def select(self, kind: str) -> None:
+    def select(self, kind: str, *, replay_name: str | None = None) -> None:
         self.open_search()
+        pending = self.replay.begin_action(replay_name + "_filter", {
+            "kind": "filter", "filterId": kind,
+        }) if replay_name else None
         self.receiver.find_element(f'[data-search-filter="{kind}"]', 20).click()
-        self.fill(self.query)
+        if pending:
+            self.settled()
+            self.replay.finish_action(pending)
+        self.fill(self.query, replay_name=replay_name + "_query" if replay_name else None)
         # Reapply the real filter submit boundary: Enter on a retained keyboard
         # selection opens that row instead of submitting the current query.
+        pending = self.replay.begin_action(replay_name + "_submit_filter", {
+            "kind": "filter", "filterId": kind,
+        }) if replay_name else None
         self.receiver.find_element(f'[data-search-filter="{kind}"]', 20).click()
         self.settled()
+        if pending:
+            self.replay.finish_action(pending)
 
     def item(self, resource_id: str) -> dict:
         page = self.page()
@@ -263,6 +412,8 @@ return {
         return item
 
     def seed_social(self) -> None:
+        common = self.common_fixture
+        common.verify_scope()
         # Social content keys belong to the original Secure Content owner.
         # Messaging device enrollment does not establish this fixture readiness.
         readiness = {}
@@ -279,44 +430,61 @@ return {
                 "recoveryEpoch", "recoveryPreKeyAvailable",
             )}
         self.report.runtime["search"]["socialKeyReadiness"] = readiness
-        self.public_text = f"{self.query} 公开帖子"
-        self.private_text = f"{self.query} 私密帖子"
-        self.public_comment_text = f"{self.query} 历史公开评论"
-        self.private_comment_text = f"{self.query} 历史私密评论"
+        self.public_text = common.sample("public-post").text
+        self.private_text = common.sample("private-post").text
+        self.public_comment_text = common.sample("public-comment").text
+        self.private_comment_text = common.sample("private-comment").text
         public = self.moments("bob", "publishPublicMoment", {"text": self.public_text})
+        self.public_post = str(public.get("transientPostId") or "")
+        common.bind("public-post", public, resource_id=self.public_post)
         private = self.publish_private("bob", {
             "draftId": uuid.uuid4().hex, "revision": 1, "momentKind": "TEXT",
             "text": self.private_text, "audienceKind": "FRIENDS",
         })
-        self.public_post = str(public.get("transientPostId") or "")
         self.private_post = str(private.get("transientPostId") or "")
+        common.bind("private-post", private, resource_id=self.private_post, private=True)
         if not self.public_post or not self.private_post:
             raise GateError(f"original Social publication failed: {public}, {private}")
         public_comment = self.moments("bob", "submitPublicComment", {
             "postId": self.public_post, "text": self.public_comment_text,
         })
+        common.bind("public-comment", public_comment,
+                    resource_id=str(public_comment.get("commentId") or ""), parent_id=self.public_post)
         private_comment = self.moments("bob", "submitPrivateCommentWithRetry", {
             "postId": self.private_post, "text": self.private_comment_text,
         })
+        common.bind("private-comment", private_comment, private=True, parent_id=self.private_post)
         acquired = self.moments("alice", "readPrivateMoment", {"postId": self.private_post})
         if acquired.get("state") != "CONTENT_READY":
             raise GateError(f"original recipient private acquisition is not ready: {acquired}")
+        common.verify_readback("private-post", acquired)
         acquired_comments = self.moments("alice", "readPrivateComments", {
             "postId": self.private_post,
         })
         if not acquired_comments.get("comments"):
             raise GateError("original recipient must acquire the old private comment")
+        old_comment = next((comment for comment in acquired_comments["comments"]
+                            if comment.get("commentIdSha256") == private_comment["commentIdSha256"]), None)
+        if old_comment is None:
+            raise GateError("original recipient did not acquire the committed private comment ID")
+        common.verify_readback("private-comment", old_comment)
         self.public_comment = str(public_comment.get("commentId") or "")
         # Private evidence intentionally hashes IDs; the owning query supplies
         # the original reference after local acquisition.
         self.private_comment = ""
         for index in range(22):
-            self.moments("bob", "submitPublicComment", {
-                "postId": self.public_post, "text": f"new-public-{self.token}-{index}",
+            key = f"new-public-{index}"
+            receipt = self.moments("bob", "submitPublicComment", {
+                "postId": self.public_post, "text": common.sample(key).text,
             })
-            self.moments("bob", "submitPrivateCommentWithRetry", {
-                "postId": self.private_post, "text": f"new-private-{self.token}-{index}",
+            common.bind(key, receipt, resource_id=str(receipt.get("commentId") or ""),
+                        parent_id=self.public_post)
+            key = f"new-private-{index}"
+            receipt = self.moments("bob", "submitPrivateCommentWithRetry", {
+                "postId": self.private_post, "text": common.sample(key).text,
             })
+            common.bind(key, receipt, private=True, parent_id=self.private_post)
+        common.verify_scope()
         self.report.runtime["search"]["socialFixture"] = {
             "publicPost": self.public_post, "privatePost": self.private_post,
             "publicComment": self.public_comment, "newerCommentsPerPost": 22,
@@ -325,7 +493,7 @@ return {
         }
 
     def mixed(self) -> None:
-        self.select("all")
+        self.select("all", replay_name="mixed_all")
         for text in (self.public_text, self.private_text, self.public_comment_text,
                      self.private_comment_text, self.query + " 原始正文"):
             self.wait_js(
@@ -336,6 +504,7 @@ return {
         page = self.page()
         private = next(item for item in page["items"]
                        if item.get("snippet") == self.private_comment_text)
+        self.common_fixture.bind_private_reference("private-comment", private)
         self.private_comment = private["resource"]["id"]
         self.report.runtime["search"]["socialFixture"]["privateComment"] = self.private_comment
         for resource_id in (
@@ -351,7 +520,7 @@ return {
                 self.public_comment_text, self.private_comment_text,
             )))
         self.receiver.find_element(".pt-search-info").click()
-        self.wait_js("document.querySelector('.pt-search-popover')", "Search coverage popover")
+        self.wait_js("document.querySelector('.ptc-search-popover')", "Search coverage popover")
         self.visible("social_source_coverage", lambda: all(
             any(copy in self.receiver.find_element("body").text for copy in copies)
             for copies in (
@@ -361,10 +530,10 @@ return {
             )
         ))
         self.receiver.find_element(".pt-search-info").click()
-        self.select("messages")
+        self.select("messages", replay_name="mixed_messages")
         self.visible("messages_filter", lambda: self.query + " 原始正文" in self.rows()
                      and self.public_text not in self.rows() and self.private_text not in self.rows())
-        self.select("social")
+        self.select("social", replay_name="mixed_social")
         self.visible("social_filter", lambda: self.public_text in self.rows()
                      and self.private_text in self.rows()
                      and self.query + " 原始正文" not in self.rows())
@@ -373,12 +542,14 @@ return {
         original_query = self.query
         try:
             self.query = f"new-public-{self.token}"
-            self.select("social")
+            self.select("social", replay_name="social_pagination_start")
             self.wait_js("document.querySelectorAll('.pt-search-row').length === 20",
                          "first original no-store Social page", timeout=90)
+            pending = self.replay.begin_action("social_pagination_more", {"kind": "more"})
             self.receiver.find_element(".pt-search-more", 20).click()
             self.wait_js("document.querySelectorAll('.pt-search-row').length === 2",
                          "continued original no-store Social page")
+            self.replay.finish_action(pending)
             self.reconcile_continuity("social_pagination")
             self.visible("social_pagination", lambda: (
                 len(self.receiver.find_elements(".pt-search-row")) == 2
@@ -386,7 +557,7 @@ return {
             ))
         finally:
             self.query = original_query
-        self.select("social")
+        self.select("social", replay_name="social_pagination_return")
 
     def original_open_return(self) -> None:
         for name, resource_id, text in (
@@ -395,7 +566,7 @@ return {
             ("public_old_comment", self.public_comment, self.public_comment_text),
             ("private_old_comment", self.private_comment, self.private_comment_text),
         ):
-            self.select("social")
+            self.select("social", replay_name=name + "_search")
             item = self.item(resource_id)
             resource = item["resource"]
             comment = "comment" in name
@@ -417,34 +588,79 @@ return {
             self.report.runtime["search"].setdefault("returnContext", {})[name] = {
                 "before": before_return,
             }
+            row_key = self.receiver.find_element(
+                f'.pt-search-row[data-resource-id="{resource_id}"]', 20,
+            ).get_attribute("data-search-row-key")
+            pending = self.replay.begin_open(name, row_key)
             # Semantic clicks activate the selected node's actual Open control.
             row = self.receiver.find_element(
                 f'.pt-search-row[data-resource-id="{resource_id}"] .pt-search-row-target', 20,
             )
-            row.click()
-            self.wait_js("!document.querySelector('.pt-search-field')", "original Social route")
-            if "comment" in name:
-                target = f'[data-moments-comment="{resource_id}"][data-highlighted="true"]'
-                self.wait_js(
-                    f"document.activeElement === document.querySelector({json.dumps(target)})",
-                    "exact historical original comment focus",
-                )
-            else:
-                self.wait_js(
-                    f"[...document.querySelectorAll('[data-acceptance-id=\"social-moment-card\"]')]"
-                    f".some(node => node.innerText.includes({json.dumps(text)}))",
-                    "original Moment body",
-                )
-            self.original_social_target = {
-                "item": item, "postId": post_id, "commentId": resource_id if comment else "",
-                "postText": self.private_text if "private" in name else self.public_text,
-                "text": text,
-            }
+            if comment:
+                self.receiver.execute_script(ORIGINAL_COMMENT_AUDIT_JS, post_id, resource_id)
             try:
-                self.visible(name + "_open", lambda: self.original_matches(self.surface()))
+                row.click()
+                self.wait_js("!document.querySelector('.pt-search-field')", "original Social route")
+                if comment:
+                    target = f'[data-moments-comment="{resource_id}"][data-highlighted="true"]'
+                    self.wait_js(
+                        f"document.activeElement === document.querySelector({json.dumps(target)})",
+                        "exact historical original comment focus",
+                    )
+                else:
+                    self.wait_js(
+                        f"[...document.querySelectorAll('[data-acceptance-id=\"social-moment-card\"]')]"
+                        f".some(node => node.innerText.includes({json.dumps(text)}))",
+                        "original Moment body",
+                    )
+                self.original_social_target = {
+                    "item": item, "postId": post_id, "commentId": resource_id if comment else "",
+                    "postText": self.private_text if "private" in name else self.public_text,
+                    "text": text,
+                }
+                def acquisition_complete(deadline: float) -> None:
+                    while time.monotonic() < deadline:
+                        receipt = call_async_harness(
+                            self.receiver, "originalCommentAcquisition", {"postId": post_id},
+                            namespace="moments", script_timeout=max(0.001, deadline - time.monotonic()),
+                        )
+                        if receipt and receipt.get("acquired"):
+                            self.receiver.execute_script(
+                                "window.__PT_ORIGINAL_COMMENT_AUDIT__.acquired(arguments[0]);", receipt,
+                            )
+                            return
+                    raise GateError("original viewport acquisition did not complete within capture budget")
+
+                self.visible(
+                    name + "_open", lambda: self.original_matches(self.surface()),
+                    before_capture=acquisition_complete if comment else None,
+                    observation=lambda deadline: self.replay.observe_open(pending, deadline, social=True),
+                )
+                entry = self.replay.finish_open(pending, name + "_open")
             finally:
-                del self.original_social_target
+                if hasattr(self, "original_social_target"):
+                    del self.original_social_target
+                if comment:
+                    try:
+                        audit = self.receiver.execute_script(
+                            "return window.__PT_ORIGINAL_COMMENT_AUDIT__?.stop();",
+                        )
+                    except Exception as error:
+                        audit = {"diagnosticError": str(error), "cleanupComplete": False}
+                    self.report.runtime["search"].setdefault("originalCommentAudit", {})[name] = audit
+            if comment:
+                violation = original_comment_audit_violation(audit)
+                self.assert_condition(name + "_continuous_viewport", violation is None, violation)
+                if name == "private_old_comment":
+                    self.assert_condition(name + "_internal_scroll", any(
+                        (record.get("scroller") or {}).get("scrollTop", 0) > 0
+                        and (record.get("scroller") or {}).get("scrollHeight", 0)
+                        > (record.get("scroller") or {}).get("clientHeight", 0) + 1
+                        for record in audit["records"]
+                        if record.get("focused") and record.get("searchOpen") is False
+                    ))
             self.return_search(name, before_return, text)
+            self.replay.record_return(entry, name + "_return")
 
     def block_policy(self) -> None:
         # Block permanently revokes existing private grants. Use fresh targets
@@ -505,11 +721,24 @@ return {
     def policy(self) -> None:
         self.select("all")
         def unavailable() -> None:
-            self.receiver.find_element(".pt-search-footer button", 20).click()
+            # Reapply the actual All filter to issue a fresh FIND. Coverage
+            # remains available through the existing explanation control.
+            self.receiver.find_element('[data-search-filter="all"]', 20).click()
             self.settled()
-            self.visible("social_source_partial", lambda: self.query + " 原始正文" in self.rows()
-                         and any(copy in self.receiver.find_element(".pt-search-footer").text.casefold()
-                                 for copy in ("暂不可用", "unavailable")))
+            self.receiver.find_element(".pt-search-info", 20).click()
+            try:
+                self.wait_js("document.querySelector('.ptc-search-popover')",
+                             "Search outage coverage explanation")
+                self.visible("social_source_partial", lambda: (
+                    self.query + " 原始正文" in self.rows()
+                    and any(copy in self.receiver.find_element(".ptc-search-popover").text.casefold()
+                            for copy in ("暂不可用", "unavailable"))
+                    and self.receiver.execute_script(search_capture.TARGET_VISIBILITY_JS + """
+return targetVisibility(document.querySelector('.ptc-search-popover')).visible;
+""")
+                ))
+            finally:
+                self.receiver.find_element(".pt-search-info", 20).click()
         self.report.runtime["search"]["stationOutage"] = (
             SimulatorSocialGate._restart_source_bound_station(
                 during_outage=unavailable, capability_client=self.capability_client,

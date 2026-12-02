@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
+import { SkillLibraryScope } from '../gen/proto/domain/agent/skill_pb'
 import {
   agentTurnStreamErrorFromData,
   api,
@@ -21,6 +22,9 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 vi.mock('@tauri-apps/api/event', () => ({
   listen: mockListen,
+}))
+vi.mock('../store/session', () => ({
+  useSessionStore: { getState: () => ({ stationPeerId: 'station-1', sessionEpoch: 1 }) },
 }))
 
 beforeEach(() => {
@@ -764,6 +768,8 @@ describe('Agent turn stream completion', () => {
         conversationId: 'conversation-1',
         turnId: '',
         sequence: 0,
+        stationPeerId: 'station-1',
+        sessionEpoch: 1,
         rawPayload: {
           eventType: 'error',
           data: rawData,
@@ -829,6 +835,8 @@ describe('Agent turn stream completion', () => {
         conversationId: 'conversation-owned-by-bob',
         turnId: '',
         sequence: 0,
+        stationPeerId: 'station-1',
+        sessionEpoch: 1,
         rawPayload: {
           eventType: 'error',
           data: {
@@ -1119,6 +1127,14 @@ describe('api.startAgentTurnReplayStream', () => {
     })
   })
 
+  it('explicitly encodes bounded history without changing the default live request', () => {
+    expect(toAgentTurnReplayWireInput({
+      conversation_id: 'conversation-1', turn_id: 'turn-1', after_seq: 0, replay_only: true,
+    })).toEqual({
+      conversation_id: 'conversation-1', turn_id: 'turn-1', afterSequence: 0, replay_only: true,
+    })
+  })
+
 
   it('starts replay-then-tail without buffering the live response', async () => {
     vi.mocked(invoke).mockResolvedValue({
@@ -1190,6 +1206,8 @@ describe('api.startAgentTurnReplayStream', () => {
     )
     await vi.waitFor(() => expect(startedStreamId).not.toBe(''))
 
+    expect(controller.streamId).toBe(startedStreamId)
+    expect(Number.isSafeInteger(controller.streamGeneration)).toBe(true)
     controller.abort()
     resolveStart?.()
 
@@ -1200,7 +1218,7 @@ describe('api.startAgentTurnReplayStream', () => {
     })
   })
 
-  it('keeps the native listener through a catch-up terminal until the snapshot', async () => {
+  it.each([false, true])('keeps replay_only=%s through the complete selected fence', async (replayOnly) => {
     type NativeReplayEvent = {
       payload: {
         streamId: string
@@ -1236,6 +1254,7 @@ describe('api.startAgentTurnReplayStream', () => {
         conversation_id: 'conversation-1',
         turn_id: 'turn-1',
         after_seq: 4,
+        replay_only: replayOnly,
       },
       onEvent,
       vi.fn(),
@@ -1276,6 +1295,15 @@ describe('api.startAgentTurnReplayStream', () => {
       'error',
       'snapshot',
     ])
+    if (replayOnly) {
+      expect(unlisten).not.toHaveBeenCalled()
+      listener?.({
+        payload: {
+          streamId: startedStreamId, ptid: 'ptid:person:owner',
+          event: 'catchup_done', data: { seq: 5 },
+        },
+      })
+    }
     expect(unlisten).toHaveBeenCalledOnce()
   })
 })
@@ -1502,7 +1530,7 @@ describe('api.listSkills', () => {
     })
     await api.listSkills('user')
     expect(invoke).toHaveBeenCalledWith('skills_list', {
-      input: { source: 'user' },
+      input: { source: 'user', library_scope: SkillLibraryScope.PERSONAL },
     })
   })
 })

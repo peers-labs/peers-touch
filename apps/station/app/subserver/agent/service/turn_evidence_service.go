@@ -71,9 +71,15 @@ func (s *TurnService) ExportTurnDiagnostics(
 	if err != nil {
 		return nil, err
 	}
-	toolIterationLimit, err := loadDiagnosticToolCallLimit(ctx, db, turnID)
-	if err != nil {
-		return nil, err
+	var toolIterationLimit uint32
+	unstartedQueue := len(attempts) == 0 && len(toolCalls) == 0 &&
+		trace == nil && turn.ToolIterations == 0 &&
+		(turn.Status == string(domain.TurnStatusQueued) || turn.Status == string(domain.TurnStatusCancelled))
+	if !unstartedQueue {
+		toolIterationLimit, err = loadDiagnosticToolCallLimit(ctx, db, turnID)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	replay := &model.TurnDiagnosticReplay{
@@ -353,9 +359,7 @@ func loadDiagnosticToolCalls(
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load diagnostic tool results", err)
 	}
 	for index := range toolResults {
-		resultByCall[toolResults[index].ToolCallID] = truncateResult(
-			string(toolResults[index].BoundedResult),
-		)
+		resultByCall[toolResults[index].ToolCallID] = string(toolResults[index].BoundedResult)
 	}
 	facts := make([]*model.TurnDiagnosticToolFact, 0, len(records))
 	for index := range records {
@@ -440,6 +444,9 @@ func loadDiagnosticToolCalls(
 		}
 		if record.EndedAt != nil {
 			fact.EndedAt = timestamppb.New(*record.EndedAt)
+		}
+		if record.UnknownReceiptAbandonedAt != nil {
+			fact.UnknownReceiptAbandonedAt = timestamppb.New(*record.UnknownReceiptAbandonedAt)
 		}
 		facts = append(facts, fact)
 	}

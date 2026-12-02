@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-11-15
-covered_docs_hash: cbdd4174e8425dab4957ebf25944c82cf423d76a27eaaf7c1290a1dbe086b0f5
+last_verified_at: 2026-12-02
+covered_docs_hash: 6ecf9958a7310a4316a7267b7d17d18e2d199b270957c48368bf69344deeef8d
 
 covered_docs:
   - AGENTS.md
@@ -27,6 +27,47 @@ covered_docs:
   - docs/knowledge/README.md
 
 ## Freshness Contract
+
+Reviewed the hard-rule scope against original-evidence preservation. Dated
+historical records retain source paths; current documentation remains
+portable. Vendor classification is reused for debug and silent-error checks
+while secret detection remains active. Fixture-tree regressions exercise
+historical and current documents, authored minified code, vendor secrets and
+protocol stdout. Original historical records and ECharts bytes are preserved.
+
+Reviewed the integration checkpoint's committed-source dependency against the
+existing Development Workflow. The same verifier retains the complete manifest,
+requires local builds, behavior, original baseline checks and rendered UI proof,
+and binds checkpoint results and independent review to that phase. Required
+committed-source Journeys run after the local commit and exact-source deployment.
+Reverse-sync, GitHub merge and external evidence packing reject checkpoint
+results; packing rejects either checkpoint result or review before writing.
+Review and conflict Skills now state this boundary. Original Git regressions
+remain intact, with phase, missing local proof and publication-write negatives.
+This rule review supplies no Native Journey or delivery proof.
+
+Reviewed the UI admission policy correction against the same prototype owner.
+Actual user confirmation and philosophy-based Agent admission share one ledger
+and source-bound feedback round, with distinct decision makers. Agent admission
+requires rendered evidence, a judgment and current rule snapshots; explicit user
+review requirements remain binding. Rejection returns to the original Intake
+and updates the owning philosophy from concrete feedback. Existing production
+Vite and pre-implementation readers enforce the same decision without another
+Task, permission store or UI lifecycle. Native and formal proof remain separate.
+
+Reviewed UI feedback as a subflow of the existing Development Workflow.
+The prototype Markdown ledger alone owns the feedback round, review and
+source-bound confirmation; Dev and review delegate to that owner without
+mandatory Plan/Task records or another lifecycle. The review Skill now checks
+current-round approval and its presentation dependency digest. New regressions
+exercise real Dev CLI registration, unchanged targets, stale/replayed approval,
+concurrent writes and the five reproduced Vite bypasses. Operational knowledge
+records the single-owner boundary and the limits of chat recognition and
+arbitrary Shell writes. Current-source Native and formal Acceptance proof
+remain unproven. The earlier covered-doc drift adds only the existing runtime
+owner's orphan-simulator sweep contract; default dry run, lease protection and
+provider readback remain covered by the existing review requirements. This
+freshness review does not claim that a physical sweep was executed.
 
 Reviewed integration admission across submit, divergent merge commit,
 reverse-sync and GitHub merge. The shared owner binds both HEADs/base/tree,

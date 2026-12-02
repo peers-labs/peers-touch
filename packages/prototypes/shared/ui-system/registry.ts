@@ -144,6 +144,7 @@ const IMPLEMENTED: Array<[CategoryId, string, string]> = [
   ['navigation', 'Breadcrumb', '面包屑'],
   ['navigation', 'Steps', '步骤条'],
   ['navigation', 'SideNav', '侧边导航'],
+  ['navigation', 'ConversationIndex', '会话任务定位：列表与刻度放大预览'],
   ['navigation', 'Tree', '树形导航'],
   ['navigation', 'SectionNav', '区块导航'],
   ['navigation', 'PageHeader', '页头'],

@@ -84,7 +84,8 @@ impl LocalCapabilityExecutor {
             {
                 if browser.is_none() {
                     return Err(
-                        "browser capability advertised without a managed browser bridge".to_string(),
+                        "browser capability advertised without a managed browser bridge"
+                            .to_string(),
                     );
                 }
             }
@@ -132,6 +133,23 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
         resources: &[LocalResource],
         external_idempotency_key: Option<&str>,
         record_side_effect_start: &mut dyn FnMut() -> Result<(), String>,
+    ) -> Result<Vec<u8>, String> {
+        self.execute_with_control(
+            request,
+            resources,
+            external_idempotency_key,
+            record_side_effect_start,
+            None,
+        )
+    }
+
+    fn execute_with_control(
+        &self,
+        request: &ClientCapabilityRequest,
+        resources: &[LocalResource],
+        external_idempotency_key: Option<&str>,
+        record_side_effect_start: &mut dyn FnMut() -> Result<(), String>,
+        control: Option<Arc<tools::shell_process::ExecutionControl>>,
     ) -> Result<Vec<u8>, String> {
         self.execution_attempts.fetch_add(1, Ordering::SeqCst);
         let arguments: Value = serde_json::from_slice(&request.bounded_arguments)
@@ -204,36 +222,50 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                 }
                 "filesystem.write" => {
                     record_side_effect_start()?;
-                    execute_builtin(
+                    tools::execute_builtin_local_tool_with_control(
                         "local_file_write",
                         arguments,
                         workspace_root,
-                        &allowed_roots,
-                        &request.tool_call_id,
+                        Some(&allowed_roots),
+                        Some(&request.tool_call_id),
                         shell_mode,
-                    )?
+                        control.clone(),
+                    ).unwrap_or_else(|error| tools::result_failure::builtin_failure_result(
+                        "local_file_write", &request.tool_call_id, &error,
+                    ))
                 }
                 "filesystem.edit" => {
                     record_side_effect_start()?;
-                    execute_builtin(
+                    tools::execute_builtin_local_tool_with_control(
                         "local_file_edit",
                         arguments,
                         workspace_root,
-                        &allowed_roots,
-                        &request.tool_call_id,
+                        Some(&allowed_roots),
+                        Some(&request.tool_call_id),
                         shell_mode,
-                    )?
+                        control.clone(),
+                    ).unwrap_or_else(|error| tools::result_failure::builtin_failure_result(
+                        "local_file_edit", &request.tool_call_id, &error,
+                    ))
                 }
                 "shell.allowlist" => {
                     record_side_effect_start()?;
-                    execute_builtin(
+                    tools::execute_builtin_local_tool_with_control(
                         "local_shell_exec",
                         arguments,
                         workspace_root,
-                        &allowed_roots,
-                        &request.tool_call_id,
+                        Some(&allowed_roots),
+                        Some(&request.tool_call_id),
                         shell_mode,
-                    )?
+                        control.clone(),
+                    )
+                    .unwrap_or_else(|error| {
+                        tools::result_failure::builtin_failure_result(
+                            "local_shell_exec",
+                            &request.tool_call_id,
+                            &error,
+                        )
+                    })
                 }
                 "skill.resource.read" => {
                     record_side_effect_start()?;
@@ -241,16 +273,8 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                 }
                 "browser.observe" | "browser.interact" => {
                     record_side_effect_start()?;
-                    let bridge = self
-                        .browser
-                        .as_ref()
-                        .ok_or("BROWSER_BRIDGE_UNAVAILABLE")?;
-                    bridge.execute(
-                        &request.tool_name,
-                        &arguments,
-                        &request.conversation_id,
-                        &request.turn_id,
-                    )?
+                    let bridge = self.browser.as_ref().ok_or("BROWSER_BRIDGE_UNAVAILABLE")?;
+                    bridge.execute(request, &arguments, control.clone())?
                 }
                 capability_id if is_mcp_capability_id(capability_id) => {
                     record_side_effect_start()?;
@@ -261,6 +285,8 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                         workspace_root,
                         &allowed_roots,
                         &request.tool_call_id,
+                        &request.tool_name,
+                        control.clone(),
                     )?
                 }
                 capability_id if is_connector_capability_id(capability_id) => {
@@ -271,6 +297,7 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                         &request.schema_version,
                         &arguments,
                         Some(&request.tool_call_id),
+                        control.as_deref(),
                     )?
                 }
                 _ => return Err("CLIENT_CAPABILITY_NOT_REGISTERED".to_string()),
@@ -391,11 +418,13 @@ fn execute_builtin(
         Some(tool_call_id),
         shell_mode,
     )
-    .map_err(|error| {
-        // Surface the typed device code (path/command/timeout) while keeping
-        // the human-readable detail in the worker log.
-        tracing::warn!(code = error.code, error = %error.message, "local capability tool failed");
-        error.code.to_string()
+    .or_else(|error| {
+        tracing::warn!(code = error.code, "local capability tool failed");
+        Ok(tools::result_failure::builtin_failure_result(
+            tool_name,
+            tool_call_id,
+            &error,
+        ))
     })
 }
 
@@ -406,6 +435,8 @@ fn execute_mcp_capability(
     workspace_root: Option<&str>,
     allowed_roots: &[String],
     tool_call_id: &str,
+    tool_name: &str,
+    control: Option<Arc<tools::shell_process::ExecutionControl>>,
 ) -> Result<Value, String> {
     let execution = mcp::mcp_execute_capability(
         actor_ptid,
@@ -414,6 +445,7 @@ fn execute_mcp_capability(
         Some(tool_call_id.to_string()),
         workspace_root.map(str::to_string),
         Some(allowed_roots.to_vec()),
+        control.ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
     );
     if !execution.ok {
         return Err("CLIENT_CAPABILITY_EXECUTION_FAILED".to_string());
@@ -421,8 +453,16 @@ fn execute_mcp_capability(
     let payload = execution
         .data
         .ok_or_else(|| "CLIENT_CAPABILITY_EXECUTION_FAILED".to_string())?;
-    serde_json::from_str(&payload.status)
-        .map_err(|_| "CLIENT_CAPABILITY_RESULT_ENCODING_FAILED".to_string())
+    let mut result: Value = serde_json::from_str(&payload.status)
+        .map_err(|_| "CLIENT_CAPABILITY_RESULT_ENCODING_FAILED".to_string())?;
+    result["toolName"] = Value::String(tool_name.to_string());
+    result["callId"] = Value::String(tool_call_id.to_string());
+    if result.get("ok").and_then(Value::as_bool) == Some(false) {
+        let error = tools::ToolError::execution_failed(
+            result.get("error").and_then(Value::as_str).unwrap_or("MCP tool execution failed"));
+        result["failure"] = tools::result_failure::builtin_failure_result(tool_name, tool_call_id, &error)["failure"].clone();
+    }
+    Ok(result)
 }
 
 fn execute_managed_skill_resource_read(arguments: Value) -> Result<Value, String> {

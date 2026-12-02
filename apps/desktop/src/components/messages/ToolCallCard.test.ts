@@ -14,15 +14,8 @@ describe('ToolCallsBlock approval visibility', () => {
     expect(source).toContain(
       'Boolean(toolCall.approvalId)',
     );
-    // TW-D4: fenced file/command cards carry auditable change facts and
-    // must be expanded by default once settled; other cards still rely on
-    // the explicit expansion/actionable/pending union.
-    expect(source).toContain(
-      "sourceTool.name === 'local_file_write'",
-    );
-    expect(source).toContain(
-      "sourceTool.name === 'local_file_edit'",
-    );
+    // File receipts remain compact; decisions still expose their controls.
+    expect(source).toContain('const fileChanges = readToolFileChanges(tool)');
     expect(source).toContain(
       "sourceTool.name === 'local_shell_exec'",
     );
@@ -36,9 +29,7 @@ describe('ToolCallsBlock approval visibility', () => {
     const recoverySelector = source.indexOf(
       'data-pt-agent-tool-recovery="continue-without-tool"',
     );
-    const denyDecision = source.indexOf(
-      'submitAgentToolDecision(tool.id, false)',
-    );
+    const denyDecision = source.indexOf('continueAgentWithoutTool(tool.id)');
     expect(approveDecision).toBeGreaterThan(-1);
     expect(recoverySelector).toBeGreaterThan(approveDecision);
     expect(recoverySelector).toBeLessThan(denyDecision);

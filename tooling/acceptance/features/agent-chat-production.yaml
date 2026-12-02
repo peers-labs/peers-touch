@@ -5,7 +5,22 @@
   "owners": ["apps/desktop/src/pages/ChatPage.tsx", "apps/desktop/src/pages/AgentProfilePage.tsx", "apps/station/app/subserver/agent", "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx"],
   "truth_sources": ["Station Agent documents and capability bindings", "Station Conversation, Turn, ToolCall and Provider configuration", "Desktop actor-scoped drafts and attachment references"],
   "visible_surfaces": [{"type": "ui", "surface": "Native Desktop Agent roster, Profile, Topic, composer, Models Settings and conversation; authenticated Dashboard Provider management"}],
-  "required_gates": ["agent-definition-roundtrip-native-e2e", "agent-slash-command-native-e2e", "agent-context-projection-native-e2e", "agent-depth-linux-native-e2e", "agent-chat-profile-native", "agent-chat-models-native", "agent-chat-topics-native", "agent-chat-conversation-native", "agent-chat-layout-native", "agent-chat-workspace-native"],
+  "required_gates": [
+    "agent-definition-roundtrip-native-e2e", "agent-slash-command-native-e2e",
+    "agent-context-projection-native-e2e", "agent-depth-linux-native-e2e",
+    "agent-chat-profile-native", "agent-chat-models-native", "agent-chat-topics-native",
+    "agent-chat-conversation-native", "agent-chat-layout-native", "agent-chat-workspace-native",
+    "agent-first-turn-native-e2e", "agent-workspace-read-native-e2e",
+    "agent-workspace-artifact-native-e2e", "agent-workspace-diff-native-e2e",
+    "agent-workspace-command-native-e2e", "agent-workspace-order-native-e2e",
+    "agent-topic-isolation-native-e2e", "agent-clarification-restore-native-e2e",
+    "agent-mcp-binding-revocation-native-e2e", "agent-rate-limit-retry-native-development",
+    "agent-queue-edit-native-development", "agent-topic-model-scope-native-development",
+    "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
+    "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
+    "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
+    "agent-workspace-stop-native-e2e"
+  ],
   "acceptance": {
     "service": [
       "SOUL.md and AGENTS.md are typed AgentDefinition fields that persist explicit empty and non-empty values, survive Native restart, roundtrip through Agent packages without config_json aliases, and enter the actual Provider prompt",
@@ -15,18 +30,32 @@
       "Terminal Turn attribution is derived only from historical ContextLedger and ToolCall lineage and remains unchanged after current binding edits",
       "Settings owns the global model default and Topic owns the providerId/modelId override; Agent does not own ordinary Chat model settings",
       "Agent deletion and Topic batch deletion atomically remove owned Station resources and clear associated client drafts, attachments and run projections",
-      "Station-owned ask_user persists the submitted answer and continues the original ToolBatch across restart"
+      "Station-owned ask_user persists the submitted answer and continues the original ToolBatch across restart",
+      "Explicit rejection and continuation atomically records the original denied tool feedback and one successor attempt in the same Turn; ordinary denial retains a blocked batch and cannot resume automatically"
     ],
     "visible": [
       "Every active operation has real UI actions, receiver assertions and source-bound artifacts; 18 retired Desktop Provider actions from the 136-operation historical baseline are replaced by Dashboard management actions",
       "Creation enters Profile immediately and Profile autosaves identity, documents, avatar and bound extensions",
       "A rejected concurrent document save leaves the exact local draft visible with failure feedback",
       "DM and CLI share the Dashboard Provider editor; installation, credentials, read-only CLI discovery, model availability and user grants feed Native Desktop Models and actual conversation",
+      "With PT_ACCEPTANCE_CHAT_LIVE_MODELS=1, the original Models Suite drops a file through Native Desktop and requires the approved vendor model to return file-only content, with original bytes, Turn trace, included Attachment ContextLedger and matching visible/persisted response",
+      "With PT_ACCEPTANCE_CHAT_LIVE_MODELS=1, the original Conversation approval scenario also rejects a real vendor skills_list request and requires same-Turn continuation, original denied identity with zero execution, durable feedback and preserved unsent draft; Suite cleanup restores its temporary live configuration and grants",
       "Topic navigation, isolated drafts, conversation search, quick replies, attachments, artifacts, approval, clarification, Stop and typed recovery follow the confirmed scope",
       "Across two real periodic reconciliation cycles, empty and historical Topics retain message and action nodes, composer focus and unsent draft; changed Station Topic titles still become visible",
       "Wide, compact and ultra-narrow navigation retain access and restore overlay trigger focus",
       "Commands and Skills is keyboard-operable at wide and narrow widths, preserves the draft, and leaves ordinary text chat available when capability actions are stale",
-      "Completed responses expose compact actual-participation badges and redacted included, omitted, truncated, and exact-version detail"
+      "Completed responses expose compact actual-participation badges and redacted included, omitted, truncated, and exact-version detail",
+      "Bounded first-turn and Topic-isolation journeys supplement the existing multi-turn and Topic lifecycle Gates",
+      "Workspace read, artifact, diff, command and Stop journeys retain actual bytes, outside-grant denial, original receipt identity, revocation and zero later writes",
+      "U07 ordered output retains sequence and payload hashes, code bytes, ToolCall history and feedback identity across live, recovered, terminal and reopened views",
+      "Clarification restore retains original question and answer, decision revision, accepted replay and expired-decision refusal",
+      "MCP and Skill changes retain binding identity and advance revision; subsequent disabled calls and removed Skill prompt material are denied across actor scopes",
+      "Rate-limit, receipt recovery and Turn-direction boundaries are separate scenarios; a default retry result cannot prove unknown, APPLIED, cancellation, revocation or late-direction behavior",
+      "Queue edits retain queue entry, admitted Turn and position; cancelled entries create no attempts, while offline drafts and model tuples survive reopening",
+      "Browser screenshot bytes retain their signed generation and actor scope; handoff retains original Turn, attempt, question and lease version with duplicate-return and stale-lease checks",
+      "Compaction retains original history and published window epochs; failed summary or publication never becomes authoritative",
+      "Deletion checks blockers, changed scope, exact roster delta and retained personal files; retry skips already completed external cleanup",
+      "Physical window close and reopen retain original Turn and row identities, stop old listeners and never repeat completed execution"
     ]
   },
   "negative": [
@@ -37,9 +66,13 @@
     "Atelier is hidden from Desktop navigation and launcher until its product design is accepted; restored Atelier routes enter Agent Chat",
     "API-only, Harness-only, prototype or source checks cannot prove a Native operation",
     "Missing, stale or failed operation evidence remains UNPROVEN",
+    "Controlled Provider fixtures cannot prove live vendor responses; without the explicit live option that scope is NOT_RUN",
     "Scenarios cannot provision, launch or login independently of their Suite; one Dashboard browser and login is reused alongside the existing Native client budget",
     "Agent display metadata and retired config_json prompt aliases cannot enter Provider identity or instruction layers",
     "Command projection never falls back to localStorage or grants execution authority",
-    "Current Agent bindings and Knowledge or Attachment display state cannot rewrite historical Turn attribution"
+    "Current Agent bindings and Knowledge or Attachment display state cannot rewrite historical Turn attribution",
+    "A registered bounded Gate does not replace broad existing Gates or authorize full-release execution",
+    "Gate registration and development functional results alone do not prove formal Acceptance",
+    "Screenshot delivery does not prove live vision; unrun live vision and image failure scenarios remain explicitly unproven"
   ]
 }

@@ -491,9 +491,12 @@ def verify_continuity() -> list[str]:
                 gate.report.runtime["search"] = {}
                 gate.wait_js = Mock()
                 gate.settled = Mock()
+                gate.counts = Mock(return_value={"sourceReads": 0, "hydrationReads": 0})
+                session.driver.execute_async_script.return_value = {"value": {}}
                 run = lambda: gate.reconcile_continuity(name)
             else:
-                gate = shared.MobileDeviceSearchGate()
+                gate = object.__new__(shared.MobileDeviceSearchGate)
+                shared.MobileDeviceSearchGate.__init__(gate)
                 gate.wait = Mock()
                 gate.capture = Mock()
                 run = lambda: gate.reconcile_continuity(Mock(), session, name)
@@ -550,9 +553,11 @@ console.log(JSON.stringify(['elapsed-control', 'same-node-control', 'node-replac
 def verify_return() -> list[str]:
     before = {
         "query": "original query", "filter": "social", "selected": "historical",
+        "selectedRowKey": "device.social::historical",
         "activeDescendant": "pt-search-option-3",
         "items": [{"id": "historical", "sourceId": "device.social"}],
         "scrollTop": 200, "anchor": "historical", "anchorTop": 110,
+        "anchorRowKey": "device.social::historical",
     }
     checks = []
     for name, change in (
@@ -578,12 +583,14 @@ def verify_return() -> list[str]:
         gate.reconcile_continuity = Mock()
         gate.surface = Mock(return_value={"query": before["query"]})
         gate.rows = Mock(return_value="original target text")
+        gate.replay = Mock()
         session.find_element.return_value.get_attribute.return_value = "true"
         session.execute_script.return_value = {**before, **change}
         if name == "broken-back":
             session.find_element.return_value.click.side_effect = shared.GateError("Back unavailable")
 
-        def visible(_name, predicate):
+        def visible(_name, predicate, *, observation=None):
+            assert observation is gate.replay.observe_frame
             shared.require(predicate(), "captured Return context changed")
 
         gate.visible = visible
@@ -604,7 +611,7 @@ def verify_return() -> list[str]:
 
 def verify_desktop_capture() -> list[str]:
     checks = []
-    for failure in ("mutation-retry", "paint-timeout", "screenshot-failure"):
+    for failure in ("mutation-retry", "paint-timeout", "screenshot-failure", "pre-paint-clipped"):
         gate = object.__new__(desktop.DeviceSearchGate)
         gate.report = new_report(gate.gate_id)
         gate.report.runtime["search"] = {"ui": {}}
@@ -622,12 +629,26 @@ def verify_desktop_capture() -> list[str]:
             for revision in (0, 2, 2, 2)
         ])
         session.execute_async_script.return_value = failure != "paint-timeout"
+        if failure == "pre-paint-clipped":
+            # The original focused target becomes visible on its own paint,
+            # without a capture-owned scroll, focus or Store mutation.
+            gate.surface = Mock(return_value={
+                "painted": False, "loading": False, "busy": False, "query": "",
+                "searchOpen": False, "domRevision": 0,
+            })
+
+            def deliver_paint(*_args):
+                gate.surface.return_value["painted"] = True
+                return True
+
+            session.execute_async_script.side_effect = deliver_paint
         if failure == "screenshot-failure":
             session.save_screenshot.side_effect = OSError("controlled screenshot failure")
         session.get_page_source.return_value = "controlled DOM"
 
         def wait(action, _label, timeout):
-            assert timeout == 30
+            # Capture shares one deadline with its pre-paint observation.
+            assert 0 < timeout <= 30
             for _attempt in range(2):
                 result = action()
                 if result:
@@ -639,12 +660,13 @@ def verify_desktop_capture() -> list[str]:
             try:
                 gate.visible(failure, lambda: True)
             except (shared.GateError, OSError):
-                assert failure != "mutation-retry"
+                assert failure in {"paint-timeout", "screenshot-failure"}
                 assert not gate.report.runtime["search"]["ui"]
             else:
-                assert failure == "mutation-retry"
-                assert session.save_screenshot.call_count == 2
-                assert session.execute_async_script.call_count == 2
+                assert failure in {"mutation-retry", "pre-paint-clipped"}
+                expected_attempts = 2 if failure == "mutation-retry" else 1
+                assert session.save_screenshot.call_count == expected_attempts
+                assert session.execute_async_script.call_count == expected_attempts
             assert session.execute_script.call_args.args == (search_capture.CAPTURE_END_JS,)
         checks.append(failure)
     return checks
@@ -702,7 +724,8 @@ def verify_cleanup() -> list[str]:
 
 
 def verify_selectors() -> list[str]:
-    gate = shared.MobileDeviceSearchGate()
+    gate = object.__new__(shared.MobileDeviceSearchGate)
+    shared.MobileDeviceSearchGate.__init__(gate)
     session = Mock(client_id="sim-ios")
     requests = []
 
@@ -758,7 +781,10 @@ def verify_capture() -> list[str]:
     checks = []
 
     def fixture(gate_type, platform="ios", state=""):
-        gate = gate_type()
+        # This controlled capture fixture never launches a runtime. Scenario
+        # admission belongs to the real Gate entry, not this Mock session.
+        gate = object.__new__(gate_type)
+        gate_type.__init__(gate)
         session = Mock(platform=platform, client_id=f"sim-{platform}")
         sampling = {"watching": False, "revision": 0, "pixels": b"preceding private row"}
 
@@ -905,7 +931,7 @@ def verify_capture() -> list[str]:
     assert len(verify_continuity()) == 14
     assert len(verify_continuity_script()) == 7
     assert len(verify_return()) == 11
-    assert len(verify_desktop_capture()) == 3
+    assert len(verify_desktop_capture()) == 4
     for platform in ("ios", "android"):
         for hidden in ("opacity", "covered"):
             gate, session, sampling, artifacts, saved = fixture(SocialContentSearchMobileGate, platform)

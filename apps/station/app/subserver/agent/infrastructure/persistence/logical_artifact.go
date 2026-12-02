@@ -39,6 +39,9 @@ type ArtifactVersion struct {
 	AdoptedAttachmentRefs string    `gorm:"not null;type:text;default:''"`
 	IdempotencyKey        string    `gorm:"not null;type:varchar(100);default:'';index"`
 	SourceToolCallID      string    `gorm:"not null;type:varchar(100);default:'';index"`
+	SourceTurnArtifactID  string    `gorm:"not null;type:varchar(64);default:'';index"`
+	ClaimPayloadHash      string    `gorm:"not null;type:varchar(64);default:''"`
+	ClaimCreatesArtifact  bool      `gorm:"not null;default:false"`
 	CreatedBy             string    `gorm:"not null;type:text"`
 	CreatedAt             time.Time `gorm:"not null;autoCreateTime;index"`
 }

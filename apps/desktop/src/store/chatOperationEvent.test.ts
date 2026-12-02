@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CapabilityReadinessSnapshotSchema } from '../gen/proto/domain/agent/capability_pb';
 import { agentService } from '../services/agent-service';
 import type {
@@ -80,6 +80,25 @@ function lifecycleInterruptedOutcome(): Record<string, unknown> {
 }
 
 describe('Agent turn event identity projection', () => {
+  let previousAgentState: ReturnType<typeof useAgentStore.getState>;
+  beforeEach(() => {
+    previousAgentState = useAgentStore.getState();
+    // Turns inherit the account default; Agent profile model fields no longer
+    // supply an execution model. These lifecycle tests need a usable catalog.
+    useAgentStore.setState({
+      defaultProviderId: 'provider-1',
+      defaultModel: 'model-1',
+      availableModels: [{
+        id: 'model-1', display_name: 'Model 1',
+        provider_id: 'provider-1', provider_name: 'Provider 1',
+        type: 'chat', context_window: 4096, enabled: true,
+      }],
+    });
+  });
+  afterEach(() => {
+    useAgentStore.setState(previousAgentState);
+  });
+
   it('reconciles a completed optimistic reply by its Station turn identity', () => {
     const optimistic = applyStreamEvent({
       id: 'temp-assistant-1',
@@ -1207,7 +1226,7 @@ describe('Agent turn event identity projection', () => {
     },
   );
 
-  it('lets an authoritative snapshot supersede a same-sequence terminal error', () => {
+  it('lets a same-sequence snapshot settle execution while preserving ordered text', () => {
     const terminalError = {
       event: 'error' as const,
       data: {
@@ -1259,7 +1278,7 @@ describe('Agent turn event identity projection', () => {
       lastEventSeq: 5,
     });
     expect(reconciledMessage).toMatchObject({
-      content: '',
+      content: 'stale partial response',
       terminalStatus: 'interrupted',
       loading: false,
     });

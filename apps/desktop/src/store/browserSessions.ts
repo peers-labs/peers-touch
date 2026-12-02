@@ -8,6 +8,7 @@ import {
   browserStationRemove,
   browserStationUpdate,
   browserWorkerCloseTab,
+  browserWorkerControl,
   browserWorkerCreate,
   browserWorkerHistory,
   browserWorkerInsertText,
@@ -26,6 +27,7 @@ import {
   type BrowserSessionMeta,
   type BrowserStationSession,
   type BrowserTabMeta,
+  type BrowserHandoffView,
 } from '../services/desktop_api';
 import { api } from '../services/desktop_api';
 import { log } from '../utils/logger';
@@ -62,6 +64,8 @@ export interface BrowserSessionView {
   engine: string;
   status: 'active' | 'closed' | 'unknown';
   lease: 'agent' | 'human';
+  leaseVersion?: number;
+  handoff?: BrowserHandoffView;
   tabs: BrowserTabMeta[];
   live: boolean;
 }
@@ -125,6 +129,8 @@ interface BrowserSessionState {
     direction: 'back' | 'forward' | 'reload',
   ) => Promise<void>;
   removeSession: (conversationId: string) => Promise<void>;
+  changeControl: (conversationId: string, requestId: string, action: 'takeover' | 'return' | 'replace',
+    replacement?: { sessionId: string; tabId: string }) => Promise<void>;
   startStream: (sessionId: string, tabId: string, width: number, height: number) => Promise<void>;
   stopStream: (sessionId: string, tabId: string) => Promise<void>;
   sendMouse: (sessionId: string, tabId: string, input: MouseInput) => Promise<void>;
@@ -190,6 +196,8 @@ function mergeSessions(
       engine: row.engine,
       status,
       lease: live ? (live.lease as BrowserSessionView['lease']) : stationLeaseToView(row.lease),
+      leaseVersion: Number(row.leaseVersion ?? live?.leaseVersion ?? 0),
+      handoff: row.handoff,
       tabs: live?.tabs ?? row.tabs ?? [],
       live: Boolean(live),
     };
@@ -205,6 +213,7 @@ async function reportSession(meta: BrowserSessionMeta): Promise<void> {
       status: viewStatusToStation(viewStatus),
       lease: viewLeaseToStation(meta.lease as BrowserSessionView['lease']),
       tabs: meta.tabs,
+      expectedLeaseVersion: meta.leaseVersion,
     });
   } catch (error) {
     log.warn('browser', 'failed to report session state', {
@@ -255,6 +264,8 @@ function bindFrameEvents(): void {
                   ? 'unknown'
                   : 'active') as BrowserSessionView['status'],
               tabs: meta.tabs,
+              lease: meta.lease as BrowserSessionView['lease'],
+              leaseVersion: meta.leaseVersion,
             };
           });
           if (changed) next[conversationId] = views;
@@ -308,7 +319,8 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
       );
       if (reconciled.length > 0) {
         const reMap = new Map(liveList.map((meta) => [meta.sessionId, meta]));
-        views.splice(0, views.length, ...mergeSessions(conversationId, reconciled, reMap));
+        views.splice(0, views.length, ...mergeSessions(conversationId,
+          reconciled.filter((row) => row.conversationId === conversationId), reMap));
       }
     }
     set((state) => {
@@ -501,6 +513,28 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
         ),
       },
     }));
+    // A pending handoff survives worker teardown on Station. Restore that
+    // original row immediately so the task can offer its replacement action.
+    await get().initConversation(conversationId, get().deviceId);
+  },
+
+  changeControl: async (conversationId, requestId, action, replacement) => {
+    const session = get().sessionsByConversation[conversationId]?.find(
+      (row) => row.handoff?.requestId === requestId,
+    );
+    if (!session?.handoff) throw new Error('The original browser wait is unavailable. Reload this task.');
+    if (action !== 'replace' && !session.live) {
+      throw new Error('The original browser is offline. Reconnect its device or select a same-site tab in this task.');
+    }
+    const meta = await browserWorkerControl({
+      sessionId: session.sessionId, conversationId, requestId,
+      expectedLeaseVersion: session.leaseVersion ?? 0,
+      action, tabId: replacement?.tabId ?? session.handoff.tabId,
+      replacementSessionId: replacement?.sessionId,
+    });
+    await get().initConversation(conversationId, get().deviceId);
+    get().selectSession(conversationId, meta.sessionId);
+    get().selectTab(conversationId, replacement?.tabId ?? session.handoff.tabId);
   },
 
   startStream: async (sessionId, tabId, width, height) => {

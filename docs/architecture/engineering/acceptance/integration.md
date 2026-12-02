@@ -304,6 +304,12 @@ macOS 的 operator-only/operator+panel 在一次 observation scope 中复用原 
 的一个私有只读子进程。每个请求重新读取两次实际 AX 控件和窗口，通过 CFEqual
 验证稳定性及 frozen baseline；title/value/counts 不定义身份。Core 保留原四字段、
 phase、distinct target PID 和 sticky mismatch；没有第二个 oracle 或 Runner。
+已有控件要求 role 和 CF 对象。只有 `AXFocusedUIElement` 明确返回
+`AXErrorNoValue`、没有返回对象且未超时，才进入无控件状态；这时必须直接读到
+真实 `AXFocusedWindow` 和有效布尔标志，确认应用在前台、窗口有焦点，并用两次
+新鲜读取核对同一窗口。`AXMainWindow` 不参与无控件资格。属性不支持、读取失败、
+空成功回复和缺失窗口仍阻断。控件出现或消失、无控件窗口或标志变化均在第一份
+变化样本失败，包括初始稳定过程；后续恢复不能清除失败。
 scope deadline 固定且不超过 owning operation/Cell lease；focus 截止时间包含
 首次子进程初始化，保留原1s稳定、2s control、3s observation 和面板等待窗口。
 frontmost PID 在原共享观测器中直接加载 AppKit framework，并经 Objective-C
@@ -325,6 +331,30 @@ present → absent；窗口/sheet 数量只是其它窗口诊断，不能替代�
 
 ### 1.6 Linux Candidate Cell Preflight Baseline
 
+通用 Harness 的脚本与 HTTP transport timeout 只作用于当前调用。调用前读取
+原值，在成功、脚本错误、超时和 readiness 等待结束后恢复；嵌套调用恢复到
+其外层值。后续同步 DOM 观测不得继承前一个长耗时 Harness 的 timeout。
+
+Linux `acceptance-webdriver` 构建在 `main` WebView 创建时注册原生
+`WebKitClipboardPermissionRequest` 处理器。仅允许 `tauri://localhost`，或
+非 `custom-protocol` 构建配置的精确 loopback dev origin；其它页面拒绝，
+其它权限请求交回 WebKit 原处理器。未启用该 feature 的构建没有此处理器。
+该处理器只回答真实权限请求；剪贴板内容仍由原产品动作写入，并由原
+`navigator.clipboard.readText` 断言读取，不替换 API、返回值或系统字节。
+真实读取、刷新恢复及原有完整 Journey 必须在当前源码 Cell 单独证明。
+
+Linux 隔离 Cell 的 Runtime Binding 为 Selenium `element.click()` 注入原生
+输入 Owner。驱动读取原元素的可见落点，校验命中元素及当前 Desktop PID 的
+窗口归属，再由原 X11 adapter 发送鼠标按下与释放。WebKit 因此接收真实用户
+手势；只调用 DOM `click()` 不能建立剪贴板读取所需的 transient activation。
+可见落点取元素与 viewport、各层 overflow 裁剪区域的交集中心。交集为空时
+只执行一次即时 `scrollIntoView` 并重新读取；仍被裁住则拒绝。部分可见元素
+不滚动，命中其它元素时也不通过滚动绕过遮挡。内部滚动区域与窗口外元素
+使用同一通用驱动判断，业务 Journey 不添加特殊点击路径。
+该绑定仅用于已取得 `exclusive-native-input` 的 Linux Cell；默认语义输入、
+其它平台及借用的认证 session 保留原路径。输入或落点校验失败后不得回退到
+合成事件。原 Journey、权限处理及剪贴板读取断言保持不变。
+
 Linux cell 必须通过以下 fail-closed preflight：
 
 - x86_64 Linux host kernel 与 working container runtime；
@@ -342,10 +372,27 @@ Linux cell 必须通过以下 fail-closed preflight：
 - X11 XTest input、EWMH focus/window stack 与 desktop screenshot probes；
 - remote process/port/storage/session lease cleanup。
 
+Linux Cell 的 SSH transport 绑定自身 reviewed target 与 persistent source lease，
+不继承 Station Environment 的 live connection descriptors。两者可位于不同主机；
+Cell 的 host-key 校验、源码锁、TTL 和独立清理仍由原 Owner 执行。
+Cell 同时向 `RemoteSourceSynchronizer` 显式传入独立连接范围；同步器在目标机与
+中央 Git transport 中使用同一范围。未显式指定的 Environment 调用仍严格消费
+原有 live connection descriptors，缺少、歧义或失效的 Owner 不得降级重连。
+
 候选机缺少任一项时输出 `ACCEPTANCE_GATE_BLOCKED_BY_ENVIRONMENT`。不得混装其它
 发行版的软件包、回退 Xvfb、改用 browser shell 或省略 Native input proof。宿主
 发行版不需要升级；host kernel、container image digest 与 cell userland 必须分别
 attest。
+
+宿主发行版名称和版本属于观测身份，不作为固定 Ubuntu 版本的准入条件。
+宿主 preflight 独立验证 Linux 内核、x86_64 架构和 Docker 可用性；WebKitGTK
+与工具链兼容性由 digest-pinned cell userland 验证。
+
+Linux Cell 使用 host networking 时，抽象 X11 Unix socket 也与宿主共享。
+构建前及容器启动前必须验证 Profile 指定的显示编号没有已有 X server listener；
+容器内再次拒绝已有 display，并确认本次启动的 Xorg、window manager 进程存活。
+其它会话的 `xdpyinfo` 或 EWMH 响应不能证明本次 Cell 就绪。冲突由配置一个
+已核验空闲的显示编号解决，不接管或停止其它会话。
 
 ### 1.7 Ephemeral Gate Launch Context 初始到目标映射（D-18落地前基线）
 

@@ -59,7 +59,7 @@ interface AgentState extends RevalidationState {
   loadApplets: () => Promise<void>;
   toggleApplet: (id: string) => Promise<void>;
   createAgent: (input: AgentCreate) => Promise<Agent>;
-  deleteAgent: (agentId: string) => Promise<void>;
+  deleteAgent: (agentId: string, expectedScopeHash: string) => Promise<void>;
   updateAgentProfile: (agentId: string, updates: Partial<AgentCreate>) => Promise<Agent>;
   reloadAgentProfile: (agentId: string) => Promise<Agent>;
 }
@@ -238,24 +238,12 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
       if (epoch !== useSessionStore.getState().sessionEpoch) return;
       const models = res.models || [];
       log.info('agent', 'Models loaded', { count: models.length });
-      const enabledModels = models.filter((m) => m.enabled);
-      // A persisted account default is authoritative; the catalog is used
-      // only when the account has not selected an available model.
-      const configuredDefault =
-        runtimeDefault?.modelId || res.default;
-      const configuredDefaultProvider =
-        runtimeDefault?.providerId || '';
-      const defaultSelection = resolveAvailableModelSelection(
-        enabledModels,
-        '',
-        '',
-        configuredDefault,
-        configuredDefaultProvider,
-      );
+      // Preserve the account owner's exact identity, including unavailable or
+      // absent choices. Catalog suggestions cannot become an account default.
       set((state) => ({
-        availableModels: replaceEqualDeep(state.availableModels, enabledModels),
-        defaultModel: defaultSelection.modelId,
-        defaultProviderId: defaultSelection.providerId,
+        availableModels: replaceEqualDeep(state.availableModels, models),
+        defaultModel: runtimeDefault?.modelId || '',
+        defaultProviderId: runtimeDefault?.providerId || '',
         lastLoadedAt: Date.now(),
       }));
     } catch (error) {
@@ -422,7 +410,7 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
     }
   },
 
-  deleteAgent: async (agentId) => {
+  deleteAgent: async (agentId, expectedScopeHash) => {
     const deleted = get().agents.find((agent) => agent.id === agentId);
     if (!deleted) {
       throw new Error(`Agent not found: ${agentId}`);
@@ -434,7 +422,7 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
       pendingMutations: beginMutation(state.pendingMutations, mutationKey),
     }));
     try {
-      await api.deleteAgent(agentId);
+      await api.deleteAgent(agentId, expectedScopeHash);
       set((state) => {
         const remaining = state.agents.filter((agent) => agent.id !== agentId);
         return {

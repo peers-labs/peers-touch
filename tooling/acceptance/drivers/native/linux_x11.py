@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import signal
 import subprocess
@@ -29,8 +30,13 @@ _KEY_SYMBOLS = {
     NativeKey.V: "v",
     NativeKey.DELETE: "Delete",
     NativeKey.ENTER: "Return",
+    NativeKey.SPACE: "space",
     NativeKey.TAB: "Tab",
     NativeKey.ESCAPE: "Escape",
+    NativeKey.HOME: "Home",
+    NativeKey.END: "End",
+    NativeKey.ARROW_UP: "Up",
+    NativeKey.ARROW_DOWN: "Down",
 }
 _MODIFIER_SYMBOLS = {
     NativeModifier.PRIMARY: "Control_L",
@@ -58,6 +64,7 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
         self.display_name = display_name or os.environ.get("DISPLAY", "")
         if not self.display_name:
             raise DriverError("Linux Native adapter requires DISPLAY")
+        self._clipboard_process: subprocess.Popen[bytes] | None = None
 
     @property
     def platform(self) -> str:
@@ -215,6 +222,184 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
         raise DriverError(
             "Linux Native file chooser did not expose a navigation control: "
             f"{focused}"
+        )
+
+    def _save_dialog_window(self, display: Any, process_id: int) -> Any | None:
+        self.require_exclusive_input("observe Linux native Save dialog")
+        self._validated_process_id(process_id)
+        windows = self._client_windows(display)
+        if not any(self._window_pid(display, window) == process_id for window in windows):
+            raise DriverError("Native Save target has no process-owned window")
+        candidates = [
+            window for window in windows
+            if self._is_native_dialog(display, window)
+            and (
+                self._window_pid(display, window) == process_id
+                or self._is_descendant_process(self._window_pid(display, window), process_id)
+                or "xdg-desktop-portal-gtk" in self._window_class(window).lower().split(".")
+            )
+        ]
+        if len(candidates) > 1:
+            raise DriverError("Native Save dialog is ambiguous on the isolated display")
+        return candidates[0] if candidates else None
+
+    def save_file_dialog_present(self, process_id: int) -> bool:
+        display = self._open_display()
+        try:
+            return self._save_dialog_window(display, process_id) is not None
+        finally:
+            display.close()
+
+    def select_save_file_path_to_process(self, process_id: int, path: str) -> None:
+        self.require_exclusive_input("select Linux native Save destination")
+        if not Path(path).is_absolute():
+            raise DriverError("Native Save destination must be absolute")
+        display = self._open_display()
+        try:
+            window = self._save_dialog_window(display, process_id)
+            if window is None:
+                raise DriverError("Native Save dialog is absent")
+            window_id = str(window.id)
+        finally:
+            display.close()
+        # GTK's portal is a separate DBus process. Activate that exact observed
+        # window, rather than reactivating the application behind its dialog.
+        environment = {**os.environ, "DISPLAY": self.display_name}
+        for arguments in (
+            ("windowactivate", "--sync", window_id),
+            ("key", "--clearmodifiers", "ctrl+l"),
+            ("key", "--clearmodifiers", "ctrl+a"),
+            ("type", "--clearmodifiers", "--", path),
+            ("key", "--clearmodifiers", "Return"),
+        ):
+            subprocess.run(
+                ("xdotool", *arguments), env=environment,
+                capture_output=True, check=True, timeout=8,
+            )
+
+    def window_ids(self, *, process_id: int | None = None, title: str = "") -> tuple[str, ...]:
+        self.require_exclusive_input("observe Linux native windows")
+        if process_id is not None:
+            self._validated_process_id(process_id)
+        elif not title:
+            raise DriverError("Native window enumeration requires an owner or title")
+        display = self._open_display()
+        try:
+            return tuple(str(window.id) for window in self._client_windows(display) if (
+                (process_id is None or self._window_pid(display, window) == process_id)
+                and (not title or title in self._window_title(display, window))
+            ))
+        finally:
+            display.close()
+
+    def _checked_window_id(self, window_id: str) -> str:
+        try:
+            value = int(window_id, 16 if window_id.startswith("0x") else 10)
+        except ValueError as error:
+            raise DriverError("Native window id is invalid") from error
+        display = self._open_display()
+        try:
+            if value <= 0 or not any(window.id == value for window in self._client_windows(display)):
+                raise DriverError("Native window is absent from the bound display")
+        finally:
+            display.close()
+        return str(value)
+
+    def copy_window_text(self, window_id: str) -> bytes:
+        self.require_exclusive_input("copy Linux native document text")
+        window_id = self._checked_window_id(window_id)
+        self._run(("xdotool", "windowactivate", "--sync", window_id), operation="activate document")
+        self.write_clipboard(b"")
+        self._run(
+            ("xdotool", "key", "--clearmodifiers", "ctrl+a", "ctrl+c"),
+            operation="copy document",
+        )
+        deadline = time.monotonic() + 2
+        content = b""
+        while time.monotonic() < deadline:
+            content = self.read_clipboard()
+            if content:
+                break
+            time.sleep(0.02)
+        self._run(("xdotool", "key", "--clearmodifiers", "Left"), operation="clear document selection")
+        return content
+
+    def close_window(self, window_id: str) -> None:
+        self.require_exclusive_input("close Linux native window")
+        window_id = self._checked_window_id(window_id)
+        self._run(("wmctrl", "-ic", window_id), operation="close owned window")
+
+    def open_file_to_process(self, process_id: int, path: str) -> None:
+        self.require_exclusive_input("open Linux native file")
+        environment = self._process_file_environment(process_id, (path,))
+        subprocess.Popen(
+            ("xdg-open", path),
+            env={**os.environ, **environment, "DISPLAY": self.display_name},
+            cwd=environment["PT_ACTOR_ROOT"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+    def _process_file_environment(
+        self, process_id: int, paths: tuple[str, ...],
+    ) -> dict[str, str]:
+        self._validated_process_id(process_id)
+        if not paths or len(paths) > 32 or len(set(paths)) != len(paths):
+            raise DriverError("Native file input requires 1–32 distinct actor files")
+        environment = {}
+        for entry in Path(f"/proc/{process_id}/environ").read_bytes().split(b"\0"):
+            key, separator, value = entry.partition(b"=")
+            if separator and key in {
+                b"HOME", b"XDG_RUNTIME_DIR", b"DBUS_SESSION_BUS_ADDRESS", b"PT_ACTOR_ROOT",
+            }:
+                environment[key.decode()] = value.decode()
+        root = Path(environment.get("PT_ACTOR_ROOT", ""))
+        for path in paths:
+            selected = Path(path)
+            if (
+                not root.is_absolute() or not selected.is_absolute()
+                or root not in selected.parents or ".." in selected.parts
+                or any(item.is_symlink() for item in (selected, *selected.parents))
+                or not selected.is_file()
+            ):
+                raise DriverError("Native file input requires process-owned actor files")
+        return environment
+
+    def drop_files_to_process(
+        self, process_id: int, paths: tuple[str, ...], point: tuple[float, float],
+    ) -> None:
+        self.require_exclusive_input("drop Linux native files to process")
+        if len(point) != 2 or any(
+            not math.isfinite(value) or not 0 <= value <= 65535 for value in point
+        ):
+            raise DriverError("Native file drop point is invalid")
+        self._process_file_environment(process_id, paths)
+        self.activate_process(process_id)
+        stack = self.window_stack_at_point(point)
+        if stack.error or not stack.point_owned_by(process_id):
+            raise DriverError("Native file drop point is not owned by the actor")
+        from tooling.acceptance.drivers.native.linux_xdnd import drop_files
+
+        display = self._open_display()
+        try:
+            target = next(
+                (
+                    window for window in reversed(self._client_windows(display))
+                    if self._window_pid(display, window) == process_id
+                    and self._point_inside(self._window_bounds(display, window), point)
+                ), None,
+            )
+            if target is None:
+                raise DriverError("Native file drop has no process-owned target")
+            self.post_mouse((MouseAction.MOVE,), point)
+            drop_files(display, target, tuple(Path(path).as_uri() for path in paths), point)
+        finally:
+            display.close()
+
+    @staticmethod
+    def _point_inside(bounds: NativeWindowBounds, point: tuple[float, float]) -> bool:
+        return (
+            bounds.left <= point[0] < bounds.left + bounds.width
+            and bounds.top <= point[1] < bounds.top + bounds.height
         )
 
     def verify_focused_text(
@@ -445,13 +630,44 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
         return bytes(completed.stdout)
 
     def write_clipboard(self, value: bytes) -> None:
+        self._write_clipboard(value)
+
+    def write_clipboard_content(self, value: bytes, *, mime_type: str) -> None:
+        self.require_exclusive_input("write Linux native clipboard content")
+        if mime_type != "image/png":
+            super().write_clipboard_content(value, mime_type=mime_type)
+            return
+        import io
+        from PIL import Image
+
+        if not value or len(value) > 32 * 1024 * 1024:
+            raise DriverError("Native PNG clipboard content must be 1–33554432 bytes")
+        try:
+            with Image.open(io.BytesIO(value), formats=("PNG",)) as image:
+                image.verify()
+        except Exception as error:
+            raise DriverError("Native PNG clipboard content is invalid") from error
+        self._write_clipboard(value, target="image/png")
+
+    def _write_clipboard(self, value: bytes, *, target: str = "UTF8_STRING") -> None:
         owner_path = self._clipboard_owner_path()
         self._stop_managed_clipboard_owner(owner_path)
+        if self._clipboard_process is not None:
+            try:
+                self._clipboard_process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self._clipboard_process.kill()
+                self._clipboard_process.wait(timeout=2)
+            self._clipboard_process = None
         if not value:
             return
 
+        # X11 may reuse the released owner's resource ID. Compare against the
+        # live selection after the managed process has relinquished it.
+        previous_owner = self._clipboard_selection_owner()
         environment = os.environ.copy()
         environment["DISPLAY"] = self.display_name
+        process: subprocess.Popen[bytes] | None = None
         try:
             process = subprocess.Popen(
                 (
@@ -462,6 +678,8 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
                     "-in",
                     "-loops",
                     "0",
+                    "-target",
+                    target,
                 ),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
@@ -481,21 +699,33 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
                     raise DriverError(
                         "Linux Native clipboard owner exited before registration"
                     )
-                if self._clipboard_selection_owner() > 0:
+                owner = self._clipboard_selection_owner()
+                if owner > 0 and owner != previous_owner:
                     owner_path.write_text(f"{process.pid}\n", encoding="utf-8")
+                    self._clipboard_process = process
                     return
                 time.sleep(0.02)
-        except DriverError:
-            raise
+            raise DriverError("Linux Native clipboard owner registration timed out")
         except Exception as error:
+            if process is not None:
+                try:
+                    if process.stdin is not None and not process.stdin.closed:
+                        process.stdin.close()
+                except OSError as cleanup:
+                    error.add_note(f"Native clipboard pipe close failed: {type(cleanup).__name__}")
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=2)
+            if isinstance(error, DriverError):
+                raise
             raise DriverError(
                 f"Linux Native clipboard write failed: {error}"
             ) from error
-
-        process.terminate()
-        raise DriverError(
-            "Linux Native clipboard owner registration timed out"
-        )
 
     def _open_display(self) -> Any:
         try:
@@ -550,6 +780,11 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
                     "Linux Native clipboard owner identity mismatch"
                 )
             os.kill(process_id, signal.SIGTERM)
+            deadline = time.monotonic() + _CLIPBOARD_OWNER_READY_TIMEOUT_SECONDS
+            while Path(f"/proc/{process_id}/cmdline").read_bytes():
+                if time.monotonic() >= deadline:
+                    raise DriverError("Linux Native clipboard owner did not stop")
+                time.sleep(0.02)
         except FileNotFoundError:
             pass
         except ProcessLookupError:
@@ -558,8 +793,7 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
             raise DriverError(
                 "Linux Native clipboard owner PID is invalid"
             ) from error
-        finally:
-            owner_path.unlink(missing_ok=True)
+        owner_path.unlink(missing_ok=True)
 
     @staticmethod
     def _validated_process_id(process_id: int) -> int:

@@ -67,4 +67,78 @@ describe('recovered turn tool projection', () => {
       approvalId: 'approval-1',
     });
   });
+
+  it('retains the original terminal error when another FIFO branch hides its terminal row', async () => {
+    const typedError = {
+      error: 'READY capability binding is stale or unavailable',
+      error_type: 'INVALID_SOURCE_STATE', locale_key: '',
+      terminal: true, retryable: false, details: {},
+    };
+    const leg = {
+      messageId: 'original-tool-leg', conversationId, turnId, role: 'assistant',
+      status: 'completed', content: '', seq: 2,
+      createdAt: '2026-11-25T00:00:00Z', updatedAt: '2026-11-25T00:00:00Z',
+      toolCallsJson: JSON.stringify([{ id: toolCallId, name: 'local_file_write' }]),
+    };
+    const successor = {
+      ...leg, messageId: 'successor', turnId: 'successor-turn', seq: 12,
+      content: 'Independent FIFO answer', toolCallsJson: undefined,
+    };
+    agentChatCache.syncConversation.mockResolvedValue([leg, successor]);
+    const lastUpsert = () => agentChatCache.upsertMessage.mock.calls[
+      agentChatCache.upsertMessage.mock.calls.length - 1
+    ]?.[0];
+    agentChatCache.getMessages.mockImplementation(async () => [
+      lastUpsert() ?? leg, successor,
+    ]);
+    useChatStore.getState().applyRecoveredTurnEvent(conversationId, 'agent-1', turnId, {
+      event: 'error', data: { turnId, conversationId, seq: 11, ...typedError },
+    });
+    await useChatStore.getState().reconcileRecoveredTurn(conversationId, turnId, {
+      status: 'failed', reason: typedError.error, typedError,
+    });
+    const original = useChatStore.getState().messages.find((message) => message.turnId === turnId);
+    expect(original).toMatchObject({
+      id: leg.messageId, turnId, typedError, error: typedError.error,
+      terminalStatus: 'failed', loading: false,
+    });
+    expect(original?.toolCalls?.[0].id).toBe(toolCallId);
+    expect(JSON.parse(lastUpsert().errorJson)).toEqual(typedError);
+    expect(useChatStore.getState().messages.find((message) => message.turnId === successor.turnId))
+      .toMatchObject({ content: successor.content, terminalStatus: 'completed', typedError: undefined });
+  });
+
+  it('clears cached failure when the new attempt completes before history refresh catches up', async () => {
+    const typedError = {
+      error_type: 'RUNTIME_BINDING_STALE',
+      locale_key: 'agent.errors.runtimeBindingStale',
+      terminal: true, retryable: true, details: {},
+    };
+    const old = {
+      messageId: 'original-assistant', conversationId, turnId, role: 'assistant',
+      status: 'failed', content: 'new attempt code', seq: 2,
+      createdAt: '2026-11-25T00:00:00Z', updatedAt: '2026-11-25T00:00:00Z',
+      errorJson: JSON.stringify(typedError),
+    };
+    agentChatCache.syncConversation.mockResolvedValue([old]);
+    agentChatCache.getMessages.mockImplementation(async () => [
+      agentChatCache.upsertMessage.mock.lastCall?.[0] ?? old,
+    ]);
+    useChatStore.getState().applyRecoveredTurnEvent(conversationId, 'agent-1', turnId, {
+      event: 'error', data: { turnId, conversationId, seq: 11, ...typedError },
+    });
+    useChatStore.getState().applyRecoveredTurnEvent(conversationId, 'agent-1', turnId, {
+      event: 'done', data: { turnId, conversationId, seq: 17 },
+    });
+    await useChatStore.getState().reconcileRecoveredTurn(conversationId, turnId, {
+      status: 'completed',
+    });
+    expect(agentChatCache.upsertMessage.mock.lastCall?.[0]).toMatchObject({
+      messageId: old.messageId, status: 'completed', errorJson: '',
+    });
+    expect(useChatStore.getState().messages[0]).toMatchObject({
+      id: old.messageId, turnId, content: old.content, terminalStatus: 'completed',
+      error: undefined, typedError: undefined, resolution: null,
+    });
+  });
 });

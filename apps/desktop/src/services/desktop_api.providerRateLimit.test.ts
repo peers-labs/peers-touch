@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   agentTurnStreamErrorFromData,
   isAgentProviderRateLimitError,
+  normalizeAgentTurnStreamError,
+  RustCommandException,
 } from './desktop_api';
 
 describe('Desktop provider-rate-limit typed error mapping', () => {
@@ -24,6 +26,29 @@ describe('Desktop provider-rate-limit typed error mapping', () => {
       type: 'retryLater',
       providerId: 'provider-1',
       retryAfterMs: 2000,
+      label: 'agent.recovery.retryLater',
+    });
+  });
+
+  it('reads the remaining delay from a rejected native retry command', () => {
+    const error = new RustCommandException('agent_retry_turn', {
+      code: 'INTERNAL_ERROR',
+      message: 'agent_retry_turn failed',
+      details: {
+        status: 429,
+        error_code: 'PROVIDER_RATE_LIMIT',
+        locale_key: 'agent.errors.providerRateLimit',
+        retryable: 'true',
+        terminal: 'true',
+        provider_id: 'provider-1',
+        retry_after_ms: '1450',
+      },
+    });
+
+    expect(normalizeAgentTurnStreamError(error).resolution).toEqual({
+      type: 'retryLater',
+      providerId: 'provider-1',
+      retryAfterMs: 1450,
       label: 'agent.recovery.retryLater',
     });
   });

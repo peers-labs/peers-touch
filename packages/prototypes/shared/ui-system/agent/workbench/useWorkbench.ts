@@ -9,14 +9,24 @@
  * only the fold control hides it. Width is clamped like the store clamp.
  */
 import { useCallback, useState } from 'react';
-import type { WorkbenchToolId } from '../types';
+import { WORKBENCH_PANEL_WIDTH, type WorkbenchToolId } from '../types';
 
-export const DEFAULT_PANEL_WIDTH = 420;
+export const DEFAULT_PANEL_WIDTH = WORKBENCH_PANEL_WIDTH;
 export const MIN_PANEL_WIDTH = 260;
-export const MAX_PANEL_WIDTH = 560;
 
-function clampWidth(width: number): number {
-  return Math.min(MAX_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, width));
+export interface WorkbenchGeometry {
+  size: number;
+  minimum: number;
+  maximum: number;
+  fullyCovering: boolean;
+}
+
+/** Preference is retained while the overlay is temporarily bounded by its host. */
+export function resolveWorkbenchGeometry(preferredWidth: number, availableWidth: number): WorkbenchGeometry {
+  const maximum = Math.max(0, availableWidth);
+  const minimum = Math.min(MIN_PANEL_WIDTH, maximum);
+  const size = Math.min(maximum, Math.max(minimum, preferredWidth));
+  return { size, minimum, maximum, fullyCovering: maximum > 0 && size >= maximum };
 }
 
 export interface WorkbenchState {
@@ -24,6 +34,8 @@ export interface WorkbenchState {
   panelWidth: number;
   tabs: readonly WorkbenchToolId[];
   active: WorkbenchToolId | null;
+  fileLocation: { path: string; workspaceId: string } | null;
+  openFileLocation: (path: string, workspaceId: string) => void;
   openPanel: () => void;
   closePanel: () => void;
   setPanelWidth: (width: number) => void;
@@ -37,11 +49,13 @@ export function useWorkbench(): WorkbenchState {
   const [panelWidth, setPanelWidthState] = useState(DEFAULT_PANEL_WIDTH);
   const [tabs, setTabs] = useState<readonly WorkbenchToolId[]>([]);
   const [active, setActiveTool] = useState<WorkbenchToolId | null>(null);
+  const [fileLocation, setFileLocation] = useState<WorkbenchState['fileLocation']>(null);
 
   const openPanel = useCallback(() => setPanelOpen(true), []);
   const closePanel = useCallback(() => setPanelOpen(false), []);
   const setPanelWidth = useCallback((width: number) => {
-    setPanelWidthState(previous => (width === previous ? previous : clampWidth(width)));
+    if (!Number.isFinite(width)) return;
+    setPanelWidthState(previous => (width === previous ? previous : Math.max(MIN_PANEL_WIDTH, width)));
   }, []);
 
   const openTool = useCallback((tool: WorkbenchToolId) => {
@@ -60,12 +74,17 @@ export function useWorkbench(): WorkbenchState {
     });
   }, [tabs]);
 
+  const openFileLocation = useCallback((path: string, workspaceId: string) => {
+    setFileLocation({ path, workspaceId });
+    openTool('file');
+  }, [openTool]);
+
   const setActive = useCallback((tool: WorkbenchToolId) => {
     setActiveTool(current => (tabs.includes(tool) ? tool : current));
   }, [tabs]);
 
   return {
-    panelOpen, panelWidth, tabs, active,
+    panelOpen, panelWidth, tabs, active, fileLocation, openFileLocation,
     openPanel, closePanel, setPanelWidth, openTool, closeTool, setActive,
   };
 }

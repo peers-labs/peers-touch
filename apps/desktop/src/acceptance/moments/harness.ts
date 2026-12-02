@@ -40,9 +40,10 @@ import { useSessionStore } from '../../store/session';
 import { useFederationStore } from '../../store/federation';
 import { federationRuntime } from '../../runtimes/federationRuntime';
 import { registerAcceptanceHarness } from '../registry';
+import { observeSearchSocialTarget } from './searchTargetObservation';
 import {
   beginCommentReadReconcile, clearCommentReadReconcile, commentReadReconcileStatus,
-  feedSearchIdentities, reconcileFeedProjection, releaseCommentReadReconcile,
+  feedSearchIdentities, originalCommentAcquisition, reconcileFeedProjection, releaseCommentReadReconcile,
 } from './feedObservation';
 
 declare const __PT_SOURCE_COMMIT__: string;
@@ -838,6 +839,7 @@ export function installAcceptanceHarness(): void {
   rendererArtifactSha256Promise = null;
   registerAcceptanceHarness('moments', {
     feedSearchIdentities,
+    originalCommentAcquisition,
     reconcileFeedProjection,
     beginCommentReadReconcile,
     commentReadReconcileStatus,
@@ -1347,6 +1349,9 @@ export function installAcceptanceHarness(): void {
           state: result.state,
           errorCode: result.errorCode,
           transientPostId: result.transientPostId,
+          ...(result.postIdSha256
+            ? { postIdSha256: result.postIdSha256 }
+            : {}),
         };
       } catch {
         const publish = usePrivateMomentsStore.getState().publish;
@@ -1362,6 +1367,8 @@ export function installAcceptanceHarness(): void {
     async publishFriendsDraft() {
       return publishPrivateDraft();
     },
+
+    observeSearchTarget: observeSearchSocialTarget,
 
     async readPrivateMoment(input: PrivateMomentInput) {
       if (!input?.postId?.trim()) {

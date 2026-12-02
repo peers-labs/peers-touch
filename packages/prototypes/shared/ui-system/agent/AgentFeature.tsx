@@ -13,43 +13,67 @@
  * Below the narrow breakpoint the rails become mutually exclusive; below
  * ultra-narrow both leave the reading path and open as transient Drawers.
  */
-import { useMemo, useState } from 'react';
-import { Drawer, Flex, Heading, IconButton } from '@peers-touch/ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Drawer, Flex, Heading, Icon, IconButton } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../prefs';
-import { SEED_AGENTS, SEED_TOPICS } from './agent-data';
+import type { AiCatalog } from '../ai-catalog';
+import { SEED_AGENTS } from './agent-data';
 import { ConversationPane } from './conversation/ConversationPane';
-import { seedForTopic } from './conversation/conversation-data';
+import { useConversations } from './conversation/useConversations';
+import { documentsForAgent, extensionsForAgent } from './profile/profile-data';
+import type { ExtensionRecord, ProfileDocuments } from './profile/types';
+import { WORKSPACE_CHOICES } from './conversation/composer-data';
+import { draftId } from './conversation/composer-state';
 import { deriveLayout, useContainerWidth } from './hooks';
 import { AgentRoster } from './AgentRoster';
 import { TopicRail } from './TopicRail';
 import { Workbench } from './workbench/Workbench';
+import { resolveWorkbenchGeometry, useWorkbench } from './workbench/useWorkbench';
 import { AgentProfile } from './profile/AgentProfile';
-import { CreateAgentDialog, type CreateAgentInput } from './CreateAgentDialog';
-import type { AgentRecord, AgentSurface, TopicRecord } from './types';
+import {
+  type AgentRecord, type AgentSurface, type AgentCommandCatalog, type AgentNavigationRequest,
+} from './types';
 import './agent.css';
 
 type DrawerKind = 'agents' | 'topics' | null;
 
-export function AgentFeature() {
+export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
+  navigation?: AgentNavigationRequest | null;
+  onCommandCatalog?: (catalog: AgentCommandCatalog) => void;
+  catalog: AiCatalog;
+}) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const { ref, width } = useContainerWidth<HTMLDivElement>();
+  const { ref: conversationRef, width: conversationWidth } = useContainerWidth<HTMLDivElement>();
 
   const [agents, setAgents] = useState<readonly AgentRecord[]>(SEED_AGENTS);
-  const [topics, setTopics] = useState<readonly TopicRecord[]>(SEED_TOPICS);
   const [selectedAgentId, setSelectedAgentId] = useState(SEED_AGENTS[0].id);
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [agentRailOpen, setAgentRailOpen] = useState(true);
   const [topicRailOpen, setTopicRailOpen] = useState(true);
   const [drawer, setDrawer] = useState<DrawerKind>(null);
   const [surface, setSurface] = useState<AgentSurface>('chat');
-  const [createOpen, setCreateOpen] = useState(false);
+  const [newAgent, setNewAgent] = useState<AgentRecord | null>(null);
+  const [bindings, setBindings] = useState<Record<string, ExtensionRecord[]>>({});
+  const [documents, setDocuments] = useState<Record<string, ProfileDocuments>>({});
+  // Overlay preference is independent of left-rail/conversation layout.
+  const workbenchState = useWorkbench();
 
   const layout = deriveLayout(width, agentRailOpen, topicRailOpen);
-  const isProfile = surface === 'profile';
+  const workbenchGeometry = resolveWorkbenchGeometry(workbenchState.panelWidth, conversationWidth);
+  const conversationCovered = workbenchState.panelOpen && workbenchGeometry.fullyCovering;
+  const isProfile = surface === 'profile' || surface === 'create-profile';
   const isChat = surface === 'chat';
 
-  const selectedAgent = agents.find(a => a.id === selectedAgentId) ?? agents[0];
+  const extensions = bindings[selectedAgentId] ?? extensionsForAgent(selectedAgentId);
+  const conversation = useConversations(selectedAgentId,
+    extensions.filter(item => item.enabled).map(item => item.capabilityId), catalog);
+  const topics = conversation.topics;
+  const selectedTopicId = conversation.topicId;
+  const projectedAgents = agents.map(agent => ({
+    ...agent, topicCount: topics.filter(topic => topic.agentId === agent.id).length,
+  }));
+  const selectedAgent = projectedAgents.find(a => a.id === selectedAgentId) ?? projectedAgents[0];
   const scopedTopics = useMemo(
     () => topics.filter(topic => topic.agentId === selectedAgentId),
     [topics, selectedAgentId],
@@ -58,7 +82,6 @@ export function AgentFeature() {
 
   const selectAgent = (id: string) => {
     setSelectedAgentId(id);
-    setSelectedTopicId(null);
     setDrawer(null);
     setSurface('chat');
   };
@@ -69,21 +92,43 @@ export function AgentFeature() {
     setDrawer(null);
   };
 
-  const createAgent = (input: CreateAgentInput) => {
-    const id = `agent-${Date.now()}`;
-    const record: AgentRecord = {
-      id,
-      name: input.name,
-      description: input.description || t('agent.roster.create.defaultDescription'),
-      avatarMode: 'initial',
-      avatarValue: input.name.trim()[0]?.toLocaleUpperCase() ?? '?',
-      status: 'active',
-      defaultModel: input.defaultModel,
-      topicCount: 0,
-    };
-    setAgents(previous => [record, ...previous]);
-    selectAgent(id);
+  const openNewProfile = () => {
+    setNewAgent(previous => previous ?? {
+      id: `agent-${draftId()}`, name: '', description: '', avatarMode: 'initial', avatarValue: '',
+      status: 'active', topicCount: 0,
+    });
+    setDrawer(null);
+    setSurface('create-profile');
   };
+
+  const createAgent = () => {
+    if (!newAgent?.name.trim()) return;
+    const record = { ...newAgent, name: newAgent.name.trim(), description: newAgent.description.trim() };
+    setAgents(previous => previous.some(agent => agent.id === record.id) ? previous : [record, ...previous]);
+    setSelectedAgentId(record.id);
+    setNewAgent(null);
+    setSurface('profile');
+  };
+
+  const lastNavigation = useRef(0);
+  useEffect(() => {
+    onCommandCatalog?.({
+      agents: agents.map(({ id, name, description }) => ({ id, name, description })),
+      topics: topics.filter(topic => agents.some(agent => agent.id === topic.agentId))
+        .map(({ id, agentId, title, updatedAt }) => ({ id, agentId, title, updatedAt })),
+    });
+  }, [agents, topics, onCommandCatalog]);
+  useEffect(() => {
+    if (!navigation || navigation.nonce === lastNavigation.current) return;
+    lastNavigation.current = navigation.nonce;
+    if (navigation.kind === 'create') { openNewProfile(); return; }
+    if (!agents.some(agent => agent.id === navigation.agentId)) return;
+    if (navigation.kind === 'profile') openProfile(navigation.agentId!);
+    else selectAgent(navigation.agentId!);
+    if (navigation.kind === 'topic' && topics.some(topic => topic.id === navigation.topicId && topic.agentId === navigation.agentId)) {
+      conversation.select(navigation.topicId!, navigation.agentId);
+    }
+  }, [navigation]);
 
   const updateIdentity = (patch: Partial<Pick<AgentRecord, 'name' | 'description' | 'avatarMode' | 'avatarValue'>>) => {
     setAgents(previous => previous.map(agent =>
@@ -91,8 +136,8 @@ export function AgentFeature() {
   };
 
   const deleteAgent = (id: string) => {
+    conversation.discard([id], []);
     setAgents(previous => previous.filter(agent => agent.id !== id));
-    setTopics(previous => previous.filter(topic => topic.agentId !== id));
     if (id === selectedAgentId) {
       const remaining = agents.filter(agent => agent.id !== id);
       if (remaining[0]) setSelectedAgentId(remaining[0].id);
@@ -100,30 +145,19 @@ export function AgentFeature() {
   };
 
   const deleteTopics = (ids: readonly string[]) => {
-    setTopics(previous => previous.filter(topic => !ids.includes(topic.id)));
-    if (selectedTopicId && ids.includes(selectedTopicId)) setSelectedTopicId(null);
-  };
-
-  const renameTopic = (id: string, title: string) => {
-    setTopics(previous => previous.map(topic =>
-      topic.id === id ? { ...topic, title } : topic));
-  };
-
-  const pinTopic = (id: string, pinned: boolean) => {
-    setTopics(previous => previous.map(topic =>
-      topic.id === id ? { ...topic, pinned } : topic));
+    conversation.discard([], ids);
   };
 
   const renderRoster = (forceExpanded = false) => (
     <AgentRoster
-      agents={agents}
+      agents={projectedAgents}
       selectedAgentId={selectedAgentId}
       collapsed={forceExpanded ? false : layout.agentRail === 'collapsed'}
       embedded={forceExpanded}
       onToggle={() => setAgentRailOpen(open => !open)}
       onSelectAgent={selectAgent}
       onOpenProfile={openProfile}
-      onCreateAgent={() => setCreateOpen(true)}
+      onCreateAgent={openNewProfile}
       onDeleteAgent={deleteAgent}
     />
   );
@@ -136,27 +170,41 @@ export function AgentFeature() {
       collapsed={forceExpanded ? false : layout.topicRail === 'collapsed'}
       fullWidth={forceExpanded}
       onToggle={() => setTopicRailOpen(open => !open)}
-      onSelect={(id) => { setSelectedTopicId(id); setDrawer(null); setSurface('chat'); }}
-      onNewTopic={() => setDrawer(null)}
-      onOpenProfile={() => openProfile(selectedAgentId)}
-      onRename={renameTopic}
-      onPin={pinTopic}
+      onSelect={(id) => {
+        conversation.select(id);
+        setDrawer(null); setSurface('chat');
+      }}
+      onNewTopic={() => { conversation.create(); setDrawer(null); setSurface('chat'); }}
+      onRename={conversation.rename}
+      onPin={conversation.pin}
       onDelete={deleteTopics}
     />
   );
 
   const renderSurface = () => {
     if (isProfile) {
+      const creating = surface === 'create-profile' && newAgent !== null;
+      const profileAgent = creating ? newAgent : selectedAgent;
       return (
         <AgentProfile
-          agent={selectedAgent}
+          key={profileAgent.id}
+          agent={profileAgent}
+          extensions={bindings[profileAgent.id] ?? extensionsForAgent(profileAgent.id)}
+          documents={documents[profileAgent.id] ?? documentsForAgent(profileAgent.id)}
+          onDocumentsChange={value => setDocuments(previous => ({ ...previous, [profileAgent.id]: value }))}
+          onExtensionsChange={value => setBindings(previous => ({ ...previous, [profileAgent.id]: value }))}
           onBack={() => setSurface('chat')}
-          onIdentityChange={updateIdentity}
+          onIdentityChange={creating
+            ? patch => setNewAgent(previous => previous ? { ...previous, ...patch } : previous)
+            : updateIdentity}
+          onCreate={creating ? createAgent : undefined}
         />
       );
     }
     return (
       <>
+        <Flex direction="column" className="pa-conversation__underlay"
+          inert={conversationCovered || undefined} aria-hidden={conversationCovered || undefined}>
         <Flex direction="row" align="center" justify="space-between" className="pa-conversation__bar">
           <Flex direction="row" align="center" gap={8} className="pa-conversation__title">
             {layout.ultraNarrow && (
@@ -169,9 +217,15 @@ export function AgentFeature() {
                 onActivate={() => setDrawer('agents')}
               />
             )}
-            <Heading level={4} truncate className="pa-conversation__heading">
-              {selectedTopic?.title ?? selectedAgent.name}
-            </Heading>
+            {selectedTopic ? (
+              <Heading level={4} truncate className="pa-conversation__heading">
+                {selectedTopic.title}
+              </Heading>
+            ) : (
+              <Button actionId="agent.conversation.new-topic" emphasis="quiet" density="compact"
+                leading={<Icon iconId="plus" size={14} />} label={t('agent.topic.new')}
+                onActivate={() => { conversation.create(); setSurface('chat'); }} />
+            )}
           </Flex>
           <Flex direction="row" align="center" gap={4}>
             {layout.ultraNarrow && (
@@ -190,15 +244,25 @@ export function AgentFeature() {
           <ConversationPane
             topicId={selectedTopic?.id ?? null}
             topicTitle={selectedTopic?.title ?? selectedAgent.name}
+            controller={conversation}
+            catalog={catalog}
+            extensions={extensions}
+            onOpenLocation={path => workbenchState.openFileLocation(path,
+              conversation.draft?.workspaceId ?? WORKSPACE_CHOICES[0].id)}
           />
+        </Flex>
+        </Flex>
           {layout.workbenchVisible && (
             <Workbench
-              messages={seedForTopic(selectedTopic?.id ?? 'default')}
+              messages={conversation.session?.messages ?? []}
               title={selectedTopic?.title ?? selectedAgent.name}
               agentName={selectedAgent.name}
+              workspace={WORKSPACE_CHOICES.find(item => item.id === conversation.draft?.workspaceId) ?? WORKSPACE_CHOICES[0]}
+              workbench={workbenchState}
+              geometry={workbenchGeometry}
+              conversation={conversation}
             />
           )}
-        </Flex>
       </>
     );
   };
@@ -208,14 +272,15 @@ export function AgentFeature() {
       ref={ref}
       direction="row"
       className="pa-shell"
-      data-agent-surface={surface}
+      data-agent-surface={isProfile ? 'profile' : surface}
+      data-agent-profile-mode={surface === 'create-profile' ? 'create' : isProfile ? 'edit' : undefined}
       data-layout={layout.ultraNarrow ? 'ultra-narrow' : layout.narrow ? 'narrow' : 'wide'}
       aria-label={t('nav.agent')}
     >
       {!layout.ultraNarrow && renderRoster()}
       {!layout.ultraNarrow && isChat && renderTopicRail()}
 
-      <Flex className="pa-conversation" direction="column" style={{ flex: 1, minWidth: 0 }}>
+      <Flex ref={conversationRef} className="pa-conversation" direction="column" style={{ flex: 1, minWidth: 0 }}>
         {renderSurface()}
       </Flex>
 
@@ -239,12 +304,6 @@ export function AgentFeature() {
       >
         {renderTopicRail(true)}
       </Drawer>
-
-      <CreateAgentDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreate={createAgent}
-      />
     </Flex>
   );
 }

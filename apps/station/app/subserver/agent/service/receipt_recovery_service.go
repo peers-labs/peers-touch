@@ -50,7 +50,6 @@ func (s *ToolDispatchService) SubmitRecoveryReceipt(
 	}
 	result := &model.SubmitClientCapabilityReceiptResponse{}
 	actorPTID := ""
-	consumedCredentialID := ""
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		proof := receipt.GetRecoveryProof()
 		var credential persistence.ReceiptRecoveryCredential
@@ -197,7 +196,6 @@ func (s *ToolDispatchService) SubmitRecoveryReceipt(
 		credential.ConsumedAckRef = ack
 		credential.ConsumedAt = &now
 		actorPTID = credential.ActorID
-		consumedCredentialID = credential.ID
 		return tx.Save(&credential).Error
 	})
 	if err == nil &&
@@ -211,43 +209,6 @@ func (s *ToolDispatchService) SubmitRecoveryReceipt(
 			result.GetErrorCode().String(),
 		); settleErr != nil {
 			return nil, settleErr
-		}
-	}
-	if err == nil && result.GetAccepted() && actorPTID != "" &&
-		!s.matchesAcceptanceBarrier(
-			actorPTID,
-			capabilityBarrierResultBeforeContinue,
-		) {
-		continuationID, ensureErr := s.EnsureReadyContinuationForToolCall(
-			ctx,
-			actorPTID,
-			receipt.GetToolCallId(),
-		)
-		if ensureErr != nil {
-			return nil, ensureErr
-		}
-		result.ContinuationId = continuationID
-		if consumedCredentialID != "" {
-			ack, marshalErr := proto.MarshalOptions{Deterministic: true}.Marshal(result)
-			if marshalErr != nil {
-				return nil, internalToolError(
-					"encode recovery acknowledgement",
-					marshalErr,
-				)
-			}
-			if updateErr := db.WithContext(ctx).
-				Model(&persistence.ReceiptRecoveryCredential{}).
-				Where(
-					"id = ? AND consumed_result_id = ?",
-					consumedCredentialID,
-					result.GetResultId(),
-				).
-				Update("consumed_ack_ref", ack).Error; updateErr != nil {
-				return nil, internalToolError(
-					"update recovery acknowledgement continuation",
-					updateErr,
-				)
-			}
 		}
 	}
 	return &model.SubmitClientCapabilityRecoveryReceiptResponse{Result: result}, err

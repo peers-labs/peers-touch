@@ -121,6 +121,10 @@ Search 当前真源：[封闭域 Search](./architecture/domains/search/README.md
 待确认设计：[Mobile Scan Login](./architecture/domains/identity/mobile-scan-login/README.md)
 与[通用 Schema / 二维码](./architecture/shared/schema/README.md)。草案不表示功能已实现。
 
+待首轮产品对齐：[下一版 Agent](./architecture/domains/agent/next-agent/README.md)，
+包含可操作工作台线框、完整旅程、模块/内部执行设计和交付路线；状态 proposed，
+原型模拟不代表生产能力已可用。
+
 待确认设计：[Device Login Approval](./architecture/domains/identity/device-login-approval/README.md)
 定义凭据先行、登录卡等待、已登录设备审批的 claimant-first 登录模型与恢复短语兜底定位；
 当前为 draft，未登记架构模块 registry，不表示功能已实现。

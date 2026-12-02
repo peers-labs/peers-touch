@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -148,10 +149,14 @@ class AgentNativeRunnerStaticTest(unittest.TestCase):
         self.assertTrue(RUNNER.is_file(), f"{RUNNER} must exist")
 
     def test_runner_uses_canonical_tauri_driver(self) -> None:
-        self.assertIn(
-            "from tooling.acceptance.drivers.tauri import LocalTauriLauncher, TauriSession",
-            self.source,
-        )
+        imports = {
+            alias.name
+            for node in ast.walk(self.tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "tooling.acceptance.drivers.tauri"
+            for alias in node.names
+        }
+        self.assertTrue({"LocalTauriLauncher", "TauriSession"} <= imports)
         self.assertIn("self.tauri_driver = TauriSession(", self.source)
         self.assertIn("LocalTauriLauncher(", self.source)
         self.assertNotIn('["make", "desktop"]', self.source)
@@ -197,9 +202,45 @@ class AgentNativeRunnerStaticTest(unittest.TestCase):
         ):
             source = (RUNNER.parent / filename).read_text(encoding="utf-8")
             with self.subTest(filename=filename):
-                self.assertIn("model_capability_config(", source)
+                tree = ast.parse(source)
+                calls = [
+                    node for node in ast.walk(tree)
+                    if isinstance(node, ast.Call)
+                ]
+                if filename in ("chat_profile_scenarios.py", "chat_model_scenarios.py"):
+                    self.assertTrue(any(
+                        isinstance(node.func, ast.Name)
+                        and node.func.id == "model_capability_config"
+                        for node in calls
+                    ))
+                else:
+                    # Extraction moved model creation into the original fixture
+                    # owner. Consumers must call that owner, never write a raw
+                    # capability dictionary of their own.
+                    module, symbol = (
+                        ("chat_profile_scenarios", "prepare_prompt_fixture")
+                        if filename == "chat_native_suite.py"
+                        else ("chat_model_scenarios", "select_model")
+                    )
+                    self.assertTrue(any(
+                        isinstance(node, ast.ImportFrom)
+                        and node.module == f"tooling.acceptance.gates.agent.{module}"
+                        and any(alias.name == symbol for alias in node.names)
+                        for node in ast.walk(tree)
+                    ))
+                    self.assertTrue(any(
+                        isinstance(node.func, ast.Name) and node.func.id == symbol
+                        for node in calls
+                    ))
+                    self.assertFalse(any(
+                        isinstance(node, ast.Constant) and node.value == "model_add"
+                        for node in ast.walk(tree)
+                    ))
                 self.assertNotIn('"function_call"', source)
                 self.assertNotIn('"vision"', source)
+        from tooling.acceptance.gates.agent.native_agent_runner import model_capability_config
+        flags = {"text-input": True, "streaming": False}
+        self.assertEqual(model_capability_config(flags), {"flags": flags})
 
     def test_chat_roster_menu_anchor_accepts_both_vertical_placements(self) -> None:
         source = (RUNNER.parent / "chat_roster_scenarios.py").read_text(
@@ -218,18 +259,29 @@ class AgentNativeRunnerStaticTest(unittest.TestCase):
         )
 
     def test_visible_element_helpers_reject_offscreen_portals(self) -> None:
-        self.assertGreaterEqual(
-            self.source.count("const isViewportVisible = (element) =>"),
-            5,
-        )
-        for viewport_edge in (
-            "rect.right > 0",
-            "rect.bottom > 0",
-            "rect.left < window.innerWidth",
-            "rect.top < window.innerHeight",
+        for helper in ("visible_element_state", "_visible_web_element", "set_input_value"):
+            node = next(
+                node for node in ast.walk(self.tree)
+                if isinstance(node, ast.FunctionDef) and node.name == helper
+            )
+            source = ast.get_source_segment(self.source, node)
+            for viewport_edge in (
+                "rect.right > 0",
+                "rect.bottom > 0",
+                "rect.left < window.innerWidth",
+                "rect.top < window.innerHeight",
+            ):
+                with self.subTest(helper=helper, viewport_edge=viewport_edge):
+                    self.assertIn(viewport_edge, source)
+        for consumer, owner in (
+            ("wait_visible_element", "self.visible_element_state("),
+            ("click_visible", "self._visible_web_element("),
         ):
-            with self.subTest(viewport_edge=viewport_edge):
-                self.assertGreaterEqual(self.source.count(viewport_edge), 5)
+            node = next(
+                node for node in ast.walk(self.tree)
+                if isinstance(node, ast.FunctionDef) and node.name == consumer
+            )
+            self.assertIn(owner, ast.get_source_segment(self.source, node))
 
     def test_profile_prompt_targets_only_viewport_composer(self) -> None:
         source = (RUNNER.parent / "chat_profile_scenarios.py").read_text(
@@ -238,33 +290,40 @@ class AgentNativeRunnerStaticTest(unittest.TestCase):
         start = source.index("def consume_documents(")
         end = source.index("def empty_document(", start)
         consumption = source[start:end]
+        selection = source[
+            source.index("def select_prompt_fixture_model("):start
+        ]
 
         self.assertIn(
             'reconciled = runner.harness("reconcileChatSuiteModelProjection")',
-            consumption,
+            selection,
         )
-        self.assertIn('reconciled.get("reconciled") is True', consumption)
-        self.assertIn('expected_model in authority_models', consumption)
-        self.assertIn('reconciled.get("storeError") is None', consumption)
-        self.assertIn('expected_model in store_models', consumption)
+        self.assertIn('reconciled.get("reconciled") is True', selection)
+        self.assertIn('expected_model in authority_models', selection)
+        self.assertIn('reconciled.get("storeError") is None', selection)
+        self.assertIn('expected_model in store_models', selection)
         self.assertIn(
-            "const composer = [...document.querySelectorAll("
-            "'[data-pt-agent-composer]')]",
-            consumption,
+            "const composer = [...document.querySelectorAll('[data-pt-agent-composer]')]",
+            selection,
         )
-        self.assertIn("'[data-pt-agent-model-picker]'", consumption)
-        self.assertIn("].find(isViewportVisible)", consumption)
-        self.assertIn("candidate.dataset.ptAgentModelProvider", consumption)
-        self.assertIn("candidate.dataset.ptAgentModelId", consumption)
-        self.assertIn("target?.scrollIntoView", consumption)
-        self.assertIn("model_selector", consumption)
+        self.assertIn("'[data-pt-agent-model-picker]'", selection)
+        self.assertIn("].find(isViewportVisible)", selection)
+        self.assertIn("candidate.dataset.ptAgentModelProvider", selection)
+        self.assertIn("candidate.dataset.ptAgentModelId", selection)
+        self.assertIn("target?.scrollIntoView", selection)
+        self.assertIn("model_selector", selection)
+        self.assertLess(
+            consumption.index("select_prompt_fixture_model("),
+            consumption.index("runner.set_input_value("),
+        )
+        self.assertIn("start_new_topic=True", consumption)
         self.assertIn('runner.set_input_value(', consumption)
         self.assertNotIn(
             "document.querySelector('[data-pt-agent-composer]')",
-            consumption,
+            selection + consumption,
         )
-        self.assertNotIn("candidate.querySelector('span[title]')", consumption)
-        self.assertNotIn("driver.find_element(", consumption)
+        self.assertNotIn("candidate.querySelector('span[title]')", selection)
+        self.assertNotIn("driver.find_element(", selection + consumption)
 
     def test_chat_suite_reconcile_exposes_model_authority_and_store(self) -> None:
         source = HARNESS.read_text(encoding="utf-8")
@@ -414,11 +473,35 @@ class AgentNativeRunnerStaticTest(unittest.TestCase):
         self.assertNotIn("stationSetActive", self.source)
         self.assertNotIn("stationAdd(", self.source)
 
-    def test_only_transport_fault_journeys_use_the_fault_proxy(self) -> None:
-        self.assertIn(
-            'if journey in {"stream-resilience", "core-lifecycle"}',
-            self.source,
+    def test_http_fault_transport_excludes_direct_development_journeys(self) -> None:
+        tree = ast.parse(self.source)
+        proxy = next(
+            node.value for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Attribute) and target.attr == "proxy"
+                    for target in node.targets)
+            and isinstance(node.value, ast.IfExp)
         )
+        expected = ast.parse(
+            'self.station_url.startswith("http://") '
+            'and not journey.startswith("chat-") '
+            'and journey not in DIRECT_DEVELOPMENT_JOURNEYS',
+            mode="eval",
+        ).body
+        self.assertEqual(ast.dump(proxy.test), ast.dump(expected))
+        condition = compile(ast.Expression(proxy.test), "<proxy-admission>", "eval")
+        for url, journey, expected_result in (
+            ("http://station", "stream", True),
+            ("https://station", "stream", False),
+            ("http://station", "direct", False),
+            ("http://station", "chat-models", False),
+        ):
+            with self.subTest(url=url, journey=journey):
+                self.assertEqual(eval(condition, {
+                    "self": type("Station", (), {"station_url": url})(),
+                    "journey": journey,
+                    "DIRECT_DEVELOPMENT_JOURNEYS": {"direct"},
+                }), expected_result)
         self.assertIn(
             "self.proxy.url if self.proxy is not None else self.station_url",
             self.source,
@@ -515,7 +598,12 @@ class AgentNativeRunnerStaticTest(unittest.TestCase):
         self.assertNotIn("time.sleep(", self.source)
 
     def test_runner_delegates_selenium_ownership_to_tauri_driver(self) -> None:
-        self.assertNotIn("from selenium", self.source)
+        for node in ast.walk(ast.parse(self.source)):
+            if isinstance(node, ast.Import):
+                self.assertFalse(any(alias.name.startswith("selenium") for alias in node.names))
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("selenium"):
+                self.assertEqual(node.module, "selenium.webdriver.common.by")
+                self.assertEqual([(alias.name, alias.asname) for alias in node.names], [("By", None)])
         self.assertNotIn("webdriver.Remote", self.source)
         self.assertIn("TauriSession", self.source)
 
@@ -2160,7 +2248,7 @@ class AgentHarnessStaticTest(unittest.TestCase):
             "reconcile_broker_cancellations_after_restart",
         )
         takeover = restore.index(
-            "takeover_station_session_token_for_device",
+            "takeover_station_session_token_for_restore",
         )
         self.assertLess(local_session, station_scope)
         self.assertLess(station_scope, oauth_recovery)
@@ -2229,16 +2317,22 @@ class AgentHarnessStaticTest(unittest.TestCase):
                 self.assertIn(endpoint, application)
 
         self.assertIn("fn token_for_cmd", commands)
-        self.assertIn("agents_list(&actor_ptid, &token)", commands)
-        self.assertIn("agents_update(&actor_ptid, &token, input)", commands)
+        commands = re.sub(r"\s+", " ", commands)
+        self.assertIn("agents_list(state.station.client(), &actor_ptid, &token)", commands)
+        self.assertIn(
+            "agents_update(state.station.client(), &actor_ptid, &token, input)",
+            commands,
+        )
         self.assertNotIn('agents_list("")', commands)
 
     def test_native_auth_binds_gateway_session_before_agent_commands(self) -> None:
         gateway = DESKTOP_HTTP_GATEWAY.read_text(encoding="utf-8")
         auth_service = DESKTOP_AUTH_SERVICE.read_text(encoding="utf-8")
+        gateway = re.sub(r"\s+", " ", gateway)
+        auth_service = re.sub(r"\s+", " ", auth_service)
 
         self.assertIn(
-            "bind_gateway_auth_result(state, app_auth::access_submit_login(input, state))",
+            "bind_gateway_auth_result( state, app_auth::access_submit_login(&state.station, input, state), )",
             gateway,
         )
         self.assertNotIn('"auth_login" =>', gateway)
@@ -2251,17 +2345,21 @@ class AgentHarnessStaticTest(unittest.TestCase):
             gateway,
         )
         self.assertIn(
-            'app_auth::auth_restore_session_for_device(state, "desktop-native")',
+            "app_auth::auth_restore_session_for_device( state.station.client(), state, app_auth::DESKTOP_SESSION_CLASS, )",
             gateway,
         )
-        self.assertIn('input.device_type = Some("desktop-native".to_string())', gateway)
-        self.assertIn("state.sessions.unbind(HTTP_GATEWAY_SESSION_LABEL)", gateway)
-        self.assertIn('.unwrap_or("desktop-native")', auth_service)
         self.assertIn(
-            'auth_restore_session_for_device(state, "desktop-native")',
+            "input.device_type = Some(app_auth::DESKTOP_SESSION_CLASS.to_string())",
+            gateway,
+        )
+        self.assertIn("state.sessions.unbind(HTTP_GATEWAY_SESSION_LABEL)", gateway)
+        self.assertIn('.unwrap_or(DESKTOP_SESSION_CLASS)', auth_service)
+        self.assertIn(
+            'auth_restore_session_for_device(station_client, state, DESKTOP_SESSION_CLASS)',
             auth_service,
         )
-        self.assertNotIn('"device_type": "desktop"', auth_service)
+        self.assertIn('const DESKTOP_SESSION_CLASS: &str = "desktop"', auth_service)
+        self.assertNotIn('"desktop-native"', gateway)
 
     def test_gateway_model_delete_uses_station_provider_owner(self) -> None:
         gateway = DESKTOP_HTTP_GATEWAY.read_text(encoding="utf-8")
@@ -3203,11 +3301,14 @@ class AgentHarnessStaticTest(unittest.TestCase):
             "message.resolution.type === 'openProviderSettings'",
             assistant_message,
         )
-        self.assertIn(
-            "eventBus.publish(EVENT.NAVIGATION_REQUESTED",
-            assistant_message,
-        )
-        self.assertIn("id: 'providers'", assistant_message)
+        recovery = assistant_message[
+            assistant_message.index("if (message.resolution!.type === 'openProviderSettings')"):
+            assistant_message.index("if (message.resolution!.type === 'openOriginal')")
+        ]
+        self.assertIn("resolveStationDashboardUrl(await api.stationList())", recovery)
+        self.assertIn("if (!dashboardUrl)", recovery)
+        self.assertIn("dashboardUnavailable", recovery)
+        self.assertIn("await api.openExternalUrl(dashboardUrl)", recovery)
         self.assertIn(
             "t(message.resolution.label, { ns: 'agent' })",
             assistant_message,
@@ -3626,7 +3727,7 @@ class AgentHarnessStaticTest(unittest.TestCase):
         self.assertIn('get("error_type")', agent_turn)
         self.assertNotIn("mock", scenario.lower())
 
-    def test_as_f04_budget_uses_secondary_and_tauri_production_streams(self) -> None:
+    def test_as_f04_budget_uses_the_shared_native_bff_stream(self) -> None:
         desktop_api = DESKTOP_API.read_text(encoding="utf-8")
         contracts = DESKTOP_CONTRACTS.read_text(encoding="utf-8")
         agent_turn = DESKTOP_AGENT_TURN.read_text(encoding="utf-8")
@@ -3636,9 +3737,18 @@ class AgentHarnessStaticTest(unittest.TestCase):
             desktop_api,
         )
         self.assertIn(
-            "body: JSON.stringify({ ...input, stream: true })",
+            "await api.startAgentTurnStream({ ...input, stream_id: streamId })",
             desktop_api,
         )
+        self.assertIn(
+            "'agent_execute_turn_stream',\n      input,",
+            desktop_api,
+        )
+        stream = desktop_api[
+            desktop_api.index("export function streamAgentTurn("):
+            desktop_api.index("export function streamAgentTurnReplay(")
+        ]
+        self.assertNotIn("fetch(", stream)
         self.assertIn(
             "pub requested_budget: Option<AgentRuntimeBudgetInput>",
             contracts,
@@ -4281,7 +4391,10 @@ class AgentSelectorsBoundInProductSource(unittest.TestCase):
         self.assertIn("approval_required", source)
         self.assertIn("chat.message.toolCall.approve", source)
         self.assertIn("toolRuntime.getSnapshot", source)
-        self.assertIn("const [expanded, setExpanded] = useState(false)", source)
+        self.assertIn("const [expanded, setExpanded] = useState(includesWorkspaceTool || failedIds.length > 0)", source)
+        self.assertIn("toolCall.name === 'local_file_write'", source)
+        self.assertIn("toolCall.name === 'local_file_edit'", source)
+        self.assertIn("toolCall.name === 'local_shell_exec'", source)
         self.assertIn(
             "expanded || actionableToolState || pendingCount > 0",
             source,
@@ -4290,9 +4403,15 @@ class AgentSelectorsBoundInProductSource(unittest.TestCase):
         recovery_selector = source.index(
             'data-pt-agent-tool-recovery="continue-without-tool"'
         )
-        deny_decision = source.index("submitAgentToolDecision(tool.id, false)")
+        deny_decision = source.index("continueAgentWithoutTool(tool.id)")
         self.assertLess(approve_decision, recovery_selector)
         self.assertLess(recovery_selector, deny_decision)
+        runtime = (ROOT / "apps/desktop/src/runtimes/toolRuntime.ts").read_text(encoding="utf-8")
+        self.assertIn(
+            "toolRuntime.submitDecision(toolCallId, false, undefined, true)",
+            runtime,
+        )
+        self.assertIn("continueAgentWithoutTool,", source)
         request_again = source.index(
             'data-pt-agent-tool-recovery="request-again"'
         )

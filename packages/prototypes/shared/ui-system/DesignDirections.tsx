@@ -14,7 +14,7 @@
  * Skins are CSS-variable token sets (data-skin); wallpapers are a second
  * independent dimension. Draft values; nothing is promoted until accepted.
  */
-import { useEffect, useState, type CSSProperties, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent } from 'react';
 import {
   Search, MessageCircle, Sparkles, Settings, Bot,
   Upload, ImageIcon,
@@ -22,14 +22,25 @@ import {
 } from 'lucide-react';
 import { Avatar, Button, UIProvider, geometry, northStarVariables } from '@peers-touch/ui';
 import { SettingsFeature } from './settings/SettingsFeature';
+import { INITIAL_PROVIDERS, modelKey } from './ai-catalog';
 import type { SettingsNavigationRequest } from './settings/SettingsFeature';
-import { ChatFeature } from './chat/ChatFeature';
+import { ChatFeature, selectMessagingWindow } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
+import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
 import { MOMENT_SEEDS } from './moments/moments-data';
 import { GlobalSearchOverlay } from './search/GlobalSearchOverlay';
+import type { SearchSurfaceCapture } from '@peers-touch/ui-composite';
 import type { GlobalSearchTarget } from './search/GlobalSearchOverlay';
+import { admitPresentation, admitReplay, diagnosticPresentation } from './search/search-replay';
+import { fixtureUrl, loadNativeReplay, readBoundedBytes } from './search/search-replay-loader';
+import { searchReplayDemo } from './search/search-replay-demo';
+import { replayIdentity } from './search/search-replay.types';
+import { replayReturnFrame } from './search/search-replay-return';
+import type { ChatProjectionInput, OpenOutcome, OpenRequest, ReplayInput } from './search/search-replay.types';
+import type { SocialProjectionInput } from './search/search-replay-social.types';
+import { selectSocialWindow } from './moments/useMomentsReplay';
 import { NotificationBell } from './notifications/NotificationBell';
 import { SelfCardPopover } from './SelfCardPopover';
 import { makeTranslate, usePrefs } from './prefs';
@@ -51,8 +62,25 @@ const PT_BRIDGE = {
   '--pt-text-secondary': 'var(--sk-text-2)',
   '--pt-text-tertiary': 'var(--sk-text-3)',
   '--pt-surface': 'var(--sk-raised)',
+  // Raised layers (library .pt-overlay) must frost as glass under the glass
+  // skin; other skins leave --sk-glass-surface undefined and fall back to the
+  // opaque white library default, so popovers/dialogs never turn translucent
+  // there. The fallback must be a literal, never var(--pt-raised): that would
+  // be a self-reference cycle and resolve to the guaranteed-invalid value.
+  '--pt-raised': 'var(--sk-glass-surface, #ffffff)',
   '--pt-subtle': 'var(--sk-tile)',
   '--pt-focus-ring': 'var(--sk-focus-ring)',
+  // Bridge the north-star glass material roles. Non-glass skins leave the
+  // --sk-glass-* roles undefined, so each entry falls back to the opaque
+  // library default and keeps its prior flat appearance.
+  '--pt-glass-blur': 'var(--sk-glass-blur, 0px)',
+  '--pt-glass-surface': 'var(--sk-glass-surface, #ffffff)',
+  '--pt-glass-surface-modal': 'var(--sk-glass-surface-modal, #ffffff)',
+  '--pt-glass-surface-alt': 'var(--sk-glass-surface-alt, var(--pt-subtle))',
+  '--pt-glass-tile': 'var(--sk-glass-tile, var(--pt-subtle))',
+  '--pt-glass-border': 'var(--sk-glass-border, var(--pt-border))',
+  '--pt-glass-top-light': 'var(--sk-glass-top-light, rgba(255,255,255,0))',
+  '--pt-glass-shadow': 'var(--sk-glass-shadow, var(--pt-shadow-rest))',
 } as CSSProperties;
 
 /** Assembly study keeps the existing token owner, including dark roles. */
@@ -67,7 +95,9 @@ export function assemblyTheme(mode: 'light' | 'dark'): CSSProperties {
     overlay: 'reading', 'card-border': 'border', 'glass-border': 'border',
     'card-shadow': 'shadow-rest', 'focus-ring': 'focus',
   };
-  return { ...palette, ...PT_BRIDGE,
+  // The canonical palette wins over the legacy skin bridge's white fallbacks.
+  // Otherwise portaled dark Dialogs inherit light raised/modal planes.
+  return { ...PT_BRIDGE, ...palette,
     ...Object.fromEntries(Object.entries(roles).map(([local, shared]) => [`--sk-${local}`, palette[`--pt-${shared}`]])),
   } as CSSProperties;
 }
@@ -109,9 +139,169 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   });
   const [wallpaper, setWallpaper] = useState<string>('none');
   const [wallName, setWallName] = useState<string>('无背景');
-  const [railTab, setRailTab] = useState<RailTab>(() =>
-    assemblyStudy || new URLSearchParams(window.location.search).get('drawer') === 'assembly' ? 'chat' : 'moments');
+  const [railTab, setRailTab] = useState<RailTab>(() => {
+    const params = new URLSearchParams(window.location.search);
+    // Union of two independent deep links: the Agent state route pins the
+    // agent tab, while the assembly drawer study pins chat; otherwise moments.
+    if (['agent', 'next-agent'].includes(params.get('state') ?? '')) return 'agent';
+    if (assemblyStudy || params.get('drawer') === 'assembly') return 'chat';
+    return 'moments';
+  });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchCapture, setSearchCapture] = useState<SearchSurfaceCapture | null>(null);
+  const captureRequested = new URLSearchParams(window.location.search).has('searchCapture')
+    || new URLSearchParams(window.location.search).has('searchReplay');
+  const [loadDiagnostic, setLoadDiagnostic] = useState<string | null>(captureRequested ? 'CAPTURE_LOADING' : null);
+  const [searchReplay, setSearchReplay] = useState<ReplayInput | undefined>(() =>
+    new URLSearchParams(window.location.search).get('searchDemo') === 'open-return'
+      ? admitReplay(JSON.parse(JSON.stringify(searchReplayDemo()))) : undefined);
+  const [replayDiagnostic, setReplayDiagnostic] = useState<string | null>(null);
+  useEffect(() => {
+    const capturePath = new URLSearchParams(window.location.search).get('searchCapture');
+    if (!capturePath) return;
+    const abort = new AbortController();
+    const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
+    const load = async () => {
+      const response = await fetch(fixtureUrl(capturePath, env.VITE_PROTOTYPE_WORKTREE_PATH, window.location.origin),
+        { signal: abort.signal });
+      const capture = diagnosticPresentation(JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, 8 * 1024 * 1024))));
+      admitPresentation(capture);
+      if (!abort.signal.aborted) { setSearchCapture(capture); setLoadDiagnostic(null); }
+    };
+    void load().catch(error => { if (!abort.signal.aborted) setLoadDiagnostic(String(error)); });
+    return () => abort.abort();
+  }, []);
+  useEffect(() => {
+    const manifestPath = new URLSearchParams(window.location.search).get('searchReplay');
+    if (!manifestPath) return;
+    const abort = new AbortController();
+    const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
+    const root = env.VITE_PROTOTYPE_WORKTREE_PATH;
+    const load = async () => {
+      const input = await loadNativeReplay(manifestPath, root, window.location.origin, abort.signal);
+      if (!abort.signal.aborted) { setSearchReplay(input); setSearchCapture(null); setLoadDiagnostic(null); }
+    };
+    void load().catch(error => { if (!abort.signal.aborted) setLoadDiagnostic(String(error)); });
+    return () => abort.abort();
+  }, []);
+  const chatProjection = useMemo<ChatProjectionInput | undefined>(() => searchReplay ? {
+    ...replayIdentity(searchReplay),
+    native: 'identity' in searchReplay,
+    objects: searchReplay.objects.filter(object => object.kind === 'messaging'),
+  } : undefined, [searchReplay]);
+  const socialProjection = useMemo<SocialProjectionInput | undefined>(() =>
+    searchReplay && 'identity' in searchReplay ? {
+      ...replayIdentity(searchReplay),
+      objects: searchReplay.objects.filter(object => object.kind === 'social'),
+    } : undefined, [searchReplay]);
+  const openId = useRef(0);
+  const pendingReplayOpen = useRef<{
+    request: OpenRequest; resolve: (outcome: OpenOutcome) => void; deadline: number; anchor?: HTMLElement;
+  } | null>(null);
+  const [searchReturnRequest, setSearchReturnRequest] = useState<OpenRequest | null>(null);
+  const [replayReturnRequest, setReplayReturnRequest] = useState<OpenRequest | null>(null);
+  const [cancelledOpenId, setCancelledOpenId] = useState<number | null>(null);
+  const settleOpen = useCallback((outcome: OpenOutcome['outcome']) => {
+    const pending = pendingReplayOpen.current;
+    if (!pending) return;
+    window.clearTimeout(pending.deadline);
+    pending.resolve({ requestId: pending.request.id, captureId: pending.request.captureId,
+      generation: pending.request.generation, frameId: pending.request.frameId,
+      destinationKey: pending.request.target.objectKey, outcome });
+    if (outcome !== 'accepted') {
+      pendingReplayOpen.current = null;
+      setCancelledOpenId(pending.request.id);
+    }
+  }, []);
+  const cancelReplayOpen = useCallback((requestId: number) => {
+    if (pendingReplayOpen.current?.request.id !== requestId) return;
+    settleOpen('cancelled');
+    setSearchReturnRequest(current => current?.id === requestId ? null : current);
+  }, [settleOpen]);
+  const acceptAnchor = useCallback((requestId: number, anchor: HTMLElement) => {
+    const pending = pendingReplayOpen.current;
+    if (!pending || pending.request.id !== requestId || !anchor.isConnected) return;
+    pending.anchor = anchor;
+    settleOpen('accepted');
+    setSearchReturnRequest(pending.request);
+    const started = performance.now();
+    const transfer = () => {
+      if (pendingReplayOpen.current !== pending) return;
+      if (!document.querySelector('.ptc-search-overlay')) {
+        anchor.focus({ preventScroll: true });
+        if (document.activeElement !== anchor) {
+          setReplayDiagnostic('ANCHOR_FOCUS_FAILED'); setSearchOpen(true);
+        }
+        pendingReplayOpen.current = null;
+      } else if (performance.now() - started >= 5000) {
+        setReplayDiagnostic('ANCHOR_FOCUS_FAILED'); setSearchOpen(true); pendingReplayOpen.current = null;
+      } else window.requestAnimationFrame(transfer);
+    };
+    window.requestAnimationFrame(transfer);
+  }, [settleOpen]);
+  const requestReplayOpen = (request: OpenRequest) => new Promise<OpenOutcome>(resolve => {
+    setSearchReturnRequest(null);
+    setReplayReturnRequest(null);
+    if (pendingReplayOpen.current) cancelReplayOpen(pendingReplayOpen.current.request.id);
+    pendingReplayOpen.current = { request, resolve,
+      deadline: window.setTimeout(() => settleOpen('timed-out'), 5000) };
+    const destination = request.target.destination;
+    if (destination.kind === 'settings') {
+      setSettingsNav({ nonce: request.id, group: destination.group, section: destination.section });
+      setRailTab('settings');
+    } else if (destination.kind === 'social') {
+      const target = request.target;
+      if (!('readRequestId' in target) || !('originalRequestId' in target)) { settleOpen('unavailable'); return; }
+      const navigation: MomentsNavigationRequest = { nonce: request.id, ...destination,
+        captureId: request.captureId, generation: request.generation,
+        actorId: request.actorId, activationId: request.activationId, objectKey: target.objectKey,
+        originalRequestId: target.originalRequestId, frameId: request.frameId,
+        readRequestId: target.readRequestId, rowKey: target.rowKey };
+      if (!selectSocialWindow(socialProjection, navigation)) { settleOpen('unavailable'); return; }
+      setMomentsNav(navigation); setRailTab('moments');
+    } else {
+      const target = request.target;
+      const navigation: ChatNavigationRequest = { nonce: request.id, ...destination, replay: {
+        captureId: request.captureId, generation: request.generation,
+        actorId: request.actorId, activationId: request.activationId, objectKey: target.objectKey,
+        frameId: request.frameId, rowKey: target.rowKey,
+        ...('readRequestId' in target ? { originalRequestId: target.originalRequestId,
+          readRequestId: target.readRequestId } : {}),
+      } };
+      if (!selectMessagingWindow(chatProjection, navigation)) { settleOpen('unavailable'); return; }
+      setChatNav(navigation); setRailTab('chat');
+    }
+  });
+  useEffect(() => () => { settleOpen('cancelled'); }, [searchReplay, settleOpen]);
+  const returnToSearch = () => {
+    if (!searchReplay || !searchReturnRequest) return;
+    try {
+      replayReturnFrame(searchReplay, searchReturnRequest);
+      const pending = pendingReplayOpen.current;
+      if (pending?.request.id === searchReturnRequest.id) {
+        window.clearTimeout(pending.deadline);
+        pendingReplayOpen.current = null;
+      }
+      setReplayReturnRequest(searchReturnRequest);
+      setSearchReturnRequest(null);
+      setReplayDiagnostic(null);
+      setSearchOpen(true);
+    } catch (error) { setReplayDiagnostic(String(error)); }
+  };
+  const [searchMode, setSearchMode] = useState<'search' | 'commands'>('search');
+  const [agentNav, setAgentNav] = useState<AgentNavigationRequest | null>(null);
+  const [commandCatalog, setCommandCatalog] = useState<AgentCommandCatalog>({ agents: [], topics: [] });
+  const clearReplayNavigation = useCallback(() => {
+    const pending = pendingReplayOpen.current;
+    if (pending) cancelReplayOpen(pending.request.id);
+    setSearchReturnRequest(null);
+    setReplayReturnRequest(null);
+  }, [cancelReplayOpen]);
+  const summonSearch = useCallback((mode: 'search' | 'commands') => {
+    if (mode !== searchMode) clearReplayNavigation();
+    setSearchMode(mode);
+    setSearchOpen(true);
+  }, [searchMode, clearReplayNavigation]);
   const [chatNav, setChatNav] = useState<ChatNavigationRequest | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
@@ -120,6 +310,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   // navigation); its manage action routes into Settings › Account.
   const [selfCardOpen, setSelfCardOpen] = useState(false);
   const openManageAccount = () => {
+    clearReplayNavigation();
     setRailTab('settings');
     setSettingsNav({ nonce: Date.now(), group: 'general', section: 'account' });
   };
@@ -127,6 +318,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   // into the moments profile (or the profile of a specific moment's author).
   const [momentsNav, setMomentsNav] = useState<MomentsNavigationRequest | null>(null);
   const openMomentsProfile = (name: string) => {
+    clearReplayNavigation();
     setRailTab('moments');
     setMomentsNav({ nonce: Date.now(), kind: 'profile', name });
   };
@@ -135,7 +327,19 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     if (author) openMomentsProfile(author);
   };
   const prefs = usePrefs();
+  const [providers, setProviders] = useState(INITIAL_PROVIDERS);
+  const [defaultModel, setDefaultModel] = useState(modelKey('openai', 'gpt-5.4'));
+  const aiCatalog = { providers, defaultModel };
   const t = makeTranslate(prefs.locale);
+  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() =>
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const change = () => setSystemTheme(media.matches ? 'dark' : 'light');
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const resolvedTheme = prefs.theme === 'system' ? (assemblyStudy ? assemblyMode : systemTheme) : prefs.theme;
 
   const isChat = railTab === 'chat';
 
@@ -160,12 +364,14 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       if (!mod) return;
       if (event.key === 'k' || event.key === 'K' || event.key === 'f' || event.key === 'F') {
         event.preventDefault();
-        setSearchOpen(open => !open);
+        const mode = event.shiftKey && event.key.toLowerCase() === 'k' ? 'commands' : 'search';
+        if (mode === 'commands' || mode !== searchMode) summonSearch(mode);
+        else setSearchOpen(open => !open);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [searchMode, summonSearch]);
 
   // Desktop parity shortcuts: ⌘/Ctrl+, opens settings; ⌘/Ctrl+N starts a new
   // chat. Ignored while typing in a field (the field owns the chord).
@@ -179,19 +385,22 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
       if (!(event.metaKey || event.ctrlKey) || isEditable(event.target)) return;
       if (event.key === ',') {
         event.preventDefault();
+        clearReplayNavigation();
         setRailTab('settings');
       } else if (event.key === 'n' || event.key === 'N') {
         event.preventDefault();
+        clearReplayNavigation();
         setRailTab('chat');
         setNewChatSignal(n => n + 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [clearReplayNavigation]);
 
   // Route a search result back to its owning object surface.
   const handleSearchNavigate = (target: GlobalSearchTarget) => {
+    clearReplayNavigation();
     const nonce = Date.now();
     switch (target.kind) {
       case 'conversation':
@@ -210,8 +419,16 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         setRailTab('settings');
         break;
       case 'action':
-        if (target.action === 'new-chat') setRailTab('chat');
+        if (target.action === 'new-chat') { setRailTab('chat'); setNewChatSignal(value => value + 1); }
+        else if (target.action === 'create-agent') { setRailTab('agent'); setAgentNav({ nonce, kind: 'create' }); }
         else setRailTab('moments');
+        break;
+      case 'page':
+        setRailTab(target.page);
+        break;
+      case 'agent':
+        setRailTab('agent');
+        setAgentNav({ nonce, kind: target.topicId ? 'topic' : 'agent', agentId: target.agentId, topicId: target.topicId });
         break;
     }
   };
@@ -256,8 +473,10 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         <p className="sk-skin-desc">{skin.desc}</p>
       </div>
 
-      <UIProvider theme={assemblyStudy ? assemblyMode : 'light'} className={`sk-theme sk-skin-${skinId}`}
-        style={assemblyStudy ? assemblyTheme(assemblyMode) : PT_BRIDGE}>
+      <UIProvider theme={resolvedTheme} className={`sk-theme sk-skin-${skinId}`}
+        style={searchCapture ? searchCapture.theme : searchReplay && 'identity' in searchReplay
+          ? searchReplay.frames[0].presentation.theme
+          : assemblyStudy || resolvedTheme === 'dark' ? assemblyTheme(resolvedTheme) : PT_BRIDGE}>
       <div className="sk-shell"
         data-wallpaper={noWallpaper ? 'none' : 'image'} style={shellStyle}>
         <div className="sk-shell-bg" aria-hidden="true">
@@ -282,7 +501,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               aria-haspopup="dialog"
               aria-expanded={searchOpen}
               data-global-search-trigger
-              onClick={() => setSearchOpen(true)}>
+              onClick={() => summonSearch('search')}>
               <Search size={19} strokeWidth={1.7} />
             </button>
             {RAIL_NAV.map(n => {
@@ -292,7 +511,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
                   <button type="button" className={`sk-rail-icon${railTab === n.key ? ' is-active' : ''}`}
                     aria-label={t(n.labelKey)} aria-current={railTab === n.key ? 'page' : undefined}
                     data-rail-target={n.key}
-                    onClick={() => setRailTab(n.key)}>
+                    onClick={() => { clearReplayNavigation(); setRailTab(n.key); }}>
                     <Icon size={19} strokeWidth={1.7} />
                   </button>
                   {n.key === 'chat' && chatUnread > 0 && (
@@ -311,7 +530,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               className={`sk-rail-icon${railTab === 'settings' ? ' is-active' : ''}`}
               data-rail-target="settings"
               aria-label={t('nav.settings')} aria-current={railTab === 'settings' ? 'page' : undefined}
-              onClick={() => setRailTab('settings')}>
+              onClick={() => { clearReplayNavigation(); setRailTab('settings'); }}>
               <Settings size={19} strokeWidth={1.7} />
             </button>
           </div>
@@ -326,26 +545,63 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
           {/* All three surfaces stay mounted so cross-surface state (e.g. the
               outer-rail unread badge) stays live; only the active pane shows. */}
           <div className="sk-feed-pane" data-pane-active={isChat ? 'true' : 'false'}>
-            <ChatFeature navigation={chatNav} newChatSignal={newChatSignal} onUnreadTotal={setChatUnread}
+            <ChatFeature navigation={chatNav} cancelledOpenId={cancelledOpenId}
+              newChatSignal={newChatSignal} onUnreadTotal={setChatUnread}
+              projection={chatProjection} onAnchorReady={acceptAnchor}
+              onSearchReturn={searchReturnRequest && ['conversation', 'thread'].includes(
+                searchReturnRequest.target.destination.kind) ? returnToSearch : undefined}
               onOpenMomentsProfile={openMomentsProfile} onOpenMoment={openMoment} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
-            <AgentFeature />
+            <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'moments' ? 'true' : 'false'}>
-            <MomentsFeature navigation={momentsNav} />
+            <MomentsFeature navigation={momentsNav} projection={socialProjection}
+              active={railTab === 'moments'} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
+              onSearchReturn={searchReturnRequest?.target.destination.kind === 'social' ? returnToSearch : undefined} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
-            <SettingsFeature navigation={settingsNav} />
+            <SettingsFeature navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
+              onSearchReturn={searchReturnRequest?.target.destination.kind === 'settings' ? returnToSearch : undefined}
+              catalog={aiCatalog}
+              setProviders={setProviders} onDefaultModel={setDefaultModel} onCommand={command => {
+              clearReplayNavigation();
+              if (command === 'new-chat') { setRailTab('chat'); setNewChatSignal(value => value + 1); }
+              else if (command === 'search-messages' || command === 'open-command-menu') {
+                summonSearch(command === 'open-command-menu' ? 'commands' : 'search');
+              } else if (command === 'create-agent') {
+                setRailTab('agent'); setAgentNav({ nonce: Date.now(), kind: 'create' });
+              } else {
+                const group = command === 'help-federation' ? 'network' : command === 'help-storage' ? 'advanced' : 'general';
+                const section = command === 'help-security' ? 'privacy' : command === 'help-general' ? 'appearance'
+                  : command === 'help-federation' ? 'federation' : command === 'help-storage' ? 'storage' : 'account';
+                setSettingsNav({ nonce: Date.now(), group, section });
+              }
+            }} />
           </div>
         </main>
       </div>
 
-      <GlobalSearchOverlay
+      {(!captureRequested || searchCapture || searchReplay) && <GlobalSearchOverlay
+        key={searchMode === 'commands' ? 'commands' : searchReplay
+          ? `${replayIdentity(searchReplay).captureId}:${replayIdentity(searchReplay).generation}`
+          : searchCapture ? 'static-capture' : 'seed'}
         open={searchOpen}
+        mode={searchMode}
+        commandCatalog={commandCatalog}
         grammar={cmdGrammar}
         onClose={() => setSearchOpen(false)}
-        onNavigate={handleSearchNavigate} />
+        sample={searchMode === 'search' ? searchCapture?.model : undefined}
+        sampleLabels={searchMode === 'search' ? searchCapture?.labels : undefined}
+        replay={searchMode === 'search' ? searchReplay : undefined}
+        returnRequest={searchMode === 'search' ? replayReturnRequest : undefined}
+        nextOpenId={() => ++openId.current}
+        onRequestOpen={requestReplayOpen}
+        onCancelOpen={cancelReplayOpen}
+        onDiagnostic={setReplayDiagnostic}
+        onNavigate={handleSearchNavigate} />}
+      {searchReplay && !('identity' in searchReplay) && <output data-search-demo-label>原型示例数据</output>}
+      {(loadDiagnostic || replayDiagnostic) && <output role="status" data-search-replay-host-diagnostic>{loadDiagnostic || replayDiagnostic}</output>}
       </UIProvider>
     </div>
   );

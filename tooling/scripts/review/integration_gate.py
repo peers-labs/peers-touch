@@ -47,6 +47,7 @@ def main() -> int:
     parser.add_argument("--plan", required=True, type=Path)
     parser.add_argument("--results", required=True, type=Path)
     parser.add_argument("--review", required=True, type=Path)
+    parser.add_argument("--phase", choices=("checkpoint", "delivery"), default="delivery")
     parser.add_argument("--execute", action="store_true",
                         help="Perform the separately authorized operation; default verifies only")
     parser.add_argument("--message-file", type=Path)
@@ -57,8 +58,11 @@ def main() -> int:
     args = parser.parse_args()
     try:
         root = Path(git(args.repo_root, "rev-parse", "--show-toplevel"))
+        require(args.action == "commit" or args.phase == "delivery",
+                "DELIVERY_PROOF_REQUIRED",
+                "a checkpoint may only make the local integration source addressable")
         plan = verify_evidence(root, args.ours, args.theirs, args.candidate,
-                               args.plan, args.results, args.review)
+                               args.plan, args.results, args.review, args.phase)
         if args.action == "commit":
             require(git(root, "rev-parse", "HEAD") == plan["source"]["ours"]
                     and git(root, "rev-parse", "MERGE_HEAD") == plan["source"]["theirs"],
@@ -106,7 +110,8 @@ def main() -> int:
                        "--squash", "--match-head-commit", pr["headRefOid"]]
             cwd = root
         if not args.execute:
-            print(json.dumps({"status": "VERIFIED_ONLY", "action": args.action}))
+            print(json.dumps({"status": "VERIFIED_ONLY", "action": args.action,
+                              "phase": args.phase}))
             return 0
         return subprocess.run(command, cwd=cwd).returncode
     except (IntegrationError, OSError, KeyError, TypeError, ValueError) as error:

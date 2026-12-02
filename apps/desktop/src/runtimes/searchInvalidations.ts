@@ -1,7 +1,7 @@
 // Trusted host composition of original-owner invalidation subscriptions.
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { listen } from '@tauri-apps/api/event';
-import { MessagingProjectionInvalidationSchema } from '../gen/proto/domain/chat/event_pb';
+import { MessagingProjectionInvalidationSchema, MessagingProjectionKind } from '../gen/proto/domain/chat/event_pb';
 import { messagingDomainRuntime } from '../messaging/runtime';
 import { EVENT, eventBus } from '../kernel/events';
 import { useMomentsStore } from '../store/moments';
@@ -26,18 +26,21 @@ export async function subscribeSearchInvalidations(
       // their retained content and membership, including a tombstone that
       // removes a feed ID while its old normalized Post is still retained.
       // Loading, cursors and read timestamps do not change the content.
-      if (!structuralEqual(state.postsById, previous.postsById)
-        || !structuralEqual(state.authorsById, previous.authorsById)
-        || !structuralEqual(state.comments, previous.comments)
-        || !structuralEqual(state.feeds.home.postIds, previous.feeds.home.postIds)
-        || !structuralEqual(state.feeds.explore.postIds, previous.feeds.explore.postIds)
-        || state.publicFeedReadError !== previous.publicFeedReadError) {
+      const postsChanged = !structuralEqual(state.postsById, previous.postsById);
+      const authorsChanged = !structuralEqual(state.authorsById, previous.authorsById);
+      const commentsChanged = !structuralEqual(state.comments, previous.comments);
+      const homeChanged = !structuralEqual(state.feeds.home.postIds, previous.feeds.home.postIds);
+      const publicChanged = !structuralEqual(state.feeds.explore.postIds, previous.feeds.explore.postIds);
+      const refusalChanged = state.publicFeedReadError !== previous.publicFeedReadError;
+      if (postsChanged || authorsChanged || commentsChanged
+        || homeChanged || publicChanged || refusalChanged) {
         social();
       }
     }),
     usePrivateMomentsStore.subscribe((state, previous) => {
-      if (!structuralEqual(state.postsById, previous.postsById)
-        || !structuralEqual(state.scope, previous.scope)) {
+      const postsChanged = !structuralEqual(state.postsById, previous.postsById);
+      const scopeChanged = !structuralEqual(state.scope, previous.scope);
+      if (postsChanged || scopeChanged) {
         changed(['device.social']);
       }
     }),
@@ -62,9 +65,13 @@ export async function subscribeSearchInvalidations(
   ];
   const native = await listen<JsonValue>('messaging:projection-changed', ({ payload }) => {
     try {
-      if (messagingDomainRuntime.matchesInvalidation(
-        fromJson(MessagingProjectionInvalidationSchema, payload),
-      )) changed(['device.messaging']);
+      const invalidation = fromJson(MessagingProjectionInvalidationSchema, payload);
+      // Delivery/read receipts update Chat status, not Search content or authority.
+      // The native owner classifies them after committing the original receipt.
+      if (messagingDomainRuntime.matchesInvalidation(invalidation)
+        && invalidation.kind !== MessagingProjectionKind.RECEIPT) {
+        changed(['device.messaging']);
+      }
     } catch { /* Invalid or stale original-owner events cannot invalidate a source. */ }
   }).catch(() => () => {});
   releases.push(native);

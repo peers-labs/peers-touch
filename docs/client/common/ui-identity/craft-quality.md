@@ -173,6 +173,12 @@ Use the existing prototype evidence levels:
 `pending-review` requires L1, L2, and the L3 paths material to the prototype.
 `confirmed` additionally requires owner confirmation and no unresolved
 blocking craft defect. Prototype evidence never proves production readiness.
+An Agent may admit the reviewed surface for continued production verification
+under the [design philosophy](../../../architecture/platform/client/ui-system/prototype/self-training-methodology.md#2-自训练宪章硬规则).
+Record that judgment in the existing gate; keep it distinct from user
+confirmation. A user-requested review still waits for the user. User rejection
+reopens the same feedback flow and supplies the concrete evidence for revising
+the philosophy.
 
 ## 9. Accessibility And Performance Baseline
 

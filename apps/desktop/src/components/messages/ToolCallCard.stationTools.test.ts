@@ -25,11 +25,11 @@ describe('station builtin tool cards (web_fetch / todo)', () => {
     expect(source).toContain('chat.message.toolCall.webFetch.status');
     // Dedicated cards replace the generic arguments/result pre blocks.
     const genericArgsGuard = source.match(
-      /tool\.args && tool\.name !== 'ask_user'[\s\S]{0,200}web_fetch/,
+      /tool\.args && (?:!\w+ && )*tool\.name !== 'ask_user'[\s\S]{0,200}web_fetch/,
     );
     expect(genericArgsGuard).not.toBeNull();
     const genericResultGuard = source.match(
-      /tool\.result && tool\.name !== 'ask_user'[\s\S]{0,200}web_fetch/,
+      /tool\.result && (?:!\w+ && )*tool\.name !== 'ask_user'[\s\S]{0,200}web_fetch/,
     );
     expect(genericResultGuard).not.toBeNull();
   });

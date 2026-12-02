@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +35,17 @@ type attachmentMetadataReaderStub struct {
 func (s *attachmentMetadataReaderStub) ReadOwnedFile(context.Context, string, string, uint64) (*ossmodel.FileMeta, []byte, error) {
 	s.calls++
 	return s.meta, append([]byte(nil), s.body...), s.err
+}
+func (s *attachmentMetadataReaderStub) OpenOwnedFile(ctx context.Context, owner, key string, maxBytes uint64) (*ossmodel.FileMeta, io.ReadCloser, error) {
+	meta, body, err := s.ReadOwnedFile(ctx, owner, key, maxBytes)
+	return meta, io.NopCloser(bytes.NewReader(body)), err
+}
+func (s *attachmentMetadataReaderStub) ReadOwnedFileRange(_ context.Context, _, _ string, offset, maxBytes uint64) (*ossmodel.FileMeta, []byte, error) {
+	s.calls++
+	if offset > uint64(len(s.body)) {
+		return nil, nil, errors.New("invalid stub range")
+	}
+	return s.meta, append([]byte(nil), s.body[offset:min(uint64(len(s.body)), offset+maxBytes)]...), s.err
 }
 
 func TestAttachmentAdmissionAcceptsActorPrivateObject(t *testing.T) {

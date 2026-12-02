@@ -16,6 +16,9 @@ type TurnAttempt struct {
 	ReadinessSnapshotID string `gorm:"not null;type:varchar(100);default:''"`
 	RuntimeSnapshot     []byte `gorm:"type:bytea;column:runtime_snapshot"`
 	RuntimeSnapshotHash string `gorm:"not null;type:varchar(64);default:''"`
+	// ProviderConnectionFingerprint anchors effective non-secret connection
+	// behavior for a later explicit credential repair on this original turn.
+	ProviderConnectionFingerprint string `gorm:"not null;type:varchar(64);default:''"`
 	// ContextLedger is the JSON-serialized typed ContextLedger for this attempt.
 	// It contains ordered segments with source refs, content hashes, token
 	// estimates, and inclusion/truncation decisions (MCA-D04).

@@ -108,7 +108,14 @@ export function ReadyView({ lifecycle: _lifecycle }: ReadyViewProps) {
           flexDirection: 'column',
         }}>
           <SearchReturnBar navigation={navigation} />
-          <div style={{ flex: 1, minWidth: 0, minHeight: 0, position: 'relative' }}>
+          <div style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+          }}>
             <ShellCommitProfiler owner="shell:page-host" surface="page-host">
               <PageHost
                 page={router.page}

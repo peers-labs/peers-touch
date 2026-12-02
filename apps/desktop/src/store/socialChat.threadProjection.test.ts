@@ -73,6 +73,45 @@ describe('social chat open Thread freshness', () => {
   });
 
   it.each(['friend', 'group'] as const)(
+    'keeps the real %s conversation identity in independently cached Thread projections',
+    async (kind) => {
+      await useSocialChatStore.getState().loadMessages('conversation', kind);
+      await useSocialChatStore.getState().loadThreadMessages('conversation', 'root', kind);
+      const state = useSocialChatStore.getState();
+      const main = state.getIMMessages(kind, 'conversation');
+      const thread = state.getIMThreadMessages(kind, 'conversation', 'root');
+      expect(main.map((value) => value.conversationId)).toEqual(['conversation']);
+      expect(thread.map((value) => value.conversationId)).toEqual(['conversation', 'conversation']);
+      expect(thread[0]).toEqual(main[0]);
+      expect(state.getIMMessages(kind, 'conversation')).toBe(main);
+      expect(state.getIMThreadMessages(kind, 'conversation', 'root')).toBe(thread);
+      expect(thread).not.toBe(main);
+
+      const key = `${kind}:conversation:root`;
+      const source = state.threadMessages[key];
+      useSocialChatStore.setState({
+        threadMessages: { ...state.threadMessages, [`${kind}:conversation:other-root`]: source },
+      });
+      const otherThread = useSocialChatStore.getState()
+        .getIMThreadMessages(kind, 'conversation', 'other-root');
+      expect(otherThread).not.toBe(thread);
+      expect(otherThread).toEqual(thread);
+
+      useSocialChatStore.setState({
+        threadMessages: { ...useSocialChatStore.getState().threadMessages,
+          [key]: source.map((value) => value.ulid === 'reply' ? { ...value, content: 'new reply' } : value) },
+      });
+      const changed = useSocialChatStore.getState();
+      const updated = changed.getIMThreadMessages(kind, 'conversation', 'root');
+      expect(updated).not.toBe(thread);
+      expect(updated[1].content).toBe('new reply');
+      expect(updated[1].conversationId).toBe('conversation');
+      expect(changed.getIMMessages(kind, 'conversation')).toBe(main);
+      expect(changed.getIMThreadMessages(kind, 'conversation', 'other-root')).toBe(otherThread);
+    },
+  );
+
+  it.each(['friend', 'group'] as const)(
     'refreshes the open %s Thread from the authoritative reply projection',
     async (kind) => {
       useSocialChatStore.setState({

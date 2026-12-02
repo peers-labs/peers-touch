@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::application::agent_workspace::{self, WorkspaceCleanScope};
 use crate::contracts::{
-    AgentCreateInput, AgentDuplicateInput, AgentIdInput, AgentSearchInput, AgentSelectInput,
+    AgentCreateInput, AgentDeleteInput, AgentDuplicateInput, AgentIdInput, AgentSearchInput, AgentSelectInput,
     AgentUpdateInput, AgentWorkspaceCleanInput, AgentWorkspaceInfoInput, StubPayload,
 };
 use crate::error::{AppResult, ErrorCode};
@@ -99,10 +99,20 @@ pub fn agents_update(
 }
 
 #[tauri::command]
-pub fn agents_delete(
+pub fn agents_delete_preview(
     state: State<'_, Arc<AppState>>,
     window: Window,
     input: AgentIdInput,
+) -> AppResult<StubPayload> {
+    let token = token_for_cmd(&state, &window);
+    application_agents::agents_delete_preview(state.station.client(), &token, input)
+}
+
+#[tauri::command]
+pub fn agents_delete(
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+    input: AgentDeleteInput,
 ) -> AppResult<StubPayload> {
     let actor_ptid = actor_ptid_for_cmd(&state, &window);
     let token = token_for_cmd(&state, &window);

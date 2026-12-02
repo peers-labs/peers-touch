@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Link2, Plus, Trash2, Users } from 'lucide-react';
 import {
-  Avatar, Button, FilePicker, IconButton, Select, Tag, TextArea, TextField,
+  Avatar, Button, CopyButton, FilePicker, Select, Tag, TextArea, TextField,
 } from '@peers-touch/ui';
 import { useT } from '../../prefs';
 import { SettingsRow, SettingsSection } from '../SettingsPrimitives';
@@ -57,6 +57,7 @@ export function AccountSection() {
   const [banner, setBanner] = useState<string>('');
   const [blocked, setBlocked] = useState(INITIAL_BLOCKED);
   const [blockedOpen, setBlockedOpen] = useState(false);
+  const [resourceError, setResourceError] = useState('');
 
   const addTag = () => {
     const value = tagDraft.trim();
@@ -66,7 +67,8 @@ export function AccountSection() {
   const addLink = () => setLinks(list => [...list, { id: `local-${Date.now()}`, label: '', url: '' }]);
 
   const applyImage = (setter: (value: string) => void) => (files: readonly File[]) => {
-    void readImageFile(files).then(setter).catch(() => undefined);
+    setResourceError('');
+    void readImageFile(files).then(setter).catch(() => setResourceError(t('account.imageFailed')));
   };
 
   return (
@@ -109,20 +111,21 @@ export function AccountSection() {
               <div className="sk-identity-field">
                 <span>{t('account.usernamePreferred')}</span>
                 <code>@linye</code>
-                <IconButton iconId="copy" iconSize={13} density="compact" emphasis="quiet"
-                  actionId="account.copy-username" label={t('account.copy')}
-                  onActivate={() => { void navigator.clipboard?.writeText('linye'); }} />
+                <CopyButton density="compact" emphasis="quiet" actionId="account.copy-username"
+                  text="linye" label="" copiedLabel="" aria-label={t('account.copy')} title={t('account.copy')}
+                  onCopyError={() => setResourceError(t('account.copyFailed'))} />
               </div>
               <div className="sk-identity-field">
                 <span>PTID</span>
                 <code>ptid:3f9a7c21:8c2e04ab</code>
-                <IconButton iconId="copy" iconSize={13} density="compact" emphasis="quiet"
-                  actionId="account.copy-ptid" label={t('account.copy')}
-                  onActivate={() => { void navigator.clipboard?.writeText('ptid:3f9a7c21:8c2e04ab'); }} />
+                <CopyButton density="compact" emphasis="quiet" actionId="account.copy-ptid"
+                  text="ptid:3f9a7c21:8c2e04ab" label="" copiedLabel="" aria-label={t('account.copy')} title={t('account.copy')}
+                  onCopyError={() => setResourceError(t('account.copyFailed'))} />
               </div>
             </div>
           </div>
         </div>
+        {resourceError && <p role="alert" className="sk-error-text">{resourceError}</p>}
       </SettingsSection>
 
       {/* Public profile */}
@@ -134,15 +137,13 @@ export function AccountSection() {
           <TextArea framing="embedded" aria-label={t('account.bio')} value={bio} maxLength={280} characterCount
             minimumRows={3} onValueChange={setBio} data-bio-value={bio} />
         </SettingsRow>
-        <div className="sk-form-grid">
           <SettingsRow label={t('account.region')} description={t('account.optional')}>
             <TextField aria-label={t('account.region')} value={region} onValueChange={setRegion} />
           </SettingsRow>
           <SettingsRow label={t('account.timezone')} description={t('account.optional')}>
-            <Select<string> aria-label={t('account.timezone')} searchable options={TIMEZONES.map(value => ({ value, label: value }))}
+            <Select<string> appearance="ghost" aria-label={t('account.timezone')} searchable options={TIMEZONES.map(value => ({ value, label: value }))}
               value={timezone} onValueChange={value => setTimezone(String(value))} />
           </SettingsRow>
-        </div>
         <SettingsRow label={t('account.tags')} description={t('account.tagsDesc')} vertical>
           <div className="sk-tag-editor">
             {tags.map(tag => (

@@ -14,18 +14,29 @@
 
 /* ---- rails ----------------------------------------------------------- */
 
+/* Chrome zones separate by MATERIAL, never hairlines (north-star grammar 2):
+   the roster rail is one tonal step more translucent than the working surface
+   and frosts whatever scrolls beneath it. The topic rail opts back out to
+   transparent, so roster | workspace reads as two zones without a drawn line. */
 .pa-rail {
   flex: 0 0 auto;
   min-height: 0;
-  border-right: 1px solid var(--pt-border);
-  background: var(--pt-surface);
+  background: var(--pt-glass-surface-alt);
+  -webkit-backdrop-filter: blur(var(--pt-glass-blur));
+  backdrop-filter: blur(var(--pt-glass-blur));
   position: relative;
+}
+
+.pa-topics {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .pa-rail--collapsed {
   align-items: center;
   gap: var(--pt-space-xs);
-  padding: var(--pt-space-sm) 0;
+  padding: var(--pt-space-xxs) 0;
   overflow: hidden;
 }
 
@@ -34,11 +45,13 @@
   overflow-x: hidden;
 }
 
-/* Fixed height: the idle icon buttons and the expanded search field share
-   one vertical reservation so toggling search never shifts the list below. */
+/* All rail and conversation headers share the 44px track. Balanced 4px
+   insets fit the 36px search field without shifting its center or the list. */
 .pa-rail__head {
-  padding: var(--pt-space-sm) var(--pt-space-sm) var(--pt-space-xs);
-  height: calc(var(--pt-control-compact) + var(--pt-space-xxs) * 2 + var(--pt-space-sm) + var(--pt-space-xs));
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: var(--pt-space-xxs) var(--pt-space-sm);
+  height: 44px;
   box-sizing: border-box;
   gap: var(--pt-space-xs);
 }
@@ -103,25 +116,11 @@
 /* Production PanelToggleDock parity: one absolutely-positioned 28px tile at
    the bottom-left, identical in expanded and collapsed rails. The rail keeps
    bottom padding so the list never scrolls under it. */
-.pa-rail {
+.pa-rail:not(.pa-rail--embedded) {
   padding-bottom: calc(var(--pt-control-compact) + var(--pt-space-md) + var(--pt-space-xs));
 }
 
 .pa-rail__toggle {
-  position: absolute;
-  left: var(--pt-space-sm);
-  bottom: var(--pt-space-md);
-  width: var(--pt-control-compact);
-  height: var(--pt-control-compact);
-  flex: 0 0 auto;
-  z-index: 2;
-}
-
-/* TopicRail collapse tile shares the exact absolute contract of the
-   AgentRoster toggle: one 28px tile pinned to the same bottom-left point,
-   identical in expanded and collapsed rails. In-flow placement let the
-   collapsed tile drift to the top of the narrow rail. */
-.pa-rail__dock {
   position: absolute;
   left: var(--pt-space-sm);
   bottom: var(--pt-space-md);
@@ -261,42 +260,37 @@
 
 /* ---- topic rail ------------------------------------------------------ */
 
-.pa-topics__name {
-  flex: 0 0 auto;
-  height: 44px;
-  padding: 0 var(--pt-space-md);
+/* Topic and roster search both compose .pa-rail__head, a flexible field and
+   an external compact Cancel button. One row owner keeps every inset and
+   vertical center identical. */
+
+.pa-topics__bar-spacer {
+  flex: 1 1 auto;
   min-width: 0;
-}
-
-.pa-topics__slots {
-  flex: 0 0 auto;
-  height: 42px;
-  padding: 2px var(--pt-space-sm) var(--pt-space-xs);
-}
-
-.pa-slot {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.pa-topics__count-bar {
-  flex: 0 0 auto;
-  min-height: 34px;
-  padding: 0 var(--pt-space-xs) 0 var(--pt-space-md);
-  border-top: 1px solid var(--pt-border);
-  border-bottom: 1px solid var(--pt-border);
 }
 
 .pa-topics__count {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.pa-topics__count-actions {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pt-space-xxs);
+.pa-topics__toolbar .pa-topics__select-all {
+  min-width: 0;
+  min-height: 0;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--pt-secondary);
+}
+
+.pa-topics__toolbar .pa-topics__select-all input {
+  width: 14px;
+  height: 14px;
+}
+
+.pa-topics__select-all:has(input:disabled) {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .pa-topics__selected-count {
@@ -396,36 +390,6 @@
   opacity: 1;
 }
 
-/* Checkbox label becomes the full selectable row in batch mode. */
-.pa-topic-row--select {
-  display: flex;
-  align-items: center;
-  gap: var(--pt-space-sm);
-  width: 100%;
-  min-height: 36px;
-  padding: 4px var(--pt-space-sm);
-  border-radius: var(--pt-radius-md);
-  cursor: pointer;
-}
-
-.pa-topic-row--select:hover {
-  background: var(--pt-subtle);
-}
-
-.pa-topic-row--select .pa-topic-row__select-body {
-  display: flex;
-  align-items: center;
-  gap: var(--pt-space-sm);
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-topic-row--select input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .pa-topic-row--editing {
   display: flex;
   align-items: center;
@@ -441,16 +405,27 @@
 /* ---- conversation rail ----------------------------------------------- */
 
 .pa-conversation {
+  position: relative;
   min-width: 0;
   min-height: 0;
   background: var(--pt-surface);
 }
 
+.pa-conversation__underlay {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Top chrome bar: frosted material instead of a bottom hairline, so scrolling
+   content dissolves under it rather than stopping at a drawn edge. */
 .pa-conversation__bar {
   flex: 0 0 auto;
   min-height: 44px;
   padding: 0 var(--pt-space-sm);
-  border-bottom: 1px solid var(--pt-border);
+  background: var(--pt-glass-surface-alt);
+  -webkit-backdrop-filter: blur(var(--pt-glass-blur));
+  backdrop-filter: blur(var(--pt-glass-blur));
 }
 
 /* The h4 keeps its UA block margins (~18.6px each side) because peers-ui does
@@ -494,25 +469,34 @@
   min-width: 0;
 }
 
-/* Closed state: floating vertical quick-entry rail (Trae activity bar). */
+/* Closed state: floating vertical quick-entry rail (Trae activity bar).
+   A frosted glass chip: translucent fill, blur, hairline, top light, soft lift. */
 .pa-wb-rail {
   position: absolute;
-  top: 50%;
+  top: calc(44px + 10px);
   right: var(--pt-space-sm);
-  transform: translateY(-50%);
   z-index: 20;
   padding: var(--pt-space-xxs) 4px;
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-lg);
-  background: var(--pt-surface);
-  box-shadow: var(--pt-shadow-card, var(--pt-border));
+  background: var(--pt-glass-surface);
+  -webkit-backdrop-filter: blur(var(--pt-glass-blur));
+  backdrop-filter: blur(var(--pt-glass-blur));
+  box-shadow: var(--pt-glass-shadow);
 }
 
-/* Open state: the library ResizablePanel owns width + the resize separator. */
+/* The anchored work layer covers the unchanged conversation without entering
+   its width budget. Resizing belongs to the public leading-edge Panel handle. */
+.pa-workbench-layer {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  max-width: 100%;
+  z-index: 30;
+}
 .pa-workbench {
   height: 100%;
-  border-left: 1px solid var(--pt-border);
-  background: var(--pt-raised);
+  background: var(--pt-reading);
 }
 
 .pa-workbench__panel-body {
@@ -522,10 +506,12 @@
 }
 
 .pa-workbench__header {
-  flex: 0 0 auto;
-  min-height: 42px;
+  flex: 0 0 44px;
+  min-height: 44px;
+  box-sizing: border-box;
   padding: 0 var(--pt-space-xs) 0 var(--pt-space-sm);
   border-bottom: 1px solid var(--pt-border);
+  background: var(--pt-glass-surface-alt);
 }
 
 .pa-workbench__tabs {
@@ -538,68 +524,41 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--pt-reading);
 }
 
 .pa-wb-tab {
   flex: 0 0 auto;
-  border-radius: var(--pt-radius-md);
-  background: transparent;
 }
 
-.pa-wb-tab[data-selected] {
-  background: var(--pt-primarySubtle);
-}
-
-.pa-wb-tab__select {
-  font-size: 12px;
+.pa-workbench__title {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Launcher (open, no active tab). */
 .pa-wb-launcher {
   flex: 1;
   min-height: 0;
-  padding: var(--pt-space-md);
+  padding: var(--pt-space-sm);
 }
 
-.pa-wb-launcher__hint {
-  display: block;
-  margin-bottom: var(--pt-space-md);
-  font-size: 13px;
-}
-
-.pa-wb-launcher__row {
-  align-items: flex-start;
-  justify-content: flex-start;
-  text-align: left;
-}
-
-.pa-wb-launcher__icon {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--pt-muted);
-}
-
-.pa-wb-launcher__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.pa-wb-launcher__name {
-  font-size: 14px;
-}
-
-.pa-wb-launcher__desc {
-  font-size: 12px;
-}
-
-/* Add-tool popover. */
+/* Add-tool popover. Rows use the public start-aligned button track; groups
+   are separated by one hairline, matching the reference tool menu. Width
+   stays inside a 260px workbench column instead of dominating it. */
 .pa-wb-addmenu {
-  width: 248px;
+  width: 216px;
+  padding: var(--pt-space-xxs);
 }
 
 .pa-wb-addmenu__list {
   margin-top: var(--pt-space-xs);
+}
+
+.pa-wb-addmenu__group[data-divided] {
+  margin-top: var(--pt-space-xxs);
+  padding-top: var(--pt-space-xxs);
+  border-top: 1px solid var(--pt-border);
 }
 
 .pa-wb-addmenu__empty {
@@ -635,8 +594,9 @@
 
 .pa-wb-summary__grid .pa-wb-metric {
   padding: var(--pt-space-sm);
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
+  background: var(--pt-glass-tile);
 }
 
 .pa-wb-metric[data-tone="danger"] {
@@ -651,11 +611,18 @@
 
 .pa-wb-file {
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container: pa-files / inline-size;
 }
 
 .pa-wb-file__head {
   flex: 0 0 auto;
-  padding: var(--pt-space-xs) var(--pt-space-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--pt-space-xs);
+  padding: var(--pt-space-xxs) var(--pt-space-sm);
   border-bottom: 1px solid var(--pt-border);
 }
 
@@ -669,56 +636,77 @@
   font-size: 12px;
 }
 
-.pa-wb-file__tabs {
+.pa-wb-file__views {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 70%;
+}
+
+.pa-wb-file__panes {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-.pa-wb-file__tab-panel {
+.pa-wb-file__explorer,
+.pa-wb-file__preview {
   flex: 1;
   min-height: 0;
-  padding-top: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pa-wb-file__preview {
+  display: none;
+}
+
+.pa-wb-file[data-opened] .pa-wb-file__head {
+  display: none;
+}
+
+.pa-wb-file[data-opened] .pa-wb-file__preview {
+  display: flex;
+}
+
+.pa-wb-file[data-opened] .pa-wb-file__explorer {
+  display: none;
+}
+
+.pa-wb-file__empty {
+  margin: var(--pt-space-md);
+}
+
+/* The file's container, rather than the window, decides whether both useful
+   panes fit. Wide: preview left, persistent explorer right. Narrow: one pane
+   and Back, with the same selection and expansion state throughout. */
+@container pa-files (min-width: 620px) {
+  .pa-wb-file__panes {
+    flex-direction: row;
+  }
+  .pa-wb-file__preview {
+    display: flex;
+  }
+  .pa-wb-file[data-opened] .pa-wb-file__head {
+    display: flex;
+  }
+  .pa-wb-file__explorer,
+  .pa-wb-file[data-opened] .pa-wb-file__explorer {
+    display: flex;
+    flex: 0 0 260px;
+    border-left: 1px solid var(--pt-border);
+  }
+  .pa-wb-file__back {
+    display: none;
+  }
 }
 
 .pa-wb-file__scroll {
   flex: 1;
   min-height: 0;
   padding: var(--pt-space-xs) var(--pt-space-xxs);
-}
-
-.pa-wb-tree-row {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.pa-wb-tree-row__chevron,
-.pa-wb-tree-row__chevron-spacer {
-  flex: 0 0 auto;
-  width: 12px;
-  color: var(--pt-muted);
-}
-
-.pa-wb-tree-row__chevron[data-collapsed] {
-  transform: none;
-}
-
-.pa-wb-tree-row__chevron:not([data-collapsed]) {
-  transform: rotate(90deg);
-}
-
-.pa-wb-tree-row__glyph {
-  flex: 0 0 auto;
-  color: var(--pt-secondary);
-}
-
-.pa-wb-tree-row__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pa-wb-file__count {
@@ -779,20 +767,12 @@
 /* ---- browser dock ---------------------------------------------------- */
 
 .pa-wb-browser {
-  padding: 0;
-}
-
-.pa-wb-browser__start {
+  display: flex;
+  flex-direction: column;
   flex: 1;
-  padding: var(--pt-space-lg);
-}
-
-.pa-wb-browser__start-field {
-  width: 100%;
-}
-
-.pa-wb-browser__globe {
-  color: var(--pt-muted);
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
 }
 
 .pa-wb-browser__tabs,
@@ -807,24 +787,27 @@
   min-width: 0;
 }
 
-.pa-wb-browser__tab {
-  flex: 0 0 auto;
-  border-radius: var(--pt-radius-md);
+.pa-wb-browser__tab-list {
+  width: 100%;
 }
 
-.pa-wb-browser__tab[aria-current="page"] {
-  background: var(--pt-subtle);
+.pa-wb-browser__tab-wrap {
+  flex: 1 0 84px;
+  min-width: 84px;
+  max-width: 152px;
+}
+
+.pa-wb-browser__tab {
+  flex: 1;
+  min-width: 0;
 }
 
 .pa-wb-browser__tab-label {
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
+  flex: 1;
+  min-width: 0;
 }
 
-.pa-wb-browser__navbar-field {
+.pa-wb-browser__address {
   flex: 1;
   min-width: 0;
 }
@@ -840,26 +823,19 @@
   text-align: center;
 }
 
-.pa-wb-browser__frame-icon {
-  color: var(--pt-muted);
-}
-
-.pa-wb-browser__frame-url {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
-
 .pa-wb-browser__frame-hint {
-  font-size: 11px;
+  max-width: 32ch;
 }
 
 /* ---- terminal dock --------------------------------------------------- */
 
 .pa-wb-term {
   padding: 0;
+  display: flex;
+  flex-direction: column;
 }
 
+/* The zsh tab strip is the terminal's only chrome; + always adds a shell. */
 .pa-wb-term__strip {
   flex: 0 0 auto;
   padding: var(--pt-space-xxs) var(--pt-space-xs);
@@ -876,43 +852,47 @@
   border-radius: var(--pt-radius-sm);
 }
 
-.pa-wb-term__tab[aria-current="page"] {
-  background: var(--pt-subtle);
+.pa-wb-term__tab-close {
+  opacity: 0;
+  transition: opacity var(--pt-motion-fast) var(--pt-motion-standard);
 }
 
-/* The button content span inherits the tab's 12px type; the glyph carries an
-   explicit icon size and is unaffected by the font-size. */
-.pa-wb-term__tab {
-  font-size: 12px;
-}
-
-.pa-wb-term__dead {
-  color: var(--pt-muted);
+.pa-wb-term__tab-wrap:hover .pa-wb-term__tab-close,
+.pa-wb-term__tab-close:focus-visible {
+  opacity: 1;
 }
 
 .pa-wb-term__surface {
   flex: 1;
   min-height: 0;
-  margin: var(--pt-space-xs);
+  margin: 0;
 }
 
-.pa-wb-term__viewport {
+/* In-shell prompt: the working directory basename lives in the prompt. */
+.pa-wb-term__prompt-row {
+  --pt-font: var(--pt-mono);
+  align-items: flex-start;
+}
+
+.pa-wb-term__prompt {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  padding-top: 8px;
+  font-family: var(--pt-mono);
+  font-size: 12px;
+  color: var(--pt-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+
+.pa-wb-term__input {
   flex: 1;
-  max-height: none;
-}
-
-.pa-wb-term__menu {
-  width: 260px;
-}
-
-.pa-wb-term__custom {
-  margin-top: var(--pt-space-xs);
-}
-
-.pa-wb-term__placement {
-  flex: 0 0 auto;
-  padding: var(--pt-space-xxs) var(--pt-space-sm);
-  font-size: 11px;
+  min-width: 0;
+  font-family: var(--pt-mono);
+  font-size: 12px;
 }
 
 /* ---- memory dock ----------------------------------------------------- */
@@ -933,8 +913,9 @@
 
 .pa-wb-memory__card {
   padding: var(--pt-space-sm);
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
+  background: var(--pt-glass-tile);
 }
 
 .pa-wb-memory__layer {
@@ -950,8 +931,9 @@
 
 .pa-wb-branch {
   padding: var(--pt-space-sm);
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
+  background: var(--pt-glass-tile);
 }
 
 .pa-wb-branch[data-selected] {
@@ -971,51 +953,150 @@
   overflow: hidden;
 }
 
+.pa-fork-choice {
+  gap: 8px;
+}
+.pa-fork-choice__text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Schedule dock (scheduled Agent runs) ---------------------------- */
+.pa-schedule__head {
+  flex: 0 0 auto;
+}
+
+/* Context line anchors jobs to the current Agent/topic, separating this
+   working surface from the global read-mostly Settings registry. */
+.pa-schedule__context {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.pa-schedule__form {
+  flex: 0 0 auto;
+  padding: var(--pt-space-sm);
+  border: 1px solid var(--pt-glass-border);
+  border-radius: var(--pt-radius-md);
+  background: var(--pt-glass-tile);
+}
+
+.pa-schedule__list {
+  min-height: 0;
+}
+
+.pa-schedule__card {
+  padding: var(--pt-space-sm);
+  border: 1px solid var(--pt-glass-border);
+  border-radius: var(--pt-radius-md);
+  background: var(--pt-glass-tile);
+}
+
+.pa-schedule__glyph {
+  flex: 0 0 auto;
+  color: var(--pt-muted);
+}
+
+.pa-schedule__name {
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-schedule__spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.pa-schedule__prompt {
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pa-schedule__meta {
+  flex-wrap: wrap;
+}
+
+.pa-schedule__next {
+  font-size: 11px;
+}
+
+.pa-schedule__errors {
+  font-size: 11px;
+}
+
 /* ---- B4 profile ------------------------------------------------------ */
 
 .pa-profile {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   background: var(--pt-surface);
 }
 
 .pa-profile__content {
+  width: 100%;
+  min-width: 0;
   max-width: 980px;
   margin: 0 auto;
   padding: var(--pt-space-md) var(--pt-space-lg) var(--pt-space-xl);
 }
 
-.pa-profile__title-row {
-  min-height: 38px;
-}
-
-.pa-profile__title-input {
-  flex: 1;
+.pa-profile__header {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  column-gap: var(--pt-space-sm);
+  row-gap: var(--pt-space-xs);
+  align-items: start;
   min-width: 0;
+  --pt-field-xpad: 0px;
+  --pt-textarea-padding: var(--pt-space-xs) 0;
 }
 
-/* Production parity: a borderless 23px/750 transparent title input (38px
-   tall), not a bordered form field. frameClassName lands on the field frame,
-   which is the flex item sized directly inside the title row. */
-.pa-profile__title-frame {
-  flex: 1;
+.pa-profile__header--creating {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+}
+.pa-profile__header--creating .pa-profile__identity-frame {
+  grid-column: 2 / -1;
+}
+.pa-profile__create-action {
+  align-self: center;
+}
+
+.pa-profile__back-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+}
+
+/* Page-title typography is inherited by the field. Setting it only on the
+   input loses to the primitive's shared font:inherit rule. */
+.pa-profile__title-cell {
   min-width: 0;
-  height: 38px;
-  min-height: 38px;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.pa-profile__title-input {
-  height: 38px;
   font-size: 23px;
   font-weight: 750;
 }
 
-/* 64px left track shared by the back control and the square avatar tile. */
-.pa-profile__identity-row {
-  margin-top: var(--pt-space-xs);
+/* Identity editing uses the shared inline-edit frame. This class only
+   reserves the same title-row geometry in rest and focus states. */
+.pa-profile__title-frame {
+  min-width: 0;
+  height: 38px;
+  min-height: 38px;
+}
+
+.pa-profile__title-input {
+  height: 100%;
+  min-height: 0;
+  padding-block: 0;
 }
 
 .pa-profile__avatar-button {
@@ -1030,18 +1111,11 @@
   border-radius: var(--pt-radius-lg);
 }
 
-/* The TextArea frameClassName lands on the field frame, the flex item that
-   must absorb the identity row width. */
+/* The avatar and description occupy the same 64px second row. Long
+   descriptions scroll inside the embedded field instead of moving the tabs. */
 .pa-profile__identity-frame {
-  flex: 1;
   min-width: 0;
-}
-
-.pa-profile__agent-id {
-  color: var(--pt-muted);
-  font-family: var(--pt-font-mono, monospace);
-  font-size: 11px;
-  font-weight: 400;
+  height: 64px;
 }
 
 .pa-profile__tab-panel {
@@ -1051,12 +1125,6 @@
 /* Identity document editors. */
 .pa-profile-identity__grid {
   min-width: 0;
-}
-
-@media (max-width: 680px) {
-  .pa-profile-identity__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .pa-doc-editor {
@@ -1072,6 +1140,28 @@
 /* Avatar picker. */
 .pa-avatar-picker__pane {
   padding: var(--pt-space-sm) 0;
+}
+
+/* Stable picker viewport. The Tabs root owns one fixed height; every panel
+   flexes into the same remaining space and scrolls internally, so tab
+   switches cannot change the dialog size (no-shift layout principle). */
+.pa-avatar-picker {
+  height: 400px;
+}
+
+.pa-avatar-picker__panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The short initial-mode pane centers inside the fixed viewport instead of
+   leaving all reserved space as a bottom gap; emoji/upload stay top-aligned. */
+.pa-avatar-picker__pane--center {
+  flex: 1 1 auto;
+  justify-content: center;
 }
 
 .pa-avatar-picker__grid {
@@ -1097,9 +1187,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
-  background: var(--pt-subtle);
+  background: var(--pt-glass-tile);
 }
 
 .pa-avatar-picker__requirements {
@@ -1107,9 +1197,15 @@
 }
 
 /* Extensions. */
-.pa-extension-group {
-  padding-bottom: var(--pt-space-md);
-  border-bottom: 1px solid var(--pt-border);
+.pa-profile-extensions {
+  --pt-list-section-gap: var(--pt-space-xl);
+}
+
+.pa-extension-group__head {
+  display: flex;
+  align-items: center;
+  gap: var(--pt-space-xs);
+  min-width: 0;
 }
 
 .pa-extension-group__icon {
@@ -1117,33 +1213,13 @@
 }
 
 .pa-extension-group__empty {
-  padding: var(--pt-space-xs) 0 var(--pt-space-xxs) 23px;
-  font-size: 12px;
+  padding: var(--pt-space-xs) var(--pt-space-xxs);
 }
 
-.pa-extension-row {
-  min-height: 52px;
-  padding: var(--pt-space-xs) var(--pt-space-sm);
-  border-radius: var(--pt-radius-md);
-  background: var(--pt-subtle);
-}
-
-.pa-extension-row__text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.pa-extension-row__name {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.pa-extension-row__name,
 .pa-extension-row__desc {
-  font-size: 11px;
+  display: block;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1155,10 +1231,6 @@
 }
 
 .pa-extension-picker__row {
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--pt-space-sm);
-  text-align: left;
   min-height: 54px;
 }
 
@@ -1275,11 +1347,6 @@
   flex: 0 0 auto;
 }
 
-.pa-mono {
-  font-family: var(--pt-font-mono, monospace);
-  font-size: 12px;
-}
-
 /* Providers. */
 .pa-providers {
   align-items: stretch;
@@ -1287,9 +1354,10 @@
 
 .pa-providers__list {
   flex: 0 0 220px;
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
   padding: var(--pt-space-xs);
+  background: var(--pt-glass-tile);
 }
 
 .pa-providers__scroll {
@@ -1315,8 +1383,18 @@
   text-align: left;
 }
 
-.pa-providers__key {
-  width: 100%;
+/* End-user availability dot: pine when the catalog provider is enabled,
+   muted otherwise. Connection state itself is dashboard-owned. */
+.pa-providers__status {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pt-muted);
+}
+
+.pa-providers__status[data-enabled] {
+  background: var(--pt-accent);
 }
 
 .pa-providers__models {
@@ -1333,17 +1411,13 @@
   font-size: 12px;
 }
 
-/* Generic catalog rows (discover / skills / mcp). */
+/* Catalog rows. Skills and MCP reuse global Settings composition. */
 .pa-catalog__scroll,
-.pa-catalog__row,
-.pa-skills__row,
-.pa-mcp__row {
+.pa-catalog__row {
   min-width: 0;
 }
 
-.pa-catalog__text,
-.pa-skills__text,
-.pa-mcp__text {
+.pa-catalog__text {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -1351,31 +1425,8 @@
   gap: 2px;
 }
 
-.pa-catalog__publisher,
-.pa-skills__desc {
+.pa-catalog__publisher {
   font-size: 12px;
-}
-
-.pa-skills__tabs {
-  display: flex;
-  gap: var(--pt-space-xxs);
-  border-bottom: 1px solid var(--pt-border);
-  padding-bottom: var(--pt-space-xxs);
-}
-
-.pa-skills__tab[aria-pressed="true"] {
-  background: var(--pt-subtle);
-}
-
-.pa-skills__icon,
-.pa-mcp__icon {
-  flex: 0 0 auto;
-  color: var(--pt-secondary);
-}
-
-.pa-mcp__tools {
-  padding-left: 28px;
-  flex-wrap: wrap;
 }
 
 /* Memory weights. */
@@ -1434,8 +1485,9 @@
 
 .pa-cron__form {
   padding: var(--pt-space-sm);
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
+  background: var(--pt-glass-tile);
 }
 
 /* ---- B2 conversation ------------------------------------------------- */
@@ -1459,6 +1511,11 @@
   max-width: 860px;
   margin: 0 auto;
   padding: var(--pt-space-lg) var(--pt-space-md) var(--pt-space-md);
+}
+
+/* The floating workbench rail keeps its own lane beside readable messages. */
+.pa-conversation:has(.pa-wb-rail, .pa-workbench-layer) .pa-message-list__inner {
+  padding-right: calc(var(--pt-space-md) + var(--pt-control-normal) + var(--pt-space-sm) * 2);
 }
 
 .pa-msg {
@@ -1502,10 +1559,10 @@
   border: 1px solid var(--pt-border);
 }
 
+/* Results read directly on the page; only related deliverables get a well. */
 .pa-msg__bubble--assistant {
   width: 100%;
-  background: var(--pt-surface);
-  border: 1px solid var(--pt-border);
+  padding: var(--pt-space-xs) 0;
   display: flex;
   flex-direction: column;
   gap: var(--pt-space-sm);
@@ -1529,6 +1586,63 @@
   flex-wrap: wrap;
 }
 
+.pa-result-files {
+  --pt-list-well-border: var(--pt-border);
+  --pt-list-well-radius: var(--pt-radius-lg);
+  --pt-list-row-y: var(--pt-space-xs);
+  min-width: 0;
+  margin-top: var(--pt-space-sm);
+}
+
+.pa-result__stats {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.pa-result__filename {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.pa-result__path {
+  flex: 1;
+  min-width: 0;
+}
+
+.pa-result-actions {
+  flex-wrap: wrap;
+}
+
+.pa-result__note {
+  display: block;
+  padding: var(--pt-space-xs) var(--pt-space-md);
+}
+
+/* Business regions compose public disclosure/list/media primitives. */
+.pa-turn-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pt-space-sm);
+  min-width: 0;
+}
+
+.pa-turn-part,
+.pa-output-preview {
+  min-width: 0;
+}
+
+.pa-output-collection {
+  --pt-list-well-border: var(--pt-border);
+  --pt-list-well-radius: var(--pt-radius-lg);
+  --pt-list-row-y: var(--pt-space-xs);
+  min-width: 0;
+}
+
+.pa-output-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .pa-msg__system-text {
   font-size: 12px;
 }
@@ -1548,9 +1662,9 @@
   align-items: center;
   gap: var(--pt-space-xs);
   padding: var(--pt-space-xxs) var(--pt-space-sm);
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
-  background: var(--pt-subtle);
+  background: var(--pt-glass-tile);
   max-width: 100%;
 }
 
@@ -1569,6 +1683,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--pt-space-xxs);
+  max-width: 100%;
 }
 
 /* attribution */
@@ -1583,22 +1698,84 @@
   font-size: 11px;
 }
 
-/* reasoning */
+/* reasoning: a quiet, borderless projection that never competes with the
+   reading column. Live state shows one spinning label + the latest line;
+   completed state is a single disclosure entry collapsed by default. */
 
-.pa-thinking__summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pt-space-xs);
-  font-size: 12px;
-  color: var(--pt-secondary);
-  cursor: pointer;
+.pa-thinking {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.pa-thinking__body {
-  display: block;
-  margin-top: var(--pt-space-xs);
+.pa-thinking__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pa-thinking__label-text {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pa-thinking__spin {
+  color: var(--pt-muted);
+  animation: pt-spin 1s linear infinite;
+  flex: 0 0 auto;
+}
+
+.pa-thinking__latest {
+  padding-left: 19px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--pt-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.pa-thinking__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--pt-secondary);
+  width: fit-content;
+  border-radius: var(--pt-radius-sm);
+}
+
+.pa-thinking__toggle:hover {
+  color: var(--pt-text);
+}
+
+.pa-thinking__toggle:focus-visible {
+  outline: 2px solid var(--pt-focus);
+  outline-offset: 2px;
+}
+
+.pa-thinking__chevron {
+  transition: transform var(--pt-motion-fast) var(--pt-motion-standard);
+  color: var(--pt-muted);
+}
+
+.pa-thinking__chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.pa-thinking__full {
+  margin-top: 2px;
+  padding-left: 19px;
   font-size: 12px;
   line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* tool cards */
@@ -1606,7 +1783,7 @@
 .pa-msg__tools {
   display: flex;
   flex-direction: column;
-  gap: var(--pt-space-sm);
+  gap: 0;
 }
 
 .pa-tool__header {
@@ -1614,16 +1791,22 @@
 }
 
 .pa-tool__head {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--pt-space-xs);
   min-width: 0;
+  width: 100%;
+  white-space: nowrap;
 }
 
 .pa-tool__title {
-  font-family: var(--pt-mono);
-  font-size: 12px;
+  font-size: 13px;
+  flex-shrink: 0;
 }
+.pa-tool__path { min-width: 0; flex: 1; }
+.pa-tool__changes { display: inline-flex; gap: var(--pt-space-xs); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.pa-tool__status { display: inline-flex; align-items: center; gap: var(--pt-space-xxs); margin-inline-start: auto; flex-shrink: 0; }
+.pa-tool__details { padding-block: var(--pt-space-xs); }
 
 .pa-tool__icon {
   color: var(--pt-secondary);
@@ -1676,9 +1859,9 @@
   flex-direction: column;
   gap: var(--pt-space-sm);
   padding: var(--pt-space-sm);
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-md);
-  background: var(--pt-subtle);
+  background: var(--pt-glass-tile);
 }
 
 .pa-clarify__prompt {
@@ -1701,24 +1884,40 @@
 
 /* ---- composer -------------------------------------------------------- */
 
-.pa-composer {
+.pa-composer-area {
   flex: 0 0 auto;
   margin: 0 var(--pt-space-md) var(--pt-space-sm);
-  border: 1px solid var(--pt-border);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.pa-conversation:has(.pa-wb-rail, .pa-workbench-layer) .pa-composer-area {
+  margin-inline-end: calc(var(--pt-space-md) + var(--pt-control-normal) + var(--pt-space-sm) * 2);
+}
+
+/* The composer is the primary frosted card of the conversation: glass fill,
+   blur and the material's top-lit shadow at rest. Focus keeps the top light
+   and swaps the outer lift from the resting shadow to the soft one. */
+.pa-composer {
+  flex: 0 0 auto;
+  margin: 0;
+  border: 1px solid var(--pt-glass-border);
   border-radius: var(--pt-radius-lg);
-  background: var(--pt-raised);
+  background: var(--pt-glass-surface);
+  -webkit-backdrop-filter: blur(var(--pt-glass-blur));
+  backdrop-filter: blur(var(--pt-glass-blur));
+  box-shadow: var(--pt-glass-shadow);
   padding: var(--pt-space-xs) var(--pt-space-sm);
   display: flex;
   flex-direction: column;
   gap: var(--pt-space-xs);
+  transition: border-color var(--pt-motion-surface) var(--pt-motion-standard),
+    box-shadow var(--pt-motion-surface) var(--pt-motion-standard);
 }
 
-.pa-composer[data-pt-agent-full-access] {
-  border-color: var(--pt-warning);
-}
-
-.pa-composer__chips {
-  flex-wrap: wrap;
+.pa-composer:focus-within {
+  border-color: var(--pt-borderStrong);
+  box-shadow: inset 0 1px 0 var(--pt-glass-top-light), var(--pt-shadow-soft);
 }
 
 .pa-composer__input {
@@ -1727,30 +1926,158 @@
 
 .pa-composer__footer {
   flex: 0 0 auto;
+  min-width: 0;
+  gap: var(--pt-space-xs);
+  /* Wrap gracefully instead of stacking controls vertically when the column
+     narrows; the floor chain normally keeps this on one line. */
+  flex-wrap: wrap;
+  row-gap: var(--pt-space-xs);
+}
+
+.pa-composer__tools,
+.pa-composer__actions {
+  flex: 0 0 auto;
 }
 
 .pa-composer__footer-spacer {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.pa-composer__blocked {
-  border-radius: var(--pt-radius-md);
-  background: var(--pt-subtle);
-  padding: var(--pt-space-xs) var(--pt-space-sm);
+/* The public list owns queue chrome and handles; the page only allocates space. */
+.pa-composer-queue {
+  --pt-list-well: var(--pt-subtle);
+  --pt-list-well-border: var(--pt-border);
+  --pt-list-well-radius: var(--pt-radius-xl);
+  --pt-list-footer-border: 1px solid var(--pt-border);
+  margin-bottom: var(--pt-space-xs);
+}
+
+.pa-composer-queue[data-expanded=false] {
+  --pt-list-well-radius: var(--pt-radius-full);
+}
+
+.pa-composer-queue__list {
+  max-height: 160px;
+}
+
+.pa-composer-queue__summary {
+  width: 100%;
+  min-width: 0;
+}
+
+.pa-composer-queue__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.pa-composer-queue__footer {
+  width: 100%;
+}
+
+.pa-composer-queue__status,
+.pa-composer__edit-bar {
   font-size: 12px;
 }
 
-/* popover panels */
+.pa-context-menu {
+  width: max-content;
+  max-width: calc(100vw - 64px);
+  max-height: 360px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pt-space-xxs);
+  padding: var(--pt-space-xs);
+}
+
+.pa-context-menu__group {
+  border-top: 1px solid var(--pt-border);
+  padding-top: var(--pt-space-xxs);
+}
+
+.pa-context-menu__entry {
+  width: 100%;
+  min-width: 0;
+}
+
+.pa-choice-mark {
+  width: 16px;
+  display: inline-flex;
+  flex: 0 0 16px;
+}
+
+.pa-choice-copy {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pa-choice-description {
+  font-size: 12px;
+}
+
+.pa-composer-menu {
+  max-width: min(360px, calc(100vw - 48px));
+  max-height: min(400px, calc(100dvh - 48px));
+  overflow: auto;
+}
+
+/* Selected capability rows read as pressed glass tiles, not flat grey bars:
+   a neutral ink wash over the frosted well, a hairline edge, the material's
+   top inner light and rounded geometry. Pine stays out of the fill — selection
+   is structural, not brand chroma. The top-light token already adapts its
+   strength per theme, so no separate dark override is needed. Scoped to the
+   page's own toggle class, never the primitive internals. */
+.pa-capability-toggle {
+  border-radius: var(--pt-radius-md);
+  transition: background var(--pt-motion-fast) var(--pt-motion-standard),
+    border-color var(--pt-motion-fast) var(--pt-motion-standard),
+    box-shadow var(--pt-motion-fast) var(--pt-motion-standard);
+}
+
+.pa-capability-toggle:hover:not([aria-disabled='true']):not([aria-pressed='true']) {
+  background: var(--pt-subtle);
+}
+
+.pa-capability-toggle[aria-pressed='true'] {
+  background: var(--pt-primarySubtle);
+  border: 1px solid var(--pt-borderStrong);
+  box-shadow: inset 0 1px 0 var(--pt-glass-top-light);
+}
+
+.pa-capability-toggle[aria-pressed='true']:hover:not([aria-disabled='true']) {
+  background: var(--pt-primarySubtle);
+  border-color: var(--pt-muted);
+}
+
+.pa-attachment-name {
+  min-width: 0;
+}
+
+@container (max-width: 460px) {
+  .pa-composer__footer {
+    flex-wrap: wrap;
+  }
+  .pa-composer__actions {
+    margin-left: auto;
+  }
+}
+
+/* popover panels — the overlay owns the float shadow and hairline; the inner
+   panel stays transparent and only sets breathing room + corner geometry. */
 
 .pa-pop-panel {
   display: flex;
   flex-direction: column;
   gap: var(--pt-space-xxs);
-  min-width: 240px;
-  max-width: 320px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 64px));
   max-height: 360px;
   overflow: auto;
-  padding: var(--pt-space-xs);
+  padding: var(--pt-space-sm);
+  border-radius: var(--pt-radius-lg);
+  background: transparent;
 }
 
 .pa-pop-panel--wide {
@@ -1776,32 +2103,4 @@
 .pa-provider-group__title {
   font-size: 11px;
   padding: var(--pt-space-xxs) var(--pt-space-sm);
-}
-
-/* slash command surface (conditioned, not a foreign overlay) */
-.pa-composer {
-  position: relative;
-}
-
-.pa-slash-panel {
-  position: absolute;
-  left: var(--pt-space-sm);
-  right: var(--pt-space-sm);
-  bottom: calc(100% - var(--pt-space-xs));
-  display: flex;
-  flex-direction: column;
-  gap: var(--pt-space-xxs);
-  padding: var(--pt-space-xs);
-  border: 1px solid var(--pt-border);
-  border-radius: var(--pt-radius-md);
-  background: var(--pt-raised);
-  box-shadow: var(--pt-shadow-float);
-  z-index: 5;
-  max-height: 240px;
-  overflow: auto;
-}
-
-/* Create-agent dialog fields stack vertically. */
-.pa-create-agent {
-  width: 100%;
 }

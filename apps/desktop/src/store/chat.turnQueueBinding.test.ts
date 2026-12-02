@@ -40,6 +40,8 @@ vi.mock('../kernel/events', () => ({
 
 import { api } from '../services/desktop_api';
 import { useChatStore, type ChatMessage } from './chat';
+import { useSessionStore } from './session';
+import { createOperation } from './streaming/operations';
 
 const TURN_ADMITTED = 'agent.turn_admitted';
 const TURN_QUEUE_CANCELLED = 'agent.turn_queue_cancelled';
@@ -71,6 +73,7 @@ function queueEntry(
     client_idempotency_key: `key-${queueEntryId}`,
     status: 'TURN_QUEUE_STATUS_PENDING',
     queue_sequence: sequence,
+    revision: 1,
     queue_position: position,
     admitted_turn_id: admittedTurnId,
     user_input: `input-${queueEntryId}`,
@@ -173,5 +176,140 @@ describe('syncTurnQueue pre-bound turn identity', () => {
       .messages.find((message) => message.queueEntryId === 'queue-1');
     expect(settled?.terminalStatus).toBe('cancelled');
     expect(settled?.cancelled).toBe(true);
+  });
+
+  it('reconciles committed edited text on the original user row without changing its Turn', async () => {
+    const user: ChatMessage = {
+      id: 'original-user', role: 'user', content: 'before edit', timestamp: 1,
+      clientIdempotencyKey: 'key-queue-1', turnId: 'turn-1',
+    };
+    useChatStore.setState({ messages: [user], sessionBuffers: { [conversationId]: [user] } });
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [{ ...queueEntry('queue-1', 'turn-1', 1, 1), user_input: 'committed edit', revision: 2 }],
+      conversation_version: 5, queue_capacity: 8,
+    });
+    await useChatStore.getState().syncTurnQueue(conversationId);
+    expect(useChatStore.getState().messages).toEqual([{ ...user, content: 'committed edit' }]);
+    expect(useChatStore.getState().sessionBuffers[conversationId]).toEqual([{ ...user, content: 'committed edit' }]);
+  });
+
+  it('follows a departed queued Turn until its original terminal snapshot settles the waiting row', async () => {
+    const operationKey = `${conversationId}::parallel::withdrawn`;
+    useChatStore.setState({
+      sessions: [{
+        id: conversationId, key: conversationId, agent_name: 'agent-1',
+        title: 'Original Topic', message_count: 0, created_at: '', updated_at: '',
+      }],
+      operations: {
+        [operationKey]: {
+          ...createOperation({
+            sessionKey: conversationId, type: 'sendMessage',
+            assistantMessageId: 'assistant-1', abortController: new AbortController(),
+            clientIdempotencyKey: 'key-queue-1', awaitingAdmission: true,
+            streamGeneration: 100,
+          }),
+          conversationId, turnId: 'turn-1',
+        },
+      },
+    });
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [], conversation_version: 7, queue_capacity: 8,
+    });
+    const admitted: unknown[] = [];
+    const unsubscribe = bus.subscribe(TURN_ADMITTED, (payload) => admitted.push(payload));
+    try {
+      await useChatStore.getState().syncTurnQueue(conversationId);
+      await useChatStore.getState().syncTurnQueue(conversationId);
+      expect(admitted).toEqual(Array(2).fill({
+        conversationId, agentId: 'agent-1', turnId: 'turn-1',
+      }));
+      expect(useChatStore.getState().operations[operationKey]).toMatchObject({
+        status: 'running', awaitingAdmission: true, turnId: 'turn-1',
+      });
+      expect(useChatStore.getState().messages[0]).toMatchObject({
+        queued: true, queueEntryId: 'queue-1',
+      });
+      useChatStore.getState().applyRecoveredTurnEvent(conversationId, 'agent-1', 'turn-1', {
+        event: 'snapshot',
+        data: {
+          turnId: 'turn-1', conversationId, status: 'cancelled', seq: 0,
+          streamGeneration: 101, terminal_reason: 'queued workspace authority withdrawn',
+        },
+      });
+      expect(useChatStore.getState().messages[0]).toMatchObject({
+        turnId: 'turn-1', queued: false, loading: false, cancelled: true,
+        terminalStatus: 'cancelled',
+      });
+      expect(useChatStore.getState().messages[1]).toMatchObject({
+        id: 'assistant-2', queued: true, queueEntryId: 'queue-2',
+      });
+      expect(useChatStore.getState().operations[operationKey]).toMatchObject({
+        status: 'cancelled', awaitingAdmission: false,
+      });
+      await useChatStore.getState().syncTurnQueue(conversationId);
+      expect(admitted).toHaveLength(2);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('rejects a queue read that completes after the authenticated session epoch changes', async () => {
+    const epoch = useSessionStore.getState().sessionEpoch;
+    let resolve!: (value: { entries: ReturnType<typeof queueEntry>[]; conversation_version: number; queue_capacity: number }) => void;
+    vi.spyOn(api, 'listAgentTurnQueue').mockReturnValue(new Promise((done) => { resolve = done; }));
+    const reading = useChatStore.getState().syncTurnQueue(conversationId);
+    useSessionStore.setState({ sessionEpoch: epoch + 1 });
+    resolve({ entries: [queueEntry('queue-1', 'turn-1', 1, 1)], conversation_version: 4, queue_capacity: 8 });
+    await reading;
+    expect(useChatStore.getState().turnQueues[conversationId]).toBeUndefined();
+    useSessionStore.setState({ sessionEpoch: epoch });
+  });
+
+  it('keeps a newer committed queue snapshot when an older list completes later', async () => {
+    const newer = { entries: [queueEntry('queue-1', 'turn-1', 1, 1)], conversation_version: 6, queue_capacity: 8 };
+    useChatStore.setState({ turnQueues: { [conversationId]: newer } });
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [], conversation_version: 5, queue_capacity: 8,
+    });
+    await useChatStore.getState().syncTurnQueue(conversationId);
+    expect(useChatStore.getState().turnQueues[conversationId]).toBe(newer);
+  });
+
+  it('binds each queued operation before opening its recovery tail', async () => {
+    const operations = Object.fromEntries(['queue-1', 'queue-2'].map((id, index) => [
+      `${conversationId}::parallel::operation-${index}`,
+      {
+        ...createOperation({
+          sessionKey: conversationId, type: 'sendMessage',
+          assistantMessageId: `assistant-${index + 1}`, abortController: new AbortController(),
+          clientIdempotencyKey: `key-${id}`, awaitingAdmission: true,
+          streamGeneration: 100 + index,
+        }),
+        conversationId,
+      },
+    ]));
+    useChatStore.setState({ operations });
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [queueEntry('queue-1', 'turn-1', 1, 1), queueEntry('queue-2', 'turn-2', 2, 2)],
+      conversation_version: 6, queue_capacity: 8,
+    });
+    const observed: Array<string | undefined> = [];
+    const unsubscribe = bus.subscribe(TURN_ADMITTED, () => {
+      observed.push(useChatStore.getState().operations[`${conversationId}::parallel::operation-0`]?.turnId);
+    });
+    await useChatStore.getState().syncTurnQueue(conversationId);
+    unsubscribe();
+    expect(observed).toEqual(['turn-1']);
+    expect(useChatStore.getState().operations[`${conversationId}::parallel::operation-1`].turnId).toBe('turn-2');
+    useChatStore.getState().applyRecoveredTurnEvent(conversationId, 'agent-1', 'turn-1', {
+      event: 'snapshot', data: {
+        turnId: 'turn-1', conversationId, status: 'cancelled', seq: 0, streamGeneration: 102,
+      },
+    });
+    expect(useChatStore.getState().messages).toEqual([
+      expect.objectContaining({ id: 'assistant-1', turnId: 'turn-1', queued: false, cancelled: true }),
+      expect.objectContaining({ id: 'assistant-2', turnId: 'turn-2', queued: true }),
+    ]);
+    expect(Object.keys(useChatStore.getState().operations)).toHaveLength(2);
   });
 });

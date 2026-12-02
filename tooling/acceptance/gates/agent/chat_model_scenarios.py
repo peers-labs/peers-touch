@@ -74,6 +74,18 @@ def settings_section(runner: AgentNativeJourney, section: str) -> None:
     runner.click_visible('[data-pt-secondary-tab="ai"]', "AI Settings")
     runner.click_visible(f'[data-pt-section-item="{section}"]', f"{section} Settings")
 
+
+def open_settings_picker(runner: AgentNativeJourney) -> tuple[str, str]:
+    trigger = ".pt-model-service-default-select [role=combobox]"
+    runner.click_visible(trigger, "default model choices")
+    list_id = runner.driver.find_element(By.CSS_SELECTOR, trigger).get_attribute("aria-controls")
+    require(bool(list_id), "Settings model selector has no associated option list")
+    options = f'[role=listbox][id={json.dumps(list_id)}]'
+    search = f'.pt-select-panel:has({options}) input'
+    runner.wait_visible_element(search, "Settings model search")
+    return options, search
+
+
 def consumer_model_choices(
     runner: AgentNativeJourney,
 ) -> list[dict[str, str]]:
@@ -87,19 +99,18 @@ def consumer_model_choices(
             && /api.?key|base.?url/i.test([e.id,e.placeholder].join(' ')));
         """
     ), "ordinary Settings exposes Provider management")
-    runner.click_visible(".pt-model-service-default-select", "default model choices")
+    options, _ = open_settings_picker(runner)
     choices = wait_until(lambda: runner.driver.execute_script(
         """
-        const options = [...document.querySelectorAll('.pt-model-select-option')]
-          .filter(e => e.getClientRects().length);
+        const options = [...document.querySelectorAll(arguments[0])]
+          .filter(e => e.getClientRects().length && !e.disabled);
         return options.length ? options.map(e => ({
           providerId: e.dataset.ptModelProvider, modelId: e.dataset.ptModelId,
         })) : null;
-        """
+        """,
+        f"{options} [role=option][data-pt-model-provider][data-pt-model-id]",
     ), "authorized model choices")
-    runner.driver.find_element(
-        By.CSS_SELECTOR, ".pt-model-service-default-select input",
-    ).send_keys("\ue00c")
+    runner.press_native_key(NativeKey.ESCAPE)
     return choices
 
 
@@ -113,18 +124,11 @@ def settings_default(
           .filter(element => element.getClientRects().length).length;
         """
     ) == 1, "Models Settings exposes more than the global default selector")
-    runner.click_visible(
-        ".pt-model-service-default-select",
-        "Settings default model",
-        pointer_sequence=True,
-    )
-    runner.driver.find_element(
-        By.CSS_SELECTOR,
-        ".pt-model-service-default-select input",
-    ).send_keys(fixture["displayName"])
+    options, search = open_settings_picker(runner)
+    runner.set_input_value(search, fixture["displayName"], "Settings default model search")
     runner.click_visible(
         (
-            ".pt-model-select-option"
+            f"{options} [role=option]"
             f'[data-pt-model-provider="{fixture["providerId"]}"]'
             f'[data-pt-model-id="{fixture["modelId"]}"]'
         ),
@@ -261,16 +265,90 @@ def topic_isolation(
     }
 
 
+def _assert_availability_draft(
+    state: dict[str, Any], expected: dict[str, Any], *, unavailable: bool,
+) -> dict[str, Any]:
+    """Availability changes cannot replace the saved choice or unsent content."""
+    for key in ("selection", "topic", "draft", "resources"):
+        require(state[key] == expected[key], f"availability changed saved {key}")
+    require(bool(state["draft"]) and bool(state["resources"]),
+            "availability proof needs a nonempty draft and uploaded attachment")
+    require(state["disabled"] is unavailable and state["ariaDisabled"] == str(unavailable).lower(),
+            "Send does not reflect model availability")
+    if unavailable:
+        require(bool(state["recoveryText"]), "unavailable model has no visible recovery guidance")
+    else:
+        require(not state["recoveryText"], "restored model still exposes recovery guidance")
+    return state
+
+
 def disable_recovery(
     runner: AgentNativeJourney, agent_id: str, fixture: dict[str, str],
 ) -> dict[str, Any]:
     """Availability changes must reach Settings, composer and real turn admission."""
+    from tooling.acceptance.gates.chat.native_file_picker import select_native_file
+
     provider_id = fixture["providerId"]
+    pair = {"providerId": provider_id, "modelId": fixture["modelId"]}
+    composer_selector = "[data-pt-agent-composer-input]"
     runner.select_agent_chat(agent_id)
     runner.click_visible("[data-pt-agent-session-start]", "new availability Topic")
     select_model(runner, fixture)
     topic_id = runner.runtime_snapshot()["currentSessionKey"]
+    def draft_state() -> dict[str, Any]:
+        state = runner.driver.execute_script(
+            """
+            const send = document.querySelector('[data-pt-agent-composer-send]');
+            const recovery = document.querySelector('[data-pt-agent-model-recovery-text]');
+            return {
+              draft: document.querySelector('[data-pt-agent-composer-input]')?.value,
+              disabled: send?.disabled,
+              ariaDisabled: send?.getAttribute('aria-disabled'),
+              recoveryText: recovery?.getClientRects().length ? recovery.innerText.trim() : '',
+              resources: [...document.querySelectorAll('[data-pt-agent-composer-attachment]')]
+                .filter(item => item.getClientRects().length)
+                .map(item => ({
+                  id: item.dataset.ptAgentComposerAttachment,
+                  objectRef: item.dataset.ptAgentComposerAttachmentObjectRef || '',
+                  status: item.dataset.ptAgentComposerAttachmentStatus,
+                })),
+            };
+            """
+        )
+        return {
+            **state, "selection": selection(runner),
+            "topic": runner.runtime_snapshot()["currentSessionKey"],
+        }
+
+    require(not draft_state()["resources"], "new availability Topic has stale attachments")
+    source = runner.run_root / "availability-draft.txt"
+    draft = f"Availability recovery {runner.runtime_manifest['runId']}"
+    source.write_text(draft + "\n")
+    select_native_file(
+        actor=runner.client["id"], client=runner.tauri_driver,
+        sessions=runner.runtime_sessions, runtime_binding=runner.runtime_binding,
+        source_path=source, trigger_selector="[data-pt-agent-composer-attachment-choose]",
+    )
+
+    def uploaded_resource() -> dict[str, str] | None:
+        rows = draft_state()["resources"]
+        require(len(rows) <= 1, "availability draft staged multiple attachments")
+        if not rows:
+            return None
+        require(rows[0]["status"] not in {"failed", "rejected"}, "availability attachment upload failed")
+        return rows[0] if rows[0]["status"] == "ready" and rows[0]["objectRef"] else None
+
+    retained = wait_until(uploaded_resource, "availability draft attachment ready")
+    runner.set_input_value(composer_selector, draft, "availability unsent draft")
+    expected = {"selection": pair, "topic": topic_id, "draft": draft, "resources": [retained]}
+    request_count = len(runner.minimum_provider_fixture.snapshot())
     observations = {}
+
+    def restored_draft() -> dict[str, Any] | None:
+        state = draft_state()
+        if state["disabled"] or state["recoveryText"]:
+            return None
+        return _assert_availability_draft(state, expected, unavailable=False)
 
     def toggle_model() -> None:
         current = runner.dashboard.api("provider/get", {"provider_id": provider_id})["provider"]
@@ -288,16 +366,23 @@ def disable_recovery(
         runner.harness("reconcileChatSuiteModelProjection")
         runner.select_agent_chat(agent_id)
         select_topic(runner, topic_id)
-        wait_until(lambda: selection(runner) != {
-            "providerId": provider_id, "modelId": fixture["modelId"],
-        }, f"{kind} disabled selection falls back")
+        wait_until(
+            lambda: runner.visible_element_state("[data-pt-agent-model-unavailable]"),
+            f"{kind} disabled recovery guidance",
+        )
+        state = _assert_availability_draft(draft_state(), expected, unavailable=True)
         open_picker(runner)
         require(runner.visible_element_state(
             f'.ant-dropdown-menu [title="{fixture["displayName"]}"]',
         ) is None, f"disabled {kind} remains selectable")
         runner.press_native_key(NativeKey.ESCAPE)
+        runner.press_native_key(NativeKey.ENTER, selector=composer_selector)
+        _assert_availability_draft(draft_state(), expected, unavailable=True)
+        require(len(runner.minimum_provider_fixture.snapshot()) == request_count,
+                f"disabled {kind} sent a Provider request")
+        runner.screenshots[f"availability-{kind}-disabled"] = runner.driver.get_screenshot_as_png()
         observations[kind] = {
-            "selection": selection(runner),
+            "draftState": state, "providerRequestsAdded": 0,
             "enabled": runner.dashboard.api(
                 "provider/get", {"provider_id": provider_id},
             )["provider"]["enabled"],
@@ -320,7 +405,7 @@ def disable_recovery(
     runner.click_primary_navigation("agent", "restore Chat")
     runner.select_agent_chat(agent_id)
     select_topic(runner, topic_id)
-    select_model(runner, fixture)
+    observations["modelRestored"] = wait_until(restored_draft, "model restored with original draft")
     toggle_provider(False)
     wait_until(lambda: runner.dashboard.api(
         "provider/get", {"provider_id": provider_id},
@@ -334,11 +419,55 @@ def disable_recovery(
     runner.click_primary_navigation("agent", "restored Chat")
     runner.select_agent_chat(agent_id)
     select_topic(runner, topic_id)
-    select_model(runner, fixture)
+    observations["providerRestored"] = wait_until(
+        restored_draft, "Provider restored with original draft",
+    )
+    require(len(runner.minimum_provider_fixture.snapshot()) == request_count,
+            "restoration sent the unsent draft without a user action")
+    runner.press_native_key(NativeKey.ENTER, selector=composer_selector)
+
+    def promoted_topic() -> str | None:
+        snapshot = runner.runtime_snapshot()
+        key = str(snapshot.get("currentSessionKey") or "")
+        operation = snapshot.get("operation") or {}
+        require(operation.get("runState") not in {"failed", "cancelled"},
+                "restored draft failed before Topic promotion")
+        return key if key and not key.startswith("draft:") else None
+
+    conversation_id = wait_until(promoted_topic, "restored draft promotes to persisted Topic")
+    completed = wait_until(
+        lambda: runner.completed_snapshot(conversation_id), "restored model completes actual draft send",
+    )
+    requests = runner.minimum_provider_fixture.snapshot()[request_count:]
+    require(bool(requests) and all(
+        row["authorizationPresent"] and row["model"] == fixture["modelId"] for row in requests
+    ), "restored send omitted the authorized original model request")
+    runner.wait_visible_element(
+        f'[data-pt-agent-message-attachment="{retained["id"]}"]',
+        "restored send committed original attachment",
+    )
+    readback = wait_until(
+        lambda: (
+            value if retained["id"] in json.dumps(
+                value := runner.conversation_readback(conversation_id)
+            ) else None
+        ), "restored draft persisted with original attachment",
+    )
+    committed = [
+        attachment for message in readback["messages"]
+        for attachment in (message.get("attachments") or [])
+        if attachment.get("attachment_id") == retained["id"]
+    ]
+    require(len(committed) == 1 and committed[0].get("object_ref") == retained["objectRef"],
+            "restored send replaced the original uploaded attachment")
+    require(draft in json.dumps(readback), "restored send lost the unsent text")
+    runner.screenshots["availability-restored-send"] = runner.driver.get_screenshot_as_png()
     return {
         "uiAction": "disable and restore model and Provider through Dashboard; open Native Chat",
-        "receiverAssertion": "disabled selections fall back and leave the picker; restored pair is selectable",
+        "receiverAssertion": "disabled entries leave the picker; saved pair, draft and attachment survive; restored send completes",
         "availability": observations,
+        "providerRequests": requests, "stationReadback": readback,
+        "completedTurn": completed,
         "operationIds": [
             "dashboard.provider.availability-consumed",
         ],

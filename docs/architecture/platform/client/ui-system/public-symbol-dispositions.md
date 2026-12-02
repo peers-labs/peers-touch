@@ -878,6 +878,7 @@ Peers 补充需求，没有对应来源公共值；参见能力合同与源码�
 [完整合同](./specs/code.md#ui.spec.codediff)
 
 - `CodeDiff`（[来源](./component-catalog.md#ui.family.codediff)）→ `snapshot-comparison`。Compose or implement within the owning Peers contract; retaining this upstream export name is not required.
+- `summarizeCodeDiff` → `snapshot-comparison-helper`。Peers web 自有公开 helper，返回同一 diff 引擎的新增/删除行数；不执行文件写入。
 - `PatchDiff`（[来源](./component-catalog.md#ui.family.codediff)）→ `patch-input-comparison`。Compose or implement within the owning Peers contract; retaining this upstream export name is not required.
 
 <a id="ui.spec.mermaid"></a>
@@ -1087,4 +1088,3 @@ Peers 补充需求，没有对应来源公共值；参见能力合同与源码�
 [完整合同](./specs/domain.md#ui.spec.settingrow)
 
 Peers 补充需求，没有对应来源公共值；参见能力合同与源码候选记录。
-

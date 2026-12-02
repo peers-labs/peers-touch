@@ -13,7 +13,7 @@ export function ensureLynxWebRuntime(): Promise<void> {
 
 function loadPackagedRuntime(): Promise<void> {
   const runtimeBase = import.meta.env.VITE_LYNX_WEB_RUNTIME_BASE;
-  ensureStylesheet(`${runtimeBase}/css/client.css`);
+  ensureStylesheet(`${runtimeBase}/css/client.css${import.meta.env.DEV ? '?direct' : ''}`);
   return ensureModuleScript(`${runtimeBase}/js/client.js`);
 }
 

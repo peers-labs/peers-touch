@@ -5,9 +5,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from tooling.acceptance.core.errors import ProvisioningError
-from tooling.acceptance.core.source_sync import SourceSyncRequest
+from tooling.acceptance.core.errors import BlockedError, ProvisioningError
+from tooling.acceptance.core.source_sync import RemoteSourceSynchronizer, SourceSyncRequest
 from tooling.scripts.deploy.source_sync import _run_follow_up
 
 
@@ -96,6 +97,57 @@ class SourceSyncRequestTests(unittest.TestCase):
                     environment_path=mismatched,
                     branch="main",
                 )
+
+
+class SourceSyncConnectionScopeTests(unittest.TestCase):
+    def request(self) -> SourceSyncRequest:
+        return SourceSyncRequest(
+            environment_name="cell",
+            source_root=REPO_ROOT,
+            branch="main",
+            host="cell.example",
+            user="cell",
+            deploy_path="runtime/cell",
+            source_mode="central",
+            central_host="git.example",
+            central_user="git",
+            central_bare_path="repositories/source.git",
+        )
+
+    def test_explicit_scope_covers_target_and_central_source_transport(self) -> None:
+        from tooling.acceptance.transports.ssh import SSH_CONNECTIONS_ENV
+
+        foreign = '[{"target":{"host":"station.example","user":"station"}}]'
+        with mock.patch.dict(os.environ, {SSH_CONNECTIONS_ENV: foreign}):
+            synchronizer = RemoteSourceSynchronizer(
+                self.request(), source_lease_held=True,
+                source_lease_owner="runtime-cell:test", connection_environment={},
+            )
+            target_command = synchronizer.transport.command_prefix()
+            with mock.patch.object(synchronizer, "_push") as push:
+                published = synchronizer._publish_source()
+            central_command = push.call_args.args[1]
+            self.assertIn("ControlPath=none", target_command)
+            self.assertIn("StrictHostKeyChecking=yes", target_command)
+            self.assertIn("ControlPath=none", central_command)
+            self.assertIn("StrictHostKeyChecking=yes", central_command)
+            self.assertEqual(push.call_args.args[0], "git@git.example:repositories/source.git")
+            self.assertEqual(published[0], "url")
+            self.assertEqual(synchronizer.source_lease_owner, "runtime-cell:test")
+            self.assertEqual(os.environ[SSH_CONNECTIONS_ENV], foreign)
+
+    def test_default_scope_still_rejects_foreign_owned_connection(self) -> None:
+        from tooling.acceptance.transports.ssh import SSH_CONNECTIONS_ENV
+
+        foreign = '[{"target":{"host":"station.example","user":"station"}}]'
+        with mock.patch.dict(os.environ, {SSH_CONNECTIONS_ENV: foreign}):
+            synchronizer = RemoteSourceSynchronizer(self.request())
+            with self.assertRaisesRegex(BlockedError, "target is missing or ambiguous"):
+                synchronizer.transport.command_prefix()
+            with mock.patch.object(synchronizer, "_push") as push:
+                with self.assertRaisesRegex(BlockedError, "target is missing or ambiguous"):
+                    synchronizer._publish_source()
+            push.assert_not_called()
 
 
 @unittest.skipUnless(os.name == "posix", "descriptor inheritance requires POSIX")

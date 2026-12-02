@@ -66,6 +66,7 @@ export function ClarificationView({
       {(other || model.choices.length === 0) && (
         <TextArea
           className="pa-clarify__input"
+          aria-label={model.prompt || t('agent.clarify.answer')}
           value={answer}
           maximumRows={4}
           minimumRows={3}
@@ -81,7 +82,9 @@ export function ClarificationView({
         label={t('agent.clarify.submit')}
         data-pt-agent-clarification-submit
         availability={!answer.trim()
-          ? { kind: 'disabled', reason: t('agent.clarify.submit') }
+          ? { kind: 'disabled', reason: t(
+            other || model.choices.length === 0 ? 'agent.clarify.answerRequired' : 'agent.clarify.choiceRequired',
+          ) }
           : undefined}
         onActivate={submit}
       />

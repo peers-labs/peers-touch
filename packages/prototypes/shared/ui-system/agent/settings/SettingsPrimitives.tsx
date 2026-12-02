@@ -13,23 +13,26 @@ import { Card, Flex, Icon, Text } from '@peers-touch/ui';
 interface SettingsSectionProps {
   iconId: IconId;
   title: string;
+  /** Navigation may already supply the visible title; keep the accessible name. */
+  showHeading?: boolean;
   subtitle?: string;
   actions?: ReactNode;
   children: ReactNode;
   testId?: string;
 }
 
-export function SettingsSection({ iconId, title, subtitle, actions, children, testId }: SettingsSectionProps) {
+export function SettingsSection({ iconId, title, showHeading = true, subtitle, actions, children, testId }: SettingsSectionProps) {
   return (
     <Card
       flat
       className="pa-aisec"
-      heading={(
+      aria-label={title}
+      heading={showHeading ? (
         <Flex direction="row" align="center" gap={8} className="pa-aisec__heading">
           <Icon iconId={iconId} size={16} className="pa-aisec__icon" />
           <span>{title}</span>
         </Flex>
-      )}
+      ) : undefined}
       actions={actions}
       data-pt-ai-section={testId}
     >

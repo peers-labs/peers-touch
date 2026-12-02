@@ -19,7 +19,7 @@ from tooling.acceptance.drivers.native.macos_operator import (
     OperatorScope,
 )
 from tooling.acceptance.drivers.native.macos_operator_probe import (
-    FocusObjects, NativeFocusUnavailable, _encode, _failure, _read_line,
+    FocusObjects, NativeFocusUnavailable, _encode, _failure, _read_line, serve,
 )
 
 
@@ -31,6 +31,7 @@ def synthetic_native():
         focus_refs.extend((1, 2))
         return {
             "actualFrontmostPid": pid, "role": "AXTextField", "subrole": "",
+            "focusState": "present",
             "frontmost": True, "focusedWindow": True, "mainWindow": True,
         }
 
@@ -81,11 +82,12 @@ class FocusObjectTests(unittest.TestCase):
 
         def read(pid, *, deadline, focus_refs):
             refs = next(sequence)
-            live.extend(refs)
+            live.extend(ref for ref in refs if ref is not None)
             counts.append(len(live))
             focus_refs.extend(refs)
             return {
                 "actualFrontmostPid": pid, "role": "AXTextField", "subrole": "",
+                "focusState": "present",
                 "frontmost": True, "focusedWindow": True, "mainWindow": True,
                 **(next(fields) if fields else {}),
             }
@@ -215,6 +217,91 @@ class FocusObjectTests(unittest.TestCase):
         objects.close()
         self.assertEqual(live, [])
 
+    def test_explicit_no_value_is_stable_only_with_same_real_window(self):
+        objects, _, clock, session, live, peaks, equals = self.fixture(
+            [(None, 21), (None, 22), (None, 23), (None, 24)],
+            controls=[{"focusState": "no-value", "role": ""}] * 4,
+        )
+        before = self.observe(objects, clock, session)
+        after = self.observe(objects, clock, session, mode="operator-panel", pid=42)
+        self.assertEqual(before["operatorState"], after["operatorState"])
+        self.assertEqual(objects.baseline, [None, 21])
+        self.assertEqual(max(peaks), 3)
+        self.assertTrue(all(a is not None and b is not None for a, b in equals))
+        objects.close()
+        objects.close()
+        self.assertEqual(live, [])
+
+    def test_no_value_transition_or_window_drift_fails_at_first_changed_sample(self):
+        for changed, fields in (
+            ((13, 23), {"focusState": "present", "role": "AXTextField"}),
+            ((None, 31), {"focusState": "no-value", "role": ""}),
+            ((None, 23), {"focusState": "no-value", "role": "", "focusedWindow": False}),
+            ((None, 23), {"focusState": "no-value", "role": "", "frontmost": False}),
+        ):
+            for frozen in (False, True):
+                with self.subTest(changed=changed, fields=fields, frozen=frozen):
+                    pairs = [(None, 21), *([(None, 22)] if frozen else []), changed, (None, 24)]
+                    controls = [{"focusState": "no-value", "role": ""}] * (2 if frozen else 1)
+                    objects, _, clock, session, live, peaks, *_ = self.fixture(
+                        pairs, controls=[*controls, fields, {"focusState": "no-value", "role": ""}],
+                    )
+                    if frozen:
+                        self.observe(objects, clock, session)
+                    with self.assertRaises(ValueError):
+                        self.observe(objects, clock, session)
+                    # The returning state is never consumed to clear the mismatch.
+                    self.assertEqual(len(peaks), 3 if frozen else 2)
+                    objects.close()
+                    self.assertEqual(live, [])
+
+    def test_present_to_absent_cannot_rebaseline_during_stability_or_later(self):
+        for frozen in (False, True):
+            with self.subTest(frozen=frozen):
+                pairs = [(11, 21), *([(12, 22)] if frozen else []), (None, 23), (14, 24)]
+                controls = [{}] * (2 if frozen else 1)
+                objects, _, clock, session, live, peaks, *_ = self.fixture(
+                    pairs, controls=[*controls, {"focusState": "no-value", "role": ""}, {}],
+                )
+                if frozen:
+                    self.observe(objects, clock, session)
+                with self.assertRaises(ValueError):
+                    self.observe(objects, clock, session)
+                self.assertEqual(len(peaks), 3 if frozen else 2)
+                objects.close()
+                self.assertEqual(live, [])
+
+    def test_no_value_must_not_admit_unknown_state_objects_role_or_missing_window(self):
+        for refs, fields in (
+            ((None, 21), {"focusState": "unknown", "role": ""}),
+            ((None, None), {"focusState": "no-value", "role": ""}),
+            ((11, 21), {"focusState": "no-value", "role": ""}),
+            ((None, 21), {"focusState": "no-value", "role": "AXTextField"}),
+            ((None, 21), {"focusState": "no-value", "role": "", "subrole": "AXApplicationDialog"}),
+        ):
+            objects, _, clock, session, live, *_ = self.fixture([refs], controls=[fields])
+            with self.subTest(refs=refs, fields=fields), self.assertRaises(NativeFocusUnavailable):
+                self.observe(objects, clock, session)
+            self.assertEqual(objects.baseline, [])
+            objects.close()
+            self.assertEqual(live, [])
+
+    def test_late_no_value_window_read_cannot_supply_baseline(self):
+        objects, native, clock, session, live, *_ = self.fixture(
+            [(None, 21)], controls=[{"focusState": "no-value", "role": ""}],
+        )
+        read = native["read_control"]
+        def late(*args, **kwargs):
+            result = read(*args, **kwargs)
+            clock.now = 1.0
+            return result
+        native["read_control"] = late
+        with self.assertRaises(TimeoutError):
+            self.observe(objects, clock, session)
+        self.assertEqual(objects.baseline, [])
+        objects.close()
+        self.assertEqual(live, [])
+
     def test_expiry_before_or_after_native_read_releases_all_current_refs(self):
         for stage in ("before", "after"):
             objects, native, clock, session, live, *_ = self.fixture([(11, 21)])
@@ -309,6 +396,108 @@ class OperatorProtocolTests(unittest.TestCase):
         self.assertTrue(second.file_chooser.present)
         scope.close()
         self.assertEqual(scope._process.poll(), 0)
+
+    def test_no_value_real_pipe_preserves_scope_and_sticky_transition_failure(self):
+        support = _LEAN_IMPORT_GUARD + _SYNTHETIC_SUPPORT + """
+count = 0
+def read_control(pid, *, deadline, focus_refs):
+    global count
+    count += 1
+    present = count == 5
+    focus_refs.extend((1 if present else None, 2))
+    return {
+        "actualFrontmostPid": pid, "role": "AXTextField" if present else "",
+        "subrole": "", "focusState": "present" if present else "no-value",
+        "frontmost": True, "focusedWindow": True, "mainWindow": True,
+    }
+"""
+        scope = self.scope(support)
+        first = scope.observe("operator", 0)
+        child = scope._process
+        second = scope.observe("operator-panel", 42)
+        self.assertEqual(first.operator_state, second.operator_state)
+        with self.assertRaises(BlockedError) as failed:
+            scope.observe("operator", 0)
+        with self.assertRaises(BlockedError) as returned:
+            scope.observe("operator", 0)
+        self.assertIs(failed.exception, returned.exception)
+        self.assertIs(scope._process, child)
+        scope.close()
+        self.assertEqual(child.poll(), 0)
+        self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+
+    def test_no_value_child_eof_or_cancellation_releases_retained_window_copies(self):
+        support = _SYNTHETIC_SUPPORT + """
+import atexit
+released = []
+core_foundation.CFRelease = released.append
+def read_control(pid, *, deadline, focus_refs):
+    focus_refs.extend((None, 2))
+    return {
+        "actualFrontmostPid": pid, "role": "", "subrole": "", "focusState": "no-value",
+        "frontmost": True, "focusedWindow": True, "mainWindow": True,
+    }
+def check_cleanup():
+    if released.count(2) != 2:
+        os._exit(3)
+atexit.register(check_cleanup)
+"""
+        for mode in ("eof", "cancel"):
+            with self.subTest(mode=mode):
+                scope = self.scope(support)
+                scope.observe("operator", 0)
+                child = scope._process
+                if mode == "eof":
+                    child.stdin.close()
+                else:
+                    child.terminate()
+                child.wait(timeout=2)
+                self.assertEqual(child.poll(), 0)
+                with self.assertRaises(BlockedError):
+                    scope.close()
+                self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+
+    def test_parent_exit_closes_no_value_scope_and_releases_frozen_window(self):
+        native = synthetic_native()
+        def read(pid, *, deadline, focus_refs):
+            focus_refs.extend((None, 2))
+            return {
+                "actualFrontmostPid": pid, "role": "", "subrole": "", "focusState": "no-value",
+                "frontmost": True, "focusedWindow": True, "mainWindow": True,
+            }
+        native["read_control"] = read
+        now = time.monotonic()
+        bootstrap = {
+            "scopeId": "a" * 32, "parentProcessId": os.getppid(),
+            "scopeDeadlineMonotonicSeconds": now + 3,
+        }
+        request = {
+            "scopeId": "a" * 32, "sequence": 1, "mode": "operator", "targetProcessId": 0,
+            "deadlineMonotonicSeconds": now + 2,
+            "focusDeadlineMonotonicSeconds": now + 1,
+        }
+        with patch(
+            "tooling.acceptance.drivers.native.macos_operator_probe._read_line",
+            side_effect=(bootstrap, request, EOFError("native observation parent exited")),
+        ), patch(
+            "tooling.acceptance.drivers.native.macos_operator_probe.signal.signal",
+        ), patch(
+            "tooling.acceptance.drivers.native.macos_operator_probe.os.write",
+        ):
+            serve(native)
+        released = [call.args[0] for call in native["core_foundation"].CFRelease.call_args_list]
+        self.assertEqual(released.count(2), 2)
+        self.assertEqual(released.count(3), 1)
+        self.assertNotIn(None, released)
+        read_fd, write_fd = os.pipe()
+        try:
+            with patch(
+                "tooling.acceptance.drivers.native.macos_operator_probe.os.getppid", return_value=-1,
+            ), self.assertRaisesRegex(EOFError, "parent exited"):
+                _read_line(read_fd, time.monotonic() + 1, parent_pid=os.getpid())
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
 
     @unittest.skipUnless(sys.platform == "darwin", "NSWorkspace is macOS-only")
     def test_actual_workspace_queries_fit_cold_budget_without_python_bridge(self):

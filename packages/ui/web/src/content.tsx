@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
 import DOMPurify from 'dompurify';
 import { diffLines } from 'diff';
+import { getUITokens } from '@peers-touch/ui-tokens';
 import { ActionGroup, Button, CopyButton } from './actions';
 import { Alert, Spin } from './feedback';
 import { TextArea } from './fields';
@@ -19,28 +20,40 @@ export interface CodeBlockProps extends HTMLAttributes<HTMLDivElement> {
   code: string; language?: string; label?: string; copyLabel?: string; copiedLabel?: string; lineNumbers?: boolean; actions?: ReactNode;
 }
 interface CodeToken { content: string; color?: string }
+interface HighlightedCode { source: string; language: string; palette: string; tokens: CodeToken[][] }
 export function CodeBlock({ code, language = 'text', label, actions, copyLabel = 'Copy code', copiedLabel = 'Copied',
   lineNumbers, className = '', ...props }: CodeBlockProps) {
-  const theme = useUITokens(), [tokens, setTokens] = useState<CodeToken[][] | null>(null);
-  const [highlightedSource, setHighlightedSource] = useState('');
+  const theme = useUITokens(), [highlighted, setHighlighted] = useState<HighlightedCode | null>(null);
+  const palette = theme.color === getUITokens('dark').color ? 'github-dark' : 'github-light';
   useEffect(() => {
     let active = true;
-    if (code.length > 100_000) { setTokens(null); return; }
+    if (code.length > 100_000) { setHighlighted(null); return; }
     import('shiki').then(async engine => {
       const result = await engine.codeToTokens(code, {
         lang: language in engine.bundledLanguages ? language as keyof typeof engine.bundledLanguages : 'text',
-        theme: theme.color.canvas === '#111318' ? 'github-dark' : 'github-light',
+        theme: palette,
       });
-      if (active) { setTokens(result.tokens); setHighlightedSource(code); }
-    }).catch(() => { if (active) setTokens(null); });
+      if (active) setHighlighted({ source: code, language, palette, tokens: result.tokens });
+    }).catch(() => { if (active) setHighlighted(null); });
     return () => { active = false; };
-  }, [code, language, theme]);
-  const lines: CodeToken[][] = tokens && highlightedSource === code ? tokens : code.split('\n').map(content => [{content}]);
+  }, [code, language, palette]);
+  const sourceLines = useMemo(() => code.split('\n'), [code]);
+  const lines: CodeToken[][] = useMemo(() => sourceLines.map((content, index) => {
+    const tokens = highlighted?.source === code && highlighted.language === language
+      && highlighted.palette === palette ? highlighted.tokens[index] : undefined;
+    if (!tokens) return [{content}];
+    const rendered = tokens.map(token => token.content).join('');
+    // Shiki omits CR from CRLF. The original source owns whitespace and line endings.
+    if (index < sourceLines.length - 1 && content.endsWith('\r') && rendered === content.slice(0, -1)) {
+      return [...tokens, {content: '\r'}];
+    }
+    return rendered === content ? tokens : [{content}];
+  }), [sourceLines, highlighted, code, language, palette]);
   return <div {...props} className={`pt-code ${className}`}>
     <div className="pt-code-toolbar"><span>{label ?? language}</span>
       <ActionGroup label="Code actions"><CopyButton actionId="code.copy" label={copyLabel} copiedLabel={copiedLabel} text={code} emphasis="quiet" density="compact" />{actions}</ActionGroup></div>
     <pre aria-label={label}><code>{lines.map((line, i) => <span className="pt-code-line" key={i}>{lineNumbers && <span className="pt-line-number" aria-hidden="true">{i+1}</span>}
-        {line.map((token,j) => <span key={j} style={{color:token.color}}>{token.content}</span>)}{i < code.split('\n').length-1 ? '\n' : ''}</span>)}</code></pre>
+        {line.map((token,j) => <span key={j} style={{color:token.color}}>{token.content}</span>)}{i < sourceLines.length-1 ? '\n' : ''}</span>)}</code></pre>
   </div>;
 }
 export function CodeSnippet(props: CodeBlockProps) { return <CodeBlock {...props} />; }
@@ -65,6 +78,13 @@ export function CodeEditor({ value, onValueChange, label, language = 'text', rea
   </div>;
 }
 export interface CodeDiffProps extends HTMLAttributes<HTMLDivElement> { before: string; after: string; beforeLabel: string; afterLabel: string; }
+/** Result summaries and the rendered diff share the same line comparison. */
+export function summarizeCodeDiff(before: string, after: string): { added: number; removed: number } {
+  return diffLines(before, after).reduce((total, change) => ({
+    added: total.added + (change.added ? change.count ?? 0 : 0),
+    removed: total.removed + (change.removed ? change.count ?? 0 : 0),
+  }), { added: 0, removed: 0 });
+}
 export function CodeDiff({ before, after, beforeLabel, afterLabel, ...props }: CodeDiffProps) {
   const changes = useMemo(() => diffLines(before, after), [before, after]);
   return <div {...props} className={`pt-code-diff ${props.className ?? ''}`} aria-label={`${beforeLabel} → ${afterLabel}`}>

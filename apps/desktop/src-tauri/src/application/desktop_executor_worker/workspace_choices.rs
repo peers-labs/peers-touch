@@ -40,6 +40,8 @@ pub(crate) struct WorkspaceChoice {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct ChoiceFile {
     choices: Vec<WorkspaceChoice>,
+    #[serde(default)]
+    active_locator: Option<String>,
 }
 
 fn now_ms() -> i64 {
@@ -112,8 +114,49 @@ fn write_file(actor_ptid: &str, device_id: &str, file: &ChoiceFile) -> Result<()
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("create choices dir: {error}"))?;
     }
-    let bytes = serde_json::to_vec_pretty(file).map_err(|error| format!("encode choices: {error}"))?;
-    fs::write(&path, bytes).map_err(|error| format!("write choices: {error}"))
+    let json = serde_json::to_string_pretty(file).map_err(|error| format!("encode choices: {error}"))?;
+    storage::write_string_atomic(&path, &json).map_err(|error| format!("write choices: {error}"))
+}
+
+/// Persist only the user's selection. Each worker still registers a new lease
+/// and declares fresh grants; a saved locator is never an execution credential.
+pub(crate) fn save_active_root(
+    actor_ptid: &str,
+    device_id: &str,
+    root: Option<&Path>,
+) -> Result<(), String> {
+    with_file_lock(|| {
+        let mut file = read_choice_file(actor_ptid, device_id)?;
+        file.active_locator = root.map(|path| path.to_string_lossy().into_owned());
+        write_file(actor_ptid, device_id, &file)
+    })
+}
+
+fn read_choice_file(actor_ptid: &str, device_id: &str) -> Result<ChoiceFile, String> {
+    let path = choices_path(actor_ptid, device_id)?;
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|error| format!("decode workspace choices: {error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(ChoiceFile::default()),
+        Err(error) => Err(format!("read workspace choices: {error}")),
+    }
+}
+
+pub(crate) fn load_active_root(
+    actor_ptid: &str,
+    device_id: &str,
+) -> Result<Option<PathBuf>, String> {
+    with_file_lock(|| {
+        let file = read_choice_file(actor_ptid, device_id)?;
+        Ok(restored_root(file.active_locator.as_deref()))
+    })
+}
+
+fn restored_root(locator: Option<&str>) -> Option<PathBuf> {
+    let original = PathBuf::from(locator?);
+    let canonical = fs::canonicalize(&original).ok()?;
+    // A replacement symlink must not redirect a saved grant to a new folder.
+    (canonical == original && canonical.is_dir()).then_some(canonical)
 }
 
 /// Persist a validated directory as a reusable project choice. Idempotent on
@@ -161,6 +204,9 @@ pub(crate) fn remove_choice(actor_ptid: &str, device_id: &str, locator: &str) ->
     with_file_lock(|| {
         let mut file = read_file(actor_ptid, device_id);
         file.choices.retain(|c| c.locator != locator.trim());
+        if file.active_locator.as_deref() == Some(locator.trim()) {
+            file.active_locator = None;
+        }
         write_file(actor_ptid, device_id, &file)
     })
 }
@@ -230,5 +276,20 @@ mod tests {
         assert!(create_worktree(&dir, "../escape").is_err());
         assert!(create_worktree(&dir, "bad name").is_err());
         assert!(create_worktree(&dir, "").is_err());
+    }
+
+    #[test]
+    fn old_choices_do_not_implicitly_activate_the_most_recent_folder() {
+        let file: ChoiceFile = serde_json::from_str(r#"{"choices":[]}"#).unwrap();
+        assert!(file.active_locator.is_none());
+    }
+
+    #[test]
+    fn saved_selection_requires_the_same_canonical_existing_directory() {
+        let root = fs::canonicalize(".").unwrap();
+        assert_eq!(restored_root(root.to_str()), Some(root));
+        assert!(restored_root(Some("/nonexistent/peers-touch-workspace")).is_none());
+        assert!(restored_root(Some(".")).is_none());
+        assert!(restored_root(None).is_none());
     }
 }

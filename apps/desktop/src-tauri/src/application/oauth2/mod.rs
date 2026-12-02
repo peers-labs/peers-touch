@@ -2150,7 +2150,9 @@ pub fn execute_oauth_connector_tool(
     capability_version: &str,
     arguments: &Value,
     call_id: Option<&str>,
+    control: Option<&crate::application::tools::shell_process::ExecutionControl>,
 ) -> Result<Value, String> {
+    check_connector_execution(control)?;
     let connector_id = required_arg_string(arguments, "connector_id")?;
     let oauth_connection_id = required_arg_string(arguments, "oauth_connection_id")?;
     let connection_revision = required_arg_u64(arguments, "connection_revision")?;
@@ -2171,6 +2173,7 @@ pub fn execute_oauth_connector_tool(
             .map(|err| err.message)
             .unwrap_or_else(|| "failed to read OAuth connections".to_string())
     })?;
+    check_connector_execution(control)?;
     let connection = connections
         .get(&connector_id)
         .ok_or_else(|| "CONNECTOR_RESOURCE_REMOVED".to_string())?;
@@ -2196,7 +2199,9 @@ pub fn execute_oauth_connector_tool(
     if projected.status != ConnectorResourceStatus::Ready as i32 {
         return Err(connector_status_error(projected.status).to_string());
     }
+    check_connector_execution(control)?;
     let output = execute_connection_resource(&revision, &resource_id, params.clone())?;
+    check_connector_execution(control)?;
 
     Ok(json!({
         "ok": true,
@@ -2214,6 +2219,15 @@ pub fn execute_oauth_connector_tool(
             "executedAt": unix_to_rfc3339(chrono_like_now_unix())
         }
     }))
+}
+
+fn check_connector_execution(
+    control: Option<&crate::application::tools::shell_process::ExecutionControl>,
+) -> Result<(), String> {
+    if control.is_some_and(|control| control.cancelled.load(Ordering::Acquire)) {
+        return Err("CONNECTOR_EXECUTION_CANCELLED".to_string());
+    }
+    Ok(())
 }
 
 fn resolve_connector_execution_revision(
@@ -4192,6 +4206,25 @@ mod tests {
                 .and_then(Value::as_str),
             Some("safe")
         );
+    }
+
+    #[test]
+    fn connector_stopped_dispatch_cannot_read_or_publish_connection_state() {
+        let control = crate::application::tools::shell_process::ExecutionControl::default();
+        control.cancelled.store(true, Ordering::Release);
+        // Cancellation wins before argument parsing or credential storage.
+        assert_eq!(
+            execute_oauth_connector_tool(
+                "ptid:person:owner", "connector.resource.test", "revision",
+                &json!({}), Some("call"), Some(&control),
+            ).unwrap_err(),
+            "CONNECTOR_EXECUTION_CANCELLED",
+        );
+        assert!(check_connector_execution(None).is_ok());
+        control.cancelled.store(false, Ordering::Release);
+        assert!(check_connector_execution(Some(&control)).is_ok());
+        control.cancelled.store(true, Ordering::Release);
+        assert_eq!(check_connector_execution(Some(&control)).unwrap_err(), "CONNECTOR_EXECUTION_CANCELLED");
     }
 
     #[test]

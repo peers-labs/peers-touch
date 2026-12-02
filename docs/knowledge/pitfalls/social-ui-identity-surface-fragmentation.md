@@ -37,6 +37,13 @@ The implementation used component-library primitives (`antd` `Card` / `Segmented
 
 The methodological error was treating UI ID as a style preference instead of a reusable contract. Once incomplete protocol capability entered the UI, there was no required distinction between "no data" and "not implemented yet", so unfinished Social paths could look visually broken.
 
+The Agent Layout Native Journey later exposed a cross-page theme leak.
+`MomentsApp` marked the shared overlay host `data-social-glass` on mount;
+its idle preload and forever-alive policy kept that marker present while Agent
+was visible. The Social CSS then replaced the host's text tokens with light
+values even after UIProvider switched to dark. Task preview text painted
+`#171a1c` over `#232926`, with 1.18:1 contrast.
+
 ## Mitigation
 
 ### What was done in code
@@ -66,6 +73,9 @@ The methodological error was treating UI ID as a style preference instead of a r
   avatar references through the existing native avatar cache. Direct image
   rendering showed a broken portrait in Chat detail while Chat rows and
   comments rendered that same actor correctly.
+- The Social mount effect and its shared-host CSS selector are removed.
+  Page glass variables stay on the Moments page; shared overlays inherit the
+  current UIProvider theme under the rule in UI Identity §7.
 
 ### What guards against regression
 
@@ -88,6 +98,11 @@ Run these checks during review:
 - `rg "MomentCard|CommentList|MomentComposer" apps/desktop/src/pages/moments/MomentDetailPage.tsx`
 - `rg "comment.author\\?\\.|replyTarget.author\\?\\.|c.author\\?\\." apps/desktop/src/components/moments` — comment identity must resolve through the shared actor profile projection.
 - `rg "src=\\{profile.avatar\\}" apps/desktop/src/components/profile` — native profile cards must use the shared avatar renderer.
+- `rg "data-social-glass|pt-overlay-host" apps/desktop/src/pages/moments` —
+  glass variables must remain page-scoped, with no shared-host mutation.
+- Run the original `agent-chat-layout-native` Gate. Its real system theme,
+  painted message/preview/list colors and 4.5:1 text-contrast assertions must
+  pass after idle page preload; a theme attribute alone is insufficient.
 - `rg "not-implemented|degraded|unavailable" apps/desktop/src/components/moments/surfaces docs/client/common/ui-identity/modules/social`
 
 Interpretation:

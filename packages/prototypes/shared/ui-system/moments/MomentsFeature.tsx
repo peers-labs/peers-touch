@@ -12,10 +12,12 @@ import {
 import {
   Avatar, Button, Dialog, Empty, FeedSortFloat, FilePicker, MomentAudiencePicker,
   MomentCircleCard, MomentCircleEditor, MomentComposerSurface, MomentScopeBar, StatGrid,
-  TextArea, Toggle, UserProfileHeader, type FeedSort, type MomentCircleDraft,
+  ReadingAnchor, TextArea, Toggle, UserProfileHeader, type FeedSort, type MomentCircleDraft,
   type MomentCircleEditorCopy, type MomentCirclePerson,
 } from '@peers-touch/ui';
 import { MomentCard } from './MomentCard';
+import { useMomentsReplay } from './useMomentsReplay';
+import type { SocialNavigationRequest, SocialProjectionInput } from '../search/search-replay-social.types';
 import {
   CIRCLE_SEEDS, GROUP_SEEDS, IDENTITY_INK, MOMENT_SEEDS, PEOPLE_SEEDS, VIEWER,
   type AudienceKind, type AudienceGroup, type Circle, type Moment,
@@ -337,15 +339,23 @@ function CircleManageDialog({ circle, people, onDismiss, onSave, onRequestDelete
 }
 
 export type MomentsNavigationRequest =
-  | { nonce: number; kind: 'profile'; name: string };
+  | { nonce: number; kind: 'profile'; name: string }
+  | SocialNavigationRequest;
 
-export function MomentsFeature({ navigation }: { navigation?: MomentsNavigationRequest | null }) {
+export function MomentsFeature({ navigation, projection, active = true, cancelledOpenId, onAnchorReady, onSearchReturn }: {
+  navigation?: MomentsNavigationRequest | null; projection?: SocialProjectionInput; active?: boolean;
+  cancelledOpenId?: number | null; onAnchorReady?: (requestId: number, anchor: HTMLElement) => void;
+  onSearchReturn?: () => void;
+}) {
   const feedScrollRef = useRef<HTMLDivElement>(null);
+  const replay = useMomentsReplay({ input: projection,
+    request: navigation?.kind === 'social' ? navigation : undefined,
+    active, cancelledOpenId, viewportRef: feedScrollRef, onAnchorReady });
   const [tab, setTab] = useState<MomentsTab>('feed');
   const [nav, setNav] = useState<MomentsNav>({ kind: 'tab' });
-  const [posts, setPosts] = useState<Moment[]>(MOMENT_SEEDS);
-  const [people, setPeople] = useState<Person[]>(PEOPLE_SEEDS);
-  const [circles, setCircles] = useState<Circle[]>(CIRCLE_SEEDS);
+  const [posts, setPosts] = useState<Moment[]>(projection ? [] : MOMENT_SEEDS);
+  const [people, setPeople] = useState<Person[]>(projection ? [] : PEOPLE_SEEDS);
+  const [circles, setCircles] = useState<Circle[]>(projection ? [] : CIRCLE_SEEDS);
   // GROUP audience targets are static local group conversations (read-only).
   const groups = GROUP_SEEDS;
   const [feedSort, setFeedSort] = useState<FeedSort>('recent');
@@ -398,7 +408,7 @@ export function MomentsFeature({ navigation }: { navigation?: MomentsNavigationR
   const navNonce = navigation?.nonce;
   useEffect(() => {
     if (!navigation || navNonce === undefined) return;
-    if (navigation.kind === 'profile') openProfile(navigation.name);
+    if (!projection && navigation.kind === 'profile') openProfile(navigation.name);
     // openProfile is stable enough for this cross-surface effect; only the
     // request nonce re-triggers it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -618,6 +628,20 @@ export function MomentsFeature({ navigation }: { navigation?: MomentsNavigationR
   const profileFollowers = profileIsSelf
     ? myStats.followers
     : profilePerson?.followers ?? 0;
+
+  if (projection) return <div className="sk-moments" data-social-replay
+    data-capture-id={projection.captureId} data-generation={projection.generation}
+    data-viewer-id={projection.actorId} data-object-key={replay?.objectKey}>
+    {onSearchReturn && <Button actionId="moments.search-return" emphasis="quiet"
+      leading={<ChevronLeft size={15} />} label="返回搜索" data-search-return onActivate={onSearchReturn} />}
+    <div className="sk-moments-scroll" ref={feedScrollRef}>
+      {replay ? <ReadingAnchor key={JSON.stringify([projection.captureId, projection.generation,
+        projection.actorId, projection.activationId, replay.objectKey])} data-social-post-anchor={replay.post.id}>
+        <MomentCard replay={replay}
+          targetCommentId={navigation?.kind === 'social' ? navigation.commentId : undefined} {...sharedCardProps} />
+      </ReadingAnchor> : <Empty description="尚未打开本轮记录中的动态" />}
+    </div>
+  </div>;
 
   return (
     <div className="sk-moments">

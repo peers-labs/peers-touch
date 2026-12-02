@@ -36,6 +36,9 @@ UI Owner 管激活和外观；Form、Messaging、Agent 与 Domain runtime 各自
 - tone=neutral/danger；默认 neutral；按实际影响选 danger。
 - appearance=control/identity；默认 control；identity 是以头像为完整轮廓的身份入口。
 - execution=idle/pending/succeeded/failed/recovering；默认 idle，消费外部投影。
+- Web renderer 的 `contentAlign=center/start` 默认 center；列表动作显式 start。
+  UI Owner 统一对齐 Label/Icon/ExecutionSlot，消费者不得通过子槽固定宽度或
+  页面 CSS 重写按钮内容轨。此轴不改变 activation、selection、availability。
 
 禁止：href 与 action 混合、pressed 持久值、多个无关 primary、未具名 icon、pending 隐藏取消；完整反例见 B01–B20。
 
@@ -124,6 +127,8 @@ UI Owner 管具名激活；对象 action owner 执行命令。人员映射：OWN
 - density=inline/header；默认 inline；头部工具用 header。
 - intent=command/menu-trigger；默认 command；触发菜单不同时执行命令。
 - emphasis=quiet/secondary；默认 quiet；频繁关键承诺用文本 Button。
+- Web renderer 的 `appearance=composer` 用于输入框发送/停止，统一消费既有
+  `--pt-composer-radius`。Chat 与 Agent 不得在页面分别覆盖按钮圆角和尺寸。
 
 禁止：没有label、用选中背景冒充Toggle、仅hover可用、glyph点击与父行导航双触发。
 

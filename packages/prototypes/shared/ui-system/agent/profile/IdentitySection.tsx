@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, Flex, Grid, Tag, TextArea } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
+import { useContainerWidth } from '../hooks';
 import type { ProfileDocuments } from './types';
 
 interface IdentitySectionProps {
@@ -26,6 +27,7 @@ const AUTOSAVE_DELAY = 600;
 export function IdentitySection({ documents, onSave }: IdentitySectionProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
+  const { ref, width } = useContainerWidth<HTMLDivElement>();
   const [drafts, setDrafts] = useState<ProfileDocuments>(documents);
   const [states, setStates] = useState<Record<DocKey, SaveState>>({ soulMd: 'idle', agentsMd: 'idle' });
   const timers = useRef<Partial<Record<DocKey, ReturnType<typeof setTimeout>>>>({});
@@ -109,8 +111,8 @@ export function IdentitySection({ documents, onSave }: IdentitySectionProps) {
   };
 
   return (
-    <Flex direction="column" gap={10} className="pa-profile-identity">
-      <Grid columns={2} gap={12} className="pa-profile-identity__grid">
+    <Flex ref={ref} direction="column" gap={10} className="pa-profile-identity">
+      <Grid columns={width > 0 && width < 680 ? 1 : 2} gap={12} className="pa-profile-identity__grid">
         {renderEditor('soulMd', 'SOUL.md')}
         {renderEditor('agentsMd', 'AGENTS.md')}
       </Grid>

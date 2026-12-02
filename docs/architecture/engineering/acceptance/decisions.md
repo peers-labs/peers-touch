@@ -1806,7 +1806,17 @@ focus or HID delivery.
   two fresh stable focus reads. The child retains actual AX control/window
   references and uses `CFEqual` both for stability and against the immutable
   baseline. Title, value, counts, hash equality and enumeration order never
-  identify those objects. Missing objects or role fail closed. Every fresh
+  identify those objects. A present control requires its role and actual CF
+  reference. The only admitted absent-control state is `AXErrorNoValue`
+  (-25212) from `AXFocusedUIElement`, without a returned object, plus a readable
+  actual `AXFocusedWindow` and typed frontmost/main/focused flags. The application
+  must remain frontmost and that window focused. Two fresh samples must confirm
+  absence and the same window via `CFEqual`; `AXMainWindow` cannot supply this
+  state. Unsupported attributes, null-success replies, permissions/read errors,
+  expiry, missing windows and unknown states fail closed. The shared AX reader
+  preserves explicit NoValue separately from read failure. NoValue→present→NoValue
+  or a window/flag change fails at its first changed sample, including initial
+  stabilization; absence never creates an empty object identity. Every fresh
   read after baseline rejects a different object or identity field immediately;
   A→B→A cannot clear an intermediate failure.
   The shared control reader returns only those object/identity fields to the
@@ -1873,8 +1883,10 @@ focus or HID delivery.
   receive caller PID zero or a chooser target while querying another frontmost
   application; the caller PID cannot identify the failed AX recipient.
   Original status, read duration, deadline and code origin remain unchanged.
-  Window focus flags come from the application's actual `AXFocusedWindow`,
-  falling back only to `AXMainWindow` on explicit optional absence.
+  Window focus flags come from the application's actual `AXFocusedWindow`.
+  General observation and present-control observation retain the existing
+  `AXMainWindow` fallback on explicit optional absence. Absent-control
+  qualification requires `AXFocusedWindow` directly and never uses that fallback.
   `AXWindows` enumeration order never identifies the focused window.
   Both reads consume the same focus deadline. Operator scope owns their copied
   CF references until comparison/replacement or final close; general control

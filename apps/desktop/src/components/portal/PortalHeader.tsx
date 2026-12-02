@@ -19,6 +19,7 @@ function viewTitle(view: PortalView | null, t: (key: string) => string): string 
   if (view.type === 'artifactDetail') return view.artifact.name || t('agent.portal.artifact');
   if (view.type === 'toolDetail') return t('agent.portal.toolDetail');
   if (view.type === 'turnDetails') return t('agent.portal.turnDetails');
+  if (view.type === 'delegatedExecution') return t('agent.portal.childExecution');
   if (view.type === 'thread') return t('agent.portal.thread');
   if (view.type === 'topicComments') return t('agent.portal.topicComments');
   if (view.type === 'workingFiles') return t('agent.working.files');

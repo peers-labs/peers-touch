@@ -27,7 +27,7 @@ owns:
   - apps/desktop/src/store/search.ts
   - apps/desktop/src/services/search.ts
   - apps/desktop/src/components/search/SearchOverlay.tsx
-  - apps/desktop/src/components/search/SearchOverlay.css
+  - packages/ui/composite/src/search/search.css
   - apps/desktop/src/test/moments-store.test.ts
   - apps/desktop/src/services/socialOpenResource.ts
   - apps/mobile/src-tauri/src/runtime/search.rs
@@ -51,6 +51,9 @@ owns:
   - tooling/acceptance/search_capture.py
   - tooling/acceptance/gates/chat/device_search_capture_checks.py
   - tooling/acceptance/gates/chat/device_search_runner.py
+  - tooling/acceptance/gates/chat/device_search_fixture.py
+  - tooling/acceptance/gates/chat/device_search_replay.py
+  - packages/prototypes/shared/ui-system/search/
   - tooling/acceptance/gates/chat/mobile_device_search.py
   - tooling/acceptance/gates/social/content_search_contract.py
   - tooling/acceptance/gates/social/content_search_desktop.py
@@ -67,6 +70,160 @@ detected: 2026-10-24
 # Search preserves original read authority and open bindings
 
 ## What must hold
+
+Search common inputs and original replay artifacts use the one public-field
+transport contract in `search-replay-transport.json`. The original Gate encodes
+before the standard EvidenceStore writer; Portal verifies exact byte digests
+before decoding and original relationship admission. Object identifiers use
+`objectKey` in memory and `objectId` on the wire. Row/sample/label identifiers
+have explicit wire names; only `model.groups` may transport its group `key`.
+The return context's `anchorRowKey` uses `anchorRowId` on the wire, preserving
+the actual visible row or `null` when there is no anchor. The original frame
+and return checks must retain this field; do not remove it to avoid redaction.
+Never exempt the payload from redaction, rename arbitrary secret fields, accept
+changed persistence as the original sample, or admit an unwrapped old payload.
+Resolved credential values still fail even inside a declared public field.
+Synthetic writer mocks cannot prove that the actual writer preserves these
+identities; use the real writer/redactor and cross-language round trip.
+
+No-store is a read/cache policy, not a private-content classification. Both
+original recorder scrub sites must match Portal's `requiresCommonRow`: retain
+original text only for `station.social.public` / `social.station.public.read`,
+a `social:public:\S+` authority and its valid post or same-authority comment
+anchor/parent. Keep no-store and the complete read vector unchanged. Private,
+unknown and malformed lookalikes still require verified pre-write common input;
+the exporter must not invent public titles or alter frozen artifacts.
+
+The original Search Gate freezes its bounded journal through that same writer
+before terminal client cleanup. The report holds its reference and counts, never
+redacted in-memory frame/entry lists as replay input. Keep every recorded frame's
+actual viewport and explicit missing-operation/target/return gaps. A gap is not
+an original refusal and recording success is not complete replay or Native proof.
+Export failure must not skip the original cleanup owner; cleanup failure remains
+the primary error. After freezing, reject further capture and persistence rather
+than rewriting the immutable journal.
+
+Original captures keep their complete inline `rendering.originalObservation`
+through the live Journey. Row geometry, computed radius, selected state,
+background and shadow belong to that same before/after screenshot fence;
+an external post-step observation cannot substitute for the original sample.
+At journal publication, archive each observation
+through the same budgeted public transport and standard writer, binding it to
+its original capture name, screenshot, DOM and common input. Only after every
+archive and the journal persist successfully may the report replace the inline
+value with `originalObservationRef`. Keep all other rendering assertions and
+capture references unchanged. A failed archive, redaction, budget check or
+journal write retains every inline observation and still runs original cleanup.
+Repeated publication returns the frozen reference without new writes. Do not
+raise the 8 MiB file or 32 MiB collection limit to fit duplicated report data.
+
+Original Portal assembly consumes that journal through its exact final Gate
+report reference. Preserve the report's status, commit, actual binary SHA and
+canonical `workspaceDigest` (`clean` or `sha256:<hex>`). Report, journal, frame,
+action, target and common-body admission share one bounded byte cache; do not
+reset the 32 MiB budget between assembly and preparation. Retain every frame's
+observed viewport/theme/locale, reject missing or mixed environment values, and
+check the original pre-write required trajectory even when the gap list is empty.
+Chat/Social own its ordered operations, sample selection and unchanged required
+state assertions in `scope.replayRequirements`. Never derive required from
+observed entries. Missing required Open, target, Return or order rejects the
+trajectory; every complete frame and displayed row/read remains preserved.
+Chat/Social assembly and verification use the same field mapping. Missing
+qualified original time evidence and unbound preview bodies remain errors;
+no fabricated fields or shortened windows may qualify an original replay.
+Messaging DOM times retain acquired/unknown. The original Native
+chatMessageModel formatter supplies separately scoped main/thread evidence,
+including message/sender/timestamp and mounted/not-mounted/not-on-surface
+classification. Establish the unique current visible owner before allowing
+an absent row; count raw row IDs before sender filtering. Mounted missing,
+hidden, ambiguous or mismatched labels fail explicitly. Zero is known empty.
+Keep classifications and formatter evidence inside the original pre/post-await
+snapshot fence. Portal's one originalMessagingFields mapping validates them,
+retains per-Open main/root/reply evidence in its closed schema/fingerprint and
+never recomputes times or fills DOM acquired from the formatter. Thread-root
+comparison evidence does not add a root timestamp to the original prototype.
+Use buildChatThreadSurface for root/reply selection; preserve raw loaded row
+order as loadedMessageIds and the actual replySource, without duplicating body
+receipts. Fence every raw thread row and refuse inconsistent overlapping
+projections before capture. Portal validates that coverage and selection,
+rejects a root-as-reply and requires mounted thread-root evidence. Establish
+all addressed pane/open-panel owners before ID matching, excluding only the
+real unvalued session rail marker. Compare raw time-node text without trimming.
+The renderer unmounts closed thread panels. Reject every mounted non-open
+panel marker before owner counting; never filter malformed markers away.
+Unmounted formatter evidence is not native pixels, clipping, focus or Return
+proof; all original Journey assertions remain required.
+
+Messaging objects represent complete per-Open windows. Different original
+operations on one conversation must each retain their own body/operation
+verification; never require identical windows, merge them, or let the last
+conversation ID overwrite the selected one. `ChatFeature` selects by capture,
+generation, actor, activation, object key, original Open/read/frame/row and exact
+destination. Replace the selected rail metadata, message order and threads
+together, preserving the existing working drafts. Cancelled, foreign or
+unanchored requests must not receive a window. Source reception tests do not
+prove native geometry, focus or actual original operation coverage.
+
+The conversation preview must carry the ID selected by the original loaded
+main-message owner. Check that last main message's type, sender and body;
+thread replies and another equal-text message cannot provide its identity.
+Common-input admission binds that exact ID to its original write and readback.
+An unloaded cached preview stays unbound; observation must not acquire it.
+
+Original content clicks retain their own `search-original-operation-frame`.
+Reusing a result frame requires the complete same model except selected key,
+same actual read/source vector, content digests, actor scope and environment.
+Keep each click's owner and pre-Open selection/viewport with its screenshot;
+bind the `beforeObservationRef` through Open and Return. A changed read is
+another result observation, not permission to splice operations. Existing
+action frames remain. Unexecuted rows have no target/refusal or successful-action
+claim; playback reports the unrecorded action rather than borrowing another
+frame's Open. They do not create frame×row coverage obligations or waive an
+original required step, product operation or unresolved owner.
+
+Consecutive original captures may describe one unchanged state with different
+frame IDs. The existing replay preparation owner may link them only in the
+exact frozen journal order, after verifying identical complete owner/read,
+presentation, displayed rows, context, viewport and environment. Preserve both
+frames and their references; stop at a recorded action or target. Playback
+enters the next original observation with its own ID and revision. A changed
+action sequence, read, selection or environment cannot be crossed merely
+because visible text is equal. Missing intermediate actions belong in the
+original Gate's recording, never in fabricated transitions or borrowed Opens.
+
+Original Return uses the same stable native transaction to retain its complete
+presentation, owner/read, environment, viewport, screenshot and DOM. Store this
+as a new frame and bind its owner/frame references to the exact Open UUID and
+`beforeObservationRef`. Never query again or borrow the next click's frame.
+Assembly verifies the full relation; Portal invalidates old callbacks and
+atomically installs the returned model/labels/targets/read with restored
+query/filter/selection/scroll. Missing or changed Return evidence cannot display
+the previous frame as success. Source scheduling checks are not Native proof.
+
+Local function navigation has no content Query, resolve or Open UUID. Its original
+handler may retain only its actual navigation sequence, identity, selected row,
+destination and execution outcome in the existing Search store; scope reset clears
+that observation. The original Gate binds a click-before frame and same-transaction
+target pixels to that sequence. Failed, replaced or changed-scope navigation must
+not qualify a target. Prototype Settings targets consume that original sequence
+and an explicit destination mapping through the existing byte loader and proof
+owner; an allowlisted Settings section alone cannot establish original navigation.
+
+Native Search geometry and assertion capture are observations: they must not
+click explanation/copy controls, change the query, or move focus. Explanation
+and clipboard interactions belong to explicit Journey steps outside continuous
+keyboard and cache measurements. Opening an explanation during geometry
+capture previously returned focus to the input between a successful result-row
+focus assertion and Space delivery. Verify this boundary with
+`device_search_seed_test` and the original Native Search Journey.
+
+Submitting a retained query must first return selection and focus to the input.
+Use the existing paced semantic key sequence for the required ArrowUp presses,
+then observe that no result is active and the input has focus before recording
+Enter. Back-to-back key dispatch can read the previous React cursor before its
+focus frame commits and leave a result selected. Enter then opens that result
+instead of submitting. An unacknowledged input state must stop before Enter;
+never clear selection through a Store or fabricate a successful submit.
 
 The original business owner MUST authorize query, hydration and resolution.
 Derived indexes and unchanged content validators MUST NOT grant read rights.
@@ -142,8 +299,14 @@ and Native owner have removed it.
 An invalidation leaves Search `idle`; that state itself requires one original
 reacquisition even if the pinned remote owner reports unchanged empty revision
 metadata. Immediate concealment cannot qualify a completed empty query.
-The empty presentation requires `ready`, and Native tombstone proof must
-observe the original completed response as well as absent painted rows.
+Desktop's shared read-state check follows the epoch boundary in
+`docs/client/desktop/search-experience-contract.md`: an invalidation must release
+the superseded check, or its late exit consumes the wake and strands Search idle.
+The empty presentation requires an original completed response with ready
+coverage. It remains attached to its displayed query during a subsequent
+loading state; idle concealment, partial coverage and terminal errors cannot
+qualify empty. Native tombstone proof must observe the original completed
+response as well as absent painted rows.
 The original Harness serializes that response with protobuf `toJson`; coverage
 uses canonical `SOURCE_STATE_READY`, not the TypeScript enum member name
 `READY`. Gate fixtures must retain the actual wire representation, require
@@ -170,6 +333,16 @@ Only explicit Next consumes a currently unused continuation. Selected resource
 identity and stable scroll must survive an unchanged page; failure cannot
 silently substitute the first page. Request-owned timers must not be cleared
 or allowed to mutate a newer request by a superseded finalizer.
+Stored lease reacquisition reconstructs all loaded pages through the addressed
+ordinal within that same budget, accumulating fresh pages before publication.
+It never replays an expired cursor or appends old rows to the fresh traversal.
+An original-owner result that ends earlier may shorten the list; an unchanged
+55-row list must retain all rows, order, selection and scroll.
+Desktop focus/visibility reconciliation must retain an active query, including
+a continuation. A read-state check begun earlier must yield if a new request
+is active after its await. Restarting a loading request as a first-page read
+cancels pagination and may publish the cached first page. Original-owner
+invalidation, changed input and identity reset keep their cancellation rules.
 Failed no-store reacquisition hides the response while retaining traversal,
 selection and scroll metadata, following Search design §4.1. It is not a
 completed empty-page observation; an authorized reply that actually loses the
@@ -181,6 +354,11 @@ clamping may replace the last qualified traversal or erase selection.
 Desktop Search continuity owns selection-driven scrolling: only an explicit
 arrow-key action scrolls to a row. Restoration or a changed derived index
 cannot override the retained viewport.
+Native progressive source events cannot replace an existing qualified frame,
+including an empty result, while the newest draft is pending. The fused reply
+commits rows and displayed query together; first loading and original-authority
+concealment still admit progressive delivery. This follows Desktop Search
+continuity's input/display boundary.
 Continuation publication MUST release its issuance metadata guard before
 leaving the original authority guard, as defined by Search design §4.1.
 A successful reply must not lead to an immediate Open observing a locked
@@ -206,6 +384,10 @@ thread header cannot be located through an unrelated common page header.
 Desktop Search Return proof activates its actual return bar, not global Search
 reopen. Retain and compare the pre-Open selection and viewport context; a
 periodic baseline obtained only after return cannot prove that restoration.
+Messaging and Social consume the same `search_capture.py` Return observation
+and comparison. Bind the pre-Open selected row key, ordered source/resource rows
+and finite viewport coordinates to the original capture; do not reconstruct
+the baseline after navigation or maintain a separate Gate-local comparison.
 Native Search capture MUST wait for a stable terminal rendering inside its
 existing bounded capture deadline. A stable pending frame during original-owner
 revalidation is not terminal evidence. Diagnostics may record that frame, but
@@ -255,6 +437,13 @@ Cleanup completion requires every mandatory release flag, no cleanup errors,
 and a successful resources-released assertion. Preserve an existing Journey
 failure while recording cleanup diagnostics; never publish cleanup-complete
 or native PASS for failed release.
+Prototype replay must bind its payload, geometry and style metadata to the same
+stable native screenshot and DOM transaction. Opening an explanation can allow
+an asynchronous source to publish rows; earlier row metadata cannot describe
+the later payload. Keep the original Journey captures and assertions separately.
+Every captured destination reports the actual remaining Search row count, even
+when Search is closed. The native UI obligation set includes the invalid-query
+error frame as well as recovery; an error frame is not a nonempty matching result.
 Account-cursor isolation probes retain exactly the issuing query selectors.
 A same-account continuation must succeed first; use a separate unconsumed
 cursor after account handoff. A kind/scope/locale/limit mismatch cannot prove
@@ -366,6 +555,12 @@ Search publication order and can deadlock the native UI during reconciliation.
 
 ## How to verify
 
+- `device_search_fixture_test.CommonTransportPersistenceTests` runs the original
+  writer and redactor. Public identifiers must survive; unknown sensitive
+  fields, resolved canaries and conflicting identifiers must fail without a
+  qualifying artifact reference. `search-replay-transport.test.ts` decodes the
+  Python writer's actual bytes and rejects old or redacted wire identities.
+  These are source checks, never a Native or Acceptance claim.
 - Desktop `secure_content::search` tests cover current policy, revoked parent,
   late publication, cancellation, SQLCipher rollback and historical anchors.
   `private_social_search_duplicate_projection_preserves_read_revision` covers
@@ -482,6 +677,15 @@ Search publication order and can deadlock the native UI during reconciliation.
   Default `outline-width: 3px` with `outline-style: none`, transparent outlines
   and transparent outlined interiors must remain admitted; actual overlapping
   outline bands and unresolved offsets must fail qualification in both consumers.
+- `moments-store.test.ts` sends the original runtime an empty progressive source
+  frame while a same or changed input waits for the fused reply. The previously
+  qualified rows, empty result, displayed query, selection and scroll must remain.
+  Native `input_continuity` must still independently verify every rendered frame.
+- Hold a shared Search read-state check, advance the original source and deliver
+  its invalidation. The original late check must remain fenced; the new wake
+  must reach a completed ready response with the received resource. Ordinary
+  concurrent checks must still share one read. The Native attachment and edit
+  invalidation assertions remain required.
 - `chat-device-search-contract` executes the source-only capture race replays
   in `device_search_capture_checks.py`: both platform Settings/concealment
   paint delays, Messaging/Social mutation-and-repaint, original pending/focus,
@@ -521,6 +725,10 @@ Search publication order and can deadlock the native UI during reconciliation.
   then complete the page. Both clients must retain the current request and cursor
   and publish the final page without another source read. A relevant notification,
   changed intent and identity fence must still cancel or conceal as specified.
+- Desktop `moments-store.test.ts` pauses the third stored/no-store page while
+  focus reconciliation runs. It must preserve that request, publish its final
+  ordinal and issue no replacement query. The original Native pagination still
+  requires all 55 messages and stable painted evidence.
 - Mobile Messaging forged, edited and retracted reference checks must preserve
   each original result's `sourceId`; a missing source must not satisfy that proof.
 - Desktop and Mobile account fixtures must qualify the exact SELF post as

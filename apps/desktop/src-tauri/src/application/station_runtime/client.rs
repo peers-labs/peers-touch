@@ -14,10 +14,13 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
+#[path = "oss_transport.rs"]
+mod oss_transport;
+
 const INTERACTIVE_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const TURN_EXECUTION_WALL_TIME: Duration = Duration::from_secs(300);
 const TURN_EXECUTION_RESPONSE_MARGIN: Duration = Duration::from_secs(5);
-const SAFE_ERROR_DETAIL_FIELDS: [&str; 20] = [
+const SAFE_ERROR_DETAIL_FIELDS: [&str; 22] = [
     "resource_kind",
     "resource_id",
     "terminal_status",
@@ -35,6 +38,8 @@ const SAFE_ERROR_DETAIL_FIELDS: [&str; 20] = [
     "session_id",
     "lease_id",
     "expired_at",
+    "provider_id",
+    "retry_after_ms",
     "operation",
     "field",
     "reason",
@@ -1186,9 +1191,37 @@ impl StationClient {
         bucket: &str,
         visibility: &str,
         chat_session_id: Option<&str>,
+        content_type: Option<&str>,
         progress: Option<UploadProgressSink>,
     ) -> Result<Value, StationClientError> {
-        let multipart = MultipartBody::open(file_path, bucket, visibility, chat_session_id)?;
+        let multipart = MultipartBody::open(
+            file_path, bucket, visibility, chat_session_id, content_type,
+        )?;
+        self.upload_multipart_body(path, token, multipart, progress)
+    }
+
+    pub fn upload_multipart_bytes(
+        &self, path: &str, token: &str, filename: &str, bytes: Vec<u8>,
+    ) -> Result<Value, StationClientError> {
+        let size = bytes.len() as u64;
+        self.upload_multipart_reader(
+            path, token, filename, "application/octet-stream", Box::new(Cursor::new(bytes)), size,
+        )
+    }
+
+    pub fn upload_multipart_reader(
+        &self, path: &str, token: &str, filename: &str, content_type: &str,
+        reader: Box<dyn Read + Send>, size: u64,
+    ) -> Result<Value, StationClientError> {
+        let multipart = MultipartBody::from_reader(
+            filename, content_type, reader, size, "personal", "private", None,
+        )?;
+        self.upload_multipart_body(path, token, multipart, None)
+    }
+
+    fn upload_multipart_body(
+        &self, path: &str, token: &str, multipart: MultipartBody, progress: Option<UploadProgressSink>,
+    ) -> Result<Value, StationClientError> {
         let content_type = format!("multipart/form-data; boundary={}", multipart.boundary);
         let content_length = multipart.content_length;
         let reader: Box<dyn Read + Send> = match progress {
@@ -1252,28 +1285,6 @@ impl StationClient {
             ));
         }
         Ok(())
-    }
-
-    pub fn download_owned_oss_file(
-        &self,
-        token: &str,
-        key: &str,
-    ) -> Result<Vec<u8>, StationClientError> {
-        let query = [("key", key.to_string())];
-        let response = self.execute_wire(
-            Method::GET,
-            "/sub-oss/file",
-            Some(&query),
-            Some(token),
-            self.device_id().as_deref(),
-            None,
-            "application/octet-stream",
-            StationRequestBody::Empty,
-            StationTransportPolicy::TurnExecution,
-            TrafficClass::Bulk,
-            Some(ReplayPolicy::SafeRead),
-        )?;
-        Ok(response.body)
     }
 
     pub fn probe_station(&self, url: &str) -> (bool, Option<String>, Option<String>, Option<u32>) {
@@ -1862,6 +1873,7 @@ impl MultipartBody {
         bucket: &str,
         visibility: &str,
         chat_session_id: Option<&str>,
+        content_type: Option<&str>,
     ) -> Result<Self, StationClientError> {
         let path = Path::new(file_path);
         let file = std::fs::File::open(path).map_err(network_error)?;
@@ -1869,8 +1881,19 @@ impl MultipartBody {
         let filename = path
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("upload.bin")
-            .replace(['"', '\r', '\n'], "_");
+            .unwrap_or("upload.bin");
+        Self::from_reader(
+            filename, content_type.unwrap_or("application/octet-stream"), Box::new(file), file_length,
+            bucket, visibility, chat_session_id,
+        )
+    }
+
+    fn from_reader(
+        filename: &str, content_type: &str, file: Box<dyn Read + Send>, file_length: u64,
+        bucket: &str, visibility: &str, chat_session_id: Option<&str>,
+    ) -> Result<Self, StationClientError> {
+        HeaderValue::from_str(content_type).map_err(header_error)?;
+        let filename = filename.replace(['"', '\r', '\n', '/', '\\'], "_");
         let boundary = format!("peers-touch-{}", ulid::Ulid::new());
         let mut prefix = Vec::new();
         for (name, value) in [
@@ -1890,7 +1913,7 @@ impl MultipartBody {
         }
         prefix.extend_from_slice(
             format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n"
             )
             .as_bytes(),
         );
@@ -2067,6 +2090,78 @@ mod tests {
     use search_core::model::wire::{HydrationRequest, QueryIntent, SearchResponse};
 
     #[test]
+    fn multipart_file_preserves_declared_type_original_bytes_and_upload_scope() {
+        let path = std::env::temp_dir().join(format!("snapshot-{}.md", ulid::Ulid::new()));
+        let original = b"Review: pending\r\n";
+        std::fs::write(&path, original).unwrap();
+        for (declared, expected) in [
+            (Some("text/plain"), "text/plain"),
+            (None, "application/octet-stream"),
+        ] {
+            let mut multipart = MultipartBody::open(
+                path.to_str().unwrap(), "personal", "chat", Some("conversation-1"), declared,
+            ).unwrap();
+            let mut wire = Vec::new();
+            multipart.reader.read_to_end(&mut wire).unwrap();
+            assert_eq!(wire.len() as u64, multipart.content_length);
+            let prefix = format!("Content-Type: {expected}\r\n\r\n");
+            let body_start = wire.windows(prefix.len())
+                .position(|part| part == prefix.as_bytes()).unwrap() + prefix.len();
+            assert_eq!(&wire[body_start..body_start + original.len()], original);
+            assert_eq!(
+                &wire[body_start + original.len()..],
+                format!("\r\n--{}--\r\n", multipart.boundary).as_bytes(),
+            );
+            let fields = String::from_utf8_lossy(&wire[..body_start]);
+            for (name, value) in [
+                ("bucket", "personal"), ("visibility", "chat"),
+                ("chat_session_id", "conversation-1"),
+            ] {
+                assert!(fields.contains(&format!("name=\"{name}\"\r\n\r\n{value}\r\n")));
+            }
+        }
+        let invalid = MultipartBody::open(
+            path.to_str().unwrap(), "personal", "private", None,
+            Some("text/plain\r\nX-Injected: true"),
+        );
+        assert!(matches!(
+            invalid.err().unwrap().kind, StationClientErrorKind::InvalidResponse,
+        ));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn multipart_preserves_original_resource_type_bytes_and_length() {
+        let original = b"label,count\r\nmaple,2\r\n";
+        let mut multipart = MultipartBody::from_reader(
+            "catalogue.bin", "text/csv", Box::new(Cursor::new(original.to_vec())),
+            original.len() as u64, "personal", "private", None,
+        ).unwrap();
+        let mut wire = Vec::new();
+        multipart.reader.read_to_end(&mut wire).unwrap();
+        assert_eq!(wire.len() as u64, multipart.content_length);
+        let prefix = b"Content-Type: text/csv\r\n\r\n";
+        let body_start = wire.windows(prefix.len()).position(|part| part == prefix).unwrap()
+            + prefix.len();
+        assert_eq!(&wire[body_start..body_start + original.len()], original);
+        assert_eq!(
+            &wire[body_start + original.len()..],
+            format!("\r\n--{}--\r\n", multipart.boundary).as_bytes(),
+        );
+    }
+
+    #[test]
+    fn multipart_rejects_resource_type_header_injection() {
+        let result = MultipartBody::from_reader(
+            "catalogue.bin", "text/csv\r\nX-Injected: true", Box::new(Cursor::new(vec![])),
+            0, "personal", "private", None,
+        );
+        assert!(matches!(
+            result.err().unwrap().kind, StationClientErrorKind::InvalidResponse,
+        ));
+    }
+
+    #[test]
     fn buffered_protobuf_failure_keeps_readable_message_and_error_headers() {
         let mut headers = HeaderMap::new();
         headers.insert(
@@ -2103,6 +2198,45 @@ mod tests {
         assert_eq!(details["server_message"], "user not found");
         assert_eq!(details["error_code"], "user_not_found");
         assert_eq!(details["locale_key"], "auth.userNotFound");
+    }
+
+    #[test]
+    fn revision_http_rate_limit_keeps_remaining_delay_in_tauri_error() {
+        let mut headers = HeaderMap::new();
+        for (key, value) in [
+            ("content-type", "application/json"),
+            ("x-peers-error-code", "PROVIDER_RATE_LIMIT"),
+            ("x-peers-error-locale-key", "agent.errors.providerRateLimit"),
+            ("x-peers-error-retryable", "true"),
+            ("x-peers-error-terminal", "true"),
+            (
+                "x-peers-error-details",
+                r#"{"provider_id":"provider-1","retry_after_ms":"1450","unrelated":"ignored"}"#,
+            ),
+        ] {
+            headers.insert(key, HeaderValue::from_static(value));
+        }
+        let result: AppResult<Value> = buffer_response(
+            "/sub-agent/agent/turn/retry",
+            StationResponse {
+                status: 429,
+                headers,
+                body: Box::new(Cursor::new(b"{}".to_vec())),
+            },
+            &ReplayPolicy::Never,
+        )
+        .unwrap_err()
+        .into_app_result("agent_retry_turn failed");
+
+        let value = serde_json::to_value(result).unwrap();
+        assert_eq!(value["ok"], false);
+        let details = &value["error"]["details"];
+        assert_eq!(details["status"], 429);
+        assert_eq!(details["error_code"], "PROVIDER_RATE_LIMIT");
+        assert_eq!(details["locale_key"], "agent.errors.providerRateLimit");
+        assert_eq!(details["provider_id"], "provider-1");
+        assert_eq!(details["retry_after_ms"], "1450");
+        assert!(details.get("unrelated").is_none());
     }
 
     #[test]

@@ -150,6 +150,7 @@ async function bootstrap() {
       <ErrorBoundary i18n={i18n}>
         <I18nextProvider i18n={i18n}>
           <ThemeProvider
+            themeMode="auto"
             theme={{
               token: {
                 // North-star neutral ink border for any residual antd chrome;
@@ -159,7 +160,7 @@ async function bootstrap() {
               },
             }}
           >
-            <UIProvider theme="light" className="ds-theme" feedback={feedbackChannel}>
+            <UIProvider theme="system" className="ds-theme" feedback={feedbackChannel}>
               {shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}
             </UIProvider>
             <ToastHost />

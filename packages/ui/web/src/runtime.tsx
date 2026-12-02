@@ -1,8 +1,16 @@
-import { Activity, Component, createContext, useContext, useEffect, useRef, type ErrorInfo, type HTMLAttributes, type ReactNode } from 'react';
+import { Activity, Component, createContext, forwardRef, useContext, useEffect, useRef, type ErrorInfo, type HTMLAttributes, type ReactNode } from 'react';
 import { geometry } from '@peers-touch/ui-tokens';
 import { Alert } from './feedback';
 import { Button } from './actions';
 import { isEditableFocusTarget, restoreNavigationFocus, useInputFocusPolicy } from './focus';
+
+/** Passive addressed content: a focus target, without action or trap semantics. */
+export const ReadingAnchor = forwardRef<HTMLDivElement, Omit<HTMLAttributes<HTMLDivElement>, 'tabIndex' | 'role'>>(
+  function ReadingAnchor({ className = '', children, ...props }, ref) {
+    return <div {...props} ref={ref} className={`pt-reading-anchor ${className}`}
+      tabIndex={-1} data-pt-reading-anchor>{children}</div>;
+  },
+);
 
 export interface FocusBoundaryProps extends HTMLAttributes<HTMLDivElement> {active:boolean;restore?:boolean;}
 export function FocusBoundary({active,restore=true,children,...props}:FocusBoundaryProps) {

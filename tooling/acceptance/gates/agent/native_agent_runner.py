@@ -42,11 +42,10 @@ from tooling.acceptance.core.provisioner import (
     load_env_file,
     resolve_machine_profile_environment,
 )
-from tooling.acceptance.drivers.tauri import LocalTauriLauncher, TauriSession
+from tooling.acceptance.drivers.tauri import LocalTauriLauncher, MakeDesktopLauncher, TauriSession
 from tooling.acceptance.drivers.native import (
     NativeLaunchOptions,
     NativeKey,
-    MouseAction,
     NativeModifier,
     resolve_native_desktop_runtime,
 )
@@ -74,6 +73,16 @@ from tooling.acceptance.gates.agent.mcp_lifecycle_development import (
 from tooling.acceptance.gates.agent.tcp_fault_proxy import TcpFaultProxy
 from tooling.acceptance.gates.agent.chat_station_origin import ChatStationOrigin
 from tooling.acceptance.gates.agent.chat_identity_fixture import resolve_chat_identity_fixture
+from tooling.acceptance.gates.agent.workspace_read_journey import run_workspace_read
+from tooling.acceptance.gates.agent.workspace_artifact_journey import (
+    finish_workspace_artifact_suite,
+    prepare_workspace_artifact_suite,
+    record_workspace_artifact_client,
+    run_workspace_artifact,
+)
+from tooling.acceptance.gates.agent.workspace_diff_journey import run_workspace_diff
+from tooling.acceptance.gates.agent.workspace_command_journey import run_workspace_command
+from tooling.acceptance.gates.agent.workspace_order_journey import run_workspace_order
 
 
 GATE_BY_JOURNEY = {
@@ -88,11 +97,43 @@ GATE_BY_JOURNEY = {
     "depth-linux": "agent-depth-linux-native-e2e",
     "agent-definition": "agent-definition-roundtrip-native-e2e",
     "turn": "agent-native-turn-e2e",
+    "first-turn": "agent-first-turn-native-e2e",
+    "workspace-read": "agent-workspace-read-native-e2e",
+    "workspace-artifact": "agent-workspace-artifact-native-e2e",
+    "workspace-diff": "agent-workspace-diff-native-e2e",
+    "workspace-command": "agent-workspace-command-native-e2e",
+    "workspace-order": "agent-workspace-order-native-e2e",
+    "workspace-stop": "agent-workspace-stop-native-e2e",
+    "window-close-restore": "agent-window-close-restore-native-development",
+    "rate-limit-retry": "agent-rate-limit-retry-native-development",
+    "topic-model-scope": "agent-topic-model-scope-native-development",
+    "queue-edit": "agent-queue-edit-native-development",
+    "agent-delete-scope": "agent-delete-scope-native-development",
+    "context-compaction": "agent-context-compaction-native-development",
+    "skill-zip-scope": "agent-skill-zip-scope-native-development",
+    "browser-screenshot-scope": "agent-browser-screenshot-scope-native-development",
+    "browser-dock-input": "agent-browser-dock-input-native-development",
+    "topic-isolation": "agent-topic-isolation-native-e2e",
+    "clarification-restore": "agent-clarification-restore-native-e2e",
+    "mcp-binding-revocation": "agent-mcp-binding-revocation-native-e2e",
     "cli-provider": "agent-cli-provider-primary-native-e2e",
     "core-lifecycle": "agent-core-lifecycle-native-e2e",
     "minimum-usable-chat": "agent-minimum-usable-chat-native-e2e",
     "stream-resilience": "agent-stream-resilience-e2e",
     "attachment": "agent-attachment-e2e",
+}
+WORKSPACE_JOURNEYS = frozenset({
+    "workspace-read", "workspace-artifact", "workspace-diff", "workspace-command", "workspace-order",
+    "workspace-stop", "window-close-restore", "agent-delete-scope", "queue-edit", "topic-model-scope",
+})
+RETAINED_DEVICE_JOURNEYS = WORKSPACE_JOURNEYS | {
+    "mcp-binding-revocation", "browser-screenshot-scope", "browser-dock-input",
+} | ({"rate-limit-retry"} if os.environ.get("PT_U13_SCENARIO") in {
+    "receipt-cold-restart", "turn-direction-boundary",
+} else set())
+DIRECT_DEVELOPMENT_JOURNEYS = WORKSPACE_JOURNEYS | {
+    "first-turn", "topic-isolation", "clarification-restore", "mcp-binding-revocation", "rate-limit-retry",
+    "context-compaction", "skill-zip-scope", "browser-screenshot-scope", "browser-dock-input", "topic-model-scope",
 }
 # These selectors are the integration contract with the Agent workbench UI.
 # Keep lifecycle-specific selectors here so a parallel UI lane can bind them
@@ -299,6 +340,7 @@ def provider_configuration_required_for_journey(journey: str) -> bool:
         "core-lifecycle",
         "depth-linux",
         "minimum-usable-chat",
+        *DIRECT_DEVELOPMENT_JOURNEYS,
     }
 
 
@@ -381,7 +423,21 @@ class AgentNativeJourney:
             "acceptance-actor-manifest",
         )
         actors = actor_manifest.get("actors")
-        require(isinstance(actors, list) and len(actors) == 1, "one actor is required")
+        required_roles = ("charlie", "alice") if journey in {
+            "topic-isolation", "skill-zip-scope", "workspace-order", "browser-screenshot-scope",
+        } else ()
+        require(
+            isinstance(actors, list) and len(actors) == (len(required_roles) or 1)
+            and all(isinstance(entry, dict) for entry in actors),
+            "unexpected native actor manifest",
+        )
+        if required_roles:
+            require(
+                tuple(entry.get("role") for entry in actors) == required_roles
+                and len({entry.get("ptid") for entry in actors}) == len(required_roles),
+                "Topic isolation requires distinct reviewed Profile actors",
+            )
+        self.secondary_actor = actors[1] if required_roles else None
         actor = actors[0]
         require(isinstance(actor, dict), "actor manifest entry must be an object")
         account_ref = str(actor.get("accountRef") or "")
@@ -462,12 +518,14 @@ class AgentNativeJourney:
         )
         require(str(self.storage_root), "runtime client storage root is missing")
         self.run_root = self.storage_root.parent
-        self.actor_identity_root = self.run_root / "actor-identity"
+        self._configure_actor_identity_root(actor_manifest)
         self.runtime_profile = self.run_root / f"{self.approved_profile}.env"
         self.desktop_log = self.run_root / "desktop.log"
         self.proxy = (
             TcpFaultProxy.from_url(self.station_url)
             if self.station_url.startswith("http://")
+            and not journey.startswith("chat-")
+            and journey not in DIRECT_DEVELOPMENT_JOURNEYS
             else None
         )
         self.station_transport_url = (
@@ -494,6 +552,7 @@ class AgentNativeJourney:
         self.station_transport_override: Any = None
         self.direct_fault_proxy: TcpFaultProxy | None = None
         self.direct_station_transport_override: Any = None
+        self.direct_station_local_override = False
         self.runtime_sessions: list[TauriSession] = []
         self.desktop_log_bytes = b""
         self.driver: Any = None
@@ -503,8 +562,12 @@ class AgentNativeJourney:
         self.dom_evidence: dict[str, Any] = {}
         self.journey_evidence: dict[str, Any] = {}
         self.cleanup_evidence: dict[str, Any] = {"status": "not-run"}
+        self.screenshots: dict[str, bytes] = {}
+        self.workspace_downloads: dict[str, bytes] = {}
+        self.owned_workspace_object_refs: set[str] = set()
         self.lifecycle_fixture_ids: list[str] = []
         self.cli_provider_fixture: dict[str, str] | None = None
+        self.first_turn_provider_fixture: str | None = None
         self.chat_provider_fixture_ids: list[str] = []
         self.chat_skill_fixture_ids: list[dict[str, str]] = []
         self.chat_mcp_fixture_names: list[str] = []
@@ -517,6 +580,40 @@ class AgentNativeJourney:
         self.minimum_resource_cleanup: dict[str, Any] = {
             "status": "not-run",
         }
+
+    def _configure_actor_identity_root(self, actor_manifest: Mapping[str, Any]) -> None:
+        reset = actor_manifest.get("reset")
+        require(
+            isinstance(reset, Mapping) and isinstance(reset.get("authorized"), bool),
+            "Actor manifest requires an explicit reset policy",
+        )
+        self.fresh_actor_fixture = reset["authorized"]
+        require(
+            not self.fresh_actor_fixture or reset.get("targetVerified") is True,
+            "Fresh Actor identity requires a verified reset target",
+        )
+        self.actor_identity_root = self.run_root / "actor-identity"
+        if self.fresh_actor_fixture:
+            return
+        provisioned_identity = str(self.client.get("actor_identity_root") or "")
+        if provisioned_identity:
+            self.actor_identity_root = Path(provisioned_identity)
+            require(
+                self.actor_identity_root.is_absolute()
+                and self.actor_identity_root.is_dir()
+                and not self.actor_identity_root.is_symlink()
+                and self.actor_identity_root.stat().st_mode & 0o077 == 0,
+                "Provisioned device identity directory is unavailable or not private",
+            )
+        elif self.journey in RETAINED_DEVICE_JOURNEYS:
+            fixture_root = Path(os.environ.get("PT_U02_ACTOR_IDENTITY_ROOT", ""))
+            require(
+                fixture_root.is_absolute()
+                and fixture_root.is_dir() and not fixture_root.is_symlink()
+                and fixture_root.stat().st_mode & 0o077 == 0,
+                "Desktop tool journeys require the private retained device identity directory",
+            )
+            self.actor_identity_root = fixture_root
 
     def step(self, name: str, operation: Callable[[], Any]) -> Any:
         started = time.monotonic()
@@ -614,6 +711,8 @@ class AgentNativeJourney:
     ) -> None:
         if restore_session is None:
             restore_session = not require_initial_route
+        # Fixture inputs are local; their actual workspace is staged into the Cell.
+        self.run_root.mkdir(parents=True, exist_ok=True)
         cell_id = os.environ.get("PT_ACCEPTANCE_RUNTIME_CELL", "").strip()
         if self.journey.startswith("chat-"):
             require(bool(cell_id), "Native Chat requires an explicit Runtime Cell")
@@ -630,15 +729,29 @@ class AgentNativeJourney:
             # only after the bound session exists, and switched back before
             # any rebind (native restart).
             self._restore_public_station_origin()
+            storage_fixtures = (
+                (resolve_chat_identity_fixture(self.profile_env, self.actor_ptid),)
+                if self.journey.startswith("chat-") and require_initial_route and not self.fresh_actor_fixture
+                else ()
+            )
+            if (
+                self.journey in RETAINED_DEVICE_JOURNEYS
+                and require_initial_route and not self.fresh_actor_fixture
+            ):
+                actor_ptids = (self.actor_ptid,) + (
+                    (self.secondary_actor["ptid"],) if self.secondary_actor is not None else ()
+                )
+                storage_fixtures = tuple(
+                    resolve_chat_identity_fixture(
+                        self.profile_env, actor_ptid, identity_root=self.actor_identity_root,
+                    )
+                    for actor_ptid in actor_ptids
+                )
             self.tauri_driver = self.runtime_binding.create_bound_session(
                 self.client["id"],
                 NativeLaunchOptions(
                     restore_session=restore_session,
-                    storage_fixtures=(
-                        (resolve_chat_identity_fixture(self.profile_env, self.actor_ptid),)
-                        if self.journey.startswith("chat-") and require_initial_route
-                        else ()
-                    ),
+                    storage_fixtures=storage_fixtures,
                 ),
             )
             self.runtime_sessions.append(self.tauri_driver)
@@ -667,8 +780,19 @@ class AgentNativeJourney:
             ),
             "PT_DESKTOP_E2E": "true",
         }
-        self.tauri_driver = TauriSession(
-            LocalTauriLauncher(
+        if self.journey in DIRECT_DEVELOPMENT_JOURNEYS:
+            launcher = MakeDesktopLauncher(
+                worktree=REPO_ROOT,
+                port=self.webdriver_port,
+                gateway_port=self.gateway_port,
+                renderer_port=self.renderer_port,
+                profile=str(self.client["profile"]),
+                storage_root=str(self.storage_root),
+                environment=environment,
+                startup_timeout=1500,
+            )
+        else:
+            launcher = LocalTauriLauncher(
                 port=self.webdriver_port,
                 gateway_port=self.gateway_port,
                 profile=self.profile_env.get(
@@ -679,9 +803,36 @@ class AgentNativeJourney:
                 environment=environment,
                 log_path=self.desktop_log,
             )
-        )
+        self.tauri_driver = TauriSession(launcher)
         self.driver = self.tauri_driver.start()
-        if require_initial_route:
+        if self.journey in DIRECT_DEVELOPMENT_JOURNEYS and self.tauri_driver.log_path is not None:
+            self.desktop_log = self.tauri_driver.log_path
+            def first_turn_boot() -> dict[str, Any] | None:
+                state = self.driver.execute_script("""
+                  return {
+                    mounted: Boolean(document.getElementById('root')?.childNodes.length),
+                    diagnostic: document.getElementById('pt-boot-diag')?.textContent || '',
+                    origin: location.origin,
+                    title: document.title,
+                    native: typeof window.__TAURI_INTERNALS__?.invoke === 'function',
+                  };
+                """)
+                if state.get("diagnostic") and not state.get("mounted"):
+                    self.dom_evidence["startupFailure"] = state
+                    self.screenshots["startup-failure"] = self.driver.get_screenshot_as_png()
+                    raise JourneyError(f"Native renderer boot failed: {state['diagnostic']}")
+                if state.get("mounted"):
+                    require(state.get("origin") == f"http://127.0.0.1:{self.renderer_port}"
+                            and state.get("title") == "Peers Touch Desktop" and state.get("native"),
+                            "Development journey mounted a different renderer or non-native window")
+                    return state
+                return None
+
+            self.dom_evidence["startup"] = wait_until(
+                first_turn_boot, "actual native React mount", timeout=120,
+            )
+            self.driver.set_window_size(1440, 900)
+        if require_initial_route and self.journey not in DIRECT_DEVELOPMENT_JOURNEYS:
             self.tauri_driver.wait_for_ready()
         self.tauri_driver.wait_for_acceptance_harness()
         require(
@@ -735,7 +886,10 @@ class AgentNativeJourney:
             "reused": True,
         }
 
-    def restart_native_runtime(self, *, reconfigure_station: bool = False) -> dict[str, Any]:
+    def restart_native_runtime(
+        self, *, reconfigure_station: bool = False,
+        while_stopped: Callable[[], None] | None = None,
+    ) -> dict[str, Any]:
         require(
             self.tauri_driver is not None,
             "native runtime is not started",
@@ -744,6 +898,8 @@ class AgentNativeJourney:
             self.tauri_driver.stop(preserve_state=True)
             self.tauri_driver = None
             self.driver = None
+            if while_stopped is not None:
+                while_stopped()
             # The public Station origin is restored before this relaunch;
             # a session-restore launch would skip station reconfiguration and
             # keep observing the stale loopback binding, so origin-toggling
@@ -768,6 +924,8 @@ class AgentNativeJourney:
             "native runtime ports to close",
             timeout=30,
         )
+        if while_stopped is not None:
+            while_stopped()
         self.start(require_initial_route=False)
         return {
             "restarted": True,
@@ -787,6 +945,38 @@ class AgentNativeJourney:
             "Agent actor login failed",
         )
         return result
+
+    def switch_topic_isolation_actor(self, *, secondary: bool) -> dict[str, Any]:
+        require(
+            self.journey in {
+                "topic-isolation", "skill-zip-scope", "workspace-order", "browser-screenshot-scope",
+            } and self.secondary_actor is not None,
+            "Only a declared two-account Journey can switch its manifest actors",
+        )
+        target = self.secondary_actor if secondary else None
+        account_ref = target.get("accountRef", "") if target else f"station-account:{self.email}"
+        actor_ptid = target.get("ptid", "") if target else self.actor_ptid
+        require(account_ref.startswith("station-account:") and actor_ptid.startswith("ptid:"),
+                "Topic isolation account must be owned by the reviewed Station")
+        before = self.runtime_snapshot()
+        if before.get("actorId") == actor_ptid:
+            return {"actorId": actor_ptid, "alreadyAuthenticated": True}
+        outgoing = self.actor_ptid if secondary else self.secondary_actor["ptid"]
+        require(not before.get("authenticated") or before.get("actorId") == outgoing,
+                "Cannot switch an account outside the fixture manifest")
+        signed_out = self.harness("logout") if before.get("authenticated") else None
+        if signed_out is not None:
+            require(signed_out.get("authenticated") is False
+                    and signed_out.get("operationCount") == 0
+                    and signed_out.get("previousOperationsAborted") is True,
+                    "Previous renderer operation was not detached on sign-out")
+        signed_in = self.harness("loginWithPassword", {
+            "account": account_ref.removeprefix("station-account:"),
+            "password": self.password,
+        }, timeout=90)
+        require(signed_in == {"authenticated": True, "actorId": actor_ptid},
+                "Topic isolation signed into a different Station actor")
+        return {"actorId": actor_ptid, "signedOut": signed_out}
 
     def verify_station_transport_health(self) -> dict[str, Any]:
         started = time.monotonic()
@@ -847,14 +1037,18 @@ class AgentNativeJourney:
         return dict(result)
 
     def bind_direct_station_fault_route(self) -> dict[str, Any]:
+        local_development = self.runtime_binding is None and self.journey in {
+            "queue-edit", "window-close-restore",
+        }
         require(
-            self.runtime_binding is not None
-            and self.tauri_driver is not None,
-            "Direct Station fault injection requires a Native Runtime Binding",
+            self.tauri_driver is not None
+            and (self.runtime_binding is not None or local_development),
+            "Direct Station fault injection requires a bound native client",
         )
         require(
             self.direct_fault_proxy is None
-            and self.direct_station_transport_override is None,
+            and self.direct_station_transport_override is None
+            and not self.direct_station_local_override,
             "Direct Station fault transport is already bound",
         )
         station_state = self.tauri_driver.invoke_app_result("station_list")
@@ -863,24 +1057,35 @@ class AgentNativeJourney:
         proxy.start()
         self.direct_fault_proxy = proxy
         try:
-            handle = self.runtime_binding.create_transport_override(
-                self.client["id"],
-                "station",
-                proxy.multiaddr,
-            )
-            self.direct_station_transport_override = handle
-            self.runtime_binding.apply_verified_direct_route_override(
-                self.client["id"],
-                "station",
-                handle,
-            )
+            if local_development:
+                # The local development Driver already owns this exact-source
+                # process. Rust retains the active verified Direct lease and
+                # permits only a loopback dial endpoint in webdriver builds.
+                self.tauri_driver.invoke_app_result(
+                    "acceptance_station_direct_route_override",
+                    {"input": {"dial_multiaddr": proxy.multiaddr}},
+                )
+                self.direct_station_local_override = True
+            else:
+                handle = self.runtime_binding.create_transport_override(
+                    self.client["id"],
+                    "station",
+                    proxy.multiaddr,
+                )
+                self.direct_station_transport_override = handle
+                self.runtime_binding.apply_verified_direct_route_override(
+                    self.client["id"],
+                    "station",
+                    handle,
+                )
         except Exception:
             proxy.close()
             self.direct_fault_proxy = None
             raise
         self.station_readback["faultTransport"] = {
             "kind": "direct-route",
-            "opaqueOverrideApplied": True,
+            "opaqueOverrideApplied": not local_development,
+            "localDevelopmentOverrideApplied": local_development,
         }
         return {
             "transportKind": "direct-route-fault-proxy",
@@ -891,7 +1096,13 @@ class AgentNativeJourney:
         handle = self.direct_station_transport_override
         proxy = self.direct_fault_proxy
         try:
-            if handle is not None:
+            if self.direct_station_local_override:
+                if self.tauri_driver is not None:
+                    self.tauri_driver.invoke_app_result(
+                        "acceptance_station_direct_route_override",
+                        {"input": {"dial_multiaddr": None}},
+                    )
+            elif handle is not None:
                 require(
                     self.runtime_binding is not None,
                     "Direct Station fault route has no Runtime Binding",
@@ -903,6 +1114,7 @@ class AgentNativeJourney:
                 )
         finally:
             self.direct_station_transport_override = None
+            self.direct_station_local_override = False
             if proxy is not None:
                 proxy.close()
             self.direct_fault_proxy = None
@@ -912,6 +1124,23 @@ class AgentNativeJourney:
         }
 
     def configure_provider(self) -> None:
+        if not self.provider_configuration_required and self.journey in {
+            "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact",
+        }:
+            from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
+
+            if getattr(self, "dashboard", None) is None:
+                self.dashboard = ChatDashboardSession(self)
+                self.dashboard.start()
+            self.dashboard.prepare_existing_live_provider(
+                self.provider_id, self.provider_key, self.provider_base_url,
+            )
+            self.dashboard.grant_existing_model(self.provider_id, self.model_id)
+            projection = self.harness("reconcileChatSuiteModelProjection")
+            model = {"providerId": self.provider_id, "modelId": self.model_id, "enabled": True}
+            require(all(model in projection[key] for key in ("authorityModels", "storeModels")),
+                    "The actual actor's live model is not selectable")
+            return
         configured = self.harness(
             "ensureProvider",
             {
@@ -927,7 +1156,13 @@ class AgentNativeJourney:
             "Agent provider setup failed",
         )
 
-    def navigate_and_configure(self) -> None:
+    def navigate_and_configure(self, *, secondary_topic_actor: bool = False) -> None:
+        if secondary_topic_actor:
+            require(self.journey in {
+                "topic-isolation", "skill-zip-scope", "workspace-order", "browser-screenshot-scope",
+            } and self.secondary_actor is not None,
+                    "Second actor navigation requires the Topic isolation fixture")
+        expected_actor = self.secondary_actor["ptid"] if secondary_topic_actor else self.actor_ptid
         self.click_primary_navigation("agent", "Agent workspace")
         self.wait_visible_element(
             "[data-pt-agent-composer]",
@@ -941,23 +1176,29 @@ class AgentNativeJourney:
         require(
             isinstance(idle_runtime, dict)
             and idle_runtime.get("state") == "ready"
-            and idle_runtime.get("actorId") == self.actor_ptid,
+            and idle_runtime.get("actorId") == expected_actor,
             f"Agent idle runtime owner did not converge: {idle_runtime}",
         )
         if self.provider_configuration_required:
             self.configure_provider()
-        # The seeded agent profile carries persona/exact-fact rules; with
-        # reasoning enabled the marker successor turn spends minutes
-        # deliberating against the deliberately long first-turn instruction.
-        # Disable thinking for this ownership journey so FIFO settlement
-        # reflects queue behavior rather than model reasoning latency.
+        elif self.journey in {"workspace-read", "workspace-diff", "workspace-command"} and self.provider_key:
+            # The disposable Actor reset also removes Provider credentials.
+            # These live Journeys reuse the original setup owner when supplied.
+            self.configure_provider()
+        if self.journey in DIRECT_DEVELOPMENT_JOURNEYS:
+            return
+        # Chat Suites use provider-neutral fixtures without reasoning control.
+        # Their original Agent must not retain an unsupported explicit mode.
+        # Legacy ownership journeys retain disabled thinking to avoid model
+        # deliberation obscuring the serial successor's settlement.
+        thinking_mode = "auto" if self.journey.startswith("chat-") else "disabled"
         configured_thinking = self.harness(
             "setAgentThinkingMode",
-            {"thinkingMode": "disabled"},
+            {"thinkingMode": thinking_mode},
         )
         require(
             isinstance(configured_thinking, dict)
-            and configured_thinking.get("thinkingMode") == "disabled",
+            and configured_thinking.get("thinkingMode") == thinking_mode,
             "Agent thinking mode setup failed",
         )
 
@@ -1135,6 +1376,7 @@ class AgentNativeJourney:
         selector: str,
         *,
         text: str | None = None,
+        allow_scroll: bool = False,
     ) -> tuple[Any, dict[str, Any]] | None:
         for element in self.driver.find_elements("css selector", selector):
             state = self.driver.execute_script(
@@ -1149,14 +1391,15 @@ class AgentNativeJourney:
                     && Number(style.opacity) > 0
                     && rect.width > 0
                     && rect.height > 0
-                    && rect.right > 0
+                    && (arguments[1] || (rect.right > 0
                     && rect.bottom > 0
                     && rect.left < window.innerWidth
-                    && rect.top < window.innerHeight,
+                    && rect.top < window.innerHeight)),
                   text: (element.textContent || '').trim(),
                 };
                 """,
                 element,
+                allow_scroll,
             )
             if (
                 isinstance(state, dict)
@@ -1175,7 +1418,11 @@ class AgentNativeJourney:
         pointer_sequence: bool = False,
     ) -> dict[str, Any]:
         def click_once() -> dict[str, Any] | None:
-            resolved = self._visible_web_element(selector, text=text)
+            # Element Click owns scrolling and hit qualification in the driver.
+            # The explicit pointer-event path has no such scrolling contract.
+            resolved = self._visible_web_element(
+                selector, text=text, allow_scroll=not pointer_sequence,
+            )
             if resolved is None:
                 return None
             element, state = resolved
@@ -1227,7 +1474,7 @@ class AgentNativeJourney:
         description: str,
     ) -> dict[str, Any]:
         return self.click_visible(
-            f'[data-pt-primary-nav="{page_id}"] [role="button"]',
+            f'[data-pt-primary-nav="{page_id}"] button',
             description,
         )
 
@@ -1307,39 +1554,46 @@ class AgentNativeJourney:
         process_id = self.tauri_driver.process_id
         require(process_id is not None, "Native Desktop process identity is unavailable")
         if selector is not None:
+            from selenium.webdriver.common.by import By
+
             adapter = self.runtime_binding.native_adapter
 
+            def key_target() -> dict[str, Any] | None:
+                # Find Element registers a WebDriver reference. A raw DOM node
+                # returned by Execute Script is null in the embedded driver.
+                for candidate in self.driver.find_elements(By.CSS_SELECTOR, selector):
+                    geometry = self.driver.execute_script(
+                        """
+                        const candidate = arguments[0];
+                        if (!candidate?.isConnected || candidate.disabled) return null;
+                        const style = getComputedStyle(candidate);
+                        const initial = candidate.getBoundingClientRect();
+                        if (!candidate.getClientRects().length
+                            || style.display === 'none'
+                            || style.visibility === 'hidden'
+                            || Number(style.opacity) <= 0
+                            || initial.width <= 0 || initial.height <= 0) return null;
+                        candidate.scrollIntoView({
+                          block: 'center',
+                          inline: 'nearest',
+                        });
+                        const rect = candidate.getBoundingClientRect();
+                        return {
+                          x: rect.left + rect.width / 2,
+                          y: rect.top + Math.min(rect.height / 2, 24),
+                          viewportWidth: window.innerWidth,
+                          viewportHeight: window.innerHeight,
+                          devicePixelRatio: window.devicePixelRatio || 1,
+                        };
+                        """,
+                        candidate,
+                    )
+                    if isinstance(geometry, dict):
+                        return {"element": candidate, **geometry}
+                return None
+
             target = wait_until(
-                lambda: self.driver.execute_script(
-                    """
-                    const candidate = Array.from(
-                      document.querySelectorAll(arguments[0])
-                    ).find((item) => {
-                      const style = getComputedStyle(item);
-                      const rect = item.getBoundingClientRect();
-                      return item.getClientRects().length > 0
-                        && style.display !== 'none'
-                        && style.visibility !== 'hidden'
-                        && Number(style.opacity) > 0
-                        && rect.width > 0
-                        && rect.height > 0;
-                    });
-                    if (!candidate) return null;
-                    candidate.scrollIntoView({
-                      block: 'center',
-                      inline: 'nearest',
-                    });
-                    const rect = candidate.getBoundingClientRect();
-                    return {
-                      x: rect.left + rect.width / 2,
-                      y: rect.top + Math.min(rect.height / 2, 24),
-                      viewportWidth: window.innerWidth,
-                      viewportHeight: window.innerHeight,
-                      devicePixelRatio: window.devicePixelRatio || 1,
-                    };
-                    """,
-                    selector,
-                ),
+                key_target,
                 f"Native key target {selector} geometry",
             )
             origin = adapter.content_origin(process_id)
@@ -1376,14 +1630,18 @@ class AgentNativeJourney:
                 and window_stack.point_owned_by(process_id),
                 f"Native key target {selector} is not owned by the Desktop actor",
             )
-            adapter.post_mouse(
-                (
-                    MouseAction.MOVE,
-                    MouseAction.LEFT_DOWN,
-                    MouseAction.LEFT_UP,
-                ),
-                point,
+            # Focus is not activation: clicking here would toggle a button
+            # before Enter/Space activates it a second time.
+            focused = self.driver.execute_script(
+                """
+                const candidate = arguments[0];
+                if (!candidate?.isConnected || candidate.disabled) return false;
+                candidate.focus({ preventScroll: true });
+                return document.activeElement === candidate;
+                """,
+                target["element"],
             )
+            require(focused is True, f"Native key target {selector} did not receive focus")
             adapter.post_key(
                 key,
                 modifiers=modifiers,
@@ -1634,6 +1892,10 @@ class AgentNativeJourney:
         self.wait_visible_element(
             confirm_selector,
             f"Agent {agent_id} delete confirmation",
+        )
+        self.wait_visible_element(
+            confirm_selector + ":not([disabled])",
+            f"Agent {agent_id} reviewed deletion impact ready",
         )
         self.click_visible(
             confirm_selector,
@@ -2741,6 +3003,451 @@ class AgentNativeJourney:
         require(isinstance(result, dict), "Station conversation readback is invalid")
         return result
 
+    def run_first_turn(self) -> None:
+        """Use the existing native composer with a configured live model."""
+        self.step("login", self.login)
+        self.step("navigate_existing_agent", self.navigate_and_configure)
+        self.step(
+            "start_new_topic_native",
+            lambda: self.click_visible(
+                "[data-pt-agent-session-start]", "new Topic",
+            ),
+        )
+        self.step(
+            "open_existing_model_picker",
+            lambda: self.click_visible("[data-pt-agent-model-picker]", "model picker"),
+        )
+        self.step(
+            "select_existing_model",
+            lambda: self.click_visible(
+                f'[data-pt-agent-model-provider="{self.provider_id}"]'
+                f'[data-pt-agent-model-id="{self.model_id}"]',
+                "configured live text model",
+            ),
+        )
+        prompt = "请回复本轮目标：发出真实第一轮，并在退出重进后找到同一话题。"
+        self.step(
+            "enter_first_turn",
+            lambda: self.set_input_value(
+                "[data-pt-agent-composer-input]", prompt, "first turn input",
+            ),
+        )
+        self.step(
+            "send_first_turn_native",
+            lambda: self.click_visible("[data-pt-agent-composer-send]", "Send"),
+        )
+
+        def completed() -> dict[str, Any] | None:
+            snapshot = self.runtime_snapshot()
+            operation = snapshot.get("operation") or {}
+            assistant = snapshot.get("assistant") or {}
+            if operation.get("runState") in {"failed", "cancelled"}:
+                raise JourneyError(
+                    f"first live turn failed: {assistant.get('error') or operation}"
+                )
+            if (
+                operation.get("runState") == "completed"
+                and operation.get("turnId")
+                and operation.get("conversationId")
+                and str(assistant.get("content") or "").strip()
+                and not assistant.get("loading")
+                and not assistant.get("error")
+            ):
+                return snapshot
+            return None
+
+        snapshot = self.step(
+            "receive_live_model_response",
+            lambda: wait_until(completed, "completed real model response"),
+        )
+        conversation_id = str(snapshot["operation"]["conversationId"])
+        turn_id = str(snapshot["operation"]["turnId"])
+        assistant = snapshot["assistant"]
+        selector = f'[data-pt-agent-message-id="{assistant["id"]}"]'
+        self.dom_evidence["firstTurn"] = self.step(
+            "response_visible_native",
+            lambda: self.wait_visible_element(selector, "real model response"),
+        )
+        self.screenshots["first-turn"] = self.driver.get_screenshot_as_png()
+        readback = self.step(
+            "read_same_turn_from_station",
+            lambda: self.conversation_readback(conversation_id),
+        )
+        messages = readback.get("messages") or []
+        users = [row for row in messages if row.get("role") == "user"
+                 and row.get("turnId") == turn_id]
+        assistants = [row for row in messages if row.get("role") == "assistant"
+                      and row.get("turnId") == turn_id]
+        require(len(users) == 1 and len(assistants) == 1,
+                "one input must produce one admitted user and one assistant")
+        require(users[0].get("content") == prompt, "Station changed the input")
+        require(assistants[0].get("content") == assistant["content"],
+                "visible response differs from persisted response")
+        persisted_message_id = assistants[0]["messageId"]
+        selector = f'[data-pt-agent-message-id="{persisted_message_id}"]'
+        self.station_readback["firstTurn"] = readback
+        self.station_readback["turnTrace"] = self.step(
+            "read_actual_provider_turn_trace",
+            lambda: self.invoke_readback_command(
+                "agent_turn_trace_get", {"turn_id": turn_id},
+            ),
+        )
+        entry = self.station_readback["turnTrace"].get("entry") or {}
+        trace_turn = entry.get("turn") or {}
+        trace = entry.get("trace") or {}
+        calls = trace.get("provider_calls") or []
+        require(
+            trace_turn.get("turn_id") == turn_id
+            and trace_turn.get("conversation_id") == conversation_id
+            and trace_turn.get("user_input") == prompt
+            and trace_turn.get("final_response") == assistant["content"]
+            and trace.get("turn_id") == turn_id
+            and any(call.get("provider") == self.provider_id
+                    and call.get("model") == self.model_id for call in calls),
+            "first Turn trace does not bind the input, configured model and response",
+        )
+        attempt_evidence = self.harness("getFoundationTurnEvidence", {
+            "conversationId": conversation_id, "turnId": turn_id,
+        })
+        self.station_readback["firstTurnAttempts"] = attempt_evidence
+        attempts = attempt_evidence["diagnostics"]["replay"]["attempts"]
+        require(len(attempts) == 1 and bool(attempts[0].get("attemptId")),
+                "first Turn must expose exactly one durable attempt")
+        self.journey_evidence["firstTurn"] = {
+            "prompt": prompt,
+            "providerId": self.provider_id,
+            "modelId": self.model_id,
+            "conversationId": conversation_id,
+            "turnId": turn_id,
+            "attemptId": attempts[0]["attemptId"],
+            "assistantMessageId": persisted_message_id,
+            "response": assistant["content"],
+            "configurationSource": "existing Station configuration",
+            "runtimeSnapshot": snapshot,
+        }
+        for assertion_id in (
+            "agent.core-chat.real-text-turn",
+            "agent.core-chat.single-admitted-lineage",
+            "agent.core-chat.persisted-response",
+        ):
+            self.assertions.append({"id": assertion_id, "status": "pass"})
+        self.step("refresh_native_webview", self.refresh_first_turn_native)
+        self.step(
+            "reenter_agent",
+            lambda: self.click_primary_navigation("agent", "Agent after refresh"),
+        )
+        self.step(
+            "reopen_same_topic",
+            lambda: self.click_visible(
+                f'[data-pt-agent-topic-row="{conversation_id}"]', "same Topic",
+            ),
+        )
+        self.dom_evidence["reentered"] = self.step(
+            "same_response_visible_after_reentry",
+            lambda: self.wait_visible_element(selector, "persisted model response"),
+        )
+        require(self.runtime_snapshot().get("currentSessionKey") == conversation_id,
+                "reentry selected a different Topic")
+        self.screenshots["same-topic-reentry"] = self.driver.get_screenshot_as_png()
+        self.step("restart_first_turn_native_client", self.restart_native_runtime)
+        self.step("station_health_after_first_turn_restart", self.verify_station_transport_health)
+        self.step("configure_station_after_first_turn_restart", self.configure_station)
+        self.step("login_after_first_turn_restart", self.login)
+        self.step("navigate_after_first_turn_restart", self.navigate_and_configure)
+        self.step(
+            "reopen_same_topic_after_restart",
+            lambda: self.click_visible(
+                f'[data-pt-agent-topic-row="{conversation_id}"]', "same Topic after restart",
+            ),
+        )
+        self.dom_evidence["restarted"] = self.step(
+            "same_response_visible_after_restart",
+            lambda: self.wait_visible_element(selector, "persisted response after restart"),
+        )
+        require(self.runtime_snapshot().get("currentSessionKey") == conversation_id,
+                "native restart selected a different Topic")
+        self.screenshots["same-topic-restart"] = self.driver.get_screenshot_as_png()
+        for assertion_id in (
+            "agent.core-chat.same-topic-reentry",
+            "agent.core-chat.same-topic-native-restart",
+        ):
+            self.assertions.append({"id": assertion_id, "status": "pass"})
+        self.run_first_turn_credential_recovery()
+
+    def refresh_first_turn_native(self) -> None:
+        origin = self.driver.execute_script("return performance.timeOrigin;")
+        self.driver.refresh()
+
+        def reloaded() -> bool:
+            return self.driver.execute_script("""
+                return performance.timeOrigin !== arguments[0]
+                    && Boolean(document.getElementById('root')?.childNodes.length)
+                    && typeof window.__TAURI_INTERNALS__?.invoke === 'function';
+            """, origin)
+
+        wait_until(reloaded, "new native document after refresh")
+        self.tauri_driver.wait_for_acceptance_harness()
+
+    def run_first_turn_credential_recovery(self) -> None:
+        """Fault only an owned connection, then retry the original durable input."""
+        provider = self.invoke_readback_command("provider_get", {"id": self.provider_id})
+        detail = provider.get("provider") or {}
+        base_url = detail.get("base_url") or self.provider_base_url
+        if not base_url and self.provider_id == "ark":
+            # Public default declared by catalog/providers.default.yaml.
+            base_url = "https://ark.cn-beijing.volces.com/api/v3"
+        require(isinstance(base_url, str) and bool(base_url),
+                "existing live provider has no public endpoint")
+        provider_id = f"u01-recovery-{secrets.token_hex(6)}"
+        personal = self.invoke_readback_command("provider_personal_list")
+        retained_id = os.environ.get("PT_U01_RETAINED_PROVIDER_ID", "").strip()
+        if retained_id:
+            require(retained_id.startswith("u01-recovery-"),
+                    "retained cleanup must name an owned U01 connection")
+            require(any(row.get("id") == retained_id
+                        for row in personal.get("providers", [])),
+                    "retained U01 connection is not owned by the current actor")
+            self.station_readback["retainedProviderRemoved"] = self.step(
+                "cleanup_retained_u01_connection",
+                lambda: self.invoke_readback_command("provider_delete", {"id": retained_id}),
+            )
+        require(all(row.get("id") != provider_id for row in personal.get("providers", [])),
+                "credential fixture would overwrite an existing connection")
+        # Creation can partially succeed before credential storage fails.
+        self.first_turn_provider_fixture = provider_id
+        self.station_readback["recoveryProviderCreated"] = self.step(
+            "create_owned_invalid_credential_connection",
+            lambda: self.invoke_readback_command("provider_create", {
+                "id": provider_id, "name": "U01 凭据恢复验证",
+                "description": "", "logo": "",
+                "config_json": json.dumps({"base_url": base_url, "protocol": "openai"}),
+                "api_key": f"u01-invalid-credential-{secrets.token_hex(8)}",
+            }),
+        )
+        self.station_readback["recoveryModelCreated"] = self.step(
+            "add_existing_model_to_owned_connection",
+            lambda: self.invoke_readback_command("model_add", {
+                "provider_id": provider_id,
+                "data": {
+                    "id": self.model_id, "display_name": "U01 凭据恢复验证",
+                    "context_window": 32768, "enabled": True,
+                    "capabilities": model_capability_config({
+                        "text-input": True, "text-output": True, "streaming": True,
+                    }),
+                },
+            }),
+        )
+        self.station_readback["recoveryAvailableModels"] = self.invoke_readback_command(
+            "provider_list_available_models",
+        )
+        self.step("refresh_owned_connection_catalog", self.refresh_first_turn_native)
+        self.step("reenter_topic_for_credential_recovery", self.navigate_and_configure)
+        self.step(
+            "start_owned_credential_recovery_topic",
+            lambda: self.click_visible(
+                "[data-pt-agent-session-start]", "credential recovery Topic",
+            ),
+        )
+        self.click_visible("[data-pt-agent-model-picker]", "model picker")
+        self.set_input_value(
+            'input[placeholder="Search models..."]', "U01", "owned model search",
+        )
+        self.click_visible(
+            f'[data-pt-agent-model-provider="{provider_id}"]'
+            f'[data-pt-agent-model-id="{self.model_id}"]', "owned invalid connection",
+        )
+        prompt = "保留这条原始输入：连接修复后，请回复「可以继续原话题」。"
+        self.set_input_value("[data-pt-agent-composer-input]", prompt, "recovery input")
+        self.step(
+            "send_original_input_with_invalid_credential",
+            lambda: self.click_visible("[data-pt-agent-composer-send]", "Send"),
+        )
+
+        def failed() -> dict[str, Any] | None:
+            state = self.runtime_snapshot()
+            operation = state.get("operation") or {}
+            assistant = state.get("assistant") or {}
+            return state if operation.get("runState") == "failed" and assistant.get("error") else None
+
+        failure = self.step(
+            "observe_actual_credential_failure",
+            lambda: wait_until(failed, "failed real provider request"),
+        )
+        turn_id = failure["operation"]["turnId"]
+        conversation_id = failure["operation"]["conversationId"]
+        self.journey_evidence["connectionFailure"] = failure
+        readback = self.conversation_readback(conversation_id)
+        users = [row for row in readback.get("messages", [])
+                 if row.get("turnId") == turn_id and row.get("role") == "user"]
+        require(len(users) == 1 and users[0].get("content") == prompt,
+                "failed credential request did not preserve the original input")
+        assistants = [row for row in readback.get("messages", [])
+                      if row.get("turnId") == turn_id and row.get("role") == "assistant"]
+        require(len(assistants) == 1, "failed Turn must have one durable assistant")
+        failure_message_id = assistants[0]["messageId"]
+        self.station_readback["connectionFailure"] = readback
+        self.station_readback["connectionFailureAttempts"] = self.harness(
+            "getFoundationTurnEvidence",
+            {"conversationId": conversation_id, "turnId": turn_id},
+        )
+        self.screenshots["credential-error-input-preserved"] = self.driver.get_screenshot_as_png()
+        self.step(
+            "open_credential_settings_native",
+            lambda: self.click_primary_navigation("settings", "connection settings"),
+        )
+        self.dom_evidence["connectionSettings"] = self.wait_visible_element(
+            "[data-settings-content]", "credential settings",
+        )
+        self.screenshots["credential-settings"] = self.driver.get_screenshot_as_png()
+        self.step(
+            "remove_owned_invalid_connection",
+            lambda: self.invoke_readback_command("provider_delete", {"id": provider_id}),
+        )
+        self.first_turn_provider_fixture = None
+        self.step("return_to_original_topic_after_configuration", self.navigate_and_configure)
+        self.click_visible(f'[data-pt-agent-topic-row="{conversation_id}"]', "original Topic")
+        self.click_visible("[data-pt-agent-model-picker]", "model picker")
+        self.click_visible(
+            f'[data-pt-agent-model-provider="{self.provider_id}"]'
+            f'[data-pt-agent-model-id="{self.model_id}"]', "existing configured connection",
+        )
+        self.step(
+            "retry_original_failed_turn_native",
+            lambda: self.click_visible(
+                f'[data-pt-agent-message-id="{failure_message_id}"]'
+                ' [data-pt-message-action="retry"]', "retry original input",
+            ),
+        )
+
+        def recovered_or_rebind() -> dict[str, Any] | None:
+            state = self.runtime_snapshot()
+            self.journey_evidence["connectionRecoveryObserved"] = state
+            operation = state.get("operation") or {}
+            assistant = state.get("assistant") or {}
+            if (
+                operation.get("runState") == "completed"
+                and str(assistant.get("content") or "").strip()
+                and not assistant.get("loading")
+                and not assistant.get("error")
+            ):
+                return state
+            # The retry command is asynchronous; its old failed projection
+            # remains visible until admission/replay updates the same Turn.
+            if self.visible_element_state(
+                '[data-pt-agent-message-error-recovery="rebind-runtime"]',
+            ):
+                return {"needsRebind": True, "state": state}
+            return None
+
+        recovered = self.step(
+            "receive_response_for_original_input",
+            lambda: wait_until(recovered_or_rebind, "recovered response or explicit rebind"),
+        )
+        if recovered.get("needsRebind"):
+            self.journey_evidence["connectionRuntimeRebind"] = recovered["state"]
+            self.step(
+                "rebind_retired_connection_native",
+                lambda: self.click_visible(
+                    '[data-pt-agent-message-error-recovery="rebind-runtime"]',
+                    "explicitly switch retired runtime",
+                ),
+            )
+
+            def response_after_rebind() -> dict[str, Any] | None:
+                state = recovered_or_rebind()
+                return state if state and not state.get("needsRebind") else None
+
+            try:
+                recovered = self.step(
+                    "receive_response_after_explicit_rebind",
+                    lambda: wait_until(
+                        response_after_rebind,
+                        "recovered original Turn after rebind",
+                    ),
+                )
+            except JourneyError:
+                self.station_readback["connectionRecoveryObserved"] = self.conversation_readback(
+                    conversation_id,
+                )
+                self.station_readback["connectionRecoveryAttempts"] = self.harness(
+                    "getFoundationTurnEvidence",
+                    {"conversationId": conversation_id, "turnId": turn_id},
+                )
+                raise
+        require(recovered["operation"]["turnId"] == turn_id,
+                "credential recovery created a different Turn")
+        require(recovered["operation"]["conversationId"] == conversation_id,
+                "credential recovery created a different Topic")
+        self.journey_evidence["connectionRecovered"] = {
+            "prompt": prompt, "turnId": turn_id, "conversationId": conversation_id,
+            "response": recovered["assistant"]["content"], "runtimeSnapshot": recovered,
+        }
+        readback = self.conversation_readback(conversation_id)
+        users = [row for row in readback.get("messages", [])
+                 if row.get("turnId") == turn_id and row.get("role") == "user"]
+        require(len(users) == 1 and users[0].get("content") == prompt,
+                "credential recovery duplicated or changed the original input")
+        self.dom_evidence["connectionRecovered"] = self.wait_visible_element(
+            f'[data-pt-agent-message-id="{recovered["assistant"]["id"]}"]',
+            "response for original input",
+        )
+        self.station_readback["connectionRecovered"] = readback
+        self.station_readback["connectionRecoveredTrace"] = self.invoke_readback_command(
+            "agent_turn_trace_get", {"turn_id": turn_id},
+        )
+        self.station_readback["connectionRecoveredAttempts"] = self.harness(
+            "getFoundationTurnEvidence",
+            {"conversationId": conversation_id, "turnId": turn_id},
+        )
+        trace_entry = self.station_readback["connectionRecoveredTrace"].get("entry") or {}
+        trace_turn = trace_entry.get("turn") or {}
+        trace = trace_entry.get("trace") or {}
+        require(
+            trace_turn.get("turn_id") == turn_id
+            and trace_turn.get("conversation_id") == conversation_id
+            and trace_turn.get("user_input") == prompt
+            and trace_turn.get("final_response") == recovered["assistant"]["content"]
+            and any(call.get("provider") == self.provider_id
+                    and call.get("model") == self.model_id
+                    for call in trace.get("provider_calls", [])),
+            "recovery trace does not bind the original input, configured model and response",
+        )
+        failed_replay = self.station_readback["connectionFailureAttempts"]["diagnostics"]["replay"]
+        replay = self.station_readback["connectionRecoveredAttempts"]["diagnostics"]["replay"]
+        failed_attempts = failed_replay.get("attempts") or []
+        attempts = replay.get("attempts") or []
+        require(len(failed_attempts) == 1 and len(attempts) > 1,
+                "recovery must retain a failed attempt and admit a new attempt")
+        failed_attempt = failed_attempts[0]
+        completed_attempt = max(attempts, key=lambda row: row["index"])
+        require(
+            failed_attempt.get("status") == 12
+            and any(row.get("attemptId") == failed_attempt["attemptId"]
+                    and row.get("status") == 12 for row in attempts)
+            and completed_attempt.get("status") == 11
+            and not completed_attempt.get("errorCode")
+            and completed_attempt["runtimeSnapshot"]["providerId"] == self.provider_id
+            and completed_attempt["runtimeSnapshot"]["modelId"] == self.model_id,
+            "recovery changed failure history or did not complete the configured runtime",
+        )
+        input_hash = hashlib.sha256(prompt.encode()).hexdigest()
+        for evidence, attempt_id in (
+            (failed_replay, failed_attempt["attemptId"]),
+            (replay, completed_attempt["attemptId"]),
+        ):
+            require(any(
+                ledger.get("attemptId") == attempt_id
+                and any(segment.get("type") == 13 and segment.get("decision") == 1
+                        and segment.get("contentHash") == input_hash
+                        and f"turn:{turn_id}:input" in segment.get("sourceRefs", [])
+                        for segment in ledger.get("segments", []))
+                for ledger in evidence.get("contextLedgers", [])
+            ), "recovery attempt did not include the unchanged original input")
+        self.screenshots["credential-recovered-original-input"] = self.driver.get_screenshot_as_png()
+        self.assertions.append({
+            "id": "agent.core-chat.credential-recovery-preserves-input", "status": "pass",
+        })
+
     def run_turn(self) -> None:
         self.step("login", self.login)
         self.step("navigate_and_configure", self.navigate_and_configure)
@@ -3256,6 +3963,13 @@ class AgentNativeJourney:
 
     def cleanup_lifecycle_fixtures(self) -> list[str]:
         failures: list[str] = []
+        context_fixture = getattr(self, "context_window_fixture", None)
+        if context_fixture is not None:
+            try:
+                self.journey_evidence["contextWindowFixtureCleanup"] = context_fixture.close()
+                self.context_window_fixture = None
+            except Exception as error:
+                failures.append(f"Context window fixture cleanup: {error}")
         if self.driver is None:
             if (self.lifecycle_fixture_ids or self.cli_provider_fixture
                     or self.chat_provider_fixture_ids or self.chat_provider_restore
@@ -3308,6 +4022,7 @@ class AgentNativeJourney:
                     "skills_delete",
                     {
                         "agent_id": skill["agentId"],
+                        "library_scope": skill.get("libraryScope", 1),
                         "id": skill["skillId"],
                     },
                 )
@@ -3317,6 +4032,25 @@ class AgentNativeJourney:
                     f"Chat Suite Skill {skill.get('skillId', '')} cleanup: {error}"
                 )
         for agent_id in reversed(tuple(self.lifecycle_fixture_ids)):
+            if (self.journey in {"chat-conversation", "clarification-restore", "workspace-read"}
+                    or (self.journey in RETAINED_DEVICE_JOURNEYS
+                        and self.journey_evidence.get("requestStarted")
+                        and not self.journey_evidence.get("workspaceTurnSettled"))):
+                try:
+                    self.station_readback["fixtureTurnCleanup"] = self.harness(
+                        "cancelWorkspaceReadFixtureTurn", {"agentId": agent_id}, timeout=30,
+                    )
+                except Exception as error:
+                    failures.append(f"Native tool turn cleanup: {error}")
+            for object_ref in sorted(self.owned_workspace_object_refs):
+                try:
+                    result = self.invoke_readback_command(
+                        "oss_delete_file", {"key": object_ref},
+                    )
+                    self.station_readback.setdefault("privateCopyCleanup", []).append(result)
+                    self.owned_workspace_object_refs.remove(object_ref)
+                except Exception as error:
+                    failures.append(f"Workspace artifact private copy cleanup: {error}")
             try:
                 self.harness(
                     "cleanupChatSuiteCapabilityBindings",
@@ -3329,9 +4063,10 @@ class AgentNativeJourney:
                 )
             try:
                 if self.station_agent_absent(agent_id) is None:
+                    preview = self.invoke_readback_command("agents_delete_preview", {"id": agent_id})
                     self.invoke_readback_command(
                         "agents_delete",
-                        {"id": agent_id},
+                        {"id": agent_id, "expected_scope_hash": preview.get("scopeHash") or preview.get("scope_hash")},
                     )
                     wait_until(
                         lambda: self.station_agent_absent(agent_id),
@@ -3469,6 +4204,14 @@ class AgentNativeJourney:
 
     def cleanup(self) -> dict[str, Any]:
         failures = self.cleanup_minimum_usable_resources()
+        if self.first_turn_provider_fixture:
+            try:
+                self.invoke_readback_command(
+                    "provider_delete", {"id": self.first_turn_provider_fixture},
+                )
+                self.first_turn_provider_fixture = None
+            except Exception as error:
+                failures.append(f"Owned Provider cleanup: {error}")
         failures.extend(self.cleanup_lifecycle_fixtures())
         if (
             self.direct_fault_proxy is not None
@@ -3531,9 +4274,18 @@ class AgentNativeJourney:
                 self.proxy.close()
             self.tauri_driver = None
             self.driver = None
+            if audit.get("processesReleased") is True and self.run_root.exists():
+                try:
+                    shutil.rmtree(self.run_root)
+                except OSError as error:
+                    failures.append(f"local fixture cleanup: {error}")
+            local_fixture_root_released = not self.run_root.exists()
+            if not local_fixture_root_released:
+                failures.append(f"local fixture root remains: {self.run_root}")
             self.cleanup_evidence = {
                 "status": "failed" if failures else "passed",
                 "runtimeBinding": audit,
+                "localFixtureRootReleased": local_fixture_root_released,
                 "failures": failures,
             }
             return self.cleanup_evidence
@@ -3549,7 +4301,7 @@ class AgentNativeJourney:
             self.proxy.close()
         if self.desktop_log.is_file():
             try:
-                self.desktop_log_bytes = self.desktop_log.read_bytes()
+                self.desktop_log_bytes += self.desktop_log.read_bytes()
             except OSError as error:
                 failures.append(f"desktop-log: {error}")
         shutil.rmtree(self.run_root, ignore_errors=True)
@@ -3590,16 +4342,21 @@ def run_journey(journey_name: str) -> int:
     status = "failed"
     failure = ""
     runner: AgentNativeJourney | None = None
+    suite_runtime: dict[str, Any] | None = None
     with ArtifactSession(repo_root=REPO_ROOT, gate_id=gate_id) as artifacts:
         started_at = now_iso()
         try:
             runner = AgentNativeJourney(journey_name)
+            if journey_name == "workspace-artifact":
+                prepare_workspace_artifact_suite(runner)
             if journey_name == "minimum-usable-chat":
                 runner.step(
                     "seed_native_actor_identity",
                     runner.seed_minimum_usable_actor_identity,
                 )
             runner.step("start_native_runtime", runner.start)
+            if journey_name == "workspace-artifact":
+                record_workspace_artifact_client(runner)
             runner.step(
                 "station_transport_health",
                 runner.verify_station_transport_health,
@@ -3615,11 +4372,86 @@ def run_journey(journey_name: str) -> int:
                 runner.run_cli_provider()
             elif journey_name == "minimum-usable-chat":
                 runner.run_minimum_usable_chat()
+            elif journey_name == "first-turn":
+                runner.run_first_turn()
+            elif journey_name == "workspace-read":
+                run_workspace_read(runner, wait_until, require)
+            elif journey_name == "workspace-artifact":
+                run_workspace_artifact(runner, wait_until, require)
+            elif journey_name == "workspace-diff":
+                run_workspace_diff(runner, wait_until, require)
+            elif journey_name == "workspace-command":
+                run_workspace_command(runner, wait_until, require)
+            elif journey_name == "workspace-order":
+                run_workspace_order(runner, wait_until, require)
+            elif journey_name == "workspace-stop":
+                from tooling.acceptance.gates.agent.workspace_stop_journey import run_workspace_stop
+                run_workspace_stop(runner, wait_until, require)
+            elif journey_name == "window-close-restore":
+                from tooling.acceptance.gates.agent.window_close_restore_journey import run_window_close_restore
+                run_window_close_restore(runner)
+            elif journey_name == "rate-limit-retry":
+                from tooling.acceptance.gates.agent.rate_limit_retry_journey import run_rate_limit_retry
+                run_rate_limit_retry(runner)
+            elif journey_name == "topic-model-scope":
+                from tooling.acceptance.gates.agent.topic_model_scope_journey import run_topic_model_scope
+                run_topic_model_scope(runner)
+            elif journey_name == "queue-edit":
+                from tooling.acceptance.gates.agent.queue_edit_journey import run_queue_edit
+                run_queue_edit(runner)
+            elif journey_name == "agent-delete-scope":
+                from tooling.acceptance.gates.agent.agent_delete_scope_journey import run_agent_delete_scope
+                run_agent_delete_scope(runner)
+            elif journey_name == "context-compaction":
+                from tooling.acceptance.gates.agent.context_compaction_journey import run_context_compaction
+                run_context_compaction(runner)
+            elif journey_name == "skill-zip-scope":
+                from tooling.acceptance.gates.agent.skill_zip_scope_journey import run_skill_zip_scope
+                run_skill_zip_scope(runner)
+            elif journey_name == "browser-screenshot-scope":
+                from tooling.acceptance.gates.agent.browser_screenshot_scope_journey import run_browser_screenshot_scope
+                run_browser_screenshot_scope(runner)
+            elif journey_name == "browser-dock-input":
+                from tooling.acceptance.gates.agent.browser_dock_input_journey import run_browser_dock_input
+                run_browser_dock_input(runner)
+            elif journey_name == "topic-isolation":
+                from tooling.acceptance.gates.agent.topic_isolation_journey import run_topic_isolation
+                run_topic_isolation(runner)
+            elif journey_name == "clarification-restore":
+                from tooling.acceptance.gates.agent.clarification_restore_journey import run_clarification_restore
+                run_clarification_restore(runner)
+            elif journey_name == "mcp-binding-revocation":
+                from tooling.acceptance.gates.agent.mcp_binding_revocation_journey import run_mcp_binding_revocation
+                run_mcp_binding_revocation(runner)
             else:
                 runner.run_turn()
             status = "passed"
         except Exception as error:  # noqa: BLE001 - Gate must persist failure evidence.
             failure = str(error)
+            if runner is not None and runner.driver is not None:
+                if "capabilitySessionUnavailable" in failure:
+                    try:
+                        runner.station_readback["capabilitySessionFailure"] = runner.harness(
+                            "debugCapabilitySnapshot",
+                        )
+                        runner.dom_evidence["capabilityFailureRuntime"] = runner.runtime_snapshot()
+                    except Exception as diagnostic_error:
+                        runner.station_readback["capabilitySessionFailure"] = {
+                            "diagnosticError": str(diagnostic_error),
+                        }
+                if runner.tauri_driver is not None and isinstance(
+                    runner.tauri_driver.launcher, MakeDesktopLauncher,
+                ):
+                    try:
+                        runner.desktop_log_bytes += runner.tauri_driver.launcher.managed_runtime_log_bytes()
+                    except OSError as log_error:
+                        runner.station_readback["nativeLogCaptureFailure"] = {
+                            "error": str(log_error),
+                        }
+                try:
+                    runner.screenshots["first-failure"] = runner.driver.get_screenshot_as_png()
+                except Exception:
+                    pass
         finally:
             cleanup = (
                 runner.cleanup()
@@ -3634,6 +4466,14 @@ def run_journey(journey_name: str) -> int:
                     if failure
                     else f"cleanup failed: {cleanup_failure}"
                 )
+            if runner is not None and getattr(runner, "workspace_artifact_suite", None) is not None:
+                suite_runtime = finish_workspace_artifact_suite(runner, cleanup)
+                if suite_runtime["result"] != "PASS":
+                    status = "failed"
+                    if not failure:
+                        failure = "Artifact Suite runtime contract failed: " + "; ".join(
+                            row["detail"] for row in suite_runtime["findings"]
+                        )
 
         attachment_journey = journey_name == "attachment"
         cli_provider_journey = journey_name == "cli-provider"
@@ -3704,6 +4544,150 @@ def run_journey(journey_name: str) -> int:
                 "Stop cancels only its owner; native restart restores a stoppable "
                 "turn and one terminal assistant with admitted user lineage."
             )
+        elif journey_name == "first-turn":
+            phase = "Core Chat First Live Turn"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "One native text turn uses an existing configured model, "
+                "persists one admitted lineage, and remains visible in the "
+                "same Topic after reentry. Other core-chat clauses remain unproven."
+            )
+        elif journey_name == "workspace-read":
+            phase = "Authorized Desktop Workspace Read"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "U02 uses the selected Standard workspace for real native file reads "
+                "and fails closed for a synthetic file outside the grant."
+            )
+        elif journey_name == "workspace-artifact":
+            phase = "Desktop Workspace Artifact Delivery"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U03 generates, opens and downloads a byte-identical workspace artifact."
+        elif journey_name == "workspace-diff":
+            phase = "Desktop Workspace Artifact Changes"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U04 shows receipt-backed file changes and preserves native exports."
+        elif journey_name == "workspace-command":
+            phase = "Desktop Workspace Command Verification"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U05 runs an admitted workspace verification and checks the next dispatch after revocation."
+        elif journey_name == "workspace-order":
+            phase = "Same-turn Station Replay and Native Reader"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U06 compares real ordered Station events with the native reader of the same turn."
+        elif journey_name == "workspace-stop":
+            phase = "Native Turn Stop and Partial Artifact"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U11 stops new writes while preserving completed file bytes after cancellation and budget cutoff."
+        elif journey_name == "window-close-restore":
+            phase = "Native Nonterminal Snapshot Reload and Close Restoration"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "U12 verifies actual transport loss, native non-terminal snapshot reload and "
+                "later original event delivery, then physical window closure, Station completion "
+                "and original Topic/artifact restoration without repeated dispatch."
+            )
+        elif journey_name == "rate-limit-retry":
+            phase = "Native 429 and Same-Provider Credential Recovery Baselines"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "U13 checks a typed Provider 429 with explicit same-Turn retry, and separately "
+                "an upstream 401 followed by a Dashboard credential update and retry. It does "
+                "not verify enforced backoff or unknown receipts."
+            )
+            if os.environ.get("PT_U13_SCENARIO") == "receipt-cold-restart":
+                phase = "Native File Receipt Cold Restart"
+                gate_claim = (
+                    "One selected U13 file receipt boundary: cold native process restart, "
+                    "original ToolCall recovery, retained user edit, and no repeated write. "
+                    "This result does not prove the other receipt boundary, 429, or credential recovery."
+                )
+            if os.environ.get("PT_U13_SCENARIO") == "turn-direction-boundary":
+                phase = "Native Original Turn Direction Boundary"
+                case = os.environ.get("PT_U14_DIRECTION_CASE", "positive")
+                gate_claim = (
+                    f"One selected original {case} direction case at its exact receipt boundary. "
+                    "Only the actual assertions in this result were exercised; other direction cases remain unverified."
+                ) if case != "positive" else (
+                    "One selected original receipt boundary proves retained/withdrawn directions, "
+                    "idempotent receipt, unchanged FIFO identity, original A result in actual next "
+                    "Provider input, and revised B file bytes. CR-05 also proves native cold restart. "
+                    "Cancellation, revocation and unknown side-effect competition remain unverified."
+                )
+        elif journey_name == "agent-delete-scope":
+            phase = "Native Reviewed Agent Deletion and Partial Cleanup Recovery"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "U21 checks concrete active-work blockers, deletion after Stop, unchanged original "
+                "artifact versions and user files, changed-scope rejection, and same-dialog actual "
+                "partial external cleanup recovery with completed members attempted only once."
+            )
+        elif journey_name == "context-compaction":
+            phase = "Native Durable Context Window and Atomic Publication Recovery"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "U16 checks published context epochs, reuse after native restart, preserved original "
+                "history and recovery after actual transaction failure. This is a bounded functional "
+                "Journey, not a formal Acceptance or general model quality claim."
+            )
+        elif journey_name == "skill-zip-scope":
+            phase = "Native Settings ZIP Import Scope Baseline"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U19 observes actual ZIP import, scope and target Agent picker without assuming adoption."
+        elif journey_name == "browser-screenshot-scope":
+            phase = "Native Browser Screenshot Boundary"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U22 observes real Dock screenshot bytes and the actual tools offered to the model."
+        elif journey_name == "topic-model-scope":
+            phase = "Native Direct Topic Model Scope"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U18 compares actual Direct calls and the existing Topic model switch boundary."
+        elif journey_name == "queue-edit":
+            phase = "Native Pending Turn Queue Edit"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "U09 checks visible explicit FIFO admission, original-position editing, cancellation, "
+                "offline drafts and physical reopen before one execution of the edited input."
+            )
+        elif journey_name == "browser-dock-input":
+            phase = "Native Browser Dock Input and Same-Task Handoff"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = (
+                "U24 checks native Dock input, durable takeover, explicit same-origin lost-tab replacement, "
+                "human login, fresh signed images and live-model continuation of the original task, "
+                "then verifies duplicate return and stale-lease rejection."
+            )
+        elif journey_name == "topic-isolation":
+            phase = "Native Topic and Actor Isolation"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U08 checks a live Topic switch, archived history and a delayed old actor result."
+        elif journey_name == "clarification-restore":
+            phase = "Native Pending Clarification Restore"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U10 restores the same pending question and verifies accepted, duplicate, and expired decisions."
+        elif journey_name == "mcp-binding-revocation":
+            phase = "Native MCP Binding Revocation"
+            bom = ["agent-core-chat-loop"]
+            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
+            gate_claim = "U20 settles one dispatched MCP call and denies the next call after disabling its binding."
         else:
             phase = "Residual Product Closure"
             bom = ["R6"]
@@ -3717,6 +4701,12 @@ def run_journey(journey_name: str) -> int:
                 "equal to Station readback, identity-boundary teardown, and "
                 "resource cleanup."
             )
+        assertions = runner.assertions if runner is not None else []
+        if journey_name in DIRECT_DEVELOPMENT_JOURNEYS:
+            assertions = [
+                {**row, "name": row["id"], "passed": row["status"] == "pass"}
+                for row in assertions
+            ]
         report = {
             "artifactKind": "acceptance-gate-evidence-report",
             "gateId": gate_id,
@@ -3732,7 +4722,7 @@ def run_journey(journey_name: str) -> int:
             "startedAt": started_at,
             "completedAt": now_iso(),
             "steps": runner.steps if runner is not None else [],
-            "assertions": runner.assertions if runner is not None else [],
+            "assertions": assertions,
             "runtimeManifest": (
                 runner.runtime_manifest_ref
                 if runner is not None
@@ -3745,6 +4735,7 @@ def run_journey(journey_name: str) -> int:
             "journeyEvidence": (
                 runner.journey_evidence if runner is not None else {}
             ),
+            "suiteRuntime": suite_runtime,
             "cleanup": cleanup,
             "error": failure,
         }
@@ -3766,6 +4757,10 @@ def run_journey(journey_name: str) -> int:
             report,
             role="report",
         )
+        if suite_runtime is not None:
+            artifacts.write_json(
+                "evidence/suite-runtime.json", suite_runtime, role="suite-runtime",
+            )
         artifacts.write_json(
             "evidence/receiver-dom.json",
             {
@@ -3809,6 +4804,19 @@ def run_journey(journey_name: str) -> int:
                 runner.desktop_log_bytes,
                 media_type="text/plain",
             )
+        if runner is not None:
+            for filename, contents in runner.workspace_downloads.items():
+                artifacts.write_bytes(
+                    f"evidence/{filename}", contents,
+                    media_type={".md": "text/markdown", ".csv": "text/csv"}.get(Path(filename).suffix, "text/plain"),
+                    role=f"downloaded-workspace-artifact-{filename}",
+                )
+            for name, screenshot in runner.screenshots.items():
+                artifacts.write_bytes(
+                    f"screenshots/{name}.png", screenshot,
+                    media_type="image/png",
+                    role="screenshot" if name == "first-turn" else f"screenshot-{name}",
+                )
         artifacts.complete(
             status=status,
             completion_status="DONE" if status == "passed" else "FAILED",

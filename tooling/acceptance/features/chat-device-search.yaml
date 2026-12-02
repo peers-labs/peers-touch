@@ -38,7 +38,8 @@
       "opening historical messages and thread replies focuses the actual Chat target",
       "return, reopen, repeat and backspace restore results without another source query",
       "pending input retains readable rows and their displayed query; newest draft commits atomically without moving the field or list",
-      "explicit refresh queries the source; real edits and actor hide update receiver Search",
+      "real edits and actor hide update receiver Search through original-owner invalidation",
+      "message rows show one sender and time, use 44px rows and proportional clipped text in wide, short and narrow windows; Search has no permanent bottom toolbar",
       "Functions opens real Settings; empty and invalid queries recover visibly",
       "logout clears Search; switching accounts in the same native window isolates results"
     ]

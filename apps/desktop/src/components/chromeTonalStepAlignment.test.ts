@@ -2,7 +2,8 @@
 // level-3 content field) separate by a neutral tonal step, never by an opaque
 // vertical hairline. This is north-star frame grammar #2 — "Chrome 分区靠材质，
 // 不靠发丝线"; a border between chrome columns reads as a backend tile frame.
-// Level-2 columns carry the subtle fill, level-3 fields the brightest surface.
+// Chat's catalogue/reading roles follow north-star frame grammar #2,
+// accepted 2026-11-16; Settings retains its subtle/surface role mapping.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -43,14 +44,14 @@ describe('settings scroll lanes share one fixed right boundary', () => {
   });
 });
 
-describe('level-2 chrome columns use the subtle fill, not a vertical hairline', () => {
+describe('level-2 chrome columns use their catalogue material without a vertical hairline', () => {
   // Match the actual declaration (`border-right:`), not the word in comments.
   const noVerticalHairline = (body: string) =>
     expect(body).not.toMatch(/border-right\s*:/);
 
-  it('paints the chat session column subtle with no border-right', () => {
+  it('paints the chat session column catalogue with no border-right', () => {
     const sessions = rule(chatCss, '.sc-sessions');
-    expect(sessions).toContain('background: var(--pt-subtle)');
+    expect(sessions).toContain('background: var(--pt-catalog)');
     noVerticalHairline(sessions);
   });
 
@@ -74,9 +75,9 @@ describe('level-2 chrome columns use the subtle fill, not a vertical hairline', 
 });
 
 describe('level-3 content fields are the brightest surface', () => {
-  it('keeps the conversation on the white surface material', () => {
+  it('keeps the conversation on the reading material', () => {
     expect(rule(chatCss, '.sc-conversation')).toContain(
-      'background: var(--pt-surface)',
+      'background: var(--pt-reading)',
     );
   });
 

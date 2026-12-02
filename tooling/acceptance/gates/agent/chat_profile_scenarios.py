@@ -167,7 +167,8 @@ def prepare_prompt_fixture(runner: AgentNativeJourney) -> dict[str, str]:
             "capabilities": model_capability_config({
                 "streaming": True,
                 "native-tools": True,
-                "image-input": False,
+                "image-input": runner.journey in {"browser-screenshot-scope", "mcp-binding-revocation"},
+                "audio-input": runner.journey == "mcp-binding-revocation",
             }),
         },
     )

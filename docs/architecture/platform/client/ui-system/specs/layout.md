@@ -26,6 +26,9 @@ owns allocation, admission, reversal, cancellation, element budgets and
 retained working state. The host provides content, business intent, localized
 separator label and preference persistence. UI owns observer/RAF cleanup.
 Both Desktop and canonical prototype consume this implementation.
+Their detail/thread envelopes consume `ChatLeafSurface` through the public
+`@peers-touch/ui-composite/chat` entry. It draws the full-height neutral edge
+inside the allocated leaf width; the assembly still owns width and motion.
 Catalogue presentation restores left-aligned names and direct tab/search/new
 controls at 200px exposure; Segmented owns the measured label fit. That
 budget is independent of the stable drag width, which can be any value in
@@ -223,6 +226,9 @@ Page/Presentation Owner管layout及alive；UI管resize。人员映射：OWNER_UN
 
 - axis=horizontal/vertical；默认 horizontal。
 - state=expanded/collapsed；默认 expanded。
+- Web `resizeEdge=start/end` 默认 end；start 将手柄放在左/上边界，并反转
+  指针及箭头调整方向。拖拽从已 clamp 的可见尺寸起算。start 手柄留在
+  面板边界内，因此覆盖宿主到最大尺寸后仍能继续向回拖拽。
 - bounds=owner-min/max；必供，偏好恢复须clamp。
 
 禁止：无键盘resize、拖超bounds、折叠丢draft、whole content作为handle。
@@ -246,6 +252,10 @@ resize draft→commit size；collapse记录上次尺寸；restore有效尺寸；
 - **选择**：bounds
 - **触发与可观察结果**：扩展面板不挤主任务到不可用
 - **失败、等待与恢复**：新窗口clamp旧偏好。
+- Agent Workbench 的 Page Owner 将 Panel 固定在对话容器右缘作为覆盖层，
+  最大宽度取整个对话容器。对话不因工作区打开或调宽重新排版；只在完全
+  被覆盖时置为 inert，收窄或折叠后恢复原内容和交互。Panel 只拥有 resize，
+  不引入窗口拖动、遮罩或第二份对话状态。
 
 <a id="ui.spec.draggablepanel.case.03"></a>
 #### 折叠恢复

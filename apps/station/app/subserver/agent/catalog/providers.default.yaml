@@ -323,7 +323,7 @@ providers:
     default_base_url: ""
     runtime_kind: cli
     cli_argv: [traecli, --json, exec, --skip-git-repo-check, "-"]
-    model_catalog_argv: [traecli, debug, models]
+    model_catalog_argv: [traecli, debug, models, --bundled]
     default_model: default
     default_timeout_seconds: 120
     workspace_policy: isolated-agent-workspace

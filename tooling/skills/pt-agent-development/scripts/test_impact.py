@@ -163,6 +163,42 @@ class AgentImpactTests(unittest.TestCase):
             result["classification"]["sourceFreezeBeforeFormalGate"]
         )
 
+    def test_core_chat_and_executor_paths_use_their_existing_owner(self) -> None:
+        for path, owner in [
+            ("apps/desktop/src/components/ChatInput.tsx", "DESKTOP_UI"),
+            ("apps/desktop/src/components/messages/WorkspaceToolReadCard.tsx", "DESKTOP_UI"),
+            ("apps/desktop/src/store/workspaceFs.test.ts", "DESKTOP_UI"),
+            ("apps/desktop/src/storage/desktopAgentComposerDrafts.ts", "DESKTOP_UI"),
+            ("apps/desktop/src-tauri/src/application/desktop_executor_worker/resource_registry/media.rs", "DESKTOP_HOST"),
+        ]:
+            with self.subTest(path=path):
+                result = self.classify(path)
+                self.assertEqual(result["changeKinds"], [owner])
+                self.assertEqual(result["classification"]["unclassifiedPaths"], [])
+                self.assertFalse(result["classification"]["ownershipSplitRequired"])
+
+    def test_shared_dependencies_do_not_start_an_agent_task_alone(self) -> None:
+        dependencies = [
+            "apps/station/app/subserver/oss/service/owned_file_reader.go",
+            "apps/station/app/subserver/oss/service/file_service_test.go",
+            "apps/desktop/src-tauri/src/application/browser/agent_tools.rs",
+            "packages/locales/en/chat.json",
+            "docs/client/desktop/runtime-projections.md",
+            "docs/client/common/ui-identity/modules/agent/README.md",
+        ]
+        for path in dependencies:
+            with self.subTest(path=path):
+                result = self.classify(path)
+                self.assertEqual(result["state"], "NOT_APPLICABLE")
+                self.assertEqual(result["requirements"]["targetSelectors"], [])
+        result = self.classify(
+            "apps/station/app/subserver/agent/service/turn_service.go",
+            *dependencies,
+        )
+        self.assertEqual(result["classification"]["unclassifiedPaths"], [])
+        self.assertFalse(result["classification"]["ownershipSplitRequired"])
+        self.assertEqual(result["proof"]["action"], "REPROVE_REQUIRED")
+
     def test_acceptance_change_reproves_without_product_deploy(self) -> None:
         result = self.classify(
             "tooling/acceptance/gates/agent/native_agent_runner.py"
@@ -204,6 +240,26 @@ class AgentImpactTests(unittest.TestCase):
         self.assertEqual(
             unrelated["classification"]["unclassifiedPaths"],
             ["apps/desktop/src/components/settings/About.tsx"],
+        )
+
+    def test_original_agent_replay_receiver_is_a_desktop_ui_change(self) -> None:
+        result = self.classify(
+            "apps/desktop/src/runtimes/chatRuntime.ts",
+            "apps/desktop/src/store/streaming/handler.ts",
+            "apps/desktop/src/store/streaming/handler.queuedTerminal.test.ts",
+            "apps/desktop/src/services/desktop_api.ts",
+            "apps/desktop/src/services/api.test.ts",
+            "apps/desktop/src/store/chat.ts",
+            "apps/desktop/src/store/chat.admissionRecovery.test.ts",
+            "apps/desktop/src/store/chat.turnQueueBinding.test.ts",
+        )
+        self.assertEqual(result["state"], "DECIDED")
+        self.assertEqual(result["changeKinds"], ["DESKTOP_UI"])
+        self.assertEqual(result["requirements"]["targetSelectors"], ["desktop-native"])
+        self.assertFalse(result["classification"]["ownershipSplitRequired"])
+        self.assertEqual(
+            self.classify("apps/desktop/src/runtimes/socialRuntime.ts")["state"],
+            "POLICY_REQUIRED",
         )
 
     def test_generic_runtime_profile_routes_to_acceptance_owner(self) -> None:
@@ -287,6 +343,26 @@ class AgentImpactTests(unittest.TestCase):
         self.assertEqual(result["changeKinds"], [])
         self.assertEqual(result["requirements"]["targetSelectors"], [])
 
+    def test_native_driver_and_cell_image_do_not_anchor_agent_work(self) -> None:
+        result = self.classify(
+            "tooling/acceptance/drivers/native/linux_xdnd.py",
+            "tooling/acceptance/images/desktop-linux/remote_control.py",
+        )
+        self.assertEqual(result["state"], "NOT_APPLICABLE")
+        self.assertEqual(result["changeKinds"], [])
+        self.assertEqual(result["requirements"]["targetSelectors"], [])
+
+    def test_native_driver_dependency_retains_separate_infra_ownership(self) -> None:
+        result = self.classify(
+            "apps/station/app/subserver/agent/service/turn_service.go",
+            "tooling/acceptance/drivers/native/linux_x11.py",
+            "tooling/acceptance/images/desktop-linux/remote_control.py",
+        )
+        self.assertEqual(result["state"], "OWNERSHIP_SPLIT_REQUIRED")
+        self.assertEqual(result["classification"]["unclassifiedPaths"], [])
+        self.assertEqual(result["classification"]["separateOwnerRuleIds"],
+                         ["acceptance-infrastructure"])
+
     def test_path_decisions_are_deduplicated_and_ordered(self) -> None:
         result = self.classify(
             "tooling/scripts/local-dev/task-progress-store.mjs",
@@ -308,6 +384,16 @@ class AgentImpactTests(unittest.TestCase):
             "canonical and repository-relative",
         ):
             self.classify(" tooling/scripts/local-dev/task-progress-store.mjs")
+
+    def test_workspace_selection_and_worker_authority_are_desktop_host_changes(self) -> None:
+        result = self.classify(
+            "apps/desktop/src-tauri/src/application/desktop_executor_worker/supervisor.rs",
+            "apps/desktop/src-tauri/src/application/desktop_executor_worker/workspace_choices.rs",
+        )
+        self.assertEqual(result["changeKinds"], ["DESKTOP_HOST"])
+        self.assertEqual(result["classification"]["unclassifiedPaths"], [])
+        self.assertIn("desktop-native", result["requirements"]["targetSelectors"])
+        self.assertNotIn("station", result["requirements"]["targetSelectors"])
 
     def test_product_and_workflow_changes_require_ownership_split(self) -> None:
         result = self.classify(
