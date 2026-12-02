@@ -730,6 +730,18 @@ class DeviceSearchGate(NativeTwoClientGate):
         if pending:
             self.replay.finish_action(pending)
 
+    def input_keys(self, value: str, *keys: str, replay_name: str) -> None:
+        pending = self.replay.begin_action(replay_name, {
+            "kind": "query", "value": value, "admitted": True,
+        })
+        self.field().send_keys(*keys)
+        self.wait_js(
+            f"document.querySelector('.pt-search-field input')?.value === {json.dumps(value)}",
+            "Search key input acknowledgement",
+        )
+        self.settled()
+        self.replay.finish_action(pending)
+
     def submit_input(self, *, replay_name: str | None = None) -> None:
         # A same-intent return correctly retains selection. Submission is a
         # distinct action: move that retained cursor back to the input before
@@ -1237,6 +1249,9 @@ class DeviceSearchGate(NativeTwoClientGate):
         try:
             # press() intentionally focuses the field. Send Space directly to
             # the result, including key-up, and observe the delivered events.
+            pending = self.replay.begin_action("space_input", {
+                "kind": "query", "value": self.query + " ", "admitted": True,
+            })
             ActionChains(self.receiver.driver).send_keys(Keys.SPACE).perform()
             self.wait_js(
                 "document.activeElement === document.querySelector('.pt-search-field input')"
@@ -1246,6 +1261,7 @@ class DeviceSearchGate(NativeTwoClientGate):
             )
             self.settled()
             after = keyboard_state()
+            self.replay.finish_action(pending)
         finally:
             events = self.receiver.execute_script("""
                 for (const type of ['keydown', 'keyup', 'input', 'compositionend'])
@@ -1265,8 +1281,7 @@ class DeviceSearchGate(NativeTwoClientGate):
             and self.query in self.rows()
         ), {"before": before, "after": after})
         # Restore the original query before the unchanged cache assertions.
-        self.press(Keys.BACKSPACE)
-        self.settled()
+        self.input_keys(self.query, Keys.BACKSPACE, replay_name="space_backspace")
 
     def next_search_page(self, before_count: int, after_count: int, timeout: int) -> None:
         self.settled()
@@ -1318,9 +1333,10 @@ class DeviceSearchGate(NativeTwoClientGate):
             sample();
         """)
         try:
-            self.field().send_keys("z")
-            self.settled()
-            self.cached("backspace_cache", lambda: self.press(Keys.BACKSPACE))
+            self.input_keys(self.query + "z", "z", replay_name="continuity_suffix")
+            self.cached("backspace_cache", lambda: self.input_keys(
+                self.query, Keys.BACKSPACE, replay_name="backspace_cache",
+            ))
         finally:
             frames = self.receiver.execute_script(
                 "window.__searchContinuity.active = false; return window.__searchContinuity.frames;",

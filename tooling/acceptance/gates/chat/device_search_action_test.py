@@ -24,6 +24,7 @@ class DeviceSearchActionTests(unittest.TestCase):
         gate.wait_js = Mock()
         gate.settled = Mock(side_effect=lambda: events.append(("settled",)))
         gate.press = Mock(side_effect=lambda key: events.append(("key", key)))
+        gate.field = Mock(return_value=client.find_element.return_value)
         return gate, client, events
 
     def test_query_wraps_one_real_input_sequence_and_terminal_observation(self):
@@ -71,6 +72,26 @@ class DeviceSearchActionTests(unittest.TestCase):
         with self.assertRaises(GateError):
             gate.fill("线程", replay_name="query")
         client.find_element.assert_not_called()
+        gate.replay.finish_action.assert_not_called()
+
+    def test_backspace_records_real_keys_without_replacing_the_input(self):
+        gate, client, events = self.gate()
+        field = client.find_element.return_value
+        field.send_keys.side_effect = lambda *keys: events.append(("keys", keys))
+        gate.input_keys("线程", Keys.BACKSPACE, replay_name="backspace_cache")
+        self.assertEqual(events, [
+            ("before", "backspace_cache",
+             {"kind": "query", "value": "线程", "admitted": True}),
+            ("keys", (Keys.BACKSPACE,)), ("settled",), ("after", "backspace_cache"),
+        ])
+        field.clear.assert_not_called()
+
+    def test_failed_key_acknowledgement_keeps_the_action_incomplete(self):
+        gate, client, _ = self.gate()
+        gate.wait_js.side_effect = GateError("key input was not acknowledged")
+        with self.assertRaises(GateError):
+            gate.input_keys("线程z", "z", replay_name="continuity_suffix")
+        client.find_element.return_value.send_keys.assert_called_once_with("z")
         gate.replay.finish_action.assert_not_called()
 
 
