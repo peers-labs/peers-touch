@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import json
 import socket
 import sys
 import unittest
@@ -41,6 +42,18 @@ class MachineDevInputOwnerTest(unittest.TestCase):
         ):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 machine_dev_observation(self.context(**extra), root=ROOT)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS MachineDev owner")
+    def test_static_runner_qualifies_the_complete_catalog_command(self):
+        gate_id = "acceptance-run-static-gate"
+        gate = json.loads((ROOT / "tooling/acceptance/gates.yaml").read_text())["gates"][gate_id]
+        observation = machine_dev_observation(
+            {"gate": {"id": gate_id, **gate}, "source": {"commit": "candidate"},
+             "contextDigest": "candidate"},
+            root=ROOT,
+        )
+        self.assertEqual(observation["gateId"], gate_id)
+        self.assertEqual(observation["ownerId"], OWNER_ID)
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS MachineDev owner")
     def test_real_port_drift_changes_identity_and_preserves_the_listener(self):

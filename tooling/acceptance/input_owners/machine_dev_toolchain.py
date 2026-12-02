@@ -32,6 +32,7 @@ COMMANDS = {
     GATE_ID: COMMAND,
     "acceptance-run-static-gate": (
         "python3 tooling/scripts/acceptance-run-test.py && python3 -m unittest "
+        "tooling.acceptance.tests.test_e2e_preflight "
         "tooling.acceptance.tests.test_input_owner_diagnostics "
         "tooling.acceptance.tests.test_machine_dev_input_owner"
     ),
