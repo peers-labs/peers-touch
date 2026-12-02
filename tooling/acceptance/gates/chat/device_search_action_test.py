@@ -77,21 +77,32 @@ class DeviceSearchActionTests(unittest.TestCase):
     def test_backspace_records_real_keys_without_replacing_the_input(self):
         gate, client, events = self.gate()
         field = client.find_element.return_value
-        field.send_keys.side_effect = lambda *keys: events.append(("keys", keys))
-        gate.input_keys("线程", Keys.BACKSPACE, replay_name="backspace_cache")
+        gate.input_action("线程", lambda: gate.press(Keys.BACKSPACE),
+                          replay_name="backspace_cache")
         self.assertEqual(events, [
             ("before", "backspace_cache",
              {"kind": "query", "value": "线程", "admitted": True}),
-            ("keys", (Keys.BACKSPACE,)), ("settled",), ("after", "backspace_cache"),
+            ("key", Keys.BACKSPACE), ("settled",), ("after", "backspace_cache"),
         ])
         field.clear.assert_not_called()
+        field.send_keys.assert_not_called()
 
     def test_failed_key_acknowledgement_keeps_the_action_incomplete(self):
         gate, client, _ = self.gate()
         gate.wait_js.side_effect = GateError("key input was not acknowledged")
         with self.assertRaises(GateError):
-            gate.input_keys("线程z", "z", replay_name="continuity_suffix")
+            gate.input_action("线程z", lambda: gate.field().send_keys("z"),
+                              replay_name="continuity_suffix")
         client.find_element.return_value.send_keys.assert_called_once_with("z")
+        gate.replay.finish_action.assert_not_called()
+
+    def test_failed_before_observation_does_not_dispatch_the_original_key_action(self):
+        gate, _, _ = self.gate()
+        action = Mock()
+        gate.replay.begin_action.side_effect = GateError("original frame changed")
+        with self.assertRaises(GateError):
+            gate.input_action("线程", action, replay_name="backspace_cache")
+        action.assert_not_called()
         gate.replay.finish_action.assert_not_called()
 
 
