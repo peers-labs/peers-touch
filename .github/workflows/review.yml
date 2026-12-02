@@ -135,6 +135,7 @@ jobs:
           python3 tooling/scripts/review/pr-plan-input-test.py
           python3 -m unittest tooling.acceptance.tests.test_execution_plan
           python3 tooling/scripts/acceptance-plan-test.py
+          python3 tooling/scripts/acceptance-flow-consistency-test.py
           python3 tooling/scripts/acceptance-run-test.py
 
       - name: Run review framework gates

@@ -29,6 +29,7 @@ from tooling.acceptance.core.errors import EvidenceError  # noqa: E402
 from tooling.acceptance.core.proof import read_gate_proof  # noqa: E402
 from tooling.acceptance.core.execution_plan import (  # noqa: E402
     ExecutionPlanError,
+    catalog_baseline,
     changed_paths_for_plan,
     load_formal_plan,
 )
@@ -139,8 +140,11 @@ def resolve_changed_paths(
 
 def formal_closure_paths(plan: dict[str, Any]) -> list[str] | None:
     execution = plan.get("execution")
-    if not isinstance(execution, dict) or execution.get("mode") != "closure":
+    if not isinstance(execution, dict):
         return None
+    mode = execution.get("mode")
+    if mode not in {"closure", "completion", "full"}:
+        raise DetectorError("formal Acceptance plan has an invalid execution mode")
     formal_plan_ref = execution.get("formalPlan")
     if not isinstance(formal_plan_ref, str) or not formal_plan_ref:
         raise DetectorError(
@@ -159,7 +163,10 @@ def formal_closure_paths(plan: dict[str, Any]) -> list[str] | None:
     formal_plan_path = (REPO_ROOT / formal_plan_ref).resolve()
     try:
         formal_plan_path.relative_to(REPO_ROOT.resolve())
-        formal_plan = load_formal_plan(formal_plan_path)
+        formal_plan = load_formal_plan(
+            formal_plan_path,
+            closure=execution.get("closure") if mode == "closure" else None,
+        )
     except (ExecutionPlanError, OSError, ValueError) as error:
         raise DetectorError(
             f"cannot load formal closure plan {formal_plan_ref!r}: {error}"
@@ -184,7 +191,12 @@ def formal_closure_paths(plan: dict[str, Any]) -> list[str] | None:
             "formal closure Acceptance plan identity mismatch: "
             + json.dumps(mismatches, sort_keys=True)
         )
-    return changed_paths_for_plan(REPO_ROOT, formal_plan, "closure")
+    try:
+        return changed_paths_for_plan(
+            REPO_ROOT, formal_plan, mode, diff_range=execution.get("range"),
+        )
+    except ExecutionPlanError as error:
+        raise DetectorError(f"cannot inspect formal source range: {error}") from error
 
 
 def current_source_identity() -> tuple[str, str]:
@@ -210,7 +222,9 @@ def gate_entries(plan: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return entries
 
 
-def canonical_plan_for_paths(paths: list[str]) -> dict[str, Any]:
+def canonical_plan_for_paths(
+    paths: list[str], *, execution: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     planner_path = Path(__file__).with_name("acceptance-plan.py")
     spec = importlib.util.spec_from_file_location(
         "acceptance_plan_for_gap_detector",
@@ -221,10 +235,16 @@ def canonical_plan_for_paths(paths: list[str]) -> dict[str, Any]:
     planner = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(planner)
-        canonical = planner.plan(
-            REPO_ROOT / "tooling" / "acceptance",
-            paths,
-        )
+        root = REPO_ROOT / "tooling" / "acceptance"
+        catalog_changes = None
+        if execution is not None and planner.gate_catalog_path(root) in paths:
+            formal = load_formal_plan(REPO_ROOT / execution["formalPlan"])
+            baseline = execution.get("range") or formal.initial_head
+            if not baseline:
+                raise DetectorError("formal catalog comparison requires a source range")
+            baseline = catalog_baseline(REPO_ROOT, baseline)
+            catalog_changes = planner.changed_gate_ids(root, baseline)
+        canonical = planner.plan(root, paths, catalog_changed_gate_ids=catalog_changes)
     except (Exception, SystemExit) as error:
         raise DetectorError(
             f"cannot generate canonical Acceptance plan: {error}"
@@ -510,6 +530,17 @@ def detect(
             )
 
     obligations.update(selected)
+    unmapped = (canonical_plan if canonical_plan is not None else plan).get(
+        "unmapped_product_paths", []
+    )
+    if unmapped:
+        gaps.append(gap(
+            gap_type="BUSINESS_INJECTION_REQUIRED",
+            claim=claim,
+            owner_stage="PLAN",
+            required_closure="Map the declared Feature owners to the existing business Gates",
+            evidence=unmapped,
+        ))
     for gate_id in sorted(obligations):
         result = results.get(gate_id)
         gate = selected.get(gate_id, {})
@@ -580,7 +611,11 @@ def detect(
             )
             continue
 
-    proof_state = "PROVEN" if not gaps else "UNPROVEN"
+    proof_state = (
+        "UNPROVEN" if gaps
+        else "PROVEN" if obligations
+        else "NOT_APPLICABLE"
+    )
     return {
         "artifactKind": "acceptance-gap-report",
         "claim": claim,
@@ -631,6 +666,7 @@ def main() -> int:
         run = (
             load_json(Path(args.run))
             if args.run
+            else {"results": []} if not gate_entries(plan) and not args.require_gate and not args.contract
             else store.read_json(
                 store.latest_artifact_ref("acceptance-run", "run")
             )
@@ -657,11 +693,7 @@ def main() -> int:
             source_commit=source_commit,
             workspace_digest=workspace_digest,
             contract=contract,
-            canonical_plan=(
-                canonical_plan_for_paths(paths)
-                if args.plan
-                else None
-            ),
+            canonical_plan=canonical_plan_for_paths(paths, execution=plan.get("execution")),
         )
     except (DetectorError, EvidenceError) as error:
         sys.stderr.write(f"acceptance gap detector failed closed: {error}\n")
@@ -677,13 +709,14 @@ def main() -> int:
             role="gap-report",
         )
         proven = report["proofState"] == "PROVEN"
+        skipped = report["proofState"] == "NOT_APPLICABLE"
         session.complete(
-            status="passed" if proven else "failed",
-            completion_status="DONE" if proven else "PARTIAL",
+            status="passed" if proven else "skipped" if skipped else "failed",
+            completion_status="DONE" if proven or skipped else "PARTIAL",
             proof_status=report["proofState"],
         )
     sys.stdout.write(serialized)
-    return 0 if report["proofState"] == "PROVEN" else 1
+    return 0 if report["proofState"] in {"PROVEN", "NOT_APPLICABLE"} else 1
 
 
 if __name__ == "__main__":

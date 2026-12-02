@@ -90,6 +90,18 @@ class ChangedPathsTests(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+            (root / "src").mkdir()
+            (root / "src/example.py").write_text("original\n")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run([
+                "git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
+                "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+                "commit", "-m", "fixture",
+            ], cwd=root, check=True, capture_output=True)
+            baseline = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True,
+            ).stdout.strip()
             acceptance = root / "acceptance"
             acceptance.mkdir()
             (acceptance / "registry.yaml").write_text(
@@ -124,6 +136,16 @@ class ChangedPathsTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run([
+                "git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
+                "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+                "commit", "-m", "catalog",
+            ], cwd=root, check=True, capture_output=True)
+            baseline = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            (root / ".gitignore").write_text("plan.md\nprojection.json\n.gitignore\n")
             execution_plan = root / "plan.md"
             execution_plan.write_text(
                 f"""# Plan
@@ -131,7 +153,7 @@ class ChangedPathsTests(unittest.TestCase):
 > **Status**: active, approved for execution
 > **Branch**: `feat/example`
 > **Workspace ID**: `{'1' * 16}`
-> **Initial HEAD**: `{'a' * 40}`
+> **Initial HEAD**: `{baseline}`
 
 ## Acceptance Execution
 
@@ -152,85 +174,33 @@ class ChangedPathsTests(unittest.TestCase):
                 encoding="utf-8",
             )
             output = root / "projection.json"
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--root",
-                    str(acceptance),
-                    "--execution-plan",
-                    str(execution_plan),
-                    "--changed-file",
-                    "src/example.py",
-                    "--output",
-                    str(output),
-                ],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-            )
-
-            self.assertEqual(result.returncode, 0, result.stderr)
+            (root / "src/example.py").write_text("changed\n")
+            with patch.object(MODULE, "REPO_ROOT", root), patch.object(
+                sys, "argv", [str(SCRIPT), "--root", str(acceptance),
+                              "--execution-plan", str(execution_plan), "--output", str(output)],
+            ):
+                result_code = MODULE.main()
+            self.assertEqual(result_code, 0)
             projection = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(projection["candidate_gates"], ["cheap-gate", "runtime-gate"])
             self.assertEqual(
-                [gate["id"] for gate in projection["selected_gates"]],
-                ["cheap-gate"],
+                [gate["id"] for gate in projection["selected_gates"]], ["cheap-gate"],
             )
             self.assertEqual(projection["execution"]["mode"], "closure")
 
-            full = subprocess.run(
+    def test_modes_require_explicit_formal_plan(self) -> None:
+        for mode in ("--full", "--completion"):
+            result = subprocess.run(
                 [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--root",
-                    str(acceptance),
-                    "--execution-plan",
-                    str(execution_plan),
-                    "--changed-file",
-                    "src/example.py",
-                    "--full",
-                    "--output",
-                    str(output),
+                    sys.executable, str(SCRIPT), mode,
                 ],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(full.returncode, 0, full.stderr)
-            full_projection = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(
-                [gate["id"] for gate in full_projection["selected_gates"]],
-                ["cheap-gate", "runtime-gate"],
-            )
-            self.assertEqual(full_projection["execution"]["mode"], "full")
 
-            execution_plan.write_text(
-                execution_plan.read_text(encoding="utf-8").replace(
-                    '["cheap-gate", "runtime-gate"]',
-                    '["cheap-gate"]',
-                ),
-                encoding="utf-8",
-            )
-            drift = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--root",
-                    str(acceptance),
-                    "--execution-plan",
-                    str(execution_plan),
-                    "--changed-file",
-                    "src/example.py",
-                    "--output",
-                    str(output),
-                ],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(drift.returncode, 2)
-            self.assertIn("ACCEPTANCE_PLAN_DRIFT", drift.stderr)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("EXECUTION_PLAN_INPUT_REQUIRED", result.stderr)
 
     def test_head_includes_untracked_files(self) -> None:
         responses = [
@@ -431,6 +401,36 @@ class ChangedPathsTests(unittest.TestCase):
 
 
 class BehaviorRuleTests(unittest.TestCase):
+    def test_split_mobile_chat_components_retain_product_mapping(self) -> None:
+        for name in ("MobileChatComposer.tsx", "ChatOverlayHost.tsx"):
+            projection = MODULE.plan(
+                ROOT / "tooling/acceptance", [f"apps/mobile/src/pages/chat/{name}"],
+            )
+            self.assertIn(
+                "mobile-simulator-chat-contacts-e2e",
+                {gate["id"] for gate in projection["selected_gates"]},
+            )
+            self.assertEqual(projection["unmapped_product_paths"], [])
+
+    def test_swift_resource_script_has_only_packaging_scope(self) -> None:
+        projection = MODULE.plan(ROOT / "tooling/acceptance", [
+            "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.mjs",
+        ])
+        self.assertEqual(
+            [gate["id"] for gate in projection["selected_gates"]],
+            ["mobile-swift-resource-packaging-source"],
+        )
+        for path in (
+            "apps/mobile/src-tauri/gen/apple/Sources/peers-touch-mobile/main.mm",
+            "apps/mobile/src-tauri/gen/apple/peers-touch-mobile.xcodeproj/project.pbxproj",
+            "apps/mobile/src-tauri/gen/apple/peers-touch-mobile_iOS/Info.plist",
+        ):
+            projection = MODULE.plan(ROOT / "tooling/acceptance", [path])
+            self.assertIn(
+                "mobile-simulator-platform-e2e",
+                {gate["id"] for gate in projection["selected_gates"]},
+            )
+
     def selected_ids(self, path: str) -> set[str]:
         result = MODULE.plan(ROOT / "tooling" / "acceptance", [path])
         return {gate["id"] for gate in result["selected_gates"]}

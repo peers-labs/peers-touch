@@ -63,8 +63,12 @@ selection
 ```
 
 The Runner is the execution authority. Execution Plans are optional inputs:
-use one when a reviewed task supplies an explicit scope, or select Gates,
-completion scope, or full scope directly.
+use one when a reviewed task supplies an explicit scope, or select Gates
+directly. Plan Versions require `--closure <id> --range <base>...HEAD`;
+completion/full require `--execution-plan <plan.md>` and the current range.
+The Plan is a declaration, not completion evidence. Development self-checks use
+`--execution-policy development` and focused Gates. Empty obligations are
+`NOT_APPLICABLE`; unmapped declared product owners require business injection.
 
 ## Setup
 

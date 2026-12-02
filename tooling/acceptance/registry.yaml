@@ -2870,6 +2870,7 @@
       "when": {
         "paths": [
           "apps/mobile/src/features/chat/**",
+          "apps/mobile/src/pages/chat/**",
           "apps/mobile/src/components/BoundedList.tsx",
           "apps/mobile/src/components/boundedListRange.ts",
           "apps/mobile/scripts/check-bounded-lists.mjs",
@@ -3064,7 +3065,15 @@
       "when": {
         "paths": [
           "apps/mobile/src-tauri/src/platform/**",
-          "apps/mobile/src-tauri/gen/apple/**",
+          "apps/mobile/src-tauri/gen/apple/Sources/**",
+          "apps/mobile/src-tauri/gen/apple/peers-touch-mobile_iOS/**",
+          "apps/mobile/src-tauri/gen/apple/peers-touch-mobile.xcodeproj/**",
+          "apps/mobile/src-tauri/gen/apple/Assets.xcassets/**",
+          "apps/mobile/src-tauri/gen/apple/*.plist",
+          "apps/mobile/src-tauri/gen/apple/*.storyboard",
+          "apps/mobile/src-tauri/gen/apple/project.yml",
+          "apps/mobile/src-tauri/gen/apple/Podfile",
+          "apps/mobile/src-tauri/gen/apple/scripts/build-rust-code.sh",
           "apps/mobile/src-tauri/gen/android/**",
           "apps/mobile/src/styles.css",
           "apps/mobile/src/components/BoundedList.tsx",
@@ -3081,6 +3090,17 @@
         "mobile-simulator-platform-e2e",
         "mobile-hard-cut-static"
       ]
+    },
+    {
+      "id": "mobile-swift-resource-packaging",
+      "features": ["mobile-native-accessibility-performance"],
+      "when": {
+        "paths": [
+          "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.mjs",
+          "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.test.mjs"
+        ]
+      },
+      "require": ["mobile-swift-resource-packaging-source"]
     },
     {
       "id": "release-mobile-ios-desktop-operation-analysis",

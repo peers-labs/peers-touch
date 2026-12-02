@@ -15,6 +15,7 @@ fi
 usage() {
   cat <<'USAGE'
 Usage: submit-pipeline.sh [--base <base-ref>] [--range <git-range>]
+  [--execution-plan <formal-plan>]
   --integration-plan <external-json> --integration-results <external-json>
   --integration-review <external-json> [--skip-ci-gates]
 
@@ -29,6 +30,7 @@ skip_ci_gates=0
 integration_plan=""
 integration_results=""
 integration_review=""
+execution_plan="${PT_EXECUTION_PLAN:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -38,6 +40,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --range)
       diff_range="${2:?missing --range value}"
+      shift 2
+      ;;
+    --execution-plan)
+      execution_plan="${2:?missing --execution-plan value}"
       shift 2
       ;;
     --skip-ci-gates)
@@ -105,10 +111,11 @@ fi
 scope_plan="$(mktemp)"
 plan_resolution="$(mktemp)"
 trap 'rm -f "$scope_plan" "$plan_resolution"' EXIT
-python3 tooling/scripts/execution-plan.py \
-  --require-complete \
-  --allow-untracked \
-  > "$plan_resolution"
+plan_args=(--allow-untracked)
+if [[ -n "$execution_plan" ]]; then
+  plan_args+=(--plan "$execution_plan")
+fi
+python3 tooling/scripts/execution-plan.py "${plan_args[@]}" > "$plan_resolution"
 tracked="$(
   python3 - "$plan_resolution" <<'PY'
 import json
@@ -120,9 +127,10 @@ print("1" if result.get("tracked") is True else "0")
 PY
 )"
 if [[ "$tracked" == "1" ]]; then
+  execution_plan="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["plan"])' "$plan_resolution")"
   python3 tooling/scripts/acceptance-plan.py \
     --root tooling/acceptance \
-    --active-plan \
+    --execution-plan "$execution_plan" --range "$diff_range" \
     --completion \
     --output "$scope_plan" >/dev/null
 else
@@ -150,7 +158,7 @@ echo "mode: $([[ "$tracked" == "1" ]] && echo tracked || echo standalone)"
 echo "acceptance_scope: $([[ "$infra_only" == "1" ]] && echo infra || echo business-or-mixed)"
 
 echo
-echo "== Execution plan completion =="
+echo "== Explicit execution plan inspection =="
 cat "$plan_resolution"
 
 echo
@@ -169,15 +177,6 @@ else
   make acceptance-validate
 fi
 make acceptance-coverage-report
-if [[ "$tracked" == "1" ]]; then
-  python3 tooling/scripts/acceptance-plan.py \
-    --active-plan \
-    --completion
-else
-  python3 tooling/scripts/acceptance-plan.py \
-    --range "$diff_range"
-fi
-
 echo
 echo "== Acceptance CI gates =="
 make acceptance-run-ci PLAN="$scope_plan"

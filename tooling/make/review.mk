@@ -34,6 +34,8 @@ quality-evidence:
 
 review-submit:
 	tooling/scripts/review/submit-pipeline.sh --base "$(REVIEW_BASE)" \
+		$(if $(filter command line environment override,$(origin REVIEW_RANGE)),--range "$(REVIEW_RANGE)",) \
+		$(if $(EXECUTION_PLAN),--execution-plan "$(EXECUTION_PLAN)",) \
 		--integration-plan "$(INTEGRATION_PLAN)" \
 		--integration-results "$(INTEGRATION_RESULTS)" \
 		--integration-review "$(INTEGRATION_REVIEW)"

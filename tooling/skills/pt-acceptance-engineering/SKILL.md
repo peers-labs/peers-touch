@@ -167,11 +167,12 @@ material. Do not ask the user for another reset confirmation. Required reset
 refs, manifests, declarations, and receipts are generated audit records, not
 human authorization sources.
 
-For tracked work, Step 6 produces an impact projection and validates the
-Acceptance Execution contract already owned by the formal execution plan. It
-does not create another plan, choose the current closure, or promote candidate
-environment Gates into immediate execution. Scheduling belongs to the formal
-plan and `pt-execution-plan-guardian`.
+Step 6 produces an impact projection. The development workflow selects the
+verification mode and focused Gates from actual changes; the Runner owns that
+closed requested scope. A formal Plan is optional. When selected, provide its
+declared closure and current Git range explicitly and validate drift against
+its Acceptance Execution contract. Candidate environment Gates do not upgrade
+the workflow mode or authorize wider execution.
 
 Steps 1 through 3 are always required. `AUDIT` may stop after Step 3 or continue
 read-only through Steps 6, 8, and 9. `ADD`, `COMPLETE`, and `UPGRADE` continue

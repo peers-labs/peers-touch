@@ -47,6 +47,11 @@ Missing business injection remains `UNPROVEN` or
 
 Plans may supply an explicit scope, but are optional. The Runner remains the
 scope and execution authority for direct Gate, completion, and full modes.
+Plan Version callers provide a declared closure and current Git range explicitly.
+Completion/full use the corresponding declared Plan set and the same real range.
+Development self-checks select focused Gates with development policy. Registry
+impact cannot upgrade the workflow mode. Empty obligations are
+`NOT_APPLICABLE`; unmapped declared product owners are `UNPROVEN`.
 
 ## Proof Boundary
 

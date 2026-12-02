@@ -823,7 +823,7 @@
     },
     "acceptance-planner-framework-self": {
       "executionInputs": {"environmentKeys": [], "identityProbe": {"ownerId": "node-source-toolchain", "argv": ["python3", "-B", "-m", "tooling.acceptance.input_owners.node_toolchain", "--gate", "acceptance-planner-framework-self", "--tool", "node", "--tool", "python3", "--tool", "sh", "--tool", "env", "--tool", "git", "--node-import", "tooling/scripts/architecture/module-governance.mjs", "yaml"], "timeoutSeconds": 10}},
-      "command": "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 tooling/scripts/acceptance-plan-test.py",
+      "command": "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID sh -c 'python3 tooling/scripts/acceptance-plan-test.py && python3 tooling/scripts/acceptance-flow-consistency-test.py'",
       "timeout_seconds": 120,
       "environment": "local",
       "tier": "ci-cheap",
@@ -4106,6 +4106,13 @@
       "environment": "local",
       "tier": "ci-cheap",
       "description": "Validate final Mobile identity, lifecycle, persistence, gateway, and retired-path deletion contracts."
+    },
+    "mobile-swift-resource-packaging-source": {
+      "command": "node --test apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.test.mjs",
+      "timeout_seconds": 120,
+      "environment": "local",
+      "tier": "ci-cheap",
+      "description": "Run the existing Swift resource packaging regressions; this source check does not prove simulator product journeys."
     },
     "mobile-simulator-access-e2e": {
       "e2e": {
