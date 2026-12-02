@@ -11,7 +11,6 @@ import { TaskSummaryDock } from './summary/TaskSummaryDock';
 import { BranchesDock } from './branches/BranchesDock';
 import { WorkbenchAddMenu } from './WorkbenchAddMenu';
 import { WorkbenchFoldButton } from './WorkbenchFoldButton';
-import { WorkbenchRail } from './WorkbenchRail';
 import { WorkbenchResizeHandle } from './WorkbenchResizeHandle';
 import { WORKBENCH_TOOLS } from './workbenchTools';
 import './workbench.css';
@@ -63,7 +62,7 @@ export function WorkbenchPanel() {
     };
   }, [setPanelWidth, panelOpen]);
 
-  if (!panelOpen) return <WorkbenchRail />;
+  if (!panelOpen) return null;
 
   return (
     <aside

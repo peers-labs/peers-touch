@@ -384,6 +384,7 @@ def prepare_artifact_workspace(
     runner: AgentNativeJourney, workspace: Path, wait_until: Any, require: Any, *,
     include_edit: bool = False, include_command: bool = False,
     include_list: bool = False, include_write: bool = True, setup_model: Any = None,
+    include_coding: bool = False,
     thinking_mode: str = "disabled",
 ) -> dict[str, Any]:
     require(runner.runtime_binding is not None, "Workspace artifacts require the bound native runtime")
@@ -411,6 +412,7 @@ def prepare_artifact_workspace(
     bindings = runner.harness("prepareWorkspaceArtifactFixture", {
         "agentId": agent_id, "includeEdit": include_edit, "includeCommand": include_command,
         "includeList": include_list, "includeWrite": include_write,
+        "includeCoding": include_coding,
     })
     expected = {"filesystem.read": 3}
     if include_write:
@@ -421,6 +423,8 @@ def prepare_artifact_workspace(
         expected["filesystem.edit"] = 3
     if include_command:
         expected["shell.allowlist"] = 1
+    if include_coding:
+        expected.update({name: 3 for name in ("filesystem.glob", "filesystem.search", "filesystem.patch")})
     require(
         {row["capabilityId"]: row["approvalPolicy"] for row in bindings} == expected
         and all(row["agentId"] == agent_id and row["enabled"] for row in bindings),

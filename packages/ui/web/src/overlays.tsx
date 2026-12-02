@@ -264,7 +264,10 @@ function useTrigger(children: ReactNode, open: boolean, toggle: (value: boolean)
       }
     },
   });
-  return { trigger, anchor, inputMode: mode.current };
+  // A Tooltip/Badge wrapper anchors the layer; focus returns to its control.
+  const focusTrigger = () => anchor?.matches(focusable) ? anchor
+    : anchor?.querySelector<HTMLElement>(focusable) ?? anchor;
+  return { trigger, anchor, focusTrigger, inputMode: mode.current };
 }
 export interface PopoverProps {
   children: ReactNode; content: ReactNode;
@@ -276,12 +279,12 @@ export interface PopoverProps {
 export function Popover({ children, content, open: controlled, onOpenChange, placement, label, className, density }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
-  const { trigger, anchor, inputMode } = useTrigger(children, open, toggle, 'popover');
+  const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} placement={placement}
     inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={reason => {
       toggle(false);
-      if (reason !== 'outside' && anchor) host.restoreFocus(anchor);
+      if (reason !== 'outside' && anchor) host.restoreFocus(focusTrigger);
     }}>{content}</OverlayLayer></>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
@@ -303,11 +306,11 @@ export function Menu({ actions, ...props }: MenuProps) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = props.open ?? localOpen;
   const toggle = (value: boolean) => { setLocalOpen(value); props.onOpenChange?.(value); };
-  const { trigger, anchor, inputMode } = useTrigger(props.children, open, toggle, 'menu');
+  const { trigger, anchor, focusTrigger, inputMode } = useTrigger(props.children, open, toggle, 'menu');
   const host = useOverlayHost();
   const close = (restore: boolean) => {
     toggle(false);
-    if (restore && anchor) host.restoreFocus(anchor);
+    if (restore && anchor) host.restoreFocus(focusTrigger);
   };
   const [active, setActive] = useState(0);
   const menu = useRef<HTMLDivElement>(null);

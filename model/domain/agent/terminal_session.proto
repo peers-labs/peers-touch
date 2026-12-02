@@ -45,6 +45,59 @@ message TerminalSession {
   // treated as DESKTOP_DEVICE for backward compatibility.
   ExecutionTarget execution_target = 14;
   string sandbox_ref = 15;
+  // Set only by an accepted background-start receipt.
+  TerminalProcessIdentity process_identity = 16;
+  TerminalProcessObservation process_observation = 17;
+  string notification_disposition = 18;
+  string notification_turn_id = 19;
+}
+
+// Identity of one execution within the existing terminal resource owner.
+// Neither the locator nor this identity grants execution.
+message TerminalProcessIdentity {
+  string session_id = 1;
+  string execution_id = 2;
+  string conversation_id = 3;
+  string turn_id = 4;
+  string attempt_id = 5;
+  string tool_call_id = 6;
+  string request_id = 7;
+  string device_id = 8;
+  string capability_session_id = 9;
+  uint64 capability_lease_revision = 10;
+  uint64 fencing_token = 11;
+  uint64 dispatch_sequence = 12;
+  string worker_generation = 13;
+  string resource_ref = 14;
+}
+
+// Carried in the original signed capability pull command. A terminal status
+// is an observed process fact, not a replacement for the start ToolResult.
+message TerminalProcessObservation {
+  TerminalProcessIdentity identity = 1;
+  uint64 sequence = 2;
+  TerminalSessionStatus status = 3;
+  optional int32 exit_code = 4;
+  uint64 output_bytes = 5;
+  google.protobuf.Timestamp observed_at = 6;
+  bool notification_suppressed = 7;
+}
+
+message TerminalProcessControl {
+  TerminalProcessIdentity identity = 1;
+  uint64 accepted_sequence = 2;
+  bool stop_requested = 3;
+  string reason = 4;
+  // pending | admitted | suppressed. Pending is retried with bounded backoff.
+  string notification_disposition = 5;
+}
+
+// Station-created input for a fresh FIFO Turn. Public ExecuteTurn rejects
+// caller-supplied process_source; admission resolves the owned observation.
+message TerminalProcessSource {
+  TerminalProcessObservation observation = 1;
+  string origin_context_head_id = 2;
+  string origin_context_branch_id = 3;
 }
 
 message CreateTerminalSessionRequest {

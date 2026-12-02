@@ -205,7 +205,7 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
       <>
         <Flex direction="column" className="pa-conversation__underlay"
           inert={conversationCovered || undefined} aria-hidden={conversationCovered || undefined}>
-        <Flex direction="row" align="center" justify="space-between" className="pa-conversation__bar">
+        {layout.ultraNarrow && <Flex direction="row" align="center" justify="space-between" className="pa-conversation__bar">
           <Flex direction="row" align="center" gap={8} className="pa-conversation__title">
             {layout.ultraNarrow && (
               <IconButton
@@ -216,15 +216,6 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
                 emphasis="quiet"
                 onActivate={() => setDrawer('agents')}
               />
-            )}
-            {selectedTopic ? (
-              <Heading level={4} truncate className="pa-conversation__heading">
-                {selectedTopic.title}
-              </Heading>
-            ) : (
-              <Button actionId="agent.conversation.new-topic" emphasis="quiet" density="compact"
-                leading={<Icon iconId="plus" size={14} />} label={t('agent.topic.new')}
-                onActivate={() => { conversation.create(); setSurface('chat'); }} />
             )}
           </Flex>
           <Flex direction="row" align="center" gap={4}>
@@ -239,9 +230,10 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
               />
             )}
           </Flex>
-        </Flex>
+        </Flex>}
         <Flex direction="row" className="pa-conversation__main">
           <ConversationPane
+            workbench={workbenchState}
             topicId={selectedTopic?.id ?? null}
             topicTitle={selectedTopic?.title ?? selectedAgent.name}
             controller={conversation}

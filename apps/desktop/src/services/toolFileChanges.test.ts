@@ -8,6 +8,21 @@ const receipt = (diff_stats: unknown, extra = {}): ToolCallInfo => ({
 });
 
 describe('file change receipt projection', () => {
+  it('counts only applied members of a partial multi-file patch', () => {
+    const tool: ToolCallInfo = {
+      id: 'patch', name: 'local_file_patch', status: 'error',
+      args: JSON.stringify({ files: [{ path: 'one.ts' }, { path: 'two.ts' }] }),
+      result: JSON.stringify({ ok: false, output: { files: [
+        { path: 'one.ts', status: 'applied', diff_stats: { added: 2, deleted: 1 } },
+        { path: 'two.ts', status: 'not_applied', diff_stats: { added: 99, deleted: 99 } },
+      ] } }),
+    };
+    expect(readToolFileChanges(tool)).toEqual({ path: 'one.ts, two.ts', added: 2, deleted: 1 });
+    expect(readToolFileChanges({ ...tool, pending: true })).toEqual({ path: 'one.ts, two.ts' });
+    expect(readToolFileChanges({ ...tool, result: JSON.stringify({ output: { files: [
+      { path: 'one.ts', status: 'applied', diff_stats: { added: '2', deleted: 1 } },
+    ] } }) })).toEqual({ path: 'one.ts' });
+  });
   it('uses complete worker counts even when the preview is truncated', () => {
     expect(readToolFileChanges(receipt({ added: 31, deleted: 63 },
       { unified_diff: '+only one preview line', diff_truncated: true })))

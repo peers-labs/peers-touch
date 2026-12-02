@@ -72,6 +72,16 @@ installer, signing, or package-only validation.
    Input failure must not fall back to synthetic events. Shared Harness timeouts must restore script and
    transport values after every call, including failure, before DOM polling
    after navigation.
+   Native sizing belongs to `application/window_sizing.rs`. On platforms with
+   asynchronous configure events, calculate placement from the requested
+   content size plus existing decoration extents before queuing the resize.
+   Reading `outer_size` immediately after `set_size` can still return the
+   compact login width and place the expanded ready shell outside the screen.
+   The Linux Driver must reject points outside the actual root-window bounds
+   before window qualification or XTest input; X11 otherwise clamps the point
+   and can deliver a trusted click to the wrong element. Verify auth-to-ready
+   and reload/reentry through the original native Journey, alongside the
+   window-sizing and native screen-bounds regression tests.
 7. Release only owned processes, staging directories, storage and leases.
    Diagnose cleanup failure before further dispatch.
 

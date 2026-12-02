@@ -99,6 +99,22 @@ describe('reading position during reversible row measurement', () => {
     scroll.dispatchEvent(new Event('scroll'));
   };
 
+  it('does not treat cold row estimates as a reader leaving the tail', () => {
+    expect(scroll.scrollTop).toBe(300);
+    // Measured history first fits in the viewport, then the next request and
+    // its approval card grow beyond it. No reader gesture occurred.
+    resize(250);
+    expect(scroll.scrollTop).toBe(0);
+    resize(1044);
+    expect(scroll.scrollTop).toBe(744);
+  });
+
+  it('preserves a reader scroll when a later approval card grows the range', () => {
+    readAt(80);
+    resize(1044);
+    expect(scroll.scrollTop).toBe(80);
+  });
+
   it('restores the reader after a shrinking card temporarily clamps the viewport', () => {
     for (const scrollEventFirst of [false, true]) {
       readAt(250);
@@ -153,6 +169,20 @@ afterEach(() => {
   origin.remove();
 });
 describe('original message locator focus', () => {
+  it('keeps search focus through measured and repeated navigation when requested', () => {
+    act(() => navigation.current!.locateMessage('destination', { focus: false }));
+    fixture.rows = [];
+    paint();
+    fixture.rows = [1];
+    fixture.scrolling = false;
+    paint();
+    expect(scroll.scrollTop).toBe(200);
+    expect(scroll.textContent).toContain('Original destination');
+    expect(document.activeElement).toBe(origin);
+    act(() => navigation.current!.locateMessage('destination', { focus: false }));
+    expect(document.activeElement).toBe(origin);
+  });
+
   it('hands focus over after variable-height reconciliation, including a temporary unmount', () => {
     act(() => navigation.current!.locateMessage('destination'));
     fixture.rows = [];

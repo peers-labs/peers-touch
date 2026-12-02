@@ -542,6 +542,10 @@
         "MCA-D20",
         "MCA-D22",
         "MCA-D23",
+        "UT-D01",
+        "UT-D02",
+        "UT-D03",
+        "UT-D04",
         "WE-D01",
         "WE-D02",
         "WE-D03",
@@ -559,9 +563,28 @@
         "docs/architecture/domains/agent",
         "model/domain/agent",
         "packages/agent-catalog",
+        "packages/agent-tool-contracts",
         "tooling/acceptance/gates/agent"
       ],
       "capabilities": [
+        {
+          "id": "agent.tools.builtin-definitions",
+          "owner": "agent.station",
+          "contractRoots": [
+            "packages/agent-tool-contracts"
+          ],
+          "consumers": [
+            "apps/station/app/subserver/agent/service",
+            "apps/desktop/src-tauri/src/application/tools"
+          ],
+          "allowedDependencies": [
+            "station.agent",
+            "desktop.application.desktop_executor_worker"
+          ],
+          "evidenceGates": [
+            "agent-v2-governed-tool-loop-e2e"
+          ]
+        },
         {
           "id": "agent.chat.minimum-usable",
           "owner": "agent.station",

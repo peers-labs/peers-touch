@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-29
+updated: 2026-12-03
 review-cadence: semiannual
-next-review: 2027-05-29
+next-review: 2027-06-03
 ---
 
 # Agent UI Identity
@@ -75,16 +75,16 @@ Desktop Shell
 - Expanded and collapsed roster states share the same creation header, search slot, group spacing, row heights, and scroll container. Every Agent avatar keeps the same vertical center; the `+` creation entry remains visible in both states.
 - Agent operations preserve the user's expanded/collapsed choice. Width changes are owned by the shared toggle or a genuine viewport breakpoint crossing, not a content-route change.
 - Selecting an Agent row opens that Agent's Chat. Agent Profile is entered only through the explicit identity/Profile action; the row overflow menu contains Agent Profile and, when allowed, Delete, and stays anchored to its source row.
-- The Topic rail does not repeat the selected Agent name or mount an eyebrow action header. Agent identity and Profile remain reachable in the Agent roster; the conversation header shows the current Topic title.
-- Agent roster, Topic, conversation and Workbench headers share one 44px
+- The Topic rail does not repeat the selected Agent name or mount an eyebrow action header. Agent identity and Profile remain reachable in the Agent roster; the selected Topic title stays in the left rail, without a repeated conversation header.
+- Agent roster, Topic and Workbench tab controls share one 44px
   top baseline and vertically centered title/action tracks. Rail headers use
   balanced 4px top/bottom insets around the 36px search field; collapsed creation
   controls retain the same center. Both left-rail collapse/expand buttons consume
   compact 28px density and the same absolute dock owner, with matching rendered
   top/bottom edges. A default 36px control inside a nominal 28px dock is invalid.
   With no
-  selected Topic, the conversation header offers New topic instead of repeating
-  Agent identity. Workbench tabs occupy this same top line; there is no blank
+  selected Topic, New topic remains available in the Topic rail. The reading
+  surface has no title header or blank top reservation. Workbench tabs occupy their own top line; there is no blank
   reservation above them or repeated tool title in the body. The working body
   uses the opaque `--pt-reading` paper surface so covered content cannot ghost
   through it. Launcher rows contain only a tool icon and name.
@@ -102,6 +102,18 @@ Desktop Shell
   opens a transient left-side full-height drawer. Mobile/ultra-narrow must not preserve a
   48px desktop rail beside the reading path.
 - Each Agent restores its last selected topic, composer draft, and pending attachments after Agent/Profile navigation.
+- Composer resource controls share the same compact IconButton, 16px icon,
+  quiet hover fill and one short Tooltip. “Add” and “Attachment” never combine
+  a browser title with a second hover popup. The Tooltip wraps only its
+  trigger; the picker remains outside that tooltip's React subtree so menu
+  focus cannot leave a stale hint after selection or dismissal. Add opens a content-sized,
+  three-row picker: File search, Attachment, Recent. Root rows have no
+  descriptions, separators or reserved content width; only file/history views
+  grow for their search and list. List items keep title and metadata on one
+  truncated line. The shared presentation owns both controls, back navigation
+  and menu density; Desktop retains workspace authorization, upload drafts and
+  real topic selection. Commands and extensions retain their existing entry
+  points rather than adding future, unwired categories to this picker.
 - Conversation branches are independent Topics, not superseded replies or
   sub-agent tasks. A user-message fork copies history strictly before the
   selected prompt and restores that prompt, attachments and send-time context
@@ -115,8 +127,8 @@ Desktop Shell
   refresh cancels interrupted simulated turns and pauses pending inputs instead
   of replaying them. Production persistence and execution remain unproven.
 - Workbench tools stay reachable through the floating rail even at ultra-narrow
-  widths. The closed tool rail starts 10px below the shared 44px header,
-  retaining that top anchor across widths and after folding the workbench.
+  widths. The rail starts at the reading surface's top inset without a header,
+  and Search is its first item. It keeps that anchor across widths and after folding the workbench.
   Opening one reveals the bounded overlay directly; it does not
   collapse navigation or shrink the conversation.
 - Every actionable element is verified as a causal chain: trigger → emitted menu/dialog/state → decision or mutation → return/focus/draft consequence. Rendering an affordance alone is not completion evidence.
@@ -162,6 +174,21 @@ Desktop Shell
   reasoning renders only after the user explicitly expands it, and the
   chevron rotates to signal state. Narrow containers keep the live line at
   one row height rather than wrapping into a tall block.
+- Conversation navigation groups submitted requests into one compact vertical
+  track beside the reading column. Dots remain close together; a short history
+  does not stretch them across the available height. Hovering or focusing that
+  same track opens the request list, and selecting a row locates its original
+  message. Escape closes the list; a navigation key reopens it while focus
+  remains on the track. The borderless list shows at most 25 graphemes per request,
+  followed by literal `...` when truncated; original labels remain accessible. There is
+  no separate list button or per-message navigation control.
+- The composer has no slash toolbar button. `/` remains ordinary draft text,
+  including when it is the entire message. Suggestions require a non-empty
+  prefix matching an available command at the cursor; unknown commands,
+  paths, prose and composed text retain their original bytes. Opening
+  suggestions never deletes `/`, moves focus away from typing, or selects a
+  capability. Tools and skills are shown only for an explicit command in that
+  category. Dismissal preserves the draft and does not reopen until it changes.
 - The pending queue is a stack of independent bordered single-line cards, not
   a grey panel with repeated text. Each card shows one waiting glyph, the
   message summary on a single ellipsis line, and hover/focus-revealed edit,
@@ -202,12 +229,31 @@ Desktop Shell
   button. Enter commits the address; hostnames navigate and
   ordinary text searches. Per-tab address drafts, history and current selection
   survive workbench tool switches and folding. Closing the last page leaves a
-  blank tab, and a closed tab can be reopened with its history through
-  Ctrl/Cmd+Shift+T. The tab-strip `+` is the only visible new-page entry;
+  blank tab, and Ctrl/Cmd+Shift+T reopens the latest closed page at its URL.
+  Live history comes from the browser host; reopening a closed page does not
+  promise restored form state or credentials. The tab-strip `+` is the only visible new-page entry;
   the omnibox track has no three-dot menu.
   Ctrl/Cmd+L/T/W/R, Ctrl/Cmd+Shift+T, Ctrl+Tab and Alt+Left/Right operate only
   while focus belongs to this browser surface. The prototype displays no
   fabricated webpage or verified-host claim; live CDP rendering remains unproven.
+  Blank tabs have an empty address value and a translated address/search hint,
+  never a prefilled scheme. Browser use is a task action and does not require
+  sending an unrelated chat message first. A page opened from a draft retains
+  that exact draft association on the device; Station records the owning actor
+  and device without storing a local draft key as a conversation ID. When Chat
+  promotes that draft, the same browser session binds to the owned conversation.
+  Actor, device and existing conversation ownership cannot transfer during binding.
+- Thread reading uses a quiet left margin of thin horizontal ticks distributed
+  over the available reading height. The current request has a longer ink tick.
+  Hover or keyboard selection reveals one preview: a single truncated question,
+  at most three lines of the original assistant text, and the request time.
+  Clicking or Enter locates that request without moving input focus. Arrow keys,
+  Home/End and PageUp/PageDown select previews; Escape dismisses them.
+  The shared overlay keeps the preview inside the reading surface in narrow windows.
+  The main conversation retains its separate compact grouped request index.
+  Thread navigation adds no list button, permanent card or duplicate request list.
+  New Thread views begin at the tail; manual reading or navigation disables
+  automatic following until the user scrolls back to the tail.
 - A production task requesting human browser work shows its original waiting
   question with Take browser control and Return to Agent. The same Dock renders
   the original page; login input belongs to that page. The task ToolCall runtime
@@ -287,8 +333,8 @@ Desktop Shell
   track: semantic icon/name/description stay left, with the Add glyph in the
   trailing slot at the row's right edge. Mixed-length labels, filtering and
   narrow layouts cannot move this shared action axis.
-- Conversation Search matches message text and attached content labels within the current Topic, provides previous/next navigation, scrolls the active match into view, and restores focus to its right-aligned trigger on close. Agent/Skill AI shortcuts do not occupy the header.
-- Conversation task navigation derives one destination from each submitted user message, in original conversation order. A quiet left-side tick rail enlarges nearby ticks under the pointer and previews the original prompt with its reply summary. The list opens through a visible keyboard-reachable control, keeps long titles inside bounded rows, and virtualizes long histories. Selecting a destination reveals and briefly highlights the real message; repeated selection works. Search and task navigation share the message list's measured jump owner. Tool events do not become tasks, streaming never pulls a reader away from a selected earlier message, and Topic changes discard the previous index's hover, selection, timers and measurements.
+- Conversation Search is the first right-side vertical tool. Its drawer animates to the left of its trigger, with a focused input, result list and no-match state. It matches message text and attached content labels within the current Topic; selecting a result or pressing Enter/Shift+Enter locates the original message through the same measured message-navigation owner. Escape/close returns focus to the trigger. Topic changes clear search. Conversation content uses the available width with small side insets and the actual rail footprint, without a fixed reading-width cap or duplicate title header.
+- Conversation task navigation derives one destination from each submitted user message, in original conversation order. The compact left-side request track opens its single-line list on hover or keyboard focus and virtualizes long histories. Selecting a destination reveals and briefly highlights the real message; repeated selection works. Search and task navigation share the message list's measured jump owner. Tool events do not become tasks, streaming never pulls a reader away from a selected earlier message, and Topic changes discard the previous index's hover, selection, timers and measurements.
 - A large capability catalog is a lazy picker, not Profile content. It must provide search and bounded/incremental results; 100 available skills must not mount or display as 100 Profile rows.
 
 Canonical widths:

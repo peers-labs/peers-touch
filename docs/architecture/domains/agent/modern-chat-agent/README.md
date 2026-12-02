@@ -68,6 +68,7 @@ A Modern Chat Agent is:
 
 | Document | Purpose |
 |---|---|
+| [unified-tool-contracts.md](./unified-tool-contracts.md) | Accepted UT-D01–UT-D04: one builtin definition asset, modular file/process executors, plugin dispatch and fresh background-exit admission |
 | [product-definition.md](./product-definition.md) | Target users, product promise, capability profile, trust promises, and non-goals |
 | [benchmark-disposition.md](./benchmark-disposition.md) | Evidence-backed LobeHub observations and Peers-Touch adopt, adapt, reject, and defer decisions |
 | [experience-contract.md](./experience-contract.md) | End-to-end journeys, surface anatomy, recovery, and platform adaptation |

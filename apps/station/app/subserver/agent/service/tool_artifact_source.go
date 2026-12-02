@@ -28,7 +28,7 @@ func validateToolArtifactSource(call *persistence.ToolCall, batch *persistence.T
 			return "", invalidToolRequest("command streams require the original shell dispatch")
 		}
 	case model.ToolArtifactRole_TOOL_ARTIFACT_ROLE_BEFORE, model.ToolArtifactRole_TOOL_ARTIFACT_ROLE_AFTER:
-		if call.CapabilityID != "filesystem.write" && call.CapabilityID != "filesystem.edit" {
+		if call.CapabilityID != "filesystem.write" && call.CapabilityID != "filesystem.edit" && call.CapabilityID != "filesystem.patch" {
 			return "", invalidToolRequest("file snapshots require the original mutation dispatch")
 		}
 	case model.ToolArtifactRole_TOOL_ARTIFACT_ROLE_MCP_RESOURCE:

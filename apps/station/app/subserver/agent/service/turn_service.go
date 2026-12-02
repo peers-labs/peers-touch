@@ -101,6 +101,7 @@ type TurnConfig struct {
 	PrecreatedTurnID          string
 	ExistingTurnID            string
 	SkipUserMessage           bool
+	processSource             *model.TerminalProcessSource
 	ContextBranchHeadID       string
 	AssistantBranchID         string
 	AssistantMessageID        string
@@ -668,6 +669,14 @@ func (s *TurnService) RunTurnQueueWorker(ctx context.Context) {
 }
 
 func (s *TurnService) drainQueuedTurns(ctx context.Context) error {
+	if terminal := s.turnAdmission.terminalSessions; terminal != nil {
+		if err := terminal.ReconcileProcessNotifications(ctx); err != nil {
+			return err
+		}
+		if err := terminal.cancelSuppressedProcessTurns(ctx, s); err != nil {
+			return err
+		}
+	}
 	pending, err := s.turnAdmission.PendingConversations(ctx, 32)
 	if err != nil {
 		return err
@@ -727,14 +736,18 @@ func (s *TurnService) executeAdmittedQueuedTurn(
 		}
 		return
 	}
+	taskInput := request.GetUserInput()
+	if request.GetProcessSource() != nil {
+		taskInput = "Process exited: " + request.GetProcessSource().GetObservation().GetIdentity().GetSessionId()
+	}
 	if s.chatTaskService != nil {
 		taskID, err := s.chatTaskService.EnsureChatTask(
 			ctx,
 			actorID,
 			request.GetAgentId(),
 			request.GetConversationId(),
-			request.GetUserInput(),
-			request.GetUserInput(),
+			taskInput,
+			taskInput,
 		)
 		if err != nil {
 			if settleErr := s.failTurn(
@@ -755,7 +768,7 @@ func (s *TurnService) executeAdmittedQueuedTurn(
 			ctx,
 			taskID,
 			request.GetAgentId(),
-			request.GetUserInput(),
+			taskInput,
 		)
 		if err != nil {
 			if settleErr := s.failTurn(
@@ -804,7 +817,7 @@ func (s *TurnService) queuedTurnConfig(
 	if err != nil {
 		return nil, err
 	}
-	return &TurnConfig{
+	config := &TurnConfig{
 		TurnID:                    turnID,
 		PrecreatedTurnID:          turnID,
 		AgentID:                   request.GetAgentId(),
@@ -820,7 +833,14 @@ func (s *TurnService) queuedTurnConfig(
 		RequestedBudgetJSON:       requestedBudgetJSON,
 		Attachments:               request.GetAttachments(),
 		MemoryDisabled:            request.GetMemoryDisabled(),
-	}, nil
+	}
+	if source := request.GetProcessSource(); source != nil {
+		config.processSource = proto.Clone(source).(*model.TerminalProcessSource)
+		config.SkipUserMessage = true
+		config.ContextBranchHeadID = source.GetOriginContextHeadId()
+		config.AssistantBranchID = source.GetOriginContextBranchId()
+	}
+	return config, nil
 }
 
 func (s *TurnService) publishDomainEvent(ctx context.Context, agentID, turnID, taskID, stepID, eventType string, payload interface{}) {
@@ -1823,6 +1843,9 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 			err,
 		)
 		return nil, settleRunningFailure("prompt assembly failed", assemblyErr)
+	}
+	if err := s.applyProcessSourceContext(ctx, db, config, assemblyResult); err != nil {
+		return nil, settleRunningFailure("process source authority rejected", err)
 	}
 
 	systemPromptHash := sha256Short(assemblyResult.SystemPrompt)
@@ -2856,6 +2879,11 @@ func (s *TurnService) callProviderWithRuntimeAuthority(
 			nil,
 		)
 	}
+	// Initial calls and tool resumes share the same verified current-input
+	// projection, before budgeting and committing continuation input.
+	if err := s.projectProcessSourceInput(ctx, config, request); err != nil {
+		return nil, err
+	}
 	if err := validateToolObservationCapabilities(config, request.ToolObservations); err != nil {
 		return nil, err
 	}
@@ -3091,7 +3119,8 @@ func (s *TurnService) reserveProviderCounter(
 	result := db.WithContext(ctx).
 		Model(&persistence.AgentTurn{}).
 		Where(
-			fmt.Sprintf("id = ? AND %s < ?", column),
+			fmt.Sprintf("id = ? AND %s < ? AND (process_source IS NULL OR provider_attempt_count < "+
+				"process_provider_limit)", column),
 			turnID,
 			limit,
 		).
@@ -3248,6 +3277,12 @@ func (s *TurnService) providerCallWithRetry(
 
 				// If no credential is available on a retry, it's fatal.
 				if attempt > 0 {
+					if lastProviderError != nil && lastClassified != nil {
+						return "", nil, providerCalls, false, errcode.NewProviderFailed(
+							config.Provider, config.Model, lastClassified.Reason.String(),
+							lastClassified.Retryable, lastProviderError,
+						)
+					}
 					return "", nil, providerCalls, false, errcode.New(errcode.AgentCredentialFailed,
 						http.StatusServiceUnavailable, "no credentials available after rotation", leaseErr)
 				}
@@ -6350,30 +6385,11 @@ func isClientOwnedTool(toolName string) bool {
 }
 
 func capabilityIDForTool(toolName string) string {
-	switch toolName {
-	case "local_file_read":
-		return "filesystem.read"
-	case "local_workspace_list":
-		return "filesystem.list"
-	case "local_clipboard_read":
-		return "clipboard.read"
-	case "local_clipboard_write":
-		return "clipboard.write"
-	case "local_shell_safe":
-		return "shell.execute"
-	case "local_file_write":
-		return "filesystem.write"
-	case "local_file_edit":
-		return "filesystem.edit"
-	case "local_shell_exec":
-		return "shell.allowlist"
-	case "browser_navigate", "browser_snapshot", "browser_screenshot":
-		return "browser.observe"
-	case "browser_click", "browser_fill", "browser_submit":
-		return "browser.interact"
-	default:
-		return ""
+	if definition, exists := builtinContracts[toolName]; exists &&
+		definition.ExecutionOwner == "desktop-rust" {
+		return definition.CapabilityID
 	}
+	return ""
 }
 
 func stableToolBatchID(turnID string, attemptID string, iteration int) string {
@@ -7106,7 +7122,10 @@ func (s *TurnService) loadMessages(ctx context.Context, conversationID string) (
 	if err != nil {
 		return nil, err
 	}
+	return loadMessagesWithDB(ctx, db, conversationID)
+}
 
+func loadMessagesWithDB(ctx context.Context, db *gorm.DB, conversationID string) ([]domain.Message, error) {
 	var rows []persistence.AgentMessage
 	if err := db.WithContext(ctx).
 		Where("conversation_id = ? AND tombstoned_at IS NULL", conversationID).

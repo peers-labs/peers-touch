@@ -20,6 +20,8 @@ pub(crate) struct ExecutionControl {
     pub stdout_bytes: AtomicU64,
     pub stderr_bytes: AtomicU64,
     execution_deadline: OnceLock<Instant>,
+    applied_receipt_check: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
+    applied_receipt_observed: OnceLock<()>,
     output_capture: Mutex<Option<Arc<dyn ToolOutputCapture>>>,
 }
 
@@ -30,6 +32,30 @@ pub(crate) trait ToolOutputCapture: Send + Sync {
 }
 
 impl ExecutionControl {
+    /// The fence supplies a read of the original immutable receipt, not a
+    /// second lifecycle flag. A completed start releases dispatch cancellation;
+    /// the resource retains its own Stop, deadline and shutdown controls.
+    pub(crate) fn retain_applied_receipt_check(
+        &self, check: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        self.applied_receipt_check.set(Box::new(check))
+            .map_err(|_| "CLIENT_CAPABILITY_RECEIPT_CHECK_ALREADY_BOUND".into())
+    }
+
+    pub(crate) fn resource_start_cancelled(&self) -> bool {
+        if !self.cancelled.load(Ordering::Acquire)
+            || self.applied_receipt_observed.get().is_some() {
+            return false;
+        }
+        if self.applied_receipt_check.get().is_some_and(|check| check()) {
+            // APPLIED is immutable. Cache only a verified positive read so the
+            // process monitor does not repeatedly reopen the encrypted ledger.
+            let _ = self.applied_receipt_observed.set(());
+            return false;
+        }
+        true
+    }
+
     /// Bind the validated request's clock once, before admission can wait on
     /// receipts or resources. Transport phases consume this same deadline.
     pub(crate) fn bind_execution_deadline(&self, deadline_ms: i64, now_ms: i64) -> Result<(), String> {

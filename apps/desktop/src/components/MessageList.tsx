@@ -15,7 +15,7 @@ interface MessageListProps {
   onReadingMessageChange?: (id: string | null) => void;
 }
 export interface MessageListHandle {
-  locateMessage: (id: string) => void;
+  locateMessage: (id: string, options?: { focus?: boolean }) => void;
 }
 
 function scrollBounds(element: HTMLDivElement) {
@@ -125,7 +125,7 @@ export function MessageList({
     if (focus) focusDestination(index);
   }, [messages, virtualizer, focusDestination]);
   useImperativeHandle(navigationRef, () => ({
-    locateMessage: id => locateMessage(id, true),
+    locateMessage: (id, options) => locateMessage(id, options?.focus ?? true),
   }), [locateMessage]);
   useLayoutEffect(() => {
     if (!pendingFocus.current || locatedMessageId === null) return;
@@ -152,7 +152,10 @@ export function MessageList({
     if (!element) return;
     const initial = scrollBounds(element);
     readingScroll.current = {
-      ...initial, following: initial.end - initial.top <= 1, clampedTop: null,
+      // A newly mounted Topic starts at its tail. Unmeasured row estimates
+      // describe layout, not a reader gesture; navigation and scrolling below
+      // are the only ways to detach the established reading position.
+      ...initial, following: true, clampedTop: null,
     };
     const observe = () => {
       const previous = readingScroll.current;

@@ -33,6 +33,7 @@
     "desktop-agent-ui",
     "agent-proto-contract",
     "agent-catalog-contract",
+    "agent-tool-contracts",
     "agent-mobile-contract-consumer",
     "agent-docs",
     "agent-development-skill"
@@ -298,6 +299,8 @@
         "apps/desktop/src-tauri/src/application/provider/**",
         "apps/desktop/src-tauri/src/application/skills_market/**",
         "apps/desktop/src-tauri/src/application/tools/**",
+      "apps/desktop/src-tauri/src/application/terminal/**",
+      "apps/desktop/src-tauri/src/application/plugins/**",
         "apps/desktop/src-tauri/src/application/workspace/**",
         "apps/desktop/src-tauri/src/application/audit/**",
         "apps/desktop/src-tauri/src/interface/tauri_commands/agent*.rs",
@@ -365,6 +368,7 @@
         "apps/desktop/src/services/artifactDocument*.ts",
         "apps/desktop/src/services/artifactMedia.ts",
         "apps/desktop/src/services/toolExecution*.ts",
+      "apps/desktop/src/services/toolFileChanges*.ts",
         "apps/desktop/src/services/toolResultContents*.ts",
         "apps/desktop/src/services/toolSnapshotSelection*.ts",
         "apps/desktop/src/services/toolWorkspacePresentation*.ts",
@@ -389,6 +393,7 @@
     {
       "id": "agent-shared-documentation-dependency",
       "patterns": [
+        "docs/architecture/engineering/architecture-governance/architecture-modules.json",
         "docs/knowledge/README.md",
         "docs/knowledge/pitfalls/agent-terminal-upload-recovery-after-renewal.md",
         "docs/architecture/platform/station/object-storage.md",
@@ -409,6 +414,17 @@
         "station",
         "desktop-native",
         "mobile"
+      ]
+    },
+    {
+      "id": "agent-tool-contracts",
+      "patterns": [
+        "packages/agent-tool-contracts/**"
+      ],
+      "impactClass": "SHARED_CONTRACT",
+      "addTargetSelectors": [
+        "station",
+        "desktop-native"
       ]
     },
     {

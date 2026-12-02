@@ -1,11 +1,12 @@
 import type { RuntimeDescriptor } from '../kernel/runtime';
 import { eventBus } from '../kernel/events/bus';
 import { EVENT } from '../kernel/events/catalog';
+import type { AgentTopicProjectionInvalidatedPayload } from '../kernel/events/types';
 import {
   api,
-  streamAgentAuthorityEvents,
+  streamAgentEvents,
   type AgentCapabilitySessionList,
-  type AgentAuthorityStreamPayload,
+  type AgentEventStreamPayload,
 } from '../services/desktop_api';
 import {
   resolveAvailableModelSelection,
@@ -23,6 +24,7 @@ import { useMCPStore } from '../store/mcp';
 import { useProviderStore } from '../store/provider';
 import { useSkillStore } from '../store/skill';
 import { useToolStore } from '../store/tool';
+import { useSessionStore } from '../store/session';
 import { log } from '../utils/logger';
 
 const CAPABILITY_RECONCILE_INTERVAL_MS = 60_000;
@@ -342,7 +344,7 @@ function requestFullCapabilityLoad(reason: string): Promise<void> {
 }
 
 export function authorityEventAgentId(
-  payload: AgentAuthorityStreamPayload,
+  payload: AgentEventStreamPayload,
 ): string {
   if (payload.event !== 'agent.authority.invalidated') return '';
   const envelope = payload.data.payload;
@@ -353,7 +355,50 @@ export function authorityEventAgentId(
   return typeof agentId === 'string' ? agentId.trim() : '';
 }
 
+export function topicInvalidationFromAgentEvent(
+  payload: AgentEventStreamPayload,
+  scope: Pick<AgentTopicProjectionInvalidatedPayload,
+    'actorPtid' | 'stationPeerId' | 'sessionEpoch' | 'agentId'>,
+): AgentTopicProjectionInvalidatedPayload | null {
+  if (payload.agentId !== scope.agentId) return null;
+  if (payload.event === 'connected') return { ...scope, event: payload.event };
+  if (!['agent.turn.started', 'agent.turn.completed', 'agent.turn.failed', 'agent.turn.cancelled']
+    .includes(payload.event)) return null;
+  const body = payload.data.payload;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const event = body as Record<string, unknown>;
+  if (typeof event.turn_id !== 'string' || !event.turn_id.trim()) return null;
+  if (payload.data.event_type && payload.data.event_type !== payload.event) return null;
+  if (payload.data.actor_ptid && payload.data.actor_ptid !== scope.actorPtid) return null;
+  if (payload.data.agent_id && payload.data.agent_id !== scope.agentId) return null;
+  const metadata = payload.data.metadata;
+  if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+    const agentId = (metadata as Record<string, unknown>).agent_id;
+    if (agentId && agentId !== scope.agentId) return null;
+  }
+  const conversationId = typeof event.conversation_id === 'string'
+    ? event.conversation_id.trim() : '';
+  if (!conversationId && (payload.event === 'agent.turn.started'
+    || payload.event === 'agent.turn.completed')) return null;
+  // These events only wake an authorized history read. No message, operation,
+  // execution status or admission is synthesized from a domain notification.
+  return { ...scope, event: payload.event, conversationId: conversationId || undefined };
+}
+
 function syncAuthorityStreams(agentIds: readonly string[]): void {
+  const session = useSessionStore.getState();
+  const actorPtid = session.currentUser?.actorPtid;
+  const stationPeerId = session.stationPeerId;
+  const sessionEpoch = session.sessionEpoch;
+  if (!actorPtid || !stationPeerId) return;
+  const generation = runtimeGeneration;
+  const sourceIsCurrent = () => {
+    const current = useSessionStore.getState();
+    return installed && generation === runtimeGeneration
+      && current.sessionEpoch === sessionEpoch
+      && current.currentUser?.actorPtid === actorPtid
+      && current.stationPeerId === stationPeerId;
+  };
   const desired = new Set(agentIds);
   for (const [agentId, controller] of authorityStreams) {
     if (desired.has(agentId)) continue;
@@ -362,9 +407,14 @@ function syncAuthorityStreams(agentIds: readonly string[]): void {
   }
   for (const agentId of desired) {
     if (authorityStreams.has(agentId)) continue;
-    const controller = streamAgentAuthorityEvents(
+    const controller = streamAgentEvents(
       agentId,
       (payload) => {
+        if (!sourceIsCurrent()) return;
+        const invalidation = topicInvalidationFromAgentEvent(payload, {
+          actorPtid, stationPeerId, sessionEpoch, agentId,
+        });
+        if (invalidation) eventBus.publish(EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED, invalidation);
         const changedAgentId = authorityEventAgentId(payload);
         if (changedAgentId !== agentId || !installed) return;
         void requestFullCapabilityLoad('authority-invalidated').catch((error) => {
@@ -375,6 +425,11 @@ function syncAuthorityStreams(agentIds: readonly string[]): void {
         });
       },
       (error) => {
+        if (!sourceIsCurrent()) return;
+        if (authorityStreams.get(agentId) === controller) {
+          controller.abort();
+          authorityStreams.delete(agentId);
+        }
         log.warn('agentCapabilityRuntime', 'authority event stream failed', {
           agentId,
           error: String(error),

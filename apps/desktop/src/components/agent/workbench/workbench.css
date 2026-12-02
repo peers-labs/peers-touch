@@ -13,27 +13,7 @@
   border-left: 1px solid var(--pt-border);
 }
 
-/* Closed state: floating vertical icon rail. */
-.wb-shell-rail {
-  position: absolute;
-  /* Shared Agent contract: 10px below the 44px surface header. */
-  top: 54px;
-  right: var(--pt-space-sm);
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: var(--pt-space-xxs) 4px;
-  border: 1px solid var(--pt-border);
-  border-radius: var(--pt-radius-lg);
-  background: var(--pt-surface);
-  box-shadow: var(--pt-shadow-soft);
-}
-
-/* Open-state header. Height matches the sibling ChatPage conversation
-   header (52px) so their bottom hairlines form one continuous rule across
-   the conversation + work area seam. */
+/* Tool tabs belong to the work area; the conversation has no title header. */
 .wb-shell-header {
   flex: 0 0 auto;
   display: flex;

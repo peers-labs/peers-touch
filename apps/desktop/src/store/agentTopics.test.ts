@@ -45,6 +45,7 @@ const acceptedTopic = {
   message_count: 1,
   created_at: '2026-09-28T00:00:00.000Z',
   updated_at: '2026-09-28T00:00:00.000Z',
+  version: 4,
   titleState: 'manual' as const,
 };
 
@@ -52,6 +53,12 @@ describe('agentTopics authoritative load failure', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     identity.sessionEpoch = 1;
+    updateAgentConversation.mockImplementation(async (input) => ({
+      version: input.expected_version + 1,
+      updated_at: '2026-12-02T00:00:00.000Z',
+      model_name: input.model_name,
+      provider_id: input.provider_id,
+    }));
     useAgentTopicStore.getState().resetProjection();
     useAgentTopicStore.setState({
       topicsByAgentId: { 'agent-1': [acceptedTopic] },
@@ -134,14 +141,16 @@ describe('agentTopics authoritative load failure', () => {
 
   it('commits a composite Topic override without writing an Agent profile', async () => {
     getAgentConversation.mockResolvedValueOnce({ version: 4 });
-    updateAgentConversation.mockResolvedValueOnce({});
     await useAgentTopicStore.getState().setTopicModel('topic', 'default', 'cli-two');
     expect(updateAgentConversation).toHaveBeenCalledWith({
       conversation_id: 'topic', expected_version: 4,
       model_name: 'default', provider_id: 'cli-two',
     });
     expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0])
-      .toMatchObject({ model_override: 'default', provider_override: 'cli-two' });
+      .toMatchObject({
+        model_override: 'default', provider_override: 'cli-two',
+        version: 5, updated_at: '2026-12-02T00:00:00.000Z', title: acceptedTopic.title,
+      });
   });
 
   it('preserves the accepted override when authority rejects a mutation', async () => {
@@ -178,7 +187,7 @@ describe('agentTopics authoritative load failure', () => {
     await vi.waitFor(() => expect(updateAgentConversation).toHaveBeenCalledTimes(1));
     await expect(useAgentTopicStore.getState().setTopicModel('topic', 'default', 'cli-two'))
       .rejects.toThrow('already being saved');
-    accept({});
+    accept({ version: 5, model_name: 'default', provider_id: 'cli-one', updated_at: acceptedTopic.updated_at });
     await first;
     expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0])
       .toMatchObject({ model_override: 'default', provider_override: 'cli-one' });
@@ -186,7 +195,6 @@ describe('agentTopics authoritative load failure', () => {
 
   it('clears both override fields with the original Conversation CAS', async () => {
     getAgentConversation.mockResolvedValueOnce({ version: 5 });
-    updateAgentConversation.mockResolvedValueOnce({});
     await useAgentTopicStore.getState().setTopicModel('topic', '', '');
     expect(updateAgentConversation).toHaveBeenCalledWith({
       conversation_id: 'topic', expected_version: 5, model_name: '', provider_id: '',
@@ -222,9 +230,34 @@ describe('agentTopics authoritative load failure', () => {
     await old;
     await expect(useAgentTopicStore.getState().setTopicModel('topic', 'shared', 'a'))
       .rejects.toThrow('already being saved');
-    newAccept({});
+    newAccept({ version: 6, model_name: 'shared', provider_id: 'b', updated_at: acceptedTopic.updated_at });
     await current;
     expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0])
       .toMatchObject({ model_override: 'shared', provider_override: 'b' });
+  });
+
+  it('preserves a newer authoritative Topic when a model-save reply arrives late', async () => {
+    let accept!: (value: object) => void;
+    getAgentConversation.mockResolvedValueOnce({ version: 4 });
+    updateAgentConversation.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
+    const pending = useAgentTopicStore.getState().setTopicModel('topic', 'old', 'a');
+    await vi.waitFor(() => expect(updateAgentConversation).toHaveBeenCalledOnce());
+    const newer = { ...acceptedTopic, version: 6, model_override: 'new', provider_override: 'b' };
+    useAgentTopicStore.getState().upsertTopics('agent-1', [newer]);
+    accept({ version: 5, model_name: 'old', provider_id: 'a', updated_at: acceptedTopic.updated_at });
+    await pending;
+    expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0]).toMatchObject(newer);
+  });
+
+  it('does not publish a successful model-save reply into a replacement account', async () => {
+    let accept!: (value: object) => void;
+    getAgentConversation.mockResolvedValueOnce({ version: 4 });
+    updateAgentConversation.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
+    const pending = useAgentTopicStore.getState().setTopicModel('topic', 'old', 'a');
+    await vi.waitFor(() => expect(updateAgentConversation).toHaveBeenCalledOnce());
+    identity.sessionEpoch += 1;
+    accept({ version: 5, model_name: 'old', provider_id: 'a', updated_at: acceptedTopic.updated_at });
+    await pending;
+    expect(useAgentTopicStore.getState().getTopicsForAgent('agent-1')[0]).toEqual(acceptedTopic);
   });
 });

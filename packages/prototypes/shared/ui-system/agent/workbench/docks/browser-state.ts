@@ -1,5 +1,6 @@
 import { draftId } from '../../conversation/composer-state';
 import type { BrowserSessionState, BrowserTabState } from '../types';
+export { resolveBrowserAddress } from '@peers-touch/ui';
 
 const blankTab = (): BrowserTabState => ({
   tabId: `browser-tab-${draftId()}`, title: '', url: 'about:blank',
@@ -18,23 +19,6 @@ export function browserTitle(url: string): string {
     if (parsed.hostname === 'www.google.com' && parsed.pathname === '/search') return parsed.searchParams.get('q') ?? parsed.host;
     return parsed.host;
   } catch { return url; }
-}
-
-/** Conventional omnibox: hostnames navigate; ordinary text becomes a search query. */
-export function resolveBrowserAddress(raw: string): string | null {
-  const value = raw.trim();
-  if (!value) return null;
-  if (value === 'about:blank') return value;
-  if (/^https?:\/\//i.test(value)) {
-    try { return new URL(value).href; } catch { return null; }
-  }
-  const local = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?=[:/]|$)/i.test(value);
-  const hostname = /^[a-z\d](?:[a-z\d.-]*\.)[a-z\d-]+(?::\d+)?(?:[/?#]|$)/i.test(value);
-  if (!local && !hostname && /^[a-z][a-z\d+.-]*:/i.test(value)) return null;
-  if (!/\s/.test(value) && (local || hostname)) {
-    try { return new URL(`${local ? 'http' : 'https'}://${value}`).href; } catch { return null; }
-  }
-  return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
 }
 
 function updateActive(state: BrowserSessionState, update: (tab: BrowserTabState) => BrowserTabState): BrowserSessionState {
