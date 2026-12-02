@@ -220,24 +220,41 @@ class Gate(MixedSocialGate):
         if staged.get("present") is not True:
             raise GateError("Desktop FRIENDS draft fixture is unavailable")
         self._open_desktop_moments(client_id)
-        ui.click('[data-acceptance-id="social-composer-open"]', "open Desktop Moment composer")
-        field = self.runtime.wait_until(lambda: ui.visible('textarea[data-moments-composer-input]'),
-            "Desktop composer input", timeout_seconds=STEP_TIMEOUT)
-        field.clear()
-        field.send_keys(text)
-        ui.click('[data-acceptance-id="social-composer-publish"]', "publish Desktop FRIENDS Moment")
         session = self.runtime.desktop_session(client_id)
+        if session is None:
+            raise GateError("Desktop Social interaction session is unavailable")
 
-        def published() -> str | None:
-            snapshot = self._desktop_moments_action(client_id, "snapshot")
-            if snapshot.get("publishState") != "PUBLISHED":
-                return None
+        def matching_post_ids() -> list[str]:
             ids = session.execute_script("""
 return [...document.querySelectorAll('[data-acceptance-id="social-moment-card"]')]
   .filter(card => (card.textContent || '').includes(arguments[0]))
   .map(card => card.getAttribute('data-post-id')).filter(Boolean);
 """, text)
-            return str(ids[0]) if isinstance(ids, list) and len(ids) == 1 else None
+            return ids if isinstance(ids, list) else []
+
+        before_ids = set(matching_post_ids())
+        ui.click('[data-acceptance-id="social-composer-open"]', "open Desktop Moment composer")
+        field = self.runtime.wait_until(lambda: ui.visible('textarea[data-moments-composer-input]'),
+            "Desktop composer input", timeout_seconds=STEP_TIMEOUT)
+        field.clear()
+        field.send_keys(text)
+        ui.click('[data-acceptance-id="social-composer-publish"]', "prepare Desktop FRIENDS recipients")
+        self.runtime.wait_until(
+            lambda: self._desktop_moments_action(client_id, "snapshot").get("publishState") == "READY_PRIVATE",
+            "Desktop FRIENDS recipients ready", timeout_seconds=STEP_TIMEOUT,
+        )
+        ui.click('[data-acceptance-id="social-composer-publish"]', "publish Desktop FRIENDS Moment")
+
+        def published() -> str | None:
+            snapshot = self._desktop_moments_action(client_id, "snapshot")
+            draft = snapshot.get("draft")
+            if (
+                snapshot.get("publishState") != "IDLE"
+                or not isinstance(draft, dict) or draft.get("present") is not False
+            ):
+                return None
+            ids = matching_post_ids()
+            return str(ids[0]) if len(ids) == 1 and ids[0] not in before_ids else None
         return self.runtime.wait_until(published, "Desktop published canonical post", timeout_seconds=STEP_TIMEOUT)
 
     def capture_desktop(self, client_id: str, label: str) -> dict[str, Any]:

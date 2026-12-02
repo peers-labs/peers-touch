@@ -139,28 +139,66 @@ class SameStationSocialActionTest(unittest.TestCase):
         gate.ledger.require_valid.assert_not_called()
         self.assertEqual(gate.report.runtime["cleanup"], {"cleanupErrors": []})
 
-    def test_desktop_publication_uses_native_input_and_submit_without_harness_publish(self):
+    def desktop_publication(self, snapshot=None, post_ids=None, before_ids=None):
         gate = object.__new__(Gate)
-        session = SimpleNamespace(execute_script=Mock(return_value=["post-1"]))
+        session = SimpleNamespace(execute_script=Mock(side_effect=[
+            before_ids or [], post_ids if post_ids is not None else ["post-1"],
+        ]))
         field = SimpleNamespace(clear=Mock(), send_keys=Mock())
         ui = SimpleNamespace(click=Mock(), visible=Mock(return_value=field))
+
+        def wait_until(predicate, description, **_):
+            value = predicate()
+            if not value:
+                raise GateError(f"timed out waiting for {description}")
+            return value
+
         gate.runtime = SimpleNamespace(
             desktop_session=lambda _: session,
-            wait_until=lambda predicate, *_, **__: predicate(),
+            wait_until=wait_until,
         )
         gate._open_desktop_moments = Mock()
         gate._desktop_moments_action = Mock(side_effect=[
-            {"present": True}, {"publishState": "PUBLISHED"},
+            {"present": True}, {"publishState": "READY_PRIVATE"},
+            snapshot if snapshot is not None else {"publishState": "IDLE", "draft": {"present": False}},
         ])
+        return gate, field, ui
+
+    def test_desktop_publication_uses_native_input_and_two_submits_without_harness_publish(self):
+        gate, field, ui = self.desktop_publication()
         self.assertEqual(gate.publish_desktop_via_ui("desktop-alice", "native input", ui), "post-1")
         field.clear.assert_called_once()
         field.send_keys.assert_called_once_with("native input")
         self.assertEqual([row.args[0] for row in ui.click.call_args_list], [
             '[data-acceptance-id="social-composer-open"]',
             '[data-acceptance-id="social-composer-publish"]',
+            '[data-acceptance-id="social-composer-publish"]',
         ])
         self.assertEqual([row.args[1] for row in gate._desktop_moments_action.call_args_list],
-                         ["stageFriendsDraft", "snapshot"])
+                         ["stageFriendsDraft", "snapshot", "snapshot"])
+
+    def test_desktop_publication_rejects_readiness_uncleared_draft_and_invalid_canonical_ids(self):
+        for case in (
+            {"snapshot": {"publishState": "READY_PRIVATE", "draft": {"present": True}}},
+            {"snapshot": {"publishState": "IDLE", "draft": {"present": True}}},
+            {"snapshot": {"publishState": "IDLE"}},
+            {"post_ids": []},
+            {"post_ids": ["post-1", "post-2"]},
+            {"post_ids": ["post-1"], "before_ids": ["post-1"]},
+        ):
+            with self.subTest(case=case):
+                gate, _, ui = self.desktop_publication(**case)
+                with self.assertRaisesRegex(GateError, "published canonical post"):
+                    gate.publish_desktop_via_ui("desktop-alice", "native input", ui)
+
+    def test_desktop_publication_does_not_submit_before_recipients_are_ready(self):
+        gate, _, ui = self.desktop_publication()
+        gate._desktop_moments_action.side_effect = [
+            {"present": True}, {"publishState": "CHECKING_PRIVATE_READINESS"},
+        ]
+        with self.assertRaisesRegex(GateError, "recipients ready"):
+            gate.publish_desktop_via_ui("desktop-alice", "native input", ui)
+        self.assertEqual(ui.click.call_count, 2)
 
     def test_ios_reaction_needs_exact_remote_count_and_visible_native_count(self):
         gate = object.__new__(Gate)
