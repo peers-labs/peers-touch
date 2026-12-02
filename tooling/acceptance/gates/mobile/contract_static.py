@@ -27,18 +27,21 @@ class MobileContractStaticGate(AcceptanceGate):
         super().__init__()
 
     def run(self) -> dict[str, Any]:
+        checker_command = [
+            "pnpm",
+            "--dir",
+            "apps/mobile",
+            "run",
+            "check:mobile-shell-contracts",
+        ]
+        if self.hard_cut:
+            checker_command.extend(("--", "--hard-cut"))
         commands = [
             [
                 "python3", "-m", "unittest",
                 "apps/mobile/scripts/check_mobile_shell_contracts_test.py",
             ],
-            [
-                "pnpm",
-                "--dir",
-                "apps/mobile",
-                "run",
-                "check:mobile-shell-contracts",
-            ],
+            checker_command,
             [
                 "pnpm",
                 "--dir",
@@ -54,8 +57,6 @@ class MobileContractStaticGate(AcceptanceGate):
                 "src/pages/moments/MomentCommentsSection.test.tsx",
             ],
         ]
-        if self.hard_cut:
-            commands[0].extend(("--", "--hard-cut"))
         for command in commands:
             completed = subprocess.run(
                 command,
