@@ -767,6 +767,89 @@ class OriginalReplayTests(unittest.TestCase):
         self.assertEqual(persist.call_count, 1)
         self.assertEqual(recorder.artifact_bytes, size)
 
+    def archived_observation_gate(self):
+        capture = {
+            "rendering": {"assertionPassed": True, "searchOpen": True,
+                          "originalObservation": original_frame()},
+            "screenshot": {"path": "original.png"}, "dom": {"path": "original.html"},
+        }
+        gate = SimpleNamespace(
+            report=SimpleNamespace(runtime={"search": {"ui": {"original": capture}}}, evidence={
+                "common-identities": {"path": "identities"},
+            }),
+            common_fixture=SimpleNamespace(input_ref={"path": "input"}, bindings={}, scope={
+                "replayRequirements": {"version": 1, "assertions": ["original"],
+                    "operations": [{"id": "function", "kind": "function-navigation",
+                                    "rowKey": "function-row"}]},
+            }),
+        )
+        recorder = replay.DeviceSearchReplayRecorder(gate)
+        recorder.entries.append({"name": "function", "kind": "function-navigation",
+                                 "rowKey": "function-row", "navigationRef": {"path": "navigation"}})
+        return gate, recorder, capture
+
+    def test_final_report_archives_complete_observation_through_real_writer_once(self):
+        import tempfile
+        from pathlib import Path
+        from tooling.acceptance.core.evidence_store import EvidenceStore
+        from tooling.acceptance.gates.chat import device_search_fixture as fixture
+
+        gate, recorder, capture = self.archived_observation_gate()
+        before = copy.deepcopy(capture)
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory), worktree=fixture.REPO_ROOT)
+            run = store.begin_run("test-search-observation-archive", source={})
+            self.addCleanup(run.close)
+            gate.gate_id = run.gate_id
+            with patch.dict(fixture.os.environ, run.subprocess_environment()):
+                reference = recorder.publish_journal()
+                archived_ref = capture["rendering"]["originalObservationRef"]
+                archived = store.read_json(ArtifactRef.from_dict(archived_ref))
+                self.assertEqual(archived, fixture.search_transport({
+                    "artifactKind": "search-original-capture-observation",
+                    "inputRef": gate.common_fixture.input_ref, "captureName": "original",
+                    "screenshot": before["screenshot"], "dom": before["dom"],
+                    "observation": before["rendering"]["originalObservation"],
+                }))
+                self.assertEqual(capture, {
+                    **before, "rendering": {"assertionPassed": True, "searchOpen": True,
+                                           "originalObservationRef": archived_ref},
+                })
+                size, evidence = recorder.artifact_bytes, copy.deepcopy(gate.report.evidence)
+                self.assertEqual(recorder.publish_journal(), reference)
+                self.assertEqual(recorder.artifact_bytes, size)
+                self.assertEqual(gate.report.evidence, evidence)
+                with self.assertRaisesRegex(GateError, "already frozen"):
+                    recorder.persist("late", {"value": "late"})
+
+    def test_failed_archive_or_journal_keeps_every_original_inline_observation(self):
+        for failed_name in ("replay-observation-second", "replay-journal"):
+            gate, recorder, capture = self.archived_observation_gate()
+            gate.report.runtime["search"]["ui"]["second"] = copy.deepcopy(capture)
+            before = copy.deepcopy(gate.report.runtime["search"]["ui"])
+            def persist(_gate, name, payload):
+                if name == failed_name:
+                    raise GateError("original persistence refused")
+                return {"path": name}
+            with self.subTest(failed_name=failed_name), patch.object(
+                    replay, "persist_fixture_artifact", side_effect=persist):
+                with self.assertRaisesRegex(GateError, "original persistence refused"):
+                    recorder.publish_journal()
+            self.assertIsNone(recorder.journal_ref)
+            self.assertEqual(gate.report.runtime["search"]["ui"], before)
+            self.assertEqual(gate.report.runtime["search"]["originalReplay"]["state"], "recording")
+
+    def test_observation_archive_respects_original_budget_without_losing_inline_data(self):
+        gate, recorder, capture = self.archived_observation_gate()
+        before = copy.deepcopy(capture)
+        with patch.object(replay, "MAX_ARTIFACT_BYTES", 1), patch.object(
+                replay, "persist_fixture_artifact") as writer:
+            with self.assertRaisesRegex(GateError, "artifact budget exceeded"):
+                recorder.publish_journal()
+        writer.assert_not_called()
+        self.assertIsNone(recorder.journal_ref)
+        self.assertEqual(capture, before)
+
     def test_original_capture_retries_changed_observation_and_repaints_its_new_image(self):
         from pathlib import Path
         from tooling.acceptance.gates.chat import device_search_runner as desktop

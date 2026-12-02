@@ -306,6 +306,18 @@ class DeviceSearchReplayRecorder:
             "referenceRefs": [ref for name, ref in evidence.items()
                               if name.startswith("common-reference-")],
         }
+        observations = []
+        for name, capture in self.gate.report.runtime["search"].get("ui", {}).items():
+            rendering = capture.get("rendering") or {}
+            if "originalObservation" not in rendering:
+                continue
+            reference = self.persist(f"replay-observation-{name}", {
+                "artifactKind": "search-original-capture-observation",
+                "inputRef": self.gate.common_fixture.input_ref,
+                "captureName": name, "screenshot": capture["screenshot"], "dom": capture["dom"],
+                "observation": copy.deepcopy(rendering["originalObservation"]),
+            })
+            observations.append((rendering, reference))
         self.journal_ref = self.persist("replay-journal", {
             "artifactKind": "search-original-journal",
             "fixture": fixture_refs, "frames": frames,
@@ -313,6 +325,12 @@ class DeviceSearchReplayRecorder:
             "transitions": copy.deepcopy(self.transitions),
             "gaps": gaps,
         })
+        # Live actions need the complete inline observation. Replace it only
+        # after all original archives and the journal are safely persisted;
+        # a failed write must leave the original report available to cleanup.
+        for rendering, reference in observations:
+            rendering["originalObservationRef"] = reference
+            del rendering["originalObservation"]
         self.gate.report.runtime["search"]["originalReplay"] = {
             "kind": "original-operation-observations", "state": "recorded",
             "inputRef": self.gate.common_fixture.input_ref, "journalRef": self.journal_ref,
