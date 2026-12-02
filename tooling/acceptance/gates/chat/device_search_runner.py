@@ -81,6 +81,10 @@ ROW_PRESENTATION_JS = """
             rowKey: row.dataset.searchRowKey,
             kind: row.dataset.searchResult || 'function',
             height: row.getBoundingClientRect().height,
+            radius: style.borderRadius,
+            active: row.classList.contains('is-active'),
+            background: style.backgroundColor,
+            boxShadow: style.boxShadow,
             contentWidth: row.getBoundingClientRect().width
                 - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
                 - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth),
