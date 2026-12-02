@@ -639,6 +639,7 @@ function createDraftRestorationPort(): DraftRestorationPort {
           envelopeBytes: Array.from(toBinary(MobileDraftEnvelopeV2Schema, envelope)),
         },
       });
+      observedDraftConsumers.add(envelopeRestorationKey(envelope));
     },
 
     async load(stationPeerId, actorPtid, surfaceKind, targetId) {

@@ -31,12 +31,22 @@ projection excluded only mounted or previously observed consumers. A later
 reconciliation therefore presented the same successful restore choice again.
 JavaScript click completion did not mean the covered Chat action was admitted.
 
+The same prompt can cover Album after cancelling the native photo picker.
+When the editor first loads an empty target and then saves a new draft, no
+restored envelope has been observed. Counting only loaded drafts makes that
+newly authored draft eligible for recovery on foreground reconciliation.
+
 ## Mitigation
 
 The existing pending handoff queue counts as a completed restore decision for
 that exact Station, actor, surface and target. Rust remains the durable owner;
 restoration neither sends nor deletes the draft. The future editor still
 receives the queued envelope.
+
+Successful `DraftRestorationPort.save` marks the exact draft as observed in the
+existing process-local handoff state. An unfinished or failed save does not claim
+it. This prevents ordinary foreground reconciliation from presenting a current
+edit as crash recovery; a new process still requires the original restore choice.
 
 Consumer rejection or a missing durable source removes the pending handoff,
 propagates the error and makes the draft eligible for recovery again. Do not
@@ -57,8 +67,9 @@ pnpm --dir apps/mobile exec vitest run \
   src/runtimes/runtimeRegistry.test.ts
 ```
 
-The tests require deferred delivery without repeated prompts, exact-scope
-isolation and renewed recovery on failed delivery. Then run the exact-source
+The tests require deferred delivery without repeated prompts, newly authored
+drafts claimed only after durable save, exact-scope isolation and renewed
+recovery on failed delivery. Then run the exact-source
 `mobile-simulator-recovery-e2e` through its approved remote Profile: restored
 Chat media must reach the receiver and real recording must remain usable.
 Static checks and click responses alone do not prove those product outcomes.

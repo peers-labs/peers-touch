@@ -212,6 +212,43 @@ describe('commandRuntime draft recovery', () => {
     });
   });
 
+  it('claims a newly authored draft only after its durable save completes', async () => {
+    const draft = momentDraft('newly-authored-draft');
+    const candidate = projection(draft);
+    const otherActor = projection({ ...draft, actorPtid: 'ptid:bob' });
+    const otherStation = projection({ ...draft, stationPeerId: 'station-b' });
+    const otherTarget = projection(momentDraft('unopened-draft'));
+    const port = getDraftRestorationPort();
+    invokeMock.mockResolvedValueOnce(null);
+    await port.load(draft.stationPeerId, draft.actorPtid, draft.surfaceKind, draft.targetId);
+    let completeSave;
+    invokeMock.mockImplementationOnce(() => new Promise(resolve => {
+      completeSave = resolve;
+    }));
+
+    const saving = port.save(draft);
+    expect(draftsRequiringRestoreDecision([candidate])).toEqual([candidate]);
+    completeSave(undefined);
+    await saving;
+
+    expect(draftsRequiringRestoreDecision([
+      candidate, otherActor, otherStation, otherTarget,
+    ])).toEqual([otherActor, otherStation, otherTarget]);
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
+      'draft_load', 'draft_save',
+    ]);
+  });
+
+  it('does not claim an unconsumed draft when saving its new revision fails', async () => {
+    const draft = momentDraft('failed-authored-draft');
+    const candidate = projection(draft);
+    invokeMock.mockRejectedValueOnce(new Error('durable save failed'));
+
+    await expect(getDraftRestorationPort().save(draft))
+      .rejects.toThrow('durable save failed');
+    expect(draftsRequiringRestoreDecision([candidate])).toEqual([candidate]);
+  });
+
   it('keeps a claimed draft out of crash recovery after the editor closes', async () => {
     const draft = momentDraft('mounted-composer');
     const candidate = projection(draft);

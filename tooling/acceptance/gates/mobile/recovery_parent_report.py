@@ -644,7 +644,10 @@ def project_recovery_cleanup(cleanup: object) -> list[dict[str, Any]]:
         if (
             not isinstance(item, Mapping)
             or set(item) - {"clientId", "resource", "status", "errorType", "reason"}
-            or item.get("resource") not in {"product-harness", "appium-session", "ephemeral-capability-client"}
+            or item.get("resource") not in {
+                "product-harness", "appium-session", "ephemeral-capability-client",
+                "archive-destination-enrollment",
+            }
             or item.get("status") not in {"passed", "failed"}
             or item.get("clientId") not in {None, "sim-ios", "sim-ios-peer", "sim-ios-recovery"}
         ):

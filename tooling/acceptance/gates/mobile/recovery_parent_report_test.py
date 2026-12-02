@@ -437,6 +437,25 @@ class RecoveryParentBoundaryTests(unittest.TestCase):
         with self.assertRaises(GateError):
             project_recovery_cleanup([{"resource": "private-native-input", "status": "passed"}])
 
+    def test_archive_enrollment_cleanup_retains_status_without_private_errors(self):
+        for status in ("passed", "failed"):
+            with self.subTest(status=status):
+                report = self.report()
+                report["cleanup"] = [{
+                    "resource": "archive-destination-enrollment",
+                    "status": status,
+                    "errorType": "private-native-error",
+                    "reason": "private-native-input",
+                }]
+                cleanup = self.project(report)["cleanup"]
+                expected = {
+                    "resource": "archive-destination-enrollment", "status": status,
+                }
+                if status == "failed":
+                    expected["reason"] = "Recovery cleanup operation failed"
+                self.assertEqual(cleanup, [expected])
+                self.assertNotIn("private-native", json.dumps(cleanup))
+
     def test_recovery_child_has_no_raw_session_operations(self):
         handler = self.handler()
         self.assertEqual(handler.allowed_operations, ("run_recovery_journey",))
