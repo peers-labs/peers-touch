@@ -12,7 +12,7 @@ export function verifySurfaceStyles(root, surfaces) {
   const protectedClasses = JSON.stringify(prefixes);
   for (const scanRoot of ['apps/desktop/src', 'apps/mobile/src', 'packages/prototypes']) {
     if (!fs.existsSync(path.join(root, scanRoot))) continue;
-    for (const relative of filesUnder(root, scanRoot).filter(file => file.endsWith('.css'))) {
+    for (const relative of filesUnder(root, scanRoot, { extension: '.css' })) {
       const full = containedFile(root, relative);
       const text = fs.readFileSync(full, 'utf8');
       const previous = auditedStyles.get(full);

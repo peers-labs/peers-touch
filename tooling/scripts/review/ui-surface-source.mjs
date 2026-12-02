@@ -155,12 +155,14 @@ export function containedFile(root, relative) {
   return full;
 }
 
-export function filesUnder(root, relative) {
+export function filesUnder(root, relative, { extension } = {}) {
   const full = containedFile(root, relative);
-  if (fs.statSync(full).isFile()) return [relative];
+  if (fs.statSync(full).isFile()) return !extension || relative.endsWith(extension) ? [relative] : [];
   return fs.readdirSync(full, { withFileTypes: true }).flatMap(entry => {
     if (ignored.has(entry.name)) return [];
     if (entry.isSymbolicLink()) reject('UI_SURFACE_PATH_INVALID', `${relative}/${entry.name}: source symlink`);
-    return filesUnder(root, `${relative.replace(/\/$/, '')}/${entry.name}`);
+    // The directory was contained and every symlink is rejected before filtering.
+    if (extension && entry.isFile() && !entry.name.endsWith(extension)) return [];
+    return filesUnder(root, `${relative.replace(/\/$/, '')}/${entry.name}`, { extension });
   }).sort();
 }
