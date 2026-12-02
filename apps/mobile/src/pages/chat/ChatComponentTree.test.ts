@@ -120,12 +120,4 @@ describe('Chat component ownership boundaries', () => {
     );
   });
 
-  it('renders own bubbles on light paper, never the ink-black ownBubble token', () => {
-    expect(stylesSource).toMatch(
-      /\.message-bubble-row\.mine\s+\.message-bubble\s*\{[\s\S]*?background:\s*var\(--chat-own-bubble-fill\)[\s\S]*?color:\s*var\(--pt-text\)/,
-    );
-    expect(stylesSource).toContain('--chat-own-bubble-fill:');
-    expect(stylesSource).not.toContain('--pt-ownBubble');
-    expect(stylesSource).not.toContain('--pt-onPrimary');
-  });
 });

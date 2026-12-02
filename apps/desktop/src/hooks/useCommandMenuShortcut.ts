@@ -10,17 +10,18 @@ export function useCommandMenuShortcut(): void {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent): void {
+      if (e.defaultPrevented || e.isComposing) return;
       const isMeta = e.metaKey || e.ctrlKey;
-      if (isMeta && e.shiftKey && e.key.toLowerCase() === 'k' && !e.isComposing) {
+      if (isMeta && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         e.stopPropagation();
         toggle();
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [toggle]);
 }

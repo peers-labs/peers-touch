@@ -257,6 +257,13 @@ export function LogsTab() {
     return () => clearInterval(interval);
   }, [fetchLogs]);
 
+  const togglePause = useCallback(() => {
+    const nextPaused = !pausedRef.current;
+    pausedRef.current = nextPaused;
+    setPaused(nextPaused);
+    if (!nextPaused) void fetchLogs();
+  }, [fetchLogs]);
+
   const filteredEntries = useMemo(() => {
     return entries.filter((e) => {
       const level = e.level || "info";
@@ -283,7 +290,7 @@ export function LogsTab() {
   };
 
   const handleExport = () => {
-    const content = filteredEntries.map((e) => e.raw).join("");
+    const content = filteredEntries.map((e) => e.raw).join("\n");
     const blob = new Blob([content], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -321,7 +328,7 @@ export function LogsTab() {
               density="compact"
               emphasis="quiet"
               label={paused ? t("provider.logs.resume") : t("provider.logs.pause")}
-              onActivate={() => setPaused(!paused)}
+              onActivate={togglePause}
             />
             <IconButton
               actionId="logs-refresh"

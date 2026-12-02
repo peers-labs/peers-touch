@@ -139,6 +139,13 @@ readiness.
 - writes pass through bounded runtime admission;
 - presentation consumes runtime projections.
 
+Messaging starts each new consumer instance with its own runtime epoch, initially
+zero, and learns that instance's epoch from Station Claim responses. The durable
+lane checkpoint retains the cursor and the epoch of its last committed item;
+that historical epoch must not initialize the new worker. Restart preserves the
+checkpoint and consumption markers, while epoch regression within the active
+instance remains rejected by the shared lifecycle owner.
+
 ### Background
 
 - mutation admission closes before suspension;

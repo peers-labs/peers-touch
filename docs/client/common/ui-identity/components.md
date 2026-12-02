@@ -133,6 +133,10 @@ Rules:
 - Detail surfaces should not duplicate the same border hierarchy as list surfaces.
 - Nested cards are allowed only when each level has a separate user intent.
 - Card internal actions must align to the same action row model.
+- The Mobile Me and Desktop Account profile headers use the same transparent
+  dashed frame when no cover is set. Each client owns its crop and edit
+  control. A custom image replaces the frame; the frame is never saved as
+  profile data.
 - Settings navigation and the selected list item identify the current subject.
   Do not repeat that subject as a detail heading or repeat a one-row label above
   its card. Keep an accessible region name when the visible heading is omitted.

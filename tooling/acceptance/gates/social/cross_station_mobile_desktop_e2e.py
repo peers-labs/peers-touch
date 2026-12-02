@@ -27,6 +27,7 @@ from tooling.acceptance.gates.chat.mixed_native_runtime import (
 from tooling.acceptance.gates.chat.native_support import (
     cleanup_preserving_primary_failure,
 )
+from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 from tooling.acceptance.gates.mobile.simulator_runtime_binding import (
     MobileSimulatorRuntimeBinding,
 )
@@ -92,6 +93,7 @@ def revocation_restart_no_resurrection(
 
 
 class Gate(AcceptanceGate):
+    runtime_reuse = RUNTIME_REUSE
     gate_id = GATE_ID
     phase = "R001-06 Cross-Station Desktop and iOS Moments"
     bom = ("SOC-SEC-RC09", "SOC-SEC-AS25")
@@ -128,7 +130,7 @@ class Gate(AcceptanceGate):
             or ""
         )
         self.ledger = SuiteRuntimeLedger(
-            RUNTIME_REUSE,
+            self.runtime_reuse,
             suite_runtime_id=fixture_epoch,
             source_digest=source_commit,
             fixture_epoch=fixture_epoch,
@@ -158,13 +160,11 @@ class Gate(AcceptanceGate):
             resource_id="social-cross-station-mobile-desktop",
         )
         try:
-            for index, client_id in enumerate(
-                (desktop_id, mobile_id, eve_id)
-            ):
+            for client_id in (desktop_id, mobile_id, eve_id):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=index,
-                    window_count=3,
+                    window_slot=0,
+                    window_count=1,
                 )
                 self.ledger.record(
                     SuiteRuntimeAction.CLIENT_LAUNCH,
@@ -180,8 +180,8 @@ class Gate(AcceptanceGate):
             if mobile.station_service_id != eve.station_service_id:
                 raise GateError("Bob and Eve must share the receiver Station")
             self._prepare_desktop_private_keys(desktop_id)
-            self._wait_for_mobile_private_prekeys(mobile_id)
-            self._wait_for_mobile_private_prekeys(eve_id)
+            evidence["mobileBackupInventory"] = self._wait_for_mobile_private_prekeys(mobile_id)
+            evidence["outsiderBackupInventory"] = self._wait_for_mobile_private_prekeys(eve_id)
             self._wait_for_mobile_social_projection(mobile_id)
             self._wait_for_mobile_social_projection(eve_id)
             self._wait_for_desktop_remote_actor(
@@ -307,7 +307,14 @@ class Gate(AcceptanceGate):
                 desktop_id,
                 desktop_post_id,
             )
-            mobile_comment_id = self._private_comment_id(desktop_comments, mobile_comment)
+            comment_ui.open_thread(desktop_post_id)
+            mobile_comment_id = self._private_comment_id(
+                desktop_comments, mobile_comment,
+                visible_comment_id=comment_ui.attribute(
+                    comment_ui.row(desktop_post_id, mobile_comment, 0),
+                    "data-comment-id", "received Mobile comment",
+                ),
+            )
             desktop_reply = f"as25-desktop-reply-{time.time_ns()}"
             desktop_reply_id = comment_ui.submit(
                 desktop_post_id, desktop_reply, reply_to=mobile_comment,
@@ -321,10 +328,18 @@ class Gate(AcceptanceGate):
             mobile_reply_page = self._wait_for_desktop_comment(
                 desktop_id, mobile_post_id, mobile_reply,
             )
+            comment_ui.open_thread(mobile_post_id)
+            mobile_reply_id = self._private_comment_id(
+                mobile_reply_page, mobile_reply,
+                visible_comment_id=comment_ui.attribute(
+                    comment_ui.row(mobile_post_id, mobile_reply, 1),
+                    "data-comment-id", "received Mobile reply",
+                ),
+            )
             for post_id, root_text, root_id, reply_text, reply_id in (
                 (desktop_post_id, mobile_comment, mobile_comment_id, desktop_reply, desktop_reply_id),
                 (mobile_post_id, desktop_comment, desktop_comment_id, mobile_reply,
-                 self._private_comment_id(mobile_reply_page, mobile_reply)),
+                 mobile_reply_id),
             ):
                 comment_ui.open_thread(post_id)
                 for text, comment_id, depth in ((root_text, root_id, 0), (reply_text, reply_id, 1)):
@@ -351,21 +366,9 @@ class Gate(AcceptanceGate):
             )
 
             self._scenario_start("unauthorized-denial")
-            eve_read = self._wait_for_mobile_private_read(
+            evidence["unauthorizedDenial"] = self._assert_mobile_outsider_denial(
                 eve_id,
                 desktop_post_id,
-                expected_state="NOT_FOUND_OR_NOT_AUTHORIZED",
-            )
-            self._open_mobile_moments(eve_id)
-            self._wait_mobile_post_absent(eve_id, desktop_post_id)
-            self.assert_condition(
-                "unauthorized_eve_denied",
-                (
-                    eve_read.get("contentKind") is None
-                    and eve_read.get("textSha256") is None
-                    and not eve_read.get("mediaStates")
-                ),
-                compact_json(eve_read),
             )
             self._scenario_end(
                 "unauthorized-denial",
@@ -638,6 +641,7 @@ class Gate(AcceptanceGate):
         before = self._mobile_action(
             client_id,
             "moments.private.snapshot",
+            {"publishOnly": True},
         )
         before_ids = {
             str(item.get("postId"))
@@ -677,6 +681,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.snapshot",
+                {"publishOnly": True},
             )
             return next(
                 (
@@ -718,6 +723,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.reconcile",
+                {"postId": post_id},
             )
             terminal_read = next(
                 (
@@ -750,44 +756,45 @@ class Gate(AcceptanceGate):
             )
         )
 
+    def _assert_mobile_outsider_denial(
+        self,
+        client_id: str,
+        post_id: str,
+    ) -> dict[str, Any]:
+        read = self._wait_for_mobile_private_read(
+            client_id,
+            post_id,
+            expected_state="NOT_FOUND_OR_NOT_AUTHORIZED",
+        )
+        self.assert_condition(
+            "unauthorized_eve_denied",
+            (
+                read.get("state") == "NOT_FOUND_OR_NOT_AUTHORIZED"
+                and read.get("contentKind") is None
+                and read.get("textSha256") is None
+                and all(
+                    not read.get(key)
+                    for key in (
+                        "text", "textByteLength", "media", "mediaStates",
+                        "subtypeEvidence", "mentionedActorPtidsSha256",
+                    )
+                )
+            ),
+            compact_json({"state": read.get("state")}),
+        )
+        self._open_mobile_moments(client_id)
+        self._wait_mobile_post_absent(client_id, post_id)
+        capture = self._capture_mobile(client_id, "unauthorized-eve-denial")
+        self._wait_mobile_post_absent(client_id, post_id)
+        return {**capture, "state": read["state"]}
+
     def _wait_for_mobile_private_prekeys(
         self,
         client_id: str,
-    ) -> dict[str, Any]:
-        self._mobile_action(
-            client_id,
-            "moments.private.acceptance.prepareKeys",
-        )
-
-        def ready() -> dict[str, Any] | None:
-            reconciled = self._mobile_action(
-                client_id,
-                "moments.private.reconcile",
-            )
-            report = reconciled.get("report")
-            if not isinstance(report, Mapping):
-                return None
-            endpoint_available = report.get("endpointPrekeysAvailable")
-            recovery_available = report.get("recoveryPrekeysAvailable")
-            return (
-                dict(report)
-                if (
-                    isinstance(endpoint_available, int)
-                    and not isinstance(endpoint_available, bool)
-                    and endpoint_available > 0
-                    and isinstance(recovery_available, int)
-                    and not isinstance(recovery_available, bool)
-                    and recovery_available > 0
-                )
-                else None
-            )
-
-        return dict(
-            self.runtime.wait_until(
-                ready,
-                f"{client_id} private Content PreKey inventory",
-                timeout_seconds=STEP_TIMEOUT,
-            )
+    ) -> dict[str, int | str]:
+        return prepare_mobile_backup(
+            lambda action: self.runtime.call_action(client_id, action, timeout=STEP_TIMEOUT),
+            timeout_seconds=STEP_TIMEOUT,
         )
 
     def _wait_for_mobile_social_projection(
@@ -939,7 +946,7 @@ class Gate(AcceptanceGate):
                 client_id,
                 (
                     f'[data-post-id="{post_token}"] '
-                    '[data-acceptance-id="social-thread-open"]'
+                    '[data-acceptance-id="social-open-comments"]'
                 ),
                 "Mobile private Moment thread",
             )
@@ -975,6 +982,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.reconcile",
+                {"postId": post_id},
             )
             drafts = snapshot.get("commentDrafts")
             if not isinstance(drafts, list):
@@ -1053,7 +1061,7 @@ class Gate(AcceptanceGate):
         if not self._mobile_observe(client_id, thread):
             self._mobile_click(
                 client_id,
-                f'[data-post-id="{token}"] [data-acceptance-id="social-thread-open"]',
+                f'[data-post-id="{token}"] [data-acceptance-id="social-open-comments"]',
                 "Mobile private Moment thread",
             )
         self.runtime.wait_until(
@@ -1063,9 +1071,21 @@ class Gate(AcceptanceGate):
         return thread
 
     @classmethod
-    def _private_comment_id(cls, comments: list[dict[str, Any]], text: str) -> str:
-        for comment in comments:
-            if comment.get("textSha256") == cls._sha256(text) and comment.get("commentId"):
+    def _private_comment_id(
+        cls, comments: list[dict[str, Any]], text: str,
+        *, visible_comment_id: str | None = None,
+    ) -> str:
+        matches = [comment for comment in comments if comment.get("textSha256") == cls._sha256(text)]
+        if len(matches) == 1:
+            comment = matches[0]
+            if visible_comment_id is not None:
+                token = cls._selector_token(visible_comment_id, "Comment")
+                if (
+                    comment.get("commentIdSha256") == cls._sha256(token)
+                    and comment.get("commentId") in {None, token}
+                ):
+                    return token
+            elif comment.get("commentId"):
                 return cls._selector_token(str(comment["commentId"]), "Comment")
         raise GateError("Private comment identity is not bound to the expected text")
 
@@ -1257,15 +1277,14 @@ class Gate(AcceptanceGate):
             client_id,
             (
                 f'[data-post-id="{post_token}"] '
-                '[data-acceptance-id="social-reaction-open"]'
+                '[data-acceptance-id="social-reaction-trigger"]'
             ),
             "Mobile private Moment reaction",
         )
         self._mobile_click(
             client_id,
             (
-                f'[data-post-id="{post_token}"] '
-                '[data-reaction-picker-item="👍"]'
+                '[data-acceptance-id="social-reaction-pick-1"]'
             ),
             "Mobile private Moment thumbs-up",
         )
@@ -1281,6 +1300,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.reconcile",
+                {"postId": post_id},
             )
             commands = snapshot.get("reactionCommands")
             if not isinstance(commands, list):
@@ -1403,7 +1423,7 @@ class Gate(AcceptanceGate):
     def _open_mobile_moments(self, client_id: str) -> None:
         self._mobile_click(
             client_id,
-            '.mobile-tabbar button[data-route-id="tab:moments"]',
+            'button[data-route-id="tab:moments"]',
             "Mobile Moments tab",
         )
         settled_since: float | None = None
@@ -1413,7 +1433,7 @@ class Gate(AcceptanceGate):
             if not (
                 self._mobile_observe(
                     client_id,
-                    '.mobile-tabbar button[data-route-id="tab:moments"].active',
+                    'button[data-route-id="tab:moments"][aria-current="page"]',
                 )
                 and self._mobile_observe(
                     client_id,
@@ -1536,7 +1556,7 @@ class Gate(AcceptanceGate):
             nonlocal settled_since
             if not self._mobile_observe(
                 client_id,
-                '.mobile-tabbar button[data-route-id="tab:moments"].active',
+                'button[data-route-id="tab:moments"][aria-current="page"]',
             ):
                 settled_since = None
                 return None
@@ -1616,6 +1636,43 @@ return nodes.some((node) => {
         self.runtime.wait_until(
             visible,
             "Desktop receiver-visible private Moment",
+            timeout_seconds=STEP_TIMEOUT,
+        )
+
+    def _wait_desktop_post_absent(self, client_id: str, post_id: str, text: str) -> None:
+        session = self.runtime.desktop_session(client_id)
+        if session is None:
+            raise GateError("Desktop denial receiver is unavailable")
+        settled_since: float | None = None
+
+        def absent() -> bool | None:
+            nonlocal settled_since
+            value = session.execute_script(
+                """
+const feed = document.querySelector('[data-moments-scroller]');
+if (!feed || !feed.getClientRects().length
+    || !feed.querySelector('[data-acceptance-id="social-moment-card"], .pt-empty')) return null;
+const cards = Array.from(feed.querySelectorAll(
+  '[data-acceptance-id="social-moment-card"]'
+));
+return !cards.some(card => card.dataset.postId === arguments[0])
+  && !(feed.textContent || '').includes(arguments[1]);
+""",
+                post_id,
+                text,
+            )
+            if value is False:
+                raise GateError("Desktop non-recipient feed exposed the private Moment")
+            if value is not True:
+                settled_since = None
+                return None
+            now = time.monotonic()
+            if settled_since is None:
+                settled_since = now
+            return True if now - settled_since >= 1.0 else None
+
+        self.runtime.wait_until(
+            absent, "Desktop non-recipient feed excludes the private Moment",
             timeout_seconds=STEP_TIMEOUT,
         )
 

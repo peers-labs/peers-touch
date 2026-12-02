@@ -1496,6 +1496,17 @@ func newFederatedPrivateCommentFixture(
 		t.Fatal(err)
 	}
 	postID := publishPrivateCommentParent(t, source, "federated-comment-parent", parentRequests...)
+	select {
+	case event := <-sourceSubscription.Events:
+		moment := event.GetMoment()
+		if moment.GetKind() != realtime.MomentEvent_CREATED ||
+			moment.GetPostId() != postID ||
+			moment.GetTargetActorPtid() != "ptid:alice" {
+			t.Fatalf("source parent Moment event = %v", event)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("source parent Moment did not emit a committed creation event")
+	}
 	receiverAudienceFixture := receiver.service.audiences.(*privateContentTestAudience)
 	receiverAudienceFixture.snapshot.RecipientPTIDs = []string{
 		"ptid:alice",

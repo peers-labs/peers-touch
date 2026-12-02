@@ -2,6 +2,51 @@
   "version": 1,
   "capabilities": [
     {
+      "id": "desktop-runtime-diagnostics",
+      "domain": "desktop-shell",
+      "direction": "acceptance_validates_product",
+      "features": ["desktop-runtime-diagnostics"],
+      "required_gates": ["desktop-runtime-diagnostics-source", "desktop-runtime-diagnostics-native-e2e"],
+      "synthetic_paths": ["apps/desktop/src-tauri/src/infrastructure/runtime_diagnostics/recorder.rs"],
+      "evidence": {
+        "truth_sources": ["Desktop runtime diagnostics", "local timeline and platform stack"],
+        "surfaces": ["Native Desktop language menu", "local offline export"],
+        "proven_by": ["desktop-runtime-diagnostics-source", "desktop-runtime-diagnostics-native-e2e"],
+        "proven_scope": ["bounded local recording, main-queue observation, recovery, caught panic and offline export on desktop-macos-native"],
+        "unproven_scope": ["native minidump", "WebView internal stack", "whole-process suspension", "Linux and Windows sampling", "cross-device Settings effects", "async command trace propagation"]
+      }
+    },
+    {
+      "id": "desktop-settings-surface-consistency",
+      "domain": "desktop-shell",
+      "direction": "acceptance_validates_product",
+      "features": ["desktop-settings-surface"],
+      "required_gates": ["desktop-primary-navigation-e2e"],
+      "synthetic_paths": ["apps/desktop/src/components/settings/SettingsLayout.tsx", "apps/desktop/src/ui/northstar.css"],
+      "evidence": {
+        "truth_sources": ["Desktop Settings section registry", "native rendered Settings surface", "confirmed north-star Settings grammar"],
+        "surfaces": ["all General, AI, Channels and Advanced Settings sections"],
+        "proven_by": ["desktop-primary-navigation-e2e"],
+        "proven_scope": ["native section reachability, shared geometry, painted border observations and screenshots on desktop-macos-native", "display name and Bio control save, Station owner readback, section remount, native process restart and restoration"],
+        "unproven_scope": ["human visual approval", "unobserved data-dependent dialogs and failure states", "notification and privacy Settings effects", "Desktop-to-Mobile Settings convergence", "Windows", "Linux"]
+      }
+    },
+    {
+      "id": "desktop-command-responsiveness",
+      "domain": "desktop-shell",
+      "direction": "acceptance_validates_product",
+      "features": ["desktop-command-dispatch"],
+      "required_gates": ["desktop-command-dispatch-source", "desktop-command-dispatch-native-e2e"],
+      "synthetic_paths": ["apps/desktop/src-tauri/src/interface/command_dispatch.rs"],
+      "evidence": {
+        "truth_sources": ["Desktop Rust application IPC dispatcher", "Native Desktop UI"],
+        "surfaces": ["native language menu", "native window geometry"],
+        "proven_by": ["desktop-command-dispatch-source", "desktop-command-dispatch-native-e2e"],
+        "proven_scope": ["bounded synchronous waiting, independent command and UI response on desktop-macos-native"],
+        "unproven_scope": ["long OS suspension", "physical focus recovery", "Linux", "Windows"]
+      }
+    },
+    {
       "id": "desktop-shell-tray-residency",
       "domain": "desktop-shell",
       "direction": "acceptance_validates_product",

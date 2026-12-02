@@ -6,17 +6,22 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import http.client
+import ipaddress
 import json
 import math
 import os
 import re
 import sys
+import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -147,6 +152,11 @@ if (result && result.state !== "pending") {
 return result;
 """
 
+
+class AppiumStaleElementError(DriverError):
+    """A completed W3C stale-element response, separate from diagnostic text."""
+
+
 class EvidenceWriter(Protocol):
     def write_json(
         self,
@@ -194,6 +204,120 @@ class UrllibAppiumTransport:
             raise ValueError("Appium timeout must be a positive finite number")
         self.server_url = server_url.rstrip("/")
         self.timeout_seconds = float(timeout_seconds)
+        self.execution_guard: Callable[[], float] | None = None
+        self.cancel_native_io: Callable[[], None] | None = None
+
+    @contextmanager
+    def _open_response(self, request: urllib.request.Request, deadline: float):
+        guard = self.execution_guard
+        if guard is None:
+            with urllib.request.urlopen(
+                request, timeout=max(deadline - time.monotonic(), 0.001),
+            ) as response:
+                yield response
+            return
+
+        # The owned Appium listener is local. Keep its socket reachable while
+        # waiting for headers too; a read-only body deadline cannot cancel that wait.
+        target = urllib.parse.urlsplit(request.full_url)
+        if target.scheme != "http" or target.hostname is None:
+            raise DriverError("Guarded Appium transport requires its local HTTP listener")
+        try:
+            local = target.hostname == "localhost" or ipaddress.ip_address(target.hostname).is_loopback
+        except ValueError:
+            local = False
+        if not local:
+            raise DriverError("Guarded Appium transport requires its local HTTP listener")
+        guard()
+        connection = http.client.HTTPConnection(
+            target.hostname, target.port,
+            timeout=max(deadline - time.monotonic(), 0.001),
+        )
+        settled = threading.Event()
+        socket_ref: list[Any] = [None]
+
+        def cancel_socket() -> None:
+            while not settled.wait(0.05):
+                try:
+                    guard()
+                    if time.monotonic() >= deadline:
+                        raise SimulatorOperationCancelled()
+                except BaseException:
+                    active_socket = socket_ref[0]
+                    if active_socket is not None:
+                        try:
+                            active_socket.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                    return
+
+        watcher = threading.Thread(target=cancel_socket, daemon=True)
+        response = None
+        try:
+            connection.connect()
+            socket_ref[0] = connection.sock
+            guard()
+            watcher.start()
+            connection.request(
+                request.get_method(), target.path + ("?" + target.query if target.query else ""),
+                body=request.data, headers=dict(request.header_items()),
+            )
+            response = connection.getresponse()
+            yield response
+        except BaseException:
+            # Disconnecting the caller does not stop an Appium/WDA command.
+            # The original resource owner must abort native I/O before cleanup.
+            # A completed HTTP error is classified while its body is still open;
+            # it does not leave a native command running.
+            if self.cancel_native_io is not None and (
+                response is None or response.status < 400
+            ):
+                self.cancel_native_io()
+            raise
+        finally:
+            settled.set()
+            if response is not None:
+                response.close()
+            connection.close()
+            if watcher.ident is not None:
+                watcher.join(0.1)
+            guard()
+
+    @staticmethod
+    def _raise_http_error(
+        error: urllib.error.HTTPError, *, method: str, path: str, deadline: float,
+    ) -> None:
+        try:
+            error_type = DriverError
+            try:
+                response_body = read_bounded_http_response(
+                    error,
+                    max_bytes=MAX_APPIUM_ERROR_RESPONSE_BYTES,
+                    deadline_monotonic=deadline,
+                ).decode("utf-8", errors="replace")
+                decoded_error = json.loads(response_body)
+                value = decoded_error.get("value", {})
+                message = (
+                    value.get("message")
+                    if isinstance(value, dict)
+                    else response_body
+                )
+                if isinstance(value, dict) and value.get("error") == "stale element reference":
+                    error_type = AppiumStaleElementError
+            except (
+                HttpResponseBodyTooLarge,
+                HttpResponseDeadlineExceeded,
+                HttpResponseDeadlineUnsupported,
+                OSError,
+                json.JSONDecodeError,
+            ):
+                message = error.reason
+            raise error_type(
+                f"Appium {method} {path} failed with HTTP "
+                f"{error.code}: {redact_text(str(message))}"
+            ) from error
+        finally:
+            error.close()
 
     def request(
         self,
@@ -221,46 +345,26 @@ class UrllibAppiumTransport:
             headers=headers,
             method=method,
         )
-        deadline = time.monotonic() + self.timeout_seconds
+        remaining = (
+            min(self.timeout_seconds, self.execution_guard())
+            if self.execution_guard is not None else self.timeout_seconds
+        )
+        deadline = time.monotonic() + remaining
         try:
-            with urllib.request.urlopen(
-                request,
-                timeout=max(deadline - time.monotonic(), 0.001),
-            ) as response:
+            with self._open_response(request, deadline) as response:
+                if getattr(response, "status", 200) >= 400:
+                    error = urllib.error.HTTPError(
+                        request.full_url, response.status, response.reason,
+                        response.headers, response,
+                    )
+                    self._raise_http_error(error, method=method, path=path, deadline=deadline)
                 raw = read_bounded_http_response(
                     response,
                     max_bytes=max_response_bytes,
                     deadline_monotonic=deadline,
                 )
         except urllib.error.HTTPError as error:
-            try:
-                try:
-                    response_body = read_bounded_http_response(
-                        error,
-                        max_bytes=MAX_APPIUM_ERROR_RESPONSE_BYTES,
-                        deadline_monotonic=deadline,
-                    ).decode("utf-8", errors="replace")
-                    decoded_error = json.loads(response_body)
-                    value = decoded_error.get("value", {})
-                    message = (
-                        value.get("message")
-                        if isinstance(value, dict)
-                        else response_body
-                    )
-                except (
-                    HttpResponseBodyTooLarge,
-                    HttpResponseDeadlineExceeded,
-                    HttpResponseDeadlineUnsupported,
-                    OSError,
-                    json.JSONDecodeError,
-                ):
-                    message = error.reason
-                raise DriverError(
-                    f"Appium {method} {path} failed with HTTP "
-                    f"{error.code}: {redact_text(str(message))}"
-                ) from error
-            finally:
-                error.close()
+            self._raise_http_error(error, method=method, path=path, deadline=deadline)
         except HttpResponseBodyTooLarge as error:
             raise DriverError(
                 f"Appium {method} {path} response exceeds its byte limit"
@@ -299,6 +403,10 @@ class SimulatorGateBlocked(GateError):
         super().__init__(reason)
         self.reason = reason
         self.resource = resource
+
+
+class SimulatorOperationCancelled(BaseException):
+    """Escape ordinary DriverError retry loops after the parent work ends."""
 
 
 @dataclass(frozen=True)
@@ -356,6 +464,7 @@ class SimulatorAppiumSession:
         chromedriver_executable: str = "",
         ios_launch: Callable[[], None] | None = None,
         capture_native_output: Callable[[], None] | None = None,
+        ios_native_policy: Mapping[str, Any] | None = None,
     ) -> None:
         expected_automation = EXPECTED_AUTOMATION_NAMES.get(platform)
         if expected_automation is None:
@@ -398,8 +507,14 @@ class SimulatorAppiumSession:
         self.chromedriver_executable = chromedriver_executable
         self.ios_launch = ios_launch
         self.capture_native_output = capture_native_output
+        self.inspect_native_input_output = getattr(
+            capture_native_output, "inspect_native_input_output", None,
+        )
+        self.ios_native_policy = dict(ios_native_policy or {})
         self.session_id = ""
         self.current_context = "NATIVE_APP"
+        self.execution_guard: Callable[[], float] | None = None
+        self.export_guard: Callable[[], None] | None = None
 
     def start(self) -> "SimulatorAppiumSession":
         capabilities: dict[str, Any] = {
@@ -424,8 +539,22 @@ class SimulatorAppiumSession:
                         IOS_WEBVIEW_CONNECT_ATTEMPT_TIMEOUT_MS
                     ),
                     "appium:includeSafariInWebviews": True,
+                    # A relaunched WKWebView first advertises about:blank.
+                    # Attaching there races page/frame initialization in the
+                    # remote debugger. Let XCUITest wait for the loaded page.
+                    "appium:ignoreAboutBlankUrl": True,
                 }
             )
+            if getattr(self, "ios_native_policy", None):
+                capabilities.update({
+                    "appium:bootstrapPath": self.ios_native_policy["root"],
+                    "appium:derivedDataPath": self.ios_native_policy["derivedDataPath"],
+                    "appium:useNewWDA": True,
+                    "appium:showXcodeLog": False,
+                    "appium:skipLogCapture": True,
+                    "appium:disableAutomaticScreenshots": True,
+                    "appium:usePrebuiltWDA": False,
+                })
             if self.ios_launch is not None:
                 capabilities["appium:autoLaunch"] = False
             wda_bundle_id = os.environ.get(
@@ -438,6 +567,7 @@ class SimulatorAppiumSession:
             ).strip()
             if wda_bundle_id:
                 capabilities["appium:updatedWDABundleId"] = wda_bundle_id
+            self.ios_wda_bundle_id = wda_bundle_id or "com.facebook.WebDriverAgentRunner"
             if webview_bundle_id:
                 capabilities["appium:additionalWebviewBundleIds"] = [
                     webview_bundle_id
@@ -462,7 +592,7 @@ class SimulatorAppiumSession:
                 }
             )
 
-        value = self.transport.request(
+        value = self._request(
             "POST",
             "/session",
             {
@@ -482,6 +612,12 @@ class SimulatorAppiumSession:
         self.session_id = session_id
         self.current_context = "NATIVE_APP"
         if self.platform == "ios":
+            if self.ios_native_policy:
+                from tooling.acceptance.provisioners.mobile_recovery_native_policy import (
+                    verify_recovery_wda_runtime,
+                )
+
+                verify_recovery_wda_runtime(self)
             if self.ios_launch is not None:
                 self.ios_launch()
             self._request("POST", self._path("/timeouts"), {"script": 45000})
@@ -496,21 +632,28 @@ class SimulatorAppiumSession:
             raise DriverError(
                 "iOS Appium session must be active before reconnect"
             )
-        self.stop()
+        self.stop(preserve_app=True)
         return self.start()
 
-    def stop(self) -> None:
+    def stop(self, *, preserve_app: bool = False) -> None:
         try:
             if self.capture_native_output is not None:
                 self.capture_native_output()
         finally:
             if self.session_id:
                 session_id = self.session_id
-                self._request(
-                    "DELETE",
-                    f"/session/{urllib.parse.quote(session_id, safe='')}",
-                )
-                self.session_id = ""
+                try:
+                    if self.platform == "ios" and not preserve_app:
+                        self.execute_script(
+                            "mobile: terminateApp",
+                            {"bundleId": self.build.application_id},
+                        )
+                finally:
+                    self._request(
+                        "DELETE",
+                        f"/session/{urllib.parse.quote(session_id, safe='')}",
+                    )
+                    self.session_id = ""
 
     def wait_for_ready(self, timeout: float = 30.0) -> None:
         deadline = time.monotonic() + _positive_timeout(timeout)
@@ -747,11 +890,15 @@ class SimulatorAppiumSession:
         )
 
     def screenshot_bytes(self) -> bytes:
+        if self.export_guard is not None:
+            self.export_guard()
         value = self._request(
             "GET",
             self._path("/screenshot"),
             max_response_bytes=MAX_MOBILE_SCREENSHOT_RESPONSE_BYTES,
         )
+        if self.export_guard is not None:
+            self.export_guard()
         if not isinstance(value, str):
             raise DriverError("Appium screenshot response is invalid")
         if len(value) > MAX_MOBILE_SCREENSHOT_BASE64_BYTES:
@@ -767,11 +914,15 @@ class SimulatorAppiumSession:
         return screenshot
 
     def get_page_source(self) -> str:
+        if self.current_context != "NATIVE_APP" and self.export_guard is not None:
+            self.export_guard()
         value = self._request(
             "GET",
             self._path("/source"),
             max_response_bytes=MAX_MOBILE_PAGE_SOURCE_RESPONSE_BYTES,
         )
+        if self.current_context != "NATIVE_APP" and self.export_guard is not None:
+            self.export_guard()
         if not isinstance(value, str):
             raise DriverError("Appium page source response is invalid")
         if len(value.encode("utf-8")) > MAX_MOBILE_PAGE_SOURCE_BYTES:
@@ -779,12 +930,16 @@ class SimulatorAppiumSession:
         return value
 
     def get_webview_source(self) -> str:
+        if self.export_guard is not None:
+            self.export_guard()
         value = self._request(
             "POST",
             self._path("/execute/async"),
             {"script": DOCUMENT_SOURCE_SCRIPT, "args": []},
             max_response_bytes=MAX_MOBILE_PAGE_SOURCE_RESPONSE_BYTES,
         )
+        if self.export_guard is not None:
+            self.export_guard()
         if not isinstance(value, str):
             raise DriverError("Mobile WebView source response is invalid")
         if len(value.encode("utf-8")) > MAX_MOBILE_PAGE_SOURCE_BYTES:
@@ -805,14 +960,19 @@ class SimulatorAppiumSession:
         *,
         max_response_bytes: int | None = None,
     ) -> Any:
-        if max_response_bytes is None:
-            return self.transport.request(method, path, payload)
-        return self.transport.request(
-            method,
-            path,
-            payload,
-            max_response_bytes=max_response_bytes,
-        )
+        if self.execution_guard is not None:
+            self.execution_guard()
+            if isinstance(self.transport, UrllibAppiumTransport):
+                self.transport.execution_guard = self.execution_guard
+        try:
+            if max_response_bytes is None:
+                return self.transport.request(method, path, payload)
+            return self.transport.request(
+                method, path, payload, max_response_bytes=max_response_bytes,
+            )
+        finally:
+            if self.execution_guard is not None:
+                self.execution_guard()
 
     def _required_port(self, role: str) -> int:
         value = self.ports.get(role)
@@ -2017,7 +2177,7 @@ class SimulatorCallbackRoutingGate(AcceptanceGate):
                                 "status": "passed",
                             }
                         )
-                    except Exception as error:
+                    except (Exception, SimulatorOperationCancelled) as error:
                         self.cleanup.append(
                             {
                                 "clientId": client_id,
@@ -2028,7 +2188,11 @@ class SimulatorCallbackRoutingGate(AcceptanceGate):
                             }
                         )
             try:
-                session.stop()
+                parent_runtime = getattr(self, "_parent_runtime", None)
+                if parent_runtime is None:
+                    session.stop()
+                else:
+                    parent_runtime.dispose_recovery_session(client_id)
                 self.cleanup.append(
                     {
                         "clientId": client_id,
@@ -2036,7 +2200,7 @@ class SimulatorCallbackRoutingGate(AcceptanceGate):
                         "status": "passed",
                     }
                 )
-            except Exception as error:
+            except (Exception, SimulatorOperationCancelled) as error:
                 self.cleanup.append(
                     {
                         "clientId": client_id,
@@ -2048,11 +2212,15 @@ class SimulatorCallbackRoutingGate(AcceptanceGate):
                 )
         self.sessions.clear()
         self.cleaned_clients.clear()
+        cleanup_report = self.cleanup
+        parent_runtime = getattr(self, "_parent_runtime", None)
+        if parent_runtime is not None:
+            cleanup_report = parent_runtime.project_recovery_cleanup(self.cleanup)
         artifacts.write_json(
             "mobile-simulator/cleanup.json",
             {
                 "artifactKind": "mobile-simulator-cleanup",
-                "resources": self.cleanup,
+                "resources": cleanup_report,
             },
             role="mobile-simulator-cleanup",
         )

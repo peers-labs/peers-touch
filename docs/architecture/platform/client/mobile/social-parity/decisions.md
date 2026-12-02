@@ -324,12 +324,13 @@ Teardown and generation fencing must prove plaintext projection removal.
 
 ### Context
 
-Desktop and the private Social runtime can receive text, image, video, link, poll, repost and location,
+Desktop and the private Social runtime can receive text, image, video, link, repost and location
+following the [Social Poll retirement](../../../../domains/social/core/moments.md),
 while current visible composer controls do not necessarily create every kind.
 
 ### Decision
 
-Mobile renders all seven canonical kinds through one public/private content projection. A create action
+Mobile renders the six active canonical kinds through one public/private content projection. A create action
 appears only when the current canonical capability snapshot advertises that operation and its owner is ready.
 
 ### Rationale
@@ -344,7 +345,7 @@ because both hide capability gaps and can lose content semantics.
 
 ### Consequences
 
-Unknown kinds fail closed. Acceptance separately proves seven-kind rendering and capability-gated creation.
+Unknown and retired kinds fail closed. Acceptance separately proves active-kind rendering and capability-gated creation.
 
 ## MPS-D13: Native-Only Recovery Secret Entry
 

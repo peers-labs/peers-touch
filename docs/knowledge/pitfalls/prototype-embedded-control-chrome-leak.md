@@ -183,6 +183,17 @@ and the current native screenshot. A browser pass is not OS-resize proof.
 See [the frame contract](../../architecture/platform/client/ui-system/prototype/north-star-frame.md)
 for the current values.
 
+### Select affordance follows the label
+
+A full-width Tags Select left its chevron immediately after a short
+placeholder: only the outer Button distributed space, while its inner
+content remained intrinsic and centred. The shared Select content now fills
+the trigger, lets the label shrink and reserves the trailing glyph.
+`select-affordance-off-track` and `select-label-overlaps-affordance` in the
+craft battery measure the actual arrow edge and label bounds, including RTL.
+Check short/long/selected/empty values and expanded panels at wide and narrow
+sizes; never repair this through Settings-specific `.pt-*` overrides.
+
 ### Embedded writing insets and expanded bounds
 
 The 2026-11-15 Desktop composer put its caret against the curved upper-left

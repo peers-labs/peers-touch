@@ -7,6 +7,7 @@ export interface ChatLeafSurfaceProps {
   offset: number;
   visible: boolean;
   interactive: boolean;
+  docked?: boolean;
   kind?: 'detail' | 'thread';
   elementRef?: Ref<HTMLDivElement>;
   content: ReactNode;
@@ -14,11 +15,12 @@ export interface ChatLeafSurfaceProps {
 
 /** One envelope for the admitted detail/thread content in either host. */
 export function ChatLeafSurface({
-  width, offset, visible, interactive, kind, elementRef, content,
+  width, offset, visible, interactive, docked = false, kind, elementRef, content,
 }: ChatLeafSurfaceProps) {
   return (
     <div ref={elementRef} className="ptc-chat-leaf" data-drawer-leaf
       data-visible={visible} data-leaf-kind={kind}
+      data-docked={docked}
       inert={!interactive} aria-hidden={!interactive}
       style={{
         '--pt-chat-leaf-width': `${width}px`,

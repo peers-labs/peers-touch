@@ -294,7 +294,8 @@
         "messaging-platform-contract",
         "desktop-check",
         "chat-native-visible-static",
-        "chat-lifecycle-rich-voice-e2e"
+        "chat-lifecycle-rich-voice-e2e",
+        "mobile-simulator-chat-e2e"
       ],
       "synthetic_paths": [
         "model/domain/chat/attachment.proto",
@@ -351,7 +352,7 @@
         ],
         "unproven_scope": [
           "Linux and Windows Native Desktop rich-media runtime cells",
-          "Mobile voice recorder and inline playback parity",
+          "Current-source bidirectional iOS Direct and Group native photo selection and recorded-voice playback; mixed-client attachment and recorded-voice parity",
           "Current-source Desktop and Mobile attachment preview, OS external handoff, destination picker, saved-copy retention and scope-fencing Journeys",
           "iOS and Android native file-action runtime cells"
         ]
@@ -691,10 +692,12 @@
         "chat-lifecycle-mixed-client-group-mls-e2e"
       ],
       "synthetic_paths": [
+        "tooling/acceptance/gates/desktop/settings_effects.py",
         "tooling/acceptance/environments/chat-mixed-native.yaml",
         "tooling/acceptance/provisioners/mobile_simulator.py",
         "tooling/acceptance/gates/mobile/simulator_runtime_binding.py",
         "tooling/acceptance/gates/chat/mixed_native_runtime.py",
+        "tooling/acceptance/gates/chat/mixed_native_text.py",
         "tooling/acceptance/gates/chat/lifecycle_call_resolution.py",
         "tooling/acceptance/gates/chat/lifecycle_mixed_client_*.py",
         "apps/desktop/src/acceptance/chat/harness.ts",

@@ -62,6 +62,8 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         crate::messaging::file_access::messaging_attachment_file_action,
         crate::messaging::commands::messaging_reconcile,
         crate::messaging::commands::messaging_recovery_preflight,
+        crate::messaging::backup::messaging_create_or_retry_backup,
+        crate::messaging::backup::messaging_backup_status,
         crate::messaging::commands::messaging_recover_identity_with_native_input,
         crate::messaging::commands::messaging_resume,
         crate::messaging::commands::messaging_send_message,
@@ -85,6 +87,10 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         crate::messaging::commands::social_relationship_unblock,
         // Social
         crate::social::adapter::social_adapter_execute,
+        crate::social::public_feed::social_public_feed_prepare,
+        crate::social::public_feed::social_public_feed_submit,
+        crate::social::public_feed::social_public_feed_status,
+        crate::social::public_feed::social_public_feed_read,
         crate::social::social_private_activate,
         crate::social::social_private_comment_submit,
         crate::social::social_private_comments,
@@ -195,6 +201,7 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
     tauri::generate_handler![
         // Build identity (acceptance only)
         build_identity::mobile_build_identity,
+        crate::messaging::commands::messaging_acceptance_archive_observation,
         // Distribution identity (XCFG-D05)
         build_identity::mobile_distribution_identity,
         // Health
@@ -246,6 +253,8 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         crate::messaging::file_access::messaging_attachment_file_action,
         crate::messaging::commands::messaging_reconcile,
         crate::messaging::commands::messaging_recovery_preflight,
+        crate::messaging::backup::messaging_create_or_retry_backup,
+        crate::messaging::backup::messaging_backup_status,
         crate::messaging::commands::messaging_recover_identity_with_native_input,
         crate::messaging::commands::messaging_resume,
         crate::messaging::commands::messaging_send_message,
@@ -269,6 +278,10 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         crate::messaging::commands::social_relationship_unblock,
         // Social
         crate::social::adapter::social_adapter_execute,
+        crate::social::public_feed::social_public_feed_prepare,
+        crate::social::public_feed::social_public_feed_submit,
+        crate::social::public_feed::social_public_feed_status,
+        crate::social::public_feed::social_public_feed_read,
         crate::social::social_private_activate,
         crate::social::social_private_comment_submit,
         crate::social::social_private_comments,
@@ -286,7 +299,8 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         crate::social::social_private_submit_text,
         crate::social::social_private_teardown,
         crate::social::private_reaction::social_private_unreact,
-        crate::social::social_private_acceptance_prepare_keys,
+        crate::messaging::backup::messaging_acceptance_prepare_backup,
+        crate::messaging::backup::messaging_acceptance_backup_inventory,
         // OAuth (acceptance)
         oauth::access_cancel,
         oauth::access_decision,

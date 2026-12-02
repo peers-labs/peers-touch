@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v2.4
-> **Created**: 2026-08-15 | **Updated**: 2026-10-26
+> **Created**: 2026-08-15 | **Updated**: 2026-11-27
 
 
 > **Owner**: Architecture Team
@@ -274,6 +274,34 @@ strict point/scalar admission复用pinned PyNaCl/libsodium，signature verificat
 位于`tooling/acceptance/requirements.txt`。完整qualified host/store/lease、
 receipt/recovery closure和authority CLI尚未完成，source-check结果不授予实际
 power action资格。
+
+## 产品采集器的现有源码位置
+
+以下文件运行在产品侧或读取产品记录，不属于通用 Acceptance Core。
+运行进程、采集内容和限制见[架构设计 §4.15](design.md#415-产品采集器与诊断边界)。
+
+| 组件 | 源码位置 | 职责 |
+|---|---|---|
+| 前端日志入口 | [logger.ts](../../../../apps/desktop/src/utils/logger.ts) | 结构化脱敏与有界批量发送，失败与丢失显式计数 |
+| 全局异常采集 | [global-error.ts](../../../../apps/desktop/src/kernel/events/global-error.ts) | 收集未捕获异常和未处理 Promise 的错误栈 |
+| 前端性能采集 | [frontendRuntimeProfiler.ts](../../../../apps/desktop/src/kernel/frontendRuntimeProfiler.ts) | 记录交互、渲染、IPC 与可用的主线程性能事件 |
+| 遥测缓冲 | [frontendTelemetry.ts](../../../../apps/desktop/src/kernel/frontendTelemetry.ts) | 有界内存队列、脱敏、批量上传及本地 inspector |
+| 原生日志接收 | [frontend_log.rs](../../../../apps/desktop/src-tauri/src/interface/tauri_commands/frontend_log.rs) | 接收前端日志并交给 Rust tracing |
+| 原生日志写入 | [infrastructure/logger/mod.rs](../../../../apps/desktop/src-tauri/src/infrastructure/logger/mod.rs) | 初始化本地滚动文件与非阻塞 writer |
+| 遥测上传适配 | [frontend_telemetry.rs](../../../../apps/desktop/src-tauri/src/interface/tauri_commands/frontend_telemetry.rs) | 在当前窗口会话中向 Station 上传事件 |
+| Station 遥测接收 | [subserver.go](../../../../apps/station/app/subserver/frontend_telemetry/subserver.go)、[handler.go](../../../../apps/station/app/subserver/frontend_telemetry/handler.go)、[store.go](../../../../apps/station/app/subserver/frontend_telemetry/store.go) | 注册鉴权接口、校验请求并持久化事件与汇总 |
+| Station 请求采集 | [hertz.go](../../../../apps/station/frame/core/plugin/server/hertz/hertz.go)、[logger/context.go](../../../../apps/station/frame/core/logger/context.go) | 为请求日志保留 ID、结果和耗时上下文 |
+| 唤醒检测 | [wake_watchdog.rs](../../../../apps/desktop/src-tauri/src/application/wake_watchdog.rs)、[wakeRecovery.ts](../../../../apps/desktop/src/kernel/wakeRecovery.ts) | 记录唤醒应答缺失与 renderer 恢复结果 |
+| 日志查看与导出 | [LogsTab.tsx](../../../../apps/desktop/src/components/LogsTab.tsx) | 读取日志尾部，筛选并导出当前可见记录；不是完整故障现场导出器 |
+| 诊断证据读取 | [desktop-performance-telemetry.json](../../../../tooling/acceptance/plans/desktop-performance-telemetry.json)、[desktop-performance-sampler-gate.py](../../../../tooling/scripts/desktop-performance-sampler-gate.py) | 引用现有专项 Gate，并检查实际遥测与镜像证据；不替代产品采集器 |
+| 运行诊断组件 | [Desktop 运行诊断](../../platform/client/desktop/runtime-diagnostics.md#组件与位置) | 操作与命令关联、Rust 写线程、响应观察线程、Sentry 适配、macOS 按需取栈及同程序离线导出的完整位置清单 |
+
+运行诊断在 `bootstrap.rs` 初始化本机记录和 SDK，在 `main.rs` 接入 Tauri
+插件与观察生命周期。没有新增常驻采集进程，minidump 关闭。
+运行诊断 Feature 与原生 Gate 位于
+[desktop-runtime-diagnostics.yaml](../../../../tooling/acceptance/features/desktop-runtime-diagnostics.yaml)
+和 [runtime_diagnostics_e2e.py](../../../../tooling/acceptance/gates/desktop/runtime_diagnostics_e2e.py)。
+这些是产品能力与验证入口；正式通过仍须当前源码证据。
 
 ## 依赖关系
 

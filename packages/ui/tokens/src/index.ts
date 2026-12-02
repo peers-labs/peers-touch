@@ -9,7 +9,7 @@ export const geometry = {
   radius: { xs: 4, sm: 8, md: 10, lg: 14, xl: 18, '2xl': 22, full: 999 },
   space: { xxs: 4, xs: 8, sm: 12, md: 16, lg: 20, xl: 24, xxl: 32 },
   control: { compact: 28, searchCompact: 34, row: 30, menu: 30, normal: 36, comfortable: 44 },
-  frame: { inset: 1 },
+  frame: { inset: 4 },
   avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 } },
   composer: { radius: 8, inset: 6, outerInset: 8, inputPadding: '12px 16px 8px', collapsedRows: 1, expandedRows: 4, maximumRows: 10 },
   chatRail: { defaultWidth: 300, minWidth: 64, rowsMinWidth: 144, toolsMinWidth: 160, rowHeight: 48, maxWidth: 360, keyboardStep: 16, resizeHitWidth: 10 },
@@ -136,6 +136,7 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   out['--pt-avatar-navigation-size'] = `${geometry.avatar.navigation.size}px`;
   out['--pt-avatar-navigation-radius'] = `${geometry.avatar.navigation.radius}px`;
   out['--pt-avatar-catalog-size'] = `${geometry.avatar.catalog.size}px`;
+  out['--pt-avatar-catalog-radius'] = `${geometry.avatar.catalog.radius}px`;
   out['--pt-chat-session-row-height'] = `${geometry.chatRail.rowHeight}px`;
   out['--pt-conversation-index-row-height'] = `${geometry.conversationIndex.rowHeight}px`;
   for (const [key, value] of Object.entries(geometry.motion)) out[`--pt-motion-${key}`] = typeof value === 'number' ? `${value}ms` : value;
@@ -144,5 +145,9 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   out['--pt-shadow-rest'] = t.shadow.rest;
   out['--pt-shadow-soft'] = t.shadow.soft;
   out['--pt-shadow-float'] = t.shadow.float;
+  // Role aliases remain live when a skin overrides the underlying tokens.
+  out['--pt-card-border'] = 'var(--pt-border)';
+  out['--pt-card-radius'] = 'var(--pt-radius-lg)';
+  out['--pt-card-shadow'] = 'var(--pt-shadow-rest)';
   return out;
 }

@@ -5,6 +5,11 @@ status: active
 owns:
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
   - tooling/acceptance/gates/mobile/simulator_social_e2e_test.py
+  - tooling/acceptance/gates/mobile/moments_cutover.py
+  - tooling/acceptance/gates/mobile/moments_cutover_test.py
+  - tooling/acceptance/gates/mobile/android_social_e2e.py
+  - tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py
+  - tooling/acceptance/gates/social/test_cross_station_mobile_desktop_e2e.py
   - packages/ui/web/src/actions.tsx
   - packages/ui/web/src/selection.tsx
   - apps/mobile/src/pages/moments/SocialSearchPage.tsx
@@ -59,6 +64,11 @@ Federation radios are waited for before selection so an empty directory is
 distinguished from a failed click, and convergence failures emit the live
 radio/fieldset/button state instead of a generic timeout.
 
+Mixed Social navigation uses `button[data-route-id="tab:moments"]` and observes
+`aria-current="page"` before proving the mounted feed. Shared `MobileTabBar`
+emits `.pt-mobile-tabbar` and ARIA current state; the former `.mobile-tabbar`
+and `.active` selectors cannot identify its controls.
+
 ## Follow-up defect: RadioGroup inputs rendered without a value attribute
 
 A later "radios absent" failure looked like an empty Federation directory, but
@@ -99,3 +109,88 @@ be classified without attaching a debugger. The input value contract itself is
 guarded by `apps/mobile/src/components/designSystemRadioGroup.test.tsx`, which
 renders `RadioGroup` to static markup and asserts each radio carries its option
 value (never the browser default `"on"`).
+
+## Follow-up defect: retained pages supplied hidden readback
+
+The native receiver showed Explore and the newly published post, but the Gate
+failed with `Moments explore readback did not converge`. The captured DOM
+contained a hidden Home frame before the active Explore frame. Both retained
+pages carried `social-moments-page`; `document.querySelector` read Home.
+
+Read attributes, text and receiver posts from the visible matching node.
+Exclude ancestors marked `hidden` or `inert`, empty client rectangles and
+computed hidden visibility. Use the same selection rule for the initial scope
+read and its final readback, so revisiting Explore cannot toggle it back to Home.
+Receiver proof must also exclude hidden cards with the same post ID.
+
+The Journey regression executes the actual JavaScript readers against retained
+frames. It rejects hidden receiver proof and checks each visibility exclusion.
+The old readers fail those regressions. A passing source test still requires
+the original native Journey and its receiver screenshots.
+
+The public-composer helper must receive its caller's screenshot operation.
+The iOS Appium session exposes `screenshot_bytes`; its Gate writes that native
+image and DOM through `_capture_client`. The Android actor-scoped adapter
+exposes `capture_screenshot`. Calling the Android method on the iOS session
+raises before the evidence report is written. Keep capture with each existing
+owner and let capture failures fail the Journey. Unexpected adapter exceptions
+must preserve the failure capture before session cleanup and remain UNPROVEN.
+
+Selecting the primary Moments route retains its Feed/Audiences pane. After
+editing a circle, the composer button belongs to the hidden Feed header.
+Use the visible `segment.feed` control before opening a composer or selecting
+a feed scope. The shared Moments navigation helper owns this step; the circle
+regression requires returning to Feed before its original publish action.
+
+The native profile-image Journey uses that same iOS `screenshot_bytes` method;
+`get_screenshot` is not part of its session contract. Its original-image
+restoration must first return to the application WebView, including when
+capture or picker interaction fails in native context. A restoration error must
+retain the original failure as its cause and include both failures in the Gate
+reason. The regression invokes the original Journey with only the real session
+methods and checks native capture, context transition, restoration and failure
+preservation. Native picker cancellation, selection and restart readback still
+require the current-source Contacts Gate.
+
+The profile image buttons are native HTML buttons. Their busy state uses
+`disabled` and `aria-disabled`; they do not emit `data-execution`. After
+cancellation, require the original button to become available. Native restart
+or picker return can also reveal the retained-draft decision overlay. The
+Contacts Journey observes its visible frame, reads the current durable draft
+identities and delegates to the original Restore action and identity check.
+It preserves those drafts before continuing; it does not discard them or click
+the underlying profile control through the overlay.
+
+PhotoKit's virtual grid images can report `visible=false` while their pixels are
+on screen. The original profile-image Journey used `click_element` on such an
+image; Appium returned success but the picker remained open and the profile
+revision did not change. Chat already handled this native behavior by tapping
+the semantic grid element at its observed center. Both Journeys now use that
+single selection operation. Chat requires enabled Add/Done confirmation;
+the profile's single-item picker closes automatically after selection.
+Both require native closure, and profile checks retain their owner revision,
+decoded image and restart assertions. The regression executes the original
+profile Journey with a virtual element whose ordinary click has no effect;
+it must reach the owner commit through the native tap.
+
+Navigation intent completion is a Store projection, not a mounted-page receipt.
+After the four native text directions, the photo Journey cleared an input before
+the requested Direct page had settled. Its retained draft then showed Send
+instead of More, so the tools action never appeared. The original conversation
+helper now waits for that exact active navigation frame and its visible composer.
+The original input helper dispatches its usual input event, then observes the
+same connected, visible input after rendering; a replaced or reverted input
+cannot report success from the transient native value setter. No product draft
+is discarded through Harness, and no production visibility rule changes.
+The JavaScript regressions cover delayed mounting and controlled-value rollback.
+Native photo cancellation must still retain the entered text, and selection,
+decoding, delivery and playback still require the original Chat Journey.
+
+The connection-recovery notice also exposes a native-accessible `Cancel`
+button inside the WebView. A global label match accepted it as the profile
+photo picker's cancel action. Profile cancellation must select a visible,
+enabled native button outside every `XCUIElementTypeWebView`, reacquire it
+after capture, and observe picker closure. Before either opening or selecting
+an image, use the original Messaging Journey's settled write-admission check.
+The regression rejects the WebView button; current native evidence must show
+the system picker for both avatar and cover cancellation.

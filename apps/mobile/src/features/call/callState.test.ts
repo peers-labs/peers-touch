@@ -62,9 +62,9 @@ describe('mobile call manager', () => {
   it('rings globally and converges a losing sibling to handled_elsewhere', async () => {
     const manager = new MobileCallManager();
     await manager.activate(session);
-    await manager.ingestRealtimeSignal({
-      kind: 'call-signal',
-      signalKind: 'CALL_REQUEST',
+    const request = {
+      kind: 'call-signal' as const,
+      signalKind: 'CALL_REQUEST' as const,
       callId: '01K5TCALL00000000000000000',
       sessionUlid: 'ptid:alice-ptid:bob',
       fromActorPtid: 'ptid:alice',
@@ -72,11 +72,17 @@ describe('mobile call manager', () => {
       payload: new Uint8Array([1]),
       cursor: 'event-1',
       timestampMs: 1,
-    });
+    };
+    await manager.ingestRealtimeSignal(request);
     expect(manager.getSnapshot()).toMatchObject({
       state: 'ringing_all_devices',
       peerPtid: 'ptid:alice',
     });
+    const ringing = manager.getSnapshot();
+    expect(manager.getSnapshot()).toBe(ringing);
+    await manager.ingestRealtimeSignal({ ...request, cursor: 'event-1-redelivered' });
+    expect(manager.getSnapshot()).toBe(ringing);
+    expect(commandMocks.seal).not.toHaveBeenCalled();
 
     await manager.ingestRealtimeSignal({
       kind: 'call-signal',
@@ -94,6 +100,10 @@ describe('mobile call manager', () => {
       winningDeviceId: 'bob-desktop',
       endReason: 'handled-elsewhere',
     });
+    const resolved = manager.getSnapshot();
+    expect(resolved).not.toBe(ringing);
+    expect(manager.getSnapshot()).toBe(resolved);
+    expect(ringing?.state).toBe('ringing_all_devices');
     manager.reset();
   });
 

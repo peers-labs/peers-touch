@@ -121,12 +121,13 @@ const permissionKeys = (role: GroupRole): { title: TranslationKey; body: Transla
   return { title: 'profile.permissionMemberTitle', body: 'profile.permissionMemberBody' };
 };
 
-export function DetailSheet({ conversation, messages, people, active = true, onClose, onTogglePin, onToggleMute,
+export function DetailSheet({ conversation, messages, people, active = true, docked = false, onClose, onTogglePin, onToggleMute,
   onSearchMessages, onClearHistory, onDeleteConversation, onSimulateIncoming, onRenameConversation,
   onSetGroupAvatar, onSetMyNickname, onSetChatBackground, onAddGroupMembers, onRemoveGroupMember,
   onSetGroupMemberRole, onDissolve, onLeave, onLocateMessage }: {
   conversation: Conversation;
   active?: boolean;
+  docked?: boolean;
   messages: ChatMessage[];
   people: { id?: string; name: string; tone: string }[];
   onClose: () => void;
@@ -163,11 +164,11 @@ export function DetailSheet({ conversation, messages, people, active = true, onC
   const filePickTarget = useRef<'avatar' | 'background'>('avatar');
   const { t, locale } = useT();
 
-  // Non-modal side sheet: press anywhere outside its scope to hide, like a
-  // popover. The info ⓘ trigger is excluded so toggling never reopens it,
+  // A dock shares the writing pane and closes through its explicit controls.
+  // A covering sheet dismisses on an outside press. Exclude its info trigger,
   // and portaled dialogs launched from the sheet are part of its scope
   // (their scrim must close the dialog only, not the sheet behind it).
-  useDismissOutside(sheetRef, active, onClose, [
+  useDismissOutside(sheetRef, active && !docked, onClose, [
     "[data-action-id='chat.open-info']",
     '.pt-modal-layer',
   ]);
@@ -801,7 +802,7 @@ export function MessageSearchDialog({ open, messages, conversationName, onClose,
 
 /* ── Thread sheet ─────────────────────────────────────── */
 
-export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: setDraft, active = true, onClose, onReply,
+export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: setDraft, active = true, docked = false, onClose, onReply,
   anchorRequest, navigationSettled, onAnchorReady, onSearchReturn }: {
   root: ChatMessage;
   peerName: string;
@@ -809,6 +810,7 @@ export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: set
   draft: string;
   onDraftChange: (text: string) => void;
   active?: boolean;
+  docked?: boolean;
   onClose: () => void;
   onReply: (text: string) => void;
   anchorRequest?: AnchorRequest | null;
@@ -832,9 +834,9 @@ export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: set
     onAnchorReady?.(anchorRequest.requestId, row);
   }, [active, navigationSettled, anchorRequest, onAnchorReady]);
 
-  // Outside-scope press hides the thread sheet; the "查看话题" entry that
-  // opens it is ignored so it acts as a plain toggle.
-  useDismissOutside(sheetRef, active, onClose, '[data-thread-for]');
+  // Parallel writing in a dock is inside the task. A covering sheet retains
+  // outside dismissal, excluding its opener so that it remains a toggle.
+  useDismissOutside(sheetRef, active && !docked, onClose, '[data-thread-for]');
 
   const send = () => {
     const text = draft.trim();

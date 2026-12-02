@@ -1,8 +1,22 @@
 // @ts-nocheck -- Vitest is supplied by the repository test runner.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fromBinary } from '@bufbuild/protobuf';
 
 const commandMock = vi.hoisted(() => vi.fn());
+const signed = vi.hoisted(() => ({
+  submitPublicFeed: vi.fn(async (_kind, payload) => payload),
+  verifyPublicPosts: vi.fn(async (posts) => posts),
+  verifyPublicComments: vi.fn(async (_postId, comments) => comments),
+  committedPublicPost: vi.fn(id => ({ id })),
+  publicPostRef: vi.fn(() => 'oss://station-a/post/42'),
+  verifiedPublicReactions: vi.fn(() => []),
+}));
+vi.mock('../publicFeedNative', () => ({ createMobilePublicFeed: () => signed }));
+vi.mock('../../runtimes/mutationAdmission', async (original) => ({
+  ...await original(),
+  requireMobileMutationAdmission: vi.fn(),
+}));
 
 vi.mock('./gatewayTypes', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./gatewayTypes')>();
@@ -19,6 +33,7 @@ import type { MobileAuthSession } from '../../features/auth/authSession';
 import {
   ActivitySource_Kind,
   Audience_Kind,
+  CreatePostRequestSchema,
   PostDetailOutcome,
   PostType,
   ReactionKind,
@@ -26,6 +41,7 @@ import {
   TimelineSort,
 } from '../../gen/proto/domain/social/post_pb';
 import { createMomentsGateway } from './momentsGateway';
+import { FeedEventKind } from '../../gen/proto/domain/social/feed_log_pb';
 
 const session = {
   stationPeerId: 'station-a',
@@ -38,6 +54,7 @@ const session = {
 } satisfies MobileAuthSession;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   commandMock.mockReset();
   commandMock.mockResolvedValue({
     ok: true,
@@ -46,17 +63,21 @@ beforeEach(() => {
 });
 
 describe('Moments reaction routes', () => {
-  it('rejects public publishing before any unsigned request can leave Mobile', async () => {
+  it('submits a public draft only through the signed Native owner', async () => {
     const result = await createMomentsGateway(session).createMoment({
       kind: 'text', text: 'retained draft',
       audience: { kind: Audience_Kind.PUBLIC },
-    });
-    expect(result.ok).toBe(false);
-    expect(result.error.code).toBe('FEED_SIGNED_WRITE_REQUIRED');
+    }, 'draft-1:1');
+    expect(result.ok).toBe(true);
+    expect(signed.submitPublicFeed).toHaveBeenCalledExactlyOnceWith(
+      FeedEventKind.POST_CREATED, expect.objectContaining({
+        mutation: expect.objectContaining({ case: 'post' }),
+      }), 'draft-1:1',
+    );
     expect(commandMock).not.toHaveBeenCalled();
   });
-  it('uses the canonical Station author-delete route', async () => {
-    await createMomentsGateway(session).deletePost('post/1');
+  it('retains the private Station author-delete route for device content only', async () => {
+    await createMomentsGateway(session).deletePost('post/1', 'device.social');
 
     expect(commandMock).toHaveBeenCalledWith({
       method: 'DELETE',
@@ -64,30 +85,41 @@ describe('Moments reaction routes', () => {
     });
   });
 
-  it('uses the canonical Station post-scoped react command', async () => {
+  it('only signs a public repost and binds it to the original verified canonical reference', async () => {
+    const gateway = createMomentsGateway(session);
+    const draft = { kind: 'repost', originalPostId: 'receiver-local-77', text: '', audience: { kind: Audience_Kind.PUBLIC } };
+    await expect(gateway.createMoment({ ...draft, audience: { kind: Audience_Kind.FRIENDS } }, 'share')).resolves.toMatchObject({ ok: false });
+    expect(signed.submitPublicFeed).not.toHaveBeenCalled();
+    await expect(gateway.createMoment(draft, 'share')).resolves.toMatchObject({ ok: true });
+    const [kind, payload, operationId] = signed.submitPublicFeed.mock.calls[0];
+    expect(kind).toBe(FeedEventKind.POST_CREATED);
+    expect(operationId).toBe('share');
+    expect(signed.publicPostRef).toHaveBeenCalledExactlyOnceWith(draft.originalPostId);
+    expect(fromBinary(CreatePostRequestSchema, payload.mutation.value.createRequest)).toMatchObject({
+      audience: { kind: Audience_Kind.PUBLIC },
+      content: { case: 'repost', value: { originalPostId: 'oss://station-a/post/42', comment: '' } },
+    });
+    expect(commandMock).not.toHaveBeenCalled();
+  });
+
+  it('signs an exact reaction target instead of posting a Station mutation', async () => {
     await createMomentsGateway(session).reactToPost('post/1', 2);
 
-    expect(commandMock).toHaveBeenCalledWith({
-      method: 'POST',
-      path: '/api/v1/social/moments/post%2F1/react',
-      body: {
-        post_id: 'post/1',
-        kind: 2,
-      },
-    });
+    expect(signed.submitPublicFeed).toHaveBeenCalledExactlyOnceWith(
+      FeedEventKind.REACTION_SET, expect.objectContaining({
+        mutation: { case: 'reaction', value: expect.objectContaining({ targetPostRef: 'oss://station-a/post/42', reactionKind: 2 }) },
+      }),
+    );
+    expect(commandMock).not.toHaveBeenCalled();
   });
 
   it('uses the canonical Station post-scoped unreact command', async () => {
     await createMomentsGateway(session).unreactToPost('post/1', 2);
 
-    expect(commandMock).toHaveBeenCalledWith({
-      method: 'POST',
-      path: '/api/v1/social/moments/post%2F1/unreact',
-      body: {
-        post_id: 'post/1',
-        kind: 2,
-      },
-    });
+    expect(signed.submitPublicFeed).toHaveBeenCalledExactlyOnceWith(
+      FeedEventKind.REACTION_REMOVED, expect.anything(),
+    );
+    expect(commandMock).not.toHaveBeenCalled();
   });
 });
 
@@ -152,7 +184,7 @@ describe('Moments Station protobuf JSON decoding', () => {
     });
   });
 
-  it('decodes snake-case timeline, post, reaction, and comment responses', async () => {
+  it('decodes snake-case Station locators and hands posts and comments to Native verification', async () => {
     commandMock
       .mockResolvedValueOnce({
         ok: true,
@@ -192,47 +224,16 @@ describe('Moments Station protobuf JSON decoding', () => {
       .mockResolvedValueOnce({
         ok: true,
         data: {
-          success: true,
-          reactions: [
-            {
-              kind: 'REACTION_LOVE',
-              count: '3',
-              reacted_by_viewer: true,
-            },
-          ],
-        },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: {
           comments: [snakeCommentResource()],
           next_cursor: 'comment-cursor',
           has_more: true,
         },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { comment: snakeComment() },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { success: true },
       });
 
     const gateway = createMomentsGateway(session);
     const feed = await gateway.fetchFeed('', 20);
     const detail = await gateway.getPost('post-1');
-    const reaction = await gateway.reactToPost(
-      'post-1',
-      ReactionKind.REACTION_LOVE,
-    );
     const comments = await gateway.fetchComments('post-1', '', 15);
-    const created = await gateway.createComment(
-      'post-1',
-      'Reply',
-      'comment-root',
-    );
-    const deleted = await gateway.deleteComment('comment-1');
 
     expect(feed).toMatchObject({
       ok: true,
@@ -281,19 +282,6 @@ describe('Moments Station protobuf JSON decoding', () => {
         outcome: PostDetailOutcome.AVAILABLE,
       },
     });
-    expect(reaction).toMatchObject({
-      ok: true,
-      data: {
-        success: true,
-        reactions: [
-          {
-            kind: ReactionKind.REACTION_LOVE,
-            count: 3n,
-            reactedByViewer: true,
-          },
-        ],
-      },
-    });
     expect(comments).toMatchObject({
       ok: true,
       data: {
@@ -314,16 +302,34 @@ describe('Moments Station protobuf JSON decoding', () => {
         ],
       },
     });
-    expect(created).toMatchObject({
-      ok: true,
-      data: { comment: { id: 'comment-1', postId: 'post-1' } },
+    expect(signed.verifyPublicPosts).toHaveBeenCalledTimes(2);
+    expect(signed.verifyPublicComments).toHaveBeenCalledExactlyOnceWith('post-1', expect.any(Array));
+  });
+
+  it('withholds Station content when the signed read rejects it', async () => {
+    commandMock.mockResolvedValueOnce({
+      ok: true, data: { post: snakePost(), explanation: { object_id: 'post-1' } },
     });
-    expect(deleted).toEqual(
-      expect.objectContaining({
-        ok: true,
-        data: expect.objectContaining({ success: true }),
-      }),
-    );
+    signed.verifyPublicPosts.mockRejectedValueOnce(new Error('FEED_PROJECTION_TAMPERED'));
+    await expect(createMomentsGateway(session).getPost('post-1')).resolves.toMatchObject({
+      ok: false, error: { code: 'FEED_PROJECTION_TAMPERED' },
+    });
+  });
+
+  it('only opens the verified canonical original even when the receiver uses a different ID', async () => {
+    const reference = 'oss://station-a/post/42';
+    const gateway = createMomentsGateway(session);
+    const shell = postRef => ({ post: { ...snakePost(), public_feed_ref: postRef }, explanation: { object_id: 'post-1' } });
+    commandMock.mockResolvedValueOnce({ ok: true, data: shell('oss://station-b/post/42') });
+    await expect(gateway.getPost(reference)).resolves.toMatchObject({ ok: false });
+    expect(signed.verifyPublicPosts).not.toHaveBeenCalled();
+
+    commandMock.mockResolvedValueOnce({ ok: true, data: shell(reference) });
+    await expect(gateway.getPost(reference)).resolves.toMatchObject({
+      ok: true, data: { post: { id: 'post-1', publicFeedRef: reference } },
+    });
+    expect(commandMock).toHaveBeenLastCalledWith({ method: 'GET', path: '/api/v1/social/moments/by-ref/station-a/42' });
+    expect(signed.verifyPublicPosts).toHaveBeenCalledTimes(1);
   });
 
   it('rejects private Comment resources at the public Mobile projection boundary', async () => {

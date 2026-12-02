@@ -663,7 +663,7 @@ class DeviceSearchGate(NativeTwoClientGate):
                 row = copyable[0]
                 selector = f'.ptc-search-item:has(> button[data-search-row-key={json.dumps(row["rowKey"])}]) .pt-search-copy'
                 self.receiver.find_element(selector, 10).click()
-                wait_until(lambda: subprocess.check_output(["pbpaste"], text=True) == row["copyText"],
+                wait_until(lambda: self.runtime_binding.native_adapter.read_clipboard().decode("utf-8") == row["copyText"],
                            "real Search clipboard effect", timeout=5)
                 self.assert_condition("copy_action", True, row["rowKey"])
                 self.report.runtime["search"]["copyAction"] = {

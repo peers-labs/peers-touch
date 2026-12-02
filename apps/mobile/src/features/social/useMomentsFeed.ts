@@ -185,10 +185,12 @@ export function useMomentDetail(
   const state = useMomentsStoreState(store);
   const sourceId = options.sourceId ?? 'station.social.public';
   const anchorCommentId = options.anchorCommentId ?? '';
+  const publicFeedRef = options.publicFeedRef;
   const selectedDetail = state?.selectedDetail;
   const detail = selectedDetail?.postId === postId
     && (selectedDetail.sourceId ?? 'station.social.public') === sourceId
     && (selectedDetail.anchorCommentId ?? '') === anchorCommentId
+    && selectedDetail.publicFeedRef === publicFeedRef
     ? selectedDetail.readback
     : LOADING_DETAIL;
   const retainedComments = state?.commentsByPost.get(postId);
@@ -199,15 +201,15 @@ export function useMomentDetail(
 
   useEffect(() => {
     if (!store || !postId) return;
-    void store.ensureMoment(postId, { sourceId, anchorCommentId });
-  }, [store, postId, sourceId, anchorCommentId]);
+    void store.ensureMoment(postId, { sourceId, anchorCommentId, publicFeedRef });
+  }, [store, postId, sourceId, anchorCommentId, publicFeedRef]);
 
   const loadMore = useCallback(() => {
     void store?.loadMoreComments(postId);
   }, [store, postId]);
   const reloadMoment = useCallback(
-    () => store?.reloadMoment(postId, { sourceId, anchorCommentId }) ?? Promise.resolve(false),
-    [store, postId, sourceId, anchorCommentId],
+    () => store?.reloadMoment(postId, { sourceId, anchorCommentId, publicFeedRef }) ?? Promise.resolve(false),
+    [store, postId, sourceId, anchorCommentId, publicFeedRef],
   );
 
   return {

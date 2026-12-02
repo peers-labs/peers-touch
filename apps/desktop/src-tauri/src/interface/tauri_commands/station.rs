@@ -331,7 +331,7 @@ fn discover_and_store(command: &str, input: &str, state: &AppState) -> AppResult
         Ok(endpoint) => endpoint,
         Err(error) => return discovery_error(error),
     };
-    let entries = match state.station.store_verified_routes(&endpoint.routes) {
+    let entries = match state.station.store_discovered_endpoint(&endpoint) {
         Ok(entries) => entries,
         Err(error) => return binding_error(error),
     };

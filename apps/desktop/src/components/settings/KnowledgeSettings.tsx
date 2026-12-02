@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
-  Card,
   ConfirmAction,
   Empty,
   Icon,
@@ -23,6 +22,7 @@ import {
 import { useAgentCapabilityStore } from '../../store/agentCapabilities';
 import { knowledgeService } from '../../services/knowledge-service';
 import { log } from '../../utils/logger';
+import { SettingsContainer, SettingsPanelHeader } from './SettingsLayout';
 
 type View =
   | { mode: 'list' }
@@ -334,7 +334,7 @@ export function KnowledgeSettings() {
 
   if (view.mode === 'create') {
     return (
-      <Card flat data-pt-settings-knowledge>
+      <SettingsContainer tier="standard" data-pt-settings-knowledge>
         <KnowledgeEditor
           submitting={submitting}
           onCancel={() => setView({ mode: 'list' })}
@@ -349,43 +349,38 @@ export function KnowledgeSettings() {
             }
           }}
         />
-      </Card>
+      </SettingsContainer>
     );
   }
 
   if (view.mode === 'reader') {
     return (
-      <Card flat data-pt-settings-knowledge>
+      <SettingsContainer tier="standard" data-pt-settings-knowledge>
         <KnowledgeReader
           descriptor={view.descriptor}
           onBack={() => setView({ mode: 'detail', descriptor: view.descriptor })}
         />
-      </Card>
+      </SettingsContainer>
     );
   }
 
   if (view.mode === 'detail') {
     return (
-      <Card flat data-pt-settings-knowledge>
+      <SettingsContainer tier="standard" data-pt-settings-knowledge>
         <KnowledgeDetail
           descriptor={view.descriptor}
           onBack={() => setView({ mode: 'list' })}
           onChanged={refresh}
         />
-      </Card>
+      </SettingsContainer>
     );
   }
 
   return (
-    <Card
-      flat
-      data-pt-settings-knowledge
-      heading={(
-        <span className="sc-knowledge-heading">
-          <Icon iconId="book-open" size={16} />
-          <span>{t('settings.knowledge.title')}</span>
-        </span>
-      )}
+    <SettingsContainer tier="standard" data-pt-settings-knowledge>
+      <SettingsPanelHeader
+      icon={<Icon iconId="book-open" size={16} />}
+      title={t('settings.knowledge.title')}
       actions={(
         <span className="sc-knowledge-heading__actions">
           <IconButton
@@ -407,7 +402,7 @@ export function KnowledgeSettings() {
           />
         </span>
       )}
-    >
+      />
       <div className="sc-knowledge-list">
         <Alert tone="info" title={t('settings.knowledge.retrievalNotice')} />
         <TextField
@@ -462,6 +457,6 @@ export function KnowledgeSettings() {
           </div>
         ) : null}
       </div>
-    </Card>
+    </SettingsContainer>
   );
 }

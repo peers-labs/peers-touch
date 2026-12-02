@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { SearchResponseSchema } from '../gen/proto/domain/search/search_pb';
 import { mobileSearchAcceptanceActions } from './searchActions';
 import { mobileSocialSearchAcceptanceActions } from './socialSearchActions';
+import { readSettingsBackupCompletion } from '../pages/settings/RecoveryBackupSection';
 
 import {
   currentAccessGate,
@@ -165,10 +166,12 @@ import {
 } from '../runtimes/socialProjectionRuntime';
 import {
   messagingCommandStatus,
+  messagingAcceptanceArchiveObservation,
   messagingCreateDirect,
   messagingCreateGroup,
   messagingListConversations,
   messagingListMessages,
+  messagingRecoverIdentity,
   messagingAttachmentAccess,
   messagingSendMessage,
   messagingStageAttachment,
@@ -219,6 +222,7 @@ import type {
   MobileAcceptanceNamespace,
   PrivateMomentPublishActionOutput,
   PrivateMomentReadActionOutput,
+  PrivateMomentSnapshotActionInput,
   PrivateMomentSnapshotActionOutput,
   PublicRecoveryState,
   PublicReliabilityDraft,
@@ -240,6 +244,7 @@ import {
   sanitizeAccessSession,
   sanitizeMessagingMessages,
   sanitizeMessagingProjection,
+  sanitizeArchiveReadback,
   sanitizeMobileProjection,
   sanitizeOAuthProjection,
   sanitizeSessionRevocation,
@@ -1003,14 +1008,54 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
         (conversation) => conversation.conversationId === requestedConversationId,
       )
       : conversations;
-    const messages = Object.fromEntries(await Promise.all(selected.map(async (conversation) => [
-      conversation.conversationId,
-      await messagingListMessages({
-        ...account,
-        conversationId: conversation.conversationId,
-      }),
-    ] as const)));
-    return sanitizeMessagingProjection({ runtime, conversations, messages });
+    const messages = input?.includeMessages === false
+      ? {}
+      : Object.fromEntries(await Promise.all(selected.map(async (conversation) => [
+        conversation.conversationId,
+        (await messagingListMessages({
+          ...account,
+          conversationId: conversation.conversationId,
+        })).filter((message) => (
+          (input?.messageId === undefined || message.messageId === input.messageId)
+          && (input?.messageText === undefined || message.plaintext === input.messageText)
+        )),
+      ] as const)));
+    return sanitizeMessagingProjection({ runtime, conversations: selected, messages });
+  },
+
+  'recovery.archive.observation': async (input) => {
+    const { stationPeerId, actorPtid, sessionId, lifecycleGeneration } = requireBackupAccount();
+    return sanitizeArchiveReadback(await messagingAcceptanceArchiveObservation({
+      stationPeerId, actorPtid, sessionId, lifecycleGeneration,
+      action: input.action, selection: input.selection,
+    }));
+  },
+
+  'recovery.backup.completion': async () => (
+    readSettingsBackupCompletion(requireBackupAccount())
+  ),
+
+  'recovery.nativeInput.cancelProbe': async () => {
+    const account = requireBackupAccount();
+    const before = JSON.stringify(await messagingStatus());
+    let cancelled = false;
+    try {
+      // The registered production command requests native input before any
+      // fetch, restore or persistence work. The parent enters synthetic text
+      // and presses Cancel; neither text nor authenticated scope is exported.
+      await messagingRecoverIdentity(account);
+    } catch (error) {
+      if (mobileErrorCode(error) !== 'MOBILE_SECURE_INPUT_CANCELLED') throw error;
+      cancelled = true;
+    }
+    if (!cancelled) throw new Error('acceptance.mobile.nativeInputProbeSubmitted');
+    if (JSON.stringify(requireBackupAccount()) !== JSON.stringify(account)) {
+      throw new Error('acceptance.mobile.nativeInputProbeScopeChanged');
+    }
+    if (JSON.stringify(await messagingStatus()) !== before) {
+      throw new Error('acceptance.mobile.nativeInputProbeRuntimeChanged');
+    }
+    return { cancelled: true, errorCode: 'MOBILE_SECURE_INPUT_CANCELLED' } as const;
   },
 
   'federation.context.read': async () => ({
@@ -1306,47 +1351,13 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
     notifications: readSocialNotificationProjection(),
   }),
 
-  'moments.private.acceptance.prepareKeys': async () => {
-    const snapshot = readPrivateMomentsSnapshot();
-    if (
-      !snapshot.active
-      || !snapshot.stationPeerId
-      || !snapshot.actorPtid
-      || !Number.isSafeInteger(snapshot.activationGeneration)
-      || snapshot.activationGeneration <= 0
-    ) {
-      throw new Error(
-        'acceptance.mobile.privateMomentRuntimeUnavailable',
-      );
-    }
-    const report = await invoke<{
-      endpointPrekeysAvailable: number;
-      recoveryPrekeysAvailable: number | null;
-    }>('social_private_acceptance_prepare_keys', {
-      input: {
-        stationPeerId: snapshot.stationPeerId,
-        actorPtid: snapshot.actorPtid,
-        activationGeneration: snapshot.activationGeneration,
-      },
-    });
-    const recoveryPrekeysAvailable =
-      report.recoveryPrekeysAvailable;
-    if (
-      !Number.isSafeInteger(report.endpointPrekeysAvailable)
-      || report.endpointPrekeysAvailable < 1
-      || typeof recoveryPrekeysAvailable !== 'number'
-      || !Number.isSafeInteger(recoveryPrekeysAvailable)
-      || recoveryPrekeysAvailable < 1
-    ) {
-      throw new Error(
-        'acceptance.mobile.privateMomentPrekeysUnavailable',
-      );
-    }
-    return {
-      endpointPrekeysAvailable: report.endpointPrekeysAvailable,
-      recoveryPrekeysAvailable,
-    };
-  },
+  'recovery.backup.fixture.prepare': async () => invoke(
+    'messaging_acceptance_prepare_backup', { input: requireBackupAccount() },
+  ),
+
+  'recovery.backup.inventory': async () => invoke(
+    'messaging_acceptance_backup_inventory', { input: requireBackupAccount() },
+  ),
 
   'moments.private.publish': async (input) => sanitizePrivateMomentPublish(
     await publishPrivateMoment(requirePrivateMomentIntent(input)),
@@ -1422,13 +1433,13 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
     ));
   },
 
-  'moments.private.reconcile': async () => {
+  'moments.private.reconcile': async (input) => {
     await reconcilePrivateMoments();
-    return sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot());
+    return sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot(), input);
   },
 
-  'moments.private.snapshot': async () => (
-    sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot())
+  'moments.private.snapshot': async (input) => (
+    sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot(), input)
   ),
 
   'moments.private.interaction.replay': async (input) => {
@@ -1539,7 +1550,12 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
   'moments.feed.read': async () => {
     const runtime = requireMomentsRuntime();
     if (!await runtime.intents.refreshPublicFeed()) {
-      throw new Error('acceptance.mobile.momentsFeedUnavailable');
+      const snapshot = runtime.state().home;
+      throw new Error(`acceptance.mobile.momentsFeedUnavailable:${JSON.stringify({
+        loadState: snapshot.loadState,
+        failure: snapshot.failure,
+        errorMessage: snapshot.errorMessage,
+      })}`);
     }
     const snapshot = runtime.state().home;
     return {
@@ -1577,9 +1593,6 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
     });
     if (result.route !== 'PUBLIC') {
       throw new Error('acceptance.mobile.momentsPublishRouteMismatch');
-    }
-    if (!result.outcome.ok && result.outcome.error.code === 'FEED_SIGNED_WRITE_REQUIRED') {
-      return { rejected: true, code: result.outcome.error.code, text };
     }
     const created = requireAcceptanceOutcome(
       result.outcome,
@@ -2636,11 +2649,26 @@ async function sanitizePrivateCommentPage(
 
 function sanitizePrivateMomentSnapshot(
   value: ReturnType<typeof readPrivateMomentsSnapshot>,
+  input?: PrivateMomentSnapshotActionInput,
 ): Promise<PrivateMomentSnapshotActionOutput> {
+  const postId = input?.postId === undefined
+    ? undefined
+    : requireString(input.postId, 'moments.private.snapshot.postId');
+  if (input?.publishOnly !== undefined && typeof input.publishOnly !== 'boolean') {
+    throw new Error('acceptance.mobile.invalidInput:moments.private.snapshot.publishOnly');
+  }
+  // Select the response before hashing retained history; Native reconciliation
+  // and the original runtime snapshot remain complete.
+  const matchesPost = (item: { postId?: string }) => (
+    postId === undefined || item.postId === postId
+  );
+  const includesPostDetail = (item: { postId: string }) => (
+    !input?.publishOnly && matchesPost(item)
+  );
   return Promise.all([
-    Promise.all(value.projections.map(sanitizePrivateMomentPublish)),
-    Promise.all(Object.values(value.postsById).map(sanitizePrivateMomentRead)),
-    Promise.all(value.commentDrafts.map(async (draft) => {
+    Promise.all(value.projections.filter(matchesPost).map(sanitizePrivateMomentPublish)),
+    Promise.all(Object.values(value.postsById).filter(includesPostDetail).map(sanitizePrivateMomentRead)),
+    Promise.all(value.commentDrafts.filter(includesPostDetail).map(async (draft) => {
       const draftIdSha256 = await digestText(draft.draftId);
       const textSha256 = await digestText(draft.text);
       if (!draftIdSha256 || !textSha256) {
@@ -2657,7 +2685,7 @@ function sanitizePrivateMomentSnapshot(
           : { retryAfterSeconds: draft.retryAfterSeconds }),
       };
     })),
-    Promise.all(value.reactionCommands.map(async (command) => {
+    Promise.all(value.reactionCommands.filter(includesPostDetail).map(async (command) => {
       const commandIdSha256 = await digestText(command.commandId);
       if (!commandIdSha256) {
         throw new Error('acceptance.mobile.invalidPrivateReactionCommand');
@@ -2691,6 +2719,7 @@ function sanitizePrivateMomentSnapshot(
     publishStateHistory: [...value.publishStateHistory],
     readStateHistoryByPostId: Object.fromEntries(
       Object.entries(value.readStateHistoryByPostId)
+        .filter(([id]) => !input?.publishOnly && (postId === undefined || id === postId))
         .map(([postId, states]) => [postId, [...states]]),
     ),
     report: value.lastReport
@@ -2992,6 +3021,8 @@ function publicMoment(post: Post) {
     authorPtid: post.authorPtid,
     text,
     deleted: post.isDeleted,
+    audienceKind: post.audience?.kind,
+    publicFeedRef: post.publicFeedRef,
     reactions: post.reactions.map((reaction) => ({
       kind: reaction.kind,
       count: reaction.count.toString(),
@@ -3124,6 +3155,15 @@ function requireMessagingAccount(): MessagingMutationScopeInput {
     deviceId: session.deviceId,
     lifecycleGeneration: session.lifecycleGeneration,
   };
+}
+
+function requireBackupAccount() {
+  const session = readActiveSessionProjection();
+  if (!session?.sessionId || !session.stationPeerId || !session.actorPtid) {
+    throw new Error('acceptance.mobile.activeMessagingSessionRequired');
+  }
+  const { stationPeerId, actorPtid, deviceId, sessionId, lifecycleGeneration } = session;
+  return { stationPeerId, actorPtid, deviceId, sessionId, lifecycleGeneration };
 }
 
 function requirePublicDecision(

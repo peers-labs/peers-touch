@@ -20,6 +20,8 @@ from tooling.acceptance.gates.chat.mixed_native_runtime import (
 from tooling.acceptance.gates.chat.native_support import (
     cleanup_preserving_primary_failure,
 )
+from tooling.acceptance.gates.chat.mixed_native_text import MobileChatSurface
+from tooling.acceptance.gates.desktop.settings_effects import verify_account_settings
 
 GATE_ID = "chat-lifecycle-mixed-client-multi-device-e2e"
 REPORT_PATH = None
@@ -31,11 +33,14 @@ REQUIRED_ASSERTIONS = frozenset({
     "device_revoke_propagation",
     "identity_isolation",
     "notification_dedup",
+    "account_controls_converge_to_visible_mobile",
+    "account_mobile_values_survive_desktop_restart",
+    "account_values_restored",
 })
 
 
 class MixedClientMultiDeviceGate(AcceptanceGate):
-    """alice on Desktop + Mobile (same actor, two devices)."""
+    """Bob on Desktop + Mobile (same actor, two devices), with Alice as sender."""
 
     gate_id = GATE_ID
     phase = "CCU-W05"
@@ -70,8 +75,8 @@ class MixedClientMultiDeviceGate(AcceptanceGate):
             for index, client_id in enumerate(client_ids):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=index,
-                    window_count=len(client_ids),
+                    window_slot=index if client_id != "sim-ios" else 0,
+                    window_count=2,
                 )
                 self.report.add_actor(
                     self.runtime.actor_runtime(client_id)
@@ -107,6 +112,14 @@ class MixedClientMultiDeviceGate(AcceptanceGate):
                     }
                 ),
             )
+            if (desktop_bob.ptid != mobile_bob.ptid
+                    or desktop_bob.station_service_id != mobile_bob.station_service_id
+                    or desktop_bob.station_peer_id != mobile_bob.station_peer_id):
+                raise GateError("account Settings requires two devices of one Station actor")
+            settings = self.verify_settings_effects()
+            self.report.runtime["accountSettingsEffects"] = settings
+            for name, passed in settings["assertions"].items():
+                self.assert_condition(name, passed)
 
             conversation_id = self.runtime.create_direct(
                 "desktop-alice",
@@ -323,6 +336,49 @@ class MixedClientMultiDeviceGate(AcceptanceGate):
             ],
             "cleanup": cleanup,
         }
+
+    def verify_settings_effects(self) -> dict[str, Any]:
+        desktop = self.runtime.desktop_session("desktop-bob")
+        binding = self.runtime.mobile_binding
+        if desktop is None or binding is None:
+            raise GateError("account Settings clients are not attached")
+        mobile = MobileChatSurface(self.runtime, binding, "sim-ios", STEP_TIMEOUT)
+        mobile.click('[data-action-id="mobile.tab.settings"]')
+        mobile.click('[data-action-id="me.setting.account-info"]')
+
+        def peer_readback() -> dict[str, Any]:
+            profile = self.runtime.call_action("sim-ios", "settings.profile.read")
+            if not isinstance(profile, dict):
+                raise GateError("Mobile account Settings readback is invalid")
+            name = profile.get("displayName")
+            note = profile.get("note")
+            if not isinstance(name, str) or not isinstance(note, str):
+                raise GateError("Mobile account Settings fields are invalid")
+            observations = (
+                binding.semantic_observe("sim-ios", ".settings-profile-field input", expected_value=name),
+                binding.semantic_observe("sim-ios", ".settings-profile-field textarea", expected_value=note),
+            )
+            profile["visible"] = all(
+                all(observation.get(key) is True for key in ("found", "visible", "matched"))
+                for observation in observations)
+            return profile
+
+        def restart() -> tuple[Any, dict[str, Any]]:
+            predecessor = self.runtime.desktop_session("desktop-bob")
+            old_pid = predecessor.process_id
+            self.runtime.restart_desktop_session(
+                "desktop-bob", window_slot=1, window_count=2,
+                timeout_seconds=STEP_TIMEOUT)
+            successor = self.runtime.desktop_session("desktop-bob")
+            return successor, {"scope": "process", "oldProcessId": old_pid,
+                               "newProcessId": successor.process_id}
+
+        def capture(name: str) -> Any:
+            # Always consume the current runtime owner after session replacement.
+            binding.capture_screenshot("sim-ios", name)
+            return self.save_screenshot(self.runtime.desktop_session("desktop-bob"), name)
+
+        return verify_account_settings(desktop, capture, restart, peer_readback=peer_readback)
 
 
 def main() -> int:

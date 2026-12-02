@@ -10,6 +10,13 @@ produces: ["implemented result", "verification evidence", "delivery state", "res
 
 Human operating standard: `docs/global/workflow.md`.
 
+Apply [the P0 protected-primary-worktree rule](../../../docs/global/workflow.md#p0-worktree)
+at intake, every resumed step, and before every command. Preserve the explicit
+non-primary task worktree, set Shell cwd explicitly, and verify temporary
+scripts and build/runtime inputs use that root. A primary-worktree selection
+in a restored summary or existing script is invalid and must not execute.
+Profile capability, old proof, and Hook allowance do not waive the rule.
+
 This Skill organizes work. It does not create a second lifecycle beside the
 seven-step standard and does not derive authority from Hook, chat identity,
 Plan, task state, or a receipt.

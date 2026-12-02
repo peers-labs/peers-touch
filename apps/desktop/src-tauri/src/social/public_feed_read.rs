@@ -3,13 +3,16 @@ use prost::Message;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
+use station_trust::actor_manifest::{
+    proto::{ActorKind, ActorRef, GetActorEndpointManifestRequest, GetActorEndpointManifestResponse},
+    verify_actor_identity_manifest,
+};
 use station_trust::feed_log::{self as feed, proto::*};
 use tauri::{State, Window};
 
-use crate::model::actor::{ActorKind, ActorRef, GetActorEndpointManifestRequest, GetActorEndpointManifestResponse};
-use crate::secure_content::station_trust::{resolve_station_signing_key_for_actor, verify_actor_identity_manifest};
+use crate::secure_content::station_trust::resolve_station_signing_key_for_actor;
 use crate::state::AppState;
-use super::public_feed_store::PublicFeedStore;
+use super::public_feed::open_feed_journal;
 
 #[derive(Deserialize)]
 pub struct PublicFeedReadInput {
@@ -87,8 +90,9 @@ pub fn social_public_feed_read(state: State<'_, Arc<AppState>>, window: Window,
         &input.federated_handle, &active.jwt, &engine.endpoint().device_id, Some(&input.actor_ptid))?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "FEED_INVALID")?.as_millis().try_into().map_err(|_| "FEED_INVALID")?;
-    let root = verify_actor_identity_manifest(&manifest, &key, &input.actor_ptid, now)?;
-    let mut store = PublicFeedStore::open(&active.actor.ptid)?;
+    let root = verify_actor_identity_manifest(&manifest, &key.key_id,
+        key.verifying_key.as_bytes(), &input.actor_ptid, now)?;
+    let mut store = open_feed_journal(&active.actor.ptid)?;
     {
         let _identity = state.identity_transition.lock().map_err(|_| "FEED_SESSION_CHANGED")?;
         validate()?;
@@ -129,19 +133,19 @@ pub fn social_public_feed_read(state: State<'_, Arc<AppState>>, window: Window,
         let handle = &identity.actor.as_ref().ok_or("FEED_INVALID_RESPONSE")?.acct;
         let key = resolve_station_signing_key_for_actor(&client,state.station.registry(),
             &identity.home_station_peer_id,handle,&active.jwt,&engine.endpoint().device_id,Some(actor))?;
-        let root = verify_actor_identity_manifest(&identity,&key,actor,now)?;
+        let root = verify_actor_identity_manifest(&identity, &key.key_id,
+            key.verifying_key.as_bytes(), actor, now)?;
         roots.insert(actor.clone(),root.clone());
         pins.push((actor.clone(),identity.home_station_peer_id,root));
     }
     let _identity = state.identity_transition.lock().map_err(|_| "FEED_SESSION_CHANGED")?;
     validate()?;
     for (actor,home,root) in pins { store.pin_actor(&actor,&home,&root)?; }
-    let head = store.import_remote_page(&request, &response, &root, home).map_err(|error| {
+    let head = store.import_remote_page(&request, &response, &root, home, &roots).map_err(|error| {
         #[cfg(feature = "acceptance-webdriver")]
         super::public_feed_faults::observe_rejection(&fault_scope, &error);
         error
     })?;
-    store.import_thread(&request,&response,&roots)?;
     let (page, page_head) = store.remote_page(&request.actor_ptid, &root, home,
         after_sequence, input.limit)?;
     let threads = store.thread_page(&request.actor_ptid,after_thread_cursor)?;

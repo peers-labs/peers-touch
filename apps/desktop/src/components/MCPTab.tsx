@@ -329,7 +329,7 @@ function MCPServerCard({
               iconSize={14}
               density="compact"
               emphasis="quiet"
-              availability={active ? { kind: 'disabled', reason: '' } : undefined}
+              availability={active ? { kind: 'disabled', reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
               label={t('provider.mcp.editServer')}
               onActivate={onEdit}
             />
@@ -342,7 +342,7 @@ function MCPServerCard({
               density="compact"
               emphasis="quiet"
               execution={active && operation?.operationKind === 'test' ? 'pending' : 'idle'}
-              availability={active ? { kind: 'disabled', reason: '' } : undefined}
+              availability={active ? { kind: 'disabled', reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
               label={t('provider.mcp.testConnection')}
               onActivate={() => onTest(server.name)}
             />
@@ -369,7 +369,7 @@ function MCPServerCard({
               density="compact"
               emphasis="quiet"
               tone="danger"
-              availability={active ? { kind: 'disabled', reason: '' } : undefined}
+              availability={active ? { kind: 'disabled', reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
               label={t('provider.mcp.deleteConfirm')}
             />
           </ConfirmAction>

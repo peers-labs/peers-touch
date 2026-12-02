@@ -9,7 +9,7 @@ import {
   CreateTextPostRequestSchema, PostSchema,
 } from '../gen/proto/domain/social/post_pb';
 import { CommentSchema, CreateCommentRequestSchema } from '../gen/proto/domain/social/comment_pb';
-import { PublicFeedProjection } from './publicFeedProjection';
+import { PublicFeedProjection } from '@peers-touch/client-social-feed/projection';
 
 const home = 'home-a';
 const actor = 'ptid:alice';

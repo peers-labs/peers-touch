@@ -137,7 +137,7 @@ export function SocialChatPage() {
     initialPreference: initialRailWidth,
     onPreferenceCommit: (width) => { persistChatRailWidth(width, window.localStorage); },
   });
-  const { pose } = assembly;
+  const { pose, reveal } = assembly;
   const selectedObject = activeTab === 'friend' ? activeSessionUlid : activeGroupUlid;
   const taskIdentity = selectedObject ? `${activeTab}:${selectedObject}` : directOpenIntent?.peerPtid ?? '';
   const previousTask = useRef('');
@@ -169,6 +169,8 @@ export function SocialChatPage() {
       selectSession(existing.id);
       restoreConversation('friend', existing.id);
       setSubPage('chats');
+      // Back retains the selected conversation; selection alone may not change.
+      reveal();
       return;
     }
 
@@ -208,6 +210,7 @@ export function SocialChatPage() {
     getIMConversations,
     loadSessions,
     restoreConversation,
+    reveal,
     selectSession,
   ]);
 
@@ -217,6 +220,7 @@ export function SocialChatPage() {
       selectGroup(contact.conversationId);
       restoreConversation('group', contact.conversationId);
       setSubPage('chats');
+      reveal();
       return;
     }
     if (contact.kind === 'person') return;
@@ -225,6 +229,7 @@ export function SocialChatPage() {
     cancelDirectOpenIntent,
     openDirectConversation,
     restoreConversation,
+    reveal,
     selectGroup,
   ]);
 
@@ -321,6 +326,7 @@ export function SocialChatPage() {
         '--sc-catalog-visible': `${pose.visibleCatalog}px`,
         '--sc-catalog-exposure': `${pose.exposure}px`,
         '--sc-work-width': `${pose.workWidth}px`,
+        '--sc-work-content-width': `${pose.workContentWidth}px`,
         '--sc-work-x': `${pose.mainX}px`,
         '--sc-composer-budget': `${pose.composerBudget}px`,
       } as React.CSSProperties}
@@ -380,8 +386,8 @@ export function SocialChatPage() {
         inert={!assembly.open || assembly.navigation < 1}
         aria-hidden={!assembly.open || assembly.navigation < 1}>
       <div className="sc-chat-work__body"
-        inert={!!assembly.leaf || assembly.leafProgress > 0}
-        aria-hidden={!!assembly.leaf || assembly.leafProgress > 0}>
+        inert={!pose.workInteractive || (!!assembly.leaf && assembly.leafProgress === 0)}
+        aria-hidden={!pose.workInteractive || (!!assembly.leaf && assembly.leafProgress === 0)}>
       {selectedContact?.kind === 'person' ? (
         <ChatContactsDetailPanel selection={selectedContact} />
       ) : (
@@ -394,6 +400,7 @@ export function SocialChatPage() {
       )}
       </div>
       <ChatLeafFrame width={pose.leafWidth} offset={pose.leafX}
+        docked={pose.leafDocked}
         visible={!!assembly.leaf || assembly.leafProgress > 0}
         interactive={!!assembly.leaf && assembly.leafProgress >= 1}
         kind={assembly.leafContent?.kind}
@@ -403,11 +410,8 @@ export function SocialChatPage() {
           : assembly.leafContent?.kind === 'detail' && <ChatDetailPanel />} />
       </div>
       {!assembly.open && assembly.navigation === 0 && (
-        // self: the empty work-area background drags the window, while the
-        // centered Empty glyph/hint (a descendant) keeps normal hit behavior.
-        // The layer must receive pointer events; pointer-events:none let hits
-        // fall through to the non-draggable .sc-chat root, so the blank work
-        // area could not move the window before a conversation was opened.
+        // self: the background receives hits, including through its decorative
+        // Empty child, so Tauri can match the event target to this region root.
         <WindowDragRegion mode="self">
         <div className="sc-chat-rest-placeholder" aria-hidden="true">
           <Empty icon={<Icon iconId="inbox" size={40} />}

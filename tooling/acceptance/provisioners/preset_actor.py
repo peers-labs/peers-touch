@@ -155,6 +155,100 @@ def _validated_actor(
     )
 
 
+def retire_preset_actor_device(
+    *,
+    station_url: str,
+    station_peer_id: str,
+    role: str,
+    account: str,
+    password: str,
+    actor_ptid: str,
+    device_id: str,
+    preserved_device_ids: set[str],
+) -> dict[str, Any]:
+    """Release one disposable enrollment without changing retained actor state."""
+    if not device_id or device_id in preserved_device_ids:
+        raise _blocked("Disposable device scope is invalid", f"fixture-device:{role}")
+    session = _run_access_client(
+        station_url=station_url, role=role, account=account, password=password,
+        include_device_authority=False,
+    )
+    token = str(session.get("token") or "")
+    try:
+        acting_device = str(session.get("deviceId") or "")
+        if (
+            not token or not acting_device or acting_device == device_id
+            or session.get("ptid") != actor_ptid
+            or session.get("stationPeerId") != station_peer_id
+        ):
+            raise _blocked("Disposable device actor binding is invalid", f"fixture-device:{role}")
+
+        def api(path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+            request = urllib.request.Request(
+                station_url.rstrip("/") + path,
+                data=None if payload is None else json.dumps(payload).encode(),
+                headers={
+                    "Authorization": f"Bearer {token}", "X-Device-ID": acting_device,
+                    "Accept": "application/json", "Content-Type": "application/json",
+                },
+                method="GET" if payload is None else "POST",
+            )
+            with urllib.request.urlopen(request, timeout=30) as response:
+                value = json.loads(response.read(1024 * 1024))
+            if not isinstance(value, dict):
+                raise _blocked("Disposable device response is invalid", f"fixture-device:{role}")
+            return value
+
+        def devices() -> dict[str, dict[str, Any]]:
+            value = api("/device/list")
+            rows = value.get("devices")
+            if rows is None and isinstance(value.get("data"), dict):
+                rows = value["data"].get("devices")
+            if not isinstance(rows, list):
+                raise _blocked("Disposable device inventory is invalid", f"fixture-device:{role}")
+            inventory: dict[str, dict[str, Any]] = {}
+            for row in rows:
+                ref = row.get("ref") if isinstance(row, dict) else None
+                actor = ref.get("actor") if isinstance(ref, dict) else None
+                identity = ref.get("device_id") if isinstance(ref, dict) else None
+                if (
+                    not isinstance(identity, str) or not identity
+                    or identity in inventory
+                    or not isinstance(actor, dict) or actor.get("ptid") != actor_ptid
+                    or row.get("status") not in {
+                        "ACTOR_DEVICE_STATUS_ACTIVE", "ACTOR_DEVICE_STATUS_REVOKED",
+                    }
+                ):
+                    raise _blocked("Disposable device inventory scope is invalid", f"fixture-device:{role}")
+                inventory[identity] = row
+            return inventory
+
+        before = devices()
+        target = before.get(device_id)
+        # A failed restore can end before enrollment. Absence is a real readback,
+        # not permission to select another device.
+        if target is None:
+            return {"status": "absent", "otherDeviceStatusesPreserved": True}
+        if target["status"] == "ACTOR_DEVICE_STATUS_REVOKED":
+            return {"status": "revoked", "otherDeviceStatusesPreserved": True}
+        version = max(int(row.get("profile_version") or 0) for row in before.values())
+        if version <= 0:
+            raise _blocked("Disposable device profile version is unavailable", f"fixture-device:{role}")
+        api("/device/revoke", {"device_id": device_id, "observed_profile_version": version})
+        after = devices()
+        if (
+            set(before) != set(after)
+            or after[device_id]["status"] != "ACTOR_DEVICE_STATUS_REVOKED"
+            or any(before[key]["status"] != after[key]["status"] for key in before if key != device_id)
+        ):
+            raise _blocked("Disposable device release readback failed", f"fixture-device:{role}")
+        return {"status": "revoked", "otherDeviceStatusesPreserved": True}
+    finally:
+        if token:
+            _release_session(station_url=station_url, role=role, token=token)
+        session.clear()
+
+
 def _sanitize_storage_segment(value: str) -> str:
     normalized = "".join(
         character

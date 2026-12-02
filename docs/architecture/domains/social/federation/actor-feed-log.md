@@ -1,8 +1,8 @@
 # 朋友圈主权架构（Actor-Owned Moments）
 
 > **Status**: accepted（用户于 2026-11-07 授权实施 Rust 内核与 Go 后端；UI 由独立 Owner 实施）
-> **Version**: v0.5
-> **Created**: 2026-11-06
+> **Version**: v0.6
+> **Created**: 2026-11-06 | **Updated**: 2026-11-29
 > **v0.4 修订（2026-11-07）**：
 > 1. 跨站事实更正——域中立帧总线 `POST /federation/delivery`（持久化 outbox + dispatcher +
 >    HTTPTransport/Relay opaque + Registry receiver，在役承载 15 类报文）早已存在；公开 feed
@@ -211,12 +211,14 @@ Reaction 业务唯一键是目标对象、Actor、reaction kind；评论目标�
 Comment 绑定稳定 comment ID，
 编辑和 tombstone 必须属于原作者。事件幂等键不能替代业务去重。
 
-评论点赞、typed ballot 与作者站截止接纳采用
+评论点赞与反应采用
 [D-08](./decisions.md#d-08-评论点赞与投票延伸原交互权威) 及
 [交互合同 §3](./interaction-completion.md#3-公开交互权威)。
-该扩展仍在原公开链、线程投影和 Delivery 总线中完成；私密投票与评论反应
-保持原 Secure Content/private interaction 权威。创建后的投票定义不可变，
-正文编辑不能重置定义或已提交的互动。
+该扩展仍在原公开链、线程投影和 Delivery 总线中完成；私密评论反应
+保持原 Secure Content/private interaction 权威。正文编辑不能重置已提交的互动。
+D-08 的 Poll 退役注记仅撤销投票定义、typed/opaque ballot 与投票接纳回执
+条款；相关 proto 编号与名称保留为 `reserved`，不作为在役能力。
+评论、反应、线程回执、权限、签名、去重和恢复条款继续有效。
 
 帖子 `created_at/updated_at/edited_at` 属于原作者签名正文。反应及评论计数是
 独立的派生状态，更新计数不能通过 ORM 自动更新时间改写这些字段；
@@ -484,8 +486,9 @@ CheckpointPayload {
   5. **延 v2**：多设备 checkpoint 合流（AFL-04）、私密密文子链合同与切割（AFL-07/07B）、
      毁站后助记词身份重建与友站回灌（AFL-05B）。任务文件保留备查，移出 v1 计划的
      tasks/closures/criteria；v1 不承诺这三项的 Journey，相关 outcome 不参与 v1 完成判定。
-  6. Mobile 公开发帖沿用 AD-07 的 typed 拒绝 + active gate 同提交处置；Mobile 私密能力
-     不受影响（在役管线未动）。
+  6. [Mobile 签名写入切换](../../../platform/client/mobile/social-parity/native-write-and-recovery-proposal.md)
+     撤销平台限制。Desktop 和 Mobile 均使用同一签名协议和加密日志；同一 actor 仍只有
+     一个写入设备。AD-07 的 typed 拒绝仍保护旧 unsigned 路由；在役私密路径不受影响。
 - Rationale：可试的第一版应是一条最薄但完整的纵向主权闭环（签名→投影→跨站→Desktop），
   而非四个半成品子系统；在役 E2EE 是经过验证的生产路径，无存量迁移压力，没有理由在
   v1 为统一而重写它。

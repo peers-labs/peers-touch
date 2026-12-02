@@ -9,6 +9,7 @@ const privateMomentMocks = vi.hoisted(() => ({
   readComments: vi.fn(),
   recoverMoment: vi.fn(),
   snapshot: vi.fn(),
+  reconcile: vi.fn(),
   retryReaction: vi.fn(),
 }));
 
@@ -21,7 +22,7 @@ vi.mock('../runtimes/privateMomentsRuntime', () => ({
   publishPrivateTextMoment: privateMomentMocks.publish,
   readPrivateMomentsSnapshot: privateMomentMocks.snapshot,
   readPrivateTextMoment: vi.fn(),
-  reconcilePrivateMoments: vi.fn(),
+  reconcilePrivateMoments: privateMomentMocks.reconcile,
   submitPrivateComment: privateMomentMocks.submitComment,
   retryPrivateMomentReaction: privateMomentMocks.retryReaction,
 }));
@@ -53,7 +54,7 @@ const readPrivateCommentsAction = mobileAcceptanceActions[
 ] as unknown as (input: unknown) => Promise<unknown>;
 const readPrivateSnapshotAction = mobileAcceptanceActions[
   'moments.private.snapshot'
-] as unknown as () => Promise<unknown>;
+] as unknown as (input?: unknown) => Promise<unknown>;
 
 function publishInput(audience: Record<string, unknown>) {
   return {
@@ -283,6 +284,118 @@ describe('Mobile Acceptance private Social audience', () => {
       }],
     });
     expect(JSON.stringify(result)).not.toContain('private-reaction-command');
+  });
+
+  it.each(['moments.private.snapshot', 'moments.private.reconcile'] as const)(
+    '%s selects one Post without changing retained data or full reconciliation',
+    async (action) => {
+      const target = 'post-target';
+      const read = (postId: string) => ({
+        postId, contentId: postId, generation: '1', authorPtid: 'ptid:alice',
+        audienceKind: 'FRIENDS', state: 'DELETED_OR_REVOKED',
+      });
+      const publish = (postId: string) => ({
+        draftId: `draft-${postId}`, draftRevision: 1, contentId: postId,
+        generation: 1, audienceKind: 'FRIENDS', state: 'PUBLISHED', postId,
+      });
+      const draft = (postId: string, index: number) => ({
+        draftId: `private-comment-${index}`, draftRevision: 1, postId,
+        replyToCommentId: '', text: 'retained private comment', mentions: [],
+        state: 'COMMENT_POSTED',
+      });
+      const command = (postId: string, index: number) => ({
+        commandId: `private-reaction-${index}`, postId, kind: 2,
+        operation: 'REACT', state: 'REACTION_COMMITTED', attemptCount: 1,
+        projectionRevision: '4',
+      });
+      // Match the observed retained-install scale, without clearing history.
+      const snapshot = {
+        ...privateMomentMocks.snapshot(),
+        projections: [publish('post-other'), publish(target)],
+        postsById: Object.fromEntries(Array.from({ length: 43 }, (_, index) => {
+          const postId = index === 0 ? target : `post-${index}`;
+          return [postId, read(postId)];
+        })),
+        commentDrafts: Array.from({ length: 479 }, (_, index) => (
+          draft(index === 0 ? target : `post-${index}`, index)
+        )),
+        reactionCommands: Array.from({ length: 265 }, (_, index) => (
+          command(index === 0 ? target : `post-${index}`, index)
+        )),
+        readStateHistoryByPostId: {
+          [target]: ['CONTENT_READY', 'DELETED_OR_REVOKED'],
+          'post-other': ['CONTENT_READY'],
+        },
+        lastReport: {
+          endpointPrekeysAvailable: 4, recoveryPrekeysAvailable: 5,
+          submissionsProcessed: 6, submissionsUnknown: 7, submissionsTerminal: 8,
+        },
+      };
+      const original = JSON.stringify(snapshot);
+      privateMomentMocks.snapshot.mockReturnValue(snapshot);
+      const selected = await mobileAcceptanceActions[action]({ postId: target });
+      const complete = await mobileAcceptanceActions['moments.private.snapshot'](undefined);
+
+      expect(selected).toMatchObject({
+        active: true, stationPeerId: 'station-1', actorPtid: 'ptid:alice',
+        publish: [{ postId: target }],
+        reads: [{ postId: target, state: 'DELETED_OR_REVOKED' }],
+        commentDrafts: [{ postId: target }],
+        reactionCommands: [{ postId: target }],
+        publishStateHistory: ['AUDIENCE_REQUIRED'],
+        readStateHistoryByPostId: {
+          [target]: ['CONTENT_READY', 'DELETED_OR_REVOKED'],
+        },
+        report: snapshot.lastReport,
+      });
+      for (const rows of [
+        selected.publish, selected.reads, selected.commentDrafts, selected.reactionCommands,
+      ]) expect(rows).toHaveLength(1);
+      expect(Object.keys(selected.readStateHistoryByPostId)).toEqual([target]);
+      expect(complete.reads).toHaveLength(43);
+      expect(complete.commentDrafts).toHaveLength(479);
+      expect(complete.reactionCommands).toHaveLength(265);
+      expect(new TextEncoder().encode(JSON.stringify(complete)).length).toBeGreaterThan(64 * 1024);
+      expect(new TextEncoder().encode(JSON.stringify(selected)).length).toBeLessThan(64 * 1024);
+      expect(JSON.stringify(selected)).not.toMatch(/retained private comment|private-comment-|private-reaction-/);
+      selected.readStateHistoryByPostId[target].push('CONTENT_READY');
+      expect(JSON.stringify(snapshot)).toBe(original);
+      expect(privateMomentMocks.snapshot()).toBe(snapshot);
+      expect(privateMomentMocks.reconcile.mock.calls).toEqual(
+        action === 'moments.private.reconcile' ? [[]] : [],
+      );
+      expect(await mobileAcceptanceActions[action]({ postId: 'post-missing' })).toMatchObject({
+        publish: [], reads: [], commentDrafts: [], reactionCommands: [],
+        readStateHistoryByPostId: {},
+      });
+    },
+  );
+
+  it('returns publication observations without unrelated retained Post detail', async () => {
+    privateMomentMocks.snapshot.mockReturnValue({
+      ...privateMomentMocks.snapshot(),
+      projections: [{
+        draftId: 'draft-1', draftRevision: 1, contentId: 'content-1',
+        generation: 1, audienceKind: 'FRIENDS', state: 'PUBLISHED', postId: 'post-1',
+      }],
+      postsById: { 'post-1': { postId: 'post-1' } },
+      // Unselected rows cannot require hashing or expose private material.
+      commentDrafts: [{ postId: 'post-1' }],
+      reactionCommands: [{ postId: 'post-1' }],
+      readStateHistoryByPostId: { 'post-1': ['CONTENT_READY'] },
+    });
+    const result = await mobileAcceptanceActions['moments.private.snapshot']({ publishOnly: true });
+    expect(result).toMatchObject({
+      publish: [{ postId: 'post-1', state: 'PUBLISHED' }],
+      reads: [], commentDrafts: [], reactionCommands: [], readStateHistoryByPostId: {},
+      publishStateHistory: ['AUDIENCE_REQUIRED'],
+    });
+    expect(privateMomentMocks.reconcile).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed snapshot selectors', async () => {
+    await expect(readPrivateSnapshotAction({ postId: ' ' })).rejects.toThrow('invalidInput');
+    await expect(readPrivateSnapshotAction({ publishOnly: 'true' })).rejects.toThrow('invalidInput');
   });
 
   it.each(['', 'root-comment'])('replays the retained Native interaction twice for target %s', async (commentId) => {

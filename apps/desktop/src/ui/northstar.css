@@ -451,16 +451,13 @@
   flex: 1;
   min-width: 0;
   overflow: auto;
-  /* Level-3 zone: the brightest field. The subtle sidebar beside it and the
-     subtle inset cards on top of it read purely through tonal step. */
-  background: var(--pt-surface);
-  /* Left/top/bottom use the shared 8px inset; the RIGHT edge gets the explicit
-     edge-gutter token in addition to the stable scrollbar lane. The lane alone
-     is transparent and let cards crowd the window frame. The nested provider
-     detail consumes the same token while the locked state zeroes this padding,
-     so the two panes keep one shared scrollbar right edge instead of drifting. */
-  padding: 8px var(--pt-settings-edge-gutter) 8px 8px;
+  /* The document owns breathing room once. White groups sit on paper, while
+     the section rail keeps its separate directory material. */
+  background: var(--pt-reading);
+  padding: 18px var(--pt-settings-edge-gutter) 48px 28px;
   scrollbar-gutter: stable;
+  container-type: inline-size;
+  container-name: settings-content;
 }
 /* ─────────────────────────────────────────────────────────────────────────
  * Shared settings layout primitives (SettingsLayout.tsx): grouped cards on
@@ -482,21 +479,24 @@
   --sk-radius-control: var(--pt-radius-md);
   --sk-row-hairline: color-mix(in srgb, var(--pt-text) 6%, transparent);
   --sk-set-ease: cubic-bezier(.22, 1, .36, 1);
+  --pt-card-border: var(--pt-border);
+  --pt-card-shadow: none;
+  --pt-card-radius: 12px;
   /* Real right content gutter for every settings pane. The 8px scrollbar lane
      is transparent, so without this the cards ran to within a few px of the
      window frame. Both scroll containers (.sc-settings__scroll and
      .sc-provider-detail) consume this one token so their content and scrollbar
      right edges stay on a shared line across all settings tabs. */
-  --pt-settings-edge-gutter: 16px;
+  --pt-settings-edge-gutter: 28px;
 }
 .sc-settings-column {
   display: flex;
   flex-direction: column;
   gap: 22px;
-  /* Fill the content region: the only edge gap is the 8px gutter owned by
-     .sc-settings__scroll. No centered max-width cap — the cap used to leave
-     large dead bands on both sides of every settings card. */
+  /* Left-anchored, never a centered mini-page. One shared tier controls
+     reading length without stretching preference rows across a monitor. */
   width: 100%;
+  max-width: var(--pt-settings-column-width);
   min-width: 0;
   padding: 0;
   box-sizing: border-box;
@@ -547,34 +547,29 @@
 .sc-settings-card {
   display: flex;
   flex-direction: column;
-  /* Inset well on the white level-3 field: subtle fill + a quiet hairline,
-     never a raised white card (that would vanish against the white field). */
-  background: var(--pt-subtle);
-  border: 1px solid color-mix(in srgb, var(--pt-text) 4%, transparent);
+  background: var(--pt-surface);
+  border: 1px solid var(--pt-card-border);
   border-radius: 12px;
-  padding: 0 8px;
+  padding: 0 14px;
 }
 
 /* Generic non-row content still breathes inside the inset card. */
 .sc-settings-card > *:not(.sc-settings-row):not(.sc-settings-row--vertical) {
-  margin-block: 8px;
+  margin-block: 12px;
 }
-.sc-settings-card > *:first-child {
-  margin-top: 8px;
+.sc-settings-card > .sc-settings-row:first-child {
+  padding-top: 12px;
 }
-.sc-settings-card > *:last-child {
-  margin-bottom: 8px;
+.sc-settings-card > .sc-settings-row:last-child {
+  padding-bottom: 12px;
 }
 
-/* Inset raised card for a self-contained block inside a section card. */
+/* Inner blocks share the group surface; spacing replaces nested chrome. */
 .sc-settings-item-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--pt-text) 6%, transparent);
-  background: var(--pt-subtle);
+  padding: 12px 0;
 }
 
 /* Row: label block left, intrinsic control right, one hairline between. */
@@ -619,6 +614,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
 }
 .sc-settings-row--vertical .sc-settings-row__control {
   width: 100%;
@@ -627,13 +623,26 @@
   flex: 1;
 }
 
-/* Quiet control frames inside settings (prototype field-frame retune). */
-.sc-settings .pt-field-frame {
-  transition: border-color 140ms var(--sk-set-ease), box-shadow 140ms var(--sk-set-ease);
+@container settings-content (max-width: 620px) {
+  .sc-settings-row {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .sc-settings-row:not(.sc-settings-row--vertical) > .sc-settings-row__label-group {
+    flex-basis: 220px;
+  }
+  .sc-settings .sk-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .sc-settings-section__head,
+  .sc-panel-header {
+    flex-wrap: wrap;
+  }
 }
-.sc-settings .pt-field-frame:focus-within {
-  border-color: color-mix(in srgb, var(--pt-primary) 32%, var(--pt-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pt-primary) 9%, transparent);
+@media (max-width: 900px) {
+  .sc-settings__scroll {
+    padding: 18px 16px 36px;
+  }
 }
 
 /* ── Ported north-star providers grammar (prototype settings.css) ── */
@@ -704,9 +713,6 @@
   position: relative;
   height: 120px;
   overflow: hidden;
-  background: linear-gradient(120deg,
-    color-mix(in srgb, var(--sk-primary) 14%, transparent),
-    color-mix(in srgb, var(--sk-primary) 4%, transparent));
 }
 .sk-banner img {
   position: absolute;
@@ -922,21 +928,12 @@
 .sk-banner .sc-account-banner__image {
   border-radius: 0 !important;
 }
-/* No header image yet: render a compact, self-explanatory upload zone instead
-   of a large empty white strip. The edit tile stays visible at rest so the
-   affordance does not depend on hover. Height is 1.5x the original 56px compact
-   zone (84px); the outer .sk-banner and inner surface must stay the same height
-   or a blank strip opens above the dashed zone. */
-.sk-banner[data-has-image='false'] {
-  height: 84px;
-}
-.sk-banner[data-has-image='false'] .sc-account-banner {
-  height: 84px;
-  border: 1px dashed var(--pt-border);
-  border-radius: 8px;
-  background: var(--pt-subtle);
-}
+/* Keep editing discoverable inside the empty cover frame without hover. */
 .sk-banner[data-has-image='false'] .sc-account-banner__action {
+  right: 20px;
+  bottom: 20px;
+  background: var(--pt-subtle);
+  color: var(--pt-text);
   opacity: 1;
   pointer-events: auto;
   transform: none;
@@ -958,7 +955,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 .sc-panel-header__title-row {
@@ -967,18 +964,18 @@
   gap: 8px;
 }
 .sc-panel-header__icon {
-  display: flex;
-  color: var(--pt-accent);
+  display: none;
 }
 .sc-panel-header__title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--pt-text);
+  overflow-wrap: normal;
 }
 .sc-panel-header__subtitle {
-  font-size: 13px;
-  color: var(--pt-secondary);
+  font-size: 12px;
+  color: var(--pt-muted);
 }
 .sc-panel-header__actions {
   display: flex;
@@ -1285,7 +1282,7 @@
 .sc-memory {
   /* Natural content height: the outer settings pane owns the single scroll,
      so this surface must not viewport-lock or open a nested scroll context. */
-  padding: 18px 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1538,7 +1535,6 @@
   width: 100%;
   height: 120px;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--pt-subtle) 0%, var(--pt-surface) 100%);
   border: 1px solid var(--pt-border);
   border-radius: 12px;
 }
@@ -1918,10 +1914,7 @@
   margin-top: 4px;
 }
 .sc-help-extension {
-  background: var(--pt-subtle);
-  border-radius: 12px;
-  padding: 16px;
-  border: 1px dashed var(--pt-border);
+  padding: 12px 0;
 }
 /* North-star .sk-danger-zone parity: 30% danger hairline, vertical card with
    a title/description header and one solid danger action at the start. */
@@ -1953,10 +1946,13 @@
   font-weight: 600;
 }
 .sc-agent-card {
-  padding: 16px;
-  border-radius: 8px;
-  background: var(--pt-subtle);
-  border: 1px solid var(--pt-border);
+  padding: 12px 0;
+}
+.sc-settings-card > .sc-agent-card {
+  margin: 0;
+}
+.sc-agent-card + .sc-agent-card {
+  border-top: 1px solid var(--sk-row-hairline);
 }
 
 /* Diagnostics log surface — north-star .sk-log-toolbar / .sk-log-table
@@ -2081,7 +2077,7 @@
 
 /* MCP settings panel. */
 .sc-mcp-card {
-  border: 1px solid var(--pt-border);
+  min-width: 0;
 }
 .sc-mcp-card__identity {
   cursor: pointer;
@@ -2164,7 +2160,7 @@
   word-break: break-all;
 }
 .sc-skill-card {
-  border: 1px solid var(--pt-border);
+  min-width: 0;
 }
 .sc-skill-card--clickable {
   cursor: pointer;
@@ -2183,7 +2179,6 @@
   grid-column: 1 / -1;
 }
 .sc-skill-market-card {
-  border: 1px solid var(--pt-border);
   min-height: 140px;
 }
 .sc-skill-market-url {
@@ -2197,7 +2192,7 @@
   color: var(--pt-muted);
 }
 .sc-skill-content-card {
-  border: 1px solid var(--pt-border);
+  min-width: 0;
 }
 .sc-skill-raw,
 .sc-skill-frontmatter {
@@ -2218,13 +2213,13 @@
   font-size: 13px;
 }
 .sc-skill-version-item {
-  border: 1px solid var(--pt-border);
-  padding: 10px;
+  padding-block: 10px;
+}
+.sc-skill-version-item + .sc-skill-version-item {
+  border-top: 1px solid var(--sk-row-hairline);
 }
 .sc-skill-resource-row {
-  background: var(--pt-subtle);
-  border: 1px solid var(--pt-border);
-  padding: 10px;
+  padding-block: 10px;
 }
 
 /* Federation settings — ported north-star NetworkSections grammar.
@@ -2313,10 +2308,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border: 1px solid var(--pt-border);
-  border-radius: var(--pt-radius-lg);
+  border: 1px solid var(--sk-row-hairline);
+  border-radius: 12px;
   background: var(--pt-surface);
-  box-shadow: var(--pt-shadow-rest);
   box-sizing: border-box;
 }
 .sc-package-card__head {
@@ -2574,15 +2568,14 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 0 4px;
-  overflow: auto;
-  max-height: 100%;
+  min-width: 0;
 }
 .sc-growth__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
 }
 .sc-growth__title {
   margin: 0;
@@ -2597,6 +2590,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .sc-growth__empty,
 .sc-growth__loading {
@@ -2606,16 +2601,28 @@
   padding: 48px;
 }
 .sc-growth__stats {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
-.sc-growth__stat {
-  flex: 1;
-  min-width: 150px;
+.sc-cron-editor__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
-.sc-growth__stat:first-child {
-  min-width: 180px;
+.sc-cron-editor__advanced > summary {
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sc-growth__stat {
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .sc-growth__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .sc-growth__card {
   display: flex;
@@ -2897,8 +2904,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1px solid var(--pt-border);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 0;
   padding: 16px;
   background: var(--pt-surface);
 }
@@ -3036,7 +3043,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--sk-row-hairline);
   border-radius: 8px;
   padding: 14px 18px;
   background: var(--pt-surface);
@@ -3058,7 +3065,7 @@
   align-items: center;
   gap: 8px;
 }
-.sc-cron-job__bot { color: #7c3aed; flex-shrink: 0; }
+.sc-cron-job__bot { color: var(--pt-secondary); flex-shrink: 0; }
 .sc-cron-job__name {
   font-size: 14px;
   overflow: hidden;
@@ -3097,8 +3104,7 @@
   gap: 6px;
 }
 .sc-cron-run {
-  border: 1px solid var(--pt-border);
-  border-radius: 8px;
+  border-bottom: 1px solid var(--sk-row-hairline);
   padding: 8px 12px;
 }
 .sc-cron-run__summary {
@@ -3258,25 +3264,29 @@
 
 /* Discover / marketplace */
 .sc-discover {
-  height: 100%;
-  overflow: auto;
+  min-width: 0;
 }
 .sc-discover-column {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 8px 4px 48px;
+  min-width: 0;
 }
 .sc-discover-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
+}
+.sc-discover-header__text {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 .sc-discover-title {
   margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--pt-text);
 }
 .sc-discover-summary {
@@ -3287,6 +3297,8 @@
   display: inline-flex;
   gap: 8px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .sc-discover-sources {
   display: flex;
@@ -3501,12 +3513,8 @@
   white-space: pre-wrap;
   line-height: 1.65;
   font-size: 13px;
-  padding: 14px;
-  border: 1px solid var(--pt-border);
-  border-radius: 10px;
-  max-height: 560px;
-  overflow: auto;
-  background: var(--pt-surface);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
 }
 
 /* My files */

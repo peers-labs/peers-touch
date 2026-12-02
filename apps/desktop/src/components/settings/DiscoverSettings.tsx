@@ -23,7 +23,7 @@ import type {
   MarketSummary,
 } from '../../services/desktop_api';
 import { usePrefetch } from '../../kernel/usePrefetch';
-import { PageColumn } from '../../layout/PageColumn';
+import { SettingsContainer } from './SettingsLayout';
 import { MarketplacePackageCard } from './discover/PackageCard';
 import {
   confirmRequest,
@@ -494,7 +494,7 @@ export const DiscoverSettings = memo(() => {
 
   return (
     <div className="sc-discover" data-testid="marketplace-page">
-      <PageColumn tier="standard">
+      <SettingsContainer tier="standard">
         <div className="sc-discover-column">
         <div className="sc-discover-header">
           <div className="sc-discover-header__text">
@@ -740,7 +740,7 @@ export const DiscoverSettings = memo(() => {
           ) : null}
         </Drawer>
         </div>
-      </PageColumn>
+      </SettingsContainer>
     </div>
   );
 });

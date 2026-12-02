@@ -36,7 +36,8 @@ from tooling.acceptance.gates.mobile.messaging_journey import (
     MessagingActor,
     MobileMessagingJourney,
 )
-from tooling.acceptance.gates.mobile.moments_cutover import assert_public_composer_denial
+from tooling.acceptance.gates.mobile.moments_cutover import assert_public_composer_signed
+from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
 
 
 GATE_ID = "mobile-social-android-native"
@@ -727,15 +728,14 @@ class AndroidSocialGate(AcceptanceGate):
         journey_id: str,
         state: dict[str, Any],
     ) -> dict[str, Any]:
-        denial = assert_public_composer_denial(self, sender_session, f"public-{journey_id}")
+        public = assert_public_composer_signed(
+            self, sender_session, receiver_session, sender.ptid, f"public-{journey_id}",
+            capture_receiver=lambda: receiver_session.capture_screenshot(
+                "public-signed-mobile-received",
+            ).to_dict(),
+        )
         for actor_session in (sender_session, receiver_session):
-            prepared = actor_session.call_action("moments.private.acceptance.prepareKeys")
-            if not isinstance(prepared, Mapping) or not all(
-                isinstance(prepared.get(key), int) and prepared[key] > 0
-                for key in ("endpointPrekeysAvailable", "recoveryPrekeysAvailable")
-            ):
-                raise GateError("Android private seed Content PreKeys are unavailable")
-            actor_session.call_action("moments.private.reconcile")
+            prepare_mobile_backup(actor_session.call_action)
         text = f"mps11a-private-{journey_id}"
         published = self._mapping(
             sender_session.call_action(
@@ -800,7 +800,7 @@ class AndroidSocialGate(AcceptanceGate):
             "receiverAssertion": f"receiver-post:{post_id}",
             "supportingObservation": f"timeline-author:{sender.ptid}",
             "post": receiver_post,
-            **denial,
+            **public,
         }
 
     def _run_ios_search_profile(
@@ -1074,7 +1074,7 @@ class AndroidSocialGate(AcceptanceGate):
         self._click_ui_for_post(
             session,
             post_id,
-            "social-thread-open",
+            "social-open-comments",
             "Android Moment thread",
         )
         thread_selector = (
@@ -1109,16 +1109,14 @@ class AndroidSocialGate(AcceptanceGate):
         self._click_ui_for_post(
             session,
             post_id,
-            "social-reaction-open",
+            "social-reaction-trigger",
             "Android Reaction picker",
         )
-        for reaction_kind in range(1, 6):
+        for reaction_kind in range(1, 17):
             self._click_ui(
                 session,
                 (
-                    '[data-reaction-picker] '
-                    '[data-reaction-picker-item]'
-                    f':nth-child({reaction_kind})'
+                    f'[data-acceptance-id="social-reaction-pick-{reaction_kind}"]'
                 ),
                 f"Android Reaction kind {reaction_kind}",
             )
@@ -1127,7 +1125,7 @@ class AndroidSocialGate(AcceptanceGate):
             "receiverAssertion": f"inline-comment-visible:{post_id}",
             "supportingObservation": "comments-default-visible:10",
             "postId": post_id,
-            "reactionKinds": [1, 2, 3, 4, 5],
+            "reactionKinds": list(range(1, 17)),
         }
 
     def _run_android_recovery_lifecycle(

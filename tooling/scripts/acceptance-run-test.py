@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,60 @@ def load_module() -> Any:
 
 
 class AcceptanceRunTest(unittest.TestCase):
+    def test_unbudgeted_stop_on_failure_does_not_execute_downstream(self) -> None:
+        module = load_module()
+        source = {
+            "commit": "a" * 40,
+            "workspaceDigest": "clean",
+            "canonicalWorktreeHash": workspace_id(REPO_ROOT),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "first.py"
+            downstream = root / "downstream.py"
+            marker = root / "executed"
+            first.write_text("raise SystemExit(1)\n")
+            downstream.write_text(
+                "from pathlib import Path\n"
+                f"Path({str(marker)!r}).write_text('executed')\n"
+            )
+            catalog = root / "catalog.json"
+            catalog.write_text(json.dumps({"gates": {
+                gate_id: {
+                    "argv": [sys.executable, str(script)],
+                    "environment": "local", "tier": "ci-cheap",
+                    "timeout_seconds": 30,
+                }
+                for gate_id, script in (
+                    ("synthetic-first", first),
+                    ("synthetic-downstream", downstream),
+                )
+            }}))
+            with (
+                mock.patch.dict(os.environ, {
+                    "PT_ACCEPTANCE_ARTIFACT_ROOT": str(root / "artifacts"),
+                }),
+                mock.patch.object(sys, "argv", [
+                    "acceptance-run.py", "--gates", str(catalog),
+                    "--gate", "synthetic-first", "--gate", "synthetic-downstream",
+                    "--stop-on-failure",
+                ]),
+                mock.patch("tooling.acceptance.core.source_identity", return_value=source),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(module.main(), 2)
+            self.assertFalse(marker.exists())
+            store = EvidenceStore(root / "artifacts", worktree=REPO_ROOT)
+            aggregate = store.latest("acceptance-run")
+            report = store.read_json(ArtifactRef.from_dict(aggregate["artifacts"]["run"]))
+            self.assertNotIn("executionBudget", report)
+            self.assertEqual([item["id"] for item in report["results"]], [
+                "synthetic-first", "synthetic-downstream",
+            ])
+            self.assertEqual(report["results"][0]["status"], "failed")
+            self.assertEqual(report["results"][1]["status"], "blocked")
+            self.assertNotIn("runManifest", report["results"][1])
+
     def test_runtime_capability_selection_is_frozen_and_cannot_omit_file_proof(self) -> None:
         module = load_module()
         definition = {
@@ -650,7 +705,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-gate"]}),
                 encoding="utf-8",
             )
             run_gate = mock.Mock()
@@ -725,7 +780,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-gate"]}),
                 encoding="utf-8",
             )
             completed = mock.Mock(
@@ -1143,7 +1198,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-native-gate"]}),
                 encoding="utf-8",
             )
             with mock.patch.dict(
@@ -1361,7 +1416,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-context-gate"]}),
                 encoding="utf-8",
             )
             with mock.patch.dict(
@@ -1555,7 +1610,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-context-gate"]}),
                 encoding="utf-8",
             )
             ambient_lease_keys = {
@@ -1657,7 +1712,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-context-gate"]}),
                 encoding="utf-8",
             )
             with mock.patch.dict(
@@ -1826,7 +1881,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-context-gate"]}),
                 encoding="utf-8",
             )
             with mock.patch.dict(
@@ -1919,7 +1974,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-argv-gate"]}),
                 encoding="utf-8",
             )
             with mock.patch.dict(
@@ -2263,7 +2318,7 @@ class AcceptanceRunTest(unittest.TestCase):
             )
             plan_path = root / "plan.json"
             plan_path.write_text(
-                json.dumps({"selected_gates": []}),
+                json.dumps({"selected_gates": ["synthetic-context-gate"]}),
                 encoding="utf-8",
             )
             with mock.patch.dict(
@@ -3502,36 +3557,25 @@ class AcceptanceRunTest(unittest.TestCase):
         self.assertEqual(gates[1]["command"], "python3 tooling/scripts/desktop-performance-sampler-gate.py")
         self.assertEqual(gates[1]["timeout_seconds"], 42)
 
-    def test_explicit_gate_uses_current_catalog_not_stale_plan_entry(self) -> None:
+    def test_explicit_gate_cannot_bypass_stale_plan_entry(self) -> None:
         module = load_module()
 
-        gates = module.resolve_requested_gates(
-            {
-                "selected_gates": [
-                    {
-                        "id": "chat-native-visible-static",
-                        "command": "python3 -m unittest stale_suite",
-                    }
-                ]
-            },
-            {
-                "chat-native-visible-static": {
+        with self.assertRaisesRegex(SystemExit, "stale or conflicting command"):
+            module.resolve_requested_gates(
+                {"selected_gates": [{
+                    "id": "chat-native-visible-static",
+                    "command": "python3 -m unittest stale_suite",
+                }]},
+                {"chat-native-visible-static": {
                     "command": (
                         "python3 -m unittest "
                         "tooling.acceptance.gates.chat."
                         "native_runtime_cell_runner_test"
                     ),
                     "tier": "ci-cheap",
-                }
-            },
-            ["chat-native-visible-static"],
-        )
-
-        self.assertEqual(
-            gates[0]["command"],
-            "python3 -m unittest "
-            "tooling.acceptance.gates.chat.native_runtime_cell_runner_test",
-        )
+                }},
+                ["chat-native-visible-static"],
+            )
 
     def test_plan_gate_preserves_required_runtime_cells_from_catalog(self) -> None:
         module = load_module()
@@ -4483,6 +4527,192 @@ class AcceptanceRunTest(unittest.TestCase):
         self.assertEqual(gates[0]["tier"], "ci-cheap")
         self.assertEqual(gates[1]["command"], "python3 tooling/scripts/runtime_gate.py")
         self.assertEqual(gates[1]["timeout_seconds"], 30)
+
+
+class IncrementalEntryTests(unittest.TestCase):
+    """Invoke the real Planner and Runner in a disposable independent Git repo."""
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name) / "repo"
+        scripts = self.root / "tooling/scripts"
+        scripts.mkdir(parents=True)
+        for name in ("acceptance-run.py", "acceptance-plan.py", "_acceptance_artifacts.py"):
+            shutil.copy2(REPO_ROOT / "tooling/scripts" / name, scripts / name)
+        make_dir = self.root / "tooling/make"
+        make_dir.mkdir()
+        shutil.copy2(REPO_ROOT / "tooling/make/acceptance.mk", make_dir / "acceptance.mk")
+        (self.root / "Makefile").write_text("include tooling/make/acceptance.mk\n")
+        # Copy executable framework source only, not product data, tests or artifacts.
+        for source in (REPO_ROOT / "tooling/acceptance").rglob("*.py"):
+            relative = source.relative_to(REPO_ROOT)
+            if "tests" in relative.parts or "__pycache__" in relative.parts:
+                continue
+            target = self.root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        self.catalog = self.root / "tooling/acceptance/gates.yaml"
+        (self.root / ".gitignore").write_text("*.executed\n")
+        self.definitions = {}
+        for name in ("a", "b"):
+            (self.root / f"{name}.txt").write_text("original\n")
+            self.definitions[name] = {
+                "argv": [sys.executable, "-c",
+                    "from pathlib import Path; "
+                    "from tooling.acceptance.core import new_report; "
+                    f"Path('{name}.executed').write_text('executed'); "
+                    f"r = new_report('{name}', phase='synthetic', bom=('entry',)); "
+                    "r.add_assertion('command actually executed', True); "
+                    "r.status = 'PASS'; r.write()"],
+                "tier": "ci-cheap", "environment": "local",
+            }
+        self.write_catalog()
+        (self.catalog.parent / "registry.yaml").write_text(json.dumps({"rules": [
+            {"id": name, "when": {"paths": [f"{name}.txt"]}, "require": [name]}
+            for name in ("a", "b")
+        ]}))
+        self.env = {
+            **os.environ, "PYTHONDONTWRITEBYTECODE": "1",
+            "PT_ACCEPTANCE_ARTIFACT_ROOT": str(Path(self.temporary.name) / "evidence"),
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+            "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", ""),
+            "PT_ACCEPTANCE_PYTHON": sys.executable,
+        }
+        self.git("init")
+        self.git("-c", "core.hooksPath=/dev/null", "add", ".")
+        self.git("-c", "core.hooksPath=/dev/null", "-c", "user.name=Synthetic",
+                 "-c", "user.email=synthetic@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-m", "fixture")
+
+    def git(self, *args: str) -> str:
+        completed = subprocess.run(
+            ["git", *args], cwd=self.root, env=self.env,
+            capture_output=True, text=True, timeout=15, check=True,
+        )
+        return completed.stdout.strip()
+
+    def write_catalog(self) -> None:
+        self.catalog.write_text(json.dumps({"gates": self.definitions}))
+
+    def runner(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "tooling/scripts/acceptance-run.py", *args],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=30,
+        )
+
+    def assert_success(self, completed: subprocess.CompletedProcess[str]) -> None:
+        detail = completed.stdout + completed.stderr
+        if completed.returncode:
+            evidence = Path(self.env["PT_ACCEPTANCE_ARTIFACT_ROOT"])
+            for path in evidence.rglob("*"):
+                if path.is_file() and (path.suffix == ".log" or path.name == "run.json"):
+                    detail += f"\n{path.name}:\n{path.read_text()}"
+        self.assertEqual(completed.returncode, 0, detail)
+
+    def test_default_diff_runs_only_changed_gate(self) -> None:
+        (self.root / "a.txt").write_text("changed\n")
+        self.assert_success(self.runner())
+        self.assertTrue((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
+
+    def test_committed_range_and_changed_file_reach_planner(self) -> None:
+        (self.root / "a.txt").write_text("changed\n")
+        self.git("add", "a.txt")
+        self.git("-c", "core.hooksPath=/dev/null", "-c", "user.name=Synthetic",
+                 "-c", "user.email=synthetic@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-m", "change")
+        self.assert_success(self.runner("--range", "HEAD~1..HEAD"))
+        self.assertTrue((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
+        self.assert_success(self.runner("--changed-file", "b.txt"))
+        self.assertTrue((self.root / "b.executed").exists())
+
+    def test_declared_dependency_runs_unchanged_producer(self) -> None:
+        self.definitions["a"]["dependsOn"] = ["b"]
+        self.write_catalog()
+        self.assert_success(self.runner("--changed-file", "a.txt"))
+        self.assertTrue((self.root / "a.executed").exists())
+        self.assertTrue((self.root / "b.executed").exists())
+
+    def test_empty_diff_allocates_no_evidence_or_gate(self) -> None:
+        completed = self.runner()
+        self.assert_success(completed)
+        self.assertIn('"status": "skipped"', completed.stdout)
+        self.assertNotIn("run: ", completed.stdout)
+        self.assertFalse(Path(self.env["PT_ACCEPTANCE_ARTIFACT_ROOT"]).exists())
+        self.assertFalse((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
+
+    def test_gate_cannot_expand_diff_or_explicit_plan(self) -> None:
+        completed = self.runner("--changed-file", "a.txt", "--gate", "b")
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("outside the selected acceptance plan", completed.stderr)
+        plan = Path(self.temporary.name) / "plan.json"
+        plan.write_text(json.dumps({"selected_gates": ["a"]}))
+        completed = self.runner("--plan", str(plan), "--gate", "b")
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("outside the selected acceptance plan", completed.stderr)
+        self.assertFalse((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
+
+    def test_plan_filter_retains_dependencies_and_declared_timeout(self) -> None:
+        self.definitions["a"]["dependsOn"] = ["b"]
+        self.write_catalog()
+        plan = Path(self.temporary.name) / "plan.json"
+        plan.write_text(json.dumps({"selected_gates": [
+            {"id": "a", "timeout_seconds": 17}, "b",
+        ]}))
+        completed = self.runner("--plan", str(plan), "--gate", "a", "--dry-run")
+        self.assert_success(completed)
+        preview = json.loads(completed.stdout.removeprefix("preview: "))
+        self.assertEqual([gate["id"] for gate in preview["gates"]], ["b", "a"])
+        self.assertEqual(preview["gates"][1]["timeout_seconds"], 17)
+        plan.write_text(json.dumps({"selected_gates": ["a"]}))
+        completed = self.runner("--plan", str(plan), "--gate", "a")
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("omits required dependencies", completed.stderr)
+        self.assertFalse((self.root / "a.executed").exists())
+
+    def test_explicit_manual_and_all_catalog_entries_remain_available(self) -> None:
+        self.assert_success(self.runner("--gate", "b"))
+        self.assertFalse((self.root / "a.executed").exists())
+        self.assertTrue((self.root / "b.executed").exists())
+        completed = self.runner("--all-gates", "--dry-run")
+        self.assert_success(completed)
+        preview = json.loads(completed.stdout.removeprefix("preview: "))
+        self.assertEqual({gate["id"] for gate in preview["gates"]}, {"a", "b"})
+
+    def test_diff_cannot_change_fixed_session_or_full_scope(self) -> None:
+        for selector in (
+            ["--all-gates"], ["--full"], ["--completion"],
+            ["--resume-session", "{}"], ["--prior-session-manifest", "{}"],
+        ):
+            with self.subTest(selector=selector):
+                completed = self.runner("--range", "HEAD", *selector)
+                self.assertNotEqual(completed.returncode, 0)
+                self.assertIn("diff selectors cannot be combined", completed.stderr)
+        self.assertFalse(Path(self.env["PT_ACCEPTANCE_ARTIFACT_ROOT"]).exists())
+
+    def test_make_ci_uses_incremental_range_and_empty_acceptance_skips_report(self) -> None:
+        completed = subprocess.run(
+            ["make", "acceptance"], cwd=self.root, env=self.env,
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assert_success(completed)
+        self.assertIn('"status": "skipped"', completed.stdout)
+        (self.root / "a.txt").write_text("changed\n")
+        self.git("add", "a.txt")
+        self.git("-c", "core.hooksPath=/dev/null", "-c", "user.name=Synthetic",
+                 "-c", "user.email=synthetic@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-m", "change")
+        completed = subprocess.run(
+            ["make", "acceptance-run-ci", "ACCEPTANCE_RANGE=HEAD~1..HEAD"],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=30,
+        )
+        self.assert_success(completed)
+        self.assertTrue((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
 
 
 if __name__ == "__main__":

@@ -98,10 +98,7 @@ Rules:
 - Text input, media attachments, audience selector, and publish button share one state owner.
 - Publish disabled state must explain empty text, uploading media, invalid audience, or offline/runtime failure when applicable.
 - Audience selector must be visible enough to prevent privacy mistakes.
-- Poll creation uses shared `MomentPollComposer` fields in that same draft.
-  Question, distinct options, minimum/maximum choices and absolute deadline
-  survive dismissal and failures. Images and poll are mutually exclusive.
-  Any edit invalidates private recipient readiness before a new prepare.
+- Any draft edit invalidates private recipient readiness before a new prepare.
 
 ## 7. Reaction And Comments
 
@@ -154,13 +151,6 @@ Rules:
   Recipient Station derives that count from all current authorized durable
   root comments and replies during the parent read, preserving the immutable
   delivery and authored timestamps.
-- Polls use the shared `MomentPoll` inside the original card. The question,
-  option rows, confirmed counts, selection rule and submit action form one
-  continuous surface. Only unsubmitted choices are local. Submit replaces the
-  complete choice set; Cancel resets that local selection. Unknown submission,
-  admission wait and verified-readback wait preserve confirmed counts and offer
-  exact-command recovery. Closed polls are read-only; a pending command can still
-  be checked after cutoff. Native-qualified ballots determine public counts.
 
 ## 8. Station, Audience, And Moderation
 

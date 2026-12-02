@@ -58,13 +58,8 @@ fn require_social_operation(operation: &Value) -> MobileResult<()> {
             | "social_circle_members_remove"
             | "moments_timeline"
             | "moments_post_get"
-            | "moments_delete"
-            | "moments_react"
-            | "moments_unreact"
+            | "moments_private_delete"
             | "moments_comments_list"
-            | "moments_comment_create"
-            | "moments_comment_delete"
-            | "moments_create"
     ) {
         return Ok(());
     }
@@ -84,7 +79,7 @@ mod tests {
         }))
         .is_ok());
         assert!(require_social_operation(&json!({
-            "operationId": "moments_delete",
+            "operationId": "moments_private_delete",
             "post_id": "post-1"
         }))
         .is_ok());

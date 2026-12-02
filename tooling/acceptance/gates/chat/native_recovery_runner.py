@@ -3,14 +3,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
 import shutil
 import time
+from pathlib import Path
 from typing import Any, Callable
 
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 
 from tooling.acceptance.core import (
@@ -35,6 +39,7 @@ from tooling.acceptance.gates.chat.native_support import (
     message_snapshot,
     native_runtime_source_identity,
     read_station_version,
+    read_visible_recovery_phrase,
     runtime_station_service,
     selected_native_runtime,
     send_text,
@@ -54,6 +59,13 @@ REQUIRED_ASSERTIONS = {
     "alice_to_bob_plaintext",
     "alice_to_bob_delivered",
     "recovery_phrase_valid",
+    "saved_message_same_device_restore",
+    "saved_message_reinstall_restore",
+    "consumed_edited_reply_before_backup",
+    "consumed_edited_reply_same_device_restore",
+    "consumed_edited_reply_reinstall_restore",
+    "same_device_archive_database_replaced",
+    "restarted_archive_database_replaced",
     "same_device_no_engine_restore",
     "reinstall_restore",
 }
@@ -67,6 +79,7 @@ SELECTORS = {
     "recovery_restore_open": "[data-recovery-restore-open]",
     "recovery_restore_input": "[data-recovery-restore-input]",
     "recovery_restore_submit": "[data-recovery-restore-submit]",
+    "saved_messages": "[data-chat-contact-self]",
 }
 
 
@@ -375,6 +388,264 @@ class NativeRecoveryGate(AcceptanceGate):
             f"receipt={delivered.get('receipt', '')}",
         )
 
+    def open_saved_messages(self, client: TauriSession) -> None:
+        enter_chat_page(client)
+
+        def visible(selector: str) -> Any:
+            return next(
+                (
+                    element for element in client.driver.find_elements(By.CSS_SELECTOR, selector)
+                    if element.is_displayed()
+                ),
+                None,
+            )
+
+        wait = WebDriverWait(client.driver, 30)
+        entry_points = [
+            SELECTORS["saved_messages"],
+            '[data-action-id="segment.contacts"]',
+            "[data-rail-current-tab]",
+        ]
+
+        def catalog_action(_driver: Any) -> str | None:
+            return client.execute_script(
+                """
+                return arguments[0].find(selector => {
+                  const element = document.querySelector(selector);
+                  return element && element.getClientRects().length && !element.closest('[inert]');
+                }) || null;
+                """,
+                entry_points,
+            )
+
+        if not catalog_action(client.driver):
+            back = visible("[data-chat-narrow-back]")
+            if back:
+                back.click()
+        selector = wait.until(catalog_action)
+        if selector == "[data-rail-current-tab]":
+            client.find_element(selector, 10).click()
+            client.find_element('[data-action-id="chat.rail-tab.contacts"]', 10).click()
+        elif selector != SELECTORS["saved_messages"]:
+            client.find_element(selector, 10).click()
+        wait.until(lambda driver: driver.execute_script("""
+            const row = document.querySelector(arguments[0]);
+            if (!row || !row.getClientRects().length || row.closest('[inert]')) return false;
+            row.click();
+            return true;
+        """, SELECTORS["saved_messages"]))
+        wait.until(lambda driver: driver.execute_script("""
+            const pane = document.querySelector('[data-chat-conversation-pane^="direct-self-"]');
+            return Boolean(pane?.querySelector('[data-pt-text-input="chat-composer"]')
+              && !pane.closest('[inert]'));
+        """))
+
+    def saved_message_readback(self, client: TauriSession, text: str) -> dict[str, Any]:
+        def committed_message() -> dict[str, Any] | None:
+            return client.execute_script(
+                """
+                const pane = document.querySelector('[data-chat-conversation-pane^="direct-self-"]');
+                if (!pane || pane.closest('[inert]')) return null;
+                const row = Array.from(pane.querySelectorAll(
+                  '[data-message-ulid][data-message-authority-sequence]'))
+                  .find(e => e.getClientRects().length && e.innerText.includes(arguments[0])
+                    && /^[1-9][0-9]*$/.test(e.dataset.messageAuthoritySequence));
+                return row && { id: row.dataset.messageUlid,
+                                conversation: pane.dataset.chatConversationPane,
+                                sequence: row.dataset.messageAuthoritySequence,
+                                edited: row.dataset.messageEdited,
+                                replyTo: row.dataset.messageReplyTo,
+                                threadRoot: row.dataset.messageThreadRoot } || null;
+                """,
+                text,
+            )
+
+        return wait_until(committed_message, "committed Saved Message", STEP_TIMEOUT)
+
+    def save_message(self, text: str) -> dict[str, Any]:
+        bob = self.clients["bob"]
+        self.open_saved_messages(bob)
+        send_text(bob, text)
+        return self.saved_message_readback(bob, text)
+
+    def saved_message_action(self, message_id: str, action: str) -> None:
+        if action not in {"reply", "edit"}:
+            raise GateError("unsupported recovery message action")
+        bob = self.clients["bob"]
+        row = bob.find_element(f'[data-message-ulid="{message_id}"]', 30)
+        row.send_keys(Keys.ENTER)
+        selector = (
+            f'[data-message-action-overlay="toolbar"]'
+            f'[data-message-action-message="{message_id}"]'
+            f' [data-message-action="{action}"]'
+        )
+        button = WebDriverWait(bob.driver, 30).until(
+            lambda driver: next(
+                (element for element in driver.find_elements(By.CSS_SELECTOR, selector)
+                 if element.is_displayed() and element.is_enabled()),
+                None,
+            )
+        )
+        button.click()
+
+    def saved_reply_native_identity(self, row: dict[str, Any]) -> dict[str, Any]:
+        snapshot = async_harness(
+            self.clients["bob"],
+            "engineInteractionSnapshot",
+            {
+                "actorPtid": self.ptids["bob"],
+                "conversationId": row["conversation"],
+                "messageId": row["id"],
+            },
+        )
+        if not isinstance(snapshot, dict):
+            raise GateError("recovery native message identity is missing")
+        page = async_harness(
+            self.clients["bob"], "engineMessages",
+            {"actorPtid": self.ptids["bob"], "conversationId": row["conversation"]},
+        )
+        messages = page.get("messages") if isinstance(page, dict) else None
+        message = next(
+            (item for item in messages or []
+             if isinstance(item, dict) and item.get("messageId") == row["id"]),
+            None,
+        )
+        if message is None:
+            raise GateError("recovery native message projection is missing")
+        projection = snapshot.get("projection") or {}
+        head = snapshot.get("authorityHead") or {}
+        fields = (
+            "eventId", "eventSequence", "replyToMessageId", "threadRootMessageId",
+            "editedTextSha256", "editedAtUnixMs", "retracted", "hiddenForActor",
+        )
+        return {
+            "projection": {field: projection.get(field) for field in fields},
+            "authorityHead": head,
+            "message": {
+                field: message.get(field) for field in (
+                    "messageId", "eventId", "eventSequence", "timestampUnixMs",
+                    "replyToMessageId", "threadRootMessageId", "editedAtUnixMs",
+                )
+            } | {
+                "plaintextSha256": hashlib.sha256(
+                    str(message.get("plaintext") or "").encode(),
+                ).hexdigest(),
+                "editedTextSha256": hashlib.sha256(
+                    str(message.get("editedText") or "").encode(),
+                ).hexdigest(),
+            },
+        }
+
+    def save_consumed_edited_reply(
+        self, parent: dict[str, Any], original: str, edited: str,
+    ) -> dict[str, Any]:
+        bob = self.clients["bob"]
+        self.saved_message_action(parent["id"], "reply")
+        send_text(bob, original)
+        before = self.saved_message_readback(bob, original)
+        if before.get("replyTo") != parent["id"]:
+            raise GateError("recovery reply did not retain its parent")
+        self.saved_message_action(before["id"], "edit")
+        send_text(bob, edited)
+        row = self.saved_message_readback(bob, edited)
+        identity = wait_until(
+            lambda: (
+                value if (
+                    (value := self.saved_reply_native_identity(row))
+                    and value["projection"].get("editedTextSha256")
+                        == hashlib.sha256(edited.encode()).hexdigest()
+                    and int(value["projection"].get("editedAtUnixMs") or 0) > 0
+                    and int(value["authorityHead"].get("eventSequence") or 0)
+                        > int(value["projection"].get("eventSequence") or 0)
+                ) else None
+            ),
+            "consumed edited reply before backup",
+            STEP_TIMEOUT,
+        )
+        self.assert_condition(
+            "consumed_edited_reply_before_backup",
+            row["id"] == before["id"] and row["sequence"] == before["sequence"]
+            and row.get("replyTo") == parent["id"] and row.get("edited") == "true"
+            and identity["projection"].get("replyToMessageId") == parent["id"]
+            and bool(identity["projection"].get("eventId"))
+            and identity["projection"].get("eventSequence") == int(row["sequence"])
+            and identity["message"]["plaintextSha256"]
+                == hashlib.sha256(original.encode()).hexdigest()
+            and identity["message"]["editedTextSha256"]
+                == hashlib.sha256(edited.encode()).hexdigest()
+            and int(identity["message"].get("timestampUnixMs") or 0) > 0
+            and identity["message"].get("replyToMessageId") == parent["id"]
+            and (identity["message"].get("threadRootMessageId") or "")
+                == (row.get("threadRoot") or "")
+            and identity["projection"].get("retracted") is False
+            and identity["projection"].get("hiddenForActor") is False
+            and len(str(identity["authorityHead"].get("eventHash") or "")) == 64,
+        )
+        return {"row": row, "identity": identity, "text": edited}
+
+    @staticmethod
+    def native_database_identity(client: TauriSession) -> dict[str, Any]:
+        root = Path(client.storage_root).resolve(strict=True)
+        paths = [
+            path for path in root.rglob("chat.main.db")
+            if path.is_file() and not path.is_symlink()
+            and path.resolve().is_relative_to(root)
+        ]
+        if len(paths) != 1:
+            raise GateError("recovery requires one native scoped Chat database")
+        path = paths[0]
+        stat = path.stat()
+        return {
+            "relativePath": str(path.relative_to(root)),
+            "device": stat.st_dev,
+            "inode": stat.st_ino,
+            "size": stat.st_size,
+        }
+
+    def wait_for_restore_control(self, client: TauriSession) -> None:
+        projection: dict[str, Any] = {}
+
+        def usable() -> bool:
+            nonlocal projection
+            projection = client.execute_script(
+                """
+                const shown = e => Boolean(e && e.getClientRects().length
+                    && getComputedStyle(e).visibility === 'visible');
+                const button = document.querySelector(arguments[0]);
+                return {
+                  controlTag: button?.tagName ?? null,
+                  visible: shown(button),
+                  inert: Boolean(button?.closest('[inert]')),
+                  disabled: button?.matches(':disabled') ?? null,
+                  ariaDisabled: button?.getAttribute('aria-disabled') ?? null,
+                  securitySelected: document.querySelector(arguments[1])
+                    ?.getAttribute('aria-current') ?? null,
+                  backupStatusVisible: shown(document.querySelector('.sc-recovery-status')),
+                  backupRecorded: shown(document.querySelector('.sc-recovery-status__ok')),
+                  feedback: [...document.querySelectorAll('.pt-toast[data-tone]')]
+                    .filter(shown).map(e => e.dataset.tone)
+                    .filter(t => ['success', 'danger', 'warning', 'info'].includes(t)),
+                };
+                """,
+                SELECTORS["recovery_restore_open"], SELECTORS["security_section"],
+            )
+            return (
+                projection.get("controlTag") == "BUTTON"
+                and projection.get("visible") is True
+                and projection.get("inert") is False
+                and projection.get("disabled") is False
+                and projection.get("ariaDisabled") != "true"
+            )
+
+        try:
+            WebDriverWait(client.driver, STEP_TIMEOUT).until(lambda _: usable())
+        except TimeoutException:
+            # Never export a DOM dump, feedback body or recovery inputs.
+            raise GateError(
+                "visible Restore control did not become usable: "
+                f"{json.dumps(projection, sort_keys=True)}",
+            ) from None
+
     def generate_recovery_phrase(self) -> str:
         bob = self.clients["bob"]
         bob.find_element(SELECTORS["settings_nav"], 30).click()
@@ -387,27 +658,22 @@ class NativeRecoveryGate(AcceptanceGate):
         )
         bob.find_element(SELECTORS["recovery_generate"], 10).click()
         bob.find_element(SELECTORS["recovery_reveal"], 10).click()
-        phrase = str(
-            bob.execute_script(
-                "return Array.from(document.querySelectorAll("
-                "'[data-recovery-phrase] span:last-child')"
-                ").map(e=>e.textContent?.trim()).filter(Boolean).join(' ')"
-            )
-            or ""
-        )
-        words = phrase.split()
-        if len(words) != 24:
-            raise GateError(
-                f"recovery phrase must contain 24 words, got {len(words)}"
-            )
+        try:
+            phrase = read_visible_recovery_phrase(bob)
+        finally:
+            bob.find_element(SELECTORS["recovery_reveal"], 10).click()
         bob.find_element(SELECTORS["recovery_backup"], 10).click()
+        self.wait_for_restore_control(bob)
         return phrase
 
     def reinstall_and_restore(
-        self, phrase: str, text: str, conversation_id: str = "", *, without_engine: bool = False,
+        self, phrase: str, text: str, conversation_id: str,
+        saved_text: str, saved_before: dict[str, Any], edited_before: dict[str, Any],
+        *, without_engine: bool = False,
     ) -> None:
         bob = self.clients["bob"]
         before = async_harness(bob, "getRealtimeDevice", {})
+        database_before = self.native_database_identity(bob)
         if without_engine:
             detached = bob.execute_async_script("""
                 const done = arguments[arguments.length - 1];
@@ -428,12 +694,7 @@ class NativeRecoveryGate(AcceptanceGate):
             raise GateError("Bob identity changed during recovery")
         new_bob.find_element(SELECTORS["settings_nav"], 30).click()
         new_bob.find_element(SELECTORS["security_section"], 10).click()
-        WebDriverWait(new_bob.driver, 30).until(
-            lambda driver: driver.find_element(
-                By.CSS_SELECTOR,
-                SELECTORS["recovery_restore_open"],
-            )
-        )
+        self.wait_for_restore_control(new_bob)
         new_bob.find_element(SELECTORS["recovery_restore_open"], 10).click()
         restore_input = new_bob.find_element(
             SELECTORS["recovery_restore_input"], 10
@@ -466,6 +727,46 @@ class NativeRecoveryGate(AcceptanceGate):
             "recovered engine activation", 120,
         )
         enter_chat_page(new_bob)
+        database_after = self.native_database_identity(new_bob)
+        replaced = (
+            database_before["relativePath"] == database_after["relativePath"]
+            and database_before["device"] == database_after["device"]
+            and database_before["inode"] != database_after["inode"]
+            and database_after["size"] > 0
+        )
+        assertion = (
+            "same_device_archive_database_replaced" if without_engine
+            else "restarted_archive_database_replaced"
+        )
+        self.assert_condition(assertion, replaced)
+        self.report.runtime.setdefault("archiveDatabaseReplacement", {})[assertion] = {
+            "before": database_before, "after": database_after,
+            "newInstallationClaimed": False,
+        }
+        self.open_saved_messages(new_bob)
+        saved_after = self.saved_message_readback(new_bob, saved_text)
+        self.assert_condition(
+            "saved_message_same_device_restore" if without_engine else "saved_message_reinstall_restore",
+            bool(saved_before.get("id")) and saved_after == saved_before,
+            f"message_id={saved_after.get('id', '')}; sequence={saved_after.get('sequence', '')}",
+        )
+        edited_after = self.saved_message_readback(new_bob, edited_before["text"])
+        native_after = self.saved_reply_native_identity(edited_after)
+        assertion = (
+            "consumed_edited_reply_same_device_restore" if without_engine
+            else "consumed_edited_reply_reinstall_restore"
+        )
+        self.assert_condition(
+            assertion,
+            edited_after == edited_before["row"]
+            and native_after == edited_before["identity"],
+            f"message_id={edited_after.get('id', '')}; sequence={edited_after.get('sequence', '')}",
+        )
+        self.report.runtime.setdefault("consumedEditedReply", {})[assertion] = {
+            "before": edited_before["identity"],
+            "after": native_after,
+            "visibleRowIdentityPreserved": edited_after == edited_before["row"],
+        }
         for attempt in range(8):
             try:
                 async_harness(
@@ -649,6 +950,20 @@ class NativeRecoveryGate(AcceptanceGate):
             text = f"recovery-history-{time.time_ns()}"
             self.prove_initial_delivery(text)
 
+            saved_text = f"recovery-saved-message-{time.time_ns()}"
+            saved_before = self.step(
+                "recovery.saved_message_committed",
+                lambda: self.save_message(saved_text),
+                "bob",
+            )
+            edited_before = self.step(
+                "recovery.saved_reply_edited_and_consumed",
+                lambda: self.save_consumed_edited_reply(
+                    saved_before, f"recovery-original-{time.time_ns()}",
+                    f"recovery-edited-{time.time_ns()}",
+                ),
+                "bob",
+            )
             phrase = self.step(
                 "recovery.generate",
                 self.generate_recovery_phrase,
@@ -661,12 +976,17 @@ class NativeRecoveryGate(AcceptanceGate):
             )
             self.step(
                 "recovery.same_device_no_engine_restore",
-                lambda: self.reinstall_and_restore(phrase, text, conversation_id, without_engine=True),
+                lambda: self.reinstall_and_restore(
+                    phrase, text, conversation_id, saved_text, saved_before, edited_before,
+                    without_engine=True,
+                ),
                 "bob",
             )
             self.step(
                 "recovery.reinstall_restore",
-                lambda: self.reinstall_and_restore(phrase, text, conversation_id),
+                lambda: self.reinstall_and_restore(
+                    phrase, text, conversation_id, saved_text, saved_before, edited_before,
+                ),
                 "bob",
             )
             for actor in ("alice", "bob"):

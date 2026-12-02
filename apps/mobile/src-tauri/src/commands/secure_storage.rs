@@ -41,7 +41,7 @@ pub fn secure_storage_acceptance_seed_identity(
     key: String,
     seed_base64: String,
 ) -> MobileResult<()> {
-    crate::domain::crypto::identity_keys::acceptance_replace_identity_seed(
+    crate::domain::crypto::identity_keys::acceptance_import_identity_seed(
         &storage,
         &key,
         &seed_base64,

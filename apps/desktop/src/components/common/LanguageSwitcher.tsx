@@ -1,6 +1,20 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, Popover, Select } from '@peers-touch/ui';
-import { getAvailableLanguages, changeLanguage } from '../../i18n';
+import bundledLanguages from '../../../../../packages/locales/metadata.json';
+import { getAvailableLanguages, changeLanguage, type LanguageInfo } from '../../i18n';
+
+function languageName(language: LanguageInfo): string {
+  const bundled = bundledLanguages[language.code as keyof typeof bundledLanguages];
+  const name = language.native_name || language.name
+    || (typeof bundled === 'object' ? bundled.nativeName : undefined);
+  if (name) return name;
+  try {
+    return new Intl.DisplayNames(language.code, { type: 'language' }).of(language.code) ?? language.code;
+  } catch {
+    return language.code;
+  }
+}
 
 export function LanguageSwitcher({
   variant = 'menu',
@@ -14,13 +28,15 @@ export function LanguageSwitcher({
   variant?: 'menu' | 'ghostSelect';
   label?: string;
 }) {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation('settings');
+  const [open, setOpen] = useState(false);
   const languages = getAvailableLanguages();
 
   if (languages.length < 2) return null;
 
   const current = languages.find((language) => language.code === i18n.language);
-  const displayName = current?.native_name ?? current?.name ?? i18n.language;
+  const displayName = current ? languageName(current) : i18n.language;
+  const menuLabel = label ?? t('settings.general.languageTitle');
 
   if (variant === 'ghostSelect') {
     return (
@@ -30,7 +46,7 @@ export function LanguageSwitcher({
         value={i18n.language}
         options={languages.map((language) => ({
           value: language.code,
-          label: language.native_name ?? language.name ?? language.code,
+          label: languageName(language),
         }))}
         onValueChange={(code) => {
           if (typeof code === 'string') void changeLanguage(code);
@@ -40,7 +56,7 @@ export function LanguageSwitcher({
   }
 
   const panel = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 168 }}>
+    <div className="pt-auth-language-options">
       {languages.map((language) => {
         const isActive = language.code === i18n.language;
         return (
@@ -49,12 +65,18 @@ export function LanguageSwitcher({
             actionId={`language.select.${language.code}`}
             fullWidth
             emphasis="quiet"
+            density="compact"
             aria-pressed={isActive}
-            trailing={isActive ? <Icon iconId="check" size={14} /> : undefined}
-            onActivate={() => void changeLanguage(language.code)}
+            onActivate={() => {
+              setOpen(false);
+              if (!isActive) void changeLanguage(language.code);
+            }}
           >
-            <span style={{ flex: 1, textAlign: 'left' }}>
-              {language.native_name ?? language.name ?? language.code}
+            <span className="pt-auth-language-option">
+              {languageName(language)}
+              <span aria-hidden="true" className="pt-auth-language-check">
+                {isActive && <Icon iconId="check" size={13} />}
+              </span>
             </span>
           </Button>
         );
@@ -63,14 +85,14 @@ export function LanguageSwitcher({
   );
 
   return (
-    <Popover placement="bottom" label={displayName} content={panel}>
+    <Popover placement="top" density="compact" open={open} onOpenChange={setOpen} label={menuLabel} content={panel}>
       <Button
         actionId="language.switch"
         emphasis="quiet"
         density="compact"
-        aria-label={displayName}
+        aria-label={menuLabel}
         leading={<Icon iconId="globe" size={15} />}
-        trailing={<Icon iconId="chevron-down" size={13} />}
+        trailing={<Icon iconId="chevron-up" size={12} />}
       >
         {displayName}
       </Button>

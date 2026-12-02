@@ -53,6 +53,9 @@ Native image admission includes encoded input, bit depth, codec working planes,
 reduced pixels and output; encoded decoder input is bounded to 32 MiB. JPEG
 progressive coefficients and WebP compositing have separate working-set
 reservations. JPEG EXIF rotation and mirroring are applied to the representation.
+Concurrent image requests wait for the Engine's single decoder instead of
+failing because another image is decoding. After waiting, each request
+revalidates its grant; release or scope revocation still prevents byte access.
 
 Office parsers have independent limits for decoded archive bytes, entries,
 document nodes, cells and decoded image pixels. These protect parser resources;

@@ -584,6 +584,22 @@ encrypted_backup_revisions(
 
 Station 不存储 phrase、backup key、plaintext 或 private crypto state。
 
+Portable message history keeps `plaintext`, `reply_to_message_id`,
+`thread_root_message_id`, `edited_text` and `edited_at_unix_ms` independently.
+The original message event ID, sequence, hash and committed timestamp remain
+unchanged by an edit. Restore rebuilds FTS using the edited text when present,
+while retraction clears both bodies. Retention can omit a reply's parent without
+erasing the surviving message's stored relation.
+
+Messaging Recovery writes archive format 6 and reads exactly formats 5 and 6.
+A v6 message explicitly encodes each nullable edit/reply field. A v5 message is
+decoded through its original schema: all stored values survive, but metadata
+which v5 did not record is unavailable and is not inferred. A v5 message carrying
+v6 fields is invalid rather than silently stripped. Encrypted section AAD binds
+the manifest format. Older v5-only clients reject v6 archives; they must be
+upgraded before restoring a new archive. Reserved v5 uploads are retried using
+their existing encrypted request bytes and master, never regenerated as v6.
+
 ### 3.5 Device Enrollment Proof
 
 `MessagingDeviceCertificate` 是 deterministic protobuf signing input，绑定：

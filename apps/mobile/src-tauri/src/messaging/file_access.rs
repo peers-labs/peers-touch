@@ -269,14 +269,19 @@ pub fn asset_response(
             }
             response.body(asset.bytes).expect("file asset response")
         }
-        Err(error) => response
-            .status(if error == "FILE_RANGE_INVALID" {
-                416
-            } else {
-                404
-            })
-            .body(Vec::new())
-            .expect("file asset error response"),
+        Err(error) => {
+            // The error is a bounded native code; never log the grant, URL,
+            // source path, private metadata or attachment bytes.
+            log::debug!(target: "attachment-preview", "native asset read rejected: {error}");
+            response
+                .status(if error == "FILE_RANGE_INVALID" {
+                    416
+                } else {
+                    404
+                })
+                .body(Vec::new())
+                .expect("file asset error response")
+        }
     }
 }
 

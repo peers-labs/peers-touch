@@ -30,6 +30,8 @@ const ports = vi.hoisted(() => {
   const readinessFail = vi.fn();
   return {
     session, social,
+    authSession: session,
+    accessGranted: true,
     events: new Map<string, (event: { payload: unknown }) => void>(),
     unlisten: vi.fn(),
     unsubscribe: vi.fn(),
@@ -41,6 +43,15 @@ const ports = vi.hoisted(() => {
     ]),
     reconcile: vi.fn(async () => ({})),
     deactivate: vi.fn(async () => undefined),
+    activate: vi.fn(async () => ({
+      profileId: 'profile-a', deviceId: 'device-a',
+      activationGeneration: 1, laneSequence: 0,
+    })),
+    recoveryPreflight: vi.fn(async () => ({ recoveryAvailable: true })),
+    recoverIdentity: vi.fn(async () => ({
+      profileId: 'profile-a', deviceId: 'device-a',
+      activationGeneration: 2, laneSequence: 0,
+    })),
     readinessReady,
     readinessFail,
     beginReadinessUpdate: vi.fn(() => ({
@@ -59,10 +70,10 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => undefined) }));
-vi.mock('../features/auth/authSession', () => ({ isAccessGranted: () => true }));
+vi.mock('../features/auth/authSession', () => ({ isAccessGranted: () => ports.accessGranted }));
 vi.mock('../features/auth/authStore', () => ({
   useAuthStore: {
-    getState: () => ({ session: ports.session, accessDecision: {} }),
+    getState: () => ({ session: ports.authSession, accessDecision: {} }),
     subscribe: () => ports.unsubscribe,
   },
 }));
@@ -70,22 +81,22 @@ vi.mock('../features/social/socialStore', () => ({
   useSocialStore: { getState: () => ports.social },
 }));
 vi.mock('../services/mobileCommands', () => ({
-  messagingActivate: vi.fn(async () => ({
-    profileId: 'profile-a',
-    deviceId: 'device-a',
-    activationGeneration: 1,
-    laneSequence: 0,
-  })),
+  messagingActivate: ports.activate,
   messagingDeactivate: ports.deactivate,
   messagingListConversations: ports.list,
   messagingReconcile: ports.reconcile,
+  messagingRecoveryPreflight: ports.recoveryPreflight,
+  messagingRecoverIdentity: ports.recoverIdentity,
 }));
 
 import {
   createMessagingRuntimeDescriptor,
+  currentMessagingProjectionScope,
   MOBILE_MESSAGING_PROJECTION_CHANGED_EVENT,
   MOBILE_MESSAGING_RUNTIME_ERROR_EVENT,
   reconcileActiveMessagingSession,
+  preflightActiveMessagingIdentityRecovery,
+  recoverActiveMessagingIdentity,
   wakeActiveMessagingSession,
 } from './messagingRuntime';
 
@@ -121,6 +132,8 @@ describe('Messaging projection hydration', () => {
     vi.clearAllMocks();
     ports.events.clear();
     ports.session.sessionId = 'session-a';
+    ports.authSession = ports.session;
+    ports.accessGranted = true;
     ports.social.authSession = ports.session;
     ports.social.messages = {};
     ports.social.activeSessionUlid = null;
@@ -150,6 +163,89 @@ describe('Messaging projection hydration', () => {
     expect(ports.reconcile).toHaveBeenCalledTimes(2);
     expect(ports.readinessFail).not.toHaveBeenCalled();
     expect(ports.social.refreshSessions).toHaveBeenCalledOnce();
+  });
+
+  it('checks the authenticated backup when identity recovery prevents activation', async () => {
+    ports.activate.mockRejectedValueOnce(new Error(
+      'MOBILE_MESSAGING_IDENTITY_RECOVERY_REQUIRED',
+    ));
+    await expect(start()).rejects.toThrow('MOBILE_MESSAGING_IDENTITY_RECOVERY_REQUIRED');
+    expect(currentMessagingProjectionScope()).toBeNull();
+
+    await expect(preflightActiveMessagingIdentityRecovery()).resolves.toBe(true);
+    expect(ports.recoveryPreflight).toHaveBeenCalledExactlyOnceWith({
+      stationPeerId: 'station-a', actorPtid: 'ptid:alice',
+      deviceId: 'device-a', lifecycleGeneration: 1, sessionId: 'session-a',
+    });
+  });
+
+  it('restores and publishes the native scope after failed identity activation', async () => {
+    ports.activate.mockRejectedValueOnce(new Error(
+      'MOBILE_MESSAGING_IDENTITY_RECOVERY_REQUIRED',
+    ));
+    await expect(start()).rejects.toThrow('MOBILE_MESSAGING_IDENTITY_RECOVERY_REQUIRED');
+
+    await recoverActiveMessagingIdentity();
+
+    expect(ports.recoverIdentity).toHaveBeenCalledExactlyOnceWith({
+      stationPeerId: 'station-a', actorPtid: 'ptid:alice',
+      deviceId: 'device-a', lifecycleGeneration: 1, sessionId: 'session-a',
+    });
+    expect(currentMessagingProjectionScope()).toMatchObject({
+      stationPeerId: 'station-a', actorPtid: 'ptid:alice',
+      profileId: 'profile-a', deviceId: 'device-a', activationGeneration: 2,
+    });
+    expect(ports.reconcile).toHaveBeenCalledOnce();
+    expect(ports.readinessReady).toHaveBeenCalledOnce();
+  });
+
+  it('rejects recovery operations without granted account access', async () => {
+    ports.accessGranted = false;
+
+    await expect(preflightActiveMessagingIdentityRecovery()).rejects.toThrow(
+      'mobile.messaging.identityRecoveryScopeMissing',
+    );
+    await expect(recoverActiveMessagingIdentity()).rejects.toThrow(
+      'mobile.messaging.identityRecoveryScopeMissing',
+    );
+    expect(ports.recoveryPreflight).not.toHaveBeenCalled();
+    expect(ports.recoverIdentity).not.toHaveBeenCalled();
+  });
+
+  it('rejects a backup result after its authenticated session was replaced', async () => {
+    await start();
+    let resolve!: (value: { recoveryAvailable: boolean }) => void;
+    ports.recoveryPreflight.mockImplementationOnce(
+      () => new Promise((accept) => { resolve = accept; }),
+    );
+    const pending = preflightActiveMessagingIdentityRecovery();
+    ports.authSession = { ...ports.session, sessionId: 'replacement-session' };
+    resolve({ recoveryAvailable: true });
+
+    await expect(pending).rejects.toThrow('mobile.messaging.identityRecoveryScopeMissing');
+  });
+
+  it('does not publish a restored engine to a replacement authenticated session', async () => {
+    await start();
+    const previousScope = currentMessagingProjectionScope();
+    ports.reconcile.mockClear();
+    ports.readinessReady.mockClear();
+    let resolve!: (value: Awaited<ReturnType<typeof ports.recoverIdentity>>) => void;
+    ports.recoverIdentity.mockImplementationOnce(
+      () => new Promise((accept) => { resolve = accept; }),
+    );
+    const pending = recoverActiveMessagingIdentity();
+    const rejected = expect(pending).rejects.toThrow('mobile.messaging.identityRecoveryScopeMissing');
+    ports.authSession = { ...ports.session, sessionId: 'replacement-session' };
+    resolve({
+      profileId: 'profile-a', deviceId: 'device-a',
+      activationGeneration: 2, laneSequence: 0,
+    });
+
+    await rejected;
+    expect(currentMessagingProjectionScope()).toEqual(previousScope);
+    expect(ports.reconcile).not.toHaveBeenCalled();
+    expect(ports.readinessReady).not.toHaveBeenCalled();
   });
 
   it('refreshes active and previously materialized histories only', async () => {
@@ -258,5 +354,61 @@ describe('Messaging projection hydration', () => {
 
     expect(ports.beginReadinessUpdate).not.toHaveBeenCalled();
     expect(ports.readinessFail).not.toHaveBeenCalled();
+  });
+
+  it('requests native stop before draining a pending startup reconciliation', async () => {
+    let resolve!: (value: {}) => void;
+    ports.reconcile.mockImplementationOnce(() => new Promise((accept) => { resolve = accept; }));
+    const starting = start();
+    await vi.waitFor(() => expect(ports.reconcile).toHaveBeenCalledOnce());
+    const stopping = descriptors[0].teardown({ reason: 'app-unmount' });
+    try {
+      expect(currentMessagingProjectionScope()).toBeNull();
+      expect(ports.deactivate).toHaveBeenCalledOnce();
+    } finally {
+      resolve({});
+      await starting;
+      await stopping;
+    }
+    expect(currentMessagingProjectionScope()).toBeNull();
+    expect(ports.social.refreshSessions).not.toHaveBeenCalled();
+    expect(ports.readinessReady).not.toHaveBeenCalled();
+  });
+
+  it('fences a queued projection before draining its native lookup', async () => {
+    await start();
+    let resolve!: (rows: Awaited<ReturnType<typeof ports.list>>) => void;
+    ports.list.mockImplementationOnce(() => new Promise((accept) => { resolve = accept; }));
+    deliver('group-a');
+    await vi.waitFor(() => expect(ports.list).toHaveBeenCalledOnce());
+    const stopping = descriptors[0].teardown({ reason: 'app-unmount' });
+    try {
+      expect(currentMessagingProjectionScope()).toBeNull();
+      expect(ports.deactivate).toHaveBeenCalledOnce();
+    } finally {
+      resolve([{ conversationId: 'group-a', kind: 2 }]);
+      await stopping;
+    }
+    expect(ports.social.refreshSessions).toHaveBeenCalledOnce();
+    expect(ports.social.loadMessages).not.toHaveBeenCalled();
+  });
+
+  it('stops an activation that returns after teardown began without publishing it', async () => {
+    let resolve!: (value: Awaited<ReturnType<typeof ports.activate>>) => void;
+    ports.activate.mockImplementationOnce(() => new Promise((accept) => { resolve = accept; }));
+    const starting = start();
+    await vi.waitFor(() => expect(ports.activate).toHaveBeenCalledOnce());
+    const stopping = descriptors[0].teardown({ reason: 'app-unmount' });
+    resolve({
+      profileId: 'profile-a', deviceId: 'device-a',
+      activationGeneration: 1, laneSequence: 0,
+    });
+    await starting;
+    await stopping;
+    expect(ports.deactivate).toHaveBeenCalledOnce();
+    expect(currentMessagingProjectionScope()).toBeNull();
+    expect(ports.reconcile).not.toHaveBeenCalled();
+    expect(ports.social.refreshSessions).not.toHaveBeenCalled();
+    expect(ports.readinessReady).not.toHaveBeenCalled();
   });
 });

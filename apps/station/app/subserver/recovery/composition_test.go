@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -155,7 +156,7 @@ func TestCanonicalRecoveryContractsUseTestOnlyOwnerComposition(t *testing.T) {
 		t.Fatalf("first=%+v replay=%+v", first, replay)
 	}
 
-	secondRequest := storeRequest("revision-2", []byte("opaque-latest"))
+	secondRequest := versionedStoreRequest("revision-2", []byte("opaque-latest"), first.GetRevisionId(), first.GetRecoveryEpoch()+1)
 	if _, err := composition.Contract.StoreRecoveryRevision(
 		ctx,
 		alice,
@@ -172,7 +173,8 @@ func TestCanonicalRecoveryContractsUseTestOnlyOwnerComposition(t *testing.T) {
 		t.Fatal(err)
 	}
 	if latest.GetRevisionId() != "revision-2" ||
-		string(latest.GetEncryptedArchive()) != "opaque-latest" {
+		latest.GetRecoveryEpoch() != 2 ||
+		string(latest.GetEncryptedArchive()) != string(secondRequest.EncryptedArchive) {
 		t.Fatalf("latest revision = %+v", latest)
 	}
 	latest.EncryptedArchive[0] ^= 0xff
@@ -184,7 +186,7 @@ func TestCanonicalRecoveryContractsUseTestOnlyOwnerComposition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(readAgain.GetEncryptedArchive()) != "opaque-latest" {
+	if string(readAgain.GetEncryptedArchive()) != string(secondRequest.EncryptedArchive) {
 		t.Fatal("response mutation changed persisted opaque archive")
 	}
 
@@ -236,7 +238,7 @@ func TestRecoveryAdmissionFailsBeforeMutation(t *testing.T) {
 	assertRevisionCount(t, composition.DB, 0)
 
 	corrupt := storeRequest("revision-2", []byte("opaque"))
-	corrupt.EncryptedArchiveSha256[0] ^= 0xff
+	corrupt.EncryptedArchive = []byte("opaque") // keep it under the limit with a mismatching digest
 	if _, err := composition.Contract.StoreRecoveryRevision(
 		ctx,
 		recoveryhttp.AuthenticatedActorDevice{
@@ -276,12 +278,19 @@ func storeRequest(
 	revisionID string,
 	encryptedArchive []byte,
 ) *recoverymodel.StoreRecoveryRevisionRequest {
-	hash := sha256.Sum256(encryptedArchive)
+	return versionedStoreRequest(revisionID, encryptedArchive, "", 1)
+}
+
+func versionedStoreRequest(revisionID string, payload []byte, parent string, epoch uint64) *recoverymodel.StoreRecoveryRevisionRequest {
+	archive := []byte(fmt.Sprintf(`{"recovery_epoch":%d,"manifest":[1],"fixture":%q}`, epoch, fmt.Sprintf("%x", payload)))
+	hash := sha256.Sum256(archive)
 	return &recoverymodel.StoreRecoveryRevisionRequest{
 		RevisionId:             revisionID,
 		FormatVersion:          1,
-		EncryptedArchive:       append([]byte(nil), encryptedArchive...),
+		EncryptedArchive:       archive,
 		EncryptedArchiveSha256: hash[:],
+		ExpectedHead:           &recoverymodel.RecoveryHead{RevisionId: parent, RecoveryEpoch: epoch - 1},
+		RecoveryEpoch:          epoch,
 	}
 }
 

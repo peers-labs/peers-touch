@@ -1,6 +1,7 @@
 """Drawer geometry and input in an already authenticated Native Chat client."""
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from selenium.webdriver.common.action_chains import ActionChains
@@ -55,6 +56,146 @@ def drawer_geometry_valid(value: Any) -> bool:
     )
 
 
+def prove_auth_surface(gate: Any, client: Any, actor: str) -> dict[str, Any]:
+    """Observe cold launch and renderer reload before the original login."""
+    def compact():
+        return client.execute_script("""
+            return innerWidth === 360 && innerHeight === 640
+              && document.querySelector('button[aria-label="Language"]')
+              && !document.querySelector('.pt-surface-veil:not(.is-leaving)');
+        """)
+
+    wait_until(compact, "compact native login on cold launch", timeout=15, interval=.05)
+    cold = client.execute_script("return {width: innerWidth, height: innerHeight};")
+    gate.save_screenshot(client, f"{actor}-auth-cold")
+    original = client.driver.get_window_rect()
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
+    scale = viewport["scale"]
+    client.driver.set_window_size(
+        original["width"] + round((1200 - viewport["width"]) * scale),
+        original["height"] + round((800 - viewport["height"]) * scale),
+    )
+    wait_until(lambda: client.execute_script("return innerWidth === 1200;"),
+               "inherited large native window", timeout=10, interval=.05)
+    client.driver.refresh()
+    wait_until(compact, "renderer reload restores compact native login", timeout=15, interval=.05)
+    reloaded = client.execute_script("return {width: innerWidth, height: innerHeight};")
+    gate.save_screenshot(client, f"{actor}-auth-reloaded")
+    gate.assert_condition("auth_reload_restores_compact_native_window", cold == reloaded)
+    return {"cold": cold, "reloaded": reloaded, "inheritedWidth": 1200}
+
+
+def prove_profile_layout(gate: Any) -> None:
+    """Borrow the original sender/receiver and prove the uncovered writing pane."""
+    from tooling.acceptance.gates.chat.native_two_client_runner import message_snapshot
+
+    client = gate.clients["alice"]
+    receiver = gate.clients["bob"]
+    driver = client.driver
+    original = driver.get_window_rect()
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
+    scale = viewport["scale"]
+    evidence: dict[str, Any] = {"frames": []}
+    gate.report.runtime["profileLayout"] = evidence
+
+    def observe():
+        return client.execute_script("""
+            const root = document.querySelector('[data-social-chat-layout]');
+            const leaf = root?.querySelector('[data-drawer-leaf]');
+            const body = root?.querySelector('.sc-chat-work__body');
+            const composer = body?.querySelector('.sc-composer');
+            const editor = composer?.querySelector('textarea');
+            if (!leaf || !composer || !editor) return null;
+            const box = e => e.getBoundingClientRect().toJSON();
+            const hit = e => {
+              const r = box(e);
+              return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+            };
+            const close = leaf.querySelector('[data-chat-detail-header-action="close"]');
+            const style = getComputedStyle(leaf);
+            return {
+              progress: Number(root.dataset.leafProgress), docked: leaf.dataset.docked === 'true',
+              stage: box(root), leaf: box(leaf), composer: box(composer),
+              editor: box(editor), editorHit: hit(editor),
+              bodyInert: body.inert, closeHit: !!close && hit(close),
+              divider: {width: parseFloat(style.borderInlineStartWidth),
+                        style: style.borderInlineStartStyle, color: style.borderInlineStartColor},
+              controls: [...composer.querySelectorAll('button')].filter(e => {
+                const r=box(e); return r.width>0 && r.height>0 && getComputedStyle(e).visibility!=='hidden';
+              }).map(e => ({box:box(e),hit:hit(e),disabled:e.disabled||e.getAttribute('aria-disabled')==='true'})),
+            };
+        """)
+
+    try:
+        # A real control opens Details; small windows are reached while it is open.
+        driver.set_window_size(
+            original["width"] + round((1360 - viewport["width"]) * scale),
+            original["height"] + round((800 - viewport["height"]) * scale),
+        )
+        wait_until(lambda: client.execute_script("return innerWidth === 1360;"),
+                   "wide native writing pane", timeout=10, interval=.05)
+        client.semantic_click(client.find_element("[data-chat-detail-toggle]"))
+        wait_until(lambda: (v := observe()) and v["progress"] == 1,
+                   "native Details reaches its stop", timeout=10, interval=.05)
+        for width in (1360, 1280, 1200, 1100, 900, 676):
+            driver.set_window_size(
+                original["width"] + round((width - viewport["width"]) * scale),
+                original["height"] + round((800 - viewport["height"]) * scale),
+            )
+            wait_until(lambda: client.execute_script("return innerWidth === arguments[0];", width),
+                       f"native profile width {width}", timeout=10, interval=.05)
+            value = wait_until(lambda: v if (v := observe()) and v["progress"] == 1 else None,
+                               "profile geometry settled", timeout=10, interval=.05)
+            evidence["frames"].append(value)
+            gate.save_screenshot(client, f"profile-{width}")
+            gate.assert_condition(
+                "profile_divider_spans_native_pane",
+                value["divider"]["width"] >= 1 and value["divider"]["style"] == "solid"
+                and abs(value["leaf"]["top"] - value["stage"]["top"]) < .75
+                and abs(value["leaf"]["bottom"] - value["stage"]["bottom"]) < .75,
+            )
+            gate.assert_condition("profile_close_remains_reachable", value["closeHit"])
+            if value["docked"]:
+                gate.assert_condition(
+                    "profile_dock_preserves_whole_composer",
+                    not value["bodyInert"] and value["editorHit"]
+                    and value["composer"]["right"] <= value["leaf"]["left"] + .75
+                    and all(c["box"]["right"] <= value["leaf"]["left"] + .75
+                            and (c["hit"] or c["disabled"]) for c in value["controls"]),
+                )
+            else:
+                gate.assert_condition("profile_compressed_parent_is_inert", value["bodyInert"])
+        # Return to the dock and submit through the existing real composer owner.
+        driver.set_window_size(
+            original["width"] + round((1280 - viewport["width"]) * scale),
+            original["height"] + round((800 - viewport["height"]) * scale),
+        )
+        wait_until(lambda: (v := observe()) and v["docked"] and v["editorHit"] and not v["bodyInert"],
+                   "writing restored beside Details", timeout=10, interval=.05)
+        text = f"profile-open-send-{time.time_ns()}"
+        editor = client.find_element('[data-pt-text-input="chat-composer"]')
+        editor.send_keys(text)
+        gate.assert_condition("profile_open_accepts_native_text", editor.get_attribute("value") == text)
+        client.find_element("[data-chat-send]").click()
+        sent = wait_until(lambda: message_snapshot(client, text), "sender message beside Details")
+        received = wait_until(lambda: message_snapshot(receiver, text), "receiver message while Details is open")
+        gate.assert_condition(
+            "profile_open_send_reaches_receiver",
+            bool(sent.get("messageUlid")) and received.get("messageUlid") == sent["messageUlid"],
+        )
+        evidence["messageId"] = sent["messageUlid"]
+        gate.save_screenshot(client, "profile-open-sent")
+        client.semantic_click(client.find_element('[data-chat-detail-header-action="close"]'))
+        wait_until(lambda: (v := observe()) and v["progress"] == 0 and not v["bodyInert"],
+                   "profile close restores writing pane", timeout=10, interval=.05)
+    finally:
+        driver.set_window_rect(**original)
+        wait_until(lambda: client.execute_script("return innerWidth === arguments[0] && innerHeight === arguments[1];",
+                                                viewport["width"], viewport["height"]),
+                   "profile journey restores native window", timeout=10, interval=.05)
+        evidence["windowRestored"] = True
+
+
 def prove_drawer_layout(gate: Any) -> None:
     """Borrow the existing client, window, send/restart and cleanup lifecycle."""
     client = gate.clients["bob"]
@@ -98,20 +239,21 @@ def prove_drawer_layout(gate: Any) -> None:
             gate.save_screenshot(client, f"drawer-{width}")
         handle = client.find_element("[data-chat-rail-resize]")
         preferred = snapshot()["preference"]
-        handle.send_keys(Keys.HOME)
+        client.semantic_key_sequence(handle, Keys.HOME)
         collapsed = settled()
+        evidence["keyboardHome"] = collapsed
         gate.assert_condition("drawer_cancel_and_keyboard",
                               collapsed["rest"] == "compact" and collapsed["catalog"]["width"] == 64
                               and collapsed["preference"] == preferred)
         # The first arrow out of compact jumps the unsittable 64..160 gap to
         # the smallest usable rest; the next arrow keeps an exact free-band width.
-        handle.send_keys(Keys.ARROW_RIGHT)
+        client.semantic_key_sequence(handle, Keys.ARROW_RIGHT)
         smallestUsable = settled()
         gate.assert_condition("drawer_cancel_and_keyboard",
                               smallestUsable["rest"] == "expanded"
                               and abs(smallestUsable["catalog"]["width"] - 160) < .75
                               and abs(smallestUsable["preference"] - 160) < .75)
-        handle.send_keys(Keys.ARROW_RIGHT)
+        client.semantic_key_sequence(handle, Keys.ARROW_RIGHT)
         stepped = settled()
         gate.assert_condition("drawer_cancel_and_keyboard",
                               stepped["rest"] == "expanded"
@@ -122,7 +264,7 @@ def prove_drawer_layout(gate: Any) -> None:
         editor = client.find_element("[data-drawer-work] textarea")
         draft = "Native drawer pressure preserves this draft."
         editor.send_keys(draft)
-        handle.send_keys(Keys.ESCAPE)
+        client.semantic_key_sequence(handle, Keys.ESCAPE)
         closed = wait_until(lambda: v if (v := snapshot()) and v["navigation"] == 0 else None,
                             "native Back restores catalogue", timeout=10, interval=.05)
         evidence["back"] = closed
@@ -195,7 +337,7 @@ def prove_drawer_layout(gate: Any) -> None:
                                   and abs(freeBand["catalog"]["width"] - (v["catalog"]["width"] - 16)) < .75
                                   and abs(freeBand["preference"] - freeBand["catalog"]["width"]) < .75)
             # Only the 64..160 gap snaps, and only toward the gesture's direction.
-            handle.send_keys(Keys.HOME)
+            client.semantic_key_sequence(handle, Keys.HOME)
             settled()
             ActionChains(driver, duration=0).move_to_element(handle).click_and_hold().move_by_offset(16, 0).release().perform()
             smallestUsable = settled()
@@ -209,7 +351,7 @@ def prove_drawer_layout(gate: Any) -> None:
                                   and abs(collapsed["catalog"]["width"] - collapsed["minimum"]) < .75)
             # End reaches the finite maximum, but a short pull releases at the
             # exact free-band width rather than being pulled back to the stop.
-            handle.send_keys(Keys.END)
+            client.semantic_key_sequence(handle, Keys.END)
             settled()
             ActionChains(driver, duration=0).move_to_element(handle).click_and_hold().move_by_offset(-16, 0).move_by_offset(1, 0).release().perform()
             expanded = settled()
@@ -217,7 +359,7 @@ def prove_drawer_layout(gate: Any) -> None:
                                   expanded["rest"] == "expanded"
                                   and abs(expanded["catalog"]["width"] - (expanded["maximum"] - 15)) < .75
                                   and abs(expanded["preference"] - expanded["catalog"]["width"]) < .75)
-        handle.send_keys(Keys.HOME)
+        client.semantic_key_sequence(handle, Keys.HOME)
         settled()
         wide = resize(1200, 672)
         gate.assert_condition("drawer_reported_widths_usable",

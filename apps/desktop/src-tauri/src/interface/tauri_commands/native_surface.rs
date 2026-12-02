@@ -5,7 +5,7 @@ use serde_json::json;
 use tauri::Manager;
 
 use crate::application::native_surface::{self, NativeNotificationRoute};
-use crate::application::traffic_lights::{TrafficLightMode, TrafficLightState};
+use crate::application::traffic_lights::{self, TrafficLightMode};
 use crate::application::window_sizing::WindowSizingState;
 use crate::contracts::StubPayload;
 use crate::error::{AppResult, ErrorCode};
@@ -13,14 +13,6 @@ use crate::error::{AppResult, ErrorCode};
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_BODY_CHARS: usize = 1_000;
 const MAX_ID_CHARS: usize = 128;
-
-/// Keep the native title-bar chrome in step with the auth / ready surface:
-/// one close light on login, the full three-light cluster in the ready shell.
-/// Harness-owned window geometry does not replace the product chrome state.
-fn apply_traffic_light_mode(window: &tauri::Window, mode: TrafficLightMode) {
-    let state = window.state::<Arc<TrafficLightState>>().inner().clone();
-    TrafficLightState::apply(window, state, mode);
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,14 +33,17 @@ pub fn native_dock_set_badge(input: DockBadgeInput) -> AppResult<StubPayload> {
     })
 }
 
-/// Shrink the main window to the compact auth surface (400x720). No-op under
-/// the acceptance build, where harness window placement stays authoritative.
+/// Apply compact auth geometry and confirm single-close native chrome.
+/// Acceptance uses the same geometry and chrome as the product.
 #[tauri::command]
 pub fn native_window_apply_auth_surface(
     window: tauri::Window,
 ) -> AppResult<StubPayload> {
     let state = window.state::<Arc<WindowSizingState>>().inner().clone();
-    let geometry = match WindowSizingState::apply_auth_surface(&window, &state) {
+    let geometry = match WindowSizingState::apply_auth_surface(&window, &state).and_then(|geometry| {
+        traffic_lights::apply(&window, TrafficLightMode::Auth)?;
+        Ok(geometry)
+    }) {
         Ok(geometry) => geometry,
         Err(message) => {
             tracing::error!(error = %message, "native auth window surface failed");
@@ -59,7 +54,6 @@ pub fn native_window_apply_auth_surface(
             );
         }
     };
-    apply_traffic_light_mode(&window, TrafficLightMode::Auth);
     AppResult::success(StubPayload {
         command: "native_window_apply_auth_surface".to_string(),
         status: json!({
@@ -71,14 +65,16 @@ pub fn native_window_apply_auth_surface(
     })
 }
 
-/// Expand the main window to the remembered ready size, centering it. No-op
-/// under the acceptance build.
+/// Apply remembered ready geometry and confirm all three native buttons.
 #[tauri::command]
 pub fn native_window_apply_ready_surface(
     window: tauri::Window,
 ) -> AppResult<StubPayload> {
     let state = window.state::<Arc<WindowSizingState>>().inner().clone();
-    let geometry = match WindowSizingState::apply_ready_surface(&window, &state) {
+    let geometry = match WindowSizingState::apply_ready_surface(&window, &state).and_then(|geometry| {
+        traffic_lights::apply(&window, TrafficLightMode::Ready)?;
+        Ok(geometry)
+    }) {
         Ok(geometry) => geometry,
         Err(message) => {
             tracing::error!(error = %message, "native ready window surface failed");
@@ -89,7 +85,6 @@ pub fn native_window_apply_ready_surface(
             );
         }
     };
-    apply_traffic_light_mode(&window, TrafficLightMode::Ready);
     AppResult::success(StubPayload {
         command: "native_window_apply_ready_surface".to_string(),
         status: json!({

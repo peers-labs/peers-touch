@@ -64,7 +64,10 @@ def _reviewed_remote_transport(
             known_hosts_file=known_hosts_file,
             remote_platform=remote_platform,
         )
-        transport = SshTransport(target, connect_timeout=10)
+        transport = SshTransport(
+            target, connect_timeout=10,
+            connection_resource=deploy_environment,
+        )
     except (ProvisioningError, ValueError) as error:
         raise BlockedError(
             reason=f"SSH contract is invalid: {error}",

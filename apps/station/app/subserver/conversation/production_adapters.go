@@ -493,15 +493,14 @@ func actorKeyUnavailable(operation string, message string) error {
 }
 
 type productionFederationDirectory struct {
-	membership federationdomain.MembershipRepository
+	federations federationdomain.FederationRepository
 }
 
-// newProductionFederationDirectory builds the non-transactional Federation
-// membership view shared by transaction-scoped adapters and the cross-station
-// social gate.
+// newProductionFederationDirectory binds the Federation projection to the
+// supplied database handle, including the command transaction when applicable.
 func newProductionFederationDirectory(db *gorm.DB) *productionFederationDirectory {
 	return &productionFederationDirectory{
-		membership: federationinfra.NewRepos(db).Membership,
+		federations: federationinfra.NewRepos(db).Federation,
 	}
 }
 
@@ -510,7 +509,7 @@ func (d *productionFederationDirectory) IsActiveStation(
 	federationID valueobject.FederationID,
 	station valueobject.StationID,
 ) (bool, error) {
-	if d == nil || d.membership == nil ||
+	if d == nil || d.federations == nil ||
 		strings.TrimSpace(string(federationID)) == "" ||
 		strings.TrimSpace(string(station)) == "" {
 		return false, conversationdomain.NewError(
@@ -521,19 +520,12 @@ func (d *productionFederationDirectory) IsActiveStation(
 		)
 	}
 
-	record, err := d.membership.GetByStation(
-		ctx,
-		string(federationID),
-		string(station),
-	)
+	active, err := d.activeFederationIDs(ctx, station)
 	if err != nil {
-		return false, fmt.Errorf(
-			"conversation production Federation: load membership: %w",
-			err,
-		)
+		return false, err
 	}
-
-	return record != nil && strings.EqualFold(record.Status, "active"), nil
+	_, ok := active[string(federationID)]
+	return ok, nil
 }
 
 func (d *productionFederationDirectory) ResolveSharedFederation(
@@ -541,7 +533,7 @@ func (d *productionFederationDirectory) ResolveSharedFederation(
 	stationA valueobject.StationID,
 	stationB valueobject.StationID,
 ) (valueobject.FederationID, error) {
-	if d == nil || d.membership == nil ||
+	if d == nil || d.federations == nil ||
 		strings.TrimSpace(string(stationA)) == "" ||
 		strings.TrimSpace(string(stationB)) == "" {
 		return "", conversationdomain.NewError(
@@ -551,33 +543,18 @@ func (d *productionFederationDirectory) ResolveSharedFederation(
 			"both Stations are required",
 		)
 	}
-	membershipsA, err := d.membership.ListByStation(ctx, string(stationA))
+	activeA, err := d.activeFederationIDs(ctx, stationA)
 	if err != nil {
-		return "", fmt.Errorf(
-			"conversation production Federation: list subject memberships: %w",
-			err,
-		)
+		return "", err
 	}
-	activeByID := make(map[string]struct{}, len(membershipsA))
-	for _, membership := range membershipsA {
-		if membership != nil && strings.EqualFold(membership.Status, "active") {
-			activeByID[membership.FederationID] = struct{}{}
-		}
-	}
-	membershipsB, err := d.membership.ListByStation(ctx, string(stationB))
+	activeB, err := d.activeFederationIDs(ctx, stationB)
 	if err != nil {
-		return "", fmt.Errorf(
-			"conversation production Federation: list target memberships: %w",
-			err,
-		)
+		return "", err
 	}
 	shared := make([]string, 0, 1)
-	for _, membership := range membershipsB {
-		if membership == nil || !strings.EqualFold(membership.Status, "active") {
-			continue
-		}
-		if _, ok := activeByID[membership.FederationID]; ok {
-			shared = append(shared, membership.FederationID)
+	for id := range activeB {
+		if _, ok := activeA[id]; ok {
+			shared = append(shared, id)
 		}
 	}
 	if len(shared) == 0 {
@@ -604,6 +581,28 @@ func (d *productionFederationDirectory) ResolveSharedFederation(
 		)
 	}
 	return federationID, nil
+}
+
+func (d *productionFederationDirectory) activeFederationIDs(
+	ctx context.Context,
+	station valueobject.StationID,
+) (map[string]struct{}, error) {
+	// ListByStation already requires active membership. The Federation itself
+	// must also be active; archive keeps the historical membership projection.
+	records, err := d.federations.ListByStation(ctx, string(station))
+	if err != nil {
+		return nil, fmt.Errorf(
+			"conversation production Federation: list Station Federations: %w",
+			err,
+		)
+	}
+	active := make(map[string]struct{}, len(records))
+	for _, record := range records {
+		if record != nil && record.Status == "active" {
+			active[record.FederationID] = struct{}{}
+		}
+	}
+	return active, nil
 }
 
 type productionFederationOutboxWriter struct {

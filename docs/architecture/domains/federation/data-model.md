@@ -57,6 +57,10 @@ federation
 | `discovery_visibility` | Federation manifest 是否可通过公开入口发现 |
 | `status` | `active`、`orphaned`、`archived`、`suspended` |
 
+归档保留 Ledger 和成员投影。业务活跃范围同时要求 Federation 和 Station
+membership 为 `active`。跨站 Direct 由 Station 推导唯一符合条件的共享 Federation；
+不存在或有多个时拒绝创建。
+
 ---
 
 ## 3. Federation Ledger Event

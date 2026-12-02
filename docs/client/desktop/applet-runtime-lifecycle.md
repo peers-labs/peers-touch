@@ -179,4 +179,10 @@ Kernel 是权威：runtime 只按固定节奏喂 `now` / 采样级别，**由 Ke
 
 平台通用验证命令（`AGENTS.md §10`）：`cd apps/desktop && pnpm run check && pnpm run test && pnpm run build`。
 
-> 门禁的 `unprovenScope` 明确记录：这是本地 acceptance gate，**不等于**打包后的产品窗口浏览器 E2E；带两个 applet 卡片的完整 A→B 可视化切换仍需产品窗口 harness（`applet-desktop-lifecycle-smoothness-gate.mjs:104-108`）。
+> 源码门禁继续保持 `SOURCE_CHECK`。同一 Feature 的
+> `applet-desktop-lifecycle-native-e2e` 通过原 Native Runtime Binding 启动
+> `make desktop`，点击 `hello-lynx` 和 `peers.note`，以 Kernel registry、
+> AppletManager 和真实 `<lynx-host>` 独立检查 A 保活与 B 释放。会话只输出
+> SHA-256 指纹。原生唤醒通过 Tauri 原 Window owner 隐藏、显示当前窗口，
+> 独立核对原生可见性以及 WebView 实际收到的 hidden/visible 事件，
+> 不移动系统焦点，不以合成 focus/visibility 事件或源码 PASS 代替。

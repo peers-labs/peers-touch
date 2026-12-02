@@ -2729,7 +2729,7 @@ describe('moments store: comments', () => {
   });
 
   it('executes a distinct historical anchor while pagination is pending and fences the old page', async () => {
-    vi.spyOn(publicFeedNative, 'verifyPublicComments').mockImplementation(async (_postId, comments) => comments);
+    vi.spyOn(publicFeedNative, 'verifyPublicComments').mockImplementation(async (_postId, comments) => [...comments]);
     const reply = (commentId: string, nextCursor = '') => bytesOk(ListMomentCommentsResponseSchema, {
       comments: [{
         metadata: { commentId, contentId: commentId, postId: 'p1', author: { ptid: 'alice' } },
@@ -2951,7 +2951,7 @@ describe('moments store: comments', () => {
   });
 
   it('paginates via per-post cursor', async () => {
-    vi.spyOn(publicFeedNative, 'verifyPublicComments').mockImplementation(async (_postId, comments) => comments);
+    vi.spyOn(publicFeedNative, 'verifyPublicComments').mockImplementation(async (_postId, comments) => [...comments]);
     enqueueMatch(
       (cmd, args) => cmd === 'social_get_comments'
         && (args as { input?: { limit?: number } })?.input?.limit === 20,

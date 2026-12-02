@@ -2502,7 +2502,7 @@ mod tests {
                 "post-1",
                 &[29; 32],
                 None,
-                br#"{"state":"CONTENT_READY"}"#,
+                br#"{"postId":"post-1","contentId":"post-1","generation":"1","authorPtid":"ptid:alice","audienceKind":"FRIENDS","state":"CONTENT_READY","content":{"kind":"TEXT","text":"cached receiver text"}}"#,
             )
             .unwrap();
         let mut response = signed_response(

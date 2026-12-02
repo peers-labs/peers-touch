@@ -136,6 +136,14 @@ cursor from `read_by_ptids` and unread counts, so self messages are never
 unread and never show a peer "Read by N". Clients MUST render self-direct
 without peer-presence, peer-read, block, friend-request or safety-number UI.
 
+The portable Messaging Recovery archive retains Saved Messages in the same
+conversation and history sections as other Directs. Its shared validator
+accepts a singleton only when the conversation is explicitly Local Direct and
+the sole participant has the Direct Member role and equals both the
+conversation owner and the archive actor. All other archive checks still
+apply, including the original authority head and retention and redaction
+boundaries.
+
 ## 5. Client behaviour
 
 - The contacts panel gains one fixed, always-present entry for the

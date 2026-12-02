@@ -41,7 +41,7 @@ apps/mobile/
 
 tooling/acceptance/gates/
 ├── chat/storage_*.py
-└── mobile/simulator_social_e2e.py
+└── mobile/simulator_social_{entry,e2e}.py
 ```
 
 ## 2. 文件职责
@@ -58,7 +58,8 @@ tooling/acceptance/gates/
 | `apps/mobile/src/runtimes/chatStorageRuntime.ts` | Mobile scope-fenced runtime projection |
 | `apps/mobile/src-tauri/src/messaging/{adapter.rs,commands.rs,engine.rs}` | Mobile Device Messaging Engine 适配、命令与执行入口 |
 | `tooling/acceptance/gates/chat/storage_*.py` | Desktop、共享契约和聚合证明 |
-| `tooling/acceptance/gates/mobile/simulator_social_e2e.py` | Mobile 原生 Journey 与正式 Gate |
+| `tooling/acceptance/gates/mobile/simulator_social_entry.py` | Mobile 原生 Gate 的命令行入口 |
+| `tooling/acceptance/gates/mobile/simulator_social_e2e.py` | 可由多个 Gate 复用的 Mobile 原生 Journey 与 Suite 实现 |
 
 ## 3. 依赖关系
 

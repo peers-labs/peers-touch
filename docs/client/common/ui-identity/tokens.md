@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-14
+updated: 2026-11-27
 review-cadence: quarterly
-next-review: 2027-02-07
+next-review: 2027-02-27
 related:
   - docs/client/common/ui-identity/component-spec-map.md
   - docs/client/common/ui-identity/components.md
@@ -65,7 +65,8 @@ pointerup settles and persists, cancellation restores the previous preference.
 `motion.navigation` and `motion.drawer` govern cancellable guide travel.
 See [the allocation contract](../../../architecture/platform/client/ui-system/prototype/drawer-assembly.md).
 
-`geometry.frame.inset=1` keeps the perimeter thin. Navigation and catalogue
+`geometry.frame.inset=4` keeps the top/right/bottom perimeter visible around
+the inset reading stage. Navigation and catalogue
 avatars consume `geometry.avatar.navigation/catalog` (36px size, 6px radius);
 the identity Button adds no border or padding around that image.
 `geometry.chatRail.rowHeight=56` is the shared catalogue rhythm.

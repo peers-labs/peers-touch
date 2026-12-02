@@ -915,6 +915,10 @@ Entity/Task Owner管卡内容与动作；UI管阅读单元。人员映射：OWNE
 - role=reading/action/recovery；默认 reading。
 - activation=none/navigate；默认 none，动作区另有按钮。
 - emphasis=flat/selected；默认 flat，选中不等于hover。
+- appearance=contained/plain；默认 contained。plain 用于已归属父级表面的
+  内嵌内容，不再绘制填充、边框、圆角、阴影或额外内缩；它不改变子控件的边界。
+  contained 消费 `--pt-card-border`、`--pt-card-radius` 与
+  `--pt-card-shadow`，未提供时沿用全局 Card 令牌。
 
 禁止：整卡onClick与子button双触发、只有标题无价值、每卡自定尺寸、loading清对象。
 

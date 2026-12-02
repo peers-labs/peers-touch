@@ -124,12 +124,9 @@ describe('auth full-bleed surface grammar', () => {
     expect(stylesheet).toMatch(
       /\.pt-auth-shell \.pt-auth-card\.pt-auth-card--station\s*\{[\s\S]*?min-height:\s*0[\s\S]*?align-self:\s*center/,
     );
-    // Station management is a gear in the card header that opens the dedicated
-    // Station setup card through the gate override; it never shares the auth
-    // card body or a footer strip.
+    // Station management shares the regular auth surface and its utility corner.
     expect(pageSource).toContain('actionId="auth.station.open"');
-    expect(pageSource).toContain("setGateOverride('station_setup')");
-    expect(stylesheet).toContain('.pt-auth-head__actions');
+    expect(stylesheet).toMatch(/\.pt-auth-corner\s*\{[^}]*inset-inline-end:[^}]*inset-block-end:/);
     expect(pageSource).not.toContain('<StationSwitcher />');
   });
 
@@ -343,7 +340,8 @@ describe('auth surface polish', () => {
     );
     const windowConfig = JSON.parse(tauriConf).app.windows[0];
     expect(windowConfig.trafficLightPosition).toBeUndefined();
-    expect(trafficLightRs).toContain('DispatchQueue::main().exec_async');
+    expect(trafficLightRs).toContain('DispatchQueue::main().exec_sync');
+    expect(trafficLightRs).toContain('button.isHidden() == hidden[slot]');
     expect(trafficLightRs).toContain('NSLayoutConstraint::activateConstraints');
     expect(trafficLightRs).toContain('setTranslatesAutoresizingMaskIntoConstraints(false)');
     expect(trafficLightRs).toContain('constraintEqualToAnchor(&parent.centerYAnchor())');
@@ -353,19 +351,12 @@ describe('auth surface polish', () => {
     // main.rs no longer owns a one-shot configurator; it applies the auth
     // mode at setup and lets the surface commands drive later transitions.
     expect(mainRs).not.toContain('fn configure_window_traffic_lights');
-    expect(mainRs).toContain('TrafficLightState::default()');
     expect(mainRs).toContain('TrafficLightMode::Auth');
-    expect(nativeSurfaceRs).toContain('fn apply_traffic_light_mode');
-    expect(nativeSurfaceRs).toContain('TrafficLightMode::Auth');
-    expect(nativeSurfaceRs).toContain('TrafficLightMode::Ready');
+    expect(nativeSurfaceRs).toContain('traffic_lights::apply(&window, TrafficLightMode::Auth)?');
+    expect(nativeSurfaceRs).toContain('traffic_lights::apply(&window, TrafficLightMode::Ready)?');
     // Harness geometry remains separate from product chrome: the actual
     // Ready surface must restore every light in diagnostic builds too.
-    const chromeApply = nativeSurfaceRs.slice(
-      nativeSurfaceRs.indexOf('fn apply_traffic_light_mode'),
-      nativeSurfaceRs.indexOf('#[derive(Debug, Deserialize)]'),
-    );
-    expect(chromeApply).toContain('TrafficLightState::apply(window, state, mode)');
-    expect(chromeApply).not.toContain('acceptance-webdriver');
+    expect(nativeSurfaceRs).not.toContain('cfg!(feature = "acceptance-webdriver")');
 
     // The icon rail keeps its fixed 60px column; the native light cluster sits
     // in the shared overlay title-bar strip above it, so it never collides with
@@ -417,11 +408,11 @@ describe('auth surface polish', () => {
   });
 });
 
-describe('auth symmetric header back control', () => {
-  it('places back in the head lead slot, symmetric with the language switcher', () => {
+describe('auth header and utility corner', () => {
+  it('keeps Back in the header and Language in the bottom utility corner', () => {
     expect(stylesheet).toContain('.pt-auth-head__lead');
     expect(pageSource).toContain('actionId="auth.back"');
-    expect(pageSource).toContain('<LanguageSwitcher />');
+    expect(pageSource).toMatch(/className="pt-auth-corner"[\s\S]*?<LanguageSwitcher \/>/);
     // The form suppresses its inline back once promoted to the header.
     expect(formSource).toContain('backInHeader = false');
     expect(formSource).toContain('hasBackButton && !backInHeader');
@@ -430,39 +421,30 @@ describe('auth symmetric header back control', () => {
 });
 
 describe('auth surface structural hooks', () => {
-  it('keeps the login card marker with the gear-driven Station card', () => {
+  it('keeps the login card marker and uses the same surface for Station management', () => {
     expect(pageSource).toContain('data-pt-login-card');
     // Zero-config installs get the inline first-run gate card.
     expect(pageSource).toContain('pt-auth-card--station');
     expect(setupPanelSource).toContain('data-pt-station-setup');
-    // Already-configured installs re-open Station setup from the header gear,
-    // which pins the gate machine to station_setup via an explicit override.
-    expect(pageSource).toContain('actionId="auth.station.open"');
-    expect(pageSource).toContain('useState<AuthGateOverride>(null)');
-    // The gear-opened card gets a back control that releases the override.
-    expect(setupPanelSource).toContain('actionId="auth.station.back"');
-    expect(pageSource).toContain('setGateOverride(null)');
+    expect(pageSource).toContain('actionId="auth.station.back"');
+    expect(pageSource).toMatch(/showInlineStationSetup \? 'pt-auth-card--station' : ''/);
   });
 
   it('drives first-run Station setup through an explicit gate stage machine', () => {
     // The outer gate resolves station_setup vs auth from hydration + registry.
     expect(gateStageSource).toContain("export type AuthGateStage = 'station_setup' | 'auth'");
     expect(gateStageSource).toContain('export function resolveAuthGateStage');
-    // The card feeds the gate its hydration state plus the gear override.
     expect(pageSource).toContain('resolveAuthGateStage(gateInput)');
-    expect(pageSource).toContain('override: gateOverride');
     expect(pageSource).toContain('const showInlineStationSetup = gateStage === \'station_setup\'');
     // First run renders the inline Station card before any credential view.
     expect(pageSource).toContain('<StationSetupPanel');
-    // Rule priority: existing accounts and a configured Station both reach
-    // auth; first-run proceeds only via the session-only proceeded flag.
-    expect(gateStageSource).toContain('input.hasAccounts || input.hasStation || input.proceeded');
     expect(pageSource).toContain('hasAccounts: hasExistingAccount');
+    expect(pageSource).toContain('needsInitialSetup: stationRegistry.needsInitialSetup');
     expect(pageSource).toContain('proceeded: firstRunProceeded');
     // The top-left "continue to sign in" action exists and is disabled until
     // a Station is configured, so first-run cannot reach sign-in empty-handed.
     expect(setupPanelSource).toContain('actionId="auth.station.continue-to-login"');
-    expect(pageSource).toContain('disabled: !stationRegistry.hasStation');
+    expect(pageSource).toContain('disabled: !stationRegistry.hasStation || stationRegistry.adding');
   });
 
   it('keeps a single Station registry hook as the shared data source', () => {
@@ -591,8 +573,10 @@ describe('native auth/ready window surface', () => {
     expect(windowSizingRs).toContain('applying_programmatic');
   });
 
-  it('stays inert under the acceptance-webdriver build', () => {
-    expect(windowSizingRs).toContain('cfg!(feature = "acceptance-webdriver")');
+  it('keeps real auth and ready sizing in acceptance builds', () => {
+    expect(windowSizingRs).not.toContain('cfg!(feature = "acceptance-webdriver")');
+    expect(windowSizingRs).toContain('initialize_acceptance_placement');
+    expect(mainRs).not.toContain('acceptance_window_inner_width');
   });
 
   it('registers both surface commands on the native surface module', () => {
@@ -629,7 +613,7 @@ describe('native auth/ready window surface', () => {
   it('hides the resize behind a boot veil with geometry-scoped, epoch-guarded transitions', () => {
     // The hook exposes the veil state and the ready-shell settle gate.
     expect(windowSurfaceHook).toContain('veilVisible');
-    expect(windowSurfaceHook).toContain('readySurfaceSettled');
+    expect(windowSurfaceHook).toContain('readyShellMayMount');
     // Transitions fire only on an actual auth ↔ ready geometry change; views in
     // the same geometry family (onboarding ↔ resuming) never resize or veil.
     expect(windowSurfaceHook).toContain("type WindowSurface = 'auth' | 'ready'");
@@ -657,7 +641,7 @@ describe('native auth/ready window surface', () => {
     // App only mounts the heavy ready shell after geometry settles, and renders
     // the veil as a fixed sibling so it covers both expand and shrink.
     expect(appSource).toContain('mountReadyShell');
-    expect(appSource).toContain('surfaceTransition.readySurfaceSettled');
+    expect(appSource).toContain('surfaceTransition.readyShellMayMount');
     expect(appSource).toContain('<SurfaceTransitionVeil');
 
     const northstar = readFileSync(

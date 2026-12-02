@@ -1115,12 +1115,13 @@ class CallP2pManager {
         log.warn('p2p', 'CALL_REQUEST missing callId');
         return;
       }
+      if (callId === conn.call.callId) return;
       if (conn.call.state === 'active' || conn.call.state === 'outgoing' || conn.call.state === 'incoming'
         || desktopMediaReservation.isOccupied()) {
         // Decline the colliding attempt without disturbing the
         // existing call. We only echo the rejected callId, never
         // our own current one.
-        await this.sendSignal(conn, 'CALL_REJECT', JSON.stringify({ callId, reason: 'busy' }));
+        await this.sendSignal(conn, 'CALL_REJECT', JSON.stringify({ callId, reason: 'busy' }), callId);
         return;
       }
       this.reserveCallMedia(callId);

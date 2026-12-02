@@ -654,7 +654,10 @@ querying→rows/empty/failed；sort/filter变query；selection范围冻结于批
 
 ### 图形、几何与动效
 
-共享column tracks、sticky边界统一；长单元格有展开；resize跟手；不以卡片替代精确比较。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+共享column tracks、sticky边界统一；长单元格有展开；resize跟手；不以卡片替代精确比较。
+Web `DataTable` 的数值 `column.width` 同时作为最小阅读宽度；总列宽超过容器时，
+由表格内部横向滚动，不能将表头压成逐字竖排，也不能撑宽整个 Settings 页面。
+轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
 
 ### 极端数据与生命周期
 

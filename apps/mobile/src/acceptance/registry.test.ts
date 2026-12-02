@@ -161,7 +161,8 @@ describe('Mobile Acceptance Harness', () => {
     expect(actionNames).toContain('social.projection.read');
     expect(actionNames).toContain('moments.private.publishText');
     expect(actionNames).toContain('moments.private.readText');
-    expect(actionNames).toContain('moments.private.acceptance.prepareKeys');
+    expect(actionNames).toContain('recovery.backup.fixture.prepare');
+    expect(actionNames).toContain('recovery.backup.inventory');
     expect(actionNames).toContain('moments.private.reconcile');
     expect(actionNames).toContain('moments.private.snapshot');
     expect(actionNames).toContain('debug.snapshot.read');
@@ -1283,6 +1284,81 @@ describe('Mobile Acceptance Harness', () => {
         .rejects.toThrow('social.contact.open.peerPtid');
       expect(openContactChatMock).not.toHaveBeenCalled();
       expect(invokeMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('scoped messaging projection reads', () => {
+    const conversations = ['conversation-1', 'conversation-2'].map((conversationId) => ({
+      conversationId, memberPtids: [], members: [], active: true, kind: 1,
+    }));
+    const messages = [
+      { messageId: 'target', plaintext: ' exact text ' },
+      { messageId: 'target', plaintext: ' exact text ' },
+      { messageId: 'other', plaintext: 'exact text' },
+    ].map((message) => ({ ...message, reactions: [], readByPtids: [], attachments: [] }));
+
+    beforeEach(() => {
+      activateAcceptanceSession();
+      invokeMock.mockImplementation(async (command, payload) => {
+        if (command === 'messaging_status') return { active: true, conversationCount: 2 };
+        if (command === 'messaging_list_conversations') return conversations;
+        if (command === 'messaging_list_messages') {
+          return payload.input.conversationId === 'conversation-1' ? messages : [];
+        }
+        throw new Error(`unexpected command: ${command}`);
+      });
+    });
+
+    it('reads only selected conversation metadata without fetching history', async () => {
+      const result = await createMobileAcceptanceHarness()['messaging.projection.read']({
+        conversationId: 'conversation-1', includeMessages: false,
+      });
+      expect(result.conversations.map((row) => row.conversationId)).toEqual(['conversation-1']);
+      expect(result.runtime.conversationCount).toBe(2);
+      expect(result.messages).toEqual({});
+      expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
+        'messaging_status', 'messaging_list_conversations',
+      ]);
+    });
+
+    it.each([
+      { messageId: 'target' },
+      { messageText: ' exact text ' },
+      { messageId: 'target', messageText: ' exact text ' },
+    ])('retains every exact matching row for %j', async (selector) => {
+      const result = await createMobileAcceptanceHarness()['messaging.projection.read']({
+        conversationId: 'conversation-1', ...selector,
+      });
+      expect(result.messages['conversation-1'].map((row) => row.messageId))
+        .toEqual(['target', 'target']);
+      expect(result.conversations.map((row) => row.conversationId)).toEqual(['conversation-1']);
+      expect(invokeMock.mock.calls.filter(([command]) => command === 'messaging_list_messages'))
+        .toEqual([['messaging_list_messages', {
+          input: {
+            stationPeerId: 'station-peer', actorPtid: 'ptid:alice',
+            deviceId: 'device-1', lifecycleGeneration: 1,
+            conversationId: 'conversation-1',
+          },
+        }]]);
+      expect(messages).toHaveLength(3);
+    });
+
+    it('preserves unfiltered history reads and represents missing matches as empty', async () => {
+      const read = createMobileAcceptanceHarness()['messaging.projection.read'];
+      const full = await read();
+      expect(full.conversations).toHaveLength(2);
+      expect(full.messages['conversation-1']).toHaveLength(3);
+      expect(full.messages['conversation-2']).toEqual([]);
+      const missing = await read({ conversationId: 'conversation-1', messageId: 'absent' });
+      expect(missing.messages).toEqual({ 'conversation-1': [] });
+    });
+
+    it('rejects a missing requested conversation before fetching messages', async () => {
+      await expect(createMobileAcceptanceHarness()['messaging.projection.read']({
+        conversationId: 'absent', includeMessages: false,
+      })).rejects.toThrow('acceptance.mobile.messagingConversationNotFound');
+      expect(invokeMock.mock.calls.some(([command]) => command === 'messaging_list_messages'))
+        .toBe(false);
     });
   });
 

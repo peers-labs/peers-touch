@@ -17,6 +17,7 @@ import type {
   ReactionToggleResult,
 } from '../../services/gateways/momentsGateway';
 import type { MobileMomentDraft } from './socialApiTypes';
+import type { Post } from '../../gen/proto/domain/social/post_pb';
 
 export interface SocialMomentPublishIntent {
   readonly draftId: string;
@@ -38,6 +39,12 @@ export type SocialMomentPublishResult =
 export interface SocialIntentPort {
   refreshPublicFeed(scope?: 'home' | 'explore'): Promise<boolean>;
   publishMoment(intent: SocialMomentPublishIntent): Promise<SocialMomentPublishResult>;
+  openPublicOriginal(reference: string): Promise<string>;
+  updatePublicMomentText(
+    postId: string,
+    text: string,
+    operationId: string,
+  ): Promise<CommandOutcome<Post>>;
   setPublicReaction(
     postId: string,
     reactionKind: number,

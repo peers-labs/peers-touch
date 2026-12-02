@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-12-02
-covered_docs_hash: 6ecf9958a7310a4316a7267b7d17d18e2d199b270957c48368bf69344deeef8d
+covered_docs_hash: eaf3f887e42a4b90c4f80956bb829a415653493f7e6ac6feee4accc702c06d84
 
 covered_docs:
   - AGENTS.md
@@ -25,6 +25,47 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-11-30 Retained Simulator Shutdown Review
+
+Reviewed the Local Dev integration and resource invariant changes. Shutdown
+uses the original version-one `use` action with an optional activity and null
+target. It retains source/lease/session fences and cannot install or produce a
+build identity. The original owner repairs only terminal legacy records from
+the selected workspace/Profile under its existing transaction, preserving
+foreign active state and a backup of the original bytes. Acceptance refreshes
+the stable binding after physical acquisition and schedules cleanup only for
+admitted execution. Source regressions do not establish native product proof.
+
+## 2026-11-30 Parent Deadline Rule Review
+
+Rechecked the Acceptance design and execution-budget changes since the previous
+pin. The original Runner still owns the Gate work deadline; parent requests
+cannot renew it, and cleanup retains its independent allowance. The knowledge
+index links that deadline repair and the native draft-input pitfall. The
+generated coverage date adds no product proof. These changes preserve the
+existing review rules and require no additional or weaker review authority.
+
+## 2026-11-29 Mobile Delivery Rule Review
+
+Rechecked the changed covered documents against the existing review rules.
+AGENTS retains the user-selected linked-worktree boundary and autonomous local
+checkpoints, without granting push or merge authority. Acceptance retains the
+original Runner, immutable evidence and current-source proof; its SSH selection
+binds both target and source-lease resource. Native restarts and mixed-client
+scope remain owned by the existing Binding and Provisioner. The local iOS
+documentation preserves one resource owner and distinct live/bundled assets.
+
+The diagnostic proposal describes additional Settings and fault requirements;
+it is explicitly non-normative and points to the Desktop implementation
+contract. Its component names and the generated coverage report cannot prove
+product readiness. The knowledge index points to existing lifecycle, inventory
+and diagnostic constraints. Original regressions, Native Journeys, full
+bilateral standards decisions and independent review remain required.
+
+These document changes require no weaker or parallel review rule. The covered
+document hash is re-pinned after this rule review; the hash is not integration
+approval or formal Native proof.
 
 ## Freshness Contract
 

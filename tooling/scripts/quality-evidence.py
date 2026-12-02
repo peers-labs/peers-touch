@@ -576,6 +576,74 @@ def is_ready_for_github_review(
     )
 
 
+def render_summary(
+    evidence: dict[str, Any],
+    json_reference: dict[str, Any],
+    markdown_reference: dict[str, Any],
+) -> str:
+    acceptance = evidence["acceptance"]
+    gaps = evidence["evidence_gaps"]
+    lines = [
+        "## Quality Evidence",
+        "",
+        f"- Range: `{evidence['range']}`",
+        f"- Source commit: `{evidence['head_commit']}`",
+        f"- Ready for review: {str(evidence['ready_for_github_review']).lower()}",
+        f"- Changed paths: {len(evidence['changed_paths'])}",
+        f"- Review profiles: {len(evidence['route']['profiles'])}",
+        f"- Matched knowledge: {len(evidence['knowledge']['matches'])}",
+        f"- Code structure status: `{evidence['code_structure']['status']}`",
+        f"- Impacted features: {len(acceptance['impacted_features'])}",
+        f"- Selected gates (not execution proof): {len(acceptance['selected_gates'])}",
+        f"- Blocking gaps: {len(gaps['blocking'])}",
+        f"- Review gaps: {len(gaps['review'])}",
+        f"- Deferred gaps: {len(gaps['deferred'])}",
+        f"- Proven scope entries: {len(acceptance['proven_scope'])}",
+        f"- Blocking unproven scope entries: {len(acceptance['blocking_unproven_scope'])}",
+        f"- Informational unproven scope entries: {len(acceptance['informational_unproven_scope'])}",
+        "",
+        "Complete, hash-verified reports are retained in the quality-evidence artifact:",
+        "",
+        f"- JSON: `{json.dumps(json_reference, sort_keys=True)}`",
+        f"- Markdown: `{json.dumps(markdown_reference, sort_keys=True)}`",
+        "",
+        "This is an evidence projection, not integration approval or new product proof.",
+    ]
+    summary = "\n".join(lines) + "\n"
+    if len(summary.encode("utf-8")) > 16 * 1024:
+        raise EvidenceManifestInvalid("quality summary exceeds its 16 KiB budget")
+    return summary
+
+
+def read_quality_summary(
+    repo_root: Path, store: Any, diff_range: str, gate_id: str,
+) -> tuple[str, bool]:
+    from tooling.acceptance.core.evidence_store import ArtifactRef, source_identity
+
+    # Read latest once: both reports must belong to that same original run.
+    manifest = store.latest(gate_id)
+    store.verify_run_inventory(manifest)
+    artifacts = manifest.get("artifacts", {})
+    try:
+        json_ref = ArtifactRef.from_dict(artifacts["quality-json"])
+        markdown_ref = ArtifactRef.from_dict(artifacts["quality-markdown"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise EvidenceManifestInvalid("original quality reports are unavailable") from error
+    evidence = store.read_json(json_ref)
+    if (
+        manifest.get("source") != source_identity(repo_root)
+        or evidence.get("range") != diff_range
+        or evidence.get("head_commit") != manifest["source"]["commit"]
+    ):
+        raise EvidenceManifestInvalid("quality summary source or range is stale")
+    if type(evidence.get("ready_for_github_review")) is not bool:
+        raise EvidenceManifestInvalid("quality readiness is not a boolean")
+    return (
+        render_summary(evidence, json_ref.to_dict(), markdown_ref.to_dict()),
+        evidence["ready_for_github_review"],
+    )
+
+
 def main() -> int:
     from tooling.acceptance.core import (
         RUN_GATE_ENV,
@@ -586,9 +654,23 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--range", dest="diff_range", default="HEAD")
     parser.add_argument("--root", default="tooling/acceptance")
+    parser.add_argument("--summary", action="store_true",
+                        help="Read the original immutable reports without collecting new evidence")
     args = parser.parse_args()
 
     repo_root = REPO_ROOT
+    if args.summary:
+        store = EvidenceStore.from_environment(repo_root=repo_root, worktree=repo_root)
+        try:
+            summary, ready = read_quality_summary(
+                repo_root, store, args.diff_range,
+                os.environ.get(RUN_GATE_ENV) or "quality-evidence",
+            )
+        except EvidenceManifestInvalid as error:
+            print(f"Quality Evidence summary unavailable: {error}", file=sys.stderr)
+            return 1
+        print(summary, end="")
+        return 0 if ready else 1
     acceptance_root = repo_root / args.root
     changed_paths = collect_changed_paths(repo_root, args.diff_range)
     head_commit = subprocess.run(

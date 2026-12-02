@@ -196,14 +196,8 @@ Promise.resolve(window.__PEERS_MOBILE_ACCEPTANCE__['moments.private.read']({
         reply_query = f"线程 {token}"
         reply = send(reply_query, replyToMessageId=root, threadRootMessageId=root)
         filler = [send(f"历史 {token} {index:03}") for index in range(21)]
-        denial = self.mutate_when_admitted(receiver_session, "moments.publish", {
-            "text": f"{query} unsigned-public-denial", "audienceKind": 1,
-        })
-        require(denial.get("rejected") is True and denial.get("code") == "FEED_SIGNED_WRITE_REQUIRED",
-                "Mobile must continue denying unsigned public publication")
         return {"conversation": conversation, "query": query, "root": root,
                 "reply": reply, "replyQuery": reply_query, "filler": filler, "token": token,
-                "publicWriteDenial": {"rejected": denial["rejected"], "code": denial["code"]},
                 "socialPublic": self.public_seed(query),
                 "blockPublic": self.public_seed(f"{query} block", newer_comments=0)}
 

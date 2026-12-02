@@ -92,11 +92,22 @@ if [[ -z "$fixture_dir" ]]; then
 fi
 
 canonical_mobile_web_output=""
+canonical_public_social_output=""
+prepare_canonical_public_social_output() {
+  if [[ -n "$canonical_public_social_output" ]]; then
+    return 0
+  fi
+  [[ -n "$generated_verify_root" ]] || generated_verify_root="$(mktemp -d)"
+  local output="$generated_verify_root/public-social"
+  PT_PUBLIC_SOCIAL_PROTO_OUT="$output" bash tooling/scripts/proto-gen-public-social.sh >/dev/null 2>&1 || return 1
+  canonical_public_social_output="$output"
+}
+
 prepare_canonical_mobile_web_output() {
   if [[ -n "$canonical_mobile_web_output" ]]; then
     return 0
   fi
-  generated_verify_root="$(mktemp -d)"
+  [[ -n "$generated_verify_root" ]] || generated_verify_root="$(mktemp -d)"
   canonical_mobile_web_output="$generated_verify_root/proto"
   if ! PT_MOBILE_WEB_PROTO_OUT="$canonical_mobile_web_output" \
     tooling/scripts/proto-gen-mobile.sh web >/dev/null 2>&1; then
@@ -291,6 +302,14 @@ while IFS= read -r file; do
               report_failure "generated-file-edit" "$file does not match verifiable canonical regeneration"
             fi
             ;;
+          packages/client-social-feed/src/gen/proto/*)
+            generated_relative="${file#packages/client-social-feed/src/gen/proto/}"
+            if ! prepare_canonical_public_social_output \
+              || [[ ! -f "$canonical_public_social_output/$generated_relative" ]] \
+              || ! cmp -s "$file" "$canonical_public_social_output/$generated_relative"; then
+              report_failure "generated-file-edit" "$file does not match public Social proto regeneration"
+            fi
+            ;;
           *)
             report_failure "generated-file-edit" "$file appears to be generated; update proto source and regenerate instead"
             ;;
@@ -325,6 +344,9 @@ while IFS= read -r file; do
   fi
 
   case "$file" in
+    # Test doubles are legitimate inputs to unit tests. All source checks
+    # above still apply, and product modules retain the mock API prohibition.
+    *.test.ts|*.test.tsx|*.test.js|*.test.jsx|*.spec.ts|*.spec.tsx|*.spec.js|*.spec.jsx) ;;
     apps/desktop/src/**|apps/mobile/src/**|packages/**|*/apps/desktop/src/**|*/apps/mobile/src/**|*/packages/**)
       if rg -n '(mock[A-Z_]|Mock[A-Z_]|mockData|fake[A-Z_]|fixture[A-Z_]).*(api|Api|station|Station|backend|Backend)' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
         while IFS= read -r line; do

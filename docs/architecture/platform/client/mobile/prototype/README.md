@@ -1,10 +1,128 @@
 # Mobile Prototype
 
-> **Status**: pending-review（当前消息布局修正；既有确认范围保留）
-> **Version**: v1.2
-> **Created**: 2026-07-08 | **Updated**: 2026-11-08
+> **Status**: pending-review（一级页连续性与「我的」封面；既有确认范围保留）
+> **Version**: v1.3
+> **Created**: 2026-07-08 | **Updated**: 2026-11-24
 > **Owner**: Mobile Product Team
 > **Module**: `packages/prototypes/mobile/chat/`
+
+## 2026-11-29 表情弹层位置核对
+
+原生 Social 运行 `20261129T024922734228Z-350ee4e21ce199e556d5868d4b5ee6ac`
+在第二台 iOS 的长评论场景捕获了顶到状态栏的表情弹层，原 DOM 为 `top: 4px`。
+本次反馈为 `mobile-social-reaction-placement-20261129`，确认状态只由
+[原型总账](../../../../engineering/prototypes/README.md)维护。
+
+本次候选目标是：表情弹层始终留在来源控件的内容区域内，不压状态栏、
+工具栏或底部导航。空间不足时在该区域内调整位置；16 个表情、44×44px
+触摸控件、8px 圆角、单层 Popover 及选择/取消行为沿用已确认目标。
+位置由 `packages/ui/web/src/overlays.tsx` 的共享 `OverlayLayer` 负责，
+原型和生产共同消费；Mobile 的业务适配器不另写定位逻辑。
+
+共享浮层已经计算裁切区域，但最后的顶部下限与最大高度仍取整个窗口。
+候选只让最终顶部、底部和高度约束消费同一裁切区域。当前共享源码 SHA-256
+为 `95a4b7f320d23862c5fba4b941fbce9dd2110397725583855796b3b87789da95`，
+候选全文摘要为 `74ebfdfc852a145dfca1248a721665bc397f6e8cc51275d3e761f23ed036aee6`。
+候选展示后，Owner 要求「提交到PR，然后检查直到通过然后merge」，
+确认本次位置目标并授权落地与交付。共享生产源码采用上述三个表达式，
+全文摘要与已核对的候选一致。
+
+现有 Mobile 原型的顶部、底部和滚动后样本未复现此次越界，不能作为根因证明。
+因此继续复用现成共享 `MomentReactionBar` 验证页，通过原 Prototype Portal
+加载该组件，在受限内容区域复验：旧定位在 390×844 的亮暗主题中越过底部，
+在 320×480 中越过顶部；同一候选三个样本均留在内容区内。真实点击全部
+16 个表情及 Escape 关闭通过；生产源码已落地，原生与正式复验待执行。
+
+已实际查看三个候选截图及原生问题截图。
+[对照图](../../../../../../.local/dual-mobile-single-station/reaction-placement-comparison.png)
+左侧为当前原生问题，右侧为共享组件 Web 候选，二者不是同一个运行环境。
+[候选测量](../../../../../../.local/dual-mobile-single-station/shared-reaction-boundary-candidate.json)
+记录源码绑定、主题、视口、尺寸和边界；
+[旧定位测量](../../../../../../.local/dual-mobile-single-station/shared-reaction-boundary-current.json)
+保留同一组件上的越界证据。随后重跑双 Mobile 六项正式 Gate 与实际 UI
+复核，通过后才进入混合端四项；运行证据不提升整体未确认原型的状态。
+
+## 2026-11-29 恢复提示与表情回复目标确认
+
+Owner 对本次两处目标回复「同意」。确认沿用 `fbdf1ba72` 的既有原型：
+常规重同步不显示全局暂停卡片，保留草稿及原写入许可；需要用户处理的
+故障由所属页面显示具体原因与真实重试动作。此前常规同步提示条线框已撤回。
+正常聊天 Web 原型已实际输入草稿并查看截图，它不证明 Native 恢复通过。
+生产展示 owner 为 `apps/mobile/src/components/recovery/RecoveryOverlayHost.tsx`；
+`socialEventIngress` 与 `mutationAdmission` 继续拥有写入限制和恢复后的开启。
+
+表情回复确认 Desktop 同款圆角方形 Button、单层 Popover 和同一组 16 个表情。
+Desktop 8 列、Mobile 4 列保留平台排布及触摸区域。生产控件复用
+`packages/ui/web/src/moment-card.tsx` 的共享实现，业务写入仍由 Mobile
+`MomentFeedItem` 的原 Social intent 适配器执行。
+
+控件已收敛到共享 `MomentReactionBar`，两端同时消费
+`packages/client-social-feed/src/reactions.ts`。Mobile 独立选择器及其全圆角样式
+已删除。共享组件浏览器核对通过 16 个表情、4 列、44×44px、8px 圆角、单层
+Popover 边框、连续选择/取消、Escape 与等待状态拦截；原生证明仍待本轮运行。
+
+本次确认只覆盖这两处目标，整体原型仍为 `pending-review`。实现与 Native
+证明分开记录；修改已确认目标时须重新确认，不能用此处证明尚未执行的验收。
+
+## 2026-11-28 Social 长评论滚动边界确认
+
+Owner 在查看当前 Native 与 Web 原型对照后回复「可以」，确认右侧原型的
+Social 长评论布局：顶部安全区、52px 工具栏和底部导航保持原位；
+动态及展开评论只在工具栏下方的列表视口滚动，并在视口边缘裁切。
+本次仅确认这一边界，整体原型仍为 `pending-review`，恢复提示不在确认范围内。
+
+确认绑定 `de563fc1e00ce6271648902a7de6c29b1292ace2` 的原型源码。
+`src/app/screens.tsx` SHA-256 为
+`be148b83dc22a13ad85206cce1b2fc92c27093003a0f60ff41ea1b4518d5673c`；
+`src/mobile-app.css` 为
+`8dcc1411ea8d9b027ff13b05a66a7df52255c4b390c231215c34227fe40cfce9`。
+两者位于 `packages/prototypes/mobile/chat/`，分别声明 `MomentsScreen`
+的工具栏/列表结构与 `.ma-moments-scroll` 的裁切边界；修改该布局后须重新确认。
+对照图 SHA-256 为
+`ec1a298f6e10c7f539b740eecfb6f25829bfd4cfde57ea7c837993d92b54ec6d`，
+其原型侧包含 41 条评论和 900px 滚动。
+
+Native 布局由 `apps/mobile/src/pages/MomentsPage.tsx` 与
+`apps/mobile/src/styles.css` 实现；`.page-container` 继续作为导航恢复的
+列表滚动 owner，页壳负责安全区与固定工具栏。业务状态、评论顺序和
+导航生命周期沿用原 owner。原 `mobile-social-ios-native` Journey 须在同
+Profile 的双端检查长评论触摸滚动、边缘裁切、工具栏及底栏位置，并保存原生截图。
+此处的确认允许该布局落地，不构成 Native 验收通过或已落地声明。
+
+## 一级页连续性与「我的」封面
+
+- 消息、动态、我的使用同一画布；状态栏、内容视口和底栏各只有一个，不随一级页切换改变位置。消息和动态共用 52px 工具栏，搜索与新增使用相同的 44×44px 控件；搜索仍然原地展开。「我的」直接显示身份区，不占一条空工具栏。
+- 一级页继续沿用现有最多三个保留页面的容器。返回保留已有内容、滚动位置和局部状态，不按切换动作清空列表、重挂页面、淡入或弹出键盘。没有变化的后台读回不改展示（包括已确认的空态）；内容确认后才更新列表内容。
+- 「我的」首页封面全宽铺到屏幕顶边，状态栏浮在封面上；离开封面区域后恢复普通画布。未设置时虚线直接描在同一裁切边界。名字在封面内靠近右侧头像，封面下沿穿过头像中心（上下各 34px）；2px 连续细白边始终位于封面之上。
+- 只有触顶的纵向下拉会有阻尼地拉开封面。底边、身份和下面的内容一道移动，状态栏与底栏原位不动；松手回到静止高度，不发起刷新。横滑和普通纵向滚动保留原行为，减少动效模式不拉伸。`/?site=mobile&scenario=me-cover` 打开带示例封面的同一页面。
+
+原型 Portal：`make run-prototype` → `/?site=mobile`。证据入口
+`/?site=mobile&scenario=primary-continuity` 使用同一个产品界面：初始为已确认的空列表，
+模拟一次无变化读回，再收到一条会话和一条动态。进度不会变成页面状态。
+`scripts/check-primary-continuity.mjs` 验证逐帧清空/进度/位移、触摸切页、
+动态滚动位置及文件选择前后几何，并输出 `continuity.json` 和真实渲染截图。
+`me-cover-rest.png` 和 `me-cover-pulled.png` 使用 390px 手机内宽的亮色渲染。
+相同手机内宽下，空态和有图都使用 390×195px 裁切；下拉 140px 手势时封面
+伸到约 256px，松手回到 195px。头像在两种状态都以 34/34px 跨在下沿。
+横滑和点按时外壳位移为 0px，动态返回保留 280px 滚动位置，消息和动态均从
+「已确认空」直接变为一项。`check-layout.mjs` 在 554px 外部视口通过。
+此处覆盖浏览器亮色原型；Native 网络恢复、缓存状态、物理设备手势与深色主题
+仍需对应实现的验证。示例上传图仅用于验证裁切，不是默认封面。
+
+重跑（在 Portal 已启动时）：
+
+```bash
+PROTOTYPE_BROWSER_CHANNEL=chrome \
+PROTOTYPE_EVIDENCE_DIR=.trae/documents/mobile-primary-review \
+node packages/prototypes/mobile/chat/scripts/check-primary-continuity.mjs
+```
+
+## 公开动态编辑
+
+本人公开动态的「更多」中提供编辑。编辑层按需挂载，预填已发布正文；
+保存只改正文，受众和附件不变，并提示公开旧版本可能仍留有副本。原型验证入口
+与草稿交互；实际签名、失败重试和接收侧读回由
+[Mobile Social](../social-parity/native-write-and-recovery-proposal.md) 的原生验收负责。
 
 ## 2026-11-08 Station Access Gate Contract Alignment
 
@@ -78,6 +196,9 @@ schema 下发（字段由 fixture 提供）；不做 federation mesh 背景（�
 准入验收。
 
 ## 当前消息布局与文件卡片
+
+会话列表与生产端共用 Desktop 的 36px／6px 目录头像规格。未读数固定在
+头像角上；第二行左侧消息预览超长时显示省略号，右侧时间始终单行。
 
 文件详情已同步分页预览设计样本，PDF/文本/Office 显示页内导航，工作表显示
 工作表与行列页；模拟字节和系统操作不构成产品证明。沿用当前详情关闭/卸载策略，
@@ -486,6 +607,10 @@ Editable owner-backed details expose one local dirty/save surface. Storage,
 Station change, cache clearing, and logout use explicit confirmation surfaces.
 This is product/prototype alignment only; native foreground proof remains owned
 by `MWPU-07-SETTINGS`.
+
+The Me summary keeps a compact 60px cover band below the status bar and
+stops overscroll on its own scroll region. An unset cover uses the shared
+transparent dashed frame; a custom upload fills the same slot.
 
 Evidence captured on 2026-08-27 at the Portal mobile preview:
 

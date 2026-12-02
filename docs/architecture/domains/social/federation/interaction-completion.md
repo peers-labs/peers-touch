@@ -5,6 +5,10 @@
 消费者、文档和验收。用户同时授权 Social 本地 checkpoint commit，以便双站
 同源验收。实现和产品证明仍须分别验证，已冻结 Plan 的 planned 区不得原地改写。
 
+> **2026-11 退役注记**：本文保留原验收设计供追溯。投票、选票与接纳回执的
+> 产品及验收条款已按 [D-08](./decisions.md#d-08-评论点赞与投票延伸原交互权威) 退役；
+> 评论点赞和原交互权威的条款继续生效。
+
 上游：[Actor Feed Log §6.0](./actor-feed-log.md#60-v1-冻结合同)、
 [Moments](../core/moments.md)、[Secure Content](../../../shared/security/secure-content/README.md)、
 [跨站 Social](../cross-station/README.md)、

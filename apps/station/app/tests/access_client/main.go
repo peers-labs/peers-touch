@@ -38,6 +38,7 @@ var requiredCapabilities = []string{
 type loginOutput struct {
 	Token                    string `json:"token"`
 	PTID                     string `json:"ptid"`
+	DeviceID                 string `json:"deviceId"`
 	StationPeerID            string `json:"stationPeerId,omitempty"`
 	ActorIdentityAuthority   string `json:"actorIdentityAuthority,omitempty"`
 	ActorIdentityFingerprint string `json:"actorIdentityFingerprint,omitempty"`
@@ -140,8 +141,10 @@ func login(
 		return nil, errors.New("access submit returned an incomplete session")
 	}
 	result := &loginOutput{
-		Token: session.GetTokens().GetAccessToken(),
-		PTID:  session.GetActorRef().GetPtid(),
+		Token:         session.GetTokens().GetAccessToken(),
+		PTID:          session.GetActorRef().GetPtid(),
+		DeviceID:      deviceID,
+		StationPeerID: stationPeerID,
 	}
 	if includeDeviceAuthority {
 		devices := &authpb.ListActorDevicesResponse{}

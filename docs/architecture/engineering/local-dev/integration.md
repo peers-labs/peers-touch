@@ -382,6 +382,21 @@ as unavailable; do not invent remote topology or mutate shared env implicitly.
 Historical device adoption and deletion are separate operations.
 
 Detach/release preserves other Profile references and current contents.
+The canonical `use` operation with `activity: shutdown` stops one assigned simulator under its
+physical lease and verifies that the device and data directory remain present.
+It preserves the recorded installed content on success, failure and interrupted
+operation recovery. Its target is null; it cannot install content or produce a
+native build identity. The original five-action version-one resource document
+remains readable by older worktrees. The explicit
+`resource-migrate-terminal-shutdowns` repair normalizes only terminal legacy
+shutdown records belonging to the selected workspace/Profile under the original
+lifecycle and registry locks. It backs up the original bytes, preserves other
+records and device state, then validates and atomically writes the result.
+Acceptance refreshes the stable device binding after acquiring the physical
+lease. It returns devices that it booted from Shutdown to Shutdown before
+releasing their leases; devices already booted under that lock remain running.
+Partial admitted boot/install failures use the same terminal cleanup; declined
+installations never schedule shutdown.
 No cleanup callback may delete a shared device because one Suite or Profile
 has finished. Physical delete reports all affected references and uses the
 explicit resource owner, authorization and provider readback.

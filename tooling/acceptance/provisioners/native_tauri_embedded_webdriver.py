@@ -52,7 +52,7 @@ from tooling.acceptance.fixtures.chat_reset_targets import (
 )
 
 from .home_station import HomeStationProvisioner
-from .remote_source_identity import resolve_remote_source_identity
+from .remote_source_identity import resolve_remote_source_identity, reviewed_remote_transport
 from .station_equipment import equip_station_profile
 
 if TYPE_CHECKING:
@@ -809,12 +809,10 @@ class CrossStationSocialNativeProvisioner(
                 reason="Social notification fixture requires distinct current-source Stations",
                 resource=CAPABILITY_ID,
             )
-        deployment = load_env_file(resolve_deployment_environment_path(
-            receiver.deployment_environment, repo_root=REPO_ROOT,
-        ))
+        transport, deployment = reviewed_remote_transport(receiver.deployment_environment)
         context = EphemeralGateLaunchContext(required_capabilities=required_capabilities)
         context.register_capability(CAPABILITY_ID, SocialFeedNotificationHandler(
-            deployment=deployment, run_id=provisioning_run_id,
+            transport=transport, deployment=deployment, run_id=provisioning_run_id,
             profile=self._required_station_profiles()[receiver_id],
             commit=self._manifest.source_commit, station=receiver.runtime_identity,
             source_station=sender.runtime_identity,
@@ -909,15 +907,15 @@ class CrossStationSocialNativeProvisioner(
 
         self.register_cleanup("private-social-station-outage", restore)
         source = self._manifest.services[sender_id]
+        source_transport, source_deployment = reviewed_remote_transport(source.deployment_environment)
+        receiver_transport, receiver_deployment = reviewed_remote_transport(
+            receiver.deployment_environment,
+        )
         delivery_handler = SocialPrivateDeliveryHandler(
             repo_root=REPO_ROOT, source_commit=self._manifest.source_commit,
             run_id=provisioning_run_id,
-            source_deployment=load_env_file(resolve_deployment_environment_path(
-                source.deployment_environment, repo_root=REPO_ROOT,
-            )),
-            receiver_deployment=load_env_file(resolve_deployment_environment_path(
-                receiver.deployment_environment, repo_root=REPO_ROOT,
-            )),
+            source_transport=source_transport, receiver_transport=receiver_transport,
+            source_deployment=source_deployment, receiver_deployment=receiver_deployment,
             source_station=source.runtime_identity, receiver_station=receiver.runtime_identity,
             receiver_origin=receiver.endpoint,
             receiver_actor=actors["bob"]["ptid"], outsider_actor=actors["eve"]["ptid"],

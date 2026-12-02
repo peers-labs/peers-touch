@@ -79,7 +79,7 @@ describe('continuous drawer frame allocation', () => {
     expect(resolveDrawerAssembly(299, 100, 0, 0).catalogRowsCompact).toBe(true);
   });
 
-  it('opens an inner task inside its parent without reflowing messages', () => {
+  it('reserves a docked inner task without covering the parent controls', () => {
     for (const width of [390, 640, 900, 1100, 1600]) {
       const closed = resolveDrawerAssembly(width, 300, 1, 0);
       const opened = resolveDrawerAssembly(width, 300, 1, 1);
@@ -87,6 +87,18 @@ describe('continuous drawer frame allocation', () => {
       expect(opened.exposure).toBe(closed.exposure);
       expect(opened.leafWidth).toBeLessThanOrEqual(opened.workWidth);
       expect(opened.leafX).toBe(0);
+      expect(closed.workContentWidth).toBe(closed.workWidth);
+      if (opened.leafDocked) {
+        expect(opened.workContentWidth + opened.leafWidth).toBe(opened.workWidth);
+        expect(opened.workContentWidth).toBeGreaterThanOrEqual(drawerPolicy.work.reading);
+        expect(opened.workInteractive).toBe(true);
+        const moving = resolveDrawerAssembly(width, 300, 1, .5);
+        expect(moving.workContentWidth).toBe(opened.workContentWidth);
+        expect(moving.workInteractive).toBe(false);
+      } else {
+        expect(opened.leafWidth).toBe(opened.workWidth);
+        expect(opened.workInteractive).toBe(false);
+      }
     }
   });
 

@@ -7,7 +7,7 @@ import {
   type AgentChatConfig,
   parseAgentChatConfig,
   type GrowthSnapshot,
-  type MemoryItem,
+  type AgentMemoryEntry,
   type SkillItem,
   type AgentExecuteTurnInput,
   type AgentTurnStreamError,
@@ -60,9 +60,9 @@ export class AgentService {
     return getAgentGrowthSnapshot(agentId);
   }
 
-  async getMemories(agentId: string): Promise<MemoryItem[]> {
-    const { getAgentMemories } = await import('./desktop_api');
-    return getAgentMemories(agentId);
+  async getMemories(agentId: string): Promise<AgentMemoryEntry[]> {
+    const { listAgentMemories } = await import('./desktop_api');
+    return listAgentMemories(agentId);
   }
 
   async getSkills(agentId: string): Promise<SkillItem[]> {

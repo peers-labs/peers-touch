@@ -394,7 +394,11 @@ class MobileSimulatorRuntimeBinding:
         selector: str,
         *,
         expected_text: str = "",
+        expected_value: str | None = None,
     ) -> dict[str, object]:
+        value_match = {} if expected_value is None else {
+            "expectedValue": self._semantic_text(
+                expected_value, "expected value", limit=65536, allow_empty=True)}
         return self._semantic_operation(
             "semantic_observe",
             client_id,
@@ -410,6 +414,7 @@ class MobileSimulatorRuntimeBinding:
                     limit=65536,
                     allow_empty=True,
                 ),
+                **value_match,
             },
             state_field="matched",
         )
@@ -738,12 +743,18 @@ def validate_scope_projection(value: object) -> dict[str, Any]:
     navigation = _mapping(scope.get("navigation"), "navigation scope")
     if set(navigation) != {
         "primaryRouteId",
+        "messagePane",
+        "momentsPane",
         "detailKeys",
         "overlayRouteId",
     }:
         raise DriverError("Mobile navigation scope has an invalid shape")
     if not isinstance(navigation.get("primaryRouteId"), str):
         raise DriverError("Mobile primary route identity is invalid")
+    if navigation.get("messagePane") not in ("chats", "contacts"):
+        raise DriverError("Mobile message pane is invalid")
+    if navigation.get("momentsPane") not in ("feed", "circles"):
+        raise DriverError("Mobile Moments pane is invalid")
     detail_keys = navigation.get("detailKeys")
     if not isinstance(detail_keys, list) or any(
         not isinstance(item, str) for item in detail_keys

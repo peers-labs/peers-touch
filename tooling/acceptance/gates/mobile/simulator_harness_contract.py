@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 
+SOCIAL_SAME_STATION_MIXED_GATE_ID = "social-same-station-mobile-desktop-e2e"
+
 CHAT_MIXED_NATIVE_GATE_IDS = frozenset(
     {
         "chat-lifecycle-call-resolution-e2e",
@@ -10,6 +12,7 @@ CHAT_MIXED_NATIVE_GATE_IDS = frozenset(
         "chat-lifecycle-mixed-client-multi-device-e2e",
         "chat-lifecycle-mixed-client-same-station-e2e",
         "station-access-session-class-suite-e2e",
+        SOCIAL_SAME_STATION_MIXED_GATE_ID,
     }
 )
 SOCIAL_CROSS_STATION_MIXED_GATE_IDS = frozenset(
@@ -67,6 +70,7 @@ CHAT_MIXED_NATIVE_CHILD_HARNESS_ACTIONS = frozenset(
         "lifecycle.resume",
         "lifecycle.scope.read",
         "lifecycle.suspend",
+        "lifecycle.waitReady",
         "messaging.attachment.open",
         "messaging.attachment.stage",
         "messaging.command.read",
@@ -83,6 +87,7 @@ CHAT_MIXED_NATIVE_CHILD_HARNESS_ACTIONS = frozenset(
         "navigation.snapshot",
         "recovery.snapshot",
         "rejectCall",
+        "settings.profile.read",
         "social.projection.read",
         "social.reconcile",
     }
@@ -94,8 +99,10 @@ SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS = frozenset(
         "getRealtimeDevice",
         "lifecycle.restart",
         "lifecycle.scope.read",
+        "lifecycle.waitReady",
         "messaging.reconcile",
-        "moments.private.acceptance.prepareKeys",
+        "recovery.backup.fixture.prepare",
+        "recovery.backup.inventory",
         "moments.private.comment.submit",
         "moments.private.comments.read",
         "moments.private.interaction.replay",
@@ -132,6 +139,8 @@ STATION_ACCESS_NATIVE_CHILD_HARNESS_ACTIONS = frozenset(
 
 
 def child_callable_harness_actions(gate_id: str) -> frozenset[str]:
+    if gate_id == SOCIAL_SAME_STATION_MIXED_GATE_ID:
+        return SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
     if gate_id in CHAT_MIXED_NATIVE_GATE_IDS:
         return CHAT_MIXED_NATIVE_CHILD_HARNESS_ACTIONS
     if gate_id in SOCIAL_CROSS_STATION_MIXED_GATE_IDS:

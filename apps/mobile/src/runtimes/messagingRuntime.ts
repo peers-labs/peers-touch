@@ -216,13 +216,20 @@ export function createMessagingRuntimeDescriptor(): MobileRuntimeDescriptor {
       unsubscribeNavigation = null;
       unlistenProjection?.();
       unlistenProjection = null;
-      await transition;
-      await projectionDelivery;
       const scope = activeScope;
       clearActiveProjectionScope();
-      if (scope) {
-        await messagingDeactivate(scope);
-      }
+      // Native stop cancels worker reconciliation; draining it first can
+      // consume the teardown deadline before cancellation is requested.
+      const [stopped] = await Promise.allSettled([
+        scope ? messagingDeactivate(scope) : Promise.resolve(),
+        transition,
+        projectionDelivery,
+      ]);
+      // An activation already in flight may return after the initial fence.
+      const lateScope = activeScope;
+      clearActiveProjectionScope();
+      if (lateScope) await messagingDeactivate(lateScope);
+      if (stopped.status === 'rejected') throw stopped.reason;
       return {
         runtimeId: 'messaging',
         success: true,
@@ -292,35 +299,50 @@ async function reconcileStartupMessagingSession(): Promise<void> {
 
 export async function preflightActiveMessagingIdentityRecovery(): Promise<boolean> {
   const session = admittedSession(useAuthStore.getState());
-  if (!session || !activeScope || !sameAccount(activeScope, accountInput(session))) {
+  // Recovery uses admitted account access even when Messaging activation
+  // failed. The native command validates that exact authenticated session.
+  if (!session) {
     throw new Error('mobile.messaging.identityRecoveryScopeMissing');
   }
+  const expectedSessionKey = sessionKey(session);
   const result = await messagingRecoveryPreflight({
     ...accountInput(session),
     sessionId: session.sessionId,
     lifecycleGeneration: session.lifecycleGeneration,
   });
+  if (sessionKey(admittedSession(useAuthStore.getState())) !== expectedSessionKey) {
+    throw new Error('mobile.messaging.identityRecoveryScopeMissing');
+  }
   return result.recoveryAvailable;
 }
 
 export async function recoverActiveMessagingIdentity(): Promise<void> {
   const session = admittedSession(useAuthStore.getState());
-  if (!session || !activeScope || !sameAccount(activeScope, accountInput(session))) {
+  if (!session) {
     throw new Error('mobile.messaging.identityRecoveryScopeMissing');
   }
+  const expectedSessionKey = sessionKey(session);
   const status = await messagingRecoverIdentity({
     ...accountInput(session),
     sessionId: session.sessionId,
     lifecycleGeneration: session.lifecycleGeneration,
   });
+  if (sessionKey(admittedSession(useAuthStore.getState())) !== expectedSessionKey) {
+    throw new Error('mobile.messaging.identityRecoveryScopeMissing');
+  }
   if (!status.profileId || !status.deviceId) {
     throw new Error('mobile.messaging.identityRecoveryRuntimeMissing');
   }
+  activeScope = accountInput(session);
+  activeSessionScopeKey = expectedSessionKey;
   activeProfileId = status.profileId;
   activeDeviceId = status.deviceId;
   activeGeneration = status.activationGeneration;
   lastDeliveredLaneSequence = status.laneSequence;
   await reconcileStartupMessagingSession();
+  if (sessionKey(admittedSession(useAuthStore.getState())) !== expectedSessionKey) {
+    throw new Error('mobile.messaging.identityRecoveryScopeMissing');
+  }
   publishProjectionScope();
 }
 
@@ -332,7 +354,8 @@ function enqueueSessionTransition(
   const task = runRuntimeSessionTransition({
     previous: transition,
     context,
-    isScopeCurrent: () => sessionKey(admittedSession(useAuthStore.getState())) === sessionKey(session),
+    isScopeCurrent: () => activeRuntimeReadinessPort === readinessPort
+      && sessionKey(admittedSession(useAuthStore.getState())) === sessionKey(session),
     run: async (isCurrent) => {
       await synchronizeSession(session, isCurrent);
       if (isCurrent()) readinessPort.observeReady();
@@ -372,7 +395,7 @@ async function synchronizeSession(
   activeGeneration = status.activationGeneration;
   lastDeliveredLaneSequence = status.laneSequence;
   await reconcileStartupMessagingSession();
-  publishProjectionScope();
+  if (isCurrent()) publishProjectionScope();
 }
 
 function enqueueProjectionDelivery(event: MessagingProjectionEvent): void {

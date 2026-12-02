@@ -63,6 +63,9 @@ message PublishContentPreKeysRequest {
   repeated ContentOneTimePreKey prekeys = 5;
   string command_id = 6;
   ContentPreKeyClientProof proof = 7;
+  // Required for new actor-recovery publications. Empty for endpoint pools.
+  // Covered by the canonical command identifier and signed request digest.
+  string recovery_revision_id = 8;
 }
 
 message ContentPreKeyClaimTarget {

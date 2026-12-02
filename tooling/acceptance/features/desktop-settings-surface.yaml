@@ -1,0 +1,49 @@
+{
+  "id": "desktop-settings-surface",
+  "status": "active",
+  "product_area": "desktop-shell",
+  "owners": [
+    "apps/desktop/src/pages/SettingsPage.tsx",
+    "apps/desktop/src/components/settings/",
+    "apps/desktop/src/ui/northstar.css"
+  ],
+  "truth_sources": [
+    "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md#desktop-settings-组合与边界",
+    "packages/prototypes/shared/ui-system/settings/settings.css",
+    "Desktop Settings section registry and native painted surface"
+  ],
+  "visible_surfaces": [
+    {"type": "native-tauri", "route": "#/settings", "surface": "General / AI / Channels / Advanced"}
+  ],
+  "required_gates": ["desktop-primary-navigation-e2e"],
+  "acceptance": {
+    "visible": [
+      "All 21 registered consumer sections are reachable in the four confirmed groups, including Knowledge and Agent Growth",
+      "Every section uses the shared Settings column and one outer scroll owner",
+      "At wide and narrow window sizes, column insets, section spacing and control bounds remain coherent without horizontal overflow",
+      "Related rows share one white paper group, with one neutral outer hairline and internal row separators",
+      "Inner content does not add a second grey framed surface; controls and danger or trust notices preserve their semantic boundary",
+      "Native screenshots cover the top and bottom of each section; visual review remains a separately recorded human judgment",
+      "Ten non-submitting creation and import dialogs remain inside wide and narrow native windows, including the shared Cron editor",
+      "Numeric table columns retain their reading widths inside a local horizontal scroll area; page-level scrolling stays vertical",
+      "Public display name and Bio are changed through their real controls and read back from the revisioned Station Profile owner",
+      "Saved display name and Bio survive section remount and a complete native process replacement with retained identity storage",
+      "The account Settings Journey restores its original display name and Bio through the same controls",
+      "Language selection changes the visible navigation and survives a complete native process replacement",
+      "The screenshot shortcut recorder consumes its keys, its original native plugin registration succeeds, and global Search and Command Menu retain their exact combinations",
+      "Local language and shortcut preferences return to device defaults after logout and login through the original identity owner",
+      "The log page filters actual native records by text and severity, stops polling while paused, refreshes manually, resumes polling and exports the filtered records with separate line boundaries"
+    ]
+  },
+  "negative": [
+    "SSR, source-string tests, prototype-only probes or navigation clicks do not prove native visual quality",
+    "Geometry observations must not automatically produce UX_PASS",
+    "A missing or unvisited section must not be hidden by the observed count",
+    "Provider and Federation administration must not return to ordinary Desktop Settings",
+    "An old WebView stylesheet must not be recorded as current source",
+    "Display name and Bio persistence do not prove notification, privacy, permission, local preference or Desktop-to-Mobile Settings effects",
+    "A WebView reload cannot satisfy native process restart",
+    "A successful native shortcut registration does not prove a physical global keypress or screenshot permission",
+    "A one-actor Settings Gate does not prove isolation from a second actor"
+  ]
+}

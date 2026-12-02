@@ -50,6 +50,7 @@ pub mod profile;
 pub mod provider;
 pub mod realtime;
 pub mod runtime_evidence;
+pub mod runtime_diagnostics;
 pub mod search;
 pub mod skills;
 pub mod skills_market;

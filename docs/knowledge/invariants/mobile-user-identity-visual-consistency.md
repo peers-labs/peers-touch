@@ -27,6 +27,13 @@ color from the same canonical actor PTID before rendering; a less-complete post,
 comment, notification, or search DTO MUST NOT create a second visual identity.
 Interactive inputs and buttons MUST NOT use circular or full-pill geometry.
 
+`avatarAssetRuntime` owns authenticated Station downloads and cached image
+bytes. Its `source` identifies the asset; its `src` is the renderable result.
+`MobileAvatar` must pass `src` to the shared Avatar's image source. Passing the
+Station locator instead makes the browser issue an unauthenticated request and
+ignores the downloaded bytes. If no renderable result exists, retain the
+canonical identity fallback.
+
 ## Why this is non-negotiable
 
 An actor is a product identity, not a transport record. When a comment exposes
@@ -44,6 +51,9 @@ unrelated visual systems even when the underlying PTID is identical.
 - `rg "SocialAvatar|ant-avatar-circle" apps/mobile/src/pages/moments apps/mobile/src/features/social` must return zero hits.
 - `packages/prototypes/mobile/chat/scripts/check-layout.mjs` must report zero defects for Social avatar radius, fallback length, comment input radius, and send-button radius.
 - Native evidence must show equal name/avatar presentation for one PTID in a post and its comment.
+- Native profile-image evidence must show the selected avatar decoded in Me
+  and retained after restart. Component regressions separately require the
+  resolved bytes and fallback when only a locator is available.
 
 ## Crosswalks
 

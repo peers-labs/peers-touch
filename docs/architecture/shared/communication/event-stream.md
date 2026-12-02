@@ -528,6 +528,9 @@ particular:
 `apps/desktop/src/services/eventStream.ts`:
 
 - Single Tauri listener for `realtime.event`.
+- `appRuntime` owns installation and teardown. Native stream startup waits
+  for the same renderer bridge installation; a late listener registration
+  after teardown disposes its own handle.
 - Decodes protobuf with the generated Schema.
 - Dispatches into `eventBus` (existing) under typed event names:
   `realtime.message`, `realtime.receipt`, `realtime.typing`,

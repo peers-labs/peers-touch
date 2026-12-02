@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -16,12 +17,11 @@ from collections.abc import Mapping
 from tooling.acceptance.core import (
     EphemeralCapabilityBlocked, EphemeralCapabilityHandler, EphemeralHandlerCleanup,
 )
-from tooling.acceptance.fixtures.chat_native_reset import (
-    _deployment_compose_project, _remote_transport,
-)
+from tooling.acceptance.fixtures.chat_native_reset import _deployment_compose_project
 from tooling.acceptance.fixtures.social_feed_notification import (
     CONTROL_SCRIPT, PROFILE_PATTERN,
 )
+from tooling.acceptance.transports.ssh import SshTransport
 
 CAPABILITY_ID = "social-private-delivery"
 PROBE = Path(__file__).with_name("social_private_delivery_probe.go")
@@ -51,7 +51,7 @@ fi
 [ "$(stat -c '%a:%u' "$root")" = "700:$(id -u)" ] || exit 23
 if [ "$operation" = install ]; then
   printf '%s' "$digest" > "$root/binding"
-  base64 -d > "$root/probe"
+  base64 -d | gzip -dc > "$root/probe"
   chmod 0700 "$root/probe"
 fi
 [ ! -L "$root/binding" ] || exit 24
@@ -83,6 +83,7 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
     def __init__(self, *, repo_root: Path, source_commit: str, run_id: str,
                  source_deployment: Mapping[str, str],
                  receiver_deployment: Mapping[str, str],
+                 source_transport: SshTransport, receiver_transport: SshTransport,
                  source_station: str, receiver_station: str,
                  receiver_origin: str, receiver_actor: str, outsider_actor: str,
                  receiver_profile: str) -> None:
@@ -96,17 +97,15 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
                 or receiver_actor == outsider_actor):
             raise ValueError("private delivery fixture binding is invalid")
         self.repo_root = repo_root
-        self._deployments = {
-            "source": dict(source_deployment), "receiver": dict(receiver_deployment),
-        }
-        self._projects = {
-            role: _deployment_compose_project(values)
-            for role, values in self._deployments.items()
-        }
         if any(values.get("PT_DEPLOY_ROLE") != "station"
                or values.get("PT_DEV_RESET_POLICY") == "stable"
-               for values in self._deployments.values()):
+               for values in (source_deployment, receiver_deployment)):
             raise ValueError("private delivery fixture requires reviewed Stations")
+        self._projects = {
+            "source": _deployment_compose_project(dict(source_deployment)),
+            "receiver": _deployment_compose_project(dict(receiver_deployment)),
+        }
+        self._transports = {"source": source_transport, "receiver": receiver_transport}
         self._scope = {
             "sourceCommit": source_commit, "runId": run_id,
             "sourceStation": source_station, "targetStation": receiver_station,
@@ -143,7 +142,7 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
 
     def _remote(self, role: str, argv: list[str], *, deadline: float,
                 cancellation: threading.Event, wire: str | None = None) -> str:
-        result = _remote_transport(self._deployments[role]).run_argv(
+        result = self._transports[role].run_argv(
             argv, input_text=wire, check=False,
             timeout=min(25, self._remaining(deadline, cancellation)),
         )
@@ -252,9 +251,9 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
     def prepare(self) -> None:
         """Build and install once, before any Suite Scenario starts."""
         options = {"deadline": time.monotonic() + 180, "cancellation": threading.Event()}
-        binaries: dict[str, tuple[bytes, str]] = {}
+        binaries: dict[str, tuple[str, str]] = {}
         with tempfile.TemporaryDirectory(prefix="social-private-delivery-") as temporary:
-            for role in self._deployments:
+            for role in self._transports:
                 self._verify(role, **options)
                 machine = self._remote(role, ["uname", "-m"], **options)
                 arch = {"aarch64": "arm64", "x86_64": "amd64"}.get(machine)
@@ -265,7 +264,7 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
                     if hashlib.sha256(PROBE.read_bytes()).hexdigest() != self._source_digest:
                         raise ValueError("private delivery fixture source changed")
                     built = subprocess.run(
-                        ["go", "build", "-o", str(output), str(PROBE)],
+                        ["go", "build", "-ldflags=-s -w", "-o", str(output), str(PROBE)],
                         cwd=self.repo_root / "apps/station/frame",
                         env={**os.environ, "GOOS": "linux", "GOARCH": arch, "CGO_ENABLED": "0"},
                         capture_output=True, text=True, check=False,
@@ -274,13 +273,16 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
                     if built.returncode:
                         raise ValueError("private delivery fixture compilation failed")
                     data = output.read_bytes()
-                    binaries[arch] = data, hashlib.sha256(data).hexdigest()
-                data, digest = binaries[arch]
+                    packed = gzip.compress(data, compresslevel=3, mtime=0)
+                    binaries[arch] = (
+                        base64.b64encode(packed).decode("ascii"),
+                        hashlib.sha256(data).hexdigest(),
+                    )
+                wire, digest = binaries[arch]
                 self._remote(role, ["docker", "exec", f"{self._projects[role]}-postgres-1",
                                     "ls", "-d", "/tmp"], **options)
                 self._attempted[role] = digest
-                observed = self._control(role, "install", digest, **options,
-                                         wire=base64.b64encode(data).decode("ascii"))
+                observed = self._control(role, "install", digest, **options, wire=wire)
                 if observed != "INSTALLED":
                     raise ValueError("private delivery fixture installation was not acknowledged")
                 self._installed[role] = digest
@@ -347,7 +349,7 @@ class SocialPrivateDeliveryHandler(EphemeralCapabilityHandler):
             self._scope.clear()
             self._hold_scope.clear()
             self._hold_rule = None
-            self._deployments.clear()
+            self._transports.clear()
             self._closed = True
         return complete
 

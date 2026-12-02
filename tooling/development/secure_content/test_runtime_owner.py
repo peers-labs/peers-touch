@@ -3406,12 +3406,14 @@ class RuntimeOwnerTest(unittest.TestCase):
                 secondary_url="http://secondary-transport",
                 primary_peer_id="primary-peer",
                 secondary_peer_id="secondary-peer",
+                primary_deployment_environment="reviewed-primary",
+                secondary_deployment_environment="reviewed-secondary",
                 primary_product_url="https://primary-product",
                 fixture_epoch="fixture-epoch",
                 cleanup_stack=cleanup,
             )
             self.assertEqual(
-                "station-fedlab-a,station-fedlab-b",
+                "reviewed-primary,reviewed-secondary",
                 os.environ[
                     runtime_owner_module.RESET_ENVIRONMENTS_AUTHORIZATION_ENV
                 ],
@@ -3430,8 +3432,8 @@ class RuntimeOwnerTest(unittest.TestCase):
         )
         self.assertEqual(
             [
-                "station-fedlab-a",
-                "station-fedlab-b",
+                "reviewed-primary",
+                "reviewed-secondary",
             ],
             [item.args[1] for item in seed.call_args_list],
         )
@@ -3457,12 +3459,12 @@ class RuntimeOwnerTest(unittest.TestCase):
             call(
                 "http://primary-transport",
                 expected_federation,
-                "station-fedlab-a",
+                "reviewed-primary",
             ),
             call(
                 "http://secondary-transport",
                 expected_federation,
-                "station-fedlab-b",
+                "reviewed-secondary",
             ),
         ))
 

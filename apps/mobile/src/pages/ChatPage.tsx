@@ -43,6 +43,7 @@ import {
   markChatAttachmentDraftsSubmitted,
   markSubmittedChatAttachmentDraftsFailed,
   patchChatAttachmentDraft,
+  rebindRecoveredChatAttachmentDrafts,
   readyChatAttachmentStages,
   type MobileChatAttachmentDraft,
 } from '../features/chat/chatAttachmentDraftState';
@@ -122,6 +123,10 @@ import { MemberRole } from '../gen/proto/domain/chat/conversation_pb';
 import { ChatStorageOperationState } from '../gen/proto/domain/chat/storage_pb';
 import { MobileDraftSurfaceKind } from '../gen/proto/domain/mobile/reliability_pb';
 import { getDraftRestorationPort } from '../runtimes/commandRuntime';
+import {
+  currentMessagingProjectionScope,
+  subscribeMessagingProjectionScope,
+} from '../runtimes/messagingRuntime';
 import { secureRandomUuid } from '../utils/randomIdentity';
 import {
   chatStorageReleasedBytes,
@@ -390,6 +395,18 @@ function ChatPageInner({
   const draftScopeKey = authSession
     ? `${authSession.stationPeerId}:${authSession.actorRef.ptid}:${authSession.deviceId}`
     : '';
+  const messagingActivationGeneration = useSyncExternalStore(
+    subscribeMessagingProjectionScope,
+    () => {
+      const scope = currentMessagingProjectionScope();
+      return scope && authSession
+        && scope.stationPeerId === authSession.stationPeerId
+        && scope.actorPtid === authSession.actorRef.ptid
+        && scope.deviceId === authSession.deviceId
+        ? scope.activationGeneration : 0;
+    },
+    () => 0,
+  );
   const draftSessionRef = useRef(authSession);
   const translateRef = useRef(t);
   draftSessionRef.current = authSession;
@@ -712,8 +729,11 @@ function ChatPageInner({
   // --- Side effects: persist the old target, then restore the new target ---
   useEffect(() => {
     const authSession = draftSessionRef.current;
+    // A suspended/replaced native engine cannot issue current preview grants.
+    if (authSession && activeConversationId && messagingActivationGeneration === 0) return;
     const scope = `${draftScopeKey}:${activeConversationId}`;
-    if (restoredComposerScope.current === scope) return;
+    const restorationScope = `${scope}:${messagingActivationGeneration}`;
+    if (restoredComposerScope.current === restorationScope) return;
     const preserveDraft = initializedComposerScope.current === scope;
     initializedComposerScope.current = scope;
     const loadGeneration = draftLoadGenerationRef.current + 1;
@@ -751,7 +771,7 @@ function ChatPageInner({
     }
 
     if (!authSession || !activeConversationId) {
-      restoredComposerScope.current = scope;
+      restoredComposerScope.current = restorationScope;
       return;
     }
     const stationPeerId = authSession.stationPeerId;
@@ -770,16 +790,16 @@ function ChatPageInner({
           stageIds: saved?.stagedAttachmentIds ?? [],
         });
         const restored = recoveredComposerDraft(saved, native);
-        if (
-          draftLoadGenerationRef.current !== loadGeneration
-          || (!preserveDraft && (draftValueRef.current
-            || replyToMessageUlidRef.current
-            || encryptedAttachmentRefsRef.current.length > 0
-            || attachmentDraftsRef.current.length > 0))
-        ) {
-          return;
-        }
-        if (!preserveDraft) {
+        if (draftLoadGenerationRef.current !== loadGeneration) return;
+        // New input owns the text/reply fields, but unsent native sources still
+        // belong in the composer. Skipping their restoration hides attachments
+        // that would otherwise reappear on the next process restart.
+        const hasCurrentComposerIntent = Boolean(
+          draftValueRef.current || replyToMessageUlidRef.current
+          || encryptedAttachmentRefsRef.current.length > 0
+          || attachmentDraftsRef.current.length > 0,
+        );
+        if (!preserveDraft && !hasCurrentComposerIntent) {
           draftValueRef.current = restored.text;
           replyToMessageUlidRef.current = restored.replyToMessageId;
           encryptedAttachmentRefsRef.current = restored.encryptedAttachmentRefs;
@@ -830,13 +850,24 @@ function ChatPageInner({
           recovered.forEach(item => releaseDraftPreview(authSession, item));
           return;
         }
-        setAttachmentDrafts(current => {
-          const present = new Set(current.flatMap(item => [item.id, item.attachment?.stageId]));
-          const added = recovered.filter(item => !present.has(item.id));
-          recovered.filter(item => present.has(item.id)).forEach(item => releaseDraftPreview(authSession, item));
-          return [...current, ...added];
-        });
-        restoredComposerScope.current = scope;
+        const rebindDrafts = (current: readonly MobileChatAttachmentDraft[]) => {
+          const rebound = rebindRecoveredChatAttachmentDrafts(
+            current, recovered, discardedAttachmentDraftIdsRef.current,
+          );
+          rebound.released.forEach(item => releaseDraftPreview(authSession, item));
+          return rebound.drafts;
+        };
+        // Editing temporarily owns the unsent draft. Resolve that owner after
+        // grant acquisition, since editing may begin or finish while it awaits.
+        const suspended = suspendedComposerRef.current;
+        if (suspended) {
+          suspendedComposerRef.current = {
+            ...suspended, attachments: rebindDrafts(suspended.attachments),
+          };
+        } else {
+          setAttachmentDrafts(rebindDrafts);
+        }
+        restoredComposerScope.current = restorationScope;
       })
       .catch((draftError) => {
         if (draftLoadGenerationRef.current !== loadGeneration) return;
@@ -851,6 +882,7 @@ function ChatPageInner({
     activeConversationId,
     activeSessionUlid,
     draftScopeKey,
+    messagingActivationGeneration,
     draftPort,
     setAttachmentDrafts,
   ]);
@@ -1192,6 +1224,7 @@ function ChatPageInner({
         await discardStagedAttachments(authSession, [removed]);
       }
       discardedAttachmentDraftIdsRef.current.add(id);
+      if (removed.attachment) discardedAttachmentDraftIdsRef.current.add(removed.attachment.stageId);
       setAttachmentDrafts((drafts) => drafts.filter((item) => item.id !== id));
       releaseDraftPreview(authSession, removed);
       enqueueDraftPersistence(activeConversationId, {

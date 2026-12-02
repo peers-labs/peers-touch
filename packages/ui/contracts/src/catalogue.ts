@@ -56,10 +56,10 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     invalidCombinations: 'Fixture data or Native IO in UI; copied card anatomy; unknown/private plaintext rendered as verified public text.',
     lifecycleAndCleanup: 'Menus and reaction popovers release focus/listeners on dismiss/unmount; author forwards the original trigger ref. commentsOpen hides the retained owner slot; owner pauses reads. Row arrival retires after animation or a bounded fallback even while hidden.',
     accessibility: 'Named keyboard author/menu/reaction/comment actions, aria-pressed and expanded, localized copy, preserved origin focus.',
-    variantAxes: ['embedded=true/false', 'comments=owner slot', 'execution=per-kind', 'resource=owner slot', 'scope=value/query/disabled'],
+    variantAxes: ['embedded=true/false', 'comments=owner slot', 'execution=per-kind', 'resource=owner slot', 'scope=value/query/disabled', 'pickerLayout=pointer/touch'],
     geometryAndMotion: 'Confirmed glass 16×18 card inset, 48px author, 320-character expansion; wrapping reaction chips and one stable action row. Only explicitly new comment rows fade and move 4px within their own slot; reduced motion disables arrival.',
     extremeData: 'Long name/text/source, nine images, zero comments/reactions, pending and unavailable kind, narrow card.',
-    publicContractFields: 'postId/copy/author/text/trust/notice/attachments/content/actions/comments/commentsOpen/dialogs/menuActions/embedded; commentId/avatar/author/content/time/actions/replies/composer/own/depth/highlighted/arrival/reaction(count,liked,label,pending,error,onActivate,retry(label,onActivate)); composer children/status/invalid; scope value/options/onChange/query/onQueryChange/copy/actionId/onAction/disabled'
+    publicContractFields: 'postId/copy/author/text/trust/notice/attachments/content/actions/comments/commentsOpen/dialogs/menuActions/embedded; reactionBar reactions/commentCount/commentsOpen/pickerOpen/onPickerOpenChange/pickerLayout/onToggleReaction/onToggleComments/trailingAction/status; commentId/avatar/author/content/time/actions/replies/composer/own/depth/highlighted/arrival/reaction(count,liked,label,pending,error,onActivate,retry(label,onActivate)); composer children/status/invalid; scope value/options/onChange/query/onQueryChange/copy/actionId/onAction/disabled'
   },
   {
     id: 'ui.spec.socialprofile', title: 'UserProfileHeader / StatGrid',
@@ -708,7 +708,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Directory/Model/Form Owner供真实候选和权限；UI管选择投影",
-    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；MultiSelect另有ChipList与Remove。",
+    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；ValueSummary 占剩余宽度并截断，展开箭头固定在触发器 trailing slot；MultiSelect另有ChipList与Remove。",
     "statePolicy": "closed→open→querying/options/failed→choose→draft；multi选择不每次关闭；失效已选值保留可读信息并要求修正。",
     "invalidCombinations": "自由文本当合法ID、多选截断无数量、菜单关闭自动保存、加载时清空既有选择。",
     "lifecycleAndCleanup": "query取消、选中按stableID；dataset切换不把旧ID解释为新对象；关闭不清已选draft。",
@@ -2550,7 +2550,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "purpose=read-table/interactive-grid；默认 read-table。",
       "data=client/server；默认 server，sort语义与来源一致。",
       "selection=none/single/multiple；默认 none。",
-      "scale=ordinary/virtual；默认 ordinary。",
+      "scale=ordinary/virtual；默认 ordinary；数值 column.width 是最小阅读宽度，responsive=scroll 时横向滚动，不压成逐字表头。",
       "Web presentation=standalone/embedded，默认 standalone；embedded 复用宿主 surface。",
       "Web responsive=scroll/collapse，默认 scroll；480px 容器下 compactHidden 与 compactSummary 配对。"
     ],
@@ -3151,7 +3151,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "implementationRefs": [
       "packages/ui/web/src/layout.tsx"
     ],
-    "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#card",
+    "specimenRef": "packages/prototypes/shared/ui-system/ElementSamples.tsx#Card",
     "platformSupport": [
       {
         "renderer": "web",
@@ -3174,7 +3174,8 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "role=reading/action/recovery；默认 reading。",
       "activation=none/navigate；默认 none，动作区另有按钮。",
-      "emphasis=flat/selected；默认 flat，选中不等于hover。"
+      "emphasis=flat/selected；默认 flat，选中不等于hover。",
+      "appearance=contained/plain；默认 contained；plain 内容共享父级表面，无描边、填充、圆角、阴影与额外内缩。"
     ],
     "geometryAndMotion": "统一标题/body/action轨道；高度由内容；不默认多层shadow或圆角巨卡。",
     "extremeData": "长摘要、多动作、缺图、失败对象、批量card与200%字。",

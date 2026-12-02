@@ -291,7 +291,6 @@ export function MomentComposer({
   onClose,
 }: MomentComposerProps) {
   const { t } = useMobileI18n();
-  const [publicWriteRejected, setPublicWriteRejected] = useState(false);
   const lifecycle = useLifecycleKernel();
   const keyboardOverlapHeight = useVisualKeyboardOverlap();
   const composerStyle = useMemo(
@@ -733,13 +732,6 @@ export function MomentComposer({
     if (!await persistDraftNow(text, audience, successfulMediaRefs)) {
       return;
     }
-    if (isPublicSocialAudience(audience)) {
-      setPublicWriteRejected(true);
-      notifyError(t('mobile.moments.publicSignedWriteRequired'));
-      return;
-    }
-    setPublicWriteRejected(false);
-
     setPublishing(true);
     if (isPublicSocialAudience(audience)) {
       try {
@@ -825,7 +817,7 @@ export function MomentComposer({
       notifyError(t('mobile.moments.imageReadbackFailed'));
     } else if (result.route === 'PUBLIC' && !result.outcome.ok) {
       setPublishing(false);
-      notifyError(result.outcome.error.message);
+      notifyError(t(result.outcome.error.message));
     } else if (result.route === 'PRIVATE') {
       setPublishing(false);
       notifyError(
@@ -882,97 +874,99 @@ export function MomentComposer({
           </button>
         </header>
 
-        {persistenceFailure && (
-          <div
-            className="moments-state moments-state--error"
-            data-draft-failure={persistenceFailure.operation}
-            data-product-surface="moments.composer-draft-failed"
-            role="alert"
-          >
-            <Icon iconId="warning" size={18} aria-hidden="true" />
-            <span className="moment-composer-draft-failure-detail">
-              {t('common.state.error')}: {persistenceFailure.message}
-            </span>
-            <Button
-              actionId="social-composer-draft-retry"
-              emphasis="quiet"
-              density="compact"
-              execution={saving || discarding ? 'pending' : 'idle'}
-              leading={<Icon iconId="rotate-ccw" size={14} />}
-              onActivate={() => void handlePersistenceRetry()}
-            >
-              {t('common.action.retry')}
-            </Button>
-          </div>
-        )}
-
-        <textarea
-          className="moment-composer-textarea"
-          value={text}
-          data-acceptance-id="social-composer-text"
-          aria-label={t('mobile.moments.placeholder')}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={t('mobile.moments.placeholder')}
-          maxLength={5000}
-          disabled={editingDisabled}
-        />
-
-        {(pendingImages.length > 0 || slotsLeft > 0) && (
-          <div
-            className="moment-composer-media"
-            aria-label={t('mobile.moments.attachImage', {
-              count: pendingImages.length,
-              max: MAX_IMAGES_PER_POST,
-            })}
-          >
-          {pendingImages.map((item, index) => (
+        <div className="moment-composer-content">
+          {persistenceFailure && (
             <div
-              className={`moment-composer-media-preview ${item.status}`}
-              data-product-surface={`moments.composer-media-${
-                item.status === 'done' ? 'ready' : item.status
-              }`}
-              key={item.localId}
-              style={createMomentMediaPreviewStyle(index)}
+              className="moments-state moments-state--error"
+              data-draft-failure={persistenceFailure.operation}
+              data-product-surface="moments.composer-draft-failed"
+              role="alert"
             >
-              {item.status === 'error' && item.stagedHandle && (
-                <button
-                  type="button"
-                  className="moment-composer-media-retry"
-                  disabled={editingDisabled}
-                  onClick={() => retryImage(item.localId)}
-                  aria-label={t('mobile.moments.retryImage')}
-                >
-                  <Icon iconId="rotate-ccw" size={15} />
-                </button>
-              )}
-              <button
-                type="button"
-                className="moment-composer-media-remove"
-                disabled={editingDisabled}
-                onClick={() => removeImage(item.localId)}
-                aria-label={t('mobile.moments.removeImage')}
+              <Icon iconId="warning" size={18} aria-hidden="true" />
+              <span className="moment-composer-draft-failure-detail">
+                {t('common.state.error')}: {persistenceFailure.message}
+              </span>
+              <Button
+                actionId="social-composer-draft-retry"
+                emphasis="quiet"
+                density="compact"
+                execution={saving || discarding ? 'pending' : 'idle'}
+                leading={<Icon iconId="rotate-ccw" size={14} />}
+                onActivate={() => void handlePersistenceRetry()}
               >
-                <Icon iconId="close" size={15} />
-              </button>
+                {t('common.action.retry')}
+              </Button>
             </div>
-          ))}
-          {slotsLeft > 0 && (
-            <button
-              type="button"
-              className="moment-composer-media-add"
-              data-acceptance-id="social-composer-media-add"
-              disabled={editingDisabled}
-              onClick={() => void handlePickImages()}
+          )}
+
+          <textarea
+            className="moment-composer-textarea"
+            value={text}
+            data-acceptance-id="social-composer-text"
+            aria-label={t('mobile.moments.placeholder')}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={t('mobile.moments.placeholder')}
+            maxLength={5000}
+            disabled={editingDisabled}
+          />
+
+          {(pendingImages.length > 0 || slotsLeft > 0) && (
+            <div
+              className="moment-composer-media"
               aria-label={t('mobile.moments.attachImage', {
                 count: pendingImages.length,
                 max: MAX_IMAGES_PER_POST,
               })}
             >
-              <Icon iconId="image-plus" size={24} />
-            </button>
+              {pendingImages.map((item, index) => (
+                <div
+                  className={`moment-composer-media-preview ${item.status}`}
+                  data-product-surface={`moments.composer-media-${
+                    item.status === 'done' ? 'ready' : item.status
+                  }`}
+                  key={item.localId}
+                  style={createMomentMediaPreviewStyle(index)}
+                >
+                  {item.status === 'error' && item.stagedHandle && (
+                    <button
+                      type="button"
+                      className="moment-composer-media-retry"
+                      disabled={editingDisabled}
+                      onClick={() => retryImage(item.localId)}
+                      aria-label={t('mobile.moments.retryImage')}
+                    >
+                      <Icon iconId="rotate-ccw" size={15} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="moment-composer-media-remove"
+                    disabled={editingDisabled}
+                    onClick={() => removeImage(item.localId)}
+                    aria-label={t('mobile.moments.removeImage')}
+                  >
+                    <Icon iconId="close" size={15} />
+                  </button>
+                </div>
+              ))}
+              {slotsLeft > 0 && (
+                <button
+                  type="button"
+                  className="moment-composer-media-add"
+                  data-acceptance-id="social-composer-media-add"
+                  disabled={editingDisabled}
+                  onClick={() => void handlePickImages()}
+                  aria-label={t('mobile.moments.attachImage', {
+                    count: pendingImages.length,
+                    max: MAX_IMAGES_PER_POST,
+                  })}
+                >
+                  <Icon iconId="image-plus" size={24} />
+                </button>
+              )}
+            </div>
           )}
-          </div>
-        )}
+        </div>
 
         <button
           type="button"
@@ -992,11 +986,6 @@ export function MomentComposer({
           <Icon iconId="chevron-right" size={17} />
         </button>
 
-        {publicWriteRejected && audience && isPublicSocialAudience(audience) && (
-          <span className="moment-composer-validation" role="alert" data-acceptance-id="social-public-write-rejected">
-            {t('mobile.moments.publicSignedWriteRequired')}
-          </span>
-        )}
         {!audience && (
           <span
             className="moment-composer-validation"

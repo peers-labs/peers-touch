@@ -42,13 +42,13 @@ function App() {
   const surfaceTransition = useWindowSurface(viewState);
   const isReadyTransition = viewState === 'ready';
   const mountReadyShell =
-    isReadyTransition && surfaceTransition.readySurfaceSettled;
+    isReadyTransition && surfaceTransition.readyShellMayMount;
 
   return (
     <AppFeedbackContext.Provider value={feedback}>
       {isReadyTransition ? (
-        // The heavy shell mounts only after its frame is settled; the veil
-        // covers the gap so the ready shell never paints at an interim width.
+        // Normally the shell mounts at the confirmed frame behind the veil.
+        // The bounded veil failsafe can also release it if native work stalls.
         mountReadyShell ? <ReadyView lifecycle={lifecycle} /> : null
       ) : (
         <View lifecycle={lifecycle} />

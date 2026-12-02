@@ -43,7 +43,7 @@ const cssSource = await readFile(
 assert.ok(cssSource.includes('viewport-fit=cover'), 'viewport meta must cover safe areas');
 assert.ok(cssSource.includes('interactive-widget=resizes-content'), 'keyboard must resize content');
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, channel: process.env.PROTOTYPE_BROWSER_CHANNEL });
 const captures = [];
 try {
   for (const viewport of viewports) {
@@ -61,7 +61,9 @@ try {
     const device = page.getByRole('region', { name: 'Mobile device preview' });
 
     async function open(scenario) {
-      await page.goto(`${url}/?scenario=${scenario}`);
+      const destination = new URL(url);
+      destination.searchParams.set('scenario', scenario);
+      await page.goto(destination.href);
       await device.waitFor();
       await page.waitForTimeout(400);
     }
@@ -247,7 +249,7 @@ try {
     const admitted = await measure(() => {
       const out = { defects: [] };
       if (document.querySelector('[data-access-gate]')) out.defects.push('gate-still-mounted-after-grant');
-      if (!document.querySelector('.ma-conv-item, .ma-rail-header')) out.defects.push('shell-not-admitted');
+      if (!document.querySelector('.ma-conv-item, [data-ma-page="chats"] .ma-primary-toolbar')) out.defects.push('shell-not-admitted');
       return out;
     });
     record('gate-grant-admits-shell', admitted.defects.length === 0, { id: admitted.defects[0] });
@@ -259,7 +261,7 @@ try {
       if (!rows.length) out.defects.push('no-conversations');
       rows.slice(0, 8).forEach(r => { if (r.getBoundingClientRect().height < 58) out.defects.push('conversation-row-under-58'); });
       // Header is the 52px compact icon segmented, not a titled page.
-      const header = document.querySelector('.ma-rail-header');
+      const header = document.querySelector('[data-ma-page="chats"] .ma-primary-toolbar');
       if (header && Math.abs(header.getBoundingClientRect().height - 52) > 1) out.defects.push('rail-header-not-52');
       // Avatars: square, rounded (never circular), group = member composite.
       const avatars = [...document.querySelectorAll('.ma-conv-item .pt-avatar')];
@@ -274,8 +276,8 @@ try {
       // 1) the nav segmented hugs its options and its labels NEVER wrap;
       // 2) the primary track never stretches into a wide empty bar;
       // 3) the last tool tile (＋) sits on the header's content right edge.
-      const railHeader = document.querySelector('.ma-rail-header');
-      const seg = document.querySelector('.ma-chat-subnav.pt-segmented');
+      const railHeader = header;
+      const seg = header?.querySelector('.ma-primary-scope .pt-segmented');
       if (!railHeader || !seg) out.defects.push('messages-top-scopes-missing');
       if (document.querySelectorAll('.pt-mobile-tabbar button').length !== 3) out.defects.push('bottom-nav-not-three');
       if (document.querySelector('[data-action-id="mobile.tab.contacts"]')) out.defects.push('contacts-is-bottom-tab');
@@ -305,21 +307,21 @@ try {
     record('chat-list', geometry.details.chatList.defects.length === 0, { id: geometry.details.chatList.defects[0] });
 
     // ── In-place rail search morph (never a page) ──
-    await device.locator('.ma-rail-header button[aria-label="搜索"]').click();
+    await device.locator('[data-action-id="ma.rail-search"]').click();
     await page.waitForTimeout(250);
     // Type first: the in-field clearable ✕ only renders with a non-empty value,
     // so the "no double cross" assertion must run in the typed state.
-    await device.locator('.ma-rail-search input').fill('x');
+    await device.locator('[data-ma-page="chats"] .ma-primary-search input').fill('x');
     await page.waitForTimeout(150);
     geometry.details.search = await measure(() => {
       const out = { defects: [] };
-      const field = document.querySelector('.ma-rail-search .pt-field-frame');
+      const field = document.querySelector('[data-ma-page="chats"] .ma-primary-search .pt-field-frame');
       if (!field) out.defects.push('search-did-not-morph');
       else if (Math.abs(field.getBoundingClientRect().height - 44) > 1) out.defects.push('search-field-not-44');
       if (document.querySelector('.pt-mobile-navbar-title')) out.defects.push('search-navigated-to-page');
       // One cancel affordance only: no in-field clearable ✕ next to the cancel button.
       if (field?.querySelector("[data-action-id='field.clear']")) out.defects.push('search-double-cross');
-      if (document.querySelectorAll('.ma-rail-header .ma-search-cancel').length !== 1) out.defects.push('search-cancel-missing');
+      if (document.querySelectorAll('[data-ma-page="chats"] .ma-search-cancel').length !== 1) out.defects.push('search-cancel-missing');
       return out;
     });
     record('search', geometry.details.search.defects.length === 0, { id: geometry.details.search.defects[0] });
@@ -687,7 +689,7 @@ try {
       if (!document.querySelector('[data-find-people-page]')) out.defects.push('find-people-page-missing');
       if (document.querySelector('.pt-bottom-sheet')) out.defects.push('find-people-opened-sheet');
       // "添加" must NOT be the in-place search morph.
-      if (document.querySelector('.ma-rail-search .pt-field-frame')) out.defects.push('add-opened-search');
+      if (document.querySelector('[data-ma-page="chats"] .ma-primary-search .pt-field-frame')) out.defects.push('add-opened-search');
       // The tab bar is suppressed while the sheet covers its strip.
       if (Array.from(document.querySelectorAll('.pt-mobile-tabbar')).some(node => node.getClientRects().length > 0)) out.defects.push('tabbar-not-suppressed');
       const search = document.querySelector('[data-action-id="contact.search"]');
@@ -771,7 +773,9 @@ try {
     await page.waitForTimeout(400);
     geometry.details.moments = await measure(() => {
       const out = { defects: [] };
-      const islandText = [...document.querySelectorAll('.ma-scope-island [data-action-id^="segment."]')]
+      const subbar = document.querySelector('[data-ma-page="moments"] .ma-primary-toolbar');
+      const island = subbar?.querySelector('.ma-primary-scope');
+      const islandText = [...(island?.querySelectorAll('[data-action-id^="segment."]') ?? [])]
         .map(e => e.textContent.trim()).join('/');
       if (!islandText.includes('动态') || !islandText.includes('圈友')) out.defects.push('scope-island-wrong');
       const cards = [...document.querySelectorAll('.ma-moment')];
@@ -781,8 +785,6 @@ try {
       });
       // Same primary/secondary split as the chat header: 动态/圈友 labels never
       // wrap; the ＋ tool tile rests on the subbar's content right edge.
-      const subbar = document.querySelector('.ma-moments-subbar');
-      const island = document.querySelector('.ma-scope-island');
       if (subbar && island) {
         [...island.querySelectorAll('.pt-button')].forEach(option => {
           const contentRect = option.querySelector('.pt-button-content')?.getBoundingClientRect();
@@ -801,17 +803,17 @@ try {
     // ＋ yield, and the field fills the row (only the close tile stays fixed).
     await device.locator("[data-action-id='ma.subbar-search']").click();
     await page.waitForTimeout(250);
-    await device.locator('.ma-subbar-search input').fill('x');
+    await device.locator('[data-ma-page="moments"] .ma-primary-search input').fill('x');
     await page.waitForTimeout(150);
     const momentsSearch = await measure(() => {
       const out = { defects: [] };
-      const subbar = document.querySelector('.ma-moments-subbar');
+      const subbar = document.querySelector('[data-ma-page="moments"] .ma-primary-toolbar');
       if (!subbar) { out.defects.push('subbar-missing'); return out; }
-      if (subbar.getAttribute('data-subbar-search') !== 'active') out.defects.push('search-not-active');
+      if (subbar.getAttribute('data-primary-search') !== 'active') out.defects.push('search-not-active');
       // Primary controls yield while searching.
-      if (subbar.querySelector('.ma-scope-island')) out.defects.push('segmented-not-yielded');
+      if (subbar.querySelector('.ma-primary-scope')) out.defects.push('segmented-not-yielded');
       if (subbar.querySelector("[data-action-id='moments.compose']")) out.defects.push('compose-not-yielded');
-      const field = subbar.querySelector('.ma-subbar-search .pt-field-frame');
+      const field = subbar.querySelector('.ma-primary-search .pt-field-frame');
       if (!field) { out.defects.push('search-field-missing'); return out; }
       const sr = subbar.getBoundingClientRect();
       const fr = field.getBoundingClientRect();
@@ -861,8 +863,8 @@ try {
     assert.deepEqual(backToTop.defects, [], 'back-to-top setup');
 
     // Comment composer is progressive-disclosure on the narrow surface:
-    // absent until the reader taps that card's comment action, then present
-    // and focused (an empty 写评论 row must never occupy space by default).
+    // absent until the reader taps that card's comment action. Explicit input
+    // focus keeps the keyboard closed until the reader taps the input itself.
     const composersBefore = await measure(() => document.querySelectorAll('.ma-comment-input').length);
     record('comment-composer-hidden-by-default', composersBefore === 0, { id: `composers-default:${composersBefore}` });
     const firstPostId = await measure(() => document.querySelector('.ma-moment')?.getAttribute('data-post-id') ?? '');
@@ -872,10 +874,15 @@ try {
       const out = { defects: [] };
       const input = document.querySelector('.ma-moment .ma-comment-input input');
       if (!input) out.defects.push('composer-not-revealed');
-      else if (document.activeElement !== input) out.defects.push('composer-not-focused');
+      else if (document.activeElement === input) out.defects.push('composer-focused-without-input-tap');
       return out;
     });
     record('comment-composer-tap-reveal', reveal.defects.length === 0, { id: reveal.defects[0] });
+    if (!reveal.defects.length) {
+      const commentInput = device.locator('.ma-moment .ma-comment-input input');
+      await commentInput.click();
+      record('comment-composer-explicit-focus', await commentInput.evaluate(el => el === document.activeElement));
+    }
     await page.keyboard.press('Escape');
 
     // Reaction picker exposes the shared 16-kind catalog.
@@ -920,7 +927,7 @@ try {
     record('composer', geometry.details.composer.defects.length === 0, { id: geometry.details.composer.defects[0] });
     await device.getByRole('button', { name: '取消' }).click().catch(() => {});
 
-    // ── Me: identity hero (plant cover + overlapping avatar), credentials
+    // ── Me: edge-to-edge cover + half-overlapping avatar, credentials
     // demoted to a pushed page, inset white setting wells, standalone danger
     // zone. The long PTID must NEVER render on the first screen. Each clause
     // is its own record so one defect cannot mask the others in the summary.
@@ -933,12 +940,22 @@ try {
       const cover = document.querySelector('[data-hero-cover]');
       if (!me) { out.defects.push('me-page-missing'); return out; }
       if (!cover) { out.defects.push('hero-cover-missing'); return out; }
-      const coverStyle = getComputedStyle(cover);
       const coverRect = cover.getBoundingClientRect();
       const meRect = me.getBoundingClientRect();
-      if (!coverStyle.backgroundImage.includes('data:image')) out.defects.push('hero-cover-not-artwork');
-      // Desktop-symmetric edit chip: iconOnly FilePicker nested in a
-      // bottom-right action span (right:12/bottom:12), not a full-bleed overlay.
+      const bar = document.querySelector('.pt-mobile-statusbar')?.getBoundingClientRect();
+      const frame = cover.querySelector('[data-empty-profile-cover]');
+      const frameRect = frame?.getBoundingClientRect();
+      if (!frame || getComputedStyle(frame).borderTopStyle !== 'dashed'
+        || getComputedStyle(cover).backgroundImage !== 'none') out.defects.push('hero-cover-not-empty-frame');
+      if (!bar || !frameRect || Math.abs(frameRect.top - bar.top) > 1 || frameRect.bottom <= bar.bottom) {
+        out.defects.push('hero-frame-does-not-extend-behind-statusbar');
+      }
+      if (!frameRect || ['left', 'top', 'right', 'bottom'].some(edge => Math.abs(frameRect[edge] - coverRect[edge]) > 1)
+        || getComputedStyle(frame).borderRadius !== getComputedStyle(cover).borderRadius) {
+        out.defects.push('hero-empty-frame-does-not-match-cover-slot');
+      }
+      if (getComputedStyle(me).overscrollBehaviorY !== 'none') out.defects.push('me-can-overscroll');
+      // The small edit chip stays inside the cover below the status bar.
       const coverInput = cover.querySelector('.ma-hero-cover-action input[type=file]');
       if (!coverInput) out.defects.push('cover-change-action-missing');
       else if (coverInput.getAttribute('accept') !== 'image/*') out.defects.push('cover-change-accept-wrong');
@@ -947,39 +964,28 @@ try {
         if (coverAction.right - coverRect.right > 1 || coverAction.bottom - coverRect.bottom > 1) {
           out.defects.push('cover-action-outside-cover');
         }
-        if (Math.abs((coverRect.right - coverAction.right) - 12) > 3
-          || Math.abs((coverRect.bottom - coverAction.bottom) - 12) > 3) {
-          out.defects.push('cover-action-not-bottom-right');
+        if (Math.abs((coverRect.right - coverAction.right) - 16) > 2
+          || !bar || coverAction.top < bar.bottom) {
+          out.defects.push('cover-action-not-on-safe-right-rail');
         }
       }
       if (cover.querySelector(':scope > .pt-file-picker')) out.defects.push('cover-fullbleed-picker-regression');
-      // 134px visual band + 54px immersive status-bar zone the cover runs under.
-      if (coverRect.height < 184 || coverRect.height > 192) out.defects.push(`hero-cover-height:${Math.round(coverRect.height)}`);
-      if (Math.abs(coverRect.left - meRect.left) > 1 || Math.abs(coverRect.right - meRect.right) > 1) {
-        out.defects.push('hero-cover-not-bleeding');
+      const band = coverRect.height;
+      const expected = Math.min(248, Math.max(174, meRect.width / 2));
+      if (Math.abs(band - expected) > 2) out.defects.push(`hero-cover-band:${Math.round(band)}`);
+      if (Math.abs(coverRect.left - meRect.left) > 1 || Math.abs(meRect.right - coverRect.right) > 1) {
+        out.defects.push('hero-cover-not-edge-to-edge');
       }
       return out;
     });
     record('me-hero-cover', heroCover.defects.length === 0, { id: heroCover.defects[0] });
 
-    const coverImmersive = await measure(() => {
-      const cover = document.querySelector('[data-hero-cover]');
-      const bar = document.querySelector('.pt-mobile-statusbar')?.getBoundingClientRect();
-      if (!cover || !bar) return { defects: ['statusbar-missing'] };
-      return Math.abs(cover.getBoundingClientRect().top - bar.top) <= 1
-        ? { defects: [] }
-        : { defects: ['hero-cover-not-under-statusbar'] };
-    });
-    record('me-cover-immersive', coverImmersive.defects.length === 0, { id: coverImmersive.defects[0] });
-
-    const statusbarFloating = await measure(() => {
+    const statusbarOverCover = await measure(() => {
       const bar = document.querySelector('.pt-mobile-statusbar');
-      if (!bar) return { defects: ['statusbar-missing'] };
-      return getComputedStyle(bar).position === 'absolute'
-        ? { defects: [] }
-        : { defects: ['statusbar-not-floating-on-me'] };
+      const cover = document.querySelector('[data-hero-cover]');
+      return !!(bar && cover && Math.abs(bar.getBoundingClientRect().top - cover.getBoundingClientRect().top) <= 1);
     });
-    record('me-statusbar-floating', statusbarFloating.defects.length === 0, { id: statusbarFloating.defects[0] });
+    record('me-statusbar-over-cover', statusbarOverCover);
 
     const heroAvatar = await measure(() => {
       const out = { defects: [] };
@@ -991,8 +997,12 @@ try {
       const ar = avatar.getBoundingClientRect();
       const coverRect = cover.getBoundingClientRect();
       if (Math.abs(ar.height - 68) > 2) out.defects.push(`hero-avatar-size:${Math.round(ar.height)}`);
-      if (!(ar.top < coverRect.bottom && ar.bottom > coverRect.bottom)) out.defects.push('hero-avatar-not-overlapping');
-      if (!/0px 0px 0px 2px/.test(getComputedStyle(avatar).boxShadow)) out.defects.push('hero-avatar-ring-missing');
+      const ring = getComputedStyle(avatarWrap);
+      if (Math.abs((ar.top + ar.height / 2) - coverRect.bottom) > 1) out.defects.push('hero-avatar-not-half-overlapping');
+      if (!avatarWrap.contains(document.elementFromPoint(ar.left + ar.width / 2, coverRect.bottom - 1))) {
+        out.defects.push('hero-avatar-not-in-front-of-cover');
+      }
+      if (ring.outlineStyle !== 'solid' || ring.outlineWidth !== '2px') out.defects.push('hero-avatar-ring-missing');
       // Desktop-symmetric chip nested inside the avatar corner (right:6/bottom:6).
       const input = avatarWrap.querySelector('.ma-hero-avatar-action input[type=file]');
       if (!input) { out.defects.push('avatar-change-action-missing'); return out; }
@@ -1007,9 +1017,8 @@ try {
     });
     record('me-hero-avatar', heroAvatar.defects.length === 0, { id: heroAvatar.defects[0] });
 
-    // Cross-surface symmetry: the cover and avatar use the SAME library
-    // iconOnly FilePicker treatment (identical dark-scrim background, radius,
-    // 30px size) — one vocabulary, not two bespoke "plaster" chips.
+    // Empty cover and avatar use the same neutral image-edit treatment.
+    // The photo scrim only applies once an actual cover has been picked.
     const imageEditSymmetry = await measure(() => {
       const out = { defects: [] };
       const coverPicker = document.querySelector('.ma-hero-cover-action .pt-file-picker[data-icon-only=true]');
@@ -1099,10 +1108,11 @@ try {
       const me = document.querySelector('.ma-me');
       if (me !== window.__meBeforeCredentials) out.defects.push('me-remounted-under-credentials');
       if (me?.getClientRects().length) out.defects.push('me-visible-under-credentials');
-      // A pushed detail page keeps the status bar in flow (no immersive cover
-      // leaking onto its own nav bar).
-      if (getComputedStyle(document.querySelector('.pt-mobile-statusbar')).position !== 'relative') {
-        out.defects.push('statusbar-floating-on-detail');
+      const status = document.querySelector('.pt-mobile-statusbar');
+      const detail = page2.closest('[data-ma-detail]');
+      if (!status || !detail || status.closest('.ma-root').hasAttribute('data-me-home')
+        || Math.abs(detail.getBoundingClientRect().top - status.getBoundingClientRect().bottom) > 1) {
+        out.defects.push('detail-not-below-statusbar');
       }
       return out;
     });
@@ -1118,19 +1128,18 @@ try {
     });
     record('me-home-after-back', backHome.defects.length === 0, { id: backHome.defects[0] });
 
-    // The immersive status bar is Me-only: leaving the tab must restore the
-    // status bar to normal flow and push the body back beneath it.
+    // Me alone paints behind the stable shell chrome. The message frame
+    // keeps its top safe-area inset without moving the shell body.
     await device.locator('.pt-mobile-tabbar button[aria-label="消息"]').click();
     await page.waitForTimeout(350);
     const tabRestored = await measure(() => {
       const bar = document.querySelector('.pt-mobile-statusbar');
-      const body = document.querySelector('.ma-body');
-      if (!bar || !body) return { defects: ['chrome-missing'] };
+      const frame = document.querySelector('[data-ma-page="chats"]');
+      if (!bar || !frame) return { defects: ['chrome-missing'] };
       const out = { defects: [] };
-      if (getComputedStyle(bar).position !== 'relative') out.defects.push('statusbar-still-floating-off-me');
+      if (bar.closest('.ma-root')?.hasAttribute('data-me-home')) out.defects.push('me-chrome-leaked-off-me');
       const br = bar.getBoundingClientRect();
-      const bodyTop = body.getBoundingClientRect().top;
-      if (Math.abs(bodyTop - br.bottom) > 1) out.defects.push('body-not-restored-under-statusbar');
+      if (Math.abs(frame.getBoundingClientRect().top - br.bottom) > 1) out.defects.push('frame-not-below-statusbar');
       return out;
     });
     record('me-statusbar-scoped', tabRestored.defects.length === 0, { id: tabRestored.defects[0] });

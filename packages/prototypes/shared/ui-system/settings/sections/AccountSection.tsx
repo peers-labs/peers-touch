@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Link2, Plus, Trash2, Users } from 'lucide-react';
 import {
-  Avatar, Button, CopyButton, FilePicker, Select, Tag, TextArea, TextField,
+  Avatar, Button, CopyButton, FilePicker, IconButton, Select, Tag, TextArea, TextField,
 } from '@peers-touch/ui';
 import { useT } from '../../prefs';
 import { SettingsRow, SettingsSection } from '../SettingsPrimitives';
@@ -133,9 +133,9 @@ export function AccountSection() {
         <SettingsRow label={t('account.displayName')}>
           <TextField aria-label={t('account.displayName')} value={displayName} maxLength={60} onValueChange={setDisplayName} />
         </SettingsRow>
-        <SettingsRow label={t('account.bio')} vertical>
-          <TextArea framing="embedded" aria-label={t('account.bio')} value={bio} maxLength={280} characterCount
-            minimumRows={3} onValueChange={setBio} data-bio-value={bio} />
+        <SettingsRow label={t('account.bio')}>
+          <TextField aria-label={t('account.bio')} value={bio} maxLength={280}
+            onValueChange={setBio} data-bio-value={bio} />
         </SettingsRow>
           <SettingsRow label={t('account.region')} description={t('account.optional')}>
             <TextField aria-label={t('account.region')} value={region} onValueChange={setRegion} />

@@ -1,0 +1,42 @@
+{
+  "id": "social-private-same-station-mixed-native",
+  "status": "active",
+  "product_area": "social",
+  "owners": [
+    "apps/desktop/src/acceptance/moments/**",
+    "apps/desktop/src/pages/moments/**",
+    "apps/desktop/src/components/moments/**",
+    "apps/mobile/src/features/social/**",
+    "apps/mobile/src/pages/moments/**",
+    "apps/mobile/src/runtimes/privateMomentsRuntime.ts",
+    "tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py"
+  ],
+  "truth_sources": [
+    "one Station canonical private Social resources and interactions",
+    "original Desktop and iOS secure-content projections"
+  ],
+  "visible_surfaces": [
+    {"type": "desktop", "route": "#/moments"},
+    {"type": "mobile", "route": "tab:moments"}
+  ],
+  "required_gates": ["social-same-station-mobile-desktop-e2e"],
+  "acceptance": {
+    "runtime": [
+      "one source-bound Suite uses exactly one Station, one macOS Desktop and one iOS Simulator",
+      "the original mixed-native Provisioner owns actors, devices, login and cleanup once",
+      "all publication and interaction Scenarios attach to the same clients and Fixture Epoch"
+    ],
+    "visible": [
+      "Desktop native composer publishes a FRIENDS text post which iOS renders with its canonical identity",
+      "iOS native composer publishes a FRIENDS text post which Desktop renders with its canonical identity",
+      "both native comment controls submit text and the other platform renders the canonical comment",
+      "both native post reaction controls converge to a visible thumbs-up on the other platform"
+    ]
+  },
+  "negative": [
+    "a second Station or extra client fails before resource preparation",
+    "Harness observations cannot substitute for native composer, comment or reaction actions",
+    "same-Station proof cannot establish cross-Station, Android, public feed, media, restart or revocation behavior",
+    "private bodies and raw actor identities must not enter persisted reports"
+  ]
+}

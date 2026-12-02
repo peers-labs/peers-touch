@@ -20,6 +20,7 @@ from tooling.acceptance.gates.chat.native_support import (
     async_harness,
     enter_chat_page,
     is_native_tauri_url,
+    read_visible_recovery_phrase,
 )
 from tooling.acceptance.gates.chat.native_two_client_runner import (
     NativeTwoClientGate,
@@ -333,18 +334,7 @@ class ChatStorageRedactionRecoveryGate(NativeTwoClientGate):
         )
         client.find_element(SELECTORS["recovery_generate"], 10).click()
         client.find_element(SELECTORS["recovery_reveal"], 10).click()
-        phrase = str(
-            client.execute_script(
-                "return Array.from(document.querySelectorAll("
-                "'[data-recovery-phrase] span:last-child')"
-                ").map(e=>e.textContent?.trim()).filter(Boolean).join(' ')"
-            )
-            or ""
-        )
-        if len(phrase.split()) != 24:
-            raise GateError(
-                f"{actor} recovery phrase must contain exactly 24 words"
-            )
+        phrase = read_visible_recovery_phrase(client)
         self.arm_recovery_feedback_probe(actor)
         try:
             client.find_element(SELECTORS["recovery_backup"], 10).click()

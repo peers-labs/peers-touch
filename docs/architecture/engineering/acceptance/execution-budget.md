@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v1.0
-> **Created**: 2026-10-22 | **Updated**: 2026-10-26
+> **Created**: 2026-10-22 | **Updated**: 2026-11-29
 > **Owner**: Acceptance Infra
 
 ## 本轮职责
@@ -17,6 +17,29 @@
 Catalog timeout 是完整命令的保护上界，不是产品承诺或性能目标。
 没有实测目标时性能为 UNPROVEN；不允许自动扩大保护期限以获得通过。
 整轮 requestSeconds 不证明全量请求必然可在该时间内完成。
+
+### Parent capability 的工作期限
+
+已有预算执行中的 `prepare_gate_launch_context` 接收当前 `GateExecution`，
+核对 Gate 身份后返回 context。Runner 先接管返回对象的清理责任，再在
+`launch-work-bind` 阶段调用
+`context.bind_work_deadline(execution.ends["work"])`，随后 seal。
+绑定拒绝或被原工作时限中断时，原 cleanup 尾部仍 quiesce/close 该对象。
+这个绝对时间来自原 Gate 的工作开始与 request 期限，不从 context 创建、
+child 请求或 helper 调用重新计算。绑定只允许在 CREATED 状态执行一次，
+不得替换；已到期的时间仍原样绑定，后续 dispatch 返回 typed timeout，
+不调用 handler。
+
+绑定后的 handler 请求使用三个期限的最小值：转换到 parent 时钟的 child
+绝对期限、当前时间加 child 声明的操作 timeout、原 Gate 工作结束时间。
+原结束时间替代 context 的通用单次 handler 上界，避免完整 parent 操作被
+无关的单次请求上界截短，也不使下一请求重新获得完整 Gate 时长。
+未绑定 context 保留原单次请求上界；handshake 与 frame 接收保护不变。
+
+工作到期沿用 Core 的 cancellation 与 quiesce；Runner 继续用原来的独立
+cleanup/publish 尾部，不使用过期工作 token 做清理。具体 handler 负责让
+内部等待、transport 与写入服从收到的期限和 cancellation；Core 的合成测试
+不能证明具体 handler 已完成这种接线。
 
 ## 适用性审查
 
@@ -386,8 +409,11 @@ Gate 子进程和 cleanup。上下文退出恢复原值，子进程只借用、�
 连接描述及 socket 不写入 Runtime Manifest、Git 或 Evidence Store。
 无可复用连接的 Windows、本机独立维护和 persistent lease 保持其独立生命周期。
 
-每次 SSH 命令先验证完整 host/user/port/known-host path/platform 目标、
-私有 socket 权限和实际 master PID，再在同一远端调用内重查 source 文件锁
+每次 SSH 命令先验证完整 host/user/port/known-host path/platform 目标和
+部署调用方显式绑定的 source lease resource。同一主机上的多个部署连接按
+目标与 resource 联合选择；无绑定、遗漏或重复匹配仍拒绝，命令守卫使用
+同一选择结果对应的 resource/owner，不按主机取第一条连接。
+随后检查私有 socket 权限和实际 master PID，再在同一远端调用内重查 source 文件锁
 确实被记录 owner 持有。主连接存活不能代替实际租约检查；远端租约提前释放
 时仍拒绝新操作。`ProxyCommand=false` 禁止 master 丢失后的隐式 TCP 重连。
 copy 先验证同一租约；forward 保持独立 SSH 进程和转发清理，不把转发注册到

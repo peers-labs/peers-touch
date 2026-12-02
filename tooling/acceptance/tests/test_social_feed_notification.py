@@ -36,6 +36,7 @@ class FixtureTransport:
 class ParentBoundaryTest(unittest.TestCase):
     def owner(self, run_id="afe5f8ecb507de90"):
         return parent.SocialFeedNotificationHandler(
+            transport=FixtureTransport(),
             deployment={
                 "PT_DEPLOY_HOST": "fixture.invalid", "PT_DEPLOY_USER": "fixture",
                 "PT_DEPLOY_ROLE": "station",
@@ -63,14 +64,14 @@ class ParentBoundaryTest(unittest.TestCase):
 
     def test_actual_rule_uses_stdin_and_response_has_no_actor_or_deployment_secrets(self):
         transport, owner = FixtureTransport(), self.owner()
-        with patch.object(parent, "_remote_transport", return_value=transport):
+        with patch.object(owner, "_ssh", transport):
             self.assertEqual(self.invoke(owner, "arm", {
                 "actorPtid": "ptid:author", "minimumHead": 7,
             }), {"armed": True})
             argv, options = transport.calls[-1]
             self.assertNotIn("ptid:author", " ".join(argv))
             self.assertEqual(json.loads(options["input_text"])["actor"], "ptid:author")
-            self.assertNotIn("PEERS_AUTH_SECRET", owner._deployment)
+            self.assertNotIn("must-not-be-retained", repr(vars(owner)))
             transport.rule.update(
                 effectCount=1, observedHead=7, frameSha256="b" * 64,
                 repairReads=1, maxEvents=32, maxThreads=31, maxBytes=1000,
@@ -88,7 +89,7 @@ class ParentBoundaryTest(unittest.TestCase):
     def test_foreign_live_image_is_rejected_before_creating_any_control(self):
         transport, owner = FixtureTransport(), self.owner()
         transport.commit = "b" * 40
-        with patch.object(parent, "_remote_transport", return_value=transport):
+        with patch.object(owner, "_ssh", transport):
             with self.assertRaises(parent.EphemeralCapabilityBlocked):
                 self.invoke(owner, "arm", {"actorPtid": "ptid:author", "minimumHead": 7})
         self.assertEqual(len(transport.calls), 1)
@@ -104,7 +105,7 @@ class ParentBoundaryTest(unittest.TestCase):
         ):
             with self.subTest(field=field):
                 transport, owner = FixtureTransport(), self.owner()
-                with patch.object(parent, "_remote_transport", return_value=transport):
+                with patch.object(owner, "_ssh", transport):
                     self.invoke(owner, "arm", {"actorPtid": "ptid:author", "minimumHead": 7})
                     transport.rule[field] = value
                     with self.assertRaises(parent.EphemeralCapabilityBlocked):
@@ -115,7 +116,7 @@ class ParentBoundaryTest(unittest.TestCase):
         transport, owner = FixtureTransport(), self.owner()
         cancellation = threading.Event()
         cancellation.set()
-        with patch.object(parent, "_remote_transport", return_value=transport):
+        with patch.object(owner, "_ssh", transport):
             with self.assertRaises(parent.EphemeralCapabilityBlocked):
                 owner.invoke("arm", {"actorPtid": "ptid:author", "minimumHead": 7},
                              deadline_monotonic=time.monotonic() + 10,

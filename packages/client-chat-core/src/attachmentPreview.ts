@@ -3,6 +3,20 @@ import { AttachmentByteReader } from './attachmentByteReader.js';
 import { setChatFilePreviewState, setChatFilePreviewUnavailable, type ChatFilePreviewLabels } from './previewSurface.js';
 export { setChatFilePreviewUnavailable, type ChatFilePreviewLabels } from './previewSurface.js';
 
+/** Decode native audio through a browser Blob, retaining the grant's Range checks. */
+export async function loadChatAudioBlob(
+  url: string, size: number, mimeType: string, signal: AbortSignal,
+): Promise<Blob> {
+  if (!mimeType.toLowerCase().startsWith('audio/') || size <= 0) throw new Error('FILE_ASSET_INVALID');
+  const reader = new AttachmentByteReader(url, size, signal);
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  for (let offset = 0; offset < size; offset += 8 * 1024 * 1024) {
+    chunks.push(await reader.read(offset, Math.min(size - offset, 8 * 1024 * 1024)));
+  }
+  signal.throwIfAborted();
+  return new Blob(chunks, { type: mimeType });
+}
+
 /** Platform renderers mount one selected resource; abort owns all disposal. */
 export async function mountChatAttachmentPreview(
   container: HTMLElement,

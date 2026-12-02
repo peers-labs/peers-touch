@@ -421,7 +421,9 @@ function LayoutStage({ id }: { id: string }) {
     case 'Grid': return <Grid columns={3} gap={8}><Box>1</Box><Box>2</Box><Box>3</Box></Grid>;
     case 'Block': return <Block><Box>块容器</Box></Block>;
     case 'Card': return <Card heading="内容卡片" actions={<Button actionId="el.card.more" emphasis="quiet" density="compact" label="更多" />}
-      footer={<Text tone="secondary">卡片脚注</Text>}><Text>卡片正文。</Text></Card>;
+      footer={<Text tone="secondary">卡片脚注</Text>}><Flex gap={12}><Text>卡片正文。</Text>
+        <Card appearance="plain" heading="组内内容"><Text>共享父级表面，不增加一层边框。</Text></Card>
+      </Flex></Card>;
     case 'Divider': return <Divider />;
     case 'ScrollArea': return <ScrollArea maxHeight={84}><Flex gap={6}>{Array.from({ length: 5 }, (_, i) => <Box key={i}>滚动行 {i + 1}</Box>)}</Flex></ScrollArea>;
     case 'Layout':

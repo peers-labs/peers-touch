@@ -36,6 +36,8 @@ export function MobileMessageAttachmentItem({ attachment }: { attachment: Social
       attachmentId={id}
       kind={kind}
       filename={filename}
+      size={Number(projection?.plaintextSize ?? attachment.size ?? 0)}
+      mimeType={projection?.mimeType || attachment.mimeType || ''}
       stateLabel={`${formatChatAttachmentSize(projection?.plaintextSize ?? attachment.size)} · ${t(`chat.attachment.${stateKey}`)}`}
       sourceUrl={state === AttachmentAccessState.READY && projection?.assetUrl
         ? kind === 'image' ? `${projection.assetUrl}?representation=preview` : projection.assetUrl : ''}

@@ -150,12 +150,18 @@ Desktop composer requirements:
   No-selection, direct-open intent and selected-conversation branches share
   a persistent guide and the same `WindowDragRegion > div` content root.
   Presentation Back preserves business selection, composer, attachments and
-  reading position. Selecting a different object dismisses the old inner task.
+  reading position. Opening the same contact again reveals its existing
+  conversation without discarding any of that state. Selecting a different
+  object dismisses the old inner task.
 - Detail/thread belongs inside the main work bay, fills a compressed bay and
   docks at the shared leaf width when a readable parent remainder fits.
-  Opening it does not reflow the main timeline. Retain only the current inner
-  task while parked to preserve its draft/scroll; covered and moving regions
-  are `inert` and `aria-hidden`. Back closes the deepest task first.
+  A docked leaf reserves its full width in the conversation pane throughout
+  its motion, so messages, composer and Send remain inside the uncovered pane.
+  Once docked, both tasks are interactive. A compressed leaf covers the parent
+  completely; that parent and moving regions are `inert` and `aria-hidden`.
+  Retain the current inner task while parked to preserve its draft/scroll.
+  Back closes the deepest task first. The leaf guide owns the full-height
+  divider, including its header and bottom edge.
 - Push and pop use `motion.navigation` / `motion.ease.drawer` from UI
   Identity. Reduced motion disables the transition. The navigation state and
   business selection are independent of animation completion.

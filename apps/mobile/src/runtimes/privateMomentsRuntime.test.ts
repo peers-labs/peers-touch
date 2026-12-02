@@ -10,6 +10,7 @@ import {
 import type {
   PrivateMomentProjection,
   PrivateMomentReadProjection,
+  PrivateCommentProjection,
 } from '../services/mobileCommands';
 import { MobileLifecycleKernel } from '../app/lifecycle/MobileLifecycleKernel';
 import type { MobileRuntimeDescriptor } from '../app/lifecycle/types';
@@ -946,6 +947,66 @@ describe('privateMomentsRuntime projection', () => {
     });
     expect(readPrivateMomentsSnapshot().comments).toEqual([]);
     expect(readPrivateMomentsSnapshot().commentThreadsByPostId).toEqual({});
+  });
+
+  it('acquires the first comment page after submissions before continuing the complete thread', async () => {
+    commandMocks.activate.mockResolvedValue(activeStatus(7));
+    commandMocks.readMoment.mockResolvedValue(readProjection('post-a', '1', 'CONTENT_READY'));
+    useAuthStore.setState({
+      session: authSession('session-1'),
+      accessDecision: { state: 'ACCESS_DECISION_STATE_GRANTED', attemptId: 'attempt-1', gates: [] },
+    });
+    activeDescriptor = createPrivateMomentsRuntimeDescriptor();
+    await activeDescriptor.bootstrap(runtimeContext);
+    await readPrivateMoment('post-a');
+    const comments: PrivateCommentProjection[] = Array.from({ length: 41 }, (_, index) => ({
+      commentId: `comment-${index}`, contentId: `content-${index}`, postId: 'post-a',
+      generation: '1', replyToCommentId: '', authorPtid: index % 2 ? 'ptid:alice' : 'ptid:bob',
+      state: 'COMMENT_POSTED', text: `comment ${index}`, mentions: [],
+      reactionsCount: 0, repliesCount: 0,
+    }));
+    commandMocks.commentSubmit.mockImplementation(async (intent) => ({
+      draft: { ...intent, state: 'COMMENT_POSTED', commentId: intent.draftId },
+      comment: comments.find(comment => comment.commentId === intent.draftId),
+    }));
+    for (const comment of comments.slice(1).filter((_, index) => index % 2 === 0)) {
+      await submitPrivateComment({
+        draftId: comment.commentId, draftRevision: 1, postId: 'post-a', text: comment.text!,
+      });
+    }
+    expect(readPrivateMomentsSnapshot().commentThreadsByPostId['post-a']).toMatchObject({
+      initialized: false, loading: false, nextCursor: '', hasMore: true,
+    });
+    expect(readPrivateMomentsSnapshot().commentThreadsByPostId['post-a'].comments).toHaveLength(20);
+    expect(commandMocks.comments).not.toHaveBeenCalled();
+
+    const cursors = ['', 'page-10', 'page-20', 'page-30', 'page-40'];
+    commandMocks.comments.mockImplementation(async ({ cursor, limit }) => {
+      const offset = cursors.indexOf(cursor) * limit;
+      return {
+        postId: 'post-a', comments: comments.slice(offset, offset + limit),
+        nextCursor: cursors[cursors.indexOf(cursor) + 1] ?? '',
+        hasMore: offset + limit < comments.length,
+      };
+    });
+    for (const cursor of cursors) {
+      await readPrivateComments('post-a', cursor, 10);
+      const thread = readPrivateMomentsSnapshot().commentThreadsByPostId['post-a'];
+      expect(thread.initialized).toBe(true);
+      expect(thread.comments).toHaveLength(Math.min((cursors.indexOf(cursor) + 1) * 10, 41));
+      if (cursor === '') {
+        await submitPrivateComment({
+          draftId: comments[0].commentId, draftRevision: 1, postId: 'post-a',
+          text: comments[0].text!,
+        });
+        expect(readPrivateMomentsSnapshot().commentThreadsByPostId['post-a'])
+          .toMatchObject({ initialized: true, nextCursor: 'page-10', hasMore: true });
+      }
+    }
+    const thread = readPrivateMomentsSnapshot().commentThreadsByPostId['post-a'];
+    expect(new Set(thread.comments.map(comment => comment.commentId)))
+      .toEqual(new Set(comments.map(comment => comment.commentId)));
+    expect(thread).toMatchObject({ hasMore: false, nextCursor: '', loading: false, errorMessage: null });
   });
 
   it('shares an equivalent pending comment page until projection publication completes', async () => {

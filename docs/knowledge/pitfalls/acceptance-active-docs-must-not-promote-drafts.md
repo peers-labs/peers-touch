@@ -60,6 +60,8 @@ once linked from an active index.
 - `python3 tooling/scripts/acceptance-docs-test.py` — deterministic
   structural checks, run ahead of `acceptance-validate.py --infra` inside the
   `acceptance-infra-validation` Gate.
+  Active status remains required after contract revisions. Check valid ISO
+  creation/update dates and their order rather than freezing one update date.
 
 ## How to detect a recurrence
 

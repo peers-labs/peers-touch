@@ -126,6 +126,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
   .pt-overlay.pt-popover,.pt-overlay.pt-menu,.pt-overlay.pt-dialog,.pt-overlay.pt-drawer,.pt-modal-layer{animation:none}
 }
 .pt-popover{padding:var(--pt-space-sm);min-width:180px}
+.pt-popover[data-density=compact]{width:max-content;min-width:0;padding:var(--pt-space-xxs)}
 .pt-tooltip{padding:var(--pt-space-xxs) var(--pt-space-xs);font-size:12px;pointer-events:none;max-width:280px}
 .pt-tooltip-trigger{display:inline-flex}
 .pt-menu{min-width:180px;padding:var(--pt-space-xxs)}
@@ -462,10 +463,13 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-alert-body{flex:1;min-width:0}
 .pt-alert-title{font-weight:600}
 .pt-alert-description{color:var(--pt-secondary);margin-top:var(--pt-space-xxs)}
-.pt-card{background:var(--pt-surface);border:1px solid var(--pt-border);border-radius:var(--pt-radius-lg);min-width:0;box-shadow:var(--pt-shadow-rest)}
+.pt-card{background:var(--pt-surface);border:1px solid var(--pt-card-border,var(--pt-border));border-radius:var(--pt-card-radius,var(--pt-radius-lg));min-width:0;box-shadow:var(--pt-card-shadow,var(--pt-shadow-rest))}
 /* flat: cards already inside a raised region (nested cards, in-dialog panels)
    keep the hairline but drop the resting shadow to avoid double elevation. */
 .pt-card[data-flat="true"]{box-shadow:none}
+.pt-card[data-appearance="plain"]{background:transparent;border:0;border-radius:0;box-shadow:none}
+.pt-card[data-appearance="plain"]>.pt-card-header{padding:0 0 var(--pt-space-sm)}
+.pt-card[data-appearance="plain"]>.pt-card-body,.pt-card[data-appearance="plain"]>footer{padding:0}
 .pt-card-body,.pt-card>footer{padding:var(--pt-space-md)}
 .pt-card-header{display:flex;align-items:center;justify-content:space-between;gap:var(--pt-space-xs);padding:var(--pt-space-md);padding-bottom:var(--pt-space-sm)}
 .pt-card-title{font-size:15px;font-weight:600}
@@ -514,6 +518,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-table th,.pt-table td{padding:var(--pt-space-xs) var(--pt-space-sm);border-bottom:1px solid var(--pt-border);vertical-align:top}
 .pt-table th{background:var(--pt-subtle);font-weight:600}
 .pt-table tr:last-child td{border-bottom:0}
+.pt-table-empty{position:sticky;left:0;width:100%}
 .pt-table-container[data-table-presentation="embedded"] {
   border: 0;
   border-radius: 0;

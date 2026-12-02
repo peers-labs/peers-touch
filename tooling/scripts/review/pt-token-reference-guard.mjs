@@ -8,14 +8,10 @@
  * instead of the emitted `--pt-mono`) silently degrades to the generic CSS
  * fallback and is otherwise invisible to type-checking.
  *
- * Emission contract (packages/ui/tokens/src/index.ts tokenVariables):
- *   - color keys          -> --pt-<key>            (hex or rgb/rgba)
- *   - nested geometry     -> --pt-<group>-<key>    (radius/space/control/motion)
- *   - specials            -> --pt-font / --pt-mono / --pt-shadow-{rest,soft,float}
- *
- * A `var(--pt-x, <fallback>)` used purely as a host-overridable extension
- * point is allowed when it always carries an explicit non-empty fallback;
- * those names are listed in ALLOWED_EXTENSION_VARS.
+ * Read the real light/dark emitters, including imported surfaces and literal
+ * geometry assignments. A source regex cannot reconstruct that public API.
+ * Host CSS and inline style assignments define local extension points.
+ * Test fixture strings cannot define production variables.
  *
  * Usage: node tooling/scripts/review/pt-token-reference-guard.mjs [root]
  */
@@ -32,9 +28,6 @@ const SCAN_DIR = `${ROOT}/apps/desktop/src`;
 const ALLOWED_EXTENSION_VARS = new Set([
   '--pt-auth-card-width',
   '--pt-z-overlay',
-  // Injected at runtime by SocialChatPage from the manual ChatRailResizer
-  // drag; every chat.css reference keeps the 300px default fallback.
-  '--pt-chat-rail-width',
 ]);
 
 function walk(dir, acc = []) {
@@ -43,7 +36,7 @@ function walk(dir, acc = []) {
     const path = `${dir}/${entry}`;
     const s = statSync(path);
     if (s.isDirectory()) walk(path, acc);
-    else if (/\.(css|tsx|ts)$/.test(entry)) acc.push(path);
+    else if (/\.(css|tsx|ts)$/.test(entry) && !/\.(test|spec)\.[^.]+$/.test(entry)) acc.push(path);
   }
   return acc;
 }
@@ -72,27 +65,51 @@ function loadTokenModule(file) {
   return module.exports;
 }
 const tokens = loadTokenModule(`${TOKENS_DIR}/index.ts`);
-const modeEmissions = ['light', 'dark'].map(mode => new Set(Object.keys(tokens.tokenVariables(mode))));
+const modeEmissions = ['light', 'dark'].map(mode => {
+  const emitted = new Set(Object.entries(tokens.tokenVariables(mode))
+    .filter(([, value]) => typeof value === 'string' && value.trim()).map(([name]) => name));
+  for (const material of ['flat', 'glass']) {
+    if (typeof tokens.northStarVariables !== 'function') continue;
+    for (const [name, value] of Object.entries(tokens.northStarVariables(mode, { material }))) {
+      if (typeof value === 'string' && value.trim()) emitted.add(name);
+    }
+  }
+  return emitted;
+});
 const emitted = new Set([...modeEmissions[0]].filter(name => modeEmissions.every(mode => mode.has(name))));
 
 // Custom properties defined in desktop CSS or inline style objects.
+const files = walk(SCAN_DIR);
 const locallyDefined = new Set();
-for (const file of walk(SCAN_DIR).filter(p => !/\.(test|spec)\.[jt]sx?$/.test(p))) {
+for (const file of files) {
   const src = readFileSync(file, 'utf8');
   if (file.endsWith('.css')) {
     for (const m of src.matchAll(/(--pt-[a-zA-Z0-9-]+)\s*:/g)) locallyDefined.add(m[1]);
   } else {
-    const source = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
+    const program = ts.createProgram([file], { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve });
+    const source = program.getSourceFile(file);
+    const checker = program.getTypeChecker();
+    const unwrap = expression => {
+      while (ts.isAsExpression(expression) || ts.isTypeAssertionExpression(expression)
+        || ts.isParenthesizedExpression(expression) || ts.isSatisfiesExpression(expression)) {
+        expression = expression.expression;
+      }
+      return expression;
+    };
     const visit = node => {
-      if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name) && /^--pt-/.test(node.name.text)) {
-        let expression = node.parent;
-        while (expression.parent && (ts.isAsExpression(expression.parent)
-          || ts.isTypeAssertionExpression(expression.parent) || ts.isParenthesizedExpression(expression.parent)
-          || ts.isSatisfiesExpression(expression.parent))) expression = expression.parent;
-        const container = expression.parent;
-        if (ts.isJsxExpression(container) && container.expression === expression
-          && ts.isJsxAttribute(container.parent) && container.parent.name.getText(source) === 'style') {
-          locallyDefined.add(node.name.text);
+      if (ts.isJsxAttribute(node) && node.name.getText(source) === 'style'
+        && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+        let value = unwrap(node.initializer.expression);
+        if (ts.isIdentifier(value)) {
+          const declaration = checker.getSymbolAtLocation(value)?.valueDeclaration;
+          value = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
+            ? unwrap(declaration.initializer) : value;
+        }
+        if (ts.isObjectLiteralExpression(value)) {
+          for (const property of value.properties) {
+            if (ts.isPropertyAssignment(property) && ts.isStringLiteral(property.name)
+              && /^--pt-/.test(property.name.text)) locallyDefined.add(property.name.text);
+          }
         }
       }
       ts.forEachChild(node, visit);
@@ -102,7 +119,7 @@ for (const file of walk(SCAN_DIR).filter(p => !/\.(test|spec)\.[jt]sx?$/.test(p)
 }
 
 let missing = 0;
-for (const path of walk(SCAN_DIR)) {
+for (const path of files) {
   const src = readFileSync(path, 'utf8');
   for (const m of src.matchAll(/var\((--pt-[a-zA-Z0-9-]+)([^)]*)\)/g)) {
     const [, name, rest] = m;

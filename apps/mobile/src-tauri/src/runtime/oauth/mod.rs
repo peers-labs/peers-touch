@@ -793,22 +793,23 @@ impl OAuthCoordinator {
         })
     }
 
-    /// Serialize private native read admission/publication with OAuth writes.
+    /// Serialize synchronous native admission/publication with OAuth writes.
     /// Async operations never hold the mutex across network or storage work;
     /// their active marker rejects reads until the operation guard is dropped.
-    pub(crate) fn with_read_admission<T>(
+    pub(crate) fn with_read_admission<T, E: Clone>(
         &self,
         expected: Option<u64>,
-        read: impl FnOnce(u64) -> Result<T, search_core::SearchError>,
-    ) -> Result<T, search_core::SearchError> {
+        cancelled: E,
+        read: impl FnOnce(u64) -> Result<T, E>,
+    ) -> Result<T, E> {
         let admission = self
             .read_admission
             .lock()
-            .map_err(|_| search_core::SearchError::Cancelled)?;
+            .map_err(|_| cancelled.clone())?;
         if admission.operation_active
             || expected.is_some_and(|revision| revision != admission.revision)
         {
-            return Err(search_core::SearchError::Cancelled);
+            return Err(cancelled);
         }
         read(admission.revision)
     }

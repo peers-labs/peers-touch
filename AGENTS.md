@@ -7,6 +7,27 @@
 
 ---
 
+## 0. P0 — Protected Primary Worktree
+
+The Git primary worktree is forbidden as an Agent task workspace on every
+machine. Identify it from Git metadata, never from a fixed path, directory
+name, branch name, or workspace ordering. This scope prohibition takes
+precedence over every project workflow, Plan, Skill, default cwd, Profile
+capability, and restored handoff.
+
+Before any task command, use the user's selected non-primary worktree. Never
+read task source, edit, generate, build, test, run Acceptance, launch a client,
+or deploy source from the primary worktree. An inherited primary-worktree
+selection is invalid; stop that invocation and recover the selected worktree.
+Use the explicitly selected linked worktree; its directory name does not
+determine its role.
+
+The complete rule and narrowly scoped user override are in
+[workflow P0](docs/global/workflow.md#p0-worktree). Hook context is advisory;
+its presence or absence never waives this prohibition.
+
+---
+
 ## 1. Project Identity
 
 **Peers-Touch** — decentralized, federated social network framework.
@@ -92,6 +113,11 @@ Constraint rule:
 Primary docs entry:
 
 - Start from `docs/README.md` when you need to locate the right source document.
+- Before drafting, rewriting, or reviewing prose, use
+  [`pt-text-authoring`](tooling/skills/pt-text-authoring/SKILL.md) to organize
+  the main point, section dependencies, sentence logic, and reader review.
+  This includes documentation and Skill bodies. Domain contracts still govern
+  facts and behavior; format-only, path-only, and code-only edits are excluded.
 
 ### Large Requirement Documentation Protocol
 
@@ -521,6 +547,7 @@ Current project skills:
 | `pt-desktop-trial-packaging` | Build an unsigned Desktop trial DMG with `make package` and publish it to a minimal read-only HTTP service on the same host as a profile's Station via `publish-trial.sh`; never a signed release, updater path, or Mobile |
 | `pt-small-fix-discipline` | Govern small fixes so agents locate the governing spec, fix the correct architectural layer, keep changes surgical, and self-grade before claiming done |
 | `pt-skill-author` | Govern creation, naming, cleanup, and verification of Peers-Touch `pt-*` project skills |
+| `pt-text-authoring` | Write and review documents, Skill bodies, instructions, and articles with a clear main point, logical order, concrete language, and preserved constraints |
 
 ### 13.2 IDE Sync (Read by Agents on Startup)
 
@@ -684,10 +711,16 @@ boundary instead of silently creating one.
 6. Resume and status derive from the current request, current Git/runtime facts,
    one explicit task ID, an explicit Plan/task selector when supplied, and
    current evidence. Never infer a task from branch, mtime, chat, or memory.
-7. The Agent may create a local checkpoint commit at any useful coherent
-   boundary for traceability, rollback, integration, or exact-source runtime.
-   Stage only task-owned files and run checkpoint-appropriate source and secret
-   checks. A commit is not proof, completion, or delivery. Push, PR, merge,
+7. The Agent creates local checkpoint commits autonomously at coherent
+   boundaries, keeps the current worktree clean, and continues the task.
+   Check actual task dependencies and source/secret safety before staging.
+   Pause only the affected commit when tasks must finish together or have a
+   real write conflict; requiring clean source for build, deployment, or
+   verification does not require another user decision. Stage task-owned
+   files by default; an explicit request to commit all current worktree
+   changes includes pre-existing changes. The same local-commit authority
+   covers environment configuration changes already authorized for the task.
+   A commit is not proof, completion, or delivery. Push, PR, merge,
    release, history rewrite, and worktree operations remain separately
    governed.
 8. Hook events are advisory. Unknown events, missing identity, ambiguous host

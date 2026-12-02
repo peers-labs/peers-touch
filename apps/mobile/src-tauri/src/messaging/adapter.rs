@@ -84,6 +84,67 @@ use sha2::{Digest, Sha256};
 use ulid::Ulid;
 use zeroize::Zeroizing;
 
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AcceptanceArchiveSelection {
+    pub conversation_id: String,
+    pub message_ids: Vec<String>,
+}
+
+#[cfg(feature = "acceptance-harness")]
+impl AcceptanceArchiveSelection {
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        let valid_id = |id: &str| !id.is_empty() && id.len() <= 512 && id.trim() == id;
+        let mut ids = HashSet::new();
+        if !valid_id(&self.conversation_id)
+            || self.message_ids.is_empty()
+            || self.message_ids.len() > 16
+            || self.message_ids.iter().any(|id| !valid_id(id) || !ids.insert(id))
+        {
+            return Err("ARCHIVE_OBSERVATION_SELECTION_INVALID".into());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceArchiveHead {
+    pub event_sequence: i64,
+    pub event_hash: String,
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceArchiveMessage {
+    pub event_id: String,
+    pub message_id: String,
+    pub event_sequence: i64,
+    pub event_hash: String,
+    pub committed_at_unix_ms: i64,
+    pub sender_ptid: String,
+    pub sender_device_id: String,
+    pub original_plaintext_sha256: String,
+    pub edited_text_sha256: Option<String>,
+    pub edited_at_unix_ms: Option<i64>,
+    pub reply_to_message_id: Option<String>,
+    pub thread_root_message_id: Option<String>,
+    pub retracted: bool,
+    pub hidden_for_actor: bool,
+}
+
+#[cfg(feature = "acceptance-harness")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceArchiveRows {
+    pub conversation_id: String,
+    pub authority_head: AcceptanceArchiveHead,
+    pub messages: Vec<AcceptanceArchiveMessage>,
+}
+
 struct RusqliteMessagingSchema<'a>(&'a Connection);
 
 impl MessagingSchemaBackend for RusqliteMessagingSchema<'_> {
@@ -2710,7 +2771,15 @@ impl MobileMessagingStore {
     pub(crate) fn replace_fresh_install_identity(
         &self,
         state: &FreshDeviceIdentityState,
+        archive: &messaging_core::recovery::MessagingRecoveryArchive,
+        reconciliation: &messaging_core::recovery::RecoveryReconciliation,
+        recovered_master: Option<(
+            messaging_core::recovery::commit::RevisionScope<'_>,
+            &messaging_core::recovery::commit::RestoredRecoveryMaster,
+        )>,
     ) -> Result<(), String> {
+        use messaging_core::recovery::{reconcile::validate_reconciliation, sqlite};
+
         let enrollment = &state.enrollment;
         let certificate = &enrollment.certificate;
         let device = certificate
@@ -2718,10 +2787,14 @@ impl MobileMessagingStore {
             .as_ref()
             .ok_or_else(|| "recovered mobile messaging identity has no endpoint".to_string())?;
         let ptid = messaging_core::proto::actor_device_ptid(device)?;
+        if archive.ptid != ptid {
+            return Err("messaging recovery archive actor binding mismatch".into());
+        }
+        validate_reconciliation(archive, reconciliation)?;
         self.with_transaction(|transaction| {
             let current = transaction
                 .query_row(
-                    "SELECT identity.ptid, identity.device_id, recovery.status
+                    "SELECT identity.ptid, identity.device_id, recovery.status, identity.signing_key_id
                      FROM messaging_device_identity AS identity
                      JOIN messaging_recovery_state AS recovery ON recovery.id = identity.id
                      WHERE identity.id = 1",
@@ -2731,6 +2804,7 @@ impl MobileMessagingStore {
                             row.get::<_, String>(0)?,
                             row.get::<_, String>(1)?,
                             row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
                         ))
                     },
                 )
@@ -2742,6 +2816,7 @@ impl MobileMessagingStore {
             if current.0 != ptid
                 || current.1 != device.device_id
                 || current.2 != "awaiting_device_enrollment"
+                || current.3 != certificate.signing_key_id
             {
                 return Err(
                     "fresh-install messaging recovery scope does not match the pending endpoint"
@@ -2806,7 +2881,105 @@ impl MobileMessagingStore {
                     [],
                 )
                 .map_err(|error| error.to_string())?;
+            sqlite::stage_history(transaction, archive)?;
+            sqlite::bind_restored_retention_floors(transaction, &ptid, &device.device_id)?;
+            sqlite::apply_reconciliation(transaction, reconciliation)?;
+            if let Some((scope, master)) = recovered_master {
+                if scope.actor_ptid != ptid || scope.device_id != device.device_id {
+                    return Err("restored recovery master endpoint binding mismatch".into());
+                }
+                sqlite::stage_restored_master(transaction, scope, master)?;
+            }
             Ok(())
+        })
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    pub(crate) fn observe_selected_archive(
+        &self,
+        selection: &AcceptanceArchiveSelection,
+    ) -> Result<AcceptanceArchiveRows, String> {
+        selection.validate()?;
+        self.with_transaction(|transaction| {
+            let (sequence, hash): (i64, Vec<u8>) = transaction.query_row(
+                "SELECT event_sequence, event_hash FROM messaging_authority_heads
+                 WHERE conversation_id = ?1",
+                params![selection.conversation_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).map_err(|_| "ARCHIVE_OBSERVATION_HEAD_MISSING".to_string())?;
+            if sequence <= 0 || hash.len() != 32 || hash.iter().all(|byte| *byte == 0) {
+                return Err("ARCHIVE_OBSERVATION_HEAD_INVALID".into());
+            }
+            let mut statement = transaction.prepare(
+                "SELECT message.event_id, message.message_id, message.event_sequence,
+                        authority.event_hash, message.committed_at_unix_ms,
+                        message.plaintext, message.edited_text, message.edited_at_unix_ms,
+                        message.reply_to_message_id, message.thread_root_message_id,
+                        message.retracted, message.hidden_for_actor,
+                        authority.committed_at_unix_ms,
+                        message.sender_ptid, message.sender_device_id
+                 FROM messaging_message_projections message
+                 LEFT JOIN messaging_authority_events authority
+                   ON authority.conversation_id = message.conversation_id
+                  AND authority.event_id = message.event_id
+                  AND authority.event_sequence = message.event_sequence
+                 WHERE message.conversation_id = ?1 AND message.message_id = ?2",
+            ).map_err(|_| "ARCHIVE_OBSERVATION_READ_FAILED".to_string())?;
+            let mut messages = Vec::with_capacity(selection.message_ids.len());
+            for id in &selection.message_ids {
+                let (message, event_hash, authority_time) = statement.query_row(
+                    params![selection.conversation_id, id],
+                    |row| {
+                        let plaintext = Zeroizing::new(row.get::<_, String>(5)?);
+                        let edited = row.get::<_, Option<String>>(6)?.map(Zeroizing::new);
+                        Ok((
+                            AcceptanceArchiveMessage {
+                                event_id: row.get(0)?,
+                                message_id: row.get(1)?,
+                                event_sequence: row.get(2)?,
+                                event_hash: String::new(),
+                                committed_at_unix_ms: row.get(4)?,
+                                sender_ptid: row.get(13)?,
+                                sender_device_id: row.get(14)?,
+                                original_plaintext_sha256: hex::encode(Sha256::digest(plaintext.as_bytes())),
+                                edited_text_sha256: edited.as_ref().map(|text| hex::encode(Sha256::digest(text.as_bytes()))),
+                                edited_at_unix_ms: row.get(7)?,
+                                reply_to_message_id: row.get(8)?,
+                                thread_root_message_id: row.get(9)?,
+                                retracted: row.get(10)?,
+                                hidden_for_actor: row.get(11)?,
+                            },
+                            row.get::<_, Option<Vec<u8>>>(3)?,
+                            row.get::<_, Option<i64>>(12)?,
+                        ))
+                    },
+                ).map_err(|_| "ARCHIVE_OBSERVATION_MESSAGE_MISSING".to_string())?;
+                let mut message = message;
+                let event_hash = event_hash.ok_or("ARCHIVE_OBSERVATION_EVENT_MISSING")?;
+                if event_hash.len() != 32 || event_hash.iter().all(|byte| *byte == 0)
+                    || message.event_sequence <= 0 || message.event_sequence > sequence
+                    || message.committed_at_unix_ms <= 0
+                    // Live authority rows record local consumption time, not Station commit time.
+                    || !authority_time.is_some_and(|time| time > 0)
+                    || message.event_id.is_empty() || message.event_id.len() > 512
+                    || message.sender_ptid.is_empty() || message.sender_ptid.len() > 512
+                    || message.sender_device_id.is_empty() || message.sender_device_id.len() > 512
+                    || message.reply_to_message_id.as_ref().is_some_and(|id| id.len() > 512)
+                    || message.thread_root_message_id.as_ref().is_some_and(|id| id.len() > 512)
+                {
+                    return Err("ARCHIVE_OBSERVATION_EVENT_INVALID".into());
+                }
+                message.event_hash = hex::encode(event_hash);
+                messages.push(message);
+            }
+            Ok(AcceptanceArchiveRows {
+                conversation_id: selection.conversation_id.clone(),
+                authority_head: AcceptanceArchiveHead {
+                    event_sequence: sequence,
+                    event_hash: hex::encode(hash),
+                },
+                messages,
+            })
         })
     }
 
@@ -3264,7 +3437,7 @@ impl MobileMessagingStore {
         Ok(changed == 1)
     }
 
-    fn with_transaction<T>(
+    pub(super) fn with_transaction<T>(
         &self,
         operation: impl FnOnce(&Transaction<'_>) -> Result<T, String>,
     ) -> Result<T, String> {
@@ -3278,6 +3451,41 @@ impl MobileMessagingStore {
         let result = operation(&transaction)?;
         transaction.commit().map_err(|error| error.to_string())?;
         Ok(result)
+    }
+
+    pub(crate) fn recovery_snapshot(
+        &self,
+        actor_ptid: &str,
+        device_id: &str,
+        actor_identity_seed: &[u8; 32],
+    ) -> Result<messaging_core::recovery::MessagingRecoveryArchive, String> {
+        self.with_transaction(|transaction| {
+            let (version, public_key) = transaction
+                .query_row(
+                    "SELECT identity.profile_version, identity.actor_identity_public_key
+                     FROM messaging_device_identity identity
+                     JOIN messaging_recovery_state state ON state.id = identity.id
+                     WHERE identity.id = 1 AND identity.ptid = ?1 AND identity.device_id = ?2
+                       AND state.status = 'active'",
+                    params![actor_ptid, device_id],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?)),
+                )
+                .optional()
+                .map_err(|error| error.to_string())?
+                .ok_or_else(|| "messaging recovery requires an enrolled device".to_string())?;
+            let expected = messaging_core::crypto::identity::IdentityKeyPair::from_seed(
+                actor_identity_seed,
+            );
+            if public_key != expected.verifying_key().to_bytes() {
+                return Err("messaging recovery actor identity does not match enrollment".into());
+            }
+            messaging_core::recovery::sqlite::snapshot(
+                transaction,
+                actor_ptid,
+                actor_identity_seed,
+                u64::try_from(version).map_err(|_| "invalid messaging actor profile version")?,
+            )
+        })
     }
 
     /// Observe-only receive commit: durable claimed-item marker, authority
@@ -9932,6 +10140,28 @@ fn apply_accepted_command_result(
     transaction: &Transaction<'_>,
     command_id: &str,
 ) -> Result<(), String> {
+    // The ordered sender event can commit first and remove its pending owner.
+    // A later result must use the retained, fully committed command ledger.
+    let already_committed = transaction
+        .query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM messaging_local_commands local
+                JOIN messaging_command_outbox outbox
+                  ON outbox.command_id = local.command_id
+                 AND outbox.conversation_id = local.conversation_id
+                 AND outbox.command_bytes = local.command_bytes
+                JOIN messaging_command_attempts attempt
+                  ON attempt.command_id = local.command_id
+                 AND attempt.conversation_id = local.conversation_id
+                WHERE local.command_id = ?1
+                  AND local.state = 'committed'
+                  AND outbox.state = 'committed'
+                  AND attempt.state = 'committed'
+             )",
+            params![command_id],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|error| error.to_string())?;
     let local_changed = transaction
         .execute(
             "UPDATE messaging_local_commands
@@ -9989,14 +10219,16 @@ fn apply_accepted_command_result(
     let non_message_changed = transition_non_message_intents(transaction, command_id, "committed")?;
     if local_changed != 1
         || outbox_changed != 1
-        || !pending_owner_transition_is_valid(
-            transaction,
-            command_id,
-            attempt_changed,
-            pending_changed,
-            interaction_changed,
-            non_message_changed,
-        )?
+        || attempt_changed != 1
+        || !(already_committed
+            || pending_owner_transition_is_valid(
+                transaction,
+                command_id,
+                attempt_changed,
+                pending_changed,
+                interaction_changed,
+                non_message_changed,
+            )?)
     {
         return Err("mobile messaging accepted command result was not fenced".to_string());
     }
@@ -11658,6 +11890,13 @@ mod tests {
     }
 
     fn commit_public_message(store: &MobileMessagingStore) -> [u8; 32] {
+        commit_public_message_with_consumed_at(store, 20)
+    }
+
+    fn commit_public_message_with_consumed_at(
+        store: &MobileMessagingStore,
+        consumed_at_unix_ms: i64,
+    ) -> [u8; 32] {
         let hash = [13u8; 32];
         MessagingRepository::persist_claimed_item(
             store,
@@ -11691,7 +11930,7 @@ mod tests {
             committed_at_unix_ms: 20,
             receipt_id: "receipt-public",
             receipt_bytes: b"receipt",
-            consumed_at_unix_ms: 20,
+            consumed_at_unix_ms,
         };
         assert_eq!(
             store.commit_public_event(&commit).unwrap(),
@@ -11783,6 +12022,159 @@ mod tests {
                 .unwrap(),
             (1, 2)
         );
+    }
+
+    #[test]
+    fn accepted_command_result_after_public_event_commits_the_next_lane() {
+        let store = store();
+        seed_pending_public_message(&store);
+        let authority_hash = commit_public_message(&store);
+        let payload_hash = [29u8; 32];
+        CommandResultRepository::persist_claimed_item(
+            &store,
+            "item-late-command-result",
+            "event-public",
+            "conversation-1",
+            2,
+            2,
+            &payload_hash,
+            b"late-command-result",
+            21,
+        )
+        .unwrap();
+        let commit = CommandResultReceiveCommit {
+            item_id: "item-late-command-result",
+            event_id: "event-public",
+            conversation_id: "conversation-1",
+            command_id: "command-public",
+            lane_sequence: 2,
+            consumer_epoch: 2,
+            payload_sha256: &payload_hash,
+            disposition: CommandResultDisposition::Accepted,
+            consumed_at_unix_ms: 22,
+        };
+
+        assert_eq!(
+            CommandResultRepository::commit_command_result(&store, &commit).unwrap(),
+            ReceiveCommitResult::Committed
+        );
+        assert_eq!(
+            CommandResultRepository::commit_command_result(&store, &commit).unwrap(),
+            ReceiveCommitResult::AlreadyCommitted
+        );
+        assert_eq!(
+            MessagingRepository::lane_checkpoint(&store).unwrap(),
+            (2, 2)
+        );
+        assert_eq!(
+            MessagingRepository::authority_head(&store, "conversation-1").unwrap(),
+            (1, authority_hash.to_vec())
+        );
+        let connection = store.connection.lock().unwrap();
+        assert_eq!(
+            connection
+                .query_row(
+                    "SELECT COUNT(*) FROM messaging_pending_messages",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            connection
+                .query_row(
+                    "SELECT plaintext FROM messaging_message_projections
+                     WHERE conversation_id = 'conversation-1'
+                       AND message_id = 'message-public'",
+                    [],
+                    |row| row.get::<_, String>(0),
+                )
+                .unwrap(),
+            "hello"
+        );
+    }
+
+    #[test]
+    fn accepted_command_result_without_a_complete_owner_rolls_back_the_lane() {
+        for incomplete_table in [
+            None,
+            Some("messaging_local_commands"),
+            Some("messaging_command_outbox"),
+            Some("messaging_command_attempts"),
+        ] {
+            let store = store();
+            seed_pending_public_message(&store);
+            let lane_sequence = if let Some(table) = incomplete_table {
+                commit_public_message(&store);
+                store
+                    .connection
+                    .lock()
+                    .unwrap()
+                    .execute(
+                        &format!("UPDATE {table} SET state = 'submitted'"),
+                        [],
+                    )
+                    .unwrap();
+                2
+            } else {
+                store
+                    .connection
+                    .lock()
+                    .unwrap()
+                    .execute("DELETE FROM messaging_pending_messages", [])
+                    .unwrap();
+                1
+            };
+            let payload_hash = [29u8; 32];
+            CommandResultRepository::persist_claimed_item(
+                &store,
+                "item-incomplete-command-result",
+                "event-public",
+                "conversation-1",
+                lane_sequence,
+                2,
+                &payload_hash,
+                b"command-result",
+                21,
+            )
+            .unwrap();
+            let checkpoint = MessagingRepository::lane_checkpoint(&store).unwrap();
+            let authority_head =
+                MessagingRepository::authority_head(&store, "conversation-1").unwrap();
+            let commit = CommandResultReceiveCommit {
+                item_id: "item-incomplete-command-result",
+                event_id: "event-public",
+                conversation_id: "conversation-1",
+                command_id: "command-public",
+                lane_sequence,
+                consumer_epoch: 2,
+                payload_sha256: &payload_hash,
+                disposition: CommandResultDisposition::Accepted,
+                consumed_at_unix_ms: 22,
+            };
+
+            assert_eq!(
+                CommandResultRepository::commit_command_result(&store, &commit)
+                    .unwrap_err(),
+                "mobile messaging accepted command result was not fenced",
+                "incomplete owner: {incomplete_table:?}"
+            );
+            assert_eq!(
+                MessagingRepository::lane_checkpoint(&store).unwrap(),
+                checkpoint
+            );
+            assert_eq!(
+                MessagingRepository::authority_head(&store, "conversation-1").unwrap(),
+                authority_head
+            );
+            assert!(!CommandResultRepository::consumption_marker_matches(
+                &store,
+                commit.item_id,
+                &payload_hash,
+            )
+            .unwrap());
+        }
     }
 
     #[test]
@@ -14911,6 +15303,238 @@ mod tests {
         assert!(updated_at_unix_ms > 0);
     }
 
+    fn recovered_archive() -> messaging_core::recovery::MessagingRecoveryArchive {
+        messaging_core::recovery::MessagingRecoveryArchive {
+            ptid: "ptid:alice".into(),
+            actor_identity_seed: [7; 32],
+            actor_profile_version: 4,
+            conversations: vec![],
+            messages: vec![],
+            retention_floors: vec![],
+            authority_heads: vec![],
+            redaction_tombstones: vec![],
+            attachments: vec![],
+            trust: vec![],
+        }
+    }
+
+    fn replacement_identity(pending: &FreshDeviceIdentityState) -> FreshDeviceIdentityState {
+        messaging_core::identity::enrollment::generate_device_identity_for_device_from_parts(
+            "ptid:alice", "session-device", &[7; 32], 4, Some(&pending.device_signing_seed),
+        ).unwrap()
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    fn archive_observer_fixture(redacted: bool) -> (MobileMessagingStore, AcceptanceArchiveSelection) {
+        use messaging_core::recovery::{
+            RecoveryAuthorityHead, RecoveryConversationProjection, RecoveryMessageProjection,
+        };
+        let store = store();
+        let pending = generate_fresh_device_identity_for_device(
+            "ptid:alice", "session-device", [3; 32], 1,
+        ).unwrap();
+        DeviceEnrollmentRepository::install_fresh_device_identity(&store, &pending).unwrap();
+        let mut archive = recovered_archive();
+        archive.conversations.push(RecoveryConversationProjection {
+            conversation_id: "archive-conversation".into(),
+            authority_station_id: "station-1".into(),
+            federation_id: String::new(),
+            scope_kind: messaging_core::proto::chat::ConversationScopeKind::Local as i32,
+            kind: ConversationKind::Direct as i32,
+            name: "Archive".into(),
+            description: String::new(),
+            avatar_object_id: String::new(),
+            owner_ptid: "ptid:alice".into(),
+            member_ptids: vec!["ptid:alice".into(), "ptid:bob".into()],
+            member_roles: std::collections::BTreeMap::from([
+                ("ptid:alice".into(), MemberRole::Owner as i32),
+                ("ptid:bob".into(), MemberRole::Member as i32),
+            ]),
+            membership_epoch: 1,
+            mls_epoch: 1,
+            active: true,
+            updated_at_unix_ms: 1_000,
+        });
+        archive.messages.push(RecoveryMessageProjection {
+            conversation_id: "archive-conversation".into(),
+            event_id: "original-event".into(),
+            event_sequence: 2,
+            authority_event_hash: vec![5; 32],
+            message_id: "original-message".into(),
+            sender_ptid: "ptid:alice".into(),
+            sender_device_id: "original-device".into(),
+            plaintext: "original-only body".into(),
+            edited_text: None,
+            edited_at_unix_ms: None,
+            reply_to_message_id: None,
+            thread_root_message_id: None,
+            retracted: false,
+            committed_at_unix_ms: 1_000,
+        });
+        let mut reply = archive.messages[0].clone();
+        reply.event_id = "reply-event".into();
+        reply.event_sequence = 3;
+        reply.authority_event_hash = vec![6; 32];
+        reply.message_id = "reply-message".into();
+        reply.plaintext = "reply-original-only body".into();
+        reply.edited_text = Some("edited-only body".into());
+        reply.edited_at_unix_ms = Some(3_000);
+        reply.reply_to_message_id = Some("original-message".into());
+        reply.thread_root_message_id = Some("original-message".into());
+        reply.committed_at_unix_ms = 2_000;
+        archive.messages.push(reply);
+        archive.authority_heads.push(RecoveryAuthorityHead {
+            conversation_id: "archive-conversation".into(),
+            event_sequence: 4,
+            event_hash: vec![7; 32],
+            updated_at_unix_ms: 3_000,
+        });
+        let reconciliation = messaging_core::recovery::RecoveryReconciliation {
+            redactions: if redacted {
+                vec![messaging_core::recovery::RecoveryMessageRedactionTombstone {
+                    conversation_id: "archive-conversation".into(),
+                    message_id: "reply-message".into(),
+                    kind: "retracted".into(),
+                    authority_sequence: 5,
+                    authority_event_hash: vec![8; 32],
+                    applied_at_unix_ms: 5_000,
+                }]
+            } else {
+                vec![]
+            },
+        };
+        store.replace_fresh_install_identity(
+            &replacement_identity(&pending), &archive, &reconciliation, None,
+        ).unwrap();
+        (store, AcceptanceArchiveSelection {
+            conversation_id: "archive-conversation".into(),
+            message_ids: vec!["original-message".into(), "reply-message".into()],
+        })
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_preserves_station_time_when_local_consumption_is_later() {
+        let store = store();
+        seed_pending_public_message(&store);
+        let hash = commit_public_message_with_consumed_at(&store, 30);
+        let selection = AcceptanceArchiveSelection {
+            conversation_id: "conversation-1".into(),
+            message_ids: vec!["message-public".into()],
+        };
+        let persisted_times: (i64, i64) = store.connection.lock().unwrap().query_row(
+            "SELECT message.committed_at_unix_ms, authority.committed_at_unix_ms
+             FROM messaging_message_projections message
+             JOIN messaging_authority_events authority
+               ON authority.conversation_id = message.conversation_id
+              AND authority.event_id = message.event_id
+             WHERE message.message_id = 'message-public'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).unwrap();
+        assert_eq!(persisted_times, (20, 30));
+        let rows = store.observe_selected_archive(&selection).unwrap();
+        assert_eq!(rows.authority_head.event_sequence, 1);
+        assert_eq!(rows.authority_head.event_hash, hex::encode(hash));
+        assert_eq!(rows.messages, vec![AcceptanceArchiveMessage {
+            event_id: "event-public".into(),
+            message_id: "message-public".into(),
+            event_sequence: 1,
+            event_hash: hex::encode(hash),
+            committed_at_unix_ms: 20,
+            sender_ptid: "ptid:alice".into(),
+            sender_device_id: "alice-device".into(),
+            original_plaintext_sha256: hex::encode(Sha256::digest(b"hello")),
+            edited_text_sha256: None,
+            edited_at_unix_ms: None,
+            reply_to_message_id: None,
+            thread_root_message_id: None,
+            retracted: false,
+            hidden_for_actor: false,
+        }]);
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_preserves_original_edited_reply_and_authority_identity() {
+        let (store, selection) = archive_observer_fixture(false);
+        let rows = store.observe_selected_archive(&selection).unwrap();
+        let reply = &rows.messages[1];
+        assert_eq!(rows.authority_head.event_sequence, 4);
+        assert_eq!(rows.authority_head.event_hash, hex::encode([7; 32]));
+        assert_eq!(reply.event_id, "reply-event");
+        assert_eq!(reply.message_id, "reply-message");
+        assert_eq!(reply.event_sequence, 3);
+        assert_eq!(reply.event_hash, hex::encode([6; 32]));
+        assert_eq!(reply.committed_at_unix_ms, 2_000);
+        assert_eq!(reply.sender_ptid, rows.messages[0].sender_ptid);
+        assert_eq!(reply.sender_device_id, rows.messages[0].sender_device_id);
+        assert!(!reply.sender_ptid.is_empty());
+        assert!(!reply.sender_device_id.is_empty());
+        assert_eq!(reply.original_plaintext_sha256, hex::encode(Sha256::digest(b"reply-original-only body")));
+        assert_eq!(reply.edited_text_sha256, Some(hex::encode(Sha256::digest(b"edited-only body"))));
+        assert_eq!(reply.edited_at_unix_ms, Some(3_000));
+        assert_eq!(reply.reply_to_message_id.as_deref(), Some("original-message"));
+        assert_eq!(reply.thread_root_message_id.as_deref(), Some("original-message"));
+        assert_eq!(rows.messages[0].edited_text_sha256, None);
+        let json = serde_json::to_string(&rows).unwrap();
+        assert!(!json.contains("edited-only body"));
+        assert!(!json.contains("reply-original-only body"));
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_falsifies_persisted_field_loss() {
+        for mutation in [
+            "UPDATE messaging_message_projections SET sender_ptid = 'foreign-actor' WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET sender_device_id = 'foreign-device' WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET edited_text = NULL, edited_at_unix_ms = NULL WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET reply_to_message_id = NULL WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET thread_root_message_id = NULL WHERE message_id = 'reply-message'",
+            "UPDATE messaging_message_projections SET plaintext = 'edited-only body' WHERE message_id = 'reply-message'",
+            "UPDATE messaging_authority_events SET committed_at_unix_ms = 0 WHERE event_id = 'reply-event'",
+            "UPDATE messaging_authority_events SET committed_at_unix_ms = -1 WHERE event_id = 'reply-event'",
+            "UPDATE messaging_authority_events SET event_hash = zeroblob(32) WHERE event_id = 'reply-event'",
+            "UPDATE messaging_authority_heads SET event_hash = zeroblob(32)",
+            "UPDATE messaging_message_projections SET committed_at_unix_ms = 2001 WHERE message_id = 'reply-message'",
+            "DELETE FROM messaging_authority_events WHERE event_id = 'reply-event'",
+            "DELETE FROM messaging_message_projections WHERE message_id = 'reply-message'",
+        ] {
+            let (store, selection) = archive_observer_fixture(false);
+            let before = store.observe_selected_archive(&selection).unwrap();
+            store.execute_storage_test_sql(mutation).unwrap();
+            assert_ne!(store.observe_selected_archive(&selection), Ok(before), "{mutation}");
+        }
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_is_bounded_and_never_substitutes_a_missing_selection() {
+        let (store, mut selection) = archive_observer_fixture(false);
+        selection.message_ids = vec!["missing-message".into()];
+        assert!(store.observe_selected_archive(&selection).is_err());
+        selection.message_ids = vec!["reply-message".into(); 17];
+        assert!(store.observe_selected_archive(&selection).is_err());
+        selection.message_ids = vec!["reply-message".into(); 2];
+        assert!(store.observe_selected_archive(&selection).is_err());
+        selection.message_ids = vec!["x".repeat(513)];
+        assert!(store.observe_selected_archive(&selection).is_err());
+    }
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn archive_observer_reads_after_mandatory_reconciliation_not_the_archive_input() {
+        let (store, selection) = archive_observer_fixture(true);
+        let rows = store.observe_selected_archive(&selection).unwrap();
+        let reply = &rows.messages[1];
+        assert!(reply.retracted);
+        assert_eq!(reply.original_plaintext_sha256, hex::encode(Sha256::digest(b"")));
+        assert_eq!(reply.edited_text_sha256, None);
+        assert_eq!(reply.edited_at_unix_ms, None);
+        assert_eq!(reply.event_hash, hex::encode([6; 32]));
+        assert_eq!(rows.authority_head.event_hash, hex::encode([7; 32]));
+    }
+
     #[test]
     fn fresh_install_identity_recovery_rebinds_the_session_device() {
         let store = store();
@@ -14922,10 +15546,14 @@ mod tests {
             .save_mls_actor_identity("ptid:alice", "session-device", b"temporary")
             .unwrap();
 
-        let recovered =
-            generate_fresh_device_identity_for_device("ptid:alice", "session-device", [7; 32], 4)
-                .unwrap();
-        store.replace_fresh_install_identity(&recovered).unwrap();
+        let recovered = replacement_identity(&pending);
+        let mut archive = recovered_archive();
+        archive.trust.push(messaging_core::recovery::RecoveryTrustRecord {
+            peer_ptid: "ptid:bob".into(),
+            fingerprint: "11".repeat(32),
+            verified_at_unix_ms: 1_000,
+        });
+        store.replace_fresh_install_identity(&recovered, &archive, &Default::default(), None).unwrap();
 
         assert_eq!(
             DeviceEnrollmentRepository::pending_device_enrollment(&store)
@@ -14934,6 +15562,35 @@ mod tests {
             recovered.enrollment
         );
         assert!(store.load_mls_actor_identity().unwrap().is_none());
+        let restored = store.with_transaction(|tx| {
+            messaging_core::recovery::sqlite::snapshot(tx, &archive.ptid, &archive.actor_identity_seed, 4)
+        }).unwrap();
+        assert_eq!(restored.trust, archive.trust);
+        assert_eq!(
+            store.device_signing_seed().unwrap().unwrap().0.as_slice(),
+            pending.device_signing_seed.as_slice(),
+        );
+    }
+
+    #[test]
+    fn fresh_install_identity_recovery_rolls_back_if_history_cannot_be_staged() {
+        let store = store();
+        let pending =
+            generate_fresh_device_identity_for_device("ptid:alice", "session-device", [3; 32], 1)
+                .unwrap();
+        DeviceEnrollmentRepository::install_fresh_device_identity(&store, &pending).unwrap();
+        store.save_mls_actor_identity("ptid:alice", "session-device", b"temporary").unwrap();
+        let mut archive = recovered_archive();
+        archive.trust.push(messaging_core::recovery::RecoveryTrustRecord {
+            peer_ptid: "ptid:bob".into(),
+            fingerprint: String::new(),
+            verified_at_unix_ms: 1_000,
+        });
+        assert!(store.replace_fresh_install_identity(
+            &replacement_identity(&pending), &archive, &Default::default(), None,
+        ).is_err());
+        assert_eq!(store.pending_device_enrollment().unwrap(), Some(pending.enrollment));
+        assert!(store.load_mls_actor_identity().unwrap().is_some());
     }
 
     #[test]
@@ -14944,12 +15601,10 @@ mod tests {
                 .unwrap();
         DeviceEnrollmentRepository::install_fresh_device_identity(&store, &pending).unwrap();
         seed_group_conversation(&store);
-        let recovered =
-            generate_fresh_device_identity_for_device("ptid:alice", "session-device", [7; 32], 4)
-                .unwrap();
+        let recovered = replacement_identity(&pending);
 
         let error = store
-            .replace_fresh_install_identity(&recovered)
+            .replace_fresh_install_identity(&recovered, &recovered_archive(), &Default::default(), None)
             .unwrap_err();
         assert!(error.contains("refuses non-empty local data"));
         assert_eq!(

@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const evidenceDir = path.join(repoRoot, 'tooling/acceptance/evidence/applets', 'desktop', 'lifecycle-smoothness-gate');
+const evidenceDir = process.env.PT_APPLET_LIFECYCLE_EVIDENCE_DIR
+  ? path.resolve(process.env.PT_APPLET_LIFECYCLE_EVIDENCE_DIR)
+  : mkdtempSync(path.join(tmpdir(), 'peers-applet-lifecycle-'));
 const evidenceJsonPath = path.join(evidenceDir, 'lifecycle-smoothness-gate.json');
 const evidenceMdPath = path.join(evidenceDir, 'lifecycle-smoothness-gate.md');
-const outputPath = path.join(repoRoot, '.artifacts', 'applet-readiness', 'desktop', 'lifecycle-smoothness-gate-output.txt');
+const outputPath = path.join(evidenceDir, 'lifecycle-smoothness-gate-output.txt');
 
 function read(relativePath) {
   return readFileSync(path.join(repoRoot, relativePath), 'utf8');
@@ -89,7 +92,7 @@ function main() {
 
   const evidence = {
     status: 'PASS',
-    evidenceClass: 'LOCAL_ACCEPTANCE_GATE',
+    evidenceClass: 'SOURCE_CHECK',
     gate: 'applet-desktop-lifecycle-smoothness',
     checks,
     commands: [{
@@ -111,7 +114,7 @@ function main() {
   const markdown = [
     '# Applet Desktop Lifecycle Smoothness Gate',
     '',
-    '> Evidence class: LOCAL_ACCEPTANCE_GATE',
+    '> Evidence class: SOURCE_CHECK',
     '> Gate: `applet-desktop-lifecycle-smoothness`',
     '',
     '## Checks',

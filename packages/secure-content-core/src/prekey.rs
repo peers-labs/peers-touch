@@ -78,6 +78,7 @@ const PUBLISH_CONTENT_PREKEYS_REQUEST_STATION_WIRE_RULES: &[FieldRule] = &[
     FieldRule::repeated_message(5, CONTENT_ONE_TIME_PREKEY_STATION_WIRE_RULES),
     FieldRule::singular(6, WireType::LengthDelimited),
     FieldRule::message(7, CONTENT_PREKEY_CLIENT_PROOF_STATION_WIRE_RULES),
+    FieldRule::singular(8, WireType::LengthDelimited),
 ];
 const PROOF_FREE_PUBLISH_CONTENT_PREKEYS_REQUEST_STATION_WIRE_RULES: &[FieldRule] = &[
     FieldRule::message(1, ACTOR_DEVICE_REF_RULES),
@@ -85,6 +86,7 @@ const PROOF_FREE_PUBLISH_CONTENT_PREKEYS_REQUEST_STATION_WIRE_RULES: &[FieldRule
     FieldRule::singular(3, WireType::Varint),
     FieldRule::singular(4, WireType::Varint),
     FieldRule::repeated_message(5, CONTENT_ONE_TIME_PREKEY_STATION_WIRE_RULES),
+    FieldRule::singular(8, WireType::LengthDelimited),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

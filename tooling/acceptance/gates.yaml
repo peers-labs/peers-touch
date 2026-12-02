@@ -1,6 +1,22 @@
 {
   "version": 1,
   "gates": {
+    "applet-desktop-lifecycle-native-e2e": {
+      "argv": ["python3", "-m", "tooling.acceptance.gates.applet.lifecycle_smoothness", "--native"],
+      "timeout_seconds": 2400,
+      "environment": "native-tauri-embedded-webdriver",
+      "provisioner": "native-tauri-embedded-webdriver",
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "tier": "env-evidence",
+      "e2e": {
+        "journeys": [{"id": "applet-A-B-close-wakeup", "uses": ["tooling/acceptance/gates/applet/lifecycle_smoothness.py#NativeAppletLifecycleSmoothnessGate.run", "tooling/acceptance/gates/applet/lifecycle_smoothness.py#NativeAppletLifecycleSmoothnessGate.journey"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/applet/lifecycle_smoothness.py#NativeAppletLifecycleSmoothnessGate.run", "purpose": "Bind one actual development Desktop and release its authenticated native runtime", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/applet/lifecycle_smoothness.py#NativeAppletLifecycleSmoothnessGate.journey", "purpose": "Click two non-AI applets, close B and observe original Kernel/session/surface owners and real native window wakeup", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/applet/lifecycle_smoothness.py#NativeAppletLifecycleSmoothnessGate.run"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]}
+        ]
+      },
+      "description": "Required native proof for the existing Desktop lifecycle Feature; A session retention, B release, two launcher targets and real native wakeup in make desktop."
+    },
     "profile-resource-native-functional": {
       "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.resource_dependencies_functional"],
       "timeout_seconds": 3600,
@@ -147,6 +163,7 @@
       "environment": "chat-storage-native",
       "provisioner": "chat-storage-native",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "ephemeralCapabilities": ["mobile.station-outage"],
       "tier": "env-evidence",
@@ -159,6 +176,9 @@
             "id": "bilateral-social-search",
             "uses": [
               "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute",
+              "tooling/acceptance/gates/social/content_search_mobile.py#SocialContentSearchMobileGate.prepare_suite",
+              "tooling/acceptance/gates/social/content_search_mobile.py#SocialContentSearchMobileGate.seed",
+              "tooling/acceptance/provisioners/mobile_search.py#MobileSearchSimulatorProvisioner.provision",
               "tooling/acceptance/gates/social/content_search_mobile.py#SocialContentSearchMobileGate.search_scenario",
               "tooling/acceptance/gates/social/content_search_mobile.py#SocialContentSearchMobileGate.account_scenario"
             ]
@@ -169,12 +189,8 @@
             "ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute",
             "purpose": "Run the original prepared Suite and finalize all client cleanup before result publication",
             "lifetime": "suite",
-            "dependsOn": [
-              "tooling/acceptance/gates/social/content_search_mobile.py#SocialContentSearchMobileGate.prepare_suite",
-              "tooling/acceptance/gates/social/content_search_mobile.py#SocialContentSearchMobileGate.seed",
-              "tooling/acceptance/provisioners/mobile_search.py#MobileSearchSimulatorProvisioner.provision"
-            ],
-            "invalidatedBy": ["source", "environment", "fixture", "client", "session"]
+            "dependsOn": [],
+            "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
           },
           {
             "ref": "tooling/acceptance/gates/social/content_search_mobile.py#SocialContentSearchMobileGate.prepare_suite",
@@ -191,14 +207,14 @@
             "purpose": "Reuse original Native Desktop launch, isolated storage, login and actor binding",
             "lifetime": "suite",
             "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"],
-            "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]
+            "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]
           },
           {
             "ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session",
             "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding",
             "lifetime": "suite",
             "dependsOn": [],
-            "invalidatedBy": ["source", "toolchain", "environment", "client"]
+            "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]
           },
           {
             "ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.source_identity",
@@ -270,6 +286,7 @@
       "environment": "chat-mobile-search-simulator",
       "provisioner": "chat-mobile-search-simulator",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "ephemeralCapabilities": ["mobile.station-outage"],
       "tier": "env-evidence",
@@ -312,6 +329,7 @@
       "description": "Reuse one source-bound iOS/Android Suite for bilateral receiver Search, real message/thread anchors, long filenames, scoped paging, cost, content and lifecycle fences, Settings and terminal cleanup."
     },
     "x-config-home-operator-login-e2e": {
+      "e2e": {"journeys": [{"id": "operator-login", "uses": ["tooling/acceptance/gates/x_config/home_operator_login.py#HomeOperatorLoginGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/x_config/home_operator_login.py#HomeOperatorLoginGate.run", "purpose": "Execute original operator capability login and release", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": ["python3", "-m", "tooling.acceptance.gates.x_config.home_operator_login"],
       "timeout_seconds": 2400,
       "environment": "x-config-home-runtime",
@@ -321,6 +339,7 @@
       "description": "Attach to the exact Home X Config release and prove the real allowlisted provider session, local SQLite restart continuity, replay and CSRF denial, durable logout semantics, absence of admin-auth Git mutations, and segmented warm timing."
     },
     "x-config-home-publication-e2e": {
+      "e2e": {"journeys": [{"id": "home-publication", "uses": ["tooling/acceptance/gates/x_config/home_publication.py#HomePublicationGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/x_config/home_publication.py#HomePublicationGate.run", "purpose": "Execute original publication, verification and capability cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": ["python3", "-m", "tooling.acceptance.gates.x_config.home_publication"],
       "timeout_seconds": 2400,
       "environment": "x-config-home-runtime",
@@ -709,6 +728,7 @@
       "description": "Validate the OAuth2 Client Vercel publication workflow with source/provider discovery, redacted fixture preflight, stdin-only environment sync, HTTP contract checks, run-bound signed callback verification, admin login deltas, and authenticated encrypted-envelope verification without claiming live Vercel traffic."
     },
     "oauth-login-broker-durable-login": {
+      "e2e": {"journeys": [{"id": "durable-login", "uses": ["tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run", "purpose": "Execute original selected broker contract and browser Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m unittest tooling.acceptance.gates.oauth2_client.contract_test && python3 -m tooling.acceptance.gates.oauth2_client.contract --scope durable-login",
       "timeout_seconds": 600,
       "environment": "oauth2-client-local-service",
@@ -717,6 +737,7 @@
       "description": "Prove encrypted cross-instance OAuth completion, replay rejection, PKCE, redirect confinement, GitHub App auth, and bounded CAS retry from exact source."
     },
     "oauth-login-broker-refresh-idempotency": {
+      "e2e": {"journeys": [{"id": "refresh-idempotency", "uses": ["tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run", "purpose": "Execute original selected broker contract and browser Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m unittest tooling.acceptance.gates.oauth2_client.contract_test && python3 -m tooling.acceptance.gates.oauth2_client.contract --scope refresh-idempotency",
       "timeout_seconds": 600,
       "environment": "oauth2-client-local-service",
@@ -725,6 +746,7 @@
       "description": "Prove provider refresh normalization, omitted refresh-token retention, and duplicate-operation convergence from exact source."
     },
     "oauth-login-broker-key-rotation": {
+      "e2e": {"journeys": [{"id": "key-rotation", "uses": ["tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run", "purpose": "Execute original selected broker contract and browser Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m unittest tooling.acceptance.gates.oauth2_client.contract_test && python3 -m tooling.acceptance.gates.oauth2_client.contract --scope key-rotation",
       "timeout_seconds": 600,
       "environment": "oauth2-client-local-service",
@@ -733,6 +755,7 @@
       "description": "Prove full-prefix authenticated record rotation, unknown-key failure, and second-run no-op behavior from exact source."
     },
     "oauth-login-broker-operator": {
+      "e2e": {"journeys": [{"id": "broker-operator", "uses": ["tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/oauth2_client/contract.py#OAuth2ClientContractGate.run", "purpose": "Execute original selected broker contract and browser Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m unittest tooling.acceptance.gates.oauth2_client.contract_test && python3 -m tooling.acceptance.gates.oauth2_client.contract --scope operator",
       "timeout_seconds": 900,
       "environment": "oauth2-client-local-browser",
@@ -911,6 +934,7 @@
       "description": "Validate the CHAT-UR01 through CHAT-UR13 regression-to-closure contract, retained-account resume wiring, PTID-keyed request-history consolidation, human-readable Station identity with copyable details, authoritative presence reconciliation, immediate background preview, canonical message search, irreversible device-local conversation clearing, Station relationship-list identity hydration, remote Actor PTID refresh, typed Group preparation errors, recoverable Group UI state, native runner fail-closed evidence, mutual-friend projection, virtual timeline/composer geometry, bundled avatar rendering, MP-W13 no-bypass DOM actions, bounded telemetry, composer cleanup, Make launch, and stable selector contracts without launching a live journey."
     },
     "chat-native-two-client-e2e": {
+      "e2e": {"journeys": [{"id": "native-two-client", "uses": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run", "purpose": "Execute original delivery and restart Journey", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "purpose": "Borrow the canonical native client and actor login boundary", "lifetime": "suite", "dependsOn": ["tooling/acceptance/core/harness.py#call_async_harness"], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]}, {"ref": "tooling/acceptance/core/harness.py#call_async_harness", "purpose": "Use original asynchronous production Harness", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.native_two_client_entry && python3 -m tooling.acceptance.gates.chat.native_two_client_e2e",
       "timeout_seconds": 1800,
       "environment": "native-tauri-embedded-webdriver",
@@ -920,10 +944,12 @@
         "desktop-linux-native",
         "desktop-windows-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run two isolated embedded-WebDriver Tauri clients and prove bidirectional Direct plaintext, DELIVERED receipt visibility, unobscured newest-message geometry, and bundled demo-avatar rendering."
     },
     "chat-native-single-station-two-client-e2e": {
+      "e2e": {"journeys": [{"id": "native-single-station", "uses": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run", "purpose": "Execute original delivery and restart Journey", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "purpose": "Borrow the canonical native client and actor login boundary", "lifetime": "suite", "dependsOn": ["tooling/acceptance/core/harness.py#call_async_harness"], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]}, {"ref": "tooling/acceptance/core/harness.py#call_async_harness", "purpose": "Use original asynchronous production Harness", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.native_single_station_two_client_entry && python3 -m tooling.acceptance.gates.chat.native_single_station_two_client_e2e",
       "timeout_seconds": 1800,
       "environment": "native-tauri-single-station-webdriver",
@@ -931,10 +957,12 @@
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run two isolated embedded-WebDriver Tauri clients on one Station and prove a no-federation Local Direct with bidirectional plaintext, DELIVERED receipt visibility, and Local scope persistence."
     },
     "chat-presence-layout-e2e": {
+      "e2e": {"journeys": [{"id": "presence-layout", "uses": ["tooling/acceptance/gates/chat/lifecycle_presence_layout.py#LifecyclePresenceLayoutGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/lifecycle_presence_layout.py#LifecyclePresenceLayoutGate.run", "purpose": "Execute original presence and layout assertions", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run"], "invalidatedBy": ["source", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run", "purpose": "Execute original delivery and restart Journey", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "purpose": "Borrow the canonical native client and actor login boundary", "lifetime": "suite", "dependsOn": ["tooling/acceptance/core/harness.py#call_async_harness"], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]}, {"ref": "tooling/acceptance/core/harness.py#call_async_harness", "purpose": "Use original asynchronous production Harness", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.lifecycle_presence_layout && python3 -m tooling.acceptance.gates.chat.lifecycle_presence_layout_e2e",
       "timeout_seconds": 2100,
       "environment": "native-tauri-embedded-webdriver",
@@ -946,6 +974,7 @@
       "description": "Run two isolated Native Desktop clients on distinct Stations and prove lease-stable focus-independent peer presence, unavailable-authority unknown rendering, fixed unread geometry through 99+, and stable message interaction rails and scroll anchors."
     },
     "chat-lifecycle-live-voice-e2e": {
+      "e2e": {"journeys": [{"id": "live-voice", "uses": ["tooling/acceptance/gates/chat/lifecycle_live_voice.py#LifecycleLiveVoiceGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/lifecycle_live_voice.py#LifecycleLiveVoiceGate.run", "purpose": "Execute original live voice Journey and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.lifecycle_live_voice && python3 -m tooling.acceptance.gates.chat.lifecycle_live_voice_e2e",
       "timeout_seconds": 2100,
       "environment": "native-tauri-embedded-webdriver",
@@ -969,7 +998,7 @@
         "journeys": [{"id": "chat-group-live-lifecycle", "uses": ["tooling/acceptance/gates/chat/lifecycle_group_live.py#LifecycleGroupLiveGate.run"]}],
         "implementations": [
           {"ref": "tooling/acceptance/gates/chat/lifecycle_group_live.py#LifecycleGroupLiveGate.run", "purpose": "Execute native group media and withdrawal assertions on existing mixed clients", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.call_action", "tooling/acceptance/gates/mobile/simulator_runtime_binding.py#MobileSimulatorRuntimeBinding.semantic_click"], "invalidatedBy": ["source", "oracle", "action-plan"]},
-          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Reuse isolated native clients and canonical actor binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Reuse isolated native clients and canonical actor binding", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
           {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.call_action", "purpose": "Reuse production Desktop and Mobile Harness dispatch", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]},
           {"ref": "tooling/acceptance/gates/mobile/simulator_runtime_binding.py#MobileSimulatorRuntimeBinding.semantic_click", "purpose": "Reuse parent-owned Mobile native semantic UI operations", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]}
         ]
@@ -985,8 +1014,9 @@
         ],
         "implementations": [
           {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run", "purpose": "Reuse the canonical isolated two-client authentication, Direct delivery, restart and cleanup lifecycle", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]},
-          {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "purpose": "Borrow the current-source Native client and actor login boundary", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
-          {"ref": "tooling/acceptance/gates/chat/drawer_layout.py#prove_drawer_layout", "purpose": "Exercise compressed catalogue pointer and keyboard input, real window sizing, complete controls, Back and draft retention in the existing client", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]}
+          {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "purpose": "Borrow the current-source Native client and actor login boundary", "lifetime": "suite", "dependsOn": ["tooling/acceptance/core/harness.py#call_async_harness"], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/chat/drawer_layout.py#prove_drawer_layout", "purpose": "Exercise compressed catalogue pointer and keyboard input, real window sizing, complete controls, Back and draft retention in the existing client", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/core/harness.py#call_async_harness", "purpose": "Reuse the existing asynchronous production Harness boundary", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]}
         ]
       },
       "argv": ["python3", "-m", "tooling.acceptance.gates.chat.native_current_profile_two_client_entry"],
@@ -1005,7 +1035,7 @@
           {"id": "committed-message-retry", "uses": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.prove_committed_message_retry"]}
         ],
         "implementations": [
-          {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run", "purpose": "Reuse the native two-client lifecycle, real UI send, exact submitted crash state, restart and receiver-visible delivery assertions", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.prove_committed_message_retry"], "invalidatedBy": ["source", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run", "purpose": "Reuse the native two-client lifecycle, real UI send, exact submitted crash state, restart and receiver-visible delivery assertions", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]},
           {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.prove_committed_message_retry", "purpose": "Open the restored conversation, click the expired unconfirmed message retry control and verify committed identity without another draft", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_support.py#enter_chat_page", "tooling/acceptance/core/harness.py#call_async_harness"], "invalidatedBy": ["source", "oracle", "action-plan"]},
           {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "purpose": "Reuse source-bound isolated native client launch and canonical account login", "lifetime": "suite", "dependsOn": ["tooling/acceptance/core/harness.py#call_async_harness"], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
           {"ref": "tooling/acceptance/gates/chat/native_support.py#enter_chat_page", "purpose": "Reuse the existing native Chat navigation action", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]},
@@ -1023,6 +1053,7 @@
       "description": "Create a real UI message in run-scoped Native clients, inject exact submitted-command crash state, restart and prove canonical convergence; then retry the unconfirmed committed message through its visible control after pending-intent cleanup and prove original identity, receiver plaintext and sender DELIVERED receipt."
     },
     "chat-native-interactions-e2e": {
+      "e2e": {"journeys": [{"id": "native-interactions", "uses": ["tooling/acceptance/gates/chat/native_interactions_runner.py#NativeInteractionsGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/native_interactions_runner.py#NativeInteractionsGate.run", "purpose": "Execute original direct and group interactions with restart and revocation", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.native_interactions_runner",
       "timeout_seconds": 3600,
       "environment": "native-tauri-embedded-webdriver",
@@ -1036,6 +1067,7 @@
       "description": "Run isolated Native Direct and Group clients and prove reply/thread, author-only edit/retract, reaction, pin, read, offline, replay and restart convergence with Conversation and Device Inbox durable readback."
     },
     "chat-lifecycle-interactions-group-e2e": {
+      "e2e": {"journeys": [{"id": "group-interactions", "uses": ["tooling/acceptance/gates/chat/native_interactions_runner.py#NativeInteractionsGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/native_interactions_runner.py#NativeInteractionsGate.run", "purpose": "Execute original direct and group interactions with restart and revocation", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "PT_CHAT_INTERACTIONS_GATE_ID=chat-lifecycle-interactions-group-e2e python3 -m tooling.acceptance.gates.chat.native_interactions_runner",
       "timeout_seconds": 2400,
       "environment": "native-tauri-embedded-webdriver",
@@ -1047,6 +1079,7 @@
       "description": "Run three isolated Native Desktop clients through CHAT-J04 Direct and Group interactions plus Conversation-owned rename, role, owner transfer, remote-owner mutation, leave, dissolve, restart-stable entitled history, and legacy mutation hard cut."
     },
     "chat-contact-message-resilience-e2e": {
+      "e2e": {"journeys": [{"id": "contact-message-resilience", "uses": ["tooling/acceptance/gates/chat/contact_message_resilience_runner.py#ContactMessageResilienceGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/contact_message_resilience_runner.py#ContactMessageResilienceGate.run", "purpose": "Execute original contact intent and route failure recovery", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.contact_message_resilience_runner",
       "timeout_seconds": 600,
       "environment": "native-tauri-embedded-webdriver",
@@ -1060,6 +1093,7 @@
       "description": "Prove that clicking the contact Message button immediately opens a peer-bound conversation intent pane even when createDirect fails, with inline error and retry instead of the generic empty Chat view."
     },
     "chat-native-typing-e2e": {
+      "e2e": {"journeys": [{"id": "native-typing", "uses": ["tooling/acceptance/gates/chat/native_typing_runner.py#NativeTypingGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/native_typing_runner.py#NativeTypingGate.run", "purpose": "Execute original direct and group typing assertions", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.native_typing_runner",
       "timeout_seconds": 1800,
       "environment": "native-tauri-embedded-webdriver",
@@ -1073,6 +1107,7 @@
       "description": "Run isolated Native Direct and Group clients and prove authenticated ephemeral typing start, stop, session switch, disconnect and TTL cleanup without durable lane or history writes."
     },
     "chat-native-mentions-e2e": {
+      "e2e": {"journeys": [{"id": "native-mentions", "uses": ["tooling/acceptance/gates/chat/native_mentions_runner.py#NativeMentionsGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/native_mentions_runner.py#NativeMentionsGate.run", "purpose": "Execute original mention projection, mute and receiver assertions", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m tooling.acceptance.gates.chat.native_mentions_runner",
       "timeout_seconds": 1800,
       "environment": "native-tauri-embedded-webdriver",
@@ -1086,6 +1121,10 @@
       "description": "Run two isolated Native group clients and prove E2EE named @mentions and owner-only @all decrypt with offsets, render chips, and flip the muted-exception mention flag (navigationBadges.hasMention) until the conversation is opened. The northstar session rail no longer renders a visible yellow marker, so the muted exception is proven at projection-flag level."
     },
     "chat-native-multi-device-e2e": {
+      "e2e": {
+        "journeys": [{"id": "original-native-multi-device", "uses": ["tooling/acceptance/gates/chat/native_multi_device_runner.py#NativeMultiDeviceGate.run"]}],
+        "implementations": [{"ref": "tooling/acceptance/gates/chat/native_multi_device_runner.py#NativeMultiDeviceGate.run", "purpose": "Execute all original device delivery, revoke and identity assertions", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]
+      },
       "command": "python3 -m tooling.acceptance.gates.chat.native_multi_device_runner",
       "timeout_seconds": 1800,
       "environment": "native-tauri-embedded-webdriver",
@@ -1095,11 +1134,36 @@
         "desktop-linux-native",
         "desktop-windows-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run visible native direct-message acceptance with one recipient actor on two isolated devices."
     },
     "chat-native-recovery-e2e": {
       "command": "python3 -m tooling.acceptance.gates.chat.native_recovery_runner",
+      "e2e": {
+        "journeys": [
+          {
+            "id": "native-24-word-history-recovery",
+            "uses": ["tooling/acceptance/gates/chat/native_recovery_runner.py#NativeRecoveryGate.run"]
+          }
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/chat/native_recovery_runner.py#NativeRecoveryGate.run",
+            "purpose": "Prove visible backup and restore of peer messages and committed Saved Messages on Native Desktop",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/chat/native_recovery_runner.py#NativeRecoveryGate.saved_message_readback"],
+            "invalidatedBy": ["source", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/chat/native_recovery_runner.py#NativeRecoveryGate.saved_message_readback",
+            "purpose": "Read the restored Saved Message identity and committed authority sequence through its visible row",
+            "lifetime": "scenario",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "oracle"]
+          }
+        ]
+      },
       "timeout_seconds": 2400,
       "environment": "native-tauri-embedded-webdriver",
       "provisioner": "native-tauri-embedded-webdriver",
@@ -1108,14 +1172,20 @@
         "desktop-linux-native",
         "desktop-windows-native"
       ],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "description": "Run visible native reinstall and 24-word recovery history-restore acceptance."
     },
     "chat-native-group-mls-e2e": {
+      "e2e": {
+        "journeys": [{"id": "original-native-group-mls", "uses": ["tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run"]}],
+        "implementations": [{"ref": "tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run", "purpose": "Execute all original group creation, membership, MLS and encrypted receiver assertions", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]
+      },
       "command": "python3 -m tooling.acceptance.gates.chat.native_group_mls_runner",
       "timeout_seconds": 2400,
       "environment": "native-tauri-embedded-webdriver",
       "provisioner": "native-tauri-embedded-webdriver",
+      "runtimeCellCapabilities": [],
       "requiredRuntimeCells": [
         "desktop-macos-native",
         "desktop-linux-native",
@@ -1231,6 +1301,7 @@
       "description": "Prove standard TLS 1.3 HTTP/2 over direct and Circuit libp2p streams reaches the existing Hertz router with route parameters, wrappers, canonical protobuf errors, SSE Flush, streamed attachment bodies, cancellation, and untrusted peer-header stripping."
     },
     "NCP-G03": {
+      "e2e": {"journeys": [{"id": "node-connectivity-native", "uses": ["tooling/acceptance/gates/station_access/node_connectivity_native_e2e.py#NodeConnectivityNativeGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/node_connectivity_native_e2e.py#NodeConnectivityNativeGate.run", "purpose": "Execute original native node connectivity Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1278,6 +1349,7 @@
       "description": "Prove two independent OSS processes over one source-attested PostgreSQL runtime and one shared-fs object backend provide cross-node authorized readback, fenced worker takeover, immutable generation deletion, stale completion rejection, and valid quota/refcount state."
     },
     "NCP-G06": {
+      "e2e": {"journeys": [{"id": "node-connectivity-cluster", "uses": ["tooling/acceptance/gates/station_access/node_connectivity_cluster_native_e2e.py#NodeConnectivityClusterNativeGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/node_connectivity_cluster_native_e2e.py#NodeConnectivityClusterNativeGate.run", "purpose": "Execute original native cluster scenarios and runtime ledger", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run"], "invalidatedBy": ["source", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.run", "purpose": "Execute original delivery and restart Journey", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client", "purpose": "Borrow the canonical native client and actor login boundary", "lifetime": "suite", "dependsOn": ["tooling/acceptance/core/harness.py#call_async_harness"], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]}, {"ref": "tooling/acceptance/core/harness.py#call_async_harness", "purpose": "Use original asynchronous production Harness", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1307,6 +1379,7 @@
       "description": "Aggregate Rust-Go Circuit interop, Relay ACL semantics, Mobile Rust contract build, and the source-owned zero-old-data-plane inventory for the atomic native transport cut."
     },
     "RAL-G01": {
+      "e2e": {"journeys": [{"id": "relay-attachment-lifecycle", "uses": ["tooling/acceptance/gates/station_access/relay_attachment_lifecycle_e2e.py#RelayAttachmentLifecycleSuiteGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/relay_attachment_lifecycle_e2e.py#RelayAttachmentLifecycleSuiteGate.run", "purpose": "Execute original Relay attachment scenarios and Suite ledger", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1423,6 +1496,7 @@
       "description": "Validate signed Station identity ownership, the complete generated-protobuf Access route inventory, shared Desktop/Mobile consumers, typed outcomes, and scope fields."
     },
     "relay-role-security-contract": {
+      "e2e": {"journeys": [{"id": "relay-role-contract", "uses": ["tooling/acceptance/gates/station_access/relay_role_security_contract.py#RelayRoleSecurityContractGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/relay_role_security_contract.py#RelayRoleSecurityContractGate.run", "purpose": "Validate original Relay role source and runtime contracts", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m tooling.acceptance.gates.station_access.relay_role_security_contract",
       "timeout_seconds": 1200,
       "environment": "station-access-relay-role",
@@ -1431,6 +1505,7 @@
       "description": "Validate explicit Station/Relay composition and attach to exact-source Linux/POSIX owner-managed runtimes to prove isolated processes, live route inventory, TLS 1.3-only negotiation, dedicated operator protection, restricted secret modes, positive quotas, deployment wiring, and zero hardcoded debug egress."
     },
     "station-access-desktop-relay-native-e2e": {
+      "e2e": {"journeys": [{"id": "desktop-relay-native", "uses": ["tooling/acceptance/gates/station_access/desktop_relay_native_e2e.py#DesktopRelayNativeGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/desktop_relay_native_e2e.py#DesktopRelayNativeGate.run", "purpose": "Execute original direct-to-Relay selection, restore and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1446,6 +1521,7 @@
       "description": "Prove installed macOS Desktop discovers a Relay, binds its Station identity, exposes Via Relay, preserves scope across Direct and Relay route switches, and recovers the persisted Relay route."
     },
     "station-access-desktop-relay-windows-e2e": {
+      "e2e": {"journeys": [{"id": "desktop-relay-windows", "uses": ["tooling/acceptance/gates/station_access/desktop_relay_native_e2e.py#DesktopRelayNativeGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/desktop_relay_native_e2e.py#DesktopRelayNativeGate.run", "purpose": "Execute original direct-to-Relay selection, restore and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1461,6 +1537,7 @@
       "description": "Prove exact-source sixwin Windows Desktop uses the same Station-keyed discovery, route switching, visible Via Relay state, and persisted route recovery contract through the one Linux Relay."
     },
     "station-access-mobile-relay-native-e2e": {
+      "e2e": {"journeys": [{"id": "mobile-relay-native", "uses": ["tooling/acceptance/gates/station_access/mobile_relay_native_e2e.py#MobileRelayNativeGate.execute"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/mobile_relay_native_e2e.py#MobileRelayNativeGate.execute", "purpose": "Execute original evidence-aware Mobile Relay Journey and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1508,6 +1585,7 @@
       "description": "Require current-source DONE and PROVEN evidence for all Relay server, Dashboard, Desktop, Mobile, and security closure Gates."
     },
     "station-access-auth-e2e": {
+      "e2e": {"journeys": [{"id": "mixed-native-auth", "uses": ["tooling/acceptance/gates/station_access/auth_e2e.py#StationAccessAuthGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/auth_e2e.py#StationAccessAuthGate.run", "purpose": "Execute original Desktop and Mobile authentication and restoration", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1523,6 +1601,7 @@
       "description": "Prove source-bound native macOS Desktop and iOS Simulator clients bind signed Station identity before authenticating through the canonical Access Gate."
     },
     "station-access-desktop-oauth-native-e2e": {
+      "e2e": {"journeys": [{"id": "desktop-oauth", "uses": ["tooling/acceptance/gates/station_access/desktop_oauth_native_e2e.py#DesktopOAuthNativeGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/desktop_oauth_native_e2e.py#DesktopOAuthNativeGate.run", "purpose": "Execute original OAuth success, cancellation and negative product states", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1541,6 +1620,7 @@
       "description": "Launch one clean source-bound native macOS Desktop, prove GitHub and Google can start and cancel before authentication, then complete a deterministic OAuth callback through Station and restore the canonical authenticated actor."
     },
     "station-access-scope-isolation-e2e": {
+      "e2e": {"journeys": [{"id": "mixed-scope-isolation", "uses": ["tooling/acceptance/gates/station_access/scope_isolation_e2e.py#StationAccessScopeIsolationGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/scope_isolation_e2e.py#StationAccessScopeIsolationGate.run", "purpose": "Execute original actor scope isolation, logout and restart", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1568,6 +1648,7 @@
       "description": "Require current-source native receiver proof for multiple Desktop and Mobile installation coexistence and independent device Session boundaries."
     },
     "station-access-session-class-suite-e2e": {
+      "e2e": {"journeys": [{"id": "session-class-suite", "uses": ["tooling/acceptance/gates/station_access/session_class_suite_e2e.py#StationAccessSessionClassSuiteGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/station_access/session_class_suite_e2e.py#StationAccessSessionClassSuiteGate.run", "purpose": "Execute original mixed session classes and receiver-visible Suite outcomes", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1668,6 +1749,7 @@
       "description": "On a Linux graphical session with the declared Tauri prerequisites, build the exact-source AppImage through make desktop-install, verify atomic user-scoped XDG installation, protocol registration, running-inode replacement, deep-link dispatch, source receipt, and reverse cleanup."
     },
     "desktop-shell-tray-e2e": {
+      "e2e": {"journeys": [{"id": "native-tray", "uses": ["tooling/acceptance/gates/desktop/shell_tray_e2e.py#DesktopShellTrayGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/desktop/shell_tray_e2e.py#DesktopShellTrayGate.run", "purpose": "Execute original native tray hide, restore and rendered icon assertions", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -1691,6 +1773,11 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
+        "desktop-command-dispatch-source",
+        "desktop-command-dispatch-native-e2e",
+        "desktop-primary-navigation-e2e",
+        "desktop-runtime-diagnostics-source",
+        "desktop-runtime-diagnostics-native-e2e",
         "desktop-linux-install-native-e2e",
         "desktop-shell-tray-e2e"
       ],
@@ -1699,6 +1786,54 @@
       "environment": "local",
       "tier": "local-evidence",
       "description": "Validate the Desktop Shell managed domain against exact-source macOS tray residency proof and explicit cross-platform non-claims."
+    },
+    "desktop-command-dispatch-source": {
+      "command": "cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop --features acceptance-webdriver interface::command_dispatch::tests -- --test-threads=1 && cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop --features acceptance-webdriver application::device_link:: -- --test-threads=1",
+      "timeout_seconds": 900,
+      "environment": "local",
+      "tier": "ci-cheap",
+      "description": "Check shared application IPC background scheduling, independent command progress, terminal failure handling, native-only exceptions and original device-link admission ordering."
+    },
+    "desktop-runtime-diagnostics-source": {
+      "command": "cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --test runtime_diagnostics --test runtime_diagnostics_requests -- --test-threads=1 && pnpm --dir apps/desktop exec vitest run src/kernel/runtimeDiagnostics.test.ts",
+      "timeout_seconds": 1200,
+      "environment": "local",
+      "tier": "ci-cheap",
+      "description": "Check bounded diagnostics, owned worker context, body completion/failure/abandonment, private export, loss accounting and delayed frontend operation identity."
+    },
+    "desktop-runtime-diagnostics-native-e2e": {
+      "command": "python3 -m tooling.acceptance.gates.desktop.runtime_diagnostics_e2e",
+      "timeout_seconds": 600,
+      "environment": "desktop-runtime-diagnostics-native",
+      "provisioner": "desktop-runtime-diagnostics-native",
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "tier": "env-evidence",
+      "e2e": {
+        "journeys": [{"id": "native-runtime-diagnostics", "uses": ["tooling/acceptance/gates/desktop/runtime_diagnostics_e2e.py#RuntimeDiagnosticsGate.run"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/desktop/runtime_diagnostics_e2e.py#verify_runtime_diagnostics", "purpose": "Observe original control/command correlation, explicit mode, native and JS faults, SDK panic and same-executable export during JS stall", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "oracle", "client"]},
+          {"ref": "tooling/acceptance/gates/desktop/runtime_diagnostics_e2e.py#RuntimeDiagnosticsGate.run", "purpose": "Attach one owned native runtime, capture visible menu actions and preserve original cleanup", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/runtime_diagnostics_e2e.py#verify_runtime_diagnostics"], "invalidatedBy": ["source", "oracle", "session"]}
+        ]
+      },
+      "description": "Prove Native Desktop local diagnostics with real control/command correlation, bounded main and JS faults, application stack, caught panic and export during JS stall."
+    },
+    "desktop-command-dispatch-native-e2e": {
+      "command": "python3 -m tooling.acceptance.gates.desktop.command_dispatch_e2e",
+      "timeout_seconds": 600,
+      "environment": "desktop-primary-navigation-native",
+      "provisioner": "desktop-primary-navigation-native",
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "tier": "env-evidence",
+      "e2e": {
+        "journeys": [
+          {"id": "native-command-dispatch-responsiveness", "uses": ["tooling/acceptance/gates/desktop/command_dispatch_e2e.py#CommandDispatchGate.run"]}
+        ],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/desktop/command_dispatch_e2e.py#verify_command_dispatch", "purpose": "Observe a pending synchronous native IPC call alongside an independent reply, real language-menu action, native geometry and terminal errors", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "oracle"]},
+          {"ref": "tooling/acceptance/gates/desktop/command_dispatch_e2e.py#CommandDispatchGate.run", "purpose": "Attach the shared responsiveness Journey to one owned Native Desktop runtime and preserve source, screenshots and reverse cleanup", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/command_dispatch_e2e.py#verify_command_dispatch"], "invalidatedBy": ["source", "oracle", "session"]}
+        ]
+      },
+      "description": "Prove UI and independent IPC response during a three-second synchronous wait through the application's shared command registry."
     },
     "desktop-primary-navigation-e2e": {
       "command": "python3 -m tooling.acceptance.gates.desktop.primary_navigation_e2e",
@@ -1709,7 +1844,23 @@
         "desktop-macos-native"
       ],
       "tier": "env-evidence",
-      "description": "Launch the exact-source Native Tauri Desktop and prove the fixed Search/Chat/Agent/Moments primary rail, Agent-owned Chat/Atelier secondary navigation, hidden Applets launcher, Discover and Memory ownership under Settings > AI, selected-only Cron lifecycle, canonical Command Palette access, legacy Notes fallback, native input, and native screenshot evidence."
+      "e2e": {
+        "journeys": [
+          {"id": "desktop-primary-navigation", "uses": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"]},
+          {"id": "desktop-settings-surface", "uses": ["tooling/acceptance/gates/desktop/settings_surface.py#observe_settings"]},
+          {"id": "desktop-account-settings-effects", "uses": ["tooling/acceptance/gates/desktop/settings_effects.py#verify_account_settings"]},
+          {"id": "desktop-local-settings-effects", "uses": ["tooling/acceptance/gates/desktop/settings_preferences.py#verify_local_preferences"]},
+          {"id": "desktop-log-controls", "uses": ["tooling/acceptance/gates/desktop/settings_preferences.py#verify_logs_page"]}
+        ],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run", "purpose": "Own one source-bound Native Desktop session, login, evidence registration and cleanup for the existing navigation Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/desktop/settings_surface.py#observe_settings", "purpose": "Attach to the caller-owned session and observe 21 Settings sections, ten non-submitting dialogs, width tiers, boundaries and renderer snapshots; leave visual judgment separate", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/desktop/settings_effects.py#verify_account_settings", "purpose": "Operate display name and Bio controls, verify Station revision readback, remount, caller-owned full process replacement, retained values and original-value restoration", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session", "fixture"]},
+          {"ref": "tooling/acceptance/gates/desktop/settings_preferences.py#verify_local_preferences", "purpose": "Operate language and shortcut controls, observe native registration and exact global combinations, retain preferences across caller-owned process replacement and verify logout defaults for the declared actor", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session", "fixture"]},
+          {"ref": "tooling/acceptance/gates/desktop/settings_preferences.py#verify_logs_page", "purpose": "Filter real native records through the existing log page and verify pause, manual refresh, resume and downloaded record boundaries", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session"]}
+        ]
+      },
+      "description": "Launch the exact-source Native Tauri Desktop and prove the fixed Search/Chat/Agent/Moments primary rail, Agent secondary navigation, hidden Applets launcher, all 21 consumer Settings sections at 1200/900 CSS pixels with ten non-submitting dialogs, shared columns and boundary geometry, Discover/Memory ownership under AI, selected-only Cron lifecycle, Command Palette, legacy Notes fallback, native input and registered screenshots. Geometry and screenshots do not imply a visual UX_PASS."
     },
     "mobile-native-build": {
       "argv": [
@@ -1862,6 +2013,7 @@
       "description": "Validate the canonical Chat storage contract, shared Core ownership, scope fencing, client registration, and fixed-zero API removal."
     },
     "chat-storage-accounting-e2e": {
+      "e2e": {"journeys": [{"id": "storage-accounting", "uses": ["tooling/acceptance/gates/chat/storage_governance_runner.py#ChatStorageAccountingGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/storage_governance_runner.py#ChatStorageAccountingGate.run", "purpose": "Execute original storage accounting Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop storage_logical_usage_reads_conversation_owned_plaintext_bytes --offline && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib storage_logical_usage_reads_conversation_owned_plaintext_bytes --offline && pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts && pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx && python3 -m unittest tooling.acceptance.gates.chat.storage_governance_runner_test && PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.storage_governance_runner && PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.storage_governance_e2e",
       "timeout_seconds": 2400,
       "environment": "chat-storage-native",
@@ -1870,7 +2022,8 @@
       "description": "Measure real database sidecars and managed files, then prove non-zero total and per-conversation usage plus search, sorting, refresh, scope fencing, and rendering through one exact-source native Desktop."
     },
     "chat-storage-cache-clear-e2e": {
-      "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::cache --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop cache_cleanup --offline && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib cache_cleanup --offline && pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts && pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario storage-cache-cleanup",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-cache-cleanup", "--check-command", "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::cache --offline", "--check-command", "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop cache_cleanup --offline", "--check-command", "cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib cache_cleanup --offline", "--check-command", "pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts", "--check-command", "pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -1878,7 +2031,8 @@
       "description": "Prove immutable cache cleanup journals and protected-state preservation in shared Core and both adapters, then clear a real cache fixture through the native Mobile Settings UI and report physically released bytes."
     },
     "chat-storage-retention-e2e": {
-      "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::retention --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop retention_ --offline && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib retention_ --offline && pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts && pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario storage-retention",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-retention", "--check-command", "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::retention --offline", "--check-command", "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop retention_ --offline", "--check-command", "cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib retention_ --offline", "--check-command", "pnpm --dir apps/desktop exec vitest run src/runtimes/chatStorageRuntime.test.ts", "--check-command", "pnpm --dir apps/mobile exec vitest run src/runtimes/chatStorageRuntime.test.ts src/pages/settings/SettingsSections.test.tsx src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -1886,6 +2040,7 @@
       "description": "Prove scoped four-preset retention, durable-only pruning, sequence/hash floors, Recovery exclusion, physical reclamation, and restart-stable native Mobile behavior."
     },
     "chat-storage-redaction-recovery-e2e": {
+      "e2e": {"journeys": [{"id": "storage-redaction-recovery", "uses": ["tooling/acceptance/gates/chat/storage_redaction_recovery_runner.py#ChatStorageRedactionRecoveryGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/storage_redaction_recovery_runner.py#ChatStorageRedactionRecoveryGate.run", "purpose": "Execute original redaction and recovery Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::redaction --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop messaging::store::tests::redaction --offline -- --test-threads=1 && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop messaging::recovery::tests --offline -- --test-threads=1 && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop messaging::store::tests::recovery_reconciliation_redacts_staging_without_advancing_the_replay_head --offline -- --test-threads=1 && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib redaction_ --offline -- --test-threads=1 && pnpm --dir apps/desktop exec vitest run src/acceptance/chat/nativeBridge.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.chat.storage_governance_runner_test && PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.storage_redaction_recovery_runner && PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.storage_redaction_recovery_e2e",
       "timeout_seconds": 3600,
       "environment": "chat-storage-native",
@@ -1894,7 +2049,8 @@
       "description": "Prove actor-scoped hide and participant-wide retract commit durable local redaction before ACK, survive native restart, and remain redacted after restoring older Recovery archives."
     },
     "chat-storage-delete-reclaim-e2e": {
-      "command": "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::conversation_clear --offline && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop conversation_clear_ --offline -- --test-threads=1 && cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib conversation_clear_ --offline -- --test-threads=1 && pnpm --dir apps/desktop check && pnpm --dir apps/mobile exec tsc --noEmit -p tsconfig.json --pretty false && pnpm --dir apps/mobile exec vitest run src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario storage-conversation-clear",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-conversation-clear", "--check-command", "cargo test --manifest-path packages/messaging-core/Cargo.toml storage_governance::conversation_clear --offline", "--check-command", "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop conversation_clear_ --offline -- --test-threads=1", "--check-command", "cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib conversation_clear_ --offline -- --test-threads=1", "--check-command", "pnpm --dir apps/desktop check", "--check-command", "pnpm --dir apps/mobile exec tsc --noEmit -p tsconfig.json --pretty false", "--check-command", "pnpm --dir apps/mobile exec vitest run src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 3600,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -1902,6 +2058,7 @@
       "description": "Prove one sequence/hash-bound current-device conversation clear removes plaintext and search projections, survives restart, preserves messaging identity, and reports bytes measured after physical reclamation."
     },
     "chat-storage-desktop-batch-clear-e2e": {
+      "e2e": {"journeys": [{"id": "desktop-batch-clear", "uses": ["tooling/acceptance/gates/chat/storage_batch_desktop_runner.py#ChatStorageDesktopBatchGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/storage_batch_desktop_runner.py#ChatStorageDesktopBatchGate.run", "purpose": "Execute original Desktop batch clear and accounting Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "pnpm --filter @peers-touch/client-chat-core test && pnpm --dir apps/desktop exec vitest run src/components/settings/ChatStorageSettings.test.tsx src/runtimes/chatStorageRuntime.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.chat.storage_governance_runner_test && PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.storage_batch_desktop_runner && PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.storage_batch_desktop_e2e",
       "timeout_seconds": 3600,
       "environment": "chat-storage-native",
@@ -1910,7 +2067,8 @@
       "description": "Select and clear two conversations through the native Desktop Storage UI, prove canonical serial execution, physical reclamation, and restart-stable absence."
     },
     "chat-storage-mobile-batch-clear-e2e": {
-      "command": "pnpm --filter @peers-touch/client-chat-core test && pnpm --dir apps/mobile exec vitest run src/pages/settings/SettingsSections.test.tsx src/runtimes/chatStorageRuntime.test.ts src/acceptance/registry.test.ts && env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test && python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario storage-batch-clear",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "storage-batch-clear", "--check-command", "pnpm --filter @peers-touch/client-chat-core test", "--check-command", "pnpm --dir apps/mobile exec vitest run src/pages/settings/SettingsSections.test.tsx src/runtimes/chatStorageRuntime.test.ts src/acceptance/registry.test.ts", "--check-command", "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID python3 -m unittest tooling.acceptance.gates.chat.storage_governance_contract_test tooling.acceptance.gates.mobile.simulator_social_e2e_test"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 3600,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -2000,6 +2158,7 @@
       "description": "Run two isolated exact-source Native Desktop clients from one canonical worktree through no-PIN account restart without credential prompts; All and Federation-scoped discovery; PTID-keyed selectable request-history consolidation; authoritative Station-name summary with expandable copyable identity details; reject and retry; accept; Direct reuse or creation; and bidirectional exact plaintext."
     },
     "chat-lifecycle-direct-e2e": {
+      "e2e": {"journeys": [{"id": "direct-lifecycle", "uses": ["tooling/acceptance/gates/chat/lifecycle_direct.py#LifecycleDirectGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/lifecycle_direct.py#LifecycleDirectGate.run", "purpose": "Execute original direct lifecycle Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.lifecycle_direct",
       "timeout_seconds": 1800,
       "environment": "native-tauri-embedded-webdriver",
@@ -2007,6 +2166,7 @@
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
+      "runtimeCellCapabilities": ["file-chooser"],
       "tier": "env-evidence",
       "description": "Run two isolated exact-source Native Desktop clients from one canonical worktree through bidirectional Direct messaging, live transcript updates, per-conversation unread state, restart-stable previews, paged history, message-identity-preserving retry, authoritative Station identity and presence, immediate local background preview with durable persistence, canonical local message search, and irreversible current-device conversation clearing."
     },
@@ -2017,7 +2177,7 @@
           {"id": "mobile-direct-call-media", "uses": ["tooling/acceptance/gates/chat/lifecycle_call_resolution.py#CallResolutionGate.prove_mobile_media"]}
         ],
         "implementations": [
-          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Reuse isolated native clients and authenticated Station bindings", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Reuse isolated native clients and authenticated Station bindings", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
           {"ref": "tooling/acceptance/gates/chat/lifecycle_call_resolution.py#CallResolutionGate.run", "purpose": "Execute original multi-device arbitration followed by four Mobile media scenarios", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "oracle"]},
           {"ref": "tooling/acceptance/gates/chat/lifecycle_call_resolution.py#CallResolutionGate.prove_mobile_media", "purpose": "Prove real RTP, Mobile UI controls, ICE restart, chat receiver and release", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "client", "oracle", "action-plan"]}
         ]
@@ -2037,6 +2197,15 @@
       "description": "Prove multi-device call arbitration plus Mobile incoming/outgoing audio/video RTP, real controls, ICE restart, chat receiver and media release on one Desktop + Mobile runtime."
     },
     "chat-lifecycle-mixed-client-same-station-e2e": {
+      "e2e": {
+        "journeys": [{"id": "chat-mixed-native-text-same-station", "uses": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#MixedClientSameStationGate.run", "tooling/acceptance/gates/chat/mixed_native_text.py#MixedNativeText.exchange"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#MixedClientSameStationGate.run", "purpose": "Exercise same-Station messages, receipts, typing and supporting attachment readback", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Bind and authenticate the existing native Chat clients once", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_text.py#MixedNativeText.exchange", "purpose": "Require matching sender and receiver native message rows from both composers", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "client", "oracle", "action-plan"]}
+        ]
+      },
       "argv": [
         "python3",
         "-m",
@@ -2049,9 +2218,21 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
-      "description": "Prove Desktop\u2194Mobile same-Station Direct + Group + receipt + typing + attachment convergence."
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
+      "description": "Run same-Station Desktop and iOS Direct and Group text through both native senders and receivers; observe Direct read and typing in both directions and retain supporting Mobile-to-Desktop attachment byte readback."
     },
     "chat-lifecycle-mixed-client-cross-station-e2e": {
+      "e2e": {
+        "journeys": [{"id": "chat-native-pairs-on-distinct-stations", "uses": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_cross_station.py#MixedClientCrossStationGate.run", "tooling/acceptance/gates/chat/mixed_native_text.py#MixedNativeText.exchange", "tooling/acceptance/gates/chat/mixed_native_text.py#exchange_mobile_pair_text"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/chat/lifecycle_mixed_client_cross_station.py#MixedClientCrossStationGate.run", "purpose": "Exercise two native client pairs across the same two attested Stations", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Bind and authenticate the existing native Chat clients once", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_text.py#MixedNativeText.exchange", "purpose": "Require matching sender and receiver native message rows from both composers", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "client", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_text.py#exchange_mobile_pair_text", "purpose": "Require two separate iOS simulators to render the same native messages in both directions", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "client", "oracle", "action-plan"]}
+        ]
+      },
       "argv": [
         "python3",
         "-m",
@@ -2064,9 +2245,25 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
-      "description": "Prove Desktop\u2194Mobile cross-Station Direct + Group + offline + reconnect + interaction convergence."
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
+      "description": "Run cross-Station Desktop-to-iOS, iOS-to-Desktop and both iOS-to-iOS directions through native Chat composers and visible Direct and Group message rows, with Direct typing/read receipts, mixed Mobile resume and visible Desktop and Mobile restart readback."
     },
     "chat-lifecycle-mixed-client-multi-device-e2e": {
+      "e2e": {
+        "journeys": [
+          {"id": "mixed-multi-device", "uses": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_multi_device.py#MixedClientMultiDeviceGate.run"]},
+          {"id": "same-actor-settings-effects", "uses": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_multi_device.py#MixedClientMultiDeviceGate.verify_settings_effects"]}
+        ],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/chat/lifecycle_mixed_client_multi_device.py#MixedClientMultiDeviceGate.run", "purpose": "Execute companion fanout, read cursor, revoke, identity isolation and same-actor account Settings", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/lifecycle_mixed_client_multi_device.py#MixedClientMultiDeviceGate.verify_settings_effects", "purpose": "Attach real Desktop account controls to the existing Mobile visible-field and owner oracle", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_multi_device.py#MixedClientMultiDeviceGate.run", "tooling/acceptance/gates/desktop/settings_effects.py#verify_account_settings", "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.restart_desktop_session"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/desktop/settings_effects.py#verify_account_settings", "purpose": "Save, remount and restore real account fields; require a caller-owned native process replacement and peer convergence", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.restart_desktop_session", "purpose": "Replace the declared Desktop process while retaining the original identity storage and lifecycle ledger", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Bind and authenticate the existing native Chat clients once", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]}
+        ]
+      },
       "argv": [
         "python3",
         "-m",
@@ -2079,9 +2276,19 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
-      "description": "Prove same-actor Desktop + Mobile multi-device sender companion fan-out, actor read cursor convergence, revoke, and identity isolation."
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
+      "description": "Prove same-actor Desktop + Mobile companion messages, read cursors, revoke, identity isolation and real account Settings convergence with full Desktop process restart and original-value restoration."
     },
     "chat-lifecycle-mixed-client-group-mls-e2e": {
+      "e2e": {
+        "journeys": [{"id": "mixed-group-mls", "uses": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_group_mls.py#MixedClientGroupMlsGate.run"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/chat/lifecycle_mixed_client_group_mls.py#MixedClientGroupMlsGate.run", "purpose": "Execute the original mixed-client Group MLS membership and encrypted receiver Journey", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Bind and authenticate the existing native Chat clients once", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]}
+        ]
+      },
       "argv": [
         "python3",
         "-m",
@@ -2094,13 +2301,17 @@
       "environment": "chat-mixed-native",
       "provisioner": "chat-mixed-native",
       "tier": "env-evidence",
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "description": "Prove three-actor mixed-client Group membership + MLS epoch + remove/rejoin."
     },
     "chat-lifecycle-rich-voice-e2e": {
+      "e2e": {"journeys": [{"id": "rich-voice-lifecycle", "uses": ["tooling/acceptance/gates/chat/lifecycle_rich_voice.py#LifecycleRichVoiceGate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/chat/lifecycle_rich_voice.py#LifecycleRichVoiceGate.run", "purpose": "Execute original attachment and voice lifecycle Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "PT_ACCEPTANCE_RUNTIME_CELL=desktop-macos-native python3 -m tooling.acceptance.gates.chat.lifecycle_rich_voice",
       "timeout_seconds": 1800,
       "environment": "native-tauri-embedded-webdriver",
       "provisioner": "native-tauri-embedded-webdriver",
+      "runtimeCellCapabilities": ["file-chooser"],
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
@@ -2136,11 +2347,11 @@
       "description": "Validate role-specific message action placement, including Regenerate as a primary completed-assistant action."
     },
     "applet-desktop-lifecycle-smoothness": {
-      "command": "pnpm applet:desktop-lifecycle-smoothness-gate",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.applet.lifecycle_smoothness"],
       "timeout_seconds": 600,
       "environment": "local",
       "tier": "local-evidence",
-      "description": "Validate Desktop applet runtime page lease smoothness for A-to-B switching, explicit close back to launcher, LRU eviction, and launcher wakeup refresh."
+      "description": "Validate Desktop applet runtime lease source checks and targeted tests through the unified Evidence Store; native product-window lifecycle remains a separate unproven obligation."
     },
     "social-public-feed-source": {
       "command": "python3 -m tooling.acceptance.gates.social.public_feed_source",
@@ -2155,6 +2366,7 @@
       "environment": "cross-station-social-native",
       "provisioner": "cross-station-social-native",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "ephemeralCapabilities": ["social-feed-notification", "social-relay-opaque"],
       "tier": "env-evidence",
@@ -2163,7 +2375,7 @@
           {"id": "actor-owned-moments-public", "uses": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.run"]}
         ],
         "implementations": [
-          {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.run", "purpose": "Execute publication, comments, comment revalidation races, polls, edit, restart, Search, tombstone, opaque Relay and Circle lifecycle UI assertions", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.start_suite_clients", "tooling/acceptance/gates/social/public_feed_native.py#Gate.action", "tooling/acceptance/gates/social/public_feed_native.py#Gate.prepare_fixture", "tooling/acceptance/gates/chat/device_search_runner.py#DeviceSearchGate.open_search", "tooling/acceptance/gates/social/public_feed_native.py#Gate.poll_scenario", "tooling/acceptance/gates/social/public_feed_native.py#Gate.create_poll", "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_poll", "tooling/acceptance/gates/social/public_feed_native.py#Gate.circle_scenarios", "tooling/acceptance/gates/social/public_feed_native.py#Gate.lost_notification_scenario", "tooling/acceptance/gates/social/public_feed_native.py#Gate.relay_opaque_scenario", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.stable", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.late_read", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.delete_disposable"], "invalidatedBy": ["source", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.run", "purpose": "Execute publication, comments, comment revalidation races, edit, restart, Search, tombstone, opaque Relay and Circle lifecycle UI assertions", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.start_suite_clients", "tooling/acceptance/gates/social/public_feed_native.py#Gate.action", "tooling/acceptance/gates/social/public_feed_native.py#Gate.prepare_fixture", "tooling/acceptance/gates/chat/device_search_runner.py#DeviceSearchGate.open_search", "tooling/acceptance/gates/social/public_feed_native.py#Gate.circle_scenarios", "tooling/acceptance/gates/social/public_feed_native.py#Gate.lost_notification_scenario", "tooling/acceptance/gates/social/public_feed_native.py#Gate.relay_opaque_scenario", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.stable", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.late_read", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.delete_disposable"], "invalidatedBy": ["source", "oracle", "action-plan"]},
           {"ref": "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.stable", "purpose": "Continuously observe empty, expanded, collapsed and alive-return comment surfaces in the original public Suite", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.start", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.capture", "tooling/acceptance/gates/social/public_feed_native.py#Gate.action"], "invalidatedBy": ["source", "oracle", "action-plan", "session"]},
           {"ref": "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.late_read", "purpose": "Hold one actual verified response before real UI create/delete/LIKE and observe retained confirmed state during original Runtime completion", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.start", "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.capture", "tooling/acceptance/gates/social/public_feed_native.py#Gate.action"], "invalidatedBy": ["source", "oracle", "action-plan", "session"]},
           {"ref": "tooling/acceptance/gates/social/public_comment_revalidation.py#PublicCommentRevalidation.delete_disposable", "purpose": "Delete one acquired disposable root through original comment delete and confirm controls, preserving restart targets", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "oracle", "action-plan"]},
@@ -2174,9 +2386,6 @@
           {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.start_suite_clients", "purpose": "Prepare Bob identity recovery once before authenticating and hydrating his separate second device through original Native and portable-recovery owners", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/native_two_client_runner.py#NativeTwoClientGate.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
           {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.lost_notification_scenario", "purpose": "Publish through real UI, drop one actual authenticated Federation hint and observe bounded verified repair and receiver paint", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.notification_control", "tooling/acceptance/gates/social/public_feed_native.py#Gate.action"], "invalidatedBy": ["source", "environment", "fixture", "oracle", "action-plan"]},
           {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.notification_control", "purpose": "Use the existing ephemeral parent channel to arm, observe and clear the source-bound original Station control", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture"]},
-          {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.poll_scenario", "purpose": "Exercise original shared poll publication, bilateral voting, replacement, local cancellation and body edit", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.create_poll", "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_poll"], "invalidatedBy": ["source", "oracle", "action-plan"]},
-          {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.create_poll", "purpose": "Use actual composer fields and verify retained draft after dismissal through the original owner", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.action"], "invalidatedBy": ["source", "oracle", "action-plan"]},
-          {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_poll", "purpose": "Check painted verified option counts, unique voters, viewer choices and closed controls", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.action"], "invalidatedBy": ["source", "oracle"]},
           {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.circle_scenarios", "purpose": "Select 22 real local and remote members, save and reopen the complete membership, cancel changes, retry a partial save, block a remote member and inspect account epoch isolation", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_circle", "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_circle_editor", "tooling/acceptance/gates/social/public_feed_native.py#Gate.circle_block_scenario", "tooling/acceptance/gates/social/public_feed_native.py#Gate.circle_epoch_scenario"], "invalidatedBy": ["source", "fixture", "oracle", "action-plan"]},
           {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.circle_block_scenario", "purpose": "Use original identity/detail controls to block and unblock a real remote Circle member; observe reciprocal denial and retained publisher membership", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.action", "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_circle", "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_circle_element_painted"], "invalidatedBy": ["source", "fixture", "oracle", "action-plan", "session"]},
           {"ref": "tooling/acceptance/gates/social/public_feed_native.py#Gate.circle_epoch_scenario", "purpose": "Type a real unsaved Circle draft, switch prepared native PIN accounts, inspect secondary painted isolation and primary canonical readback; no Auth UI proof is claimed", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/social/public_feed_native.py#Gate.fixture_action", "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_circle", "tooling/acceptance/gates/social/public_feed_native.py#Gate.assert_circle_editor"], "invalidatedBy": ["source", "fixture", "oracle", "action-plan", "session"]},
@@ -2192,7 +2401,7 @@
           {"ref": "tooling/acceptance/core/harness.py#call_async_harness", "purpose": "Reuse existing asynchronous Harness transport", "lifetime": "implementation", "dependsOn": [], "invalidatedBy": ["source", "toolchain"]}
         ]
       },
-      "description": "Prove public signed publication, late followers, non-follower comments/reactions, single/multiple poll voting and replacement, cutoff, body edit, restart, replicated Search and tombstone rendering through one reusable two-Station Native Suite; fault and visual parity scope remains unproven."
+      "description": "Prove public signed publication, late followers, non-follower comments/reactions, body edit, restart, replicated Search and tombstone rendering through one reusable two-Station Native Suite; visual parity remains unproven."
     },
     "social-private-desktop-e2e": {
       "command": "python3 -m tooling.acceptance.gates.social.desktop_private_e2e",
@@ -2277,6 +2486,7 @@
       "environment": "cross-station-social-native",
       "provisioner": "cross-station-social-native",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "runtimeCellArtifact": "acceptance-binary",
       "tier": "env-evidence",
       "e2e": {
@@ -2305,7 +2515,27 @@
       },
       "description": "Run the original nine private Social scenarios through one Runner preparation, three Native launches and at most two windows; preserve original receiver, painted, retry and recovery proof."
     },
+    "social-same-station-mobile-desktop-e2e": {
+      "e2e": {
+        "journeys": [{"id": "single-station-mobile-desktop-private-social", "uses": ["tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py#Gate.run"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py#Gate.run", "purpose": "Compose bounded native private publish, comments and post reactions on one Station", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/mixed_native_runtime.py#MixedNativeRuntime.start_client", "purpose": "Bind and authenticate the existing native Chat clients once", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]}
+        ]
+      },
+      "argv": ["python3", "-m", "tooling.acceptance.gates.social.same_station_mobile_desktop_e2e"],
+      "ephemeralCapabilities": ["mobile.simulator.appium-session"],
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
+      "timeout_seconds": 1800,
+      "environment": "chat-mixed-native",
+      "provisioner": "chat-mixed-native",
+      "tier": "env-evidence",
+      "description": "Prove one-Station macOS Desktop and iOS private text publication, comments and post reactions through both native controls and receivers, using one Suite Runtime and the original mixed-client Provisioner."
+    },
     "social-cross-station-mobile-desktop-e2e": {
+      "e2e": {"journeys": [{"id": "mobile-desktop-private-social", "uses": ["tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py#Gate.run"]}], "implementations": [{"ref": "tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py#Gate.run", "purpose": "Execute original mixed private publish, read, comment, like and cleanup Suite", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -2319,11 +2549,12 @@
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
+      "runtimeCellCapabilities": [],
       "timeout_seconds": 10800,
       "environment": "social-cross-station-mobile-desktop",
       "provisioner": "social-cross-station-mobile-desktop",
       "tier": "env-evidence",
-      "description": "Prove SOC-SEC-AS25 through one exact-source Suite where Desktop on Station four and iOS Simulators on Station fiveArm exchange private Moments, Comments, Reactions, revocation, restart, and unauthorized-denial evidence through real product surfaces."
+      "description": "Prove the SOC-SEC-AS25 Desktop and iOS subset across two exact-source Stations using one iOS Simulator; a separate Desktop session for Eve at the receiver Station proves unauthorized denial."
     },
     "browser-social-zero-registration": {
       "command": "python3 -m tooling.acceptance.gates.social.cross_station_gate --gate browser-social-zero-registration",
@@ -2355,6 +2586,7 @@
         "social-private-desktop-e2e",
         "social-public-feed-native-e2e",
         "social-public-feed-source",
+        "social-same-station-mobile-desktop-e2e",
         "station-api-ownership"
       ],
       "command": "python3 tooling/scripts/acceptance-validate.py --domain social --require-proven",
@@ -2621,6 +2853,7 @@
         "messaging-owner-hard-cut-zero",
         "messaging-platform-contract",
         "mobile-native-build",
+        "mobile-simulator-chat-e2e",
         "proto-build",
         "station-api-ownership",
         "station-messaging-unit",
@@ -2640,6 +2873,7 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
+        "applet-desktop-lifecycle-native-e2e",
         "applet-desktop-lifecycle-smoothness"
       ],
       "command": "python3 tooling/scripts/acceptance-validate.py --domain applet --require-proven",
@@ -3765,6 +3999,13 @@
       "description": "Core chat loop: send, stream, persist, multi-turn, terminal state."
     },
     "chat-native-product-closure-e2e": {
+      "e2e": {
+        "journeys": [{"id": "original-product-closure", "uses": ["tooling/acceptance/gates/chat/native_product_closure_runner.py#NativeProductClosureGate.run"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/chat/native_product_closure_runner.py#NativeProductClosureGate.run", "purpose": "Execute the complete original native Chat product closure and owned cleanup", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/chat/native_product_closure_runner.py#NativeProductClosureGate.launch_actor"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/chat/native_product_closure_runner.py#NativeProductClosureGate.launch_actor", "purpose": "Launch original source-bound product actors", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]}
+        ]
+      },
       "command": "python3 -m tooling.acceptance.gates.chat.native_product_closure_entry",
       "timeout_seconds": 3600,
       "environment": "native-tauri-embedded-webdriver",
@@ -3796,7 +4037,7 @@
       "timeout_seconds": 1800,
       "environment": "local",
       "tier": "local-evidence",
-      "description": "Prove one bounded Mobile Home/Explore projection, canonical Post-ID private composition, Station-owned Explore ranking, scope anchors, seven content kinds, and bounded feed states without claiming native device behavior."
+      "description": "Prove one bounded Mobile Home/Explore projection, canonical Post-ID private composition, Station-owned Explore ranking, scope anchors, six active content kinds, and bounded feed states without claiming native device behavior."
     },
     "mobile-social-search-profile-native": {
       "command": "python3 -m tooling.acceptance.gates.mobile.social_search_profile_native",
@@ -3827,7 +4068,7 @@
       "description": "Prove one lazy inline comment thread, public/private comment authority separation, runtime-owned private pagination, and temporary public/private media lifecycle without claiming native device behavior."
     },
     "mobile-social-ios-native": {
-      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_e2e", "--scenario", "ios-social-parity"],
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "ios-social-parity"],
       "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 7200,
       "environment": "mobile-social-ios-simulator",
@@ -3836,6 +4077,7 @@
       "description": "Prove the MPS-RC01 same-Station Social suite on one source-bound pair of isolated iOS Simulators, with reusable Home/Explore, Search/Profile, Circles/Audience/Publish, Thread/Reaction, Recovery/Lifecycle, native-quality, receiver-visible, and cleanup evidence."
     },
     "mobile-social-android-native": {
+      "e2e": {"journeys": [{"id": "android-social", "uses": ["tooling/acceptance/gates/mobile/android_social_e2e.py#AndroidSocialGate.execute"]}], "implementations": [{"ref": "tooling/acceptance/gates/mobile/android_social_e2e.py#AndroidSocialGate.execute", "purpose": "Execute original physical Android social Suite with final evidence and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -3866,6 +4108,10 @@
       "description": "Validate final Mobile identity, lifecycle, persistence, gateway, and retired-path deletion contracts."
     },
     "mobile-simulator-access-e2e": {
+      "e2e": {
+        "journeys": [{"id": "original-simulator-access", "uses": ["tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorCallbackRoutingGate.execute"]}],
+        "implementations": [{"ref": "tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorCallbackRoutingGate.execute", "purpose": "Execute the original native callback routing and Access Suite with owned cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]
+      },
       "command": "python3 -m tooling.acceptance.gates.mobile.simulator_access_e2e",
       "timeout_seconds": 2400,
       "environment": "mobile-simulator",
@@ -3874,6 +4120,10 @@
       "description": "Prove required iOS Simulator launch, deterministic callback routing/finalization, restart, and fail-closed Access behavior; Android and live provider authorization remain optional diagnostics."
     },
     "mobile-simulator-runtime-lifecycle-e2e": {
+      "e2e": {
+        "journeys": [{"id": "original-simulator-lifecycle", "uses": ["tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorCallbackRoutingGate.execute"]}],
+        "implementations": [{"ref": "tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorCallbackRoutingGate.execute", "purpose": "Execute the original native callback routing and Access Suite with owned cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]
+      },
       "command": "python3 -m tooling.acceptance.gates.mobile.simulator_lifecycle_e2e",
       "timeout_seconds": 2400,
       "environment": "mobile-simulator",
@@ -3912,6 +4162,7 @@
       "description": "Prove expired-route same-session resume and secondary Station selection, valid-session restore, same-account multi-device coexistence across distinct installations and device-scoped revocation recovery, ten Station switches, logout, generation fencing, old-scope absence, source binding, and cleanup on pinned simulator cells."
     },
     "mobile-ios-simulator-layout-accessibility-e2e": {
+      "e2e": {"journeys": [{"id": "simulator-layout-accessibility", "uses": ["tooling/acceptance/gates/mobile/simulator_layout_accessibility_e2e.py#SimulatorLayoutAccessibilityGate.execute"]}], "implementations": [{"ref": "tooling/acceptance/gates/mobile/simulator_layout_accessibility_e2e.py#SimulatorLayoutAccessibilityGate.execute", "purpose": "Execute original native layout cells, keyboard, accessibility and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "command": "python3 -m tooling.acceptance.gates.mobile.simulator_layout_accessibility_e2e",
       "timeout_seconds": 2400,
       "environment": "mobile-ios-layout-simulator",
@@ -3955,10 +4206,11 @@
           "purpose": "Execute the original two-actor Messaging convergence scenario",
           "lifetime": "suite",
           "dependsOn": [],
-          "invalidatedBy": ["source", "environment", "fixture", "client", "oracle"]
+          "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario social-convergence",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "social-convergence"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -3969,28 +4221,35 @@
       "e2e": {
         "journeys": [{
           "id": "mobile-direct-and-group-chat",
-          "uses": ["tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute", "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_text"]
+          "uses": ["tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute", "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_text", "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_media"]
         }],
         "implementations": [{
           "ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute",
           "purpose": "Execute the original Direct and Group sender/receiver journey without profile or contact-preference extensions",
           "lifetime": "suite",
-          "dependsOn": ["tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_text"],
-          "invalidatedBy": ["source", "environment", "fixture", "client", "oracle"]
+          "dependsOn": [],
+          "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
         }, {
           "ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_text",
           "purpose": "Reuse mounted composers in both Direct and Group directions, verify the same receiver DOM message ID, visible delivered/read receipt and retained receiver draft",
           "lifetime": "suite",
           "dependsOn": [],
           "invalidatedBy": ["source", "client", "session", "oracle"]
+        }, {
+          "ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_media",
+          "purpose": "Use the same two iOS sessions in both Direct and Group directions for native photo selection/cancellation, real microphone capture, and receiver decoding/playback",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario chat",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "chat"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
       "tier": "env-evidence",
-      "description": "Prove same-Station Direct and Group bidirectional visible composer send, receiver DOM plaintext, delivered/read receipts and retained drafts, plus interactions, native media, attachments, search and restart readback on the original two-actor simulator journey."
+      "description": "Prove same-Station Direct and Group bidirectional visible text, receipts, drafts, native photo selection and real recorded voice with receiver decode/playback, plus interactions, attachments, search and restart readback on two existing iOS sessions."
     },
     "mobile-simulator-chat-contacts-e2e": {
       "e2e": {
@@ -4002,8 +4261,8 @@
           "ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute",
           "purpose": "Execute the original contact, Direct and Group sender/receiver journey",
           "lifetime": "suite",
-          "dependsOn": ["tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_text"],
-          "invalidatedBy": ["source", "environment", "fixture", "client", "oracle"]
+          "dependsOn": [],
+          "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
         }, {
           "ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.run_chat_native_text",
           "purpose": "Reuse the existing two native clients for both text directions, actual receiver rendering, visible receipt and incoming-message draft retention",
@@ -4012,7 +4271,8 @@
           "invalidatedBy": ["source", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario chat-contacts",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "chat-contacts"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -4030,11 +4290,11 @@
           "purpose": "Execute the original process restart, draft and receiver delivery recovery scenario",
           "lifetime": "suite",
           "dependsOn": [],
-          "invalidatedBy": ["source", "environment", "fixture", "client", "oracle"]
+          "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
         }]
       },
-      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_e2e", "--scenario", "recovery"],
-      "ephemeralCapabilities": ["mobile.station-outage"],
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "recovery"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity", "mobile.station-outage", "mobile.simulator.appium-session"],
       "timeout_seconds": 3600,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -4042,7 +4302,8 @@
       "description": "Prove same-Station unknown-outcome reconciliation, normal process restart, SIGKILL, real Chat composer draft/history restoration, route-attestation renewal across expiry, source-bound Station outage with visible Retry, and receiver-visible post-recovery send on the required iOS Simulator pair."
     },
     "mobile-simulator-recovery-ui-e2e": {
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario recovery-ui",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "recovery-ui"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -4060,10 +4321,11 @@
           "purpose": "Execute the original two-actor Moments publication and interaction scenario",
           "lifetime": "suite",
           "dependsOn": [],
-          "invalidatedBy": ["source", "environment", "fixture", "client", "oracle"]
+          "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
         }]
       },
-      "command": "python3 -m tooling.acceptance.gates.mobile.simulator_social_e2e --scenario moments",
+      "argv": ["python3", "-m", "tooling.acceptance.gates.mobile.simulator_social_entry", "--scenario", "moments"],
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "timeout_seconds": 2400,
       "environment": "mobile-direct-simulator",
       "provisioner": "mobile-direct-simulator",
@@ -4099,6 +4361,10 @@
       "description": "Prove sequential same-account Profile and Notification convergence plus device-setting isolation and restart persistence through parent-owned Runtime Binding on the required simulator pair."
     },
     "mobile-simulator-platform-e2e": {
+      "e2e": {
+        "journeys": [{"id": "original-simulator-platform", "uses": ["tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorCallbackRoutingGate.execute"]}],
+        "implementations": [{"ref": "tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorCallbackRoutingGate.execute", "purpose": "Execute the original native callback routing and Access Suite with owned cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]
+      },
       "command": "python3 -m tooling.acceptance.gates.mobile.simulator_platform_e2e",
       "timeout_seconds": 2400,
       "environment": "mobile-simulator",
@@ -4107,6 +4373,7 @@
       "description": "Prove required iOS Simulator platform permission, network, lifecycle, accessibility, DOM, screenshot, timing, and cleanup evidence; Android remains optional diagnostics."
     },
     "mobile-native-access-e2e": {
+      "e2e": {"journeys": [{"id": "physical-access", "uses": ["tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute"]}], "implementations": [{"ref": "tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute", "purpose": "Dispatch original physical scenario with evidence-aware terminal publication", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -4131,6 +4398,7 @@
       }
     },
     "mobile-native-lifecycle-e2e": {
+      "e2e": {"journeys": [{"id": "physical-lifecycle", "uses": ["tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute"]}], "implementations": [{"ref": "tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute", "purpose": "Dispatch original physical scenario with evidence-aware terminal publication", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -4148,6 +4416,7 @@
       "description": "Exercise source-bound Mobile runtime-graph suspend, resume, restart, generation fencing, and visible-app survival on one physical iOS and Android client without requiring access/OAuth resources."
     },
     "mobile-native-recovery-e2e": {
+      "e2e": {"journeys": [{"id": "physical-recovery", "uses": ["tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute"]}], "implementations": [{"ref": "tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute", "purpose": "Dispatch original physical scenario with evidence-aware terminal publication", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -4250,6 +4519,7 @@
       "description": "Prove account and device settings ownership, persistence, conflict, and readback."
     },
     "mobile-native-platform-e2e": {
+      "e2e": {"journeys": [{"id": "physical-platform", "uses": ["tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute"]}], "implementations": [{"ref": "tooling/acceptance/gates/mobile/native_e2e.py#MobileNativeGate.execute", "purpose": "Dispatch original physical scenario with evidence-aware terminal publication", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]},
       "argv": [
         "python3",
         "-m",
@@ -4273,6 +4543,7 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
+        "machine-dev-registry-self",
         "mobile-contract-static",
         "mobile-hard-cut-static",
         "mobile-identity-contract",
@@ -4290,6 +4561,8 @@
         "mobile-simulator-whole-product-usability-e2e",
         "mobile-social-android-native",
         "mobile-social-ios-native",
+        "profile-resource-id-sharing-native-e2e",
+        "profile-resource-overwrite-native-e2e",
         "release-0.0.1-operation-analysis",
         "secure-content-owner-hard-cut-zero",
         "secure-content-portable-core",

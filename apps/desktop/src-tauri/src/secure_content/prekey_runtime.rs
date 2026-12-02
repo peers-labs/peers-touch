@@ -32,16 +32,18 @@ pub fn maintain_content_prekeys(
         lease,
         &transport,
         ContentPreKeyPoolKind::Endpoint,
+        None,
     )?;
     let recovery_available = lease
         .store
-        .latest_recovery_epoch(&lease.session.key.actor_ptid)?
-        .map(|_| {
+        .latest_recovery_publication(&lease.session.key.actor_ptid)?
+        .map(|(epoch, revision)| {
             maintain_pool(
                 supervisor,
                 lease,
                 &transport,
                 ContentPreKeyPoolKind::ActorRecovery,
+                Some((epoch, revision.as_str())),
             )
         })
         .transpose()?;
@@ -56,6 +58,7 @@ fn maintain_pool(
     lease: &SecureContentLease,
     transport: &SecureContentTransport,
     kind: ContentPreKeyPoolKind,
+    recovery: Option<(u64, &str)>,
 ) -> Result<u32, String> {
     let inventory = match transport.inventory(wire_kind(kind)) {
         Ok(inventory) => Some(ContentPreKeyInventory {
@@ -71,12 +74,7 @@ fn maintain_pool(
         kind,
         inventory,
         lease.session.profile_version,
-        match kind {
-            ContentPreKeyPoolKind::Endpoint => None,
-            ContentPreKeyPoolKind::ActorRecovery => lease
-                .store
-                .latest_recovery_epoch(&lease.session.key.actor_ptid)?,
-        },
+        recovery.map(|(epoch, _)| epoch),
     )
     .map_err(|error| error.to_string())?;
     let ContentPreKeyMaintenancePlan::Publish(plan) = plan else {
@@ -87,6 +85,7 @@ fn maintain_pool(
     };
     let prepared = prepare_content_prekey_publication(
         plan,
+        recovery.map(|(_, revision)| revision),
         &ContentPreKeyPublisher {
             actor_ptid: lease.session.key.actor_ptid.clone(),
             device_id: lease.session.key.device_id.clone(),

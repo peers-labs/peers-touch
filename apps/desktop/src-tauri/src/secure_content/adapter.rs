@@ -1693,6 +1693,7 @@ mod tests {
                 issuer_signature: vec![2; 64],
             }],
             command_id: "command-test".to_string(),
+            recovery_revision_id: String::new(),
             proof: Some(wire::ContentPreKeyClientProof {
                 input: Some(wire::ContentPreKeyClientSigningInput {
                     format_version: 1,

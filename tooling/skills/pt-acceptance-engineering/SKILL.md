@@ -8,6 +8,13 @@ produces: ["classified Acceptance work", "contract and coverage gap matrix", "st
 
 # Acceptance Engineering
 
+Before scope inventory or any preparation, apply
+[the P0 protected-primary-worktree rule](../../../docs/global/workflow.md#p0-worktree).
+Use the selected non-primary worktree for the catalog, Runner, build, clients,
+and source-bound evidence. Check temporary orchestration scripts as well as
+command cwd. Do not launch or replay Acceptance from the primary worktree,
+and do not transfer its Gate results to the selected worktree.
+
 Use this skill as the deterministic entry point for business-owned Acceptance
 injection and proof. Acceptance Infra optimization is owned by
 `pt-acceptance-infra-engineering`.

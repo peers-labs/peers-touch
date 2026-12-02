@@ -57,6 +57,17 @@ func (r *publicPostRepo) GetByIDs(ctx context.Context, ids []uint64) ([]*domain.
 	return r.hydrate(ctx, rows)
 }
 
+func (r *publicPostRepo) ResolveFeedPostID(ctx context.Context, homeStation, objectID string) (uint64, error) {
+	var object FeedObjectRecord
+	err := r.db.WithContext(ctx).Select("local_id").
+		Where("home_station = ? AND object_kind = ? AND object_id = ?", homeStation, "post", objectID).
+		Take(&object).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, nil
+	}
+	return object.LocalID, err
+}
+
 func (r *publicPostRepo) ProbeRecordState(
 	ctx context.Context,
 	id uint64,

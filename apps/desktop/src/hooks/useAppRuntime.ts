@@ -10,7 +10,6 @@ import {
   installDeferredAppRuntimeProjections,
   teardownAppRuntime,
 } from '../services/appRuntime';
-import { installEventStreamBridge, teardownEventStreamBridge } from '../services/eventStream';
 import { usePresence } from './usePresence';
 import {
   installIdleRuntimes,
@@ -34,7 +33,6 @@ export function useAppRuntime(lifecycle: AppLifecycle): boolean {
     setCriticalSessionEpoch,
   );
   usePresence();
-  useEventStreamBridge();
   useSessionRevocationNotice(lifecycle);
   return !lifecycle.authenticated
     || (actorPtid !== null && criticalSessionEpoch === sessionEpoch);
@@ -86,13 +84,6 @@ function useAuthenticatedRuntimes(
       tearDownSessionRuntimes();
     };
   }, [actorPtid, sessionEpoch, lifecycle.authenticated, setCriticalSessionEpoch]);
-}
-
-function useEventStreamBridge(): void {
-  useEffect(() => {
-    void installEventStreamBridge();
-    return () => teardownEventStreamBridge();
-  }, []);
 }
 
 function useSessionRevocationNotice(lifecycle: AppLifecycle): void {

@@ -30,13 +30,45 @@ pub fn run() {
     let mobile_platform = MobilePlatform::from_compiled_target()
         .expect("failed to resolve the Mobile release target");
     let builder = tauri::Builder::default()
-        .register_uri_scheme_protocol("chat-file", |context, request| {
-            let runtime = context.app_handle().state::<MobileMessagingRuntime>();
-            messaging::file_access::asset_response(
-                runtime.inner(),
-                context.webview_label(),
-                &request,
-            )
+        .register_asynchronous_uri_scheme_protocol("chat-file", |context, request, responder| {
+            let app = context.app_handle().clone();
+            let owner = context.webview_label().to_owned();
+            #[cfg(feature = "acceptance-harness")]
+            let (request_id, started) = {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
+                let id = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+                // Anonymous request facts only: never export a grant, URL,
+                // source path, filename, actor identity or attachment bytes.
+                log::debug!(
+                    target: "attachment-preview",
+                    "asset request {id} started: get={} head={} range={}",
+                    request.method() == tauri::http::Method::GET,
+                    request.method() == tauri::http::Method::HEAD,
+                    request.headers().contains_key("range"),
+                );
+                (id, std::time::Instant::now())
+            };
+            tauri::async_runtime::spawn_blocking(move || {
+                let runtime = app.state::<MobileMessagingRuntime>();
+                let response =
+                    messaging::file_access::asset_response(runtime.inner(), &owner, &request);
+                #[cfg(feature = "acceptance-harness")]
+                log::debug!(
+                    target: "attachment-preview",
+                    "asset request {request_id} prepared: status={} bytes={} elapsed_ms={}",
+                    response.status().as_u16(),
+                    response.body().len(),
+                    started.elapsed().as_millis(),
+                );
+                responder.respond(response);
+                #[cfg(feature = "acceptance-harness")]
+                log::debug!(
+                    target: "attachment-preview",
+                    "asset request {request_id} handed off: elapsed_ms={}",
+                    started.elapsed().as_millis(),
+                );
+            });
         })
         .register_uri_scheme_protocol("profile-image", |context, request| {
             let app = context.app_handle();
@@ -49,7 +81,30 @@ pub fn run() {
                 .level(log::LevelFilter::Off)
                 .level_for("search", log::LevelFilter::Debug)
                 .level_for("station-route", log::LevelFilter::Warn)
-                .filter(|metadata| matches!(metadata.target(), "search" | "station-route"))
+                .level_for(
+                    "messaging-lifecycle",
+                    if cfg!(feature = "acceptance-harness") {
+                        log::LevelFilter::Debug
+                    } else {
+                        log::LevelFilter::Off
+                    },
+                )
+                .level_for(
+                    "attachment-preview",
+                    if cfg!(feature = "acceptance-harness") {
+                        log::LevelFilter::Debug
+                    } else {
+                        log::LevelFilter::Off
+                    },
+                )
+                .filter(|metadata| {
+                    matches!(metadata.target(), "search" | "station-route")
+                        || (cfg!(feature = "acceptance-harness")
+                            && matches!(
+                                metadata.target(),
+                                "messaging-lifecycle" | "attachment-preview"
+                            ))
+                })
                 .targets([tauri_plugin_log::Target::new(
                     tauri_plugin_log::TargetKind::Stdout,
                 )])

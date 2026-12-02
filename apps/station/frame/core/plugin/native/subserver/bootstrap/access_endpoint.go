@@ -2,22 +2,28 @@ package bootstrap
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multiaddr"
+	"github.com/peers-labs/peers-touch/station/frame/core/plugin/native/subserver/bootstrap/accessendpoint"
 	peerpb "github.com/peers-labs/peers-touch/station/frame/touch/model/peer"
 	"google.golang.org/protobuf/proto"
 )
 
 const (
-	accessEndpointDomain   = "peers-touch/access-endpoint/v1\x00"
-	accessEndpointLifetime = time.Minute
-	accessProtocolVersion  = uint32(1)
+	accessEndpointDomain    = "peers-touch/access-endpoint/v1\x00"
+	accessDisplayNameDomain = "peers-touch/access-endpoint-display-name/v1\x00"
+	accessEndpointLifetime  = time.Minute
+	accessProtocolVersion   = uint32(1)
 )
 
 var directEndpointCapabilities = []string{
@@ -27,7 +33,7 @@ var directEndpointCapabilities = []string{
 }
 
 func (s *SubServer) AccessEndpoint(
-	_ context.Context,
+	ctx context.Context,
 	req *peerpb.AccessEndpointRequest,
 ) (*peerpb.AccessEndpointResponse, error) {
 	if s.host == nil {
@@ -60,6 +66,9 @@ func (s *SubServer) AccessEndpoint(
 	)
 	if err != nil {
 		return nil, err
+	}
+	if accessendpoint.WantsStationPresentation(ctx) {
+		signAccessDisplayName(response, privateKey, os.Getenv("PEERS_NODE_LABEL"))
 	}
 	directAddresses, err := directStationRouteAddresses(s.host.ID(), s.host.Addrs())
 	if err != nil {
@@ -124,6 +133,22 @@ func (s *SubServer) AccessEndpoint(
 		response.StationRoutes = append(response.StationRoutes, attestation)
 	}
 	return response, nil
+}
+
+func signAccessDisplayName(response *peerpb.AccessEndpointResponse, privateKey crypto.PrivKey, raw string) {
+	name := strings.TrimSpace(raw)
+	if name == "" || len(name) > 256 || !utf8.ValidString(name) ||
+		strings.ContainsFunc(name, unicode.IsControl) {
+		return
+	}
+	digest := sha256.Sum256(response.GetEndpointStatementBytes())
+	message := append([]byte(accessDisplayNameDomain), digest[:]...)
+	message = append(message, name...)
+	signature, err := privateKey.Sign(message)
+	if err == nil {
+		response.StationDisplayName = name
+		response.StationDisplayNameSignature = signature
+	}
 }
 
 func directStationRouteAddresses(

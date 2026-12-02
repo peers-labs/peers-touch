@@ -395,7 +395,9 @@ export function BotsSettings() {
                 emphasis="quiet"
                 label={tt('settings.bots.configureBinding', 'Configure Agent binding')}
                 availability={bot.state === STATE.REVOKED || busyPtid === bot.botPtid
-                  ? { kind: 'disabled', reason: '' }
+                  ? { kind: 'disabled', reason: bot.state === STATE.REVOKED
+                    ? t('common.availability.revoked', { ns: 'common' })
+                    : t('common.availability.operationInProgress', { ns: 'common' }) }
                   : undefined}
                 onActivate={() => openBinding(bot)}
               />
@@ -414,7 +416,9 @@ export function BotsSettings() {
         const rowBusy = busyPtid === bot.botPtid;
         const unavailable = revoked || rowBusy;
         const availability = unavailable
-          ? { kind: 'disabled' as const, reason: '' }
+          ? { kind: 'disabled' as const, reason: revoked
+            ? t('common.availability.revoked', { ns: 'common' })
+            : t('common.availability.operationInProgress', { ns: 'common' }) }
           : undefined;
         return (
           <span className="sc-bots-actions">
@@ -465,7 +469,7 @@ export function BotsSettings() {
                     density="compact"
                     emphasis="quiet"
                     label={tt('settings.bots.enable', 'Enable')}
-                    availability={rowBusy ? { kind: 'disabled' as const, reason: '' } : undefined}
+                    availability={rowBusy ? { kind: 'disabled' as const, reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
                     onActivate={() => void changeState(bot, STATE.ACTIVE)}
                   />
                 </Tooltip>
@@ -487,7 +491,7 @@ export function BotsSettings() {
                   emphasis="quiet"
                   className="sc-bots-actions__danger"
                   label={tt('settings.bots.revoke', 'Revoke')}
-                  availability={rowBusy ? { kind: 'disabled' as const, reason: '' } : undefined}
+                  availability={rowBusy ? { kind: 'disabled' as const, reason: t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
                 />
               </ConfirmAction>
             )}

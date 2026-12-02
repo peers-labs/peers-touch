@@ -24,10 +24,9 @@ TERMINAL_FAILURE_STATES = frozenset({"failed", "terminal", "superseded"})
 # is a pre-mutation signal to re-synchronize rather than a failed mutation.
 MOBILE_WRITE_REVOKED_ERROR_KEY = "mobile.recovery.writeRevocation.body"
 MOBILE_WRITE_ADMISSION_STABLE_SECONDS = 1.25
-# Same admission-gated surface as gates/chat/mixed_native_runtime.py: every
-# mutation the app routes through requireMobileMutationAdmission. Keeping this in
-# sync ensures a revoked write barrier is retried for all gated actions, not
-# only messaging.send.
+# Keep the Messaging entries aligned with gates/chat/mixed_native_runtime.py.
+# Private Moments entries carry explicit draft IDs and revisions, so the
+# same write can resume if admission closes between preparation and submission.
 MOBILE_WRITE_ACTIONS = frozenset({
     "messaging.createDirect",
     "messaging.createGroup",
@@ -35,6 +34,8 @@ MOBILE_WRITE_ACTIONS = frozenset({
     "messaging.interact",
     "messaging.read",
     "messaging.typing",
+    "moments.private.publishText",
+    "moments.private.comment.submit",
 })
 
 
@@ -99,22 +100,24 @@ class MobileMessagingJourney:
             started.get("decision"),
             f"{actor.client_id} access decision",
         )
-        attempt_id = self._text(
-            decision.get("attemptId"),
-            f"{actor.client_id} access attempt",
-        )
-        authenticated = self._mapping(
-            session.call_action(
-                "access.submit",
-                {
-                    "kind": "login",
-                    "attemptId": attempt_id,
-                    "email": email,
-                    "password": password,
-                },
-            ),
-            f"{actor.client_id} login",
-        )
+        authenticated = started
+        if decision.get("state") != "ACCESS_DECISION_STATE_GRANTED":
+            attempt_id = self._text(
+                decision.get("attemptId"),
+                f"{actor.client_id} access attempt",
+            )
+            authenticated = self._mapping(
+                session.call_action(
+                    "access.submit",
+                    {
+                        "kind": "login",
+                        "attemptId": attempt_id,
+                        "email": email,
+                        "password": password,
+                    },
+                ),
+                f"{actor.client_id} login",
+            )
         authenticated_session = self._mapping(
             authenticated.get("session"),
             f"{actor.client_id} authenticated session",
@@ -149,7 +152,7 @@ class MobileMessagingJourney:
             sender,
             receiver,
         )
-        self._call_write_action(
+        self.call_write_action(
             sender_session,
             sender.client_id,
             "messaging.typing",
@@ -165,7 +168,7 @@ class MobileMessagingJourney:
             f"{receiver.client_id} typing projection",
         )
         text = f"mobile-social-{journey_id}"
-        submitted = self._call_write_action(
+        submitted = self.call_write_action(
             sender_session,
             sender.client_id,
             "messaging.send",
@@ -187,7 +190,7 @@ class MobileMessagingJourney:
             delivered.get("eventSequence"),
             "Direct event sequence",
         )
-        self._call_write_action(
+        self.call_write_action(
             receiver_session,
             receiver.client_id,
             "messaging.read",
@@ -279,7 +282,7 @@ class MobileMessagingJourney:
         )
 
         group_id = f"mobile-group-{journey_id}"
-        created = self._call_write_action(
+        created = self.call_write_action(
             sender_session,
             sender.client_id,
             "messaging.createGroup",
@@ -337,12 +340,11 @@ class MobileMessagingJourney:
                 sender=sender,
                 receiver=receiver,
             )
-            self._ensure_accepted_relationship(
+            self.ensure_accepted_relationship(
                 sender_session,
                 receiver_session,
                 sender=sender,
                 receiver=receiver,
-                receiver_home_station_peer_id=receiver.station_peer_id,
                 federation_id=federation_id,
             )
             open_payload["federationId"] = federation_id
@@ -450,14 +452,13 @@ class MobileMessagingJourney:
             )
         return federation_id
 
-    def _ensure_accepted_relationship(
+    def ensure_accepted_relationship(
         self,
         sender_session: MessagingJourneySession,
         receiver_session: MessagingJourneySession,
         *,
         sender: MessagingActor,
         receiver: MessagingActor,
-        receiver_home_station_peer_id: str,
         federation_id: str,
     ) -> None:
         request_id = self._accepted_relationship_request_id(
@@ -471,7 +472,7 @@ class MobileMessagingJourney:
                 "social.request.send",
                 {
                     "receiverPtid": receiver.ptid,
-                    "receiverHomeStationPeerId": receiver_home_station_peer_id,
+                    "receiverHomeStationPeerId": receiver.station_peer_id,
                     "federationId": federation_id,
                     "message": "mobile acceptance",
                 },
@@ -667,7 +668,7 @@ class MobileMessagingJourney:
             f"{client_id} Mobile write admission did not reopen before timeout"
         )
 
-    def _call_write_action(
+    def call_write_action(
         self,
         session: MessagingJourneySession,
         client_id: str,
@@ -677,9 +678,10 @@ class MobileMessagingJourney:
     ) -> dict[str, Any]:
         """Run a mutating action, re-synchronizing on a revoked write barrier.
 
-        A write-admission rejection happens before any mutation side effect, so
-        a single bounded retry after reconciliation is safe and cannot duplicate
-        a message. Any other DriverError propagates unchanged.
+        Only an explicit admission rejection permits a bounded retry. The
+        rejected command has not committed; a private text draft prepared
+        before that rejection is recovered by its unchanged ID and revision.
+        Any other DriverError propagates unchanged.
         """
         if action not in MOBILE_WRITE_ACTIONS:
             raise GateError(
@@ -723,7 +725,7 @@ class MobileMessagingJourney:
             "Attachment stage",
         )
         stage_id = self._text(attachment.get("stageId"), "Attachment stage ID")
-        submitted = self._call_write_action(
+        submitted = self.call_write_action(
             sender_session,
             sender.client_id,
             "messaging.send",
@@ -766,7 +768,7 @@ class MobileMessagingJourney:
             "receiver attachment open",
         )
 
-        self._call_write_action(
+        self.call_write_action(
             receiver_session,
             receiver.client_id,
             "messaging.interact",
@@ -792,7 +794,7 @@ class MobileMessagingJourney:
             "sender reaction readback",
         )
         edited_text = f"{text}-edited"
-        self._call_write_action(
+        self.call_write_action(
             sender_session,
             sender.client_id,
             "messaging.interact",
@@ -815,7 +817,7 @@ class MobileMessagingJourney:
             edited.get("eventSequence"),
             "Attachment message event sequence",
         )
-        self._call_write_action(
+        self.call_write_action(
             receiver_session,
             receiver.client_id,
             "messaging.read",

@@ -22,6 +22,7 @@ import (
 //
 //   - Resolving viewer relationship state into a `domain.Viewer` so
 //     `CanRead` can be invoked with pure inputs.
+//
 // Public mutations belong to FeedLogService and FeedProjector; private
 // mutations belong to the Secure Content pipeline. This service reads and
 // hydrates existing public projections.
@@ -132,6 +133,26 @@ func (s *MomentService) assertAudienceTargetReachable(ctx context.Context, autho
 func (s *MomentService) GetMoment(ctx context.Context, postIDStr, viewerPTID string) (*model.Post, error) {
 	post, _, err := s.GetMomentDetail(ctx, postIDStr, viewerPTID)
 	return post, err
+}
+
+// GetMomentByFeedRef opens a signed public object in the receiver Station's
+// projection, applying the same viewer policy as a regular public point read.
+func (s *MomentService) GetMomentByFeedRef(ctx context.Context, ref, viewerPTID string) (*model.Post, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	home, objectID, err := domain.FeedTargetPost(ref)
+	if err != nil {
+		return nil, err
+	}
+	localID, err := s.repos.PublicPosts.ResolveFeedPostID(ctx, home, objectID)
+	if err != nil || localID == 0 {
+		return nil, err
+	}
+	post, err := s.GetMoment(ctx, strconv.FormatUint(localID, 10), viewerPTID)
+	if err != nil || post == nil || post.GetPublicFeedRef() != ref {
+		return nil, err
+	}
+	return post, nil
 }
 
 // GetMomentDetail returns the owner-authored point-read outcome. Hidden,

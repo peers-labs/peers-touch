@@ -41,6 +41,7 @@ export type CommentView =
 interface MomentCommentsSectionProps {
   readonly postId: string;
   readonly sourceId?: MomentReadSource;
+  readonly publicFeedRef?: string;
   readonly commentId?: string;
   readonly post?: Post;
   readonly mode?: 'inline' | 'detail';
@@ -55,6 +56,10 @@ interface MomentCommentsSectionProps {
     | 'retryCommentReaction'
   >;
   readonly onReact: (postId: string, reactionKind: number) => void;
+  readonly onEdit?: SocialIntentPort['updatePublicMomentText'];
+  readonly shareIntents?: Pick<SocialIntentPort, 'publishMoment' | 'openPublicOriginal'>;
+  readonly onOpenOriginal?: (postId: string, publicFeedRef: string) => void;
+  readonly viewerPtid?: string;
   readonly onOpenAuthor?: (actorPtid: string, federationId: string) => void;
   readonly reactionMutation?: ReactionMutationState;
   readonly policyState?: MomentPolicyState;
@@ -113,11 +118,16 @@ export async function deleteMomentCommentAndReload(
 export function MomentCommentsSection({
   postId,
   sourceId,
+  publicFeedRef,
   commentId,
   post,
   mode = 'inline',
   intents,
   onReact,
+  onEdit,
+  shareIntents,
+  onOpenOriginal,
+  viewerPtid,
   onOpenAuthor,
   reactionMutation,
   reactionPickerOpen = false,
@@ -133,7 +143,7 @@ export function MomentCommentsSection({
   const publicDetail = useMomentDetail(
     usePrivateThread ? null : (facade?.feed ?? null),
     postId,
-    { sourceId, anchorCommentId: commentId },
+    { sourceId, anchorCommentId: commentId, publicFeedRef },
   );
   const privateThread =
     projection?.runtime.privateSocial?.commentThreadsByPostId[postId];
@@ -376,6 +386,9 @@ export function MomentCommentsSection({
           <>
             <MomentFeedItem
               post={detailPost}
+              onEdit={detailPost.authorPtid === viewerPtid ? onEdit : undefined}
+              shareIntents={shareIntents}
+              onOpenOriginal={onOpenOriginal}
               onReact={onReact}
               onOpenComments={() => undefined}
               onOpenAuthor={onOpenAuthor}

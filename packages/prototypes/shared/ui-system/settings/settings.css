@@ -19,7 +19,7 @@
      block is one elevated card on the paper floor; titles read as a clear
      hierarchy above the card, rows breathe, and hairlines stay inside. */
   --pt-list-well: var(--sk-overlay);
-  --pt-list-well-border: color-mix(in srgb, var(--sk-text) 4%, transparent);
+  --pt-list-well-border: var(--pt-card-border);
   --pt-list-well-radius: 12px;
   --pt-list-title-size: 13.5px;
   --pt-list-title-weight: 600;
@@ -79,6 +79,8 @@
 .sk-settings-scroll {
   flex: 1; min-width: 0; overflow: auto;
   padding: 0 20px 28px;
+  container-type: inline-size;
+  container-name: settings-prototype-content;
 }
 .sk-settings-scroll > * { max-width: 880px; }
 

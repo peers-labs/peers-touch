@@ -8,7 +8,7 @@
   --channel-text: var(--pt-text);
   --channel-muted: var(--pt-secondary);
   --channel-soft: var(--pt-subtle);
-  --channel-border: var(--pt-border);
+  --channel-border: color-mix(in srgb, var(--pt-text) 6%, transparent);
   color: var(--channel-text);
   min-height: 100%;
   width: 100%;
@@ -22,7 +22,7 @@
   --channel-text: var(--pt-text);
   --channel-muted: var(--pt-secondary);
   --channel-soft: var(--pt-subtle);
-  --channel-border: var(--pt-border);
+  --channel-border: color-mix(in srgb, var(--pt-text) 6%, transparent);
 }
 
 .pt-channel button {
@@ -42,8 +42,7 @@
   align-items: flex-end;
   display: flex;
   justify-content: space-between;
-  min-height: 88px;
-  padding-block: 18px 14px;
+  padding-block: 0 18px;
 }
 
 .pt-channel-page-header h1,
@@ -56,7 +55,8 @@
 }
 
 .pt-channel-page-header h1 {
-  font-size: 22px;
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 1.18;
 }
 
@@ -66,7 +66,7 @@
   font-size: 12px;
   font-weight: 650;
   margin-bottom: 5px;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .pt-channel-main {

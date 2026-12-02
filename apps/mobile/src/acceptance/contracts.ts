@@ -11,6 +11,8 @@ import type {
 } from '../app/navigation';
 import type {
   MessagingVoiceNoteMetadata,
+  MessagingArchiveObservationInput,
+  MessagingArchiveObservationOutput,
   MobileOAuthProvider,
   OAuthPublicPhase,
   PrivateCommentIntent,
@@ -133,7 +135,11 @@ export const MOBILE_ACCEPTANCE_ACTION_NAMES = [
   'social.contact.open',
   'social.reconcile',
   'social.projection.read',
-  'moments.private.acceptance.prepareKeys',
+  'recovery.backup.fixture.prepare',
+  'recovery.backup.inventory',
+  'recovery.archive.observation',
+  'recovery.backup.completion',
+  'recovery.nativeInput.cancelProbe',
   'moments.private.publish',
   'moments.private.publishText',
   'moments.private.read',
@@ -738,6 +744,9 @@ export interface MessagingSearchActionInput {
 
 export interface MessagingProjectionReadActionInput {
   conversationId?: string;
+  includeMessages?: boolean;
+  messageId?: string;
+  messageText?: string;
 }
 
 export interface MessagingReconcileActionOutput {
@@ -1131,9 +1140,16 @@ export interface PrivateMomentReadActionOutput {
   retryAfterSeconds?: number;
 }
 
-export interface PrivateMomentKeyPreparationActionOutput {
+export interface BackupFixtureInventoryActionOutput {
+  revisionId: string;
+  recoveryEpoch: number;
   endpointPrekeysAvailable: number;
   recoveryPrekeysAvailable: number;
+}
+
+export interface PrivateMomentSnapshotActionInput {
+  postId?: string;
+  publishOnly?: boolean;
 }
 
 export interface PrivateMomentSnapshotActionOutput {
@@ -1492,6 +1508,18 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
     input: MessagingProjectionReadActionInput;
     output: PublicMessagingProjection;
   };
+  'recovery.archive.observation': {
+    input: Pick<MessagingArchiveObservationInput, 'action' | 'selection'>;
+    output: MessagingArchiveObservationOutput | null;
+  };
+  'recovery.backup.completion': {
+    input: undefined;
+    output: import('../pages/settings/RecoveryBackupSection').SettingsBackupCompletion | null;
+  };
+  'recovery.nativeInput.cancelProbe': {
+    input: undefined;
+    output: { cancelled: true; errorCode: 'MOBILE_SECURE_INPUT_CANCELLED' };
+  };
   'social.people.search': {
     input: SocialPeopleSearchActionInput;
     output: PublicActorSearchResult[];
@@ -1559,9 +1587,13 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
       notifications: Array<{ id: string; status: number; targetType: string; targetId: string }>;
     };
   };
-  'moments.private.acceptance.prepareKeys': {
+  'recovery.backup.fixture.prepare': {
     input: undefined;
-    output: PrivateMomentKeyPreparationActionOutput;
+    output: import('../services/mobileCommands').MessagingBackupStatus;
+  };
+  'recovery.backup.inventory': {
+    input: undefined;
+    output: BackupFixtureInventoryActionOutput | null;
   };
   'moments.private.publish': {
     input: PrivateMomentGenericPublishActionInput;
@@ -1596,11 +1628,11 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
     output: PrivateMomentReadActionOutput;
   };
   'moments.private.reconcile': {
-    input: undefined;
+    input: PrivateMomentSnapshotActionInput | undefined;
     output: PrivateMomentSnapshotActionOutput;
   };
   'moments.private.snapshot': {
-    input: undefined;
+    input: PrivateMomentSnapshotActionInput | undefined;
     output: PrivateMomentSnapshotActionOutput;
   };
   'moments.private.interaction.replay': {
@@ -1634,7 +1666,7 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
   };
   'moments.publish': {
     input: MomentsPublishActionInput;
-    output: PublicMomentProjection | { rejected: true; code: 'FEED_SIGNED_WRITE_REQUIRED'; text: string };
+    output: PublicMomentProjection;
   };
   'moments.react': {
     input: MomentsReactionActionInput;

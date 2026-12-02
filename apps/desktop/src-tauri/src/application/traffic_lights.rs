@@ -33,46 +33,20 @@ fn hidden_flags(mode: TrafficLightMode) -> [bool; LIGHT_COUNT] {
     }
 }
 
-/// Process-wide traffic-light mode. Native constraints belong to their views,
-/// so repeated surface transitions do not need to carry native frame state.
-#[derive(Debug, Default)]
-pub(crate) struct TrafficLightState {
-    last_mode: std::sync::Mutex<Option<TrafficLightMode>>,
+/// Apply the requested surface to AppKit's original buttons. The caller gets
+/// success only after native layout and visibility readback on the main thread.
+#[cfg(target_os = "macos")]
+pub(crate) fn apply<W: NativeWindowHandle>(window: &W, mode: TrafficLightMode) -> Result<(), String> {
+    let window_handle = window
+        .ns_handle()
+        .ok_or_else(|| "traffic lights: native window handle unavailable".to_string())?;
+    macos::apply_chrome(window_handle, mode)
 }
 
-impl TrafficLightState {
-    /// Apply the traffic-light chrome for the given surface. Idempotent and
-    /// best-effort: a chrome failure never blocks the window geometry
-    /// transition. AppKit owns constraint layout; this installs the compact
-    /// cluster and updates the minimize / zoom hidden state.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn apply<W: NativeWindowHandle>(
-        window: &W,
-        state: std::sync::Arc<TrafficLightState>,
-        mode: TrafficLightMode,
-    ) {
-        let Some(window_handle) = window.ns_handle() else {
-            tracing::warn!("traffic lights: native window handle unavailable");
-            return;
-        };
-        state.remember_mode(mode);
-        macos::apply_chrome(window_handle, mode);
-    }
-
-    /// Non-macOS hosts keep their native title bar; nothing to reconfigure.
-    #[cfg(not(target_os = "macos"))]
-    pub(crate) fn apply<W>(
-        _window: &W,
-        _state: std::sync::Arc<TrafficLightState>,
-        _mode: TrafficLightMode,
-    ) {
-    }
-
-    fn remember_mode(&self, mode: TrafficLightMode) {
-        if let Ok(mut guard) = self.last_mode.lock() {
-            *guard = Some(mode);
-        }
-    }
+/// Non-macOS hosts retain their own native title bar.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn apply<W>(_window: &W, _mode: TrafficLightMode) -> Result<(), String> {
+    Ok(())
 }
 
 /// Uniform native handle access for the two Tauri window types this module
@@ -100,6 +74,8 @@ impl NativeWindowHandle for tauri::WebviewWindow {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;
+    use dispatch2::DispatchQueue;
+    use objc2::MainThreadMarker;
     use objc2_app_kit::{NSLayoutConstraint, NSWindow, NSWindowButton};
     use objc2_foundation::{NSArray, NSSize, NSString};
 
@@ -114,12 +90,16 @@ mod macos {
     const LEADING_INSET: f64 = 5.0;
     const LIGHT_STEP: f64 = 18.0;
 
-    pub(super) fn apply_chrome(window_handle: usize, mode: TrafficLightMode) {
-        dispatch2::DispatchQueue::main().exec_async(move || {
+    pub(super) fn apply_chrome(window_handle: usize, mode: TrafficLightMode) -> Result<(), String> {
+        let apply = move || {
             let ns_window = unsafe { &*(window_handle as *const NSWindow) };
             let hidden = hidden_flags(mode);
-            for (slot, kind) in KINDS.iter().enumerate() {
-                if let Some(button) = ns_window.standardWindowButton(*kind) {
+            let buttons = KINDS.map(|kind| ns_window.standardWindowButton(kind));
+            if let Some(slot) = buttons.iter().position(Option::is_none) {
+                return Err(format!("traffic lights: {mode:?} button {slot} is missing"));
+            }
+            for (slot, button) in buttons.iter().enumerate() {
+                if let Some(button) = button {
                     // SAFETY: The window owns the view tree throughout this
                     // uninterrupted main-thread operation.
                     if let Some(parent) = unsafe { button.superview() } {
@@ -168,7 +148,24 @@ mod macos {
             {
                 frame_view.layoutSubtreeIfNeeded();
             }
-        });
+            for (slot, kind) in KINDS.iter().enumerate() {
+                if !ns_window
+                    .standardWindowButton(*kind)
+                    .is_some_and(|button| button.isHidden() == hidden[slot])
+                {
+                    return Err(format!("traffic lights: {mode:?} button {slot} did not settle"));
+                }
+            }
+            tracing::debug!(?mode, "traffic lights: confirmed native visibility");
+            Ok(())
+        };
+        if MainThreadMarker::new().is_some() {
+            apply()
+        } else {
+            let mut result = Ok(());
+            DispatchQueue::main().exec_sync(|| result = apply());
+            result
+        }
     }
 }
 
@@ -190,15 +187,5 @@ mod tests {
     fn close_light_is_never_hidden() {
         assert!(!hidden_flags(TrafficLightMode::Auth)[CLOSE]);
         assert!(!hidden_flags(TrafficLightMode::Ready)[CLOSE]);
-    }
-
-    #[test]
-    fn mode_is_remembered_for_idempotent_transitions() {
-        let state = TrafficLightState::default();
-        state.remember_mode(TrafficLightMode::Ready);
-        // remember_mode only stores; a second identical transition must not
-        // panic and the flags stay a pure function of the mode.
-        state.remember_mode(TrafficLightMode::Ready);
-        assert_eq!(hidden_flags(TrafficLightMode::Ready), [false, false, false]);
     }
 }

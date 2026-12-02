@@ -57,11 +57,26 @@ export interface Moment {
   at: string;
   text: string;
   images?: string[];
+  originalPostId?: string;
   reactions: Partial<Record<ReactionKind, number>>;
   /** Multi-select: every kind the viewer chose on this post. Tapping a chosen kind again removes it. */
   viewerReactions?: ReactionKind[];
   comments: MomentComment[];
   federated?: boolean;
+}
+
+export const MOMENT_SHARE_COPY = {
+  action: '分享到动态', share: '分享到动态', title: '分享到动态？',
+  description: '这次分享会公开发布。原动态可读时，其他人可以从分享中打开它。',
+  cancel: '取消', pending: '正在提交', openOriginal: '查看原动态',
+  unavailable: '无法打开原动态。它可能已被删除，或尚未同步到本站。',
+};
+
+export function makePublicMomentShare(source: Moment, id: string, viewer: { name: string; tone: string }): Moment {
+  return {
+    id, author: viewer.name, tone: viewer.tone, source: 'local', reason: 'public',
+    audience: 'public', at: '刚刚', text: '', originalPostId: source.id, reactions: {}, comments: [],
+  };
 }
 
 export interface Person {

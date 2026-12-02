@@ -9,6 +9,9 @@ use crate::state::AppState;
 
 pub struct BootstrapResult {
     pub app_state: AppState,
+    pub diagnostics: std::sync::Arc<crate::infrastructure::runtime_diagnostics::Recorder>,
+    pub diagnostic_sdk_plugin: tauri_plugin_sentry::Sentry,
+    pub _diagnostic_sdk_guard: sentry::ClientInitGuard,
     pub _log_guard: WorkerGuard,
 }
 
@@ -27,6 +30,16 @@ pub fn run() -> BootstrapResult {
     let layout = storage::initialize_app_storage(&profile)
         .expect("[bootstrap] Failed to initialize storage layout");
     let log_guard = init_logger(&layout);
+    let diagnostics = crate::infrastructure::runtime_diagnostics::initialize(
+        layout.dirs.get(&StorageKind::Logs).expect("profile logs"), &profile,
+    ).unwrap_or_else(|error| {
+        tracing::warn!(%error, "local runtime diagnostics unavailable");
+        crate::infrastructure::runtime_diagnostics::Recorder::unavailable(
+            layout.dirs.get(&StorageKind::Logs).expect("profile logs"), error,
+        )
+    });
+    let (diagnostic_sdk_guard, diagnostic_sdk_plugin) =
+        crate::infrastructure::runtime_diagnostics::sdk::initialize();
 
     let log_dir = layout
         .dirs
@@ -68,6 +81,9 @@ pub fn run() -> BootstrapResult {
 
     let result = BootstrapResult {
         app_state: AppState::new(layout, i18n, station),
+        diagnostics,
+        diagnostic_sdk_plugin,
+        _diagnostic_sdk_guard: diagnostic_sdk_guard,
         _log_guard: log_guard,
     };
 

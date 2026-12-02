@@ -306,13 +306,23 @@ class SuiteResultValidationTest(unittest.TestCase):
             self.validate()
 
     def seal(self, policy="development"):
+        runtime_manifest = {
+            "state": "FIXTURE_READY", "runId": self.run.run_id,
+            "source": {**self.source, "worktree": str(REPO_ROOT)},
+        }
         report_ref = self.run.write_json("report.json", {
+            "artifactKind": "acceptance-gate-evidence-report", "gateId": PRODUCER,
+            "status": "PASS", "completionStatus": "DONE", "proofStatus": "PROVEN",
+            "assertions": [{"name": "original-suite", "passed": True}],
             "evidence": {"suite-result": self.result_ref.to_dict()},
         }, role="gate-report")
         result = {
             "id": PRODUCER, "status": "passed", "completionStatus": "DONE",
             "proofStatus": "NOT_APPLICABLE" if policy == "development" else "PROVEN",
             "cleanupStatus": "passed", "sourceArtifact": report_ref.to_dict(),
+            "sourceArtifactKind": "acceptance-gate-evidence-report",
+            "evidenceGateId": PRODUCER, "tier": "env-evidence",
+            "manifest": runtime_manifest,
             "secretScan": {"status": "passed", "scannedHighEntropyValues": 0,
                            "scannedCredentialValues": 0, "redactedArtifacts": []},
         }
@@ -325,6 +335,7 @@ class SuiteResultValidationTest(unittest.TestCase):
         self.run.close()
         self.refs = [{"gateId": PRODUCER, field: ref}]
         self.results = [{**result, field: ref}]
+        self.producer_runtime_manifest = runtime_manifest
         self.enterContext(mock.patch.dict(os.environ, {
             "PT_ACCEPTANCE_PREREQUISITE_PROOFS": json.dumps(self.refs),
             "PT_ACCEPTANCE_CURRENT_RESULTS": json.dumps({"source": self.source, "results": self.results}),
@@ -335,6 +346,7 @@ class SuiteResultValidationTest(unittest.TestCase):
         result = module.load_suite_result(REPO_ROOT, consumer_gate_id=CONSUMER, execution_policy="development")
         self.assertEqual(self.refs[0], result.producer_manifest)
         self.assertEqual(self.result_ref.to_dict(), result.result_ref)
+        self.assertEqual(self.producer_runtime_manifest, result.producer_runtime_manifest)
         gate = _Gate()
         module.attach_suite_evidence(gate, result)
         self.assertEqual([], gate.report.files)
@@ -345,6 +357,7 @@ class SuiteResultValidationTest(unittest.TestCase):
         result = module.load_suite_result(REPO_ROOT, consumer_gate_id=CONSUMER, execution_policy="acceptance")
         self.assertEqual(self.refs[0], result.producer_manifest)
         self.assertEqual(self.result_ref.to_dict(), result.result_ref)
+        self.assertEqual(self.producer_runtime_manifest, result.producer_runtime_manifest)
         with self.assertRaises(GateError):
             module.load_suite_result(REPO_ROOT, consumer_gate_id=CONSUMER, execution_policy="development")
 

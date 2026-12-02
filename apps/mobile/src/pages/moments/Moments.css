@@ -155,8 +155,7 @@
   object-fit: cover;
 }
 
-.moments-content-addon,
-.moments-repost {
+.moments-content-addon {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 20px;
   width: 100%;
@@ -171,22 +170,19 @@
   text-align: left;
 }
 
-.moments-content-addon > span:nth-child(2),
-.moments-repost > span {
+.moments-content-addon > span:nth-child(2) {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 2px;
 }
 
-.moments-content-addon strong,
-.moments-repost strong {
+.moments-content-addon strong {
   color: var(--moments-gray-800);
   font-size: 12px;
 }
 
-.moments-content-addon small,
-.moments-repost span {
+.moments-content-addon small {
   color: var(--moments-gray-500);
   font-size: 11px;
   overflow-wrap: anywhere;
@@ -225,16 +221,6 @@
   color: rgba(255, 255, 255, 0.78);
 }
 
-.moments-repost {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.moments-repost strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .moments-trust-meta {
   display: flex;
   align-items: center;
@@ -242,36 +228,6 @@
   margin-top: 10px;
   color: var(--moments-gray-400);
   font-size: 11px;
-}
-
-.moments-reaction-summary {
-  display: flex;
-  min-width: 0;
-  min-height: 44px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.moments-actions {
-  position: relative;
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 0.5px solid var(--moments-gray-100);
-}
-
-.moments-action-group {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-left: auto;
 }
 
 .moments-action {
@@ -642,7 +598,7 @@
 
 .moments-sheet-backdrop {
   position: fixed;
-  inset: 0;
+  inset: 0 0 var(--moments-sheet-clearance, 0px);
   z-index: 1200;
   display: flex;
   align-items: flex-end;

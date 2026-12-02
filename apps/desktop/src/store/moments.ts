@@ -512,7 +512,7 @@ interface MomentsState {
   hydratePrivateMoments: (projections: readonly PrivateMomentProjection[]) => void;
   loadUserFeed: (actorPtid: string, refresh?: boolean) => Promise<void>;
 
-  loadPost: (postId: string) => Promise<Post | undefined>;
+  loadPost: (locator: string, expectedPostId?: string) => Promise<Post | undefined>;
   createPost: (draft: MomentDraft) => Promise<string>;
   updatePostText: (postId: string, text: string, operationId: string) => Promise<void>;
   deletePost: (postId: string) => Promise<void>;
@@ -969,13 +969,13 @@ export const useMomentsStore = createDesktopStore<MomentsState>('moments', (set,
   // Single-post operations
   // -------------------------------------------------------------------------
 
-  loadPost: async (postId) => {
+  loadPost: async (postId, expectedPostId) => {
     const generation = storeGeneration;
     try {
       const resp = await socialGetMomentResponse(postId);
       if (generation !== storeGeneration) return undefined;
       const post = resp.post;
-      if (!post) return undefined;
+      if (!post || expectedPostId && post.id !== expectedPostId) return undefined;
       set((s) => {
         const merged = ingestPosts(s, [post], resp.explanation ? [resp.explanation] : []);
         return {

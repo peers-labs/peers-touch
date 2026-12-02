@@ -9,6 +9,7 @@ packages:
   - packages/model
   - packages/schema
   - packages/client-chat-core
+  - packages/client-social-feed
   - packages/client-media-security
   - packages/client-storage
   - packages/sdk/ts

@@ -66,6 +66,8 @@ Search，以及 Rust private publish/read/media/comment/recovery 基础，但这
 | [acceptance-matrix.md](./acceptance-matrix.md) | Runtime cells, assertions, and claim boundary |
 | [design.md](./design.md) | Ownership, topology, contracts, and quality gates |
 | [decisions.md](./decisions.md) | Accepted architecture decisions and rejected alternatives |
+| [native-write-and-recovery-proposal.md](./native-write-and-recovery-proposal.md) | Accepted target for signed public write and independent native backup |
+| [Native write and recovery phases](./execution-plans/phase-native-write-and-recovery.md) | Dependency order, cutovers and proof for the accepted amendment |
 | [data-model.md](./data-model.md) | Projection, state, persistence, and type mapping |
 | [integration.md](./integration.md) | Existing-source mapping and target cutover boundary |
 | [module-layout.md](./module-layout.md) | Target Mobile module ownership |
