@@ -95,6 +95,17 @@ Export failure must not skip the original cleanup owner; cleanup failure remains
 the primary error. After freezing, reject further capture and persistence rather
 than rewriting the immutable journal.
 
+Original captures keep their complete inline `rendering.originalObservation`
+through the live Journey. At journal publication, archive each observation
+through the same budgeted public transport and standard writer, binding it to
+its original capture name, screenshot, DOM and common input. Only after every
+archive and the journal persist successfully may the report replace the inline
+value with `originalObservationRef`. Keep all other rendering assertions and
+capture references unchanged. A failed archive, redaction, budget check or
+journal write retains every inline observation and still runs original cleanup.
+Repeated publication returns the frozen reference without new writes. Do not
+raise the 8 MiB file or 32 MiB collection limit to fit duplicated report data.
+
 Original Portal assembly consumes that journal through its exact final Gate
 report reference. Preserve the report's status, commit, actual binary SHA and
 canonical `workspaceDigest` (`clean` or `sha256:<hex>`). Report, journal, frame,
