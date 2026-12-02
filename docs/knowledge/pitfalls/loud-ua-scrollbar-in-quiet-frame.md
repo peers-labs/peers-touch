@@ -7,6 +7,7 @@ owns:
   - packages/prototypes/shared/ui-system/chat/chat.css
   - packages/prototypes/portal/src/App.tsx
   - packages/prototypes/portal/src/responsive.css
+  - packages/ui/composite/src/search/search.css
   - tooling/scripts/ui-system/craft-battery.mjs
   - tooling/scripts/ui-system/suites/north-star.suite.json
 related:
@@ -61,6 +62,13 @@ universal `thin` reset. Main conversation and thread scroll hosts must not
 override the shared grammar with `--pt-subtle` white thumbs. Verify native
 pixels as well as computed styles; the pseudo style alone cannot prove which
 channel paints.
+
+Complete Search owns this grammar in its shared `search.css` for the result
+region and portaled explanation. It also sets `scrollbar-gutter: stable` so
+short and overflowing lists use the same content track. A component-level
+`thin` override previously reserved 13px in Native and 0px in Chromium, while
+inheriting different host pseudo-element widths. Verify original row and
+metadata widths through both hosts; equal outer panels do not prove parity.
 
 Horizontal: the preview host is `overflow-x: hidden`, and content surfaces
 must REFLOW rather than rely on a fixed-width floor. `.sk-chat-feature` is

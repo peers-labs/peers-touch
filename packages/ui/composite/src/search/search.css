@@ -439,7 +439,42 @@
 .ptc-search-intents button { flex: none; border: 0; border-radius: 8px; background: transparent; padding: 6px 12px; font: inherit; font-size: 12px; color: var(--pt-secondary); cursor: pointer; }
 .ptc-search-intents button.active { background: var(--pt-primarySubtle); color: var(--pt-primary); font-weight: 600; }
 .ptc-search-intents button:hover { background: var(--pt-subtle); }
-.ptc-search-body { min-height: 0; scrollbar-width: thin; }
+.ptc-search-body { min-height: 0; }
+/* Search owns the same content track in both hosts. Standard thin scrollbars
+   override the inset WebKit thumb; use them only as the fallback channel. */
+.ptc-search-overlay .ptc-search-body,
+.ptc-search-explanation .ptc-search-popover { scrollbar-gutter: stable; }
+@supports selector(::-webkit-scrollbar) {
+  .ptc-search-overlay .ptc-search-body,
+  .ptc-search-explanation .ptc-search-popover {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .ptc-search-overlay .ptc-search-body,
+  .ptc-search-explanation .ptc-search-popover {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--pt-text) 22%, transparent) transparent;
+  }
+}
+.ptc-search-overlay .ptc-search-body::-webkit-scrollbar,
+.ptc-search-explanation .ptc-search-popover::-webkit-scrollbar { width: 10px; height: 10px; }
+.ptc-search-overlay .ptc-search-body::-webkit-scrollbar-track,
+.ptc-search-overlay .ptc-search-body::-webkit-scrollbar-corner,
+.ptc-search-explanation .ptc-search-popover::-webkit-scrollbar-track,
+.ptc-search-explanation .ptc-search-popover::-webkit-scrollbar-corner { background: transparent; }
+.ptc-search-overlay .ptc-search-body::-webkit-scrollbar-thumb,
+.ptc-search-explanation .ptc-search-popover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--pt-text) 16%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+.ptc-search-overlay .ptc-search-body::-webkit-scrollbar-thumb:hover,
+.ptc-search-explanation .ptc-search-popover::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--pt-text) 30%, transparent);
+}
 .ptc-search-list { list-style: none; margin: 0; padding: 0; }
 .ptc-search-item { position: relative; display: flex; align-items: center; }
 .ptc-search-body:has(.ptc-search-copy) .ptc-search-row { padding-right: 44px; }
@@ -470,7 +505,7 @@
 /* Keep the confirmed explanation radius when the primitive portals into a
    host with a different local control-radius token. */
 .ptc-search-explanation { --pt-radius-md: 10px; }
-.ptc-search-popover { max-width: 320px; display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; scrollbar-width: thin; }
+.ptc-search-popover { max-width: 320px; display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; }
 .ptc-search-popover-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--pt-text); }
 .ptc-search-popover h6 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--pt-muted); }
 .ptc-search-popover p, .ptc-search-popover ul { margin: 0; font-size: 12px; line-height: 17px; color: var(--pt-secondary); }
