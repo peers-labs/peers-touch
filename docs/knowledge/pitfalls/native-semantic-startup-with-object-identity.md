@@ -60,6 +60,16 @@ process-owned window. Hidden/delayed presentation, interception and edited
 dependency caches cannot supply proof. The operator is frozen before launch;
 its PID must differ from the target, and no app is activated to manufacture it.
 
+The acceptance window's existing `CanJoinAllSpaces | FullScreenAuxiliary`
+configuration applies to both input modes. Restricting it to exclusive input
+leaves a semantic window in one Space: switching desktops can remove the
+window from the screen while the frontmost application PID remains unchanged.
+An independent AppKit window comparison confirms that the collection flags
+expand Space membership without changing the frontmost PID or pointer.
+Keep the ordinary `NSNormalWindowLevel`; Space membership must not force
+activation or window stacking. The original Native Journey must still prove
+on-screen presentation, frame progress and operator preservation.
+
 Keep the operator pointer on the probe-window display before launch. A native
 chooser can cause Window Server to nudge a pointer on another display. Driver
 must not warp or restore it. Serialize Native operations in the shared GUI
