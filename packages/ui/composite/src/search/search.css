@@ -440,10 +440,20 @@
 .ptc-search-intents button.active { background: var(--pt-primarySubtle); color: var(--pt-primary); font-weight: 600; }
 .ptc-search-intents button:hover { background: var(--pt-subtle); }
 .ptc-search-body { min-height: 0; }
-/* Search owns the same content track in both hosts. Standard thin scrollbars
-   override the inset WebKit thumb; use them only as the fallback channel. */
+/* Search owns the same content track in both hosts. WebKit's stable gutter
+   reserves the system width instead of the custom width; a persistent scroll
+   lane uses the actual skin. Standard width and color must both stay auto. */
 .ptc-search-overlay .ptc-search-body,
-.ptc-search-explanation .ptc-search-popover { scrollbar-gutter: stable; }
+.ptc-search-explanation .ptc-search-popover {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+/* WebKit exposes this system font capability. Its custom persistent lane
+   reserves space without the incorrect system-width stable gutter. */
+@supports (font: -apple-system-body) {
+  .ptc-search-overlay .ptc-search-body,
+  .ptc-search-explanation .ptc-search-popover { scrollbar-gutter: auto; }
+}
 @supports selector(::-webkit-scrollbar) {
   .ptc-search-overlay .ptc-search-body,
   .ptc-search-explanation .ptc-search-popover {
