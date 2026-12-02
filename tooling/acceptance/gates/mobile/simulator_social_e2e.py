@@ -7112,7 +7112,16 @@ return true;
 
         def read() -> str | None:
             result = self._mapping(
-                session.execute_script("return window[arguments[0]];", key),
+                session.execute_script("""
+return window[arguments[0]] && (result => {
+  if (result.state !== 'done' || typeof result.value !== 'string') return result;
+  const visible = node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+    && getComputedStyle(node).visibility !== 'hidden';
+  const input = Array.from(document.querySelectorAll('textarea.message-composer-input')).find(visible);
+  return {...result, value: input instanceof HTMLTextAreaElement && input.isConnected
+    ? input.value : null};
+})(window[arguments[0]]);
+""".strip(), key),
                 "Chat composer draft write",
             )
             if result.get("state") == "pending":

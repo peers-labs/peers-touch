@@ -2766,6 +2766,65 @@ process.stdout.write(JSON.stringify({start,before,after,events,value,scheduled,c
         self.assertEqual(calls[-1].args[0], "delete window[arguments[0]]; return true;")
         session.execute_async_script.assert_not_called()
 
+    def test_chat_draft_read_rejects_restoration_after_the_two_frame_callback(self) -> None:
+        session = Mock()
+        session.execute_script.side_effect = (
+            True, {"state": "done", "value": "draft"}, True,
+        )
+        SimulatorSocialGate("chat")._write_chat_composer_draft(session, "draft")
+        start, key, text = session.execute_script.call_args_list[0].args
+        read = session.execute_script.call_args_list[1].args[0]
+        for mode in ("unchanged", "late-restore", "removed", "hidden", "disconnected"):
+            with self.subTest(mode=mode):
+                completed = subprocess.run(["node", "-e", """
+const {start,read,key,text,mode}=JSON.parse(require('fs').readFileSync(0,'utf8'));
+const frames=[],events=[];
+global.window={};
+global.requestAnimationFrame=callback=>frames.push(callback);
+class TextArea {
+  constructor(){this.isConnected=true;this.draft='';}
+  get value(){return this.draft;}
+  set value(value){this.draft=value;}
+  closest(){return null;}
+  getClientRects(){return [{}];}
+  dispatchEvent(event){events.push({type:event.type,bubbles:event.bubbles,value:this.value});}
+}
+global.HTMLTextAreaElement=TextArea;
+const input=new TextArea();
+global.document={querySelectorAll:()=>[input]};
+global.getComputedStyle=()=>({visibility:'visible'});
+const write=new Function(start), poll=new Function(read);
+write(key,text);
+while(frames.length)frames.shift()();
+const completedSnapshot=JSON.parse(JSON.stringify(window[key]));
+if(mode==='late-restore')input.value='retained unsent text';
+if(mode==='removed')document.querySelectorAll=()=>[];
+if(mode==='hidden')getComputedStyle=()=>({visibility:'hidden'});
+if(mode==='disconnected')input.isConnected=false;
+const current=poll(key);
+let retried=null;
+if(mode==='late-restore'){
+  write(key,text);
+  while(frames.length)frames.shift()();
+  retried=poll(key);
+}
+delete window[key];
+process.stdout.write(JSON.stringify({completedSnapshot,current,retried,events,clean:!(key in window)}));
+"""], input=json.dumps({
+                    "start": start, "read": read, "key": key, "text": text, "mode": mode,
+                }), text=True, capture_output=True, check=True, timeout=10)
+                observed = json.loads(completed.stdout)
+                self.assertEqual(observed["completedSnapshot"], {"state": "done", "value": text})
+                self.assertTrue(observed["clean"])
+                if mode == "unchanged":
+                    self.assertEqual(observed["current"]["value"], text)
+                elif mode == "late-restore":
+                    self.assertEqual(observed["current"]["value"], "retained unsent text")
+                    self.assertEqual(observed["retried"], {"state": "done", "value": text})
+                    self.assertEqual(len(observed["events"]), 2)
+                else:
+                    self.assertIsNone(observed["current"]["value"])
+
     def test_chat_draft_writer_fails_closed_on_callback_transport_and_invalid_results(self) -> None:
         gate = SimulatorSocialGate("chat")
         for value in (

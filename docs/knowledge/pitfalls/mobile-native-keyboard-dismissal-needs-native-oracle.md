@@ -78,3 +78,17 @@ replaces the slot object, so a superseded callback cannot finish a later write
 or recreate a deleted slot. The regression executes the actual setter, event,
 frames, cancellation and retry fencing. This transport correction does not
 identify a WebKit version defect or qualify native Chat by itself.
+
+Reopening a retained conversation can finish its saved-draft restoration after
+the writer's two-frame callback. A native run completed all four text sends,
+then could not open More: the callback had observed an empty input, but the
+current composer already displayed the retained unsent text. Reading only the
+completed slot accepted that earlier value.
+
+The same writer now checks the current visible, connected textarea when it
+reads a completed string result. A restored or replaced value retries the
+original write under the same deadline; a removed or hidden input cannot pass
+from its earlier snapshot. The regression runs the actual start and read
+scripts, restores text between callback completion and polling, and requires
+a new write before success. This fixes the stale draft observation. It does
+not establish the cause of the separate uncaught script exception.
