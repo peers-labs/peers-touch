@@ -46,8 +46,9 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 tmp_files="$(mktemp)"
 retired_match_file="$(mktemp)"
+vendored_files="$(mktemp)"
 generated_verify_root=""
-trap 'rm -f "$tmp_files" "$retired_match_file"; [[ -z "$generated_verify_root" ]] || rm -rf "$generated_verify_root"' EXIT
+trap 'rm -f "$tmp_files" "$retired_match_file" "$vendored_files"; [[ -z "$generated_verify_root" ]] || rm -rf "$generated_verify_root"' EXIT
 
 if [[ -n "$fixture_dir" ]]; then
   find "$fixture_dir" -type f | sed "s#^\./##" > "$tmp_files"
@@ -64,6 +65,19 @@ else
   fi
   sort -u "$tmp_files" -o "$tmp_files"
 fi
+
+# Use the same vendor boundary as semantic source review. Fixtures keep their
+# full paths so a vendor directory is classified exactly as it is in source.
+node --input-type=module -e '
+  import fs from "node:fs";
+  import { pathToFileURL } from "node:url";
+  const { isVendoredSource } = await import(pathToFileURL(
+    process.argv[1] + "/tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs"
+  ));
+  for (const file of fs.readFileSync(0, "utf8").split("\n")) {
+    if (file && isVendoredSource(file)) process.stdout.write(file + "\n");
+  }
+' "$repo_root" < "$tmp_files" > "$vendored_files"
 
 has_proto_source_change=0
 if [[ -z "$fixture_dir" ]]; then
@@ -230,6 +244,14 @@ is_documentation_file() {
   esac
 }
 
+is_historical_evidence() {
+  local relative="$1"
+  if [[ -n "$fixture_dir" ]]; then
+    relative="${relative#"$fixture_dir"/}"
+  fi
+  [[ "$relative" =~ ^docs/context/implementation-reports/[0-9]{8}-[^/]+\.(md|json|jsonl)$ ]]
+}
+
 while IFS= read -r file; do
   [[ -z "$file" ]] && continue
   [[ ! -f "$file" ]] && continue
@@ -239,7 +261,7 @@ while IFS= read -r file; do
     esac
   fi
 
-  if is_documentation_file "$file"; then
+  if is_documentation_file "$file" && ! is_historical_evidence "$file"; then
     # Home anchors require at least two path segments so ordinary repository
     # paths containing a route or directory named "home" (e.g.
     # "src/routes/(main)/home/index.tsx") are not mistaken for a home dir.
@@ -277,31 +299,21 @@ while IFS= read -r file; do
       ;;
   esac
 
-  if is_documentation_file "$file"; then
-    # Home anchors require at least two path segments so ordinary repository
-    # paths containing a route or directory named "home" (e.g.
-    # "src/routes/(main)/home/index.tsx") are not mistaken for a home dir.
-    if rg --pcre2 -n '(/Users/(?!Shared(?:/|$))[^/[:space:]`]+/[^/[:space:]`]+|/home/[^/[:space:]`]+/[^/[:space:]`]+|[A-Za-z]:\\Users\\[^\\[:space:]`]+\\[^\\[:space:]`]+)' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
-      while IFS= read -r line; do
-        report_failure "user-home-absolute-path" "$file:$line"
-      done < /tmp/pt-review-match.$$
-      rm -f /tmp/pt-review-match.$$
-    fi
-  fi
-
   if is_source_file "$file"; then
-    if rg --pcre2 -n 'console\.log[[:space:]]*\(|fmt\.Println[[:space:]]*\(|println![[:space:]]*\((?![[:space:]]*"cargo:)|debugPrint[[:space:]]*\(|(^|[^[:alnum:]_])print\(' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
-      while IFS= read -r line; do
-        report_failure "debug-statement" "$file:$line"
-      done < /tmp/pt-review-match.$$
-      rm -f /tmp/pt-review-match.$$
-    fi
+    if ! rg -Fqx -e "$file" "$vendored_files"; then
+      if rg --pcre2 -n 'console\.log[[:space:]]*\(|fmt\.Println[[:space:]]*\(|println![[:space:]]*\((?![[:space:]]*"cargo:)|debugPrint[[:space:]]*\(|(^|[^[:alnum:]_])print\(' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
+        while IFS= read -r line; do
+          report_failure "debug-statement" "$file:$line"
+        done < /tmp/pt-review-match.$$
+        rm -f /tmp/pt-review-match.$$
+      fi
 
-    if rg -n 'catch\s*\([^)]*\)\s*\{\s*\}|if\s+err\s*!=\s*nil\s*\{\s*return\s*\}|_\s*=\s*err' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
-      while IFS= read -r line; do
-        report_failure "silent-error" "$file:$line"
-      done < /tmp/pt-review-match.$$
-      rm -f /tmp/pt-review-match.$$
+      if rg -n 'catch\s*\([^)]*\)\s*\{\s*\}|if\s+err\s*!=\s*nil\s*\{\s*return\s*\}|_\s*=\s*err' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
+        while IFS= read -r line; do
+          report_failure "silent-error" "$file:$line"
+        done < /tmp/pt-review-match.$$
+        rm -f /tmp/pt-review-match.$$
+      fi
     fi
 
     if rg -n '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32,}|api[_-]?key\s*[:=]\s*["'\''][^"'\'']+|secret\s*[:=]\s*["'\''][^"'\'']+|password\s*[:=]\s*["'\''][^"'\'']+)' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then

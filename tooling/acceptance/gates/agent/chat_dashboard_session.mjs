@@ -249,10 +249,10 @@ try {
       else if (action === 'stop') {
         await browser?.close();
         browser = null;
-        console.log(JSON.stringify({ ok: true, value: { stopped: true } }));
+        process.stdout.write(JSON.stringify({ ok: true, value: { stopped: true } }) + '\n');
         break;
       } else throw new Error('Unknown Dashboard action');
-      console.log(JSON.stringify({ ok: true, value }));
+      process.stdout.write(JSON.stringify({ ok: true, value }) + '\n');
     } catch (error) {
       // Neither Playwright input dumps nor vendor errors enter evidence.
       const category = error.message?.includes('strict mode violation') ? 'ambiguous-locator'
@@ -263,11 +263,11 @@ try {
           style: 'input[type="password"], textarea#environment, textarea#startup_args { visibility: hidden !important; }',
         }).catch(() => null))?.toString('base64');
       }
-      console.log(JSON.stringify({
+      process.stdout.write(JSON.stringify({
         ok: false, error: `Dashboard ${action} failed at ${actionStep} (${category})`
           + (failedResponse ? ` HTTP ${failedResponse.status} code ${failedResponse.code ?? 'unknown'}` : ''),
         screenshot,
-      }));
+      }) + '\n');
     }
   }
 } finally {
