@@ -66,3 +66,15 @@ The same unit command executes the actual JavaScript with pending frames,
 callback failures, cancelled reads and the original geometry values. It also
 checks transport failure, timeout and the full twenty-state capture. Formal
 proof still requires the unmodified native Chat entry point and visual review.
+
+The composer draft writer also waits two animation frames after its original
+textarea setter and bubbling input event. Leaving that writer on Appium's
+asynchronous callback transport retains the same dependency immediately before
+native keyboard focus. It now starts the original write synchronously and reads
+its private result slot under the unchanged convergence deadline. A missing
+input or rejected value still retries the original write; callback errors,
+invalid results, transport failures and timeouts fail the Journey. Each retry
+replaces the slot object, so a superseded callback cannot finish a later write
+or recreate a deleted slot. The regression executes the actual setter, event,
+frames, cancellation and retry fencing. This transport correction does not
+identify a WebKit version defect or qualify native Chat by itself.

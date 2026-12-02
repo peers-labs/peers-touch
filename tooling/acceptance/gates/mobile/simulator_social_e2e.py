@@ -7070,33 +7070,75 @@ return inputs.length === 1 ? true : null;
         session: Any,
         text: str,
     ) -> None:
-        result = self._wait_for_value(
-            lambda: session.execute_async_script(
-                """
-const done = arguments[arguments.length - 1], expected = arguments[0];
+        key = f"__peersChatComposerDraft{time.time_ns()}"
+
+        def start() -> None:
+            started = session.execute_script("""
+const key = arguments[0], expected = arguments[1];
+const result = {state: 'pending'};
+window[key] = result;
+const done = value => {
+  if (window[key] === result && result.state === 'pending') {
+    result.state = 'done'; result.value = value;
+  }
+};
+const fail = error => {
+  if (window[key] === result && result.state === 'pending') {
+    result.state = 'error'; result.error = String(error && error.message || error);
+  }
+};
+try {
 const visible = node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
   && getComputedStyle(node).visibility !== 'hidden';
 const input = Array.from(document.querySelectorAll('textarea.message-composer-input')).find(
   visible
 );
-if (!(input instanceof HTMLTextAreaElement)) { done(null); return; }
+if (!(input instanceof HTMLTextAreaElement)) { done(null); return true; }
 const setter = Object.getOwnPropertyDescriptor(
   HTMLTextAreaElement.prototype,
   'value'
 )?.set;
-if (!setter) { done(null); return; }
+if (!setter) { done(null); return true; }
 setter.call(input, expected);
 input.dispatchEvent(new Event('input', { bubbles: true }));
-requestAnimationFrame(() => requestAnimationFrame(() => {
+requestAnimationFrame(() => { try { requestAnimationFrame(() => { try {
   done(input.isConnected && visible(input) && input.value === expected ? input.value : null);
-}));
-""",
-                text,
-            ),
-            "Chat composer input",
-        )
-        if result != text:
-            raise GateError("Chat composer did not retain the entered draft")
+} catch (error) { fail(error); } }); } catch (error) { fail(error); } });
+} catch (error) { fail(error); }
+return true;
+""", key, text)
+            if started is not True:
+                raise GateError("Chat composer draft write did not start")
+
+        def read() -> str | None:
+            result = self._mapping(
+                session.execute_script("return window[arguments[0]];", key),
+                "Chat composer draft write",
+            )
+            if result.get("state") == "pending":
+                return None
+            if result.get("state") == "error":
+                raise GateError(
+                    "Chat composer draft write failed: "
+                    + redact_text(str(result.get("error")))
+                )
+            if result.get("state") != "done" or (
+                result.get("value") is not None and not isinstance(result.get("value"), str)
+            ) or "value" not in result:
+                raise GateError("Chat composer draft write returned an invalid result")
+            if result["value"] == text:
+                return text
+            start()
+            return None
+
+        try:
+            start()
+            result = self._wait_for_value(read, "Chat composer input")
+            if result != text:
+                raise GateError("Chat composer did not retain the entered draft")
+        finally:
+            if session.execute_script("delete window[arguments[0]]; return true;", key) is not True:
+                raise GateError("Chat composer draft slot cleanup failed")
 
     @staticmethod
     def _read_chat_drafts(

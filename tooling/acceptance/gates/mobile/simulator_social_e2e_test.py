@@ -2681,6 +2681,123 @@ process.stdout.write(JSON.stringify({start,before,first,second,scheduled,clean:!
                          "delete window[arguments[0]]; return true;")
         session.execute_async_script.assert_not_called()
 
+    def test_chat_draft_writer_preserves_input_and_two_frames_without_async_transport(self) -> None:
+        session = Mock()
+        session.execute_script.side_effect = (True, {"state": "done", "value": "draft"}, True)
+        SimulatorSocialGate("chat")._write_chat_composer_draft(session, "draft")
+        script, key, text = session.execute_script.call_args_list[0].args
+        session.execute_async_script.assert_not_called()
+        for mode in ("ok", "missing", "mismatch", "callback-error", "schedule-error", "cancel", "supersede"):
+            with self.subTest(mode=mode):
+                completed = subprocess.run(["node", "-e", """
+const {script,key,text,mode}=JSON.parse(require('fs').readFileSync(0,'utf8'));
+const frames=[],events=[];let scheduled=0,executed=0;
+global.window={};
+global.requestAnimationFrame=callback=>{
+  scheduled++;
+  if(mode==='schedule-error'&&scheduled===2)throw Error('second frame failed');
+  frames.push(callback);
+};
+class TextArea {
+  constructor(){this.isConnected=true;this.draft='';}
+  get value(){return this.draft;}
+  set value(value){this.draft=value;}
+  closest(){return null;}
+  getClientRects(){return [{}];}
+  dispatchEvent(event){events.push({type:event.type,bubbles:event.bubbles,value:this.value});}
+}
+global.HTMLTextAreaElement=TextArea;
+const input=new TextArea();
+global.document={querySelectorAll:()=>mode==='missing'?[]:[input]};
+global.getComputedStyle=()=>{
+  if(mode==='callback-error'&&executed)throw Error('layout read failed');
+  return {visibility:'visible'};
+};
+const run=new Function(script);
+const start=run(key,text),before=JSON.parse(JSON.stringify(window[key]));
+if(mode==='cancel')delete window[key];
+if(mode==='mismatch')input.value='other';
+if(mode==='supersede')run(key,'new draft');
+const after=[];
+while(frames.length){executed++;frames.shift()();after.push(window[key]?JSON.parse(JSON.stringify(window[key])):null);}
+const value=input.value;
+delete window[key];
+process.stdout.write(JSON.stringify({start,before,after,events,value,scheduled,clean:!(key in window)}));
+"""], input=json.dumps({"script": script, "key": key, "text": text, "mode": mode}),
+                    text=True, capture_output=True, check=True)
+                observed = json.loads(completed.stdout)
+                self.assertIs(observed["start"], True)
+                self.assertTrue(observed["clean"])
+                if mode == "missing":
+                    self.assertEqual(observed["before"], {"state": "done", "value": None})
+                    self.assertEqual(observed["events"], [])
+                    continue
+                self.assertEqual(observed["before"], {"state": "pending"})
+                self.assertEqual(observed["events"][0], {
+                    "type": "input", "bubbles": True, "value": text,
+                })
+                if mode == "cancel":
+                    self.assertEqual(observed["after"], [None, None])
+                elif mode.endswith("error"):
+                    self.assertEqual(observed["after"][-1]["state"], "error")
+                    self.assertIn("failed", observed["after"][-1]["error"])
+                elif mode == "supersede":
+                    self.assertEqual(observed["after"][:-1], [{"state": "pending"}] * 3)
+                    self.assertEqual(observed["after"][-1], {"state": "done", "value": "new draft"})
+                    self.assertEqual(observed["value"], "new draft")
+                else:
+                    self.assertEqual(observed["after"][0], {"state": "pending"})
+                    self.assertEqual(observed["after"][-1], {
+                        "state": "done", "value": None if mode == "mismatch" else text,
+                    })
+
+    def test_chat_draft_writer_retries_only_completed_mismatches_and_cleans_its_slot(self) -> None:
+        session = Mock()
+        session.execute_script.side_effect = (
+            True, {"state": "pending"}, {"state": "done", "value": None},
+            True, {"state": "done", "value": ""}, True,
+        )
+        with patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"):
+            SimulatorSocialGate("chat")._write_chat_composer_draft(session, "")
+        calls = session.execute_script.call_args_list
+        key = calls[0].args[1]
+        self.assertEqual(calls[0].args, calls[3].args)
+        self.assertTrue(all(call.args[1] == key for call in calls))
+        self.assertEqual(calls[-1].args[0], "delete window[arguments[0]]; return true;")
+        session.execute_async_script.assert_not_called()
+
+    def test_chat_draft_writer_fails_closed_on_callback_transport_and_invalid_results(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        for value in (
+            None, {"state": "invalid"}, {"state": "done"}, {"state": "done", "value": False},
+            {"state": "error", "error": "input read failed"}, DriverError("transport failed"),
+        ):
+            with self.subTest(value=value):
+                session = Mock()
+                session.execute_script.side_effect = (True, value, True)
+                with self.assertRaises((GateError, DriverError)):
+                    gate._write_chat_composer_draft(session, "draft")
+                self.assertEqual(session.execute_script.call_args.args[0],
+                                 "delete window[arguments[0]]; return true;")
+        for started in (False, DriverError("start transport failed")):
+            session = Mock()
+            session.execute_script.side_effect = (started, True)
+            with self.assertRaises((GateError, DriverError)):
+                gate._write_chat_composer_draft(session, "draft")
+            self.assertEqual(session.execute_script.call_count, 2)
+        session = Mock()
+        session.execute_script.side_effect = (True, {"state": "pending"}, True)
+        with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.monotonic",
+                  side_effect=(0, 0, 31)),
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"),
+            self.assertRaisesRegex(GateError, "did not converge"),
+        ):
+            gate._write_chat_composer_draft(session, "draft")
+        session.execute_script.side_effect = (True, {"state": "done", "value": "draft"}, False)
+        with self.assertRaisesRegex(GateError, "slot cleanup failed"):
+            gate._write_chat_composer_draft(session, "draft")
+
     def test_chat_geometry_fails_closed_and_cleans_up_on_missing_or_failed_reads(self) -> None:
         gate = SimulatorSocialGate("chat")
         for value in (
@@ -2894,7 +3011,13 @@ process.stdout.write(JSON.stringify({start,before,first,second,scheduled,clean:!
                 state = {"rollback": rollback, "calls": 0, "events": 0}
                 session = Mock()
 
-                def execute(script: str, text: str) -> object:
+                def execute(script: str, key: str, *arguments: str) -> object:
+                    if script.startswith("return window["):
+                        return state["slot"]
+                    if script.startswith("delete window["):
+                        del state["slot"]
+                        return True
+                    text = arguments[0]
                     completed = subprocess.run(
                         ["node", "-e", """
 const i = JSON.parse(require('fs').readFileSync(0, 'utf8')), s = i.state;
@@ -2907,6 +3030,7 @@ class TextArea {
   get isConnected() {return true;}
 }
 const input = new TextArea();
+global.window = {};
 global.HTMLTextAreaElement = TextArea;
 global.document = {querySelectorAll: () => [input]};
 global.getComputedStyle = () => ({visibility: 'visible'});
@@ -2916,24 +3040,24 @@ global.requestAnimationFrame = callback => {
   if (++frames === 2 && s.rollback && s.calls === 0) input.value = 'retained';
   callback();
 };
-let result;
-new Function(i.script)(i.text, value => {result = value;});
+const result = new Function(i.script)(i.key, i.text);
+s.slot = window[i.key];
 s.calls++;
 process.stdout.write(JSON.stringify({result, state: s}));
 """],
-                        input=json.dumps({"script": script, "text": text, "state": state}),
+                        input=json.dumps({"script": script, "key": key, "text": text, "state": state}),
                         capture_output=True, text=True, check=True, timeout=10,
                     )
                     output = json.loads(completed.stdout)
                     state.update(output["state"])
                     return output["result"]
 
-                session.execute_async_script.side_effect = execute
+                session.execute_script.side_effect = execute
                 with patch.object(gate, "_wait_for_value", side_effect=self._bounded_media_wait):
                     gate._write_chat_composer_draft(session, "")
                 self.assertEqual(state["calls"], 2 if rollback else 1)
                 self.assertEqual(state["events"], state["calls"])
-                session.execute_script.assert_not_called()
+                session.execute_async_script.assert_not_called()
                 session.call_action.assert_not_called()
 
     def test_native_chat_album_action_retains_draft_and_preserves_failed_entry(self) -> None:
