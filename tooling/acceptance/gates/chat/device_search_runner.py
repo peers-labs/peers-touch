@@ -1222,6 +1222,9 @@ class DeviceSearchGate(NativeTwoClientGate):
                 };
             """)
 
+        pending = self.replay.begin_action("space_input", {
+            "kind": "query", "value": self.query + " ", "admitted": True,
+        })
         self.press(Keys.ARROW_DOWN)
         self.wait_js("document.activeElement?.matches('.pt-search-row')",
                      "real native Search result keyboard focus")
@@ -1249,9 +1252,6 @@ class DeviceSearchGate(NativeTwoClientGate):
         try:
             # press() intentionally focuses the field. Send Space directly to
             # the result, including key-up, and observe the delivered events.
-            pending = self.replay.begin_action("space_input", {
-                "kind": "query", "value": self.query + " ", "admitted": True,
-            })
             ActionChains(self.receiver.driver).send_keys(Keys.SPACE).perform()
             self.wait_js(
                 "document.activeElement === document.querySelector('.pt-search-field input')"
