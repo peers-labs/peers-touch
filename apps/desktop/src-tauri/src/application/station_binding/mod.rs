@@ -315,11 +315,12 @@ impl StationBindingService {
         &self,
         registry: &StationRegistry,
         routes: &[crate::infrastructure::station_discovery::VerifiedStationRoute],
+        display_name: Option<&str>,
     ) -> Result<Vec<StationEntry>, StationBindingError> {
         let _transition =
             self.transition_guard("Another Station route transition is already in progress")?;
         let entries = registry
-            .replace_verified_routes(routes)
+            .replace_verified_routes(routes, display_name)
             .map_err(registry_switch_error)?;
         // Discovery refreshes candidates only. A committed lease remains on its
         // verified snapshot until selection/failover explicitly commits another.
@@ -768,7 +769,7 @@ mod tests {
         let registry = StationRegistry::new(&temp_dir("same-route-refresh"));
         let current = route("peer-a", "route-a", "https://a.example");
         registry
-            .replace_verified_routes(std::slice::from_ref(&current))
+            .replace_verified_routes(std::slice::from_ref(&current), None)
             .unwrap();
         let service = bound_service(&registry, "peer-a", Some("route-a"));
         let before = service.state();
@@ -777,7 +778,7 @@ mod tests {
         refreshed.authorization_epoch = 2;
         refreshed.node_authorization_digest = [9; 32];
         registry
-            .replace_verified_routes(std::slice::from_ref(&refreshed))
+            .replace_verified_routes(std::slice::from_ref(&refreshed), None)
             .unwrap();
         assert_eq!(service.state(), before);
         assert_eq!(

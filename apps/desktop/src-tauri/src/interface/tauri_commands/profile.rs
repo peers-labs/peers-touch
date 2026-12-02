@@ -130,6 +130,7 @@ pub async fn profile_upload_avatar_oss(
     app: tauri::AppHandle,
     input: FileUploadInput,
     window: Window,
+    diagnostics: crate::infrastructure::runtime_diagnostics::InvocationContext,
 ) -> AppResult<StubPayload> {
     let state: Arc<AppState> = app.state::<Arc<AppState>>().inner().clone();
     let token = match require_token(&state, &window) {
@@ -138,9 +139,9 @@ pub async fn profile_upload_avatar_oss(
     };
     let resources = state.station.resources().clone();
     let progress = profile_image_progress_sink(&app, "avatar");
-    tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || diagnostics.run(|| {
         application_profile::profile_upload_avatar_oss(&resources, input, &token, Some(progress))
-    })
+    }))
     .await
     .unwrap_or_else(|e| {
         tracing::error!(error = %e, "profile_upload_avatar_oss task panicked");
@@ -157,6 +158,7 @@ pub async fn profile_upload_header_oss(
     app: tauri::AppHandle,
     input: FileUploadInput,
     window: Window,
+    diagnostics: crate::infrastructure::runtime_diagnostics::InvocationContext,
 ) -> AppResult<StubPayload> {
     let state: Arc<AppState> = app.state::<Arc<AppState>>().inner().clone();
     let token = match require_token(&state, &window) {
@@ -165,9 +167,9 @@ pub async fn profile_upload_header_oss(
     };
     let resources = state.station.resources().clone();
     let progress = profile_image_progress_sink(&app, "header");
-    tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || diagnostics.run(|| {
         application_profile::profile_upload_header_oss(&resources, input, &token, Some(progress))
-    })
+    }))
     .await
     .unwrap_or_else(|e| {
         tracing::error!(error = %e, "profile_upload_header_oss task panicked");

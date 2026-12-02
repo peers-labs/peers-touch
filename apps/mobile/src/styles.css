@@ -1447,6 +1447,22 @@ select {
   padding-top: 0;
 }
 
+.mobile-moments-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding-top: var(--safe-area-top);
+  overflow: hidden;
+}
+
+.mobile-moments-scroll {
+  flex: 1;
+  height: auto;
+  padding-top: 0;
+  overscroll-behavior-y: contain;
+}
+
 .mobile-tabbar-host {
   flex: 0 0 auto;
 }
@@ -1523,7 +1539,8 @@ select {
   margin-top: 4px;
 }
 
-.mobile-messages-header {
+.mobile-messages-header,
+.mobile-moments-header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1532,12 +1549,21 @@ select {
   padding: 0 14px;
 }
 
-.mobile-messages-scopes {
+.mobile-moments-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background-color: inherit;
+}
+
+.mobile-messages-scopes,
+.mobile-moments-scopes {
   min-width: 0;
   margin-inline-end: auto;
 }
 
-.mobile-messages-search {
+.mobile-messages-search,
+.mobile-moments-search {
   display: grid;
   flex: 1;
   min-width: 0;
@@ -1825,21 +1851,6 @@ select {
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.16);
 }
 
-.conversation-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  align-self: stretch;
-  justify-content: center;
-  gap: 7px;
-  min-width: 50px;
-  padding-left: 8px;
-}
-
-.conversation-meta .conversation-time {
-  font-size: 12px;
-}
-
 .conversation-title-row {
   display: inline-flex;
   align-items: center;
@@ -1877,6 +1888,10 @@ select {
   width: 100%;
 }
 
+.conversation-row-avatar {
+  --mobile-user-avatar-radius: var(--pt-avatar-catalog-radius);
+}
+
 .conversation-body {
   flex: 1 1 auto;
   min-width: 0;
@@ -1895,10 +1910,28 @@ select {
   white-space: nowrap;
 }
 
-.conversation-body .conversation-preview {
+.conversation-preview-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.conversation-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
   color: var(--pt-secondary);
   font-size: 14px;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-time {
+  flex: 0 0 auto;
+  color: var(--pt-secondary);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .chat-search-bar .chat-search-field {
@@ -2262,7 +2295,7 @@ select {
 }
 
 .chat-thread-page {
-  background: #eef3fb;
+  background: var(--pt-canvas);
   overflow: hidden;
 }
 
@@ -2274,7 +2307,7 @@ select {
   padding: 0 8px;
   gap: 4px;
   border-bottom: 0.5px solid rgba(15, 23, 42, 0.08);
-  background: #eef3fb;
+  background: var(--pt-canvas);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -2478,13 +2511,6 @@ select {
   padding: 10px 8px 92px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  /* Light paper grammar (矿灰纸白): own bubbles take one neutral ink-wash step
-     over the pure-white peer bubble instead of an ink-black fill. Scoped to
-     the chat surface because peers-ui tokens live on the provider element,
-     not :root. */
-  --chat-own-bubble-fill: color-mix(in srgb, var(--pt-text) 8%, var(--pt-surface));
-  --chat-own-bubble-quote: color-mix(in srgb, var(--pt-text) 8%, transparent);
-  --chat-own-bubble-card: rgba(15, 23, 42, 0.06);
 }
 
 .bounded-list {
@@ -2785,11 +2811,8 @@ span.message-avatar {
   align-self: flex-end;
   align-items: flex-end;
   border-radius: 16px 16px 6px 16px;
-  /* Light paper grammar: own bubbles read as one neutral ink-wash step over
-     the white peer bubble, never an ink-black capsule; ink text keeps full
-     contrast on the pale fill. */
-  background: var(--chat-own-bubble-fill);
-  color: var(--pt-text);
+  background: var(--pt-ownBubble);
+  color: var(--pt-onPrimary);
 }
 
 /* Image-only message = bare full-bleed picture (desktop mediaOnlyMessage
@@ -2806,15 +2829,14 @@ span.message-avatar {
   color: inherit;
 }
 
-/* Reply quote on the pale own-bubble: a quiet ink-wash chip with ink text,
-   mirroring the prototype quote treatment without relying on a dark fill. */
+/* Quotes inherit the own-bubble foreground in both shared theme modes. */
 .message-bubble-row.mine .message-reply-quote {
-  background: var(--chat-own-bubble-quote);
-  color: var(--pt-text);
+  background: color-mix(in srgb, var(--pt-onPrimary) 12%, transparent);
+  color: var(--pt-onPrimary);
 }
 
 .message-bubble-row.mine .message-reply-quote span {
-  color: var(--pt-secondary);
+  color: inherit;
 }
 
 .message-text {
@@ -3092,9 +3114,7 @@ span.message-avatar {
   color: var(--pt-secondary);
 }
 
-/* File cards sit inside both peer (white) and own (ink-wash paper) bubbles,
-   so one neutral ink wash works on either pale fill instead of the old
-   white-translucent chip designed for the retired ink own-bubble. */
+/* The inherited foreground keeps file cards legible on own and peer fills. */
 .mobile-attachment-card,
 .message-bubble-row.peer .mobile-attachment-card,
 .message-bubble-row.mine .mobile-attachment-card {
@@ -3106,7 +3126,7 @@ span.message-avatar {
   border: 0;
   border-radius: 10px;
   color: inherit;
-  background: var(--chat-own-bubble-card, rgba(15, 23, 42, 0.06));
+  background: color-mix(in srgb, currentColor 8%, transparent);
   text-align: left;
 }
 
@@ -3173,7 +3193,7 @@ span.message-avatar {
   border: none;
   border-radius: 8px;
   color: inherit;
-  /* Quiet ink-wash chip on the pale own/peer bubble, never an opaque square. */
+  /* The chip follows its containing surface's foreground. */
   background: color-mix(in srgb, currentColor 12%, transparent);
   cursor: pointer;
 }
@@ -3211,16 +3231,8 @@ span.message-avatar {
   display: flex;
   flex-direction: column;
   padding-bottom: var(--safe-area-bottom);
-  /* Fade the composer into the conversation instead of a hard top rule:
-     transparent at the edge, easing to an opaque surface lower down. */
   border-top: 0;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--pt-surface) 0%, transparent) 0,
-    color-mix(in srgb, var(--pt-surface) 72%, transparent) 18px,
-    var(--pt-surface) 34px
-  );
-  box-shadow: 0 -6px 20px -16px rgba(15, 23, 42, 0.18);
+  background: var(--pt-canvas);
 }
 
 .message-composer-surface {
@@ -3263,17 +3275,6 @@ span.message-avatar {
 .chat-thread-page .message-list {
   padding: 10px 8px var(--chat-bottom-occlusion);
   scroll-padding-bottom: var(--chat-bottom-occlusion);
-}
-
-.chat-thread-page .message-composer {
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0) 0,
-    rgba(255, 255, 255, 0.72) 18px,
-    #fff 34px
-  );
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .chat-keyboard-context {
@@ -3383,24 +3384,10 @@ span.message-avatar {
   min-width: 0;
 }
 
-/* Writing bar: voice | white input pill | emoji + (plus/send). The bar itself
-   is transparent so only the input reads as a floating white card against the
-   fading composer surface. */
+/* The shared FieldFrame owns the complete writing dock's chrome. */
 .message-composer-bar {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
+  min-width: 0;
   width: 100%;
-  background: transparent;
-}
-
-.message-composer-bar .message-composer-input {
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 0.5px solid rgba(15, 23, 42, 0.08);
-  border-radius: 22px;
-  background: var(--pt-surface);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
 }
 
 /* "+" capability grid (album / camera / voice), modelled on the system
@@ -3965,6 +3952,10 @@ span.message-avatar {
   padding-bottom: calc(var(--tabbar-height) + var(--safe-area-bottom) + 32px);
 }
 
+.settings-page[data-product-surface="settings.summary"] {
+  overscroll-behavior-y: none;
+}
+
 .settings-body {
   padding: 12px 14px 32px;
   display: flex;
@@ -4233,30 +4224,6 @@ span.message-avatar {
 .conversation-state-icon {
   flex: 0 0 auto;
   color: rgba(0, 0, 0, 0.36);
-}
-
-.conversation-preview {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.conversation-time {
-  font-size: 11px !important;
-}
-
-.conversation-badge > span {
-  font-size: 10px;
-  font-weight: 600;
-  min-width: 18px;
-  height: 18px;
-  line-height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
 }
 
 /* ── Contacts page — prototype-aligned sections ── */

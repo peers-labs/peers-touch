@@ -8,4 +8,8 @@
     <string name="secure_input_recover">恢复</string>
     <string name="secure_input_cancel">取消</string>
     <string name="secure_input_acceptance_autofill">填充恢复短语</string>
+    <string name="secure_input_backup_title">保存助记词</string>
+    <string name="secure_input_backup_message">按顺序抄下全部 24 个词并妥善保管。输入最后四个词确认。</string>
+    <string name="secure_input_backup_placeholder">最后四个词</string>
+    <string name="secure_input_backup_confirm">创建备份</string>
 </resources>

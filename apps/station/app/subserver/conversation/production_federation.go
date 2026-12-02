@@ -512,7 +512,11 @@ func (p *productionAuthorityResultPort) ApplyAuthorityResult(
 		return false, err
 	}
 
-	return false, nil
+	return false, p.composition.deferFederationDeviceWake(
+		ctx,
+		transaction,
+		ports.CommittedDelivery{Recipient: recipient, EventID: eventID},
+	)
 }
 
 type productionDeviceDeliveryPort struct {
@@ -626,8 +630,34 @@ func (p *productionDeviceDeliveryPort) ApplyDeviceDelivery(
 	if err := adapter.DeviceInbox.Enqueue(ctx, intent); err != nil {
 		return false, err
 	}
+	if existingErr == nil {
+		return true, nil
+	}
 
-	return existingErr == nil, nil
+	return false, p.composition.deferFederationDeviceWake(
+		ctx,
+		transaction,
+		ports.CommittedDelivery{Recipient: intent.Recipient, EventID: intent.EventID},
+	)
+}
+
+func (c *ProductionComposition) deferFederationDeviceWake(
+	ctx context.Context,
+	transaction federationdelivery.Transaction,
+	delivery ports.CommittedDelivery,
+) error {
+	if c == nil || c.realtime == nil {
+		return fmt.Errorf("defer Conversation device wake: publisher is required")
+	}
+	registrar, ok := transaction.(federationdelivery.AfterCommitRegistrar)
+	if !ok {
+		return fmt.Errorf("defer Conversation device wake: post-commit registrar is required")
+	}
+
+	return (&productionFederationPostCommitPublisher{
+		registrar: registrar,
+		delegate:  c.realtime,
+	}).NotifyCommitted(ctx, []ports.CommittedDelivery{delivery})
 }
 
 func followerGapAllowsDeviceDelivery(err error) bool {

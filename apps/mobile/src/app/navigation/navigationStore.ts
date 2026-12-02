@@ -60,6 +60,7 @@ export type MobileDetailRoute =
   | {
       readonly routeId: 'detail:moment';
       readonly postId: string;
+      readonly publicFeedRef?: string;
       readonly commentId?: string;
       readonly readSource?: 'device' | 'station';
     }

@@ -63,6 +63,7 @@ receiver, durable-readback, and cleanup evidence.
 | [Attachment viewing implementation](./execution-plans/20261024-attachment-viewing/plan.md) | Approved double-client file consumption and verification scope |
 | [product-state-model.md](./product-state-model.md) | User-visible state machines |
 | [acceptance-matrix.md](./acceptance-matrix.md) | Receiver-perspective evidence contract |
+| [pairing-coverage.md](./pairing-coverage.md) | Desktop/Mobile 发起方向、同站/跨站与待补验收 |
 | [current-capability-audit.md](./current-capability-audit.md) | Current source and evidence classification |
 | [design.md](./design.md) | Cross-domain ownership and runtime composition |
 | [self-direct.md](./self-direct.md) | Self-direct (Saved Messages): one-member Direct semantics, identity, delivery and client surfaces |

@@ -26,9 +26,7 @@ import { UserSquareAvatar } from '../../components/common/UserSquareAvatar';
 import { StationSetupPanel } from './StationSetupPanel';
 import { useStationRegistry } from './useStationRegistry';
 import {
-  isAutoStationSetup,
   resolveAuthGateStage,
-  type AuthGateOverride,
   type AuthGateStage,
 } from './resolveAuthGateStage';
 import { AccountPickerView } from './views/AccountPickerView';
@@ -129,49 +127,25 @@ export function LoginPage({
   }, [claimant]);
 
   // ── Outer gate: Station setup vs credential/account auth ──
-  // One registry instance feeds both the first-run Station card and the
-  // gear-opened one. The gear pins the gate to `station_setup` via override;
-  // null follows the automatic rule (first-run when no Station exists, auth
-  // otherwise), per resolveAuthGateStage.
   const { t: tCommon } = useTranslation('common');
   const stationRegistry = useStationRegistry();
-  const [gateOverride, setGateOverride] = useState<AuthGateOverride>(null);
-  // Session-only explicit exit from first-run Station setup. It cannot block
-  // the auth surface; it only lets a user leave setup after configuring a
-  // Station, matching the disabled→enabled "continue to sign in" control.
   const [firstRunProceeded, setFirstRunProceeded] = useState(false);
+  const [stationSettingsOpen, setStationSettingsOpen] = useState(false);
+  const stationSettingsButton = useRef<HTMLButtonElement>(null);
   // Account presence outranks Station setup: an existing signed-in account
   // always lands on the account list card even if no Station is configured.
   const hasExistingAccount = hasMultipleAccounts || hasValidRestoredUser;
   const gateInput = {
     hydrated: stationRegistry.hydrated,
+    needsInitialSetup: stationRegistry.needsInitialSetup,
     hasStation: stationRegistry.hasStation,
     hasAccounts: hasExistingAccount,
     proceeded: firstRunProceeded,
-    override: gateOverride,
   };
   const gateStage: AuthGateStage = embedded
     ? 'auth'
     : resolveAuthGateStage(gateInput);
   const showInlineStationSetup = gateStage === 'station_setup';
-  // The automatic first-run gate has nowhere to go back to; a gear-opened
-  // Station card gets a back control that releases the override.
-  const isAutoFirstRun = isAutoStationSetup(gateInput);
-  const stationPanelOnBack = showInlineStationSetup
-    && !embedded
-    && !isAutoFirstRun
-    ? () => setGateOverride(null)
-    : undefined;
-  // First-run only: the top-left "continue to sign in" action stays disabled
-  // until a Station exists, then explicitly advances to the auth surface.
-  const stationPanelProceed = showInlineStationSetup
-    && !embedded
-    && isAutoFirstRun
-    ? {
-        disabled: !stationRegistry.hasStation,
-        onActivate: () => setFirstRunProceeded(true),
-      }
-    : undefined;
 
   const [tab, setTab] = useState<LoginTab>('quick');
   const [selectedAccount, setSelectedAccount] = useState<SessionUser | null>(null);
@@ -894,13 +868,13 @@ export function LoginPage({
       return (
         <StationSetupPanel
           registry={stationRegistry}
-          onBack={stationPanelOnBack}
-          proceed={stationPanelProceed}
-          autoHint={stationPanelOnBack
-            ? undefined
-            : tCommon('stationPicker.firstRunHint', {
-                defaultValue: 'Set up a Station to connect to the network before signing in.',
-              })}
+          proceed={{
+            disabled: !stationRegistry.hasStation || stationRegistry.adding,
+            onActivate: () => setFirstRunProceeded(true),
+          }}
+          autoHint={tCommon('stationPicker.firstRunHint', {
+            defaultValue: 'Set up a Station to connect to the network before signing in.',
+          })}
         />
       );
     }
@@ -1045,9 +1019,11 @@ export function LoginPage({
     }
   };
 
-  // The back control lives in the card header, symmetric with the language
-  // switcher. The form views render their own back only when embedded or when
-  // the current state has no header back.
+  const showStationSettings = !embedded && !showInlineStationSetup
+    && stationSettingsOpen && !isClaimantWaitingStage(claimant);
+
+  // Form views render their own back only when embedded or when the current
+  // state has no header back.
   const isRecoveryAuth = loginState === 'pin_recovery_auth';
   const showHeaderBack =
     !embedded
@@ -1064,11 +1040,6 @@ export function LoginPage({
     backButtonContent
   );
 
-  // Header: back (lead slot) on the left; on the right the Station gear (opens
-  // the dedicated Station setup card via the gate override) and the language
-  // switcher. The gear is the single Station entry on the credential surface —
-  // Station configuration never shares the auth card body/footer.
-  const showStationGear = !embedded && !showInlineStationSetup;
   const cardHead = (
     <div className="pt-auth-head">
       <div className="pt-auth-head__lead">
@@ -1083,21 +1054,6 @@ export function LoginPage({
           </Button>
         )}
       </div>
-      {!embedded && (
-        <div className="pt-auth-head__actions">
-          {showStationGear && (
-            <IconButton
-              actionId="auth.station.open"
-              iconId="settings"
-              label={tCommon('stationPicker.title')}
-              emphasis="quiet"
-              density="compact"
-              onActivate={() => setGateOverride('station_setup')}
-            />
-          )}
-          <LanguageSwitcher />
-        </div>
-      )}
     </div>
   );
 
@@ -1123,9 +1079,29 @@ export function LoginPage({
       ].filter(Boolean).join(' ')}
       data-pt-login-card
     >
-      {cardHead}
-      {brandHero}
-      {renderCardContent()}
+      <div className="pt-auth-content" hidden={showStationSettings}>
+        {cardHead}
+        {brandHero}
+        {renderCardContent()}
+      </div>
+      {showStationSettings && (
+        <div className="pt-auth-station-settings" id="auth-station-settings">
+          <div className="pt-auth-head">
+            <Button
+              actionId="auth.station.back"
+              emphasis="quiet"
+              density="compact"
+              leading={<Icon iconId="arrow-left" size={14} />}
+              label={tCommon('common.stationPicker.back')}
+              onActivate={() => {
+                setStationSettingsOpen(false);
+                stationSettingsButton.current?.focus({ preventScroll: true });
+              }}
+            />
+          </div>
+          <StationSetupPanel registry={stationRegistry} />
+        </div>
+      )}
     </Card>
   );
 
@@ -1133,7 +1109,26 @@ export function LoginPage({
 
   return (
     <WindowDragRegion><div className="pt-auth-shell">
-      <div className="pt-auth-region">{card}</div>
+      <div className="pt-auth-region">
+        {card}
+        <div className="pt-auth-corner">
+          {!showInlineStationSetup && !isClaimantWaitingStage(claimant) && (
+            <IconButton
+              ref={stationSettingsButton}
+              actionId="auth.station.open"
+              iconId="settings"
+              iconSize={15}
+              label={tCommon('common.stationPicker.triggerLabel')}
+              emphasis="quiet"
+              density="compact"
+              aria-expanded={showStationSettings}
+              aria-controls={showStationSettings ? 'auth-station-settings' : undefined}
+              onActivate={() => setStationSettingsOpen((open) => !open)}
+            />
+          )}
+          <LanguageSwitcher />
+        </div>
+      </div>
     </div></WindowDragRegion>
   );
 }

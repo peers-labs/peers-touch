@@ -8,12 +8,13 @@
  * and is modeled explicitly.
  */
 import type {
-  AppState, AudienceKind, CallState, ChatPane, ChatsSheet, MediaKind, MomentComment, Route, TabId, TrustReason,
+  AppState, AudienceKind, CallState, ChatPane, ChatsSheet, Conversation, MediaKind, Moment, MomentComment, Route, TabId, TrustReason,
 } from './model';
 import { createInitialState, ME } from './model';
 import type { ChatMessage } from './model';
 import { buildStationAccessInput, deriveStationLabel, stationIdentityKey } from './stationLink';
 import { identityTone } from '../../../../shared/ui-system/identity-tone';
+import { makePublicMomentShare } from '../../../../shared/ui-system/moments/moments-data';
 import { applyViewerReaction, emptyReactionState } from '../../../../shared/chat-domain';
 import {
   emptyAccessState, grantFixtureDecision, nextOAuthPhase,
@@ -31,6 +32,7 @@ export type Action =
   | { type: 'tab'; tab: TabId }
   | { type: 'navigate'; route: Route }
   | { type: 'back' }
+  | { type: 'primary/receive'; conversations: Conversation[]; moments: Moment[] }
   | { type: 'chats/pane'; pane: ChatPane }
   | { type: 'chats/sheet'; sheet: ChatsSheet }
   | { type: 'contact/add'; id: string; name: string; role?: string }
@@ -48,6 +50,8 @@ export type Action =
   | { type: 'moment/toggleComments'; id: string }
   | { type: 'moment/commentDraft'; id: string; value: string }
   | { type: 'moment/addComment'; id: string; text: string }
+  | { type: 'moment/edit'; id: string; text: string }
+  | { type: 'moment/share'; id: string; shareId: string }
   | { type: 'moment/delete'; id: string }
   | { type: 'circle/create'; name: string }
   | { type: 'circle/save'; id: string; draft: CircleDraft }
@@ -147,6 +151,18 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'back':
       return { ...backFrom(state), chatsSheet: 'none' };
+
+    case 'primary/receive': {
+      // Only settled arrivals change the visible projection. An empty or
+      // duplicate receipt leaves the exact snapshot (and its UI) in place.
+      const conversations = action.conversations.filter(row => !state.conversations.some(current => current.id === row.id));
+      const moments = action.moments.filter(row => !state.moments.some(current => current.id === row.id));
+      return conversations.length || moments.length ? {
+        ...state,
+        conversations: conversations.length ? [...conversations, ...state.conversations] : state.conversations,
+        moments: moments.length ? [...moments, ...state.moments] : state.moments,
+      } : state;
+    }
 
     case 'chats/pane':
       return { ...state, chatPane: action.pane };
@@ -328,6 +344,17 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
 
+    case 'moment/share': {
+      const source = state.moments.find(post => post.id === action.id);
+      return source?.audience === 'public' && !state.moments.some(post => post.id === action.shareId)
+        ? { ...state, moments: [makePublicMomentShare(source, action.shareId, ME), ...state.moments] }
+        : state;
+    }
+    case 'moment/edit':
+      if (!action.text.trim()) return state;
+      return { ...state, moments: state.moments.map(m =>
+        m.id === action.id && m.author === ME.name && m.audience === 'public'
+          ? { ...m, text: action.text } : m) };
     case 'moment/delete':
       return { ...state, moments: state.moments.filter(m => m.id !== action.id) };
 

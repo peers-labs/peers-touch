@@ -1,8 +1,4 @@
 // Single read/write model for the local Station registry on the auth surface.
-//
-// Both the inline first-run Station card and the gear popover consume this so
-// the gate stage machine and the configuration UI share one data source
-// instead of each issuing their own station_list calls.
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -39,19 +35,22 @@ export function useStationRegistry(options: UseStationRegistryOptions = {}) {
   const [inputValue, setInputValue] = useState('');
   const [adding, setAdding] = useState(false);
   const [feedback, setFeedback] = useState<AddFeedback | null>(null);
-  const [hydrated, setHydrated] = useState(false);
+  const [initialStationState, setInitialStationState] =
+    useState<'pending' | 'empty' | 'configured'>('pending');
 
   const loadStations = useCallback(async () => {
+    let loadedState: 'empty' | 'configured' = 'empty';
     try {
       const result = await api.stationList();
       const nextEntries = result.entries ?? [];
+      if (nextEntries.length > 0) loadedState = 'configured';
       setEntries(nextEntries);
       setActiveStationPeerId(result.active_station_peer_id ?? '');
       options.onEntriesChange?.(nextEntries);
     } catch (error) {
       log.warn('useStationRegistry', 'Failed to load Station registry', { error });
     } finally {
-      setHydrated(true);
+      setInitialStationState((current) => current === 'pending' ? loadedState : current);
     }
     // onEntriesChange is an event sink intentionally excluded from deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -176,7 +175,8 @@ export function useStationRegistry(options: UseStationRegistryOptions = {}) {
     || t('common.stationPicker.fallbackLabel');
 
   return {
-    hydrated,
+    hydrated: initialStationState !== 'pending',
+    needsInitialSetup: initialStationState === 'empty',
     entries,
     hasStation: entries.length > 0,
     activeStationPeerId,

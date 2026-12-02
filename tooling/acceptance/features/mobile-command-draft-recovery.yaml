@@ -19,7 +19,7 @@
     "apps/mobile/src-tauri/src/runtime/draft_store/**",
     "apps/mobile/src-tauri/src/runtime/reliability/**"
   ],
-  "truth_sources": ["Station mutation outcome readback", "Mobile Rust encrypted command ledger", "Mobile Rust encrypted draft store"],
+  "truth_sources": ["Station mutation outcome readback", "Mobile Rust encrypted command ledger", "Mobile Rust encrypted draft store", "committed actor Recovery revision and epoch", "native archive transaction captured before recovered engine activation"],
   "visible_surfaces": [{"type": "mobile", "state": "pending-or-unknown-command"}, {"type": "mobile", "state": "draft-restored"}],
   "required_gates": [
     "mobile-contract-static",
@@ -31,13 +31,20 @@
     "visible": [
       "same-Station uncertain writes converge before retry",
       "a real Chat composer draft and committed history survive normal iOS Simulator process restart and SIGKILL",
-      "after a source-bound Station process outage, route Retry restores the preserved draft and history and a new message becomes receiver-visible"
+      "after a source-bound Station process outage, route Retry restores the preserved draft and history and a new message becomes receiver-visible",
+      "visible Settings backup returns committed READY with positive current endpoint and recovery inventories at the same revision and epoch",
+      "a separately created empty Alice installation restores original and edited message bodies, timestamps, quote and thread links, sender and authority identities from the committed archive before activation",
+      "restored edits, quote targets and threads are visible; ready search indexes only effective text; real retraction clears both bodies and search while retaining an unrelated message",
+      "recovered Alice and unchanged Bob exchange new receiver-decrypted encrypted messages in both directions"
     ]
   },
   "negative": [
     "non-idempotent writes must not replay blindly",
     "Social and native layers must not persist a second queue",
     "production features and pages must not use string/JSON or best-effort durable admission",
-    "same-Station evidence must not be promoted to cross-Station or Relay-backed recovery"
+    "same-Station evidence must not be promoted to cross-Station or Relay-backed recovery",
+    "a post-activation transcript must not replace the saved pre-activation archive transaction",
+    "native prompt closure or a missing pending reservation must not be reported as committed backup READY",
+    "recovery words must remain in the qualified original parent native input channel and must not enter exported evidence"
   ]
 }

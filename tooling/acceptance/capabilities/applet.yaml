@@ -7,7 +7,8 @@
       "direction": "acceptance_validates_product",
       "features": ["applet-desktop-lifecycle-smoothness"],
       "required_gates": [
-        "applet-desktop-lifecycle-smoothness"
+        "applet-desktop-lifecycle-smoothness",
+        "applet-desktop-lifecycle-native-e2e"
       ],
       "synthetic_paths": [
         "apps/desktop/src/kernel/pageRuntimeLease.ts",
@@ -24,7 +25,8 @@
           "tooling/acceptance/gates.yaml"
         ],
         "proven_by": [
-          "applet-desktop-lifecycle-smoothness"
+          "applet-desktop-lifecycle-smoothness",
+          "applet-desktop-lifecycle-native-e2e"
         ],
         "proven_scope": [
           "A-to-B applet runtime lease switch does not unload hidden LRU applet A",
@@ -33,7 +35,6 @@
         ],
         "unproven_scope": [
           "native `make desktop` visible A-to-B-to-close-to-wakeup lifecycle with two installed applets",
-          "Python AcceptanceGate wrapper and unified Core Evidence report for the existing MJS gate",
           "cross-platform mobile applet lifecycle smoothness"
         ]
       }

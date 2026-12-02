@@ -165,8 +165,8 @@ fn session_identity(
 impl<R: Runtime> Binding<R> {
     pub fn admit(app: AppHandle<R>) -> Result<Composition<R>, SearchError> {
         let coordinator = app.state::<OAuthCoordinator>();
-        coordinator.with_read_admission(None, |auth_revision| {
-            with_visible_generation(None, |os_generation| {
+        coordinator.with_read_admission(None, SearchError::Cancelled, |auth_revision| {
+            with_visible_generation(None, SearchError::Cancelled, |os_generation| {
                 let storage = app.state::<SecureStorage>();
                 let session = current_authenticated_native_session(&storage)
                     .map_err(|_| SearchError::Cancelled)?;
@@ -309,8 +309,8 @@ impl<R: Runtime> SearchBinding for Binding<R> {
         identity
             .app
             .state::<OAuthCoordinator>()
-            .with_read_admission(Some(identity.auth_revision), |_| {
-                with_visible_generation(Some(identity.os_generation), |_| {
+            .with_read_admission(Some(identity.auth_revision), SearchError::Cancelled, |_| {
+                with_visible_generation(Some(identity.os_generation), SearchError::Cancelled, |_| {
                     let storage = identity.app.state::<SecureStorage>();
                     let session = current_authenticated_native_session(&storage)
                         .map_err(|_| SearchError::Cancelled)?;
@@ -379,7 +379,7 @@ impl<R: Runtime> SearchBinding for Binding<R> {
                             return identity
                                 .app
                                 .state::<MobileMessagingRuntime>()
-                                .with_search_engine(engine, || {
+                                .with_live_engine(engine, SearchError::Cancelled, || {
                                     if source.state == SourceState::Unavailable as i32 {
                                         publish_private()
                                     } else {

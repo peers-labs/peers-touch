@@ -113,6 +113,7 @@ impl RuntimeRequestExecutor {
             &self.binding,
             &self.transport,
             &endpoint.routes,
+            endpoint.display_name.as_deref(),
         )
         .map_err(binding_transport_error)?;
         Ok(())

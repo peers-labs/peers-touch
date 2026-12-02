@@ -30,6 +30,8 @@ governed_prefixes:
   - /api/v1/social/friend-requests
   - /api/v1/social/moments/remote-private
   - /api/v1/social/moments/read-policy
+  - /api/v1/social/moments/by-ref/
+  # Retired: any new registration on this path must fail inventory validation.
   - /api/v1/social/moments/:post_id/poll/vote
   - /api/v1/social/search/
   - /api/v1/social/feed/
@@ -1056,7 +1058,7 @@ capabilities:
     canonical_route: { method: POST, path: /recovery/revision }
     request_proto: peers_touch.model.recovery.v1.StoreRecoveryRevisionRequest
     response_proto: peers_touch.model.recovery.v1.StoreRecoveryRevisionResponse
-    truth_stores: [recovery_revisions]
+    truth_stores: [recovery_revisions, recovery_actor_heads]
     allowed_dependencies: []
     forbidden_aliases:
       - { method: POST, path: /messaging/recovery/revision }
@@ -1082,6 +1084,18 @@ capabilities:
       - peers_touch.model.chat.v1.GetLatestRecoveryRevisionRequest
       - peers_touch.model.chat.v1.GetLatestRecoveryRevisionResponse
 
+  - id: recovery.head.read
+    domain_owner: station.recovery
+    truth_owner: recovery.archive
+    exposure: client
+    canonical_route: { method: GET, path: /recovery/head }
+    request_proto: peers_touch.model.recovery.v1.ReadRecoveryHeadRequest
+    response_proto: peers_touch.model.recovery.v1.RecoveryHead
+    truth_stores: [recovery_actor_heads]
+    allowed_dependencies: []
+    forbidden_aliases: []
+    superseded_symbols: []
+
   - id: social.feed.submit
     domain_owner: station.social
     truth_owner: social.actor_feed_log
@@ -1089,20 +1103,20 @@ capabilities:
     canonical_route: { method: POST, path: /api/v1/social/feed/events/submit }
     request_proto: peers_touch.model.social.feed.v1.SubmitFeedEventRequest
     response_proto: peers_touch.model.social.feed.v1.SubmitFeedEventResponse
-    truth_stores: [social_feed_chains, social_feed_events, social_feed_fanout]
+    truth_stores: [social_feed_chains, social_feed_events, social_feed_fanout, social_feed_objects]
     allowed_dependencies: []
     forbidden_aliases: []
     superseded_symbols: []
 
-  - id: social.private_poll.vote
+  - id: social.public_original.read
     domain_owner: station.social
-    truth_owner: social.private_content
+    truth_owner: social.public_content
     exposure: client
-    canonical_route: { method: POST, path: "/api/v1/social/moments/:post_id/poll/vote" }
-    request_proto: peers_touch.model.social.v1.VotePrivatePollRequest
-    response_proto: peers_touch.model.social.v1.VotePrivatePollResponse
-    truth_stores: [social_remote_private_commands]
-    allowed_dependencies: []
+    canonical_route: { method: GET, path: "/api/v1/social/moments/by-ref/:home_station/:object_id" }
+    request_proto: peers_touch.model.social.v1.GetMomentResourceRequest
+    response_proto: peers_touch.model.social.v1.GetMomentResourceResponse
+    truth_stores: [social_public_posts]
+    allowed_dependencies: [social.feed.submit]
     forbidden_aliases: []
     superseded_symbols: []
 
@@ -1479,6 +1493,18 @@ capabilities:
     request_proto: peers_touch.model.chat.v1.ListConversationEventsRequest
     response_proto: peers_touch.model.chat.v1.ListConversationEventsResponse
     truth_stores: [conversation_events]
+    allowed_dependencies: []
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: chat.conversation.recovery.history
+    domain_owner: station.conversation
+    truth_owner: conversation.authority
+    exposure: client
+    canonical_route: { method: POST, path: /conversation/recovery/history }
+    request_proto: peers_touch.model.chat.v1.ReadConversationRecoveryHistoryRequest
+    response_proto: peers_touch.model.chat.v1.ReadConversationRecoveryHistoryResponse
+    truth_stores: [conversations, conversation_members, conversation_events]
     allowed_dependencies: []
     forbidden_aliases: []
     superseded_symbols: []

@@ -74,6 +74,19 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
             _environment_id_for_gate(GATE_ID),
             ENVIRONMENT_ID,
         )
+        base = provisioner._new_base_provisioner(
+            EnvironmentContract.from_yaml(ENVIRONMENTS_DIR / "mobile-simulator.yaml"),
+            "a" * 40,
+        )
+        self.assertEqual(
+            tuple(client.id for client in base.selected_clients),
+            ("sim-ios", "sim-ios-peer"),
+        )
+        self.assertEqual(
+            provisioner.allowed_desktop_client_sets,
+            (frozenset({"desktop-alice"}),),
+        )
+        self.assertEqual(provisioner.required_mobile_client_count, 2)
 
     def test_environment_declares_two_stations_and_mixed_clients(self) -> None:
         contract = EnvironmentContract.from_yaml(
@@ -101,6 +114,128 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
         self.assertEqual(
             clients["sim-ios-peer"].actor,
             "eve",
+        )
+        self.assertEqual(
+            clients["sim-ios-peer"].service_bindings["station"].service_id,
+            "station-secondary",
+        )
+        self.assertEqual(
+            {client.id for client in clients.values() if client.runtime == "tauri-ios-simulator"},
+            {"sim-ios", "sim-ios-peer"},
+        )
+        self.assertEqual(
+            {client.id for client in clients.values() if client.runtime == "native-tauri"},
+            {"desktop-alice"},
+        )
+
+    def test_ios_outsider_denial_requires_mobile_ui_and_capture(self) -> None:
+        calls = []
+        gate = object.__new__(Gate)
+
+        def read(client_id, post_id, *, expected_state):
+            calls.append(("read", client_id, post_id, expected_state))
+            return {"state": "NOT_FOUND_OR_NOT_AUTHORIZED"}
+
+        def assert_condition(name, condition, details):
+            self.assertEqual(name, "unauthorized_eve_denied")
+            self.assertTrue(condition, details)
+            self.assertEqual(
+                json.loads(details), {"state": "NOT_FOUND_OR_NOT_AUTHORIZED"},
+            )
+
+        gate._wait_for_mobile_private_read = read
+        gate.assert_condition = assert_condition
+        gate._open_mobile_moments = lambda client: calls.append(("open", client))
+        gate._wait_mobile_post_absent = lambda client, post: calls.append(("absent", client, post))
+
+        def capture(client, capture_id):
+            calls.append(("capture", client, capture_id))
+            return {
+                "screenshot": {"path": "native-eve.png"},
+                "dom": {"path": "native-eve.html"},
+            }
+
+        gate._capture_mobile = capture
+        result = gate._assert_mobile_outsider_denial("sim-ios-peer", "post-1")
+        self.assertEqual(
+            calls,
+            [
+                ("read", "sim-ios-peer", "post-1", "NOT_FOUND_OR_NOT_AUTHORIZED"),
+                ("open", "sim-ios-peer"),
+                ("absent", "sim-ios-peer", "post-1"),
+                ("capture", "sim-ios-peer", "unauthorized-eve-denial"),
+                ("absent", "sim-ios-peer", "post-1"),
+            ],
+        )
+        self.assertEqual(set(result), {"screenshot", "dom", "state"})
+
+    def test_ios_outsider_denial_rejects_private_content_and_wrong_state(self) -> None:
+        for key, value in (
+            ("state", "CONTENT_READY"),
+            ("contentKind", "TEXT"),
+            ("textSha256", "a" * 64),
+            ("text", "private text"),
+            ("textByteLength", 12),
+            ("media", [{"state": "MEDIA_READY"}]),
+            ("mediaStates", ["MEDIA_READY"]),
+            ("subtypeEvidence", {"kind": "TEXT"}),
+            ("mentionedActorPtidsSha256", "b" * 64),
+        ):
+            with self.subTest(field=key):
+                gate = object.__new__(Gate)
+                gate._wait_for_mobile_private_read = lambda *_args, **_kwargs: {
+                    "state": "NOT_FOUND_OR_NOT_AUTHORIZED", key: value,
+                }
+
+                def reject(_name, condition, _details):
+                    if not condition:
+                        raise GateError("unauthorized_eve_denied")
+
+                gate.assert_condition = reject
+                with self.assertRaisesRegex(GateError, "unauthorized_eve_denied"):
+                    gate._assert_mobile_outsider_denial("sim-ios-peer", "post-1")
+
+    def test_ios_outsider_denial_propagates_native_capture_failure(self) -> None:
+        gate = object.__new__(Gate)
+        gate._wait_for_mobile_private_read = lambda *_args, **_kwargs: {
+            "state": "NOT_FOUND_OR_NOT_AUTHORIZED",
+        }
+        gate.assert_condition = lambda *_args: None
+        gate._open_mobile_moments = lambda *_args: None
+        gate._wait_mobile_post_absent = lambda *_args: None
+
+        def fail_capture(*_args):
+            raise GateError("native capture failed")
+
+        gate._capture_mobile = fail_capture
+        with self.assertRaisesRegex(GateError, "native capture failed"):
+            gate._assert_mobile_outsider_denial("sim-ios-peer", "post-1")
+
+    def test_ios_outsider_backup_uses_current_native_backup_owner(self) -> None:
+        calls = []
+        inventory = {"recoveryEpoch": 3, "recoveryPreKeyAvailable": 5}
+        gate = object.__new__(Gate)
+        gate.runtime = SimpleNamespace(
+            call_action=lambda client, action, *, timeout: (
+                calls.append((client, action, timeout)) or inventory
+            ),
+        )
+
+        def prepare(call_action, *, timeout_seconds):
+            self.assertEqual(timeout_seconds, 120.0)
+            return call_action("recovery.backup.inventory")
+
+        with patch(
+            "tooling.acceptance.gates.social."
+            "cross_station_mobile_desktop_e2e.prepare_mobile_backup",
+            side_effect=prepare,
+        ):
+            self.assertEqual(
+                gate._wait_for_mobile_private_prekeys("sim-ios-peer"),
+                inventory,
+            )
+        self.assertEqual(
+            calls, [("sim-ios-peer", "recovery.backup.inventory", 120.0)],
         )
 
     def test_mobile_harness_contract_is_exact_and_domain_bounded(self) -> None:
@@ -208,7 +343,8 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
 
         gate._mobile_click = click
 
-        def mobile_action(_client_id: str, _action: str):
+        def mobile_action(_client_id: str, _action: str, payload):
+            self.assertEqual(payload, {"postId": "post-1"})
             retry_count = sum(
                 description == "Mobile private Comment retry"
                 for description, _ in clicks
@@ -326,7 +462,7 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
             gate._wait_for_mobile_reaction("sim-ios", "post-1")
 
     def test_revoked_mobile_read_uses_reconciled_terminal_projection(self) -> None:
-        actions: list[str] = []
+        actions: list[tuple[str, object]] = []
 
         class Runtime:
             @staticmethod
@@ -343,9 +479,9 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
         def mobile_action(
             _client_id: str,
             action: str,
-            _payload=None,
+            payload=None,
         ):
-            actions.append(action)
+            actions.append((action, payload))
             if action == "moments.private.reconcile":
                 return {
                     "reads": [{
@@ -375,7 +511,93 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
                 "errorCode": "RESOURCE_DELETED",
             },
         )
-        self.assertEqual(actions, ["moments.private.reconcile"])
+        self.assertEqual(actions, [("moments.private.reconcile", {"postId": "post-1"})])
+
+    def test_mobile_publish_observes_only_publications_and_retains_ui_actions(self) -> None:
+        actions = []
+        clicks = []
+        snapshots = iter((
+            {"publish": [{"postId": "old-post", "state": "PUBLISHED"}]},
+            {"publish": [{
+                "postId": "new-post", "state": "PUBLISHED",
+                "textSha256": hashlib.sha256(b"hello").hexdigest(),
+            }]},
+        ))
+        gate = object.__new__(Gate)
+        gate.runtime = SimpleNamespace(
+            wait_until=lambda predicate, *_args, **_kwargs: predicate(),
+        )
+        gate._open_mobile_moments = lambda client: clicks.append(("open", client))
+        gate._mobile_click = lambda client, selector, description: clicks.append(description)
+        gate._mobile_set_value = lambda client, selector, text, description: clicks.append(text)
+
+        def mobile_action(client, action, payload):
+            actions.append((client, action, payload))
+            return next(snapshots)
+
+        gate._mobile_action = mobile_action
+        self.assertEqual(gate._publish_mobile_private_text_via_ui("sim-ios", "hello"), "new-post")
+        self.assertEqual(actions, [
+            ("sim-ios", "moments.private.snapshot", {"publishOnly": True}),
+            ("sim-ios", "moments.private.snapshot", {"publishOnly": True}),
+        ])
+        self.assertEqual(clicks, [
+            ("open", "sim-ios"), "Mobile Moment composer", "Mobile audience selector",
+            "Mobile FRIENDS audience", "hello", "Mobile Moment publish",
+        ])
+
+    def test_mobile_moments_navigation_uses_shared_route_and_current_page(self) -> None:
+        calls = []
+        clock = {"now": 0.0}
+        gate = object.__new__(Gate)
+
+        def wait_until(predicate, *_args, **_kwargs):
+            for _ in range(4):
+                value = predicate()
+                if value:
+                    return value
+                clock["now"] += 0.25
+            raise AssertionError("shared Mobile Moments navigation did not settle")
+
+        gate.runtime = SimpleNamespace(wait_until=wait_until)
+        gate._mobile_click = lambda client, selector, description: calls.append(selector)
+        expected = {
+            'button[data-route-id="tab:moments"][aria-current="page"]',
+            '[data-acceptance-id="social-moments-page"]',
+        }
+        gate._mobile_observe = lambda client, selector: selector in expected
+        with patch(
+            "tooling.acceptance.gates.social.cross_station_mobile_desktop_e2e.time.monotonic",
+            side_effect=lambda: clock["now"],
+        ):
+            gate._open_mobile_moments("sim-ios")
+        self.assertEqual(calls, ['button[data-route-id="tab:moments"]'])
+        self.assertGreaterEqual(clock["now"], 0.5)
+
+    def test_desktop_comment_identity_binds_visible_id_to_unique_sanitized_row(self) -> None:
+        row = {
+            "textSha256": hashlib.sha256(b"hello").hexdigest(),
+            "commentIdSha256": hashlib.sha256(b"comment-1").hexdigest(),
+        }
+        self.assertEqual(
+            Gate._private_comment_id([row], "hello", visible_comment_id="comment-1"),
+            "comment-1",
+        )
+        for rows, text, visible_id in (
+            ([row], "other text", "comment-1"),
+            ([row], "hello", "comment-2"),
+            ([row, row], "hello", "comment-1"),
+            ([{**row, "commentId": "comment-2"}], "hello", "comment-1"),
+        ):
+            with self.subTest(rows=rows, text=text, visible_id=visible_id):
+                with self.assertRaisesRegex(GateError, "identity is not bound"):
+                    Gate._private_comment_id(rows, text, visible_comment_id=visible_id)
+        with self.assertRaisesRegex(GateError, "identity is not bound"):
+            Gate._private_comment_id([row], "hello")
+        self.assertEqual(
+            Gate._private_comment_id([{**row, "commentId": "comment-1"}], "hello"),
+            "comment-1",
+        )
 
     def test_revocation_restart_accepts_any_terminal_absence_state(self) -> None:
         self.assertTrue(

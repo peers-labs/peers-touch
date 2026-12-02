@@ -31,7 +31,7 @@ interface SocialProfilePageProps {
   readonly federationId: string;
   readonly onBack: () => void;
   readonly onOpenChat: (route: MobileChatDetailRoute) => void;
-  readonly onOpenMoment: (postId: string) => void;
+  readonly onOpenMoment: (postId: string, publicFeedRef?: string) => void;
 }
 
 export function SocialProfilePage({
@@ -297,6 +297,8 @@ export function SocialProfilePage({
             <div key={post.id} data-scroll-anchor-id={post.id}>
               <MomentFeedItem
                 post={post}
+                shareIntents={facade?.intents}
+                onOpenOriginal={onOpenMoment}
                 onReact={(postId, kind) =>
                   void facade?.intents.react(postId, kind)
                 }

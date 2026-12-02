@@ -152,6 +152,7 @@ def validate_navigation_projection(
     if not isinstance(value, dict) or set(value) != {
         "primaryRouteId",
         "messagePane",
+        "momentsPane",
         "detailKeys",
         "overlayRouteId",
     }:
@@ -165,8 +166,10 @@ def validate_navigation_projection(
         raise GateError("Mobile navigation projection contains sensitive data")
     if value["primaryRouteId"] != primary_route_id:
         raise GateError("Mobile primary navigation route is inconsistent")
-    if value["messagePane"] not in {"chats", "contacts"}:
+    if value["messagePane"] not in ("chats", "contacts"):
         raise GateError("Mobile message pane is inconsistent")
+    if value["momentsPane"] not in ("feed", "circles"):
+        raise GateError("Mobile Moments pane is inconsistent")
     if value["detailKeys"] != detail_keys:
         raise GateError("Mobile detail navigation stack is inconsistent")
     if value["overlayRouteId"] != overlay_route_id:

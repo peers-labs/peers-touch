@@ -507,10 +507,9 @@ pub fn social_get_moment(
     window: Window,
 ) -> AppResult<Vec<u8>> {
     let token = optional_token_from_state_proto(&state, &window);
-    if input.id.trim().is_empty() {
-        return AppResult::fail(ErrorCode::InvalidArgument, "id is required", None);
-    }
-    let path = format!("/api/v1/social/moments/{}", input.id);
+    let Some(path) = input.station_path() else {
+        return AppResult::fail(ErrorCode::InvalidArgument, "invalid moment locator", None);
+    };
     let resp: model::social::GetMomentResourceResponse =
         match get_proto_optional_auth(state.station.client(), &path, token.as_deref(), None) {
             Ok(r) => r,

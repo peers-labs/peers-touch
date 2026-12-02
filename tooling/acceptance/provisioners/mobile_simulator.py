@@ -53,6 +53,7 @@ from tooling.acceptance.core import (
 )
 from tooling.acceptance.core._paths import ENVIRONMENTS_DIR, REPO_ROOT
 from tooling.acceptance.core.evidence_store import write_current_artifact
+from tooling.acceptance.core.e2e_preflight import load_catalog
 from tooling.acceptance.core.attestation import (
     commits_match,
     produce_service_attestation,
@@ -98,6 +99,7 @@ from tooling.acceptance.gates.mobile.simulator_harness_contract import (
     CHAT_MIXED_NATIVE_GATE_IDS,
     SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS,
     SOCIAL_CROSS_STATION_MIXED_GATE_IDS,
+    SOCIAL_SAME_STATION_MIXED_GATE_ID,
     STATION_ACCESS_NATIVE_CHILD_HARNESS_ACTIONS,
     STATION_ACCESS_NATIVE_GATE_IDS,
     STATION_LIFECYCLE_CHILD_HARNESS_ACTIONS,
@@ -126,7 +128,10 @@ from tooling.acceptance.provisioners.posix_service_runtime import (
     resolve_posix_relay_trust_anchor,
 )
 from tooling.acceptance.provisioners.preset_actor import (
+    _identity_key_path,
+    _read_private_seed,
     actor_identity_key_name,
+    resolve_existing_preset_actor_identity,
 )
 from tooling.acceptance.provisioners.station_access_relay_role import (
     _relay_peer_identity,
@@ -160,7 +165,6 @@ MOBILE_STATION_OUTAGE_CAPABILITY_ID = "mobile.station-outage"
 MOBILE_RECOVERY_GATE_ID = "mobile-simulator-recovery-e2e"
 SIMULATOR_CAPABILITY_TIMEOUT_SECONDS = 180.0
 STATION_LIFECYCLE_CAPABILITY_IDLE_TIMEOUT_SECONDS = 600.0
-MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS = 720.0
 SIMULATOR_BINDING_PROOF_MECHANISM = (
     "mobile-simulator-active-station-peer-id"
 )
@@ -909,52 +913,162 @@ class _SubprocessHandle:
     ) -> None:
         self._process = process
         self._output = output
+        # SubprocessExecutor creates this session with start_new_session=True.
+        # Its group remains ours when its leader exits and children reparent.
+        self._process_group = process.pid
+        self._owned_children: dict[int, str] = {}
+        self._leader_birth: str | None = None
+        # Observe while Popen still owns the unreaped original child. Failure
+        # leaves ownership unknown, never permission to signal a numeric PID.
+        try:
+            rows, _ = self._process_rows(time.monotonic() + 1)
+            if process.returncode is None and process.pid in rows:
+                self._leader_birth = rows[process.pid][2]
+                self._owned_children.update({
+                    pid: row[2] for pid, row in rows.items()
+                    if row[0] == self._process_group
+                })
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
     def poll(self) -> int | None:
+        if self._process.returncode is None:
+            try:
+                self._owned_processes(time.monotonic() + 1)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         return self._process.poll()
 
-    def stop(self) -> None:
-        descendants = self._descendant_pids()
+    def force_stop(self, *, deadline_monotonic: float) -> bool:
+        """Confirm owned native I/O stopped; original stop() finalizes output."""
         try:
-            if self._process.poll() is None:
-                os.killpg(self._process.pid, signal.SIGTERM)
-                for pid in reversed(descendants):
-                    self._signal_process(pid, signal.SIGTERM)
-                try:
-                    self._process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    os.killpg(self._process.pid, signal.SIGKILL)
-                    self._process.wait(timeout=10)
-            for pid in reversed(descendants):
-                self._signal_process(pid, signal.SIGKILL)
-        finally:
-            self._output.close()
+            owned = self._owned_processes(deadline_monotonic)
+            self._signal_owned(owned, signal.SIGKILL, deadline_monotonic)
+            return self._wait_stopped(deadline_monotonic)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
 
-    def _descendant_pids(self) -> list[int]:
+    def stop(self) -> None:
+        stopped = False
+        try:
+            started = time.monotonic()
+            deadline, force_deadline = started + 10, started + 20
+            try:
+                self._signal_owned(self._owned_processes(deadline), signal.SIGTERM, deadline)
+                stopped = self._wait_stopped(deadline)
+            except (OSError, subprocess.TimeoutExpired):
+                stopped = False
+            if not stopped:
+                stopped = self.force_stop(deadline_monotonic=force_deadline)
+                if not stopped:
+                    raise ProvisioningError("Owned Mobile process group did not stop")
+        finally:
+            if stopped:
+                self._output.close()
+
+    def _process_rows(
+        self, deadline_monotonic: float,
+    ) -> tuple[dict[int, tuple[int, str, str]], dict[int, list[int]]]:
+        remaining = deadline_monotonic - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", 0)
         completed = subprocess.run(
-            ["ps", "-axo", "pid=,ppid="],
+            ["ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart="],
             capture_output=True,
             text=True,
             check=False,
+            timeout=remaining,
         )
+        if completed.returncode != 0:
+            raise OSError("Owned Mobile process inspection failed")
+        if time.monotonic() >= deadline_monotonic:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", remaining)
         children: dict[int, list[int]] = {}
+        rows: dict[int, tuple[int, str, str]] = {}
         for line in completed.stdout.splitlines():
-            fields = line.split()
-            if len(fields) != 2:
+            fields = line.split(maxsplit=4)
+            if len(fields) != 5:
+                if line.strip():
+                    raise OSError("Owned Mobile process inspection is malformed")
                 continue
             try:
-                pid, parent_pid = (int(field) for field in fields)
+                pid, parent_pid, group = (int(field) for field in fields[:3])
             except ValueError:
-                continue
+                raise OSError("Owned Mobile process inspection is malformed") from None
+            rows[pid] = (group, fields[3], fields[4])
             children.setdefault(parent_pid, []).append(pid)
+        if time.monotonic() >= deadline_monotonic:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", 0)
+        return rows, children
 
-        descendants: list[int] = []
-        pending = list(children.get(self._process.pid, ()))
+    def _owned_processes(self, deadline_monotonic: float) -> dict[int, tuple[int, str]]:
+        rows, children = self._process_rows(deadline_monotonic)
+        leader = rows.get(self._process.pid)
+        if self._leader_birth is None and self._process.returncode is None and leader:
+            self._leader_birth = leader[2]
+        if leader and leader[2] != self._leader_birth:
+            raise OSError("Owned Mobile process leader identity was reused")
+        proven = {
+            pid for pid, identity in self._owned_children.items()
+            if pid in rows and rows[pid][2] == identity
+        }
+        if leader and leader[2] == self._leader_birth:
+            proven.add(self._process.pid)
+        group_members = {pid for pid, row in rows.items() if row[0] == self._process_group}
+        if group_members and not proven.intersection(group_members):
+            raise OSError("Owned Mobile process group lifetime is unknown")
+        # A surviving original group member proves this group lifetime and its
+        # current descendants, including descendants that made another session.
+        pending = list(proven | group_members)
+        owned: set[int] = set()
         while pending:
             pid = pending.pop()
-            descendants.append(pid)
+            if pid in owned:
+                continue
+            owned.add(pid)
             pending.extend(children.get(pid, ()))
-        return descendants
+        self._owned_children.update({pid: rows[pid][2] for pid in owned})
+        result = {
+            pid: (rows[pid][0], rows[pid][2]) for pid in owned
+            if not rows[pid][1].startswith("Z")
+        }
+        if time.monotonic() >= deadline_monotonic:
+            raise subprocess.TimeoutExpired("owned Mobile process inspection", 0)
+        return result
+
+    def _signal_owned(
+        self, owned: Mapping[int, tuple[int, str]], process_signal: signal.Signals,
+        deadline_monotonic: float,
+    ) -> None:
+        current = self._owned_processes(deadline_monotonic)
+        unchanged = {pid: identity for pid, identity in owned.items() if current.get(pid) == identity}
+        if any(group == self._process_group for group, _ in unchanged.values()):
+            if time.monotonic() >= deadline_monotonic:
+                raise subprocess.TimeoutExpired("owned Mobile process signalling", 0)
+            try:
+                os.killpg(self._process_group, process_signal)
+            except ProcessLookupError:
+                pass
+        for pid, (group, _) in unchanged.items():
+            if group != self._process_group:
+                if time.monotonic() >= deadline_monotonic:
+                    raise subprocess.TimeoutExpired("owned Mobile process signalling", 0)
+                self._signal_process(pid, process_signal)
+
+    def _wait_stopped(self, deadline_monotonic: float) -> bool:
+        while time.monotonic() < deadline_monotonic:
+            try:
+                owned = self._owned_processes(deadline_monotonic)
+            except subprocess.TimeoutExpired:
+                return False
+            if not owned:
+                exited = self._process.poll() is not None
+                if time.monotonic() >= deadline_monotonic:
+                    return False
+                if exited:
+                    return True
+            time.sleep(min(0.01, max(0, deadline_monotonic - time.monotonic())))
+        return False
 
     @staticmethod
     def _signal_process(pid: int, process_signal: signal.Signals) -> None:
@@ -3348,7 +3462,14 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
         cached = self._cached_ios_application(spec, ios_build_root)
         if cached is not None:
             _artifact, cached_build_identity = cached
-            return cached_build_identity
+            # A new Suite may reuse the original build ID, but its admitted
+            # native source, inputs and configuration must still match.
+            if all(
+                cached_build_identity[key] == value
+                for key, value in build_identity.items()
+                if key != "buildId"
+            ):
+                return cached_build_identity
 
         ios_build_env = dict(env)
         dist_snapshot: Path | None = None
@@ -3815,9 +3936,19 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
             reservation.release()
             server_url = f"http://{spec.appium_host}:{port}"
             log_path = runtime_root / "logs" / "appium.log"
+            # Appium is not a Machine Dev consumer; the parent keeps its leases.
+            appium_env = {
+                key: value for key, value in env.items()
+                if not key.startswith("PT_MACHINE_LEASE_")
+            }
+            appium_command = (spec.appium_executable,)
+            if getattr(getattr(self, "_manifest", None), "gate_id", None) == MOBILE_RECOVERY_GATE_ID:
+                appium_command, appium_env = self._prepare_recovery_appium(
+                    spec=spec, environment=appium_env, runtime_root=runtime_root,
+                )
             process = self.executor.start(
                 (
-                    spec.appium_executable,
+                    *appium_command,
                     "--address",
                     spec.appium_host,
                     "--port",
@@ -3827,9 +3958,10 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
                     "--log-no-colors",
                 ),
                 cwd=self.repo_root,
-                env=env,
+                env=appium_env,
                 log_path=log_path,
             )
+            self._owned_appium_process = process
 
             def retain_appium_log() -> None:
                 if not env.get("PT_ACCEPTANCE_RUN_ID") or not log_path.is_file():
@@ -3902,6 +4034,61 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
             ),
             resource="mobile-simulator:appium-ready",
         )
+
+    def _prepare_recovery_appium(
+        self, *, spec: MobileSimulatorSpec, environment: Mapping[str, str],
+        runtime_root: Path,
+    ) -> tuple[tuple[str, ...], dict[str, str]]:
+        from tooling.acceptance.provisioners.mobile_recovery_native_policy import prepare_recovery_wda
+
+        entry = shutil.which(spec.appium_executable, path=environment.get("PATH"))
+        if entry is None:
+            raise ProvisioningError("Recovery requires its original Appium executable")
+        entry_path = Path(entry).resolve()
+        preload = Path(__file__).with_name("mobile_recovery_appium.cjs")
+        environment = {**environment, "PT_RECOVERY_APPIUM_ENTRY": str(entry_path)}
+        environment.pop("NODE_OPTIONS", None)
+        environment.pop("PT_RECOVERY_APPIUM_PROBE", None)
+        probe = self.executor.run(
+            ("node", "--expose-internals", str(preload)), cwd=self.repo_root,
+            env={**environment, "PT_RECOVERY_APPIUM_PROBE": "1"}, timeout=15,
+        )
+        try:
+            logger = json.loads(probe.stdout)
+        except (TypeError, json.JSONDecodeError):
+            raise ProvisioningError("Recovery original Appium logger probe failed") from None
+        if (
+            probe.returncode or logger.get("appiumVersion") != spec.appium_expected_version
+            or logger.get("suppressionBeforeFormatting") is not True
+            or logger.get("producerExpressionsSuppressed") is not True
+            or logger.get("sessionProjectionChecked") is not True
+            or logger.get("diagnosticFormatting") != 0
+            or logger.get("retainedRecords") != 0 or logger.get("logListeners") != 0
+        ):
+            raise ProvisioningError("Recovery original Appium logging is not isolated")
+        appium_home = environment.get("APPIUM_HOME", str(Path.home() / ".appium"))
+        discovery = self.executor.run(
+            ("node", "-e",
+             "const {createRequire}=require('node:module');"
+             "const p=require('node:path');"
+             "const r=createRequire(p.join(process.argv[1],'package.json'));"
+             "const d=r.resolve('appium-xcuitest-driver/package.json');"
+             "const w=createRequire(d).resolve('appium-webdriveragent/package.json');"
+             "process.stdout.write(JSON.stringify({root:p.dirname(w),driverVersion:r(d).version}));",
+             appium_home),
+            cwd=self.repo_root, env=environment, timeout=15,
+        )
+        try:
+            wda = json.loads(discovery.stdout)
+        except (TypeError, json.JSONDecodeError):
+            raise ProvisioningError("Recovery original WDA discovery failed") from None
+        if discovery.returncode or wda.get("driverVersion") != spec.drivers["ios"].expected_version:
+            raise ProvisioningError("Recovery requires the declared original XCUITest driver")
+        policy = prepare_recovery_wda(
+            source=Path(wda["root"]), destination=runtime_root / "recovery-wda",
+        )
+        self._recovery_native_policy = {**policy, "appiumLogger": logger}
+        return ("node", "--expose-internals", "--require", str(preload), str(entry_path)), environment
 
     def _run_json(
         self,
@@ -4168,7 +4355,7 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                 "ios_udid": str(first_ios),
                 "runtime_root": str(runtime_root),
             }
-            ios_dist_snapshot: Path | None = None
+            build_roots = {platform: runtime_root for platform in platforms}
             for platform in platforms:
                 platform_env = {
                     **command_env,
@@ -4178,6 +4365,19 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                         ).decode("ascii")
                     ),
                 }
+                if platform == "ios":
+                    build_identities[platform] = self._prepare_ios_application_build(
+                        manifest,
+                        spec,
+                        platform_env,
+                        runtime_root=runtime_root,
+                        ios_udid=str(first_ios),
+                        apple_assets_guard=apple_assets_guard,
+                    )
+                    build_roots[platform] = self._ios_incremental_build_root(
+                        manifest, spec
+                    )
+                    continue
                 for name in ("web", platform):
                     if name in spec.artifact_patterns:
                         self._remove_artifact_matches(
@@ -4212,21 +4412,6 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                             timeout=1800,
                             resource=f"mobile-simulator:build:{name}",
                         )
-                        if name == "web" and platform == "ios":
-                            # Freeze the harness web build so the native
-                            # compile and the bundle copy share one immutable
-                            # source instead of the mutable worktree dist.
-                            ios_dist_snapshot = _snapshot_ios_web_dist(
-                                self.repo_root, runtime_root
-                            )
-                            apple_assets_guard.stage(ios_dist_snapshot)
-                            platform_env[
-                                IOS_TAURI_FRONTEND_CONFIG_ENV
-                            ] = str(
-                                _write_ios_tauri_frontend_config(
-                                    runtime_root, ios_dist_snapshot
-                                )
-                            )
                     finally:
                         if (
                             name == "android"
@@ -4234,34 +4419,6 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                         ):
                             android_manifest_guard.restore()
 
-            if "ios" in platforms:
-                if ios_dist_snapshot is None:
-                    raise BlockedError(
-                        reason=(
-                            "iOS build skipped the immutable web dist snapshot"
-                        ),
-                        resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                    )
-                ios_applications = self._artifact_matches(
-                    spec, "ios", runtime_root
-                )
-                if len(ios_applications) != 1:
-                    raise BlockedError(
-                        reason=(
-                            "iOS build produced "
-                            f"{len(ios_applications)} application artifacts; "
-                            "exactly one is required for embedded asset "
-                            "verification"
-                        ),
-                        resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                    )
-                _assert_ios_embedded_web_assets(
-                    ios_applications[0],
-                    ios_dist_snapshot,
-                    harness_enabled=(
-                        command_env.get("VITE_ACCEPTANCE_HARNESS") == "1"
-                    ),
-                )
             self._validate_runtime_source(manifest)
             for platform, identity in build_identities.items():
                 if self._build_inputs_digest(platform) != identity["buildInputsDigest"]:
@@ -4274,7 +4431,8 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
                 application = self._stage_application(
                     spec,
                     platform,
-                    runtime_root,
+                    build_roots[platform],
+                    stage_root=runtime_root,
                 )
                 application["buildIdentity"] = build_identities[platform]
                 applications[platform] = application
@@ -4838,86 +4996,32 @@ class MobileIOSLayoutSimulatorProvisioner(MobileSimulatorProvisioner):
                 }
 
             first_device = device_resources[spec.clients[0].id]
-            substitutions = {
-                "ios_udid": str(first_device["udid"]),
-                "runtime_root": str(runtime_root),
-            }
-            ios_build_env = dict(command_env)
-            ios_dist_snapshot: Path | None = None
-            for name in ("web", "ios"):
-                if name in base.artifact_patterns:
-                    self._remove_artifact_matches(
-                        base,
-                        name,
-                        runtime_root,
-                    )
-                    self.register_cleanup(
-                        f"build-artifact:{name}",
-                        lambda platform=name: self._remove_artifact_matches(
-                            base,
-                            platform,
-                            runtime_root,
-                        ),
-                    )
-                command = tuple(
-                    item.replace(
-                        "{ios_udid}",
-                        substitutions["ios_udid"],
-                    ).replace(
-                        "{runtime_root}",
-                        substitutions["runtime_root"],
-                    )
-                    for item in base.build_commands[name]
-                )
-                self._run_checked(
-                    command,
-                    env=ios_build_env if name == "ios" else command_env,
-                    timeout=1800,
-                    resource=f"{self.environment_id}:build:{name}",
-                )
-                if name == "web":
-                    # Freeze the harness web build so the native compile and
-                    # the bundle copy share one immutable source.
-                    ios_dist_snapshot = _snapshot_ios_web_dist(
-                        self.repo_root, runtime_root
-                    )
-                    apple_assets_guard.stage(ios_dist_snapshot)
-                    ios_build_env[IOS_TAURI_FRONTEND_CONFIG_ENV] = str(
-                        _write_ios_tauri_frontend_config(
-                            runtime_root, ios_dist_snapshot
-                        )
-                    )
-
-            if ios_dist_snapshot is None:
-                raise BlockedError(
-                    reason="iOS build skipped the immutable web dist snapshot",
-                    resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                )
-            ios_applications = self._artifact_matches(
-                base, "ios", runtime_root
+            build_identity = self._platform_build_identity(
+                manifest,
+                platform="ios",
+                command_env=command_env,
             )
-            if len(ios_applications) != 1:
-                raise BlockedError(
-                    reason=(
-                        "iOS build produced "
-                        f"{len(ios_applications)} application artifacts; "
-                        "exactly one is required for embedded asset "
-                        "verification"
-                    ),
-                    resource=IOS_EMBEDDED_WEB_ASSETS_RESOURCE,
-                )
-            _assert_ios_embedded_web_assets(
-                ios_applications[0],
-                ios_dist_snapshot,
-                harness_enabled=(
-                    command_env.get("VITE_ACCEPTANCE_HARNESS") == "1"
-                ),
+            command_env["PT_MOBILE_BUILD_IDENTITY_JSON"] = (
+                canonical_json_bytes(build_identity).decode("ascii")
+            )
+            build_identity = self._prepare_ios_application_build(
+                manifest,
+                base,
+                command_env,
+                runtime_root=runtime_root,
+                ios_udid=str(first_device["udid"]),
+                apple_assets_guard=apple_assets_guard,
+            )
+            command_env["PT_MOBILE_BUILD_IDENTITY_JSON"] = (
+                canonical_json_bytes(build_identity).decode("ascii")
             )
             application = self._stage_application(
                 base,
                 "ios",
-                runtime_root,
+                self._ios_incremental_build_root(manifest, base),
+                stage_root=runtime_root,
             )
+            application["buildIdentity"] = build_identity
             for device in device_resources.values():
                 self._deploy_ios(
                     str(device["udid"]),
@@ -5241,10 +5345,17 @@ def _sanitize_lifecycle_scope(value: object) -> dict[str, Any]:
     )
     detail_keys = navigation.get("detailKeys")
     primary_route_id = navigation.get("primaryRouteId")
+    message_pane = navigation.get("messagePane")
+    moments_pane = navigation.get("momentsPane")
     overlay_route_id = navigation.get("overlayRouteId")
     if (
-        set(navigation) != {"primaryRouteId", "detailKeys", "overlayRouteId"}
+        set(navigation) != {
+            "primaryRouteId", "messagePane", "momentsPane",
+            "detailKeys", "overlayRouteId",
+        }
         or not isinstance(primary_route_id, str)
+        or message_pane not in ("chats", "contacts")
+        or moments_pane not in ("feed", "circles")
         or not isinstance(detail_keys, list)
         or any(not isinstance(item, str) for item in detail_keys)
         or (
@@ -5316,6 +5427,8 @@ def _sanitize_lifecycle_scope(value: object) -> dict[str, Any]:
         },
         "navigation": {
             "primaryRouteId": primary_route_id,
+            "messagePane": message_pane,
+            "momentsPane": moments_pane,
             "detailKeys": list(detail_keys),
             "overlayRouteId": overlay_route_id,
         },
@@ -5777,6 +5890,10 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
         ) = None,
         sensitive_values: Sequence[str] = (),
         verifier_source_digest: str | None = None,
+        native_secret_transport_check: Callable[[Any], None] | None = None,
+        recovery_dependencies: Mapping[str, EphemeralCapabilityHandler] | None = None,
+        recovery_source_check: Callable[[], None] | None = None,
+        recovery_native_io_abort: Callable[[float], bool] | None = None,
     ) -> None:
         self._manifest = json.loads(json.dumps(dict(manifest)))
         self._artifact_writer = artifact_writer
@@ -5817,10 +5934,32 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
             bytearray,
         ] = {}
         self._closed = False
+        self._native_secret_transport_check = native_secret_transport_check
+        self._native_recovery_phrase = bytearray()
+        self._native_recovery_scopes: dict[str, tuple[object, ...]] = {}
+        self._native_recovery_prompt_clients: set[str] = set()
+        self._native_recovery_owner = ""
+        self._native_recovery_destination = ""
+        self._native_recovery_phase = ""
+        self._recovery_dependencies = dict(recovery_dependencies or {})
+        self._recovery_source_check = recovery_source_check
+        self._recovery_native_io_abort = recovery_native_io_abort
+        self._recovery_native_io_aborted = False
+        self._recovery_abort_lock = threading.Lock()
+        self._recovery_terminal = False
+        self._recovery_deadline = 0.0
+        self._recovery_cancellation = threading.Event()
+        self._recovery_cleanup_deadline: float | None = None
+        self._recovery_cleanup_cancellation = threading.Event()
+        self._recovery_result: dict[str, object] | None = None
+        self._recovery_settled = threading.Event()
+        self._recovery_settled.set()
 
     @property
     def allowed_operations(self) -> tuple[str, ...]:
-        return self._ALLOWED_OPERATIONS
+        if self._recovery_dependencies:
+            return ("run_recovery_journey",)
+        return self._ALLOWED_OPERATIONS + self._NATIVE_RECOVERY_OPERATIONS
 
     @property
     def sensitive_values(self) -> tuple[str, ...]:
@@ -5830,7 +5969,7 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
     def proof_refs(self) -> tuple[dict[str, Any], ...]:
         return tuple(self._proof_refs)
 
-    def invoke(
+    def _invoke_session_operation(
         self,
         operation: str,
         payload: Mapping[str, object],
@@ -5838,7 +5977,13 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
         deadline_monotonic: float,
         cancellation: threading.Event,
     ) -> Mapping[str, object]:
+        if operation in self._NATIVE_RECOVERY_OPERATIONS:
+            return self._invoke_native_recovery(
+                operation, payload, deadline_monotonic=deadline_monotonic,
+                cancellation=cancellation,
+            )
         self._require_active(deadline_monotonic, cancellation)
+        self._assert_native_recovery_scopes()
         client_id = self._request_text(payload, "clientId")
         if operation == "create_bound_session":
             self._require_exact_fields(
@@ -5862,6 +6007,13 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
             )
 
         session = self._require_session(client_id)
+        if operation in {"capture_page_source", "capture_screenshot"} and (
+            client_id in self._native_recovery_prompt_clients
+        ):
+            raise EphemeralCapabilityBlocked(
+                "Native secret prompt cannot be exported",
+                resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+            )
         if operation == "capture_page_source":
             self._require_exact_fields(
                 payload,
@@ -5928,9 +6080,12 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                 ),
             }
         if operation == "semantic_observe":
+            fields = {"clientId", "selector", "expectedText"}
+            if "expectedValue" in payload:
+                fields.add("expectedValue")
             self._require_exact_fields(
                 payload,
-                {"clientId", "selector", "expectedText"},
+                fields,
                 operation,
             )
             return {
@@ -5944,6 +6099,9 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                         limit=65536,
                         allow_empty=True,
                     ),
+                    self._semantic_text(
+                        payload, "expectedValue", limit=65536, allow_empty=True,
+                    ) if "expectedValue" in payload else None,
                 ),
             }
         if operation == "semantic_set_value":
@@ -6026,7 +6184,10 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                     "Mobile simulator Harness action payload must be an object",
                     resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
                 )
+            if action in {"cleanup", "lifecycle.restart"}:
+                self._clear_native_recovery()
             value = session.call_action(action, dict(action_payload))
+            self._assert_native_recovery_scopes()
             if self._harness_result_projector is not None:
                 value = self._harness_result_projector(action, value)
             if action == "lifecycle.scope.read":
@@ -6067,6 +6228,7 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                     "Mobile simulator capability result must be an object"
                 )
             expected_fields = {
+                "run_recovery_journey": {"status", "resultRef"},
                 "create_bound_session": {
                     "clientId",
                     "launchGeneration",
@@ -6110,6 +6272,10 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                 "harness_action": {"clientId", "value"},
                 "stop": {"clientId", "stopped"},
             }
+            if operation in self._NATIVE_RECOVERY_OPERATIONS:
+                expected_fields[operation] = {"clientId", "completed"}
+                if result.get("completed") is not True:
+                    raise ValueError("Native recovery result must be a completion flag")
             if (
                 operation not in expected_fields
                 or set(result) != expected_fields[operation]
@@ -6117,6 +6283,8 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                 raise ValueError(
                     "Mobile simulator capability response has an invalid shape"
                 )
+            if operation == "run_recovery_journey":
+                self._validate_recovery_result(result)
             safe_projection = {
                 key: value
                 for key, value in result.items()
@@ -6183,6 +6351,7 @@ return {
         session: Any,
         selector: str,
         expected_text: str,
+        expected_value: str | None = None,
     ) -> dict[str, object]:
         value = session.execute_script(
             """
@@ -6197,15 +6366,21 @@ const visible = style.display !== 'none'
   && rect.width > 0
   && rect.height > 0;
 const expected = arguments[1];
+const expectedValue = arguments[2];
+const matched = expectedValue !== null
+  ? ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)
+    && typeof node.value === 'string' && node.value === expectedValue
+  : expected.length === 0 || (node.textContent || '').includes(expected);
 return {
   found: true,
   visible,
-  matched: expected.length === 0 || (node.textContent || '').includes(expected),
+  matched,
   tagName: node.tagName.toLowerCase(),
 };
 """,
             selector,
             expected_text,
+            expected_value,
         )
         return MobileSimulatorAppiumCapabilityHandler._semantic_observation(
             value,
@@ -6491,12 +6666,38 @@ return {
 
     def quarantine(self, reason: str, *, deadline_monotonic: float) -> bool:
         del reason
+        if self._recovery_dependencies:
+            self._recovery_cancellation.set()
+            self._clear_native_recovery()
+            # Stop real native producers even if the caller's socket has already
+            # settled. Waiting for the Python worker alone cannot prove this.
+            if self._sessions and not self._abort_recovery_native_io(deadline_monotonic):
+                return False
+            if not self._recovery_settled.wait(max(0, deadline_monotonic - time.monotonic())):
+                # The original worker still owns these sessions. Never race its
+                # native operations with a second stopper or claim they closed.
+                return False
+            self._recovery_cleanup_deadline = deadline_monotonic
         return self._stop_all(
             deadline_monotonic=deadline_monotonic,
             cancellation=threading.Event(),
         )
 
     def close(self) -> EphemeralHandlerCleanup:
+        if (
+            self._recovery_dependencies and self._sessions
+            and (self._recovery_cancellation.is_set()
+                 or time.monotonic() >= self._recovery_deadline)
+            and not self._abort_recovery_native_io(time.monotonic() + 4.0)
+        ):
+            self._clear_native_recovery()
+            return EphemeralHandlerCleanup(closed=False, secrets_zeroized=True)
+        if self._recovery_dependencies and not self._recovery_settled.is_set():
+            self._recovery_cancellation.set()
+            self._clear_native_recovery()
+            if self._sessions:
+                self._abort_recovery_native_io(time.monotonic() + 4.0)
+            return EphemeralHandlerCleanup(closed=False, secrets_zeroized=True)
         closed = self._stop_all(
             deadline_monotonic=time.monotonic() + 30.0,
             cancellation=threading.Event(),
@@ -6614,6 +6815,783 @@ return {
             "bindingProofs": proof_refs,
         }
 
+
+    # Native secret handling stays in this parent SESSION owner, not the child.
+    _NATIVE_RECOVERY_OPERATIONS = (
+        "native_recovery_begin_backup",
+        "native_recovery_confirm_backup",
+        "native_recovery_begin_restore",
+        "native_recovery_submit_restore",
+        "native_recovery_clear",
+    )
+    _NATIVE_RECOVERY_FIELD = "peers-touch.secure-input.recovery-field"
+    _NATIVE_RECOVERY_LABELS = (
+        ("Save your recovery words", "Restore account identity", "Create backup", "Recover", "Cancel"),
+        ("\u4fdd\u5b58\u52a9\u8bb0\u8bcd", "\u6062\u590d\u8d26\u53f7\u8eab\u4efd",
+         "\u521b\u5efa\u5907\u4efd", "\u6062\u590d", "\u53d6\u6d88"),
+    )
+
+    def invoke(
+        self, operation: str, payload: Mapping[str, object], *,
+        deadline_monotonic: float, cancellation: threading.Event,
+    ) -> Mapping[str, object]:
+        if operation == "run_recovery_journey":
+            return self._run_parent_recovery(
+                payload, deadline_monotonic=deadline_monotonic,
+                cancellation=cancellation,
+            )
+        if self._recovery_dependencies:
+            raise EphemeralCapabilityBlocked(
+                "Recovery child may invoke only its complete Journey",
+                resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+            )
+        sensitive = bool(self._native_recovery_scopes or self._native_recovery_prompt_clients)
+        try:
+            value = self._invoke_session_operation(
+                operation, payload, deadline_monotonic=deadline_monotonic,
+                cancellation=cancellation,
+            )
+            self._assert_native_recovery_scopes()
+            return value
+        except BaseException:
+            self._clear_native_recovery()
+            if sensitive or operation in self._NATIVE_RECOVERY_OPERATIONS:
+                raise EphemeralCapabilityBlocked(
+                    "Native recovery SESSION operation failed",
+                    resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+                ) from None
+            raise
+
+    def _run_parent_recovery(
+        self, payload: Mapping[str, object], *, deadline_monotonic: float,
+        cancellation: threading.Event,
+    ) -> Mapping[str, object]:
+        self._require_exact_fields(payload, set(), "run_recovery_journey")
+        self._require_active(deadline_monotonic, cancellation)
+        if (
+            not self._recovery_dependencies or self._recovery_terminal
+            or self._artifact_writer.gate_id != "mobile-simulator-recovery-e2e"
+        ):
+            raise EphemeralCapabilityBlocked(
+                "Recovery parent operation is unavailable or already terminal",
+                resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+            )
+        self._recovery_terminal = True
+        self._recovery_settled.clear()
+        self._recovery_deadline = deadline_monotonic
+        self._recovery_cancellation = cancellation
+        try:
+            self.assert_recovery_source()
+            from tooling.acceptance.gates.mobile.simulator_social_e2e import SimulatorSocialGate
+
+            gate = SimulatorSocialGate("recovery", parent_runtime=self)
+            code = gate.execute(
+                artifacts=self._artifact_writer, manifest=self._manifest,
+            )
+            self.assert_recovery_source()
+            self._require_active(deadline_monotonic, cancellation)
+            if gate.result_ref is None:
+                raise ValueError("Recovery canonical report is absent")
+            result = {
+                "status": {0: "PASS", 1: "FAIL", 2: "BLOCKED"}[code],
+                "resultRef": gate.result_ref.to_dict(),
+            }
+            self._validate_recovery_result(result)
+            self._recovery_result = result
+            return result
+        except BaseException:
+            self._clear_native_recovery()
+            raise EphemeralCapabilityBlocked(
+                "Recovery parent Journey did not finish within its admitted run",
+                resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+            ) from None
+        finally:
+            self._recovery_settled.set()
+
+    def assert_recovery_source(self) -> None:
+        if self._recovery_source_check is None:
+            raise ValueError("Recovery has no original source admission")
+        self._recovery_source_check()
+        admitted = self._artifact_writer.source
+        source = self._manifest.get("source")
+        if not isinstance(source, Mapping) or any(
+            source.get(key) != admitted.get(key)
+            for key in ("commit", "workspaceDigest")
+        ):
+            raise ValueError("Recovery manifest differs from admitted evidence source")
+
+    def validate_recovery_manifest(
+        self, manifest: Mapping[str, Any],
+    ) -> Mapping[str, Any]:
+        self.assert_recovery_source()
+        if (
+            manifest is not self._manifest
+            or manifest.get("environmentId") != "mobile-direct-simulator"
+            or manifest.get("gateId") != self._artifact_writer.gate_id
+        ):
+            raise ValueError("Recovery parent provisioning binding is invalid")
+        # Use the same readiness/Station checks as the original Social loader.
+        from tooling.acceptance.core import require_runtime_service
+
+        require_runtime_service(manifest, "station", "station")
+        if manifest.get("state") != "FIXTURE_READY":
+            raise ValueError("Recovery parent runtime is not ready")
+        return manifest
+
+    def allocate_recovery_session(self, spec: Any) -> Any:
+        self.recovery_guard()
+        client_id = spec.client_id
+        self._runtime_client(client_id)
+        resources = _required_object(self._manifest, "mobileSimulator", "Recovery runtime")
+        devices = _required_object(
+            resources, "archiveClients" if client_id == "sim-ios-recovery" else "clients",
+            "Recovery simulator clients",
+        )
+        device = _required_object(devices, client_id, "Recovery simulator client")
+        if (
+            client_id in self._sessions or device.get("device") != spec.device.identifier
+            or device.get("platform") != spec.platform
+            or device.get("deviceRole") != spec.device.role
+            or device.get("ports") != spec.ports
+        ):
+            raise ValueError("Recovery allocation does not match its original client")
+        session = self._session_factory(client_id)
+        if (
+            session.client_id != client_id or session.device != spec.device
+            or session.build != spec.build or session.session_id
+        ):
+            raise ValueError("Recovery factory returned an invalid unstarted session")
+        # Registration precedes any partially successful native/Appium launch.
+        self._sessions[client_id] = session
+        self._session_order.append(client_id)
+        self._binding_generations[client_id] = 1
+        self._active_binding_roles[client_id] = "station"
+        session.execution_guard = self.recovery_guard
+        session.transport.cancel_native_io = self.cancel_recovery_native_io
+        session.export_guard = lambda: self.require_recovery_export(client_id)
+        capture_native_output = session.capture_native_output
+        if capture_native_output is not None:
+            def capture() -> None:
+                self.require_recovery_export(client_id)
+                capture_native_output()
+            session.capture_native_output = capture
+        return session
+
+    def recovery_archive_spec(self, source_spec: Any) -> Any:
+        """Resolve the already-created third installation, without allocating it."""
+        from tooling.acceptance.gates.mobile.simulator_e2e import SimulatorDeviceTarget
+
+        self.recovery_guard()
+        self.assert_recovery_source()
+        if source_spec.client_id != "sim-ios" or source_spec.platform != "ios":
+            raise ValueError("Recovery archive must derive from its original Alice")
+        resources = _required_object(self._manifest, "mobileSimulator", "Recovery runtime")
+        clients = _required_object(resources, "archiveClients", "Recovery archive clients")
+        if set(clients) != {"sim-ios-recovery"}:
+            raise ValueError("Recovery archive requires its separately admitted installation")
+        target = _required_object(clients, "sim-ios-recovery", "Recovery archive client")
+        preparation = _required_object(resources, "archivePreparation", "Recovery archive preparation")
+        source = _required_object(preparation, "source", "Recovery archive source")
+        created = _required_object(preparation, "preparation", "Recovery archive creation")
+        observation = _required_object(preparation, "observation", "Recovery archive observation")
+        if (
+            preparation.get("provenance") != "machine-created"
+            or preparation.get("progress") != "present" or preparation.get("content") is not None
+            or source.get("head") != self._artifact_writer.source["commit"]
+            or source.get("workspaceDigest") != "clean"
+            or not isinstance(created.get("beforeProviderIds"), list)
+            or preparation.get("providerId") != target.get("device")
+            or target.get("device") in created["beforeProviderIds"]
+            or observation.get("providerId") != target.get("device")
+            or observation.get("sessions") != []
+            or target.get("platform") != "ios"
+            or target.get("device") == source_spec.device.identifier
+            or self._runtime_client("sim-ios-recovery").get("actor") != "alice"
+        ):
+            raise ValueError("Recovery archive installation lost its original creation binding")
+        return dataclasses.replace(
+            source_spec, client_id="sim-ios-recovery",
+            device=SimulatorDeviceTarget(
+                "ios", _required_text(target, "device", "Recovery archive device"),
+                _required_text(target, "deviceRole", "Recovery archive device"),
+            ),
+            ports=dict(_required_object(target, "ports", "Recovery archive ports")),
+        )
+
+    def recovery_native_operation(
+        self, operation: str, payload: Mapping[str, object],
+    ) -> Mapping[str, object]:
+        """Only the running complete parent Journey can use its native channel."""
+        self.recovery_guard()
+        self.assert_recovery_source()
+        if (
+            not self._recovery_terminal or self._recovery_settled.is_set()
+            or not self._recovery_dependencies or operation not in self._NATIVE_RECOVERY_OPERATIONS
+        ):
+            raise ValueError("Recovery native operation is outside its running parent Journey")
+        return self._invoke_native_recovery(
+            operation, payload, deadline_monotonic=self._recovery_deadline,
+            cancellation=self._recovery_cancellation,
+        )
+
+    def dispose_recovery_session(self, client_id: str) -> None:
+        if client_id in self._sessions:
+            self._stop_session(client_id)
+
+    def recovery_guard(self) -> float:
+        from tooling.acceptance.gates.mobile.simulator_e2e import SimulatorOperationCancelled
+
+        deadline = self._recovery_cleanup_deadline or self._recovery_deadline
+        cancellation = (
+            self._recovery_cleanup_cancellation
+            if self._recovery_cleanup_deadline is not None
+            else self._recovery_cancellation
+        )
+        remaining = deadline - time.monotonic()
+        if self._closed or cancellation.is_set() or remaining <= 0:
+            self._clear_native_recovery()
+            raise SimulatorOperationCancelled()
+        return remaining
+
+    def recovery_sleep(self, seconds: float) -> None:
+        remaining = self.recovery_guard()
+        cancellation = (
+            self._recovery_cleanup_cancellation
+            if self._recovery_cleanup_deadline is not None else self._recovery_cancellation
+        )
+        cancellation.wait(min(seconds, remaining))
+        self.recovery_guard()
+
+    def begin_recovery_cleanup(self) -> None:
+        self._clear_native_recovery()
+        if self._recovery_cleanup_deadline is None:
+            self._recovery_cleanup_deadline = time.monotonic() + 30.0
+        if self._recovery_cancellation.is_set() or time.monotonic() >= self._recovery_deadline:
+            # Leave time for the original broker to observe worker settlement.
+            self._recovery_cleanup_deadline = min(
+                self._recovery_cleanup_deadline, time.monotonic() + 4.0,
+            )
+            if not self._abort_recovery_native_io(self._recovery_cleanup_deadline):
+                raise ProvisioningError("Recovery native I/O abort did not complete")
+            return
+        if self._native_recovery_prompt_clients:
+            try:
+                self._cancel_native_recovery_prompts(
+                    deadline_monotonic=self._recovery_cleanup_deadline,
+                    cancellation=self._recovery_cleanup_cancellation,
+                )
+            except BaseException:
+                # Disposal still runs. Keep exports fenced until a successful
+                # owned stop; a failed dismissal cannot reopen captures.
+                pass
+
+    def cancel_recovery_native_io(self) -> None:
+        self._recovery_cancellation.set()
+
+    def _abort_recovery_native_io(self, deadline_monotonic: float) -> bool:
+        remaining = deadline_monotonic - time.monotonic()
+        if remaining <= 0 or not self._recovery_abort_lock.acquire(timeout=remaining):
+            return False
+        try:
+            if self._recovery_native_io_aborted:
+                return True
+            if self._recovery_native_io_abort is None:
+                return not self._sessions
+            if not self._recovery_native_io_abort(deadline_monotonic):
+                return False
+            self._recovery_native_io_aborted = True
+            return True
+        finally:
+            self._recovery_abort_lock.release()
+
+    def require_recovery_export(self, client_id: str) -> None:
+        if client_id in self._native_recovery_prompt_clients:
+            raise EphemeralCapabilityBlocked(
+                "Recovery native prompt cannot be exported",
+                resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+            )
+
+    def invoke_recovery_dependency(
+        self, capability: str, operation: str, payload: Mapping[str, object], *,
+        timeout_seconds: float,
+    ) -> Mapping[str, object]:
+        self.recovery_guard()
+        handler = self._recovery_dependencies[capability]
+        if capability == "mobile.social.actor-identity":
+            client_id = str(payload.get("clientId", ""))
+            expected_role = {"sim-ios": "alice", "sim-ios-peer": "bob"}.get(client_id)
+            session = self._require_session(client_id)
+            if payload.get("role") != expected_role or payload.get("sessionId") != session.session_id:
+                raise ValueError("Recovery retained Actor pairing is invalid")
+        result = handler.invoke(
+            operation, payload,
+            deadline_monotonic=min(
+                self._recovery_deadline, time.monotonic() + timeout_seconds,
+            ),
+            cancellation=self._recovery_cancellation,
+        )
+        self.recovery_guard()
+        return result
+
+    def _validate_recovery_result(self, result: Mapping[str, object]) -> None:
+        if set(result) != {"status", "resultRef"} or result.get("status") not in {"PASS", "FAIL", "BLOCKED"}:
+            raise ValueError("Recovery result envelope is invalid")
+        reference = ArtifactRef.from_dict(result["resultRef"])
+        writer = self._artifact_writer
+        if (
+            reference.workspace_id != writer.store.workspace_id
+            or reference.gate_id != writer.gate_id or reference.run_id != writer.run_id
+            or reference.path != "mobile-simulator-social/recovery/result.json"
+            or reference.media_type != "application/json"
+        ):
+            raise ValueError("Recovery result reference belongs to another run")
+        report = writer.store.read_json(reference)
+        if (
+            report.get("status") != result["status"]
+            or any(
+                report.get("source", {}).get(key) != self._manifest["source"].get(key)
+                for key in ("commit", "workspaceDigest")
+            )
+            or report.get("provisioningRunId") != self._manifest["runId"]
+        ):
+            raise ValueError("Recovery report bytes do not bind the original run")
+
+    def project_recovery_report(self, result: Mapping[str, Any]) -> dict[str, Any]:
+        from tooling.acceptance.gates.mobile.recovery_parent_report import project_recovery_report
+
+        self._require_active(self._recovery_deadline, self._recovery_cancellation)
+        return project_recovery_report(
+            result, source=self._manifest["source"],
+            provisioning_run_id=self._manifest["runId"],
+            evidence_run_id=self._artifact_writer.run_id,
+            evidence_workspace_id=self._artifact_writer.store.workspace_id,
+        )
+
+    def project_recovery_cleanup(self, cleanup: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        from tooling.acceptance.gates.mobile.recovery_parent_report import project_recovery_cleanup
+
+        return project_recovery_cleanup(cleanup)
+
+    def project_recovery_lifecycle(self, result: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "artifactKind": "mobile-simulator-social-lifecycle",
+            "gateId": self._artifact_writer.gate_id,
+            "eventCount": len(result["events"]),
+            "observationDigest": self._bound_recovery_digest(result["events"]),
+        }
+
+    def project_recovery_diagnostic(self, value: Mapping[str, Any]) -> dict[str, Any]:
+        client_id = value.get("clientId")
+        if client_id not in {"sim-ios", "sim-ios-peer", "sim-ios-recovery"}:
+            raise ValueError("Recovery diagnostic client is invalid")
+        return {
+            "artifactKind": "mobile-recovery-failure-observation",
+            "gateId": self._artifact_writer.gate_id,
+            "clientId": client_id,
+            "observationDigest": self._bound_recovery_digest(value),
+        }
+
+    def _bound_recovery_digest(self, value: object) -> str:
+        return hashlib.sha256(json.dumps(
+            {"source": self._manifest["source"], "runId": self._artifact_writer.run_id,
+             "provisioningRunId": self._manifest["runId"], "observation": value},
+            sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ).encode()).hexdigest()
+
+    def _clear_native_recovery(self) -> None:
+        self._native_recovery_phrase[:] = b"\x00" * len(self._native_recovery_phrase)
+        self._native_recovery_phrase = bytearray()
+        self._native_recovery_scopes.clear()
+        self._native_recovery_owner = ""
+        self._native_recovery_destination = ""
+        self._native_recovery_phase = ""
+        # Export remains fenced until the actual prompt closes or owned stop succeeds.
+
+    def _native_recovery_scope(self, client_id: str) -> tuple[object, ...]:
+        session = self._require_session(client_id)
+        previous = session.current_context
+        try:
+            bound = self._native_recovery_scopes.get(client_id)
+            if bound is None:
+                webview = session.switch_to_app_webview()
+            else:
+                # The native alert can hide discovery of the original WebView.
+                # Keep its qualified context and still read the live scope.
+                webview = bound[8]
+                if not isinstance(webview, str) or not webview.upper().startswith(
+                    ("WEBVIEW", "CHROMIUM"),
+                ):
+                    raise ValueError("native recovery WebView binding is invalid")
+                session.switch_context(webview)
+            scope = _sanitize_lifecycle_scope(session.call_action("lifecycle.scope.read"))
+        finally:
+            session.switch_context(previous)
+        identity = (
+            session.session_id,
+            session.device.identifier,
+            self._binding_generations.get(client_id),
+            self._active_binding_roles.get(client_id),
+            scope["generation"],
+            scope["activeStationPeerId"],
+            scope["activeActorPtid"],
+            scope["deviceId"],
+            webview,
+        )
+        if any(value is None or value == "" for value in identity):
+            raise ValueError("native recovery scope is incomplete")
+        if any(type(identity[index]) is not int or identity[index] <= 0 for index in (2, 4)):
+            raise ValueError("native recovery generation is invalid")
+        return identity
+
+    def probe_native_recovery_input(self, session: Any) -> dict[str, Any]:
+        """Exercise Cancel on this original session; never handle backup words."""
+        from tooling.acceptance.provisioners.mobile_recovery_native_policy import (
+            verify_recovery_wda_runtime,
+        )
+
+        self.recovery_guard()
+        self.assert_recovery_source()
+        if self._require_session(session.client_id) is not session:
+            raise ProvisioningError("Native input probe requires the original active session")
+        if session.client_id in self._native_recovery_prompt_clients:
+            raise ProvisioningError("Native input probe cannot replace an open recovery prompt")
+        producer = verify_recovery_wda_runtime(session)
+        xctest = producer.get("xctest")
+        if (
+            not isinstance(xctest, Mapping)
+            or xctest.get("suppressionBeforeFormatting") is not True
+            or xctest.get("diagnosticFormatting") != 0
+            or xctest.get("reportActivities") is not False
+            or xctest.get("emitOSLogs") is not False
+        ):
+            raise ProvisioningError("Original XCTest input/output producers are not qualified")
+        scope = self._native_recovery_scope(session.client_id)
+        previous = session.current_context
+        # Digits and punctuation make every token deliberately non-BIP39.
+        prefix = "pt-native-" + secrets.token_hex(4)
+        synthetic = " ".join(f"{prefix}-{index:02d}" for index in range(24))
+        self._native_recovery_prompt_clients.add(session.client_id)
+        try:
+            session.switch_to_app_webview()
+            started = session.execute_script("""
+const key = "__PEERS_MOBILE_NATIVE_CANCEL_PROBE__";
+const root = window.__PEERS_MOBILE_ACCEPTANCE__;
+if (!root || typeof root["recovery.nativeInput.cancelProbe"] !== "function"
+    || window[key]) return false;
+window[key] = {state: "pending"};
+Promise.resolve(root["recovery.nativeInput.cancelProbe"]())
+  .then(value => { window[key] = {state: "done", value}; })
+  .catch(() => { window[key] = {state: "failed"}; });
+return true;
+""")
+            if started is not True:
+                raise ProvisioningError("Original native Cancel probe is unavailable")
+            _, labels = self._native_recovery_prompt(
+                session, backup=False, deadline_monotonic=self._recovery_deadline,
+                cancellation=self._recovery_cancellation,
+            )
+            field = session.find_element("accessibility id", self._NATIVE_RECOVERY_FIELD)
+            session.send_keys(field, synthetic)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=self._recovery_deadline,
+                cancellation=self._recovery_cancellation,
+            )
+            fields = [
+                field for field in tree.iter("XCUIElementTypeSecureTextField")
+                if field.get("name") == self._NATIVE_RECOVERY_FIELD
+            ]
+            if (
+                len(fields) != 1 or not fields[0].get("value")
+                or prefix in fields[0].get("value", "")
+                or not set(fields[0].get("value", "")).issubset({"•", "*", "●", "\u2022"})
+            ):
+                raise ProvisioningError("Native synthetic input was not observed as masked text")
+            self._native_recovery_click(session, labels[4])
+            self._native_recovery_wait_closed(
+                session, deadline_monotonic=self._recovery_deadline,
+                cancellation=self._recovery_cancellation,
+            )
+            session.switch_to_app_webview()
+            while True:
+                self.recovery_guard()
+                result = session.execute_script("""
+const key = "__PEERS_MOBILE_NATIVE_CANCEL_PROBE__";
+const value = window[key];
+if (value && value.state !== "pending") delete window[key];
+return value || null;
+""")
+                if isinstance(result, Mapping) and result.get("state") != "pending":
+                    break
+                self.recovery_sleep(0.1)
+            if result != {
+                "state": "done",
+                "value": {"cancelled": True, "errorCode": "MOBILE_SECURE_INPUT_CANCELLED"},
+            }:
+                raise ProvisioningError("Native Cancel did not preserve the authenticated runtime")
+            if self._native_recovery_scope(session.client_id) != scope:
+                raise ProvisioningError("Native input probe changed the original session scope")
+            checked = verify_recovery_wda_runtime(session)
+            if any(checked[key] != producer[key] for key in ("compiledPolicyDigest", "executableDigests")):
+                raise ProvisioningError("Original native producer changed during input")
+            inspector = getattr(session, "inspect_native_input_output", None)
+            if not callable(inspector):
+                raise ProvisioningError("Original native raw output inspection is unavailable")
+            output = inspector((prefix, synthetic))
+            if not isinstance(output, Mapping) or output.get("rawStreamsInspected") is not True:
+                raise ProvisioningError("Original native raw output inspection failed")
+            return {
+                "cancelled": True, "maskedInputObserved": True,
+                "scopeDigest": self._bound_recovery_digest(scope),
+                "producer": checked,
+                "applicationOutput": output,
+            }
+        except BaseException:
+            self.cancel_recovery_native_io()
+            raise
+        finally:
+            # Failed dismissal retains the original export fence. Existing
+            # cancellation/owned-stop cleanup remains responsible for closure.
+            del synthetic
+            if not self._recovery_cancellation.is_set():
+                session.switch_context(previous)
+
+    def _assert_native_recovery_scopes(self) -> None:
+        try:
+            for client_id, expected in self._native_recovery_scopes.items():
+                if self._native_secret_transport_check is None:
+                    raise ValueError("native secret transport is not qualified")
+                self._native_secret_transport_check(self._require_session(client_id))
+                if self._native_recovery_scope(client_id) != expected:
+                    raise ValueError("native recovery scope changed")
+        except BaseException:
+            self._clear_native_recovery()
+            raise EphemeralCapabilityBlocked(
+                "Native recovery SESSION scope is unavailable",
+                resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+            ) from None
+
+    def _native_recovery_tree(
+        self, session: Any, *, deadline_monotonic: float, cancellation: threading.Event,
+    ) -> Any:
+        import xml.etree.ElementTree as ElementTree
+        from tooling.acceptance.gates.mobile.simulator_e2e import AppiumStaleElementError
+
+        session.switch_to_native()
+        # Appium native protocol response is ephemeral parent input, never evidence.
+        # WDA can lose its application element while an async prompt appears.
+        # Reacquire only that completed read; never replay native input/actions.
+        for attempt in range(3):
+            self._require_active(deadline_monotonic, cancellation)
+            try:
+                return ElementTree.fromstring(session.get_page_source())
+            except AppiumStaleElementError:
+                self._require_active(deadline_monotonic, cancellation)
+                if attempt == 2:
+                    raise
+                cancellation.wait(min(0.1, max(0, deadline_monotonic - time.monotonic())))
+
+    def _native_recovery_prompt(
+        self, session: Any, *, backup: bool,
+        deadline_monotonic: float, cancellation: threading.Event,
+    ) -> tuple[Any, tuple[str, ...]]:
+        # The visible React action requests the native prompt asynchronously.
+        # Wait for that same prompt within the original operation allowance.
+        while True:
+            self._require_active(deadline_monotonic, cancellation)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+            )
+            alerts = [
+                alert for alert in tree.iter("XCUIElementTypeAlert")
+                if alert.get("visible") == "true" and any(
+                    field.get("name") == self._NATIVE_RECOVERY_FIELD
+                    and field.get("visible") == "true"
+                    for field in alert.iter("XCUIElementTypeSecureTextField")
+                )
+            ]
+            if len(alerts) == 1:
+                break
+            if len(alerts) > 1:
+                raise ValueError("native recovery prompt is ambiguous")
+            cancellation.wait(min(0.1, max(0, deadline_monotonic - time.monotonic())))
+        alert = alerts[0]
+        labels = {
+            node.get("label", "") for node in alert.iter("XCUIElementTypeStaticText")
+        } | {alert.get("label", ""), alert.get("name", "")}
+        matches = [
+            names for names in self._NATIVE_RECOVERY_LABELS
+            if names[0 if backup else 1] in labels
+        ]
+        if len(matches) != 1:
+            raise ValueError("native recovery purpose does not match")
+        return alert, matches[0]
+
+    def _native_recovery_click(self, session: Any, label: str) -> None:
+        selector = (
+            '//XCUIElementTypeAlert[.//XCUIElementTypeSecureTextField'
+            f'[@name="{self._NATIVE_RECOVERY_FIELD}"]]'
+            f'//XCUIElementTypeButton[@name="{label}"]'
+        )
+        session.click_element(session.find_element("xpath", selector))
+
+    def _native_recovery_wait_closed(
+        self, session: Any, *, deadline_monotonic: float, cancellation: threading.Event,
+    ) -> None:
+        while True:
+            self._require_active(deadline_monotonic, cancellation)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+            )
+            if not any(
+                field.get("name") == self._NATIVE_RECOVERY_FIELD
+                for field in tree.iter("XCUIElementTypeSecureTextField")
+            ):
+                self._native_recovery_prompt_clients.discard(session.client_id)
+                return
+            cancellation.wait(min(0.1, max(0, deadline_monotonic - time.monotonic())))
+
+    def _cancel_native_recovery_prompts(
+        self, *, deadline_monotonic: float, cancellation: threading.Event,
+    ) -> None:
+        for client_id in tuple(self._native_recovery_prompt_clients):
+            self._require_active(deadline_monotonic, cancellation)
+            session = self._require_session(client_id)
+            if self._native_secret_transport_check is None:
+                raise ValueError("native secret transport is not qualified")
+            self._native_secret_transport_check(session)
+            tree = self._native_recovery_tree(
+                session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+            )
+            fields = [
+                field for field in tree.iter("XCUIElementTypeSecureTextField")
+                if field.get("name") == self._NATIVE_RECOVERY_FIELD
+            ]
+            if not fields:
+                self._native_recovery_prompt_clients.discard(client_id)
+                continue
+            labels = {node.get("label", "") for node in tree.iter("XCUIElementTypeStaticText")}
+            labels.update(node.get("name", "") for node in tree.iter("XCUIElementTypeAlert"))
+            matches = [
+                names for names in self._NATIVE_RECOVERY_LABELS
+                if names[0] in labels or names[1] in labels
+            ]
+            if len(fields) != 1 or len(matches) != 1:
+                raise ValueError("native cancellation prompt is ambiguous")
+            self._native_recovery_click(session, matches[0][4])
+            self._native_recovery_wait_closed(
+                session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+            )
+
+    def _invoke_native_recovery(
+        self, operation: str, payload: Mapping[str, object], *,
+        deadline_monotonic: float, cancellation: threading.Event,
+    ) -> Mapping[str, object]:
+        try:
+            self._require_active(deadline_monotonic, cancellation)
+            client_id = self._request_text(payload, "clientId")
+            fields = {"clientId"}
+            if operation == "native_recovery_begin_restore":
+                fields.add("destinationClientId")
+            self._require_exact_fields(payload, fields, operation)
+            session = self._require_session(client_id)
+            if session.platform != "ios":
+                raise ValueError("native recovery draft requires iOS")
+            if operation == "native_recovery_clear":
+                self._clear_native_recovery()
+                self._cancel_native_recovery_prompts(
+                    deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+                )
+                return {"clientId": client_id, "completed": True}
+            # This is a technical transport prerequisite, not reset permission.
+            if self._native_secret_transport_check is None:
+                raise ValueError("native secret transport is not qualified")
+            self._native_secret_transport_check(session)
+            self._assert_native_recovery_scopes()
+            if operation == "native_recovery_begin_backup":
+                if self._native_recovery_phase or self._native_recovery_prompt_clients:
+                    raise ValueError("another native recovery channel is active")
+                self._native_recovery_scopes[client_id] = self._native_recovery_scope(client_id)
+                self._native_recovery_owner = client_id
+                self._native_recovery_phase = "backup"
+                self._native_recovery_prompt_clients.add(client_id)
+            elif client_id != self._native_recovery_owner:
+                raise ValueError("native recovery owner does not match")
+            elif operation == "native_recovery_confirm_backup":
+                if self._native_recovery_phase != "backup":
+                    raise ValueError("native backup is not armed")
+                alert, labels = self._native_recovery_prompt(
+                    session, backup=True, deadline_monotonic=deadline_monotonic,
+                    cancellation=cancellation,
+                )
+                candidates: set[tuple[str, ...]] = set()
+                for node in alert.iter("XCUIElementTypeStaticText"):
+                    for field in ("label", "value"):
+                        lines = node.get(field, "").splitlines()
+                        words = tuple(lines[-1].split()) if lines else ()
+                        if len(words) == 24 and all(re.fullmatch("[a-z]+", word) for word in words):
+                            candidates.add(words)
+                if len(candidates) != 1:
+                    raise ValueError("native backup words are absent or ambiguous")
+                words = candidates.pop()
+                self._native_recovery_phrase = bytearray(" ".join(words), "utf-8")
+                field = session.find_element("accessibility id", self._NATIVE_RECOVERY_FIELD)
+                session.send_keys(field, " ".join(words[20:]))
+                del words, candidates, alert
+                self._require_active(deadline_monotonic, cancellation)
+                self._assert_native_recovery_scopes()
+                self._native_recovery_click(session, labels[2])
+                self._native_recovery_wait_closed(
+                    session, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+                )
+                self._assert_native_recovery_scopes()
+                self._native_recovery_phase = "confirmed"
+            elif operation == "native_recovery_begin_restore":
+                if self._native_recovery_phase != "confirmed" or not self._native_recovery_phrase:
+                    raise ValueError("native backup has not been confirmed")
+                destination = self._request_text(payload, "destinationClientId")
+                if destination == client_id:
+                    raise ValueError("native restore needs a separately qualified destination")
+                target = self._require_session(destination)
+                self._native_secret_transport_check(target)
+                scope = self._native_recovery_scope(destination)
+                if scope[5:7] != self._native_recovery_scopes[client_id][5:7]:
+                    raise ValueError("native restore Station or Actor differs")
+                self._native_recovery_scopes[destination] = scope
+                self._native_recovery_destination = destination
+                self._native_recovery_phase = "restore"
+                self._native_recovery_prompt_clients.add(destination)
+            elif operation == "native_recovery_submit_restore":
+                if self._native_recovery_phase != "restore" or not self._native_recovery_phrase:
+                    raise ValueError("native restore is not armed")
+                target = self._require_session(self._native_recovery_destination)
+                self._native_secret_transport_check(target)
+                _, labels = self._native_recovery_prompt(
+                    target, backup=False, deadline_monotonic=deadline_monotonic,
+                    cancellation=cancellation,
+                )
+                field = target.find_element("accessibility id", self._NATIVE_RECOVERY_FIELD)
+                target.send_keys(field, self._native_recovery_phrase.decode("utf-8"))
+                self._require_active(deadline_monotonic, cancellation)
+                self._assert_native_recovery_scopes()
+                try:
+                    self._native_recovery_click(target, labels[3])
+                finally:
+                    self._clear_native_recovery()
+                self._native_recovery_wait_closed(
+                    target, deadline_monotonic=deadline_monotonic, cancellation=cancellation,
+                )
+            else:
+                raise ValueError("native recovery operation is unknown")
+            self._require_active(deadline_monotonic, cancellation)
+            return {"clientId": client_id, "completed": True}
+        except BaseException:
+            self._clear_native_recovery()
+            # Appium errors can echo input; neither message nor cause may reach the broker.
+            raise EphemeralCapabilityBlocked(
+                "Native recovery operation failed or was cancelled",
+                resource=SIMULATOR_APPIUM_CAPABILITY_ID,
+            ) from None
+
     def _select_binding(
         self,
         client_id: str,
@@ -6623,6 +7601,7 @@ return {
         deadline_monotonic: float,
         cancellation: threading.Event,
     ) -> Mapping[str, object]:
+        self._clear_native_recovery()
         scope, remote_revocation = self._activate_service(
             client_id,
             binding_role,
@@ -6669,21 +7648,48 @@ return {
             access.get("decision"),
             label="Mobile Fixture access decision",
         )
-        attempt_id = decision.get("attemptId")
-        if not isinstance(attempt_id, str) or not attempt_id:
-            raise EphemeralCapabilityBlocked(
-                "Mobile Fixture access attempt identity is missing",
-                resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
+        if decision.get("state") == "ACCESS_DECISION_STATE_GRANTED":
+            retained = access.get("session")
+            _, station = require_runtime_client_service(
+                self._manifest, client_id, self._active_binding_roles[client_id],
             )
-        raw_login = session.call_action(
-            "access.submit",
-            {
-                "kind": "login",
-                "attemptId": attempt_id,
-                "email": account,
-                "password": ACTOR_PASSWORD,
-            },
-        )
+            if (
+                not isinstance(retained, Mapping)
+                or retained.get("actorPtid") != self._actor_ptid(client_id)
+                or retained.get("stationPeerId") != station.get("runtimeIdentity")
+            ):
+                raise EphemeralCapabilityBlocked(
+                    "Mobile retained session does not match its Fixture",
+                    resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
+                )
+            if self._manifest.get("gateId") == "station-access-auth-e2e":
+                # This Journey proves credentials after a real unauthenticated
+                # binding. Retire only the selected session, retaining its data.
+                session.call_action("session.logout", {"draftDisposition": "retain"})
+                access = self._begin_access_gate(session)
+                decision = _json_safe_mapping(
+                    access.get("decision"), label="Mobile Fixture access decision",
+                )
+                if (
+                    access["scope"].get("activeActorPtid") is not None
+                    or access["scope"].get("runtimeStationPeerId") is not None
+                    or decision.get("state") == "ACCESS_DECISION_STATE_GRANTED"
+                ):
+                    raise EphemeralCapabilityBlocked(
+                        "Mobile authentication Journey did not clear its session scope",
+                        resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
+                    )
+        raw_login = access
+        if decision.get("state") != "ACCESS_DECISION_STATE_GRANTED":
+            raw_login = session.call_action(
+                "access.submit",
+                {
+                    "kind": "login",
+                    "attemptId": decision["attemptId"],
+                    "email": account,
+                    "password": ACTOR_PASSWORD,
+                },
+            )
         if not isinstance(raw_login, Mapping):
             raise EphemeralCapabilityBlocked(
                 "Mobile Fixture login result is not an object",
@@ -6959,13 +7965,17 @@ return {
             label="Mobile Fixture access decision",
         )
         attempt_id = decision.get("attemptId")
-        if not isinstance(attempt_id, str) or not attempt_id:
+        if (
+            decision.get("state") != "ACCESS_DECISION_STATE_GRANTED"
+            and (not isinstance(attempt_id, str) or not attempt_id)
+        ):
             raise EphemeralCapabilityBlocked(
                 "Mobile Fixture access attempt identity is missing",
                 resource=SIMULATOR_APPIUM_CAPABILITY_ID,
             )
         return {
             "decision": decision,
+            "session": started.get("session"),
             "scope": _sanitize_lifecycle_scope(
                 session.call_action("lifecycle.scope.read")
             ),
@@ -7175,15 +8185,28 @@ return {
         *,
         preserve_bindings: bool = False,
     ) -> None:
+        if client_id in self._native_recovery_scopes:
+            self._clear_native_recovery()
         session = self._require_session(client_id)
-        session.stop()
-        self._sessions.pop(client_id, None)
-        if not preserve_bindings:
-            self._known_services.pop(client_id, None)
-            self._active_binding_roles.pop(client_id, None)
-            self._binding_proofs.pop(client_id, None)
-        if client_id in self._session_order:
-            self._session_order.remove(client_id)
+        stopped = False
+        try:
+            if self._recovery_native_io_aborted:
+                # The original owner stopped Appium, WDA and the product process.
+                # DELETE or output capture would now use a dead native transport.
+                session.session_id = ""
+            else:
+                session.stop()
+            stopped = True
+        finally:
+            if stopped or not session.session_id:
+                self._native_recovery_prompt_clients.discard(client_id)
+                self._sessions.pop(client_id, None)
+                if not preserve_bindings:
+                    self._known_services.pop(client_id, None)
+                    self._active_binding_roles.pop(client_id, None)
+                    self._binding_proofs.pop(client_id, None)
+                if client_id in self._session_order:
+                    self._session_order.remove(client_id)
 
     def _stop_all(
         self,
@@ -7191,6 +8214,7 @@ return {
         deadline_monotonic: float,
         cancellation: threading.Event,
     ) -> bool:
+        self._clear_native_recovery()
         failed = False
         for client_id in reversed(tuple(self._session_order)):
             if cancellation.is_set() or time.monotonic() >= deadline_monotonic:
@@ -7216,6 +8240,7 @@ return {
             or cancellation.is_set()
             or time.monotonic() >= deadline_monotonic
         ):
+            self._clear_native_recovery()
             raise EphemeralCapabilityBlocked(
                 "Mobile simulator Appium capability is unavailable",
                 resource=SIMULATOR_APPIUM_CAPABILITY_ID,
@@ -8069,7 +9094,18 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
                 directory=Path(_required_text(client, "storageRoot", "native-output:storage")) / "native-output",
                 client_id=client_id, device=_required_text(client, "device", "native-output:device"),
                 application_id=_required_text(application, "id", "native-output:application"),
-                writer=self.evidence_run, sensitive_values=self._raw_authority_values(),
+                writer=self.evidence_run,
+                sensitive_values=MobileStationLifecycleSimulatorProvisioner._raw_authority_values(self),
+                execution_guard=(
+                    self._recovery_appium_handler.recovery_guard
+                    if getattr(self, "_recovery_appium_handler", None) is not None else None
+                ),
+                capture_guard=(
+                    lambda: self._recovery_appium_handler.require_recovery_export(client_id)
+                ) if getattr(self, "_recovery_appium_handler", None) is not None else None,
+                cancel_native_io=(
+                    self._recovery_appium_handler.cancel_recovery_native_io
+                ) if getattr(self, "_recovery_appium_handler", None) is not None else None,
             )
         return SimulatorAppiumSession(
             UrllibAppiumTransport(
@@ -8143,6 +9179,17 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
             chromedriver_executable=chromedriver_executable,
             ios_launch=ios_launch,
             capture_native_output=capture_native_output,
+            ios_native_policy=(
+                {
+                    **self._base_runtime_owner._recovery_native_policy,
+                    "derivedDataPath": str(
+                        Path(client["storageRoot"]) / "recovery-wda-derived",
+                    ),
+                }
+                if platform_name == "ios"
+                and getattr(getattr(self, "_base_runtime_owner", None), "_recovery_native_policy", None)
+                else None
+            ),
         )
 
 
@@ -8156,13 +9203,15 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
     cross_station_friendship_gate_ids: frozenset[str] = frozenset()
     cross_station_friendship_roles: tuple[str, ...] = ()
     reset_cross_station_follow_edges = False
-    requires_actor_reset = True
+    requires_fixture_mutation = True
+    resets_actor_continuity = True
     derives_fixture_federation_id = True
     fixture_federation_context_gate_ids: frozenset[str] = frozenset()
     actor_manifest_kind = ""
     actor_manifest_path = ""
     additional_fixture_roles_by_gate: Mapping[str, tuple[str, ...]] = {}
     allowed_desktop_client_sets: tuple[frozenset[str], ...] = ()
+    required_mobile_client_count = 2
     # Same path-segment boundary as Rust active_profile::MAX_PROFILE_LEN.
     DESKTOP_PROFILE_ID_MAX_LEN = 64
 
@@ -8178,6 +9227,44 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 f"{cls.DESKTOP_PROFILE_ID_MAX_LEN}-character limit: {suffix!r}"
             )
         return f"{environment_id[:prefix_budget]}{suffix}"
+
+    def _register_archive_reclaim(
+        self,
+        client_id: str,
+        selection: Mapping[str, str],
+        preparation_id: str,
+        environment: Mapping[str, str],
+    ) -> None:
+        """Own the fresh device before creation, including failed preparation.
+
+        The base's later cleanup stops its sessions and releases its leases
+        first. This owner then reacquires only the archive device and deletes
+        it through Machine Dev. The retained pair never enters this callback.
+        """
+        cleanup_environment = {
+            **environment,
+            "PT_IOS_RESOURCE_SELECTIONS_JSON": json.dumps({client_id: dict(selection)}),
+        }
+
+        def reclaim() -> None:
+            owner = MobileIOSResources.from_environment(REPO_ROOT, cleanup_environment)
+            inventory = owner.call("resource-inspect", selection["profile"])
+            candidates = [
+                item for item in inventory["devices"]
+                if item.get("name") == selection["selector"]
+                and item.get("progress") != "removed"
+            ]
+            if not candidates:
+                return
+            try:
+                owner.acquire([client_id])
+                owner.reclaim_created(client_id, preparation_id=preparation_id)
+            finally:
+                owner.release()
+
+        self.register_cleanup(
+            f"machine-resources:archive-reclaim:{client_id}", reclaim,
+        )
 
     def __init__(
         self,
@@ -8304,10 +9391,19 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                         reason=f"{self.environment_id} Desktop actor identity scope is incomplete: {client.id}",
                         resource=f"{self.environment_id}:actor-identity:{client.id}",
                     )
-                seed = seeds.setdefault(
-                    (station_peer_id, actor_ptid),
-                    bytearray(secrets.token_bytes(32)),
-                )
+                seed_key = (station_peer_id, actor_ptid)
+                if seed_key not in seeds:
+                    seeds[seed_key] = bytearray(
+                        self._actor_identity_seed_provider(station_peer_id, actor_ptid, client.actor)
+                        if self._actor_identity_seed_provider is not None
+                        else secrets.token_bytes(32)
+                    )
+                seed = seeds[seed_key]
+                if len(seed) != 32:
+                    raise BlockedError(
+                        reason=f"{self.environment_id} Desktop actor identity seed is invalid",
+                        resource=f"{self.environment_id}:actor-identity:{client.id}",
+                    )
                 identity_root = (
                     Path(client.storage_root) / "peers-touch" / "desktop"
                     / "data" / "secure-store" / "identity-keys"
@@ -8338,7 +9434,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 profile_name=self.environment_id,
                 slot=0,
             )
-            if self.requires_actor_reset:
+            if self.requires_fixture_mutation:
                 require_station_reset_authority(self._reset_scope())
             runtime_environment = self._inject_station_profile_bindings(
                 os.environ
@@ -8380,7 +9476,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 for binding in service_bindings.values():
                     if binding.kind != "station":
                         continue
-                    if self.requires_actor_reset:
+                    if self.requires_fixture_mutation:
                         verify_reset_target(
                             binding.endpoint,
                             binding.deployment_environment,
@@ -8402,6 +9498,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 base_contract,
                 manifest.source_commit,
             )
+            self._base_runtime_owner = base
             base.bind_evidence_run(self.evidence_run)
             self.register_cleanup("mobile-simulator-base", base.cleanup)
             base_manifest = base.provision(gate_id)
@@ -8438,16 +9535,22 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             base_clients = {
                 client.profile: client for client in base_manifest.clients
             }
+            archive_contract_clients = self._archive_clients_for_gate(gate_id)
+            archive_ids = {client.id for client in archive_contract_clients}
+            if not archive_ids.issubset(base_clients):
+                raise ProvisioningError("Recovery archive client was not prepared with the original runtime")
+            archive_base_clients = {client_id: base_clients.pop(client_id) for client_id in archive_ids}
             required_client_ids = tuple(contract_clients)
             if (
-                len(required_client_ids) != 2
+                len(required_client_ids) != self.required_mobile_client_count
                 or
                 set(base_clients) != set(required_client_ids)
             ):
                 raise BlockedError(
                     reason=(
-                        f"{self.environment_id} requires its two isolated "
-                        "contract-selected Mobile clients"
+                        f"{self.environment_id} requires "
+                        f"{self.required_mobile_client_count} isolated "
+                        "contract-selected Mobile client(s)"
                     ),
                     resource=f"{self.environment_id}:clients",
                 )
@@ -8465,9 +9568,27 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 )
                 for client_id in required_client_ids
             )
+            archive_runtime_clients = tuple(
+                dataclasses.replace(
+                    archive_base_clients[client.id], id=client.id, actor=client.actor,
+                    required_service_roles=client.required_service_roles,
+                    service_bindings=client.service_bindings,
+                )
+                for client in archive_contract_clients
+            )
+            clients = (*clients, *archive_runtime_clients)
             resources = dict(
                 getattr(base_manifest, "simulator_resources", {})
             )
+            if archive_ids:
+                resources["archiveClients"] = {
+                    client_id: resources["clients"][client_id] for client_id in archive_ids
+                }
+                resources["clients"] = {
+                    client_id: resource for client_id, resource in resources["clients"].items()
+                    if client_id not in archive_ids
+                }
+                resources["archivePreparation"] = self._archive_preparation
             resources["harness"] = {
                 "namespace": overlay["harness"]["namespace"],
                 "requiredActions": list(
@@ -8525,6 +9646,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                         ),
                         resource=f"{self.environment_id}:client-bindings",
                     )
+            environment_clients = (*environment_clients, *archive_contract_clients)
             resources["clientAssignments"] = {
                 client.id: {
                     "actor": client.actor,
@@ -8589,6 +9711,9 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 diagnostic=blocked.diagnostic,
             )
 
+    def _archive_clients_for_gate(self, gate_id: str) -> tuple[EnvironmentClient, ...]:
+        return ()
+
     def _new_base_provisioner(
         self,
         contract: EnvironmentContract,
@@ -8650,7 +9775,10 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         self,
         gate_id: str,
         overlay: Mapping[str, Any],
+        *,
+        contract: EnvironmentContract | None = None,
     ) -> tuple[EnvironmentClient, ...]:
+        contract = contract or self.contract
         service_variants = overlay.get(
             "gate_client_service_bindings",
             {},
@@ -8669,7 +9797,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 ),
                 resource=f"{self.environment_id}:client-bindings",
             )
-        known_clients = {client.id: client for client in self.contract.clients}
+        known_clients = {client.id: client for client in contract.clients}
         default_client_ids = overlay.get(
             "default_client_ids",
             list(known_clients),
@@ -8727,7 +9855,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                     else None
                 )
                 service = (
-                    self.contract.services.get(service_id)
+                    contract.services.get(service_id)
                     if isinstance(service_id, str)
                     else None
                 )
@@ -8812,7 +9940,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                     ),
                 },
             )
-            for client in self.contract.clients
+            for client in contract.clients
             if client.id in selected_client_ids
         )
 
@@ -8835,7 +9963,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         # active/lease Profile and the fail-closed target guard rejects the
         # secondary Station. Non-reset provisioners never touch Station data, so
         # they keep their existing authority and skip the lease requirement.
-        if not self.requires_actor_reset:
+        if not self.requires_fixture_mutation:
             yield
             return
         with bound_reset_profiles(self._required_station_profiles().values()):
@@ -9045,8 +10173,10 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         *,
         clients: Sequence[EnvironmentClient] | None = None,
     ) -> dict[str, Any]:
-        environment_clients = tuple(clients or self.contract.clients)
-        if self.requires_actor_reset:
+        environment_clients = tuple(
+            self._clients_for_gate(gate_id, overlay) if clients is None else clients
+        )
+        if self.requires_fixture_mutation:
             reset_scope = self._reset_scope()
             require_station_reset_authority(reset_scope)
         else:
@@ -9069,12 +10199,13 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         resolved_actors: dict[str, dict[str, Any]] = {}
         for service_id in station_service_ids:
             binding = service_bindings[service_id]
-            if self.requires_actor_reset:
+            if self.requires_fixture_mutation:
                 assert reset_scope is not None
                 verify_reset_target(
                     binding.endpoint,
                     binding.deployment_environment,
                 )
+            if self.resets_actor_continuity and self.requires_fixture_mutation:
                 reset_fixture(
                     binding.deployment_environment,
                     fixture_roles,
@@ -9098,7 +10229,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                         binding.deployment_environment,
                         role,
                     )
-                    if self.requires_actor_reset
+                    if self.requires_fixture_mutation
                     else self._actor_identity_resolver(
                         binding.endpoint,
                         binding.deployment_environment,
@@ -9130,16 +10261,26 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                             "friend-request-lifecycle"
                         ),
                     )
-                prepare_local_friend_request_lifecycle(
-                    binding.deployment_environment,
-                    alice.ptid,
-                    bob.ptid,
-                    reset_authorized=True,
+                assert reset_scope is not None
+                self.register_cleanup(
+                    f"friend-request-fixture:{service_id}",
+                    partial(
+                        self._reset_friend_request_fixture_target,
+                        binding.deployment_environment,
+                        alice.ptid,
+                        bob.ptid,
+                        reset_scope,
+                    ),
+                )
+                self._reset_friend_request_fixture_target(
+                    binding.deployment_environment, alice.ptid, bob.ptid,
+                    reset_scope,
                 )
                 friend_request_lifecycle_prepared = True
             stations[service_id] = {
-                "targetVerified": self.requires_actor_reset,
-                "existingActorsVerified": not self.requires_actor_reset,
+                "targetVerified": self.requires_fixture_mutation,
+                "existingActorsVerified": not self.resets_actor_continuity,
+                "actorContinuityPreserved": not self.resets_actor_continuity,
                 "friendRequestLifecyclePrepared": (
                     friend_request_lifecycle_prepared
                 ),
@@ -9244,7 +10385,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             federation_id = fixture_federation_id_from_station_ids(
                 actor["homeStationPeerId"] for actor in selected_actor_routes
             )
-            if self.requires_actor_reset:
+            if self.requires_fixture_mutation:
                 federation_targets = {}
                 for service_id in station_service_ids:
                     roles = tuple(sorted({
@@ -9296,13 +10437,16 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 for client in environment_clients
             ],
             "reset": {
-                "authorized": self.requires_actor_reset,
+                "authorized": self.requires_fixture_mutation,
                 "authorizationRef": (
                     station_reset_authorization_ref(reset_scope)
-                    if self.requires_actor_reset
+                    if self.requires_fixture_mutation
                     else None
                 ),
-                "targetVerified": self.requires_actor_reset,
+                "targetVerified": self.requires_fixture_mutation,
+                "actorContinuityReset": (
+                    self.requires_fixture_mutation and self.resets_actor_continuity
+                ),
             },
             "proofScope": dict(overlay["proof_scope"]),
         }
@@ -9324,6 +10468,20 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
             reset_fixture(
                 deployment_environment,
                 roles,
+                reset_authorized=True,
+            )
+
+    def _reset_friend_request_fixture_target(
+        self,
+        deployment_environment: str,
+        sender_ptid: str,
+        receiver_ptid: str,
+        reset_scope: str,
+    ) -> None:
+        with self._bound_reset_profiles():
+            require_station_reset_authority(reset_scope)
+            prepare_local_friend_request_lifecycle(
+                deployment_environment, sender_ptid, receiver_ptid,
                 reset_authorized=True,
             )
 
@@ -9362,6 +10520,36 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 resource=f"{self.environment_id}:fixture",
             )
         return fixture.id
+
+    def _register_retained_actor_identity(
+        self,
+        context: EphemeralGateLaunchContext,
+        *,
+        execution_guard: Callable[[], float] | None = None,
+    ) -> EphemeralCapabilityHandler:
+        from tooling.acceptance.provisioners.mobile_social_identity import (
+            CAPABILITY_ID,
+            MobileSocialIdentityHandler,
+        )
+        service = self._manifest.to_dict()["services"]["station"]
+
+        def transport_adapter(client_id: str) -> Any:
+            session = MobileStationLifecycleSimulatorProvisioner._new_appium_session(self, client_id)
+            if execution_guard is not None:
+                session.execution_guard = execution_guard
+                session.transport.execution_guard = execution_guard
+                session.transport.cancel_native_io = (
+                    lambda: self._recovery_appium_handler.cancel_recovery_native_io()
+                )
+            return session
+
+        handler = MobileSocialIdentityHandler(
+                session_factory=transport_adapter,
+                station_url=service["endpoint"],
+                station_peer_id=service["runtimeIdentity"],
+            )
+        context.register_capability(CAPABILITY_ID, handler)
+        return handler
 
 
 class MobileSocialSimulatorProvisioner(
@@ -9577,7 +10765,8 @@ class MobileRelaySimulatorProvisioner(
 ):
     environment_id = MOBILE_RELAY_SIMULATOR_ENVIRONMENT_ID
     overlay_filename = "mobile-relay-simulator.yaml"
-    requires_actor_reset = False
+    requires_fixture_mutation = False
+    resets_actor_continuity = False
     derives_fixture_federation_id = False
     actor_manifest_kind = "mobile-relay-simulator-actor-manifest"
     actor_manifest_path = "runtime/mobile-relay-simulator-actors.json"
@@ -9670,6 +10859,12 @@ class MobileDirectSimulatorProvisioner(
     environment_id = DIRECT_SIMULATOR_ENVIRONMENT_ID
     overlay_filename = "mobile-direct-simulator.yaml"
     station_profile_keys = MOBILE_DIRECT_STATION_PROFILE_KEYS
+    resets_actor_continuity = False
+    cross_station_friendship_gate_ids = frozenset({
+        "mobile-simulator-chat-e2e",
+        "mobile-simulator-chat-contacts-e2e",
+        "mobile-simulator-recovery-ui-e2e",
+    })
     actor_manifest_kind = "mobile-direct-simulator-actor-manifest"
     actor_manifest_path = "runtime/mobile-direct-simulator-actors.json"
     station_outage_gate_ids = frozenset({MOBILE_RECOVERY_GATE_ID})
@@ -9680,6 +10875,122 @@ class MobileDirectSimulatorProvisioner(
             MobileStationOutageCapabilityHandler | None
         ) = None
         self._station_outage_cleanup_registered = False
+        self._recovery_appium_handler: MobileSimulatorAppiumCapabilityHandler | None = None
+        self._archive_preparation: dict[str, Any] = {}
+
+    def _archive_clients_for_gate(self, gate_id: str) -> tuple[EnvironmentClient, ...]:
+        if gate_id != MOBILE_RECOVERY_GATE_ID:
+            return ()
+        overlay = self._load_overlay()
+        archive_ids = overlay.get("gate_archive_client_ids")
+        if not isinstance(archive_ids, Mapping):
+            raise ProvisioningError("Recovery archive client metadata must be an object")
+        ids = archive_ids.get(gate_id)
+        if not isinstance(ids, list) or ids != ["sim-ios-recovery"]:
+            raise ProvisioningError("Recovery requires its declared archive-only Alice client")
+        selected = self._clients_for_gate(gate_id, overlay)
+        sources = tuple(client for client in selected if client.id == "sim-ios")
+        peers = tuple(client for client in selected if client.id == "sim-ios-peer")
+        if len(selected) != 2 or len(sources) != 1 or len(peers) != 1:
+            raise ProvisioningError("Recovery archive requires its original selected pair")
+        source, peer = sources[0], peers[0]
+        if (
+            source.actor != "alice" or peer.actor != "bob"
+            or source.runtime != "tauri-ios-simulator" or peer.runtime != source.runtime
+            or source.required_service_roles != ("station",)
+            or peer.required_service_roles != source.required_service_roles
+            or source.service_bindings != peer.service_bindings
+            or set(source.service_bindings) != {"station"}
+            or source.service_bindings["station"].service_id != "station"
+        ):
+            raise ProvisioningError("Recovery archive requires the original Alice/Bob single Station binding")
+        clients = tuple(client for client in self.contract.clients if client.id in ids)
+        if len(clients) != 1 or clients[0] != dataclasses.replace(source, id=ids[0]):
+            raise ProvisioningError("Recovery archive client must bind the original Alice and Station")
+        return clients
+
+    def _new_base_provisioner(
+        self, contract: EnvironmentContract, source_commit: str,
+    ) -> MobileSimulatorProvisioner:
+        archive_clients = self._archive_clients_for_gate(self._manifest.gate_id)
+        if not archive_clients:
+            return super()._new_base_provisioner(contract, source_commit)
+        if self.base_factory is not MobileSimulatorProvisioner:
+            raise ProvisioningError("Recovery archive requires the original simulator factory")
+        profile = self._required_station_profiles()["station"]
+        if profile.lower().endswith("stable"):
+            raise ProvisioningError("Recovery archive has no fresh-device authority on stable")
+        environment = {**os.environ, **self._transport_environment}
+        owner = MobileIOSResources.from_environment(REPO_ROOT, environment)
+        if set(owner.selections) != {"sim-ios", "sim-ios-peer"} or any(
+            not isinstance(selected, Mapping)
+            or set(selected) != {"profile", "selector"}
+            or selected.get("profile") != profile
+            or not isinstance(selected.get("selector"), str) or not selected["selector"].strip()
+            for selected in owner.selections.values()
+        ):
+            raise ProvisioningError("Recovery original pair must use the same selected Profile")
+        original_clients = tuple(
+            client for client in load_mobile_simulator_spec().clients if client.platform == "ios"
+        )
+        if {client.id for client in original_clients} != {"sim-ios", "sim-ios-peer"}:
+            raise ProvisioningError("Recovery requires its declared original iOS pair")
+        source = next(client for client in original_clients if client.id == "sim-ios")
+        replacement = dataclasses.replace(
+            source, id="sim-ios-recovery", role="archive-simulator",
+            storage_root=source.storage_root.replace("/sim-ios", "/sim-ios-recovery"),
+        )
+        base = SelectedMobileSimulatorProvisioner(
+            contract, clients=(*original_clients, replacement),
+            runtime_source_commit=source_commit, repo_root=REPO_ROOT,
+            build_environment=self._transport_environment,
+        )
+        # Preparation belongs to this original run, before any Journey starts.
+        # Only this run's fresh replacement is reclaimed; the original pair
+        # and persisted archive evidence retain their existing owners.
+        purpose = f"Mobile archive replacement {self.evidence_run.run_id}"
+        selector = f"{purpose} 1"
+        preparation_id = f"archive-{self.evidence_run.run_id}"
+        if self._git_commit() != source_commit or self._git_workspace_digest() != "clean":
+            raise ProvisioningError("Recovery source changed before archive preparation")
+        self._register_archive_reclaim(
+            "sim-ios-recovery", {"profile": profile, "selector": selector},
+            preparation_id, environment,
+        )
+        owner.call(
+            "resource-assign", profile, "--count", "1", "--purpose", purpose,
+            "--create", "true", "--preparation-id", preparation_id,
+        )
+        binding = owner.call("resource-binding", profile, "--selector", selector)
+        if self._git_commit() != source_commit or self._git_workspace_digest() != "clean":
+            raise ProvisioningError("Recovery source changed during archive preparation")
+        preparation = binding.get("preparation")
+        observation = binding.get("observation")
+        source_identity = binding.get("source")
+        if (
+            binding.get("provenance") != "machine-created"
+            or binding.get("progress") != "present" or binding.get("content") is not None
+            or binding.get("profile") != profile or binding.get("name") != selector
+            or binding.get("holders") != []
+            or binding.get("sharedProfiles") != [{"profile": profile, "purpose": purpose}]
+            or not isinstance(preparation, Mapping)
+            or preparation.get("requestId") != f"archive-{self.evidence_run.run_id}"
+            or not isinstance(preparation.get("beforeProviderIds"), list)
+            or not isinstance(binding.get("providerId"), str) or not binding["providerId"]
+            or binding["providerId"] in preparation["beforeProviderIds"]
+            or not isinstance(observation, Mapping) or observation.get("sessions") != []
+            or observation.get("providerId") != binding["providerId"]
+            or not isinstance(source_identity, Mapping)
+            or source_identity.get("head") != source_commit
+            or source_identity.get("workspaceDigest") != "clean"
+        ):
+            raise ProvisioningError("Recovery replacement has no empty Machine Dev creation proof")
+        self._archive_preparation = binding
+        selections = {
+            **owner.selections, "sim-ios-recovery": {"profile": profile, "selector": selector},
+        }
+        base.build_environment["PT_IOS_RESOURCE_SELECTIONS_JSON"] = json.dumps(selections)
+        return base
 
     def _inject_station_profile_bindings(
         self,
@@ -9734,15 +11045,30 @@ class MobileDirectSimulatorProvisioner(
         provisioning_run_id: str,
         required_capabilities: tuple[str, ...],
     ) -> EphemeralGateLaunchContext:
+        from tooling.acceptance.gates.mobile.simulator_social_e2e import (
+            SCENARIO_GATES,
+        )
+        from tooling.acceptance.provisioners.mobile_social_identity import (
+            CAPABILITY_ID,
+        )
+        identity_gate_ids = set(SCENARIO_GATES.values()) - {
+            "mobile-social-ios-native",
+        }
+        expected_capabilities = (
+            ((CAPABILITY_ID,) if gate_id in identity_gate_ids else ())
+            + ((MOBILE_STATION_OUTAGE_CAPABILITY_ID,)
+            if gate_id in self.station_outage_gate_ids
+            else ())
+            + ((SIMULATOR_APPIUM_CAPABILITY_ID,) if gate_id == MOBILE_RECOVERY_GATE_ID else ())
+        )
         if (
-            gate_id not in self.station_outage_gate_ids
-            or required_capabilities
-            != (MOBILE_STATION_OUTAGE_CAPABILITY_ID,)
+            gate_id not in identity_gate_ids | set(self.station_outage_gate_ids)
+            or required_capabilities != expected_capabilities
         ):
             raise BlockedError(
                 reason=(
-                    "Mobile Direct recovery Gate requires the exact "
-                    "Station outage capability"
+                    "Mobile Direct Gate requires its exact retained identity "
+                    "and scenario capabilities"
                 ),
                 resource=f"ephemeral-capabilities:{gate_id}",
             )
@@ -9756,6 +11082,31 @@ class MobileDirectSimulatorProvisioner(
                 reason="Mobile Direct parent authorities are not ready",
                 resource=f"ephemeral-capabilities:{gate_id}:run-identities",
             )
+        context = EphemeralGateLaunchContext(
+            required_capabilities=required_capabilities,
+            request_timeout_seconds=(
+                # Recovery exposes one complete parent Journey, including the
+                # archive tail. Use its existing Catalog command protection,
+                # not the shorter Station outage allowance. Budgeted callers
+                # still bind the original absolute work end in the Runner.
+                float(load_catalog(
+                    REPO_ROOT / "tooling/acceptance/gates.yaml"
+                )[gate_id]["timeout_seconds"])
+                if gate_id == MOBILE_RECOVERY_GATE_ID
+                else SIMULATOR_CAPABILITY_TIMEOUT_SECONDS
+            ),
+        )
+        identity_handler = (
+            self._register_retained_actor_identity(
+                context,
+                execution_guard=(
+                    lambda: self._recovery_appium_handler.recovery_guard()
+                ) if gate_id == MOBILE_RECOVERY_GATE_ID else None,
+            )
+            if CAPABILITY_ID in required_capabilities else None
+        )
+        if gate_id not in self.station_outage_gate_ids:
+            return context
         service = self._manifest.services.get("station")
         if (
             service is None
@@ -9775,12 +11126,6 @@ class MobileDirectSimulatorProvisioner(
             deployment_environment=service.deployment_environment,
             expected_commit=service.live_commit,
         )
-        context = EphemeralGateLaunchContext(
-            required_capabilities=required_capabilities,
-            request_timeout_seconds=(
-                MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS
-            ),
-        )
         context.register_capability(
             MOBILE_STATION_OUTAGE_CAPABILITY_ID,
             handler,
@@ -9792,7 +11137,95 @@ class MobileDirectSimulatorProvisioner(
                 self._cleanup_station_outage,
             )
             self._station_outage_cleanup_registered = True
+        if gate_id == MOBILE_RECOVERY_GATE_ID:
+            from tooling.acceptance.provisioners.mobile_recovery_native_policy import (
+                verify_recovery_wda_runtime,
+            )
+
+            overlay = self._load_overlay()
+            appium_handler = MobileSimulatorAppiumCapabilityHandler(
+                manifest=self._manifest.to_dict(),
+                artifact_writer=self.evidence_run,
+                session_factory=lambda client_id: (
+                    MobileStationLifecycleSimulatorProvisioner._new_appium_session(self, client_id)
+                ),
+                harness_actions=overlay["harness"]["required_actions"],
+                child_harness_actions=(),
+                sensitive_values=MobileStationLifecycleSimulatorProvisioner._raw_authority_values(self),
+                native_secret_transport_check=verify_recovery_wda_runtime,
+                recovery_dependencies={
+                    CAPABILITY_ID: identity_handler,
+                    MOBILE_STATION_OUTAGE_CAPABILITY_ID: handler,
+                },
+                recovery_source_check=self._assert_recovery_current_source,
+                recovery_native_io_abort=self._abort_recovery_native_io,
+            )
+            context.register_capability(SIMULATOR_APPIUM_CAPABILITY_ID, appium_handler)
+            self._recovery_appium_handler = appium_handler
+            self.register_cleanup("recovery-appium-sessions", self._cleanup_recovery_appium)
         return context
+
+    def _assert_recovery_current_source(self) -> None:
+        if (
+            self._manifest is None
+            or self._git_commit() != self._manifest.source_commit
+            or self._git_workspace_digest() != self._manifest.workspace_digest
+        ):
+            raise ProvisioningError("Recovery source changed after original admission")
+
+    def _abort_recovery_native_io(self, deadline_monotonic: float) -> bool:
+        """Abort only the original run's owned Appium and bound iOS processes."""
+        base = getattr(self, "_base_runtime_owner", None)
+        process = getattr(base, "_owned_appium_process", None)
+        if self._base_manifest is None or process is None:
+            return False
+        appium = self._base_manifest.simulator_resources.get("appium", {})
+        if not appium.get("owned") or not callable(getattr(process, "force_stop", None)):
+            return False
+        if not process.force_stop(deadline_monotonic=deadline_monotonic):
+            return False
+        resources = self._base_manifest.simulator_resources
+        applications = resources.get("applications", {})
+        application = applications.get("ios", {}).get("id")
+        clients = resources.get("clients", {})
+        if not application or not isinstance(clients, Mapping) or not clients:
+            return False
+        wda_bundle = os.environ.get(
+            "PT_MOBILE_IOS_WDA_BUNDLE_ID", "com.facebook.WebDriverAgentRunner",
+        ).strip()
+        if not wda_bundle or not re.fullmatch(r"[A-Za-z0-9.-]+", wda_bundle):
+            return False
+        # Resource acquisition already resolved and locked these exact devices.
+        # Killing WDA alone can leave a native product command running.
+        for client in clients.values():
+            if not isinstance(client, Mapping) or client.get("platform") != "ios":
+                return False
+            device = client.get("device")
+            if not isinstance(device, str) or not device:
+                return False
+            for bundle in (wda_bundle.removesuffix(".xctrunner") + ".xctrunner", application):
+                remaining = deadline_monotonic - time.monotonic()
+                if remaining <= 0:
+                    return False
+                try:
+                    result = subprocess.run(
+                        ("xcrun", "simctl", "terminate", device, bundle),
+                        cwd=REPO_ROOT, capture_output=True, text=True,
+                        timeout=remaining, check=False,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    return False
+                if result.returncode and "found nothing to terminate" not in result.stderr.lower():
+                    return False
+        return time.monotonic() < deadline_monotonic
+
+    def _cleanup_recovery_appium(self) -> None:
+        if self._recovery_appium_handler is None:
+            return
+        result = self._recovery_appium_handler.close()
+        if not result.closed or not result.secrets_zeroized:
+            raise ProvisioningError("Recovery parent sessions did not close")
+        self._recovery_appium_handler = None
 
     def _cleanup_station_outage(self) -> None:
         if self._station_outage_handler is None:
@@ -9811,7 +11244,9 @@ class MobileSocialIOSSimulatorProvisioner(
     environment_id = "mobile-social-ios-simulator"
     overlay_filename = "mobile-social-ios-simulator.yaml"
     station_profile_keys = MOBILE_DIRECT_STATION_PROFILE_KEYS
-    requires_actor_reset = True
+    resets_actor_continuity = False
+    cross_station_friendship_gate_ids = frozenset({"mobile-social-ios-native"})
+    cross_station_friendship_roles = ("alice", "bob")
     actor_manifest_kind = "mobile-social-ios-simulator-actor-manifest"
     actor_manifest_path = "runtime/mobile-social-ios-simulator-actors.json"
     additional_fixture_roles_by_gate = {
@@ -9828,7 +11263,6 @@ class MobileSocialIOSSimulatorProvisioner(
     ) -> EphemeralGateLaunchContext:
         from tooling.acceptance.provisioners.mobile_social_identity import (
             CAPABILITY_ID,
-            MobileSocialIdentityHandler,
         )
         if (
             gate_id != "mobile-social-ios-native"
@@ -9841,20 +11275,11 @@ class MobileSocialIOSSimulatorProvisioner(
                 reason="iOS Social identity preparation requires its ready owner",
                 resource=CAPABILITY_ID,
             )
-        service = self._manifest.to_dict()["services"]["station"]
-        handler = MobileSocialIdentityHandler(
-            session_factory=lambda client_id: (
-                MobileStationLifecycleSimulatorProvisioner
-                ._new_appium_session(self, client_id)
-            ),
-            station_url=service["endpoint"],
-            station_peer_id=service["runtimeIdentity"],
-        )
         context = EphemeralGateLaunchContext(
             required_capabilities=required_capabilities,
             request_timeout_seconds=180,
         )
-        context.register_capability(CAPABILITY_ID, handler)
+        self._register_retained_actor_identity(context)
         return context
 
 
@@ -9895,6 +11320,151 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
             MobileSimulatorAppiumCapabilityHandler | None
         ) = None
         self._appium_cleanup_registered = False
+        self._same_station_catalog: EnvironmentContract | None = None
+        self._same_station_gate_id: str | None = None
+        if not self.resets_actor_continuity:
+            self._actor_identity_seed_provider = self._retained_actor_identity_seed
+
+    def _retained_actor_identity_seed(
+        self, station_peer_id: str, actor_ptid: str, actor: str,
+    ) -> bytes:
+        services = tuple(
+            service for service in self._manifest.services.values()
+            if service.service_kind == "station" and service.runtime_identity == station_peer_id
+        ) if self._manifest is not None else ()
+        if len(services) != 1 or actor not in ACTOR_ACCOUNTS:
+            raise BlockedError(
+                reason="Retained mixed Actor requires one attested Station",
+                resource=f"{self.environment_id}:actor-identity:{actor}",
+            )
+        identity = resolve_existing_preset_actor_identity(
+            station_url=services[0].endpoint, station_peer_id=station_peer_id,
+            role=actor, account=ACTOR_ACCOUNTS[actor], password=ACTOR_PASSWORD,
+            device_policy="persistent-acceptance",
+        )
+        if identity.actor.ptid != actor_ptid:
+            raise BlockedError(
+                reason="Retained mixed Actor differs from its Fixture",
+                resource=f"{self.environment_id}:actor-identity:{actor}",
+            )
+        seed = _read_private_seed(
+            _identity_key_path(Path(identity.fixture.root), station_peer_id, actor_ptid),
+            resource=f"fixture-identity:{actor}",
+        )
+        try:
+            return bytes(seed)
+        finally:
+            seed[:] = b"\x00" * len(seed)
+
+    def _load_overlay(self) -> dict[str, Any]:
+        overlay = super()._load_overlay()
+        if getattr(self, "_same_station_gate_id", None) == SOCIAL_SAME_STATION_MIXED_GATE_ID:
+            overlay["harness"]["required_actions"] = self._same_station_social_harness_actions(overlay)
+        return overlay
+
+    def _same_station_social_harness_actions(self, overlay: Mapping[str, Any]) -> list[str]:
+        by_gate = overlay.get("gate_harness_actions")
+        actions = by_gate.get(SOCIAL_SAME_STATION_MIXED_GATE_ID) if isinstance(by_gate, Mapping) else None
+        if (
+            not isinstance(actions, list)
+            or not all(isinstance(action, str) for action in actions)
+            or len(actions) != len(SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS)
+            or set(actions) != SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
+        ):
+            raise BlockedError(
+                reason="Same-Station Social requires its exact production Harness actions",
+                resource=f"{self.environment_id}:social-harness",
+            )
+        return actions
+
+    def prepare_fixture_authority(self, *, budget_seconds: float) -> dict[str, str]:
+        self._select_same_station_topology(self.evidence_run.gate_id)
+        return super().prepare_fixture_authority(budget_seconds=budget_seconds)
+
+    def _select_same_station_topology(self, gate_id: str) -> None:
+        scopes = {
+            SOCIAL_SAME_STATION_MIXED_GATE_ID: (
+                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "bob"},
+            ),
+            "chat-lifecycle-mixed-client-same-station-e2e": (
+                "station-primary", {"desktop-alice": "alice", "sim-ios-peer": "bob"},
+            ),
+            "chat-lifecycle-mixed-client-multi-device-e2e": (
+                "station-secondary",
+                {"desktop-alice": "alice", "desktop-bob": "bob", "sim-ios": "bob"},
+            ),
+        }
+        scope = scopes.get(gate_id)
+        if scope is None:
+            return
+        if self._same_station_catalog is not None:
+            return
+        service_id, actors = scope
+        catalog = self.contract
+        overlay = self._load_overlay()
+        if gate_id == SOCIAL_SAME_STATION_MIXED_GATE_ID:
+            self._same_station_social_harness_actions(overlay)
+        selected = super()._clients_for_gate(gate_id, overlay)
+        if (
+            {client.id: client.actor for client in selected} != actors
+            or {client.service_bindings["station"].service_id for client in selected}
+            != {service_id}
+        ):
+            raise BlockedError(
+                reason=f"Same-Station native {gate_id} requires its declared actors on {service_id}",
+                resource="chat-mixed-native:same-station-topology",
+            )
+        # Keep the complete catalog for validating unrelated Gate variants.
+        # Only the selected service participates in authority, equipment and reset.
+        self._same_station_catalog = catalog
+        self._same_station_gate_id = gate_id
+        self.resets_actor_continuity = False
+        self._actor_identity_seed_provider = self._retained_actor_identity_seed
+        if gate_id == SOCIAL_SAME_STATION_MIXED_GATE_ID:
+            self.child_harness_actions = SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
+        self.contract = dataclasses.replace(
+            catalog,
+            services={service_id: catalog.services[service_id]},
+            clients=selected,
+        )
+        self.station_profile_keys = {
+            service_id: MOBILE_SOCIAL_STATION_PROFILE_KEYS[service_id],
+        }
+        self.required_mobile_client_count = 1
+        self.allowed_desktop_client_sets = (
+            frozenset(client.id for client in selected if client.runtime == "native-tauri"),
+        )
+
+    def _clients_for_gate(
+        self, gate_id: str, overlay: Mapping[str, Any],
+        *, contract: EnvironmentContract | None = None,
+    ) -> tuple[EnvironmentClient, ...]:
+        return super()._clients_for_gate(
+            gate_id, overlay,
+            contract=contract or self._same_station_catalog or self.contract,
+        )
+
+    def _new_base_provisioner(
+        self, contract: EnvironmentContract, source_commit: str,
+    ) -> MobileSimulatorProvisioner:
+        if (
+            self._same_station_catalog is None
+            or self.base_factory is not MobileSimulatorProvisioner
+        ):
+            return super()._new_base_provisioner(contract, source_commit)
+        return SelectedMobileSimulatorProvisioner(
+            contract,
+            clients=tuple(
+                client for client in load_mobile_simulator_spec().clients
+                if client.id in {
+                    declared.id for declared in self.contract.clients
+                    if declared.runtime == "tauri-ios-simulator"
+                } and client.platform == "ios"
+            ),
+            runtime_source_commit=source_commit,
+            repo_root=REPO_ROOT,
+            build_environment=self._transport_environment,
+        )
 
     def provision(self, gate_id: str) -> RuntimeManifest:
         if gate_id not in self.gate_ids:
@@ -9904,6 +11474,7 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
                 reason=f"unsupported Chat mixed-native Gate: {gate_id}",
                 resource=f"gate-environment:{gate_id}",
             )
+        self._select_same_station_topology(gate_id)
         manifest = super().provision(gate_id)
         if (
             manifest.is_blocked()
@@ -9974,7 +11545,7 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
                 ._public_simulator_resources(
                     manifest.simulator_resources,
                     overlay,
-                    client_ids=("sim-ios", "sim-ios-peer"),
+                    client_ids=tuple(client.id for client in mobile_clients),
                     environment_id=self.environment_id,
                 )
             )
@@ -10054,6 +11625,7 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
             child_harness_actions=self.child_harness_actions,
             harness_result_projector=self._project_chat_harness_result,
             actor_manifest=actor_manifest,
+            actor_identity_seed_provider=self._actor_identity_seed_provider,
             sensitive_values=self._raw_authority_values(),
         )
         context = EphemeralGateLaunchContext(
@@ -10128,11 +11700,28 @@ class SocialCrossStationMobileDesktopProvisioner(
         "runtime/social-cross-station-mobile-desktop-actors.json"
     )
     cross_station_friendship_roles = ("alice", "bob")
+    allowed_desktop_client_sets = (frozenset({"desktop-alice"}),)
+    required_mobile_client_count = 2
     reset_cross_station_follow_edges = True
     gate_ids = SOCIAL_CROSS_STATION_MIXED_GATE_IDS
     child_harness_actions = (
         SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS
     )
+
+    def _new_base_provisioner(
+        self, contract: EnvironmentContract, source_commit: str,
+    ) -> MobileSimulatorProvisioner:
+        if self.base_factory is not MobileSimulatorProvisioner:
+            return super()._new_base_provisioner(contract, source_commit)
+        return SelectedMobileSimulatorProvisioner(
+            contract,
+            clients=tuple(client for client in load_mobile_simulator_spec().clients
+                          if client.id in {"sim-ios", "sim-ios-peer"}
+                          and client.platform == "ios"),
+            runtime_source_commit=source_commit,
+            repo_root=REPO_ROOT,
+            build_environment=self._transport_environment,
+        )
 
 
 class StationAccessNativeProvisioner(ChatMixedNativeProvisioner):
@@ -10145,7 +11734,8 @@ class StationAccessNativeProvisioner(ChatMixedNativeProvisioner):
     cross_station_friendship_gate_ids = frozenset(
         {"station-access-federation-boundary-e2e"}
     )
-    requires_actor_reset = True
+    requires_fixture_mutation = True
+    resets_actor_continuity = False
     derives_fixture_federation_id = False
     fixture_federation_context_gate_ids = frozenset(
         {"station-access-federation-boundary-e2e"}

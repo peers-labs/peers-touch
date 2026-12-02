@@ -205,39 +205,23 @@ enum StationOperation {
     },
     MomentsTimeline {
         timeline_type: i32,
+        actor_ptid: Option<String>,
+        sort: Option<i32>,
         cursor: Option<String>,
         limit: u32,
     },
     MomentsPostGet {
         post_id: String,
+        home_station: Option<String>,
     },
-    MomentsDelete {
+    MomentsPrivateDelete {
         post_id: String,
-    },
-    MomentsReact {
-        post_id: String,
-        reaction_kind: i32,
-    },
-    MomentsUnreact {
-        post_id: String,
-        reaction_kind: i32,
     },
     MomentsCommentsList {
         post_id: String,
         cursor: Option<String>,
         limit: u32,
         anchor_comment_id: Option<String>,
-    },
-    MomentsCommentCreate {
-        post_id: String,
-        content: String,
-        reply_to_comment_id: Option<String>,
-    },
-    MomentsCommentDelete {
-        comment_id: String,
-    },
-    MomentsCreate {
-        body_bytes: Vec<u8>,
     },
     OssDownload {
         key: String,
@@ -305,13 +289,8 @@ impl StationOperation {
             Self::SocialCircleMembersRemove { .. } => "social_circle_members_remove",
             Self::MomentsTimeline { .. } => "moments_timeline",
             Self::MomentsPostGet { .. } => "moments_post_get",
-            Self::MomentsDelete { .. } => "moments_delete",
-            Self::MomentsReact { .. } => "moments_react",
-            Self::MomentsUnreact { .. } => "moments_unreact",
+            Self::MomentsPrivateDelete { .. } => "moments_private_delete",
             Self::MomentsCommentsList { .. } => "moments_comments_list",
-            Self::MomentsCommentCreate { .. } => "moments_comment_create",
-            Self::MomentsCommentDelete { .. } => "moments_comment_delete",
-            Self::MomentsCreate { .. } => "moments_create",
             Self::OssDownload { .. } => "oss_download",
             Self::PresenceHeartbeat { .. } => "presence_heartbeat",
             Self::PresenceOffline { .. } => "presence_offline",
@@ -328,9 +307,9 @@ impl StationOperation {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StationTransportResponse {
-    status: u16,
-    content_type: String,
-    body_bytes: Vec<u8>,
+    pub(crate) status: u16,
+    pub(crate) content_type: String,
+    pub(crate) body_bytes: Vec<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -609,6 +588,30 @@ pub(crate) async fn execute_native_json(
         .map_err(|error| request_error(operation_id, &error))?;
     let projection = response_projection(operation_id, response).await?;
     Ok((projection.status, projection.body_bytes))
+}
+
+/// Native only; no renderer-supplied route, account, credentials or headers.
+pub(crate) async fn execute_native_protobuf(
+    session: &AuthenticatedNativeSession,
+    path: &'static str,
+    query: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+) -> MobileResult<StationTransportResponse> {
+    const OP: &str = "native_protobuf";
+    const MEDIA: &str = "application/protobuf";
+    let mut url = fixed_url(session, path)?;
+    if !query.is_empty() {
+        url.query_pairs_mut().extend_pairs(query.iter().copied());
+    }
+    let method = if body.is_some() { Method::POST } else { Method::GET };
+    let client = authenticated_client(REQUEST_TIMEOUT, OP)?;
+    let mut request = authenticated_request_with_accept(&client, session, method, url, MEDIA);
+    if let Some(body) = body {
+        bounded_bytes(&body, MAX_BINARY_REQUEST_BYTES, OP)?;
+        request = request.header(CONTENT_TYPE, MEDIA).body(body);
+    }
+    let response = request.send().await.map_err(|error| request_error(OP, &error))?;
+    response_projection_bounded(OP, response, 4 * 1024 * 1024).await
 }
 
 pub(crate) async fn upload_native_file(
@@ -1035,6 +1038,8 @@ fn build_request(
         )?,
         StationOperation::MomentsTimeline {
             timeline_type,
+            actor_ptid,
+            sort,
             cursor,
             limit,
         } => {
@@ -1043,70 +1048,35 @@ fn build_request(
             url.query_pairs_mut()
                 .append_pair("type", &timeline_type.to_string())
                 .append_pair("limit", &limit.to_string());
+            if let Some(actor) = actor_ptid {
+                let actor = clean_id(actor, "actor_ptid")?;
+                url.query_pairs_mut().append_pair("actor_ptid", &actor);
+            }
+            if let Some(sort) = sort {
+                url.query_pairs_mut().append_pair("sort", &sort.to_string());
+            }
             if let Some(cursor) = clean_optional(cursor.unwrap_or_default(), 2048, "cursor")? {
                 url.query_pairs_mut().append_pair("cursor", &cursor);
             }
             authenticated_request(client, session, Method::GET, url)
         }
-        StationOperation::MomentsPostGet { post_id } => authenticated_request(
-            client,
-            session,
-            Method::GET,
-            url_with_segments(
-                session,
-                MOMENTS_RESOURCE_PATH,
-                &[clean_id(post_id, "post_id")?],
-            )?,
-        ),
-        StationOperation::MomentsDelete { post_id } => authenticated_request(
-            client,
-            session,
-            Method::DELETE,
-            url_with_segments(
-                session,
-                MOMENTS_RESOURCE_PATH,
-                &[clean_id(post_id, "post_id")?],
-            )?,
-        ),
-        StationOperation::MomentsReact {
-            post_id,
-            reaction_kind,
-        } => {
+        StationOperation::MomentsPostGet { post_id, home_station } => {
             let post_id = clean_id(post_id, "post_id")?;
-            let url = url_with_segments(
-                session,
-                MOMENTS_RESOURCE_PATH,
-                &[post_id.clone(), "react".to_string()],
-            )?;
-            authenticated_request(client, session, Method::POST, url)
-                .header(CONTENT_TYPE, "application/json")
-                .body(
-                    serde_json::to_vec(&json!({
-                        "post_id": post_id,
-                        "kind": reaction_kind,
-                    }))
-                    .map_err(|_| transport_error("moments_react", "encode"))?,
-                )
+            let segments = match home_station {
+                Some(home) => vec!["by-ref".into(), clean_required(home, 255, "home_station")?, post_id],
+                None => vec![post_id],
+            };
+            authenticated_request(
+                client, session, Method::GET,
+                url_with_segments(session, MOMENTS_RESOURCE_PATH, &segments)?,
+            )
         }
-        StationOperation::MomentsUnreact {
-            post_id,
-            reaction_kind,
-        } => {
+        StationOperation::MomentsPrivateDelete { post_id } => {
             let post_id = clean_id(post_id, "post_id")?;
-            let url = url_with_segments(
-                session,
-                MOMENTS_RESOURCE_PATH,
-                &[post_id.clone(), "unreact".to_string()],
-            )?;
-            authenticated_request(client, session, Method::POST, url)
-                .header(CONTENT_TYPE, "application/json")
-                .body(
-                    serde_json::to_vec(&json!({
-                        "post_id": post_id,
-                        "kind": reaction_kind,
-                    }))
-                    .map_err(|_| transport_error("moments_unreact", "encode"))?,
-                )
+            if !post_id.parse::<ulid::Ulid>().is_ok_and(|id| id.to_string() == post_id) {
+                return Err(transport_error("moments_private_delete", "private_id_required"));
+            }
+            authenticated_request(client, session, Method::DELETE, url_with_segments(session, MOMENTS_RESOURCE_PATH, &[post_id])?)
         }
         StationOperation::MomentsCommentsList {
             post_id,
@@ -1134,56 +1104,6 @@ fn build_request(
                 url.query_pairs_mut().append_pair("anchor_comment_id", &anchor);
             }
             authenticated_request(client, session, Method::GET, url)
-        }
-        StationOperation::MomentsCommentCreate {
-            post_id,
-            content,
-            reply_to_comment_id,
-        } => {
-            let content = clean_required(content, 32 * 1024, "content")?;
-            let reply_to_comment_id = clean_optional(
-                reply_to_comment_id.unwrap_or_default(),
-                512,
-                "reply_to_comment_id",
-            )?;
-            let url = url_with_segments(
-                session,
-                MOMENTS_RESOURCE_PATH,
-                &[clean_id(post_id, "post_id")?, "comments".to_string()],
-            )?;
-            let mut body = serde_json::Map::new();
-            body.insert("content".to_string(), Value::String(content));
-            if let Some(reply) = reply_to_comment_id {
-                body.insert("reply_to_comment_id".to_string(), Value::String(reply));
-            }
-            authenticated_request(client, session, Method::POST, url)
-                .header(CONTENT_TYPE, "application/json")
-                .body(
-                    serde_json::to_vec(&Value::Object(body))
-                        .map_err(|_| transport_error("moments_comment_create", "encode"))?,
-                )
-        }
-        StationOperation::MomentsCommentDelete { comment_id } => authenticated_request(
-            client,
-            session,
-            Method::DELETE,
-            url_with_segments(
-                session,
-                &["api", "v1", "social", "comments"],
-                &[clean_id(comment_id, "comment_id")?],
-            )?,
-        ),
-        StationOperation::MomentsCreate { body_bytes } => {
-            bounded_bytes(&body_bytes, MAX_BINARY_REQUEST_BYTES, "moments_create")?;
-            authenticated_request(
-                client,
-                session,
-                Method::POST,
-                fixed_url(session, "/api/v1/social/moments")?,
-            )
-            .header(CONTENT_TYPE, "application/x-protobuf")
-            .header(ACCEPT, "application/x-protobuf")
-            .body(body_bytes)
         }
         StationOperation::OssDownload { key } => {
             let mut url = fixed_url(session, "/sub-oss/file")?;
@@ -1373,11 +1293,21 @@ fn authenticated_request(
     method: Method,
     url: Url,
 ) -> RequestBuilder {
+    authenticated_request_with_accept(client, session, method, url, "application/json")
+}
+
+fn authenticated_request_with_accept(
+    client: &Client,
+    session: &AuthenticatedNativeSession,
+    method: Method,
+    url: Url,
+    accept: &'static str,
+) -> RequestBuilder {
     client
         .request(method, url)
         .header(AUTHORIZATION, format!("Bearer {}", session.access_token()))
         .header("X-Device-ID", session.device_id())
-        .header(ACCEPT, "application/json")
+        .header(ACCEPT, accept)
 }
 
 fn json_request(
@@ -1397,7 +1327,15 @@ fn json_request(
 
 async fn response_projection(
     operation_id: &str,
+    response: Response,
+) -> MobileResult<StationTransportResponse> {
+    response_projection_bounded(operation_id, response, MAX_RESPONSE_BYTES).await
+}
+
+async fn response_projection_bounded(
+    operation_id: &str,
     mut response: Response,
+    maximum: usize,
 ) -> MobileResult<StationTransportResponse> {
     let status = response.status().as_u16();
     let content_type = response
@@ -1412,7 +1350,7 @@ async fn response_projection(
         .await
         .map_err(|error| request_error(operation_id, &error))?
     {
-        if body_bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+        if body_bytes.len().saturating_add(chunk.len()) > maximum {
             return Err(transport_error(operation_id, "response_too_large"));
         }
         body_bytes.extend_from_slice(&chunk);
@@ -1711,15 +1649,15 @@ mod tests {
     #[test]
     fn moment_delete_is_a_typed_post_scoped_operation() {
         let operation = serde_json::from_value::<StationOperation>(json!({
-            "operationId": "moments_delete",
+            "operationId": "moments_private_delete",
             "post_id": "post-1"
         }))
         .unwrap();
 
-        assert_eq!(operation.id(), "moments_delete");
+        assert_eq!(operation.id(), "moments_private_delete");
         assert!(matches!(
             operation,
-            StationOperation::MomentsDelete { post_id } if post_id == "post-1"
+            StationOperation::MomentsPrivateDelete { post_id } if post_id == "post-1"
         ));
     }
 

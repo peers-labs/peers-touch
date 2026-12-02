@@ -320,6 +320,36 @@ func (c *ProductionComposition) syncFederatedAuthorityEvents(
 	sourceFollowerStationPeerID string,
 	request *chatmodel.SyncAuthorityConversationEventsRequest,
 ) (*chatmodel.SyncAuthorityConversationEventsResponse, error) {
+	if request.GetForActorRecovery() {
+		claims := httpadapter.GetVerifiedClaims(ctx)
+		if claims == nil || claims.Issuer != sourceFollowerStationPeerID || strings.TrimSpace(claims.Subject) == "" {
+			return nil, server.Forbidden("recovery history requires an authenticated Home Station actor")
+		}
+		response, err := c.readRecoveryHistory(
+			ctx,
+			valueobject.ConversationID(request.GetConversationId()),
+			valueobject.PTID(claims.Subject),
+			valueobject.StationID(sourceFollowerStationPeerID),
+			valueobject.FederationID(request.GetFederationId()),
+			valueobject.AuthorityEpoch(request.GetAuthorityEpoch()),
+			request.GetAfterGroupSeq(),
+			request.GetLimit(),
+		)
+		if err != nil {
+			return nil, err
+		}
+		result := &chatmodel.SyncAuthorityConversationEventsResponse{
+			RecoveryHead:         response.GetHead(),
+			Events:               response.GetEvents(),
+			RecoverySigningKeyId: c.federationSenderSignerKeyID(),
+		}
+		signed, err := recoveryHistorySigningBytes(request, result)
+		if err != nil {
+			return nil, err
+		}
+		result.RecoverySignature, err = c.federationSign(ctx, signed)
+		return result, err
+	}
 	var records []domainevent.Record
 	err := c.UnitOfWork.Execute(ctx, func(transaction ports.Transaction) error {
 		active, err := transaction.Federation.IsActiveStation(

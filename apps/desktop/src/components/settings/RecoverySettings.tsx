@@ -203,12 +203,14 @@ function AuthenticatedRecoverySettings() {
   const identity = useMessagingRecoveryStore((s) => s.identity);
   const backupExists = useMessagingRecoveryStore((s) => s.exists);
   const latestRevision = useMessagingRecoveryStore((s) => s.latest);
+  const pendingBackup = useMessagingRecoveryStore((s) => s.pending);
   const creating = useMessagingRecoveryStore((s) => s.creating);
   const restoring = useMessagingRecoveryStore((s) => s.restoring);
   const loading = useMessagingRecoveryStore((s) => s.loading);
   const error = useMessagingRecoveryStore((s) => s.error);
   const refresh = useMessagingRecoveryStore((s) => s.refresh);
   const createRevision = useMessagingRecoveryStore((s) => s.createRevision);
+  const retryRevision = useMessagingRecoveryStore((s) => s.retryRevision);
   const restoreLatest = useMessagingRecoveryStore((s) => s.restoreLatest);
 
   const [recoveryWords, setRecoveryWords] = useState<string[] | null>(null);
@@ -231,14 +233,16 @@ function AuthenticatedRecoverySettings() {
   };
 
   const handleCreateBackup = async () => {
-    if (!recoveryWords || recoveryWords.length !== 24) {
+    if (!pendingBackup && (!recoveryWords || recoveryWords.length !== 24)) {
       notifyError(t('provider.account.recovery.noRecoveryKey'));
       return;
     }
 
     try {
-      await createRevision(recoveryWords.join(' '));
-      notifySuccess(t('provider.account.recovery.backupCreated'));
+      const result = pendingBackup
+        ? await retryRevision(pendingBackup.revisionId)
+        : await createRevision(recoveryWords!.join(' '));
+      if (result.recoveryPoolReady) notifySuccess(t('provider.account.recovery.backupCreated'));
     } catch (err) {
       log.error('RecoverySettings', 'backup creation failed', { err });
       notifyError(t('provider.account.recovery.backupFailed'));
@@ -342,8 +346,14 @@ function AuthenticatedRecoverySettings() {
             ) : null}
           </div>
 
+        {pendingBackup && (
+          <Alert tone="warning" title={t(pendingBackup.receiptVerified
+            ? 'provider.account.recovery.pendingKeys'
+            : 'provider.account.recovery.pendingConfirmation')} />
+        )}
+
         {/* Recovery Phrase Generation */}
-        {identity?.ready && (
+        {identity?.ready && (!pendingBackup || recoveryWords) && (
           <SettingsRow
             label={t('provider.account.recovery.recoveryKey')}
             description={t('provider.account.recovery.recoveryKeyDesc')}
@@ -376,7 +386,7 @@ function AuthenticatedRecoverySettings() {
           {identity?.ready && (
             <Tooltip
               label={
-                !recoveryWords
+                !recoveryWords && !pendingBackup
                   ? t('provider.account.recovery.generateFirstTooltip')
                   : ''
               }
@@ -387,9 +397,11 @@ function AuthenticatedRecoverySettings() {
                 emphasis="primary"
                 leading={<Icon iconId="upload" size={14} />}
                 execution={creating ? 'pending' : 'idle'}
-                label={t('provider.account.recovery.createBackup')}
-                availability={(!recoveryWords || busy)
-                  ? { kind: 'disabled', reason: t('provider.account.recovery.createBackup') }
+                label={t(pendingBackup
+                  ? 'provider.account.recovery.retryBackup'
+                  : 'provider.account.recovery.createBackup')}
+                availability={((!recoveryWords && !pendingBackup) || busy)
+                  ? { kind: 'disabled', reason: t('provider.account.recovery.generateFirstTooltip') }
                   : undefined}
                 onActivate={() => void handleCreateBackup()}
               />

@@ -13,6 +13,8 @@ const (
 	ErrorCodeArchiveIntegrity  ErrorCode = "archive_integrity"
 	ErrorCodeArchiveTooLarge   ErrorCode = "archive_too_large"
 	ErrorCodeRevisionConflict  ErrorCode = "revision_conflict"
+	ErrorCodeHeadConflict      ErrorCode = "recovery_head_conflict"
+	ErrorCodeEpochUncommitted  ErrorCode = "recovery_epoch_uncommitted"
 	ErrorCodeRevisionNotFound  ErrorCode = "revision_not_found"
 	ErrorCodeDependencyFailure ErrorCode = "dependency_failure"
 	ErrorCodePersistence       ErrorCode = "persistence_failure"
@@ -24,6 +26,16 @@ type Error struct {
 	Field     string
 	Detail    string
 	Cause     error
+	Head      *Head
+}
+
+func NewHeadConflict(operation string, head Head) error {
+	return &Error{
+		Code:      ErrorCodeHeadConflict,
+		Operation: operation,
+		Field:     "expected_head",
+		Head:      &head,
+	}
 }
 
 func (e *Error) Error() string {

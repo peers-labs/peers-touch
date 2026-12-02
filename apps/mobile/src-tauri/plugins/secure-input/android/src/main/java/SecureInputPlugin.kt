@@ -7,6 +7,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.WindowManager
 import android.widget.EditText
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -20,6 +21,7 @@ private const val ACCEPTANCE_SECRET_FILE_ENVIRONMENT =
     "PEERS_TOUCH_ACCEPTANCE_RECOVERY_SECRET_FILE"
 private const val PRIVATE_SOCIAL_RECOVERY_PURPOSE = "private_social_recovery"
 private const val ACTOR_IDENTITY_RECOVERY_PURPOSE = "actor_identity_recovery"
+private const val BACKUP_CONFIRMATION_PURPOSE = "backup_confirmation"
 private const val MAXIMUM_SECRET_BYTES = 1024
 private const val AUTOFILL_ACCESSIBILITY_ID = "peers-touch.secure-input.autofill"
 
@@ -30,6 +32,7 @@ class SecretInputArgs {
     var lifecycleGeneration: Long = 0
     var deadlineMs: Long = 0
     var acceptanceAutofillAllowed: Boolean = false
+    var backupPhrase: String? = null
 }
 
 private data class ActiveSecretInput(
@@ -46,6 +49,12 @@ class SecureInputPlugin(private val activity: Activity) : Plugin(activity) {
     private val handler = Handler(Looper.getMainLooper())
     private var activeInput: ActiveSecretInput? = null
 
+    override fun onPause(activity: AppCompatActivity) {
+        if (activeInput?.args?.purpose == BACKUP_CONFIRMATION_PURPOSE) {
+            complete(outcome = "cancelled")
+        }
+    }
+
     @Command
     fun requestSecret(invoke: Invoke) {
         val args = try {
@@ -57,12 +66,19 @@ class SecureInputPlugin(private val activity: Activity) : Plugin(activity) {
             )
             return
         }
+        val backupPhrase = args.backupPhrase
+        args.backupPhrase = null
+        val isBackup = args.purpose == BACKUP_CONFIRMATION_PURPOSE
         if (
             args.requestId.trim().isEmpty()
             || (
                 args.purpose != PRIVATE_SOCIAL_RECOVERY_PURPOSE
                     && args.purpose != ACTOR_IDENTITY_RECOVERY_PURPOSE
+                    && !isBackup
                 )
+            || (isBackup && (backupPhrase?.trim()?.split(Regex("\\s+"))?.size != 24
+                    || args.acceptanceAutofillAllowed))
+            || (!isBackup && backupPhrase != null)
             || args.lifecycleGeneration <= 0
             || args.deadlineMs < 1_000
             || args.deadlineMs > 300_000
@@ -74,11 +90,11 @@ class SecureInputPlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
         activity.runOnUiThread {
-            present(args, invoke)
+            present(args, backupPhrase, invoke)
         }
     }
 
-    private fun present(args: SecretInputArgs, invoke: Invoke) {
+    private fun present(args: SecretInputArgs, backupPhrase: String?, invoke: Invoke) {
         if (activeInput != null) {
             resolve(
                 invoke,
@@ -90,14 +106,15 @@ class SecureInputPlugin(private val activity: Activity) : Plugin(activity) {
         }
 
         val field = EditText(activity).apply {
-            hint = activity.getString(R.string.secure_input_recovery_placeholder)
+            hint = activity.getString(if (backupPhrase == null)
+                R.string.secure_input_recovery_placeholder else R.string.secure_input_backup_placeholder)
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_PASSWORD or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE
             isSingleLine = false
             minLines = 3
             importantForAutofill = EditText.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            contentDescription = activity.getString(R.string.secure_input_recovery_placeholder)
+            contentDescription = hint
         }
         val acceptanceAutofillAvailable = args.acceptanceAutofillAllowed &&
             !System.getenv(ACCEPTANCE_SECRET_FILE_ENVIRONMENT).isNullOrBlank()
@@ -105,26 +122,32 @@ class SecureInputPlugin(private val activity: Activity) : Plugin(activity) {
             args.purpose == ACTOR_IDENTITY_RECOVERY_PURPOSE
         val builder = AlertDialog.Builder(activity)
             .setTitle(
-                if (actorIdentityRecovery) {
+                if (backupPhrase != null) {
+                    R.string.secure_input_backup_title
+                } else if (actorIdentityRecovery) {
                     R.string.secure_input_actor_identity_recovery_title
                 } else {
                     R.string.secure_input_recovery_title
                 },
             )
             .setMessage(
-                if (actorIdentityRecovery) {
-                    R.string.secure_input_actor_identity_recovery_message
+                if (backupPhrase != null) {
+                    activity.getString(R.string.secure_input_backup_message) + "\n\n" + backupPhrase
+                } else if (actorIdentityRecovery) {
+                    activity.getString(R.string.secure_input_actor_identity_recovery_message)
                 } else {
-                    R.string.secure_input_recovery_message
+                    activity.getString(R.string.secure_input_recovery_message)
                 },
             )
             .setView(field)
             .setNegativeButton(R.string.secure_input_cancel, null)
-            .setPositiveButton(R.string.secure_input_recover, null)
+            .setPositiveButton(if (backupPhrase == null) R.string.secure_input_recover
+                else R.string.secure_input_backup_confirm, null)
         if (acceptanceAutofillAvailable) {
             builder.setNeutralButton(R.string.secure_input_acceptance_autofill, null)
         }
         val dialog = builder.create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val flagAlreadySet =
             activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
         if (!flagAlreadySet) {
@@ -182,6 +205,7 @@ class SecureInputPlugin(private val activity: Activity) : Plugin(activity) {
         activeInput = null
         handler.removeCallbacks(active.deadline)
         active.field.text?.clear()
+        active.dialog.setMessage(null)
         active.dialog.dismiss()
         if (active.secureFlagAdded) {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

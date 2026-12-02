@@ -6,3 +6,7 @@
 "recover" = "恢复";
 "cancel" = "取消";
 "acceptance_autofill" = "填充恢复短语";
+"backup_title" = "保存助记词";
+"backup_message" = "按顺序抄下全部 24 个词并妥善保管。输入最后四个词确认。";
+"backup_placeholder" = "最后四个词";
+"backup_confirm" = "创建备份";

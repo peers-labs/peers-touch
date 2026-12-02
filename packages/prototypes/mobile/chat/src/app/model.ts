@@ -17,7 +17,7 @@ import {
   type Conversation as SharedConversation,
 } from '../../../../shared/ui-system/chat/chat-data';
 import {
-  MOMENT_SEEDS, PEOPLE_SEEDS, CIRCLE_SEEDS, GROUP_SEEDS, VIEWER, VIEWER_COVER,
+  MOMENT_SEEDS, PEOPLE_SEEDS, CIRCLE_SEEDS, GROUP_SEEDS, VIEWER,
   type Moment as SharedMoment, type Person as SharedMomentPerson,
   type Circle as SharedCircle, type AudienceGroup, type AudienceKind,
 } from '../../../../shared/ui-system/moments/moments-data';
@@ -230,7 +230,6 @@ export const PROFILE = {
   station: '松绿书屋站',
   localTag: '本机身份',
   ptid: 'ptid:3f9a7c21:8c2e04ab',
-  cover: VIEWER_COVER,
   posts: 12,
   follows: 86,
   followers: 104,
@@ -289,6 +288,8 @@ export type ProductScenario =
   | 'station-offline'
   | 'long-lists'
   | 'long-content'
+  | 'primary-continuity'
+  | 'me-cover'
   // Access gate evidence surfaces — each deep-links one Station-advertised
   // decision state, mirroring the native entry fixture vocabulary.
   | 'gate-login'
@@ -410,7 +411,7 @@ export function createInitialState(scenario: ProductScenario = 'default'): AppSt
   const long = scenario === 'long-lists' ? makeLongLists() : null;
   const injectedAccess = scenarioAccess(scenario);
   const state: AppState = {
-    route: { tab: 'chats' },
+    route: { tab: scenario === 'me-cover' ? 'settings' : 'chats' },
     chatPane: 'chats',
     chatsSheet: 'none',
     composerOpen: false,
@@ -422,9 +423,9 @@ export function createInitialState(scenario: ProductScenario = 'default'): AppSt
     composerImages: [],
     commentsCollapsed: {},
     commentDrafts: {},
-    conversations: long?.conversations ?? conversations,
+    conversations: scenario === 'primary-continuity' ? [] : long?.conversations ?? conversations,
     messages: long?.messages ?? Object.fromEntries(conversations.map(c => [c.id, adaptMessages(c.id)])),
-    moments: MOMENT_SEEDS.map(m => ({ ...m })),
+    moments: scenario === 'primary-continuity' ? [] : MOMENT_SEEDS.map(m => ({ ...m })),
     people: long?.people ?? PEOPLE_SEEDS.map(p => adaptPerson(p, onlineNames)),
     momentPeople: PEOPLE_SEEDS.map(p => ({ ...p })),
     groups: long?.groups ?? conversations

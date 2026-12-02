@@ -915,7 +915,7 @@ fn get_actor_profile_at(
     .map_err(|error| error.to_string())
 }
 
-fn verify_profile_envelope(
+pub(crate) fn verify_profile_envelope(
     envelope: &federation::ActorProfileEnvelope,
     expected_handle: &str,
     expected_station_peer_id: &str,
@@ -1143,11 +1143,13 @@ struct StoredStationPin {
     public_key_b64: String,
 }
 
-fn pin_or_verify_station_key(
+pub(crate) fn pin_or_verify_station_key(
     storage: &SecureStorage,
     station_peer_id: &str,
     trusted: &TrustedStationSigningKey,
 ) -> Result<(), String> {
+    static PINS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _pin = PINS.lock().map_err(|_| "Station signing key pins unavailable")?;
     let key = format!(
         "secure-content.station-pin.v1.{}",
         hex(&Sha256::digest(station_peer_id.as_bytes())[..16])
@@ -1407,7 +1409,7 @@ fn canonical_ptid(value: &str) -> bool {
         && !value.as_bytes().contains(&0)
 }
 
-fn canonical_federated_handle(value: &str) -> Option<String> {
+pub(crate) fn canonical_federated_handle(value: &str) -> Option<String> {
     if value.trim().is_empty() || value.trim() != value || value.as_bytes().contains(&0) {
         return None;
     }
@@ -1673,6 +1675,7 @@ mod tests {
                 issuer_signature: vec![2; 64],
             }],
             command_id: "command-test".to_string(),
+            recovery_revision_id: String::new(),
             proof: Some(wire::ContentPreKeyClientProof {
                 input: Some(wire::ContentPreKeyClientSigningInput {
                     format_version: 1,

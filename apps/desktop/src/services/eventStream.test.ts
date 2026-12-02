@@ -86,6 +86,28 @@ describe('event stream group membership decode', () => {
     (globalThis as any).CustomEvent = originalCustomEvent;
   });
 
+  it('shares pending listener registration and disposes it if runtime teardown wins', async () => {
+    const unlistenRealtime = vi.fn();
+    const unlistenState = vi.fn();
+    let completeRealtime!: (unlisten: () => void) => void;
+    listenMock.mockImplementation((name: string) => name === 'realtime:event'
+      ? new Promise<() => void>((resolve) => { completeRealtime = resolve; })
+      : Promise.resolve(unlistenState));
+
+    const owner = installEventStreamBridge();
+    await Promise.resolve();
+    const concurrent = installEventStreamBridge();
+    teardownEventStreamBridge();
+    completeRealtime(unlistenRealtime);
+    await Promise.all([owner, concurrent]);
+
+    expect(listenMock.mock.calls.map(([name]) => name)).toEqual([
+      'realtime:event', 'realtime:connection-state',
+    ]);
+    expect(unlistenRealtime).toHaveBeenCalledOnce();
+    expect(unlistenState).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [GroupMembershipChange_Kind.TRANSFERRED, 'TRANSFERRED'],
     [GroupMembershipChange_Kind.DISSOLVED, 'DISSOLVED'],

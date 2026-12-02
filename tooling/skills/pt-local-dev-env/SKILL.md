@@ -5,6 +5,12 @@ description: Prepare worktree-isolated Peers-Touch development runtimes. Use for
 
 # Local Dev Environment
 
+Apply [the P0 protected-primary-worktree rule](../../../docs/global/workflow.md#p0-worktree)
+before inspecting or preparing this task's runtime. Use the explicitly
+selected non-primary worktree for every command and build/source binding.
+An existing primary-worktree Profile registration or non-stable environment
+capability does not authorize using the primary worktree as a task workspace.
+
 Use the canonical Make and Machine Dev entrypoints. Detailed Profile fields,
 mode behavior, port formulas, and command reference live in
 [`docs/global/local-dev-environment.md`](../../../docs/global/local-dev-environment.md).

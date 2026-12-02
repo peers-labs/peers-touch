@@ -19,6 +19,7 @@ type RecoveryApplication interface {
 		ctx context.Context,
 		command application.StoreRecoveryRevisionCommand,
 	) (application.StoreRecoveryRevisionResult, error)
+	ReadRecoveryHead(ctx context.Context, ptid string) (domain.Head, error)
 	ReadLatestRecoveryRevision(
 		ctx context.Context,
 		ptid string,
@@ -56,6 +57,10 @@ func (a *ContractAdapter) StoreRecoveryRevision(
 			"is required",
 		)
 	}
+	var expected *domain.Head
+	if head := request.GetExpectedHead(); head != nil {
+		expected = &domain.Head{RevisionID: head.GetRevisionId(), RecoveryEpoch: head.GetRecoveryEpoch(), WritesBlocked: head.GetWritesBlocked()}
+	}
 	result, err := a.application.StoreRecoveryRevision(
 		ctx,
 		application.StoreRecoveryRevisionCommand{
@@ -68,15 +73,32 @@ func (a *ContractAdapter) StoreRecoveryRevision(
 				[]byte(nil),
 				request.GetEncryptedArchiveSha256()...,
 			),
+			ExpectedHead:  expected,
+			RecoveryEpoch: request.GetRecoveryEpoch(),
 		},
 	)
 	if err != nil {
 		return nil, err
 	}
 	return &recoverymodel.StoreRecoveryRevisionResponse{
-		RevisionId: result.Revision.RevisionID,
-		CreatedAt:  timestamppb.New(result.Revision.CreatedAt),
+		RevisionId:             result.Revision.RevisionID,
+		CreatedAt:              timestamppb.New(result.Revision.CreatedAt),
+		RecoveryEpoch:          result.Revision.RecoveryEpoch,
+		EncryptedArchiveSha256: result.Revision.EncryptedArchiveSHA256,
+		ExactReplay:            result.Replay,
 	}, nil
+}
+
+func (a *ContractAdapter) ReadRecoveryHead(ctx context.Context, authenticated AuthenticatedActorDevice) (*recoverymodel.RecoveryHead, error) {
+	head, err := a.application.ReadRecoveryHead(ctx, authenticated.PTID)
+	if err != nil {
+		return nil, err
+	}
+	return headResponse(head), nil
+}
+
+func headResponse(head domain.Head) *recoverymodel.RecoveryHead {
+	return &recoverymodel.RecoveryHead{RevisionId: head.RevisionID, RecoveryEpoch: head.RecoveryEpoch, WritesBlocked: head.WritesBlocked}
 }
 
 func (a *ContractAdapter) ReadLatestRecoveryRevision(
@@ -102,5 +124,6 @@ func (a *ContractAdapter) ReadLatestRecoveryRevision(
 		EncryptedArchive:       append([]byte(nil), revision.EncryptedArchive...),
 		EncryptedArchiveSha256: append([]byte(nil), revision.EncryptedArchiveSHA256...),
 		CreatedAt:              timestamppb.New(revision.CreatedAt),
+		RecoveryEpoch:          revision.RecoveryEpoch,
 	}, nil
 }

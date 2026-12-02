@@ -18,8 +18,8 @@
  *
  * Lifetime contract:
  *
- *   - Call `installEventStreamBridge()` exactly once at app boot,
- *     before any UI subscribes. Idempotent.
+ *   - App runtime owns the bridge lifetime. Concurrent install and native
+ *     stream startup share one readiness promise.
  *   - Call `startEventStream()` after the user is authenticated so the
  *     Rust supervisor opens the SSE socket. Safe to call multiple
  *     times — the Rust side replaces in-flight supervisors.
@@ -62,41 +62,46 @@ interface RawConnectionStatePayload {
   reason?: string;
 }
 
-let unlistenRealtime: UnlistenFn | null = null;
-let unlistenConnState: UnlistenFn | null = null;
+let bridge: { ready: Promise<void>; unlisten: UnlistenFn[] } | null = null;
 
 /**
  * Install the Tauri listeners that translate raw `realtime:event`
- * frames into typed `eventBus` notifications. Must be called exactly
- * once at boot; subsequent calls are no-ops.
+ * frames into typed `eventBus` notifications.
  */
-export async function installEventStreamBridge(): Promise<void> {
-  if (unlistenRealtime || unlistenConnState) return;
-
-  try {
-    unlistenRealtime = await listen<RawRealtimeEnvelope>(REALTIME_EVENT, (event) => {
-      handleFrame(event.payload);
-    });
-  } catch (error) {
-    log.warn('eventStream', 'failed to install realtime:event listener', error);
-  }
-
-  try {
-    unlistenConnState = await listen<RawConnectionStatePayload>(
-      REALTIME_CONNECTION_STATE,
-      (event) => {
-        const payload = event.payload ?? { connected: false };
+export function installEventStreamBridge(): Promise<void> {
+  if (bridge) return bridge.ready;
+  const unlisten: UnlistenFn[] = [];
+  const ready: Promise<void> = Promise.resolve().then(async () => {
+    if (!current()) return;
+    await Promise.all([
+      register<RawRealtimeEnvelope>(REALTIME_EVENT, handleFrame),
+      register<RawConnectionStatePayload>(REALTIME_CONNECTION_STATE, (payload) => {
         eventBus.publish(EVENT.REALTIME_CONNECTION_STATE, {
-          connected: Boolean(payload.connected),
-          reason: payload.reason ?? '',
+          connected: Boolean(payload?.connected),
+          reason: payload?.reason ?? '',
         });
-      },
-    );
-  } catch (error) {
-    log.warn('eventStream', 'failed to install realtime:connection-state listener', error);
+      }),
+    ]);
+    if (current()) log.info('eventStream', 'bridge installed');
+  });
+  bridge = { ready, unlisten };
+  return ready;
+
+  function current() {
+    return bridge?.ready === ready;
   }
 
-  log.info('eventStream', 'bridge installed');
+  async function register<T>(name: string, handler: (payload: T) => void): Promise<void> {
+    try {
+      const dispose = await listen<T>(name, ({ payload }) => {
+        if (current()) handler(payload);
+      });
+      if (current()) unlisten.push(dispose);
+      else dispose();
+    } catch (error) {
+      log.warn('eventStream', `failed to install ${name} listener`, error);
+    }
+  }
 }
 
 /**
@@ -105,13 +110,10 @@ export async function installEventStreamBridge(): Promise<void> {
  * of the renderer process.
  */
 export function teardownEventStreamBridge(): void {
-  if (unlistenRealtime) {
-    try { unlistenRealtime(); } catch { /* noop */ }
-    unlistenRealtime = null;
-  }
-  if (unlistenConnState) {
-    try { unlistenConnState(); } catch { /* noop */ }
-    unlistenConnState = null;
+  const disposed = bridge;
+  bridge = null;
+  for (const dispose of disposed?.unlisten ?? []) {
+    try { dispose(); } catch { /* noop */ }
   }
 }
 
@@ -121,6 +123,9 @@ export function teardownEventStreamBridge(): void {
  */
 export async function startEventStream(sessionEpoch: number): Promise<void> {
   try {
+    const ready = installEventStreamBridge();
+    await ready;
+    if (bridge?.ready !== ready) return;
     await api.realtimeStreamStart(sessionEpoch);
   } catch (error) {
     log.warn('eventStream', 'realtimeStreamStart failed', error);

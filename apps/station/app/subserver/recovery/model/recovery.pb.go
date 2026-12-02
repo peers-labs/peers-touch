@@ -244,12 +244,15 @@ type StoreRecoveryRevisionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RevisionId    string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
 	FormatVersion uint32                 `protobuf:"varint,2,opt,name=format_version,json=formatVersion,proto3" json:"format_version,omitempty"`
-	// Encrypted deterministic OpaqueRecoveryArchiveManifest bytes. Station
-	// validates only the ciphertext hash and never observes archive sections.
+	// Versioned envelope containing encrypted archive sections. Station
+	// validates the digest and public epoch without decrypting any section.
 	EncryptedArchive       []byte `protobuf:"bytes,3,opt,name=encrypted_archive,json=encryptedArchive,proto3" json:"encrypted_archive,omitempty"`
 	EncryptedArchiveSha256 []byte `protobuf:"bytes,4,opt,name=encrypted_archive_sha256,json=encryptedArchiveSha256,proto3" json:"encrypted_archive_sha256,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Required, including on first backup (an empty head at epoch zero).
+	ExpectedHead  *RecoveryHead `protobuf:"bytes,5,opt,name=expected_head,json=expectedHead,proto3" json:"expected_head,omitempty"`
+	RecoveryEpoch uint64        `protobuf:"varint,6,opt,name=recovery_epoch,json=recoveryEpoch,proto3" json:"recovery_epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StoreRecoveryRevisionRequest) Reset() {
@@ -310,17 +313,96 @@ func (x *StoreRecoveryRevisionRequest) GetEncryptedArchiveSha256() []byte {
 	return nil
 }
 
-type StoreRecoveryRevisionResponse struct {
+func (x *StoreRecoveryRevisionRequest) GetExpectedHead() *RecoveryHead {
+	if x != nil {
+		return x.ExpectedHead
+	}
+	return nil
+}
+
+func (x *StoreRecoveryRevisionRequest) GetRecoveryEpoch() uint64 {
+	if x != nil {
+		return x.RecoveryEpoch
+	}
+	return 0
+}
+
+// Station-owned pointer for the authenticated actor. It never carries
+// archive bytes. This is also the typed body on a head conflict (HTTP 409).
+type RecoveryHead struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RevisionId    string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	RecoveryEpoch uint64                 `protobuf:"varint,2,opt,name=recovery_epoch,json=recoveryEpoch,proto3" json:"recovery_epoch,omitempty"`
+	WritesBlocked bool                   `protobuf:"varint,3,opt,name=writes_blocked,json=writesBlocked,proto3" json:"writes_blocked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *RecoveryHead) Reset() {
+	*x = RecoveryHead{}
+	mi := &file_domain_recovery_recovery_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecoveryHead) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecoveryHead) ProtoMessage() {}
+
+func (x *RecoveryHead) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_recovery_recovery_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecoveryHead.ProtoReflect.Descriptor instead.
+func (*RecoveryHead) Descriptor() ([]byte, []int) {
+	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RecoveryHead) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *RecoveryHead) GetRecoveryEpoch() uint64 {
+	if x != nil {
+		return x.RecoveryEpoch
+	}
+	return 0
+}
+
+func (x *RecoveryHead) GetWritesBlocked() bool {
+	if x != nil {
+		return x.WritesBlocked
+	}
+	return false
+}
+
+type StoreRecoveryRevisionResponse struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	RevisionId             string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
+	CreatedAt              *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	RecoveryEpoch          uint64                 `protobuf:"varint,3,opt,name=recovery_epoch,json=recoveryEpoch,proto3" json:"recovery_epoch,omitempty"`
+	EncryptedArchiveSha256 []byte                 `protobuf:"bytes,4,opt,name=encrypted_archive_sha256,json=encryptedArchiveSha256,proto3" json:"encrypted_archive_sha256,omitempty"`
+	ExactReplay            bool                   `protobuf:"varint,5,opt,name=exact_replay,json=exactReplay,proto3" json:"exact_replay,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
 func (x *StoreRecoveryRevisionResponse) Reset() {
 	*x = StoreRecoveryRevisionResponse{}
-	mi := &file_domain_recovery_recovery_proto_msgTypes[3]
+	mi := &file_domain_recovery_recovery_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -332,7 +414,7 @@ func (x *StoreRecoveryRevisionResponse) String() string {
 func (*StoreRecoveryRevisionResponse) ProtoMessage() {}
 
 func (x *StoreRecoveryRevisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_recovery_recovery_proto_msgTypes[3]
+	mi := &file_domain_recovery_recovery_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -345,7 +427,7 @@ func (x *StoreRecoveryRevisionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreRecoveryRevisionResponse.ProtoReflect.Descriptor instead.
 func (*StoreRecoveryRevisionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{3}
+	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *StoreRecoveryRevisionResponse) GetRevisionId() string {
@@ -362,6 +444,63 @@ func (x *StoreRecoveryRevisionResponse) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *StoreRecoveryRevisionResponse) GetRecoveryEpoch() uint64 {
+	if x != nil {
+		return x.RecoveryEpoch
+	}
+	return 0
+}
+
+func (x *StoreRecoveryRevisionResponse) GetEncryptedArchiveSha256() []byte {
+	if x != nil {
+		return x.EncryptedArchiveSha256
+	}
+	return nil
+}
+
+func (x *StoreRecoveryRevisionResponse) GetExactReplay() bool {
+	if x != nil {
+		return x.ExactReplay
+	}
+	return false
+}
+
+type ReadRecoveryHeadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadRecoveryHeadRequest) Reset() {
+	*x = ReadRecoveryHeadRequest{}
+	mi := &file_domain_recovery_recovery_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadRecoveryHeadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadRecoveryHeadRequest) ProtoMessage() {}
+
+func (x *ReadRecoveryHeadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_recovery_recovery_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadRecoveryHeadRequest.ProtoReflect.Descriptor instead.
+func (*ReadRecoveryHeadRequest) Descriptor() ([]byte, []int) {
+	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{5}
+}
+
 type ReadLatestRecoveryRevisionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -370,7 +509,7 @@ type ReadLatestRecoveryRevisionRequest struct {
 
 func (x *ReadLatestRecoveryRevisionRequest) Reset() {
 	*x = ReadLatestRecoveryRevisionRequest{}
-	mi := &file_domain_recovery_recovery_proto_msgTypes[4]
+	mi := &file_domain_recovery_recovery_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -382,7 +521,7 @@ func (x *ReadLatestRecoveryRevisionRequest) String() string {
 func (*ReadLatestRecoveryRevisionRequest) ProtoMessage() {}
 
 func (x *ReadLatestRecoveryRevisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_recovery_recovery_proto_msgTypes[4]
+	mi := &file_domain_recovery_recovery_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -395,7 +534,7 @@ func (x *ReadLatestRecoveryRevisionRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ReadLatestRecoveryRevisionRequest.ProtoReflect.Descriptor instead.
 func (*ReadLatestRecoveryRevisionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{4}
+	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{6}
 }
 
 type ReadLatestRecoveryRevisionResponse struct {
@@ -405,13 +544,16 @@ type ReadLatestRecoveryRevisionResponse struct {
 	EncryptedArchive       []byte                 `protobuf:"bytes,3,opt,name=encrypted_archive,json=encryptedArchive,proto3" json:"encrypted_archive,omitempty"`
 	EncryptedArchiveSha256 []byte                 `protobuf:"bytes,4,opt,name=encrypted_archive_sha256,json=encryptedArchiveSha256,proto3" json:"encrypted_archive_sha256,omitempty"`
 	CreatedAt              *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Zero means a readable legacy backup whose epoch was not established
+	// by Station. It does not authorize PreKey publication.
+	RecoveryEpoch uint64 `protobuf:"varint,6,opt,name=recovery_epoch,json=recoveryEpoch,proto3" json:"recovery_epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReadLatestRecoveryRevisionResponse) Reset() {
 	*x = ReadLatestRecoveryRevisionResponse{}
-	mi := &file_domain_recovery_recovery_proto_msgTypes[5]
+	mi := &file_domain_recovery_recovery_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -423,7 +565,7 @@ func (x *ReadLatestRecoveryRevisionResponse) String() string {
 func (*ReadLatestRecoveryRevisionResponse) ProtoMessage() {}
 
 func (x *ReadLatestRecoveryRevisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_recovery_recovery_proto_msgTypes[5]
+	mi := &file_domain_recovery_recovery_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -436,7 +578,7 @@ func (x *ReadLatestRecoveryRevisionResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ReadLatestRecoveryRevisionResponse.ProtoReflect.Descriptor instead.
 func (*ReadLatestRecoveryRevisionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{5}
+	return file_domain_recovery_recovery_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ReadLatestRecoveryRevisionResponse) GetRevisionId() string {
@@ -474,6 +616,13 @@ func (x *ReadLatestRecoveryRevisionResponse) GetCreatedAt() *timestamppb.Timesta
 	return nil
 }
 
+func (x *ReadLatestRecoveryRevisionResponse) GetRecoveryEpoch() uint64 {
+	if x != nil {
+		return x.RecoveryEpoch
+	}
+	return 0
+}
+
 var File_domain_recovery_recovery_proto protoreflect.FileDescriptor
 
 const file_domain_recovery_recovery_proto_rawDesc = "" +
@@ -495,19 +644,30 @@ const file_domain_recovery_recovery_proto_rawDesc = "" +
 	"\x0earchive_sha256\x18\x05 \x01(\fR\rarchiveSha256\x129\n" +
 	"\n" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12/\n" +
-	"\x14created_by_device_id\x18\a \x01(\tR\x11createdByDeviceId\"\xcd\x01\n" +
+	"\x14created_by_device_id\x18\a \x01(\tR\x11createdByDeviceId\"\xc6\x02\n" +
 	"\x1cStoreRecoveryRevisionRequest\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12%\n" +
 	"\x0eformat_version\x18\x02 \x01(\rR\rformatVersion\x12+\n" +
 	"\x11encrypted_archive\x18\x03 \x01(\fR\x10encryptedArchive\x128\n" +
-	"\x18encrypted_archive_sha256\x18\x04 \x01(\fR\x16encryptedArchiveSha256\"{\n" +
+	"\x18encrypted_archive_sha256\x18\x04 \x01(\fR\x16encryptedArchiveSha256\x12P\n" +
+	"\rexpected_head\x18\x05 \x01(\v2+.peers_touch.model.recovery.v1.RecoveryHeadR\fexpectedHead\x12%\n" +
+	"\x0erecovery_epoch\x18\x06 \x01(\x04R\rrecoveryEpoch\"}\n" +
+	"\fRecoveryHead\x12\x1f\n" +
+	"\vrevision_id\x18\x01 \x01(\tR\n" +
+	"revisionId\x12%\n" +
+	"\x0erecovery_epoch\x18\x02 \x01(\x04R\rrecoveryEpoch\x12%\n" +
+	"\x0ewrites_blocked\x18\x03 \x01(\bR\rwritesBlocked\"\xff\x01\n" +
 	"\x1dStoreRecoveryRevisionResponse\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x129\n" +
 	"\n" +
-	"created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"#\n" +
-	"!ReadLatestRecoveryRevisionRequest\"\x8e\x02\n" +
+	"created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12%\n" +
+	"\x0erecovery_epoch\x18\x03 \x01(\x04R\rrecoveryEpoch\x128\n" +
+	"\x18encrypted_archive_sha256\x18\x04 \x01(\fR\x16encryptedArchiveSha256\x12!\n" +
+	"\fexact_replay\x18\x05 \x01(\bR\vexactReplay\"\x19\n" +
+	"\x17ReadRecoveryHeadRequest\"#\n" +
+	"!ReadLatestRecoveryRevisionRequest\"\xb5\x02\n" +
 	"\"ReadLatestRecoveryRevisionResponse\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12%\n" +
@@ -515,7 +675,8 @@ const file_domain_recovery_recovery_proto_rawDesc = "" +
 	"\x11encrypted_archive\x18\x03 \x01(\fR\x10encryptedArchive\x128\n" +
 	"\x18encrypted_archive_sha256\x18\x04 \x01(\fR\x16encryptedArchiveSha256\x129\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt*\xb9\x02\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12%\n" +
+	"\x0erecovery_epoch\x18\x06 \x01(\x04R\rrecoveryEpoch*\xb9\x02\n" +
 	" OpaqueRecoveryArchiveSectionKind\x124\n" +
 	"0OPAQUE_RECOVERY_ARCHIVE_SECTION_KIND_UNSPECIFIED\x10\x00\x127\n" +
 	"3OPAQUE_RECOVERY_ARCHIVE_SECTION_KIND_ACTOR_IDENTITY\x10\x01\x128\n" +
@@ -536,30 +697,33 @@ func file_domain_recovery_recovery_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_recovery_recovery_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_domain_recovery_recovery_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_domain_recovery_recovery_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_domain_recovery_recovery_proto_goTypes = []any{
 	(OpaqueRecoveryArchiveSectionKind)(0),      // 0: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSectionKind
 	(*OpaqueRecoveryArchiveSection)(nil),       // 1: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSection
 	(*OpaqueRecoveryArchiveManifest)(nil),      // 2: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveManifest
 	(*StoreRecoveryRevisionRequest)(nil),       // 3: peers_touch.model.recovery.v1.StoreRecoveryRevisionRequest
-	(*StoreRecoveryRevisionResponse)(nil),      // 4: peers_touch.model.recovery.v1.StoreRecoveryRevisionResponse
-	(*ReadLatestRecoveryRevisionRequest)(nil),  // 5: peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionRequest
-	(*ReadLatestRecoveryRevisionResponse)(nil), // 6: peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionResponse
-	(*model.ActorRef)(nil),                     // 7: peers_touch.model.actor.v1.ActorRef
-	(*timestamppb.Timestamp)(nil),              // 8: google.protobuf.Timestamp
+	(*RecoveryHead)(nil),                       // 4: peers_touch.model.recovery.v1.RecoveryHead
+	(*StoreRecoveryRevisionResponse)(nil),      // 5: peers_touch.model.recovery.v1.StoreRecoveryRevisionResponse
+	(*ReadRecoveryHeadRequest)(nil),            // 6: peers_touch.model.recovery.v1.ReadRecoveryHeadRequest
+	(*ReadLatestRecoveryRevisionRequest)(nil),  // 7: peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionRequest
+	(*ReadLatestRecoveryRevisionResponse)(nil), // 8: peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionResponse
+	(*model.ActorRef)(nil),                     // 9: peers_touch.model.actor.v1.ActorRef
+	(*timestamppb.Timestamp)(nil),              // 10: google.protobuf.Timestamp
 }
 var file_domain_recovery_recovery_proto_depIdxs = []int32{
-	0, // 0: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSection.kind:type_name -> peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSectionKind
-	7, // 1: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveManifest.actor:type_name -> peers_touch.model.actor.v1.ActorRef
-	1, // 2: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveManifest.sections:type_name -> peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSection
-	8, // 3: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveManifest.created_at:type_name -> google.protobuf.Timestamp
-	8, // 4: peers_touch.model.recovery.v1.StoreRecoveryRevisionResponse.created_at:type_name -> google.protobuf.Timestamp
-	8, // 5: peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionResponse.created_at:type_name -> google.protobuf.Timestamp
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	0,  // 0: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSection.kind:type_name -> peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSectionKind
+	9,  // 1: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveManifest.actor:type_name -> peers_touch.model.actor.v1.ActorRef
+	1,  // 2: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveManifest.sections:type_name -> peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSection
+	10, // 3: peers_touch.model.recovery.v1.OpaqueRecoveryArchiveManifest.created_at:type_name -> google.protobuf.Timestamp
+	4,  // 4: peers_touch.model.recovery.v1.StoreRecoveryRevisionRequest.expected_head:type_name -> peers_touch.model.recovery.v1.RecoveryHead
+	10, // 5: peers_touch.model.recovery.v1.StoreRecoveryRevisionResponse.created_at:type_name -> google.protobuf.Timestamp
+	10, // 6: peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionResponse.created_at:type_name -> google.protobuf.Timestamp
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_domain_recovery_recovery_proto_init() }
@@ -573,7 +737,7 @@ func file_domain_recovery_recovery_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_recovery_recovery_proto_rawDesc), len(file_domain_recovery_recovery_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

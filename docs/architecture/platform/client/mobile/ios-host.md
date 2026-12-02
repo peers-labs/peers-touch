@@ -26,6 +26,9 @@ reconciliation.
   generation fencing and reconciliation.
 - System settings, external URL, and share use one typed system-action
   contract. UIKit types do not cross into TypeScript.
+- Native controllers use the Tauri plugin manager's WebView host controller.
+  Secure input follows that controller's current presentation chain; it does
+  not discover a separate host through `UIApplication.connectedScenes`.
 - Capability observation preserves unavailable, denied, restricted,
   unsupported, and unknown states. APNs remains `unknown` until native
   registration is confirmed.

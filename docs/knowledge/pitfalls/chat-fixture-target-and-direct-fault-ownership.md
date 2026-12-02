@@ -14,6 +14,14 @@ owns:
   - tooling/acceptance/tests/test_tauri_smoke.py
   - tooling/acceptance/gates/chat/native_interactions_runner.py
   - tooling/acceptance/gates/chat/native_product_closure_runner.py
+  - tooling/acceptance/gates/chat/mixed_native_runtime.py
+  - tooling/acceptance/gates/chat/mixed_native_text.py
+  - tooling/acceptance/gates/chat/lifecycle_mixed_client_test.py
+  - tooling/acceptance/gates/mobile/simulator_harness_contract.py
+  - tooling/acceptance/provisioners/mobile_simulator.py
+  - tooling/acceptance/gates/mobile/simulator_runtime_binding_test.py
+  - tooling/acceptance/environments/chat-mixed-native.yaml
+  - tooling/acceptance/environments/social-cross-station-mobile-desktop.yaml
   - tooling/acceptance/gates/chat/contact_message_resilience_runner.py
   - tooling/acceptance/tests/test_chat_reset_target_resolution.py
   - tooling/acceptance/provisioners/home_station.py
@@ -114,6 +122,9 @@ makes a new valid device fail `FEED_WRITER_NOT_AUTHORIZED`. Shared comment and
 reaction tables delete only public rows; private schema activation retains its
 existing separate owner. Stable Profile protection and the original live reset
 lease remain mandatory. Production continuity never substitutes a new root.
+The same reset transaction clears Recovery's actor heads alongside its
+revisions and Key Exchange pools. Leaving a head behind makes the clean
+Mobile fixture see an existing backup and correctly refuse to overwrite it.
 
 The Agent lifecycle Suite resets disposable Actors before its first launch.
 The original Chat profile/models/topics/conversation/layout/workspace Suites use
@@ -433,15 +444,66 @@ unrelated and blocking feedback, target descendants, absent/hidden/disabled
 controls, zero geometry and read failure. The complete current-source Native
 Journey must independently prove its next clicks and receiver outcomes.
 
-The product closure's preserved-session launch must pass its restore policy
+The product closure and mixed-client preserved-session launches must pass their restore policy
 through `NativeLaunchOptions.restore_session`. Skipping password login in the
 caller alone still lets Runtime Binding rediscover and reconfigure Station.
 For restoration, observe the persisted binding and produce a fresh live proof
 for the new client generation; keep Actor, device and successor ownership exact.
 Normal launches retain configuration and login. Regression executes the real
 caller and lifecycle ledger for initial launch, restoration, device drift and
-original launch failure. Full Native restart qualification remains required.
+original launch failure. The mixed-client restart regression must also assert
+the typed restore policy, not only a mocked authenticated result. Full Native
+restart qualification remains required.
 
+If a restored Mobile auth scope is active but its messaging endpoint remains
+inactive, collect `lifecycle.waitReady` with `includeDiagnostics` through the
+same runtime before cleanup. Preserve the endpoint failure and the lifecycle
+owner's underlying error chain. Auth scope readiness alone is not messaging
+readiness; an unavailable diagnostic must not turn the original failure into
+success or trigger a replacement login.
+The shared child action contract and each mixed environment must both declare
+`lifecycle.waitReady`. Otherwise the original Binding rejects the diagnostic
+before it reaches the parent. The admission regression must invoke the real
+Binding for Chat and Social, retain `includeDiagnostics`, check the environment
+declaration, and still reject parent-owned topology mutations.
+
+Each disposable mixed Suite creates a fresh Desktop actor seed, while installing
+an iOS package retains the previous application's database and Keychain.
+`_prepare_shared_actor_identity` copies the new seed into the Mobile Keychain;
+an old messaging device certificate then correctly fails actor identity
+continuity. A new fixture epoch must start from an empty dedicated Acceptance
+device through the original Machine Dev resource owner and an exact authorized
+reset. Package installation alone does not establish that precondition.
+Do not weaken production continuity, substitute a login, or reset during a
+Journey that must prove retained-session restart. After reset, verify the same
+provider UUID, empty application content and no holders or sessions; after the
+Journey starts, preserve its data and credentials through every restart.
+
+A preserved Desktop session can authenticate before the Chat projection has
+restored its canonical PTID. A one-shot endpoint read after session readiness
+fails on that valid intermediate state. The original mixed restart owner must
+observe the original endpoint within the same identity deadline, then compare
+the complete predecessor identity. Keep the device-drift rejection and original
+read exception when the deadline expires. Do not hydrate the Store, log in again,
+or extend the wait. Regression covers pending-to-ready projection, one shared
+deadline, and a foreign device; the full Native restart remains required.
+
+The mixed action boundary replaces native `deviceId` with its SHA-256
+`deviceIdentityDigest`; raw device IDs do not leave that boundary. Cleanup must
+compare this projected digest with the retained client identity. Checking the
+removed raw field rejects a successful revoke after its processes have stopped.
+The cleanup regression must use the real `call_action` projection with a fake
+native transport response. Mocking `call_action` itself hides the contract.
+The matching device must retire before release; unsuccessful revocation, a
+foreign Actor or device and a missing ID remain cleanup failures. Then run the
+original mixed Native Journey and require its terminal cleanup.
+
+Mixed typing and message failures capture both original native surfaces before
+cleanup, then read the corresponding projections without reconciliation.
+Typing failure records its conversation and direction without inventing a
+message ID. Capture errors cannot replace the original failure or allow sending
+to continue. Keep the real composer action, visible typing predicate and original
+wait budget; the rejected UI and typing maps must guide the next diagnosis.
 An unknown Agent receipt can be visibly present while recovery cannot resolve
 its original tool. The tool card places its canonical tool-call attribute on
 the shared Collapsible root; a wrapper accepting only title and children drops

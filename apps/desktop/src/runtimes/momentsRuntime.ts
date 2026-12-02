@@ -489,7 +489,7 @@ async function ensurePrivateProjectionReady(
 async function ensureMomentDetailProjectionNow(
   scope: MomentsRuntimeScope | null,
   postId: string,
-  target?: { origin: 'device' | 'station'; commentId?: string },
+  target?: { origin: 'device' | 'station'; commentId?: string; publicFeedRef?: string },
 ): Promise<void> {
   const trimmedPostId = postId.trim();
   if (!trimmedPostId) return;
@@ -502,6 +502,8 @@ async function ensureMomentDetailProjectionNow(
   const view = useMomentsNavigationStore.getState().view;
   const commentId = target?.commentId
     ?? (view.kind === 'detail' && view.postId === trimmedPostId ? view.commentId : undefined);
+  const publicFeedRef = target?.publicFeedRef
+    ?? (view.kind === 'detail' && view.postId === trimmedPostId ? view.publicFeedRef : undefined);
   const checkCurrent = () => {
     if (scope && !isCurrentScope(scope)) throw new MomentsRuntimeScopeChangedError();
     const latest = useMomentsNavigationStore.getState().view;
@@ -510,7 +512,7 @@ async function ensureMomentDetailProjectionNow(
     }
   };
   log.info('momentsRuntime', 'moment detail projection refresh started');
-  if (target?.origin === 'device' || target?.origin !== 'station' && isPrivateMomentPost(knownPost)) {
+  if (!publicFeedRef && (target?.origin === 'device' || target?.origin !== 'station' && isPrivateMomentPost(knownPost))) {
     await privateMoments.readMoment(trimmedPostId);
     checkCurrent();
     const projection = usePrivateMomentsStore.getState().postsById[trimmedPostId];
@@ -526,10 +528,12 @@ async function ensureMomentDetailProjectionNow(
       privateComments.markParentUnavailable(trimmedPostId, projection.errorCode);
     }
   } else {
-    const post = await moments.loadPost(trimmedPostId);
+    const post = publicFeedRef
+      ? await moments.loadPost(publicFeedRef, trimmedPostId)
+      : await moments.loadPost(trimmedPostId);
     checkCurrent();
     if (!post || isPrivateMomentPost(post)) {
-      if (target?.origin === 'station') throw new Error('search.error.resourceUnavailable');
+      if (publicFeedRef || target?.origin === 'station') throw new Error('search.error.resourceUnavailable');
       await usePrivateMomentsStore.getState().readMoment(trimmedPostId);
       checkCurrent();
       const projection = usePrivateMomentsStore.getState().postsById[trimmedPostId];
@@ -622,7 +626,7 @@ export async function observeMomentCommentsAcquisition(postId: string) {
 }
 
 export async function ensureMomentDetailProjection(
-  postId: string, target?: { origin: 'device' | 'station'; commentId?: string },
+  postId: string, target?: { origin: 'device' | 'station'; commentId?: string; publicFeedRef?: string },
 ): Promise<void> {
   if (!activeScope) {
     const privateScope = usePrivateMomentsStore.getState().scope;
@@ -634,6 +638,16 @@ export async function ensureMomentDetailProjection(
   await enqueueScopedProjection((scope) => (
     ensureMomentDetailProjectionNow(scope, postId, target)
   ));
+}
+
+export async function resolvePublicMomentOriginal(reference: string): Promise<string> {
+  const postId = await enqueueScopedProjection(async (scope) => {
+    const post = await useMomentsStore.getState().loadPost(reference);
+    if (!isCurrentScope(scope)) throw new MomentsRuntimeScopeChangedError();
+    return post?.id;
+  });
+  if (!postId) throw new Error('moments.share.unavailable');
+  return postId;
 }
 
 async function ensureUserMomentsProjectionNow(

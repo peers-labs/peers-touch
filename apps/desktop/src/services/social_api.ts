@@ -123,6 +123,7 @@ import {
   verifiedPublicReactions, verifiedPublicCommentLike, publicTextUpdatePayload,
 } from './publicFeedNative';
 import type { PrivateMomentLocalFileIntent } from './privateMomentsNative';
+import { publicPostReferenceParts } from '@peers-touch/client-social-feed';
 
 // ---------------------------------------------------------------------------
 // Composer helpers — build typed `CreatePostRequest` payloads
@@ -339,11 +340,18 @@ export async function socialGetMoment(id: string): Promise<Post | undefined> {
 }
 
 export async function socialGetMomentResponse(id: string): Promise<GetMomentResourceResponse> {
-  const response = await invokeRustProto<{ id: string }, GetMomentResourceResponse>(
+  const reference = id.startsWith('oss://');
+  const parts = reference ? publicPostReferenceParts(id) : undefined;
+  if (reference && !parts) throw new Error('FEED_INVALID');
+  const response = await invokeRustProto<{ id: string; home_station?: string }, GetMomentResourceResponse>(
     'social_get_moment',
     GetMomentResourceResponseSchema,
-    { id },
+    parts ? { id: parts.objectId, home_station: parts.homeStation } : { id },
   );
+  if (reference && (!response.post?.id || response.post.isDeleted ||
+    response.post.audience?.kind !== Audience_Kind.PUBLIC || response.post.publicFeedRef !== id)) {
+    throw new Error('FEED_PROJECTION_UNVERIFIED');
+  }
   if (response.post?.audience?.kind === Audience_Kind.PUBLIC) {
     [response.post] = await verifyPublicPosts([response.post]);
   }

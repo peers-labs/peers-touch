@@ -19,7 +19,56 @@ import type {
   MessagingConversationProjection,
   MessagingMessageProjection,
   MessagingRuntimeStatus,
+  MessagingArchiveObservationOutput,
 } from '../services/mobileCommands';
+
+export function sanitizeArchiveReadback(
+  readback: MessagingArchiveObservationOutput | null,
+): MessagingArchiveObservationOutput | null {
+  if (!readback) return null;
+  if (readback.capturePhase === 'pending_engine_before_restore') {
+    return {
+      profileId: readback.profileId,
+      stationPeerId: readback.stationPeerId,
+      stationOrigin: readback.stationOrigin,
+      actorPtid: readback.actorPtid,
+      deviceId: readback.deviceId,
+      capturePhase: readback.capturePhase,
+      activationGeneration: readback.activationGeneration,
+      deviceEnrolled: readback.deviceEnrolled,
+    };
+  }
+  return {
+    profileId: readback.profileId,
+    stationPeerId: readback.stationPeerId,
+    actorPtid: readback.actorPtid,
+    deviceId: readback.deviceId,
+    capturePhase: readback.capturePhase,
+    rows: {
+      conversationId: readback.rows.conversationId,
+      authorityHead: {
+        eventSequence: readback.rows.authorityHead.eventSequence,
+        eventHash: readback.rows.authorityHead.eventHash,
+      },
+      messages: readback.rows.messages.map((message) => ({
+        eventId: message.eventId,
+        messageId: message.messageId,
+        eventSequence: message.eventSequence,
+        eventHash: message.eventHash,
+        committedAtUnixMs: message.committedAtUnixMs,
+        senderPtid: message.senderPtid,
+        senderDeviceId: message.senderDeviceId,
+        originalPlaintextSha256: message.originalPlaintextSha256,
+        editedTextSha256: message.editedTextSha256,
+        editedAtUnixMs: message.editedAtUnixMs,
+        replyToMessageId: message.replyToMessageId,
+        threadRootMessageId: message.threadRootMessageId,
+        retracted: message.retracted,
+        hiddenForActor: message.hiddenForActor,
+      })),
+    },
+  };
+}
 
 export function sanitizeStationRegistry(
   registry: StoredStationRegistry,

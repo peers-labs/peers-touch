@@ -12,7 +12,7 @@ import type {
   RealtimeSocialGraphEventPayload,
   RelationshipChangedPayload,
 } from '../kernel/events/types';
-import { installEventStreamBridge, startEventStream, stopEventStream } from './eventStream';
+import { startEventStream, stopEventStream } from './eventStream';
 import {
   installServiceNotificationGate,
   teardownServiceNotificationGate,
@@ -283,7 +283,6 @@ async function startRealtimeStreamSupervisor(actorPtid: string): Promise<void> {
   if (realtimeStreamScopeKey) {
     await stopRealtimeStreamSupervisor();
   }
-  await installEventStreamBridge();
   await startEventStream(sessionEpoch);
   realtimeStreamScopeKey = scopeKey;
 }

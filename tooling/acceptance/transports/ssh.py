@@ -158,12 +158,34 @@ class SshTransport:
         *,
         connect_timeout: int = 10,
         connection_environment: Mapping[str, str] | None = None,
+        connection_resource: str | None = None,
     ) -> None:
         if connect_timeout <= 0:
             raise ProvisioningError("SSH connect timeout must be positive")
         self.target = target
         self.connect_timeout = connect_timeout
         self._connection_environment = connection_environment
+        if connection_resource is not None and not re.fullmatch(
+            r"[A-Za-z0-9_.-]+", connection_resource,
+        ):
+            raise ProvisioningError("SSH connection resource is invalid")
+        self._connection_resource = connection_resource
+
+    def _owned_connection(self, connections: object) -> dict[str, object]:
+        if not isinstance(connections, list) or not connections:
+            raise ValueError("owned SSH connection descriptors are invalid")
+        expected = ssh_target_identity(self.target)
+        matches = [
+            entry for entry in connections
+            if isinstance(entry, dict) and entry.get("target") == expected
+            and (
+                self._connection_resource is None
+                or entry.get("resource") == self._connection_resource
+            )
+        ]
+        if len(matches) != 1:
+            raise ValueError("owned SSH connection target is missing or ambiguous")
+        return matches[0]
 
     def _connection_options(self, *, timeout: float = 2) -> list[str]:
         environment = (
@@ -179,16 +201,7 @@ class SshTransport:
         try:
             if len(raw) > 65536 or os.name != "posix":
                 raise ValueError("owned SSH connection descriptors are invalid or unsupported")
-            connections = json.loads(raw)
-            if not isinstance(connections, list) or not connections:
-                raise ValueError("owned SSH connection descriptors are invalid")
-            matches = [
-                entry for entry in connections
-                if isinstance(entry, dict) and entry.get("target") == expected
-            ]
-            if len(matches) != 1:
-                raise ValueError("owned SSH connection target is missing or ambiguous")
-            entry = matches[0]
+            entry = self._owned_connection(json.loads(raw))
             pid = entry.get("pid")
             path = entry.get("controlPath")
             if (
@@ -241,7 +254,11 @@ class SshTransport:
                         "the same reviewed targets in a new bounded attempt."
                     ),
                     resource=resource,
-                    expected={"target": expected, "liveOwnedConnection": True},
+                    expected={
+                        "target": expected,
+                        "connectionResource": self._connection_resource,
+                        "liveOwnedConnection": True,
+                    },
                     observed=observed,
                 ),
             ) from error
@@ -262,10 +279,7 @@ class SshTransport:
         if not raw:
             return argv
         # command_prefix has already checked this operation's exact live owner.
-        entry = next(
-            entry for entry in json.loads(raw)
-            if isinstance(entry, dict) and entry.get("target") == ssh_target_identity(self.target)
-        )
+        entry = self._owned_connection(json.loads(raw))
         return source_lease_guarded_argv(entry["resource"], entry["owner"], argv)
 
     def command_prefix(

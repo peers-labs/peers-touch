@@ -23,6 +23,44 @@ const baseProjection = {
 };
 
 describe('private Moment feed projection', () => {
+  it.each(['POLL', 'FUTURE_UNKNOWN'])('refuses %s without a fallback Post or feed row', (kind) => {
+    const projection = {
+      ...baseProjection,
+      postId: 'unsupported-private',
+      content: { kind, text: 'must not become a default Post' },
+    };
+    expect(privateMomentFeedPost(projection)).toBeNull();
+    const publicPost = create(PostSchema, {
+      id: 'retained-public',
+      content: { case: 'textPost', value: create(TextPostSchema, { text: 'retained' }) },
+    });
+    const home = {
+      posts: [publicPost],
+      postIndex: new Map([['retained-public', 0]]),
+      feedExplanations: new Map(),
+      reactionMutations: new Map(),
+      selectedDetail: null,
+      commentsByPost: new Map(),
+      cursor: 'retained-cursor',
+      hasMore: true,
+      pageOutcome: TimelinePageOutcome.ITEMS,
+      loadState: 'idle',
+      errorMessage: '',
+      failure: null,
+    };
+    const composed = composeHomeFeedState(home, {
+      postsById: { [projection.postId]: projection },
+      reactionCommands: [{
+        commandId: 'unsupported-command', postId: projection.postId,
+        kind: 2, state: 'REACTION_PENDING', attemptCount: 1,
+      }],
+    });
+    expect(composed.posts).toEqual([publicPost]);
+    expect(composed.postIndex.has(projection.postId)).toBe(false);
+    expect(composed.reactionMutations.has(projection.postId)).toBe(false);
+    expect(composed.cursor).toBe('retained-cursor');
+  });
+
   it.each([
     ['TEXT', { kind: 'TEXT', text: 'text' }, 'textPost'],
     ['IMAGE', { kind: 'IMAGE', text: 'image', media: [] }, 'imagePost'],
@@ -55,6 +93,7 @@ describe('private Moment feed projection', () => {
     });
 
     expect(post?.content.case).toBe(expected);
+    expect(post?.publicFeedRef).toBe('');
   });
 
   it('projects authoritative private reaction summaries into the canonical Post', () => {

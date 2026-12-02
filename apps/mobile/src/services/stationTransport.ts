@@ -107,13 +107,13 @@ export type StationTransportOperation =
   | {
     operationId: 'moments_timeline';
     timeline_type: number;
+    actor_ptid?: string;
+    sort?: number;
     cursor?: string;
     limit: number;
   }
-  | { operationId: 'moments_post_get'; post_id: string }
-  | { operationId: 'moments_delete'; post_id: string }
-  | { operationId: 'moments_react'; post_id: string; reaction_kind: number }
-  | { operationId: 'moments_unreact'; post_id: string; reaction_kind: number }
+  | { operationId: 'moments_post_get'; post_id: string; home_station?: string }
+  | { operationId: 'moments_private_delete'; post_id: string }
   | {
     operationId: 'moments_comments_list';
     post_id: string;
@@ -121,14 +121,6 @@ export type StationTransportOperation =
     limit: number;
     anchor_comment_id?: string;
   }
-  | {
-    operationId: 'moments_comment_create';
-    post_id: string;
-    content: string;
-    reply_to_comment_id?: string;
-  }
-  | { operationId: 'moments_comment_delete'; comment_id: string }
-  | { operationId: 'moments_create'; body_bytes: number[] }
   | { operationId: 'oss_download'; key: string }
   | { operationId: 'presence_heartbeat'; reason: string }
   | { operationId: 'presence_offline'; reason: string }
@@ -370,12 +362,7 @@ function operationAdmission(
     case 'social_circle_delete':
     case 'social_circle_members_add':
     case 'social_circle_members_remove':
-    case 'moments_react':
-    case 'moments_unreact':
-    case 'moments_comment_create':
-    case 'moments_comment_delete':
-    case 'moments_delete':
-    case 'moments_create':
+    case 'moments_private_delete':
     case 'presence_heartbeat':
     case 'presence_offline':
     case 'realtime_signal_send':

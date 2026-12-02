@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
   FeedBundleSchema, FeedEventSchema, FeedEventStatementSchema, FeedEventKind,
   FeedPayloadSchema, FeedPostMutationSchema,
 } from '../gen/proto/domain/social/feed_log_pb';
 import {
   AudienceSchema, Audience_Kind, CreatePostRequestSchema, CreateTextPostRequestSchema,
-  PostSchema, ReactionKind,
+  PostSchema, ReactionKind, TextPostSchema,
 } from '../gen/proto/domain/social/post_pb';
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), readback: vi.fn() }));
@@ -18,7 +19,7 @@ import {
   feedBase64, resetPublicFeed, resumePublicFeed, submitPublicFeed,
   verifyPublicPosts, committedPublicPost,
 } from './publicFeedNative';
-import { socialCreateMoment, socialCreateComment, socialReact, socialUnreact, socialSetCommentLike, socialUpdateMomentText, socialDeleteMoment } from './social_api';
+import { socialCreateMoment, socialCreateComment, socialGetMomentResponse, socialReact, socialUnreact, socialSetCommentLike, socialUpdateMomentText, socialDeleteMoment } from './social_api';
 
 type Input = { command_id: string; kind: FeedEventKind; payload_b64: string };
 let pending: Input | undefined;
@@ -82,11 +83,50 @@ describe('Public Feed Native adapter source regressions', () => {
     expect(mocks.invoke.mock.calls.some(([name]) => name === 'social_public_feed_prepare')).toBe(false);
   });
 
-  it('resumes a retained action into the local verified projection', async () => {
+  it('replays exact retained bytes before reconstructing the verified projection through the signed read', async () => {
     pending = { command_id: 'retained', kind: FeedEventKind.POST_CREATED,
       payload_b64: feedBase64(toBinary(FeedPayloadSchema, payload())) };
     await resumePublicFeed();
-    expect(committedPublicPost('42').authorPtid).toBe('ptid:alice');
+    expect(committed.size).toBe(1);
+    expect(pending).toBeUndefined();
+    expect(() => committedPublicPost('42')).toThrow('FEED_PROJECTION_UNVERIFIED');
+    const readBundle = create(FeedBundleSchema, { events: [...committed.values()] });
+    mocks.invoke.mockResolvedValueOnce({
+      state: 'VERIFIED', actorPtid: 'ptid:alice', homeStationPeerId: 'home-a',
+      bundleB64: feedBase64(toBinary(FeedBundleSchema, readBundle)),
+      threadEntriesB64: [], nextSequence: '1', nextThreadCursor: '0', hasMore: false, threadHasMore: false,
+    });
+    const stamp = timestampFromDate(new Date(1_700_000_000_001));
+    const station = create(PostSchema, {
+      id: '42', publicFeedRef: 'oss://home-a/post/42', authorPtid: 'ptid:alice',
+      audience: create(AudienceSchema, { kind: Audience_Kind.PUBLIC }),
+      content: { case: 'textPost', value: create(TextPostSchema, { text: 'signed body' }) },
+      createdAt: stamp, updatedAt: stamp,
+    });
+    expect(await verifyPublicPosts([station])).toMatchObject([{ id: '42', authorPtid: 'ptid:alice' }]);
+  });
+
+  it('publishes a signed share of the verified source and rejects a different original on readback', async () => {
+    const audience = create(AudienceSchema, { kind: Audience_Kind.PUBLIC });
+    const source = (await socialCreateMoment({ kind: 'text', text: 'original', audience }))!;
+    const share = (await socialCreateMoment({ kind: 'repost', originalPostId: source.id, comment: '', audience }))!;
+    expect(share.content).toMatchObject({
+      case: 'repostPost', value: { originalPostId: source.publicFeedRef, comment: '' },
+    });
+    const localAlias = { ...source, id: '999' };
+    const objectId = source.publicFeedRef.split('/').pop()!;
+    mocks.readback.mockResolvedValueOnce({ post: { ...localAlias, publicFeedRef: `oss://home-b/post/${objectId}` } });
+    await expect(socialGetMomentResponse(source.publicFeedRef)).rejects.toThrow('FEED_PROJECTION_UNVERIFIED');
+    mocks.readback.mockResolvedValueOnce({ post: localAlias });
+    mocks.invoke.mockResolvedValueOnce({
+      state: 'VERIFIED', actorPtid: 'ptid:alice', homeStationPeerId: 'home-a',
+      bundleB64: feedBase64(toBinary(FeedBundleSchema, create(FeedBundleSchema, { events: [...committed.values()] }))),
+      threadEntriesB64: [], nextSequence: '2', nextThreadCursor: '0', hasMore: false, threadHasMore: false,
+    });
+    await expect(socialGetMomentResponse(source.publicFeedRef)).resolves.toMatchObject({
+      post: { id: '999', publicFeedRef: source.publicFeedRef },
+    });
+    expect(mocks.readback).toHaveBeenLastCalledWith('social_get_moment', expect.anything(), { id: objectId, home_station: 'home-a' });
   });
 
   it('fences delayed Native completion after an account reset', async () => {

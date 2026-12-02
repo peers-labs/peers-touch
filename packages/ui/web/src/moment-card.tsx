@@ -89,11 +89,21 @@ export interface MomentReactionBarProps {
   copy: { picker: string; add: string; comments: (count: number) => string; selected: string };
   onToggleComments: () => void;
   onToggleReaction: (kind: string) => void;
+  trailingAction?: ReactNode;
   status?: ReactNode;
+  pickerOpen?: boolean;
+  onPickerOpenChange?: (open: boolean) => void;
+  pickerLayout?: 'pointer' | 'touch';
 }
 export function MomentReactionBar({ postId, reactions, commentCount, commentsOpen, copy,
-  onToggleComments, onToggleReaction, status }: MomentReactionBarProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  onToggleComments, onToggleReaction, trailingAction, status, pickerOpen: controlledPickerOpen,
+  onPickerOpenChange, pickerLayout = 'pointer' }: MomentReactionBarProps) {
+  const [localPickerOpen, setLocalPickerOpen] = useState(false);
+  const pickerOpen = controlledPickerOpen ?? localPickerOpen;
+  const setPickerOpen = (open: boolean) => {
+    if (controlledPickerOpen === undefined) setLocalPickerOpen(open);
+    onPickerOpenChange?.(open);
+  };
   const totals = reactions.filter(reaction => reaction.count > 0).slice()
     .sort((a, b) => b.count - a.count);
   const picker = <div className="sk-react-picker" role="group" aria-label={copy.picker}>
@@ -120,7 +130,8 @@ export function MomentReactionBar({ postId, reactions, commentCount, commentsOpe
     </span>
     <span className="sk-post-action-buttons">
       <Popover open={pickerOpen} onOpenChange={setPickerOpen} content={picker}
-        placement="bottom" label={copy.picker} className="sk-react-popover">
+        placement="bottom" label={copy.picker}
+        className={`sk-react-popover sk-react-popover--${pickerLayout}`}>
         <Button actionId={`moment.reaction.${postId}`} emphasis="quiet" density="compact"
           data-acceptance-id="social-reaction-trigger"
           leading={<Icon iconId="smile" size={14} />} aria-label={copy.add}
@@ -130,7 +141,9 @@ export function MomentReactionBar({ postId, reactions, commentCount, commentsOpe
       <Button actionId={`moment.comments.${postId}`} emphasis="quiet" density="compact"
         leading={<Icon iconId="message-circle" size={14} />} label={String(commentCount)}
         data-acceptance-id="social-open-comments"
-        aria-label={copy.comments(commentCount)} aria-expanded={commentsOpen} onActivate={onToggleComments} />
+        aria-label={copy.comments(commentCount)} aria-expanded={commentsOpen}
+        onActivate={() => { setPickerOpen(false); onToggleComments(); }} />
+      {trailingAction}
     </span>
     {status}
   </div>;

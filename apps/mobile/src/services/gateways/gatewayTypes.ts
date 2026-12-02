@@ -319,6 +319,8 @@ function resolveGatewayOperation(
       return {
         operationId: 'moments_timeline',
         timeline_type: requiredNumber(query.type, 'type'),
+        ...(query.actor_ptid === undefined ? {} : { actor_ptid: requiredString(query.actor_ptid, 'actor_ptid') }),
+        ...(query.sort === undefined ? {} : { sort: requiredNumber(query.sort, 'sort') }),
         cursor: optionalString(query.cursor),
         limit: requiredNumber(query.limit, 'limit'),
       };
@@ -330,17 +332,6 @@ function resolveGatewayOperation(
 function resolveParameterizedGatewayOperation(
   options: GatewayRequestOptions,
 ): StationTransportOperation {
-  const postAction = matchPath(
-    options.path,
-    /^\/api\/v1\/social\/moments\/([^/]+)\/(react|unreact)$/,
-  );
-  if (options.method === 'POST' && postAction) {
-    return {
-      operationId: postAction[2] === 'react' ? 'moments_react' : 'moments_unreact',
-      post_id: decodePathValue(postAction[1]),
-      reaction_kind: requiredNumber(options.body?.kind, 'kind'),
-    };
-  }
   const postComments = matchPath(
     options.path,
     /^\/api\/v1\/social\/moments\/([^/]+)\/comments$/,
@@ -354,12 +345,12 @@ function resolveParameterizedGatewayOperation(
       anchor_comment_id: optionalString(options.query?.anchor_comment_id),
     };
   }
-  if (postComments && options.method === 'POST') {
+  const byRef = matchPath(options.path, /^\/api\/v1\/social\/moments\/by-ref\/([^/]+)\/([^/]+)$/);
+  if (byRef && options.method === 'GET') {
     return {
-      operationId: 'moments_comment_create',
-      post_id: decodePathValue(postComments[1]),
-      content: requiredString(options.body?.content, 'content'),
-      reply_to_comment_id: optionalString(options.body?.reply_to_comment_id),
+      operationId: 'moments_post_get',
+      home_station: decodePathValue(byRef[1]),
+      post_id: decodePathValue(byRef[2]),
     };
   }
   const post = matchPath(options.path, /^\/api\/v1\/social\/moments\/([^/]+)$/);
@@ -371,18 +362,8 @@ function resolveParameterizedGatewayOperation(
   }
   if (post && options.method === 'DELETE') {
     return {
-      operationId: 'moments_delete',
+      operationId: 'moments_private_delete',
       post_id: decodePathValue(post[1]),
-    };
-  }
-  const comment = matchPath(
-    options.path,
-    /^\/api\/v1\/social\/comments\/([^/]+)$/,
-  );
-  if (comment && options.method === 'DELETE') {
-    return {
-      operationId: 'moments_comment_delete',
-      comment_id: decodePathValue(comment[1]),
     };
   }
   const peerProfile = matchPath(

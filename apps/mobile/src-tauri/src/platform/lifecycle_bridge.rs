@@ -68,16 +68,17 @@ pub fn is_current_generation(generation: u64) -> bool {
 
 /// Hold the native lifecycle publication boundary. Background denies private
 /// reads even before renderer teardown or Messaging suspension is processed.
-pub(crate) fn with_visible_generation<T>(
+pub(crate) fn with_visible_generation<T, E: Clone>(
     expected: Option<u64>,
-    read: impl FnOnce(u64) -> Result<T, search_core::SearchError>,
-) -> Result<T, search_core::SearchError> {
-    let _events = lock_processed_event_ids().map_err(|_| search_core::SearchError::Cancelled)?;
+    cancelled: E,
+    read: impl FnOnce(u64) -> Result<T, E>,
+) -> Result<T, E> {
+    let _events = lock_processed_event_ids().map_err(|_| cancelled.clone())?;
     let generation = current_generation();
     if !PRIVATE_READ_VISIBLE.load(Ordering::Acquire)
         || expected.is_some_and(|expected| expected != generation)
     {
-        return Err(search_core::SearchError::Cancelled);
+        return Err(cancelled);
     }
     read(generation)
 }

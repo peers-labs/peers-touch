@@ -230,6 +230,15 @@ The login surface reads one Station candidate catalog instead of three
 unrelated inputs. The catalog is a read model; the verified Station registry
 remains the only identity owner (NCP-D22, NCP-D23, NCP-D24).
 
+Desktop can request a Direct Station display name on the existing endpoint
+discovery request with `X-Peers-Touch-Station-Presentation: 1`. The Station
+signs its configured label separately with the authorized endpoint Node key,
+binding it to the exact challenged discovery statement. A missing or invalid
+label has no effect on route verification or login. Requests without the
+header keep the original response shape, including strict bootstrap consumers.
+Only an authenticated Direct Station label updates its existing registry
+entry; Relay and older Station responses do not replace a stored name.
+
 ```text
 Local development controller        Packaged / harness launch
   profile PT_STATION_URL               shell / MDM / E2E

@@ -71,6 +71,7 @@ MOBILE_WRITE_ACTIONS = frozenset({
     "messaging.interact",
     "messaging.read",
     "messaging.typing",
+    "recovery.backup.fixture.prepare",
 })
 
 
@@ -547,6 +548,7 @@ class MixedNativeRuntime:
             NativeLaunchOptions(
                 window_slot=window_slot,
                 window_count=window_count,
+                restore_session=True,
             ),
         )
         self.desktop_instances.append(successor)
@@ -558,6 +560,7 @@ class MixedNativeRuntime:
         self.desktop_lifecycles.mark_live(successor)
         self.desktop_sessions[client_id] = successor
 
+        identity_deadline = time.monotonic() + timeout_seconds
         state = self.wait_until(
             lambda: (
                 candidate
@@ -580,10 +583,14 @@ class MixedNativeRuntime:
             timeout_seconds=timeout_seconds,
         )
         self.desktop_lifecycles.mark_authenticated(successor)
-        restored = self._identity_with_device(
-            client_id,
-            self._actor_for_client(client_id),
-            runtime="desktop-macos-native",
+        restored = self.wait_until(
+            lambda: self._identity_with_device(
+                client_id,
+                self._actor_for_client(client_id),
+                runtime="desktop-macos-native",
+            ),
+            f"{client_id} restored Desktop messaging endpoint",
+            timeout_seconds=max(0.0, identity_deadline - time.monotonic()),
         )
         if restored != identity:
             raise GateError(
@@ -949,6 +956,7 @@ class MixedNativeRuntime:
         projection = self._mobile_projection(
             client_id,
             conversation_id=conversation_id,
+            message_id=message_id,
         )
         messages = projection.get("messages")
         candidates = (
@@ -992,6 +1000,7 @@ class MixedNativeRuntime:
             projection = self._mobile_projection(
                 client_id,
                 conversation_id=conversation_id,
+                message_id=message_id,
             )
             raw_messages = projection.get("messages")
             messages = (
@@ -1073,6 +1082,7 @@ class MixedNativeRuntime:
                     for candidate in self._mobile_projection(
                         client_id,
                         conversation_id=conversation_id,
+                        include_messages=False,
                     ).get("conversations", ())
                     if isinstance(candidate, Mapping)
                     and candidate.get("conversationId") == conversation_id
@@ -1109,6 +1119,7 @@ class MixedNativeRuntime:
                 for candidate in self._mobile_projection(
                     client_id,
                     conversation_id=conversation_id,
+                    include_messages=False,
                 ).get("conversations", ())
                 if isinstance(candidate, Mapping)
                 and candidate.get("conversationId") == conversation_id
@@ -1338,8 +1349,21 @@ class MixedNativeRuntime:
             self.call_action(client_id, "revokeCurrentDevice", {}),
             "Desktop device revoke",
         )
+        session = self.desktop_sessions[client_id]
+        record = self.desktop_lifecycles._record(session)
+        identity = self.identities.get(client_id)
+        if (
+            result.get("revoked") is not True
+            or result.get("actorPtid") != record.expected_actor_ptid
+            or not result.get("deviceIdentityDigest")
+            or (
+                identity is not None
+                and result["deviceIdentityDigest"] != identity.device_id
+            )
+        ):
+            raise GateError("Desktop device revoke returned another endpoint")
         self.desktop_lifecycles.mark_device_revoked(
-            self.desktop_sessions[client_id]
+            session
         )
         return result
 
@@ -1374,6 +1398,18 @@ class MixedNativeRuntime:
         for client_id, session in reversed(
             tuple(self.desktop_sessions.items())
         ):
+            record = self.desktop_lifecycles._record(session)
+            if (
+                record.process_state == "live"
+                and record.auth_state == "authenticated"
+                and record.device_state == "active"
+            ):
+                try:
+                    self.revoke_current_device(client_id)
+                except Exception as error:
+                    errors.append({
+                        "resource": f"desktop-device:{client_id}", "error": str(error),
+                    })
             errors.extend(self.desktop_lifecycles.release(session))
             if save_desktop_log is not None and not save_desktop_log(
                 session,
@@ -1712,11 +1748,39 @@ class MixedNativeRuntime:
                 runtime=MOBILE_RUNTIME,
             )
 
-        return self.wait_until(
-            reconcile_messaging_identity,
-            f"{client_id} active messaging endpoint",
-            timeout_seconds=60.0,
-        )
+        try:
+            return self.wait_until(
+                reconcile_messaging_identity,
+                f"{client_id} active messaging endpoint",
+                timeout_seconds=60.0,
+            )
+        except GateError as primary:
+            # Preserve the failure and read the original lifecycle owner before
+            # cleanup removes this WebView's native startup diagnostics.
+            try:
+                ready = self._mapping(
+                    self.call_action(
+                        client_id,
+                        "lifecycle.waitReady",
+                        {"includeDiagnostics": True},
+                        timeout=15.0,
+                    ),
+                    f"{client_id} failed startup diagnostics",
+                )
+            except Exception as observation_error:
+                raise GateError(
+                    f"{primary}; startup diagnostics unavailable: "
+                    f"{type(observation_error).__name__}"
+                ) from primary
+            diagnostics = {
+                "phase": ready.get("phase"),
+                "generation": ready.get("generation"),
+                "runtimeErrors": ready.get("runtimeErrors", []),
+                "runtimes": ready.get("runtimes", []),
+            }
+            raise GateError(
+                f"{primary}; startup diagnostics={compact_json(diagnostics)}"
+            ) from primary
 
     def _identity_with_device(
         self,
@@ -1821,17 +1885,22 @@ class MixedNativeRuntime:
         client_id: str,
         *,
         conversation_id: str = "",
+        include_messages: bool = True,
+        message_id: str = "",
     ) -> dict[str, Any]:
         self.call_action(client_id, "messaging.reconcile", {})
+        payload: dict[str, Any] = {}
+        if conversation_id:
+            payload["conversationId"] = conversation_id
+        if not include_messages:
+            payload["includeMessages"] = False
+        if message_id:
+            payload["messageId"] = message_id
         return self._mapping(
             self.call_action(
                 client_id,
                 "messaging.projection.read",
-                (
-                    {"conversationId": conversation_id}
-                    if conversation_id
-                    else {}
-                ),
+                payload,
             ),
             f"{client_id} Messaging projection",
         )

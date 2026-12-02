@@ -9,7 +9,9 @@
     "apps/desktop/src/acceptance/moments/**",
     "apps/desktop/src/components/moments/**",
     "tooling/acceptance/gates/social/public_comment_revalidation.py",
+    "packages/social-feed-journal/**",
     "packages/station-trust/src/feed_log.rs",
+    "packages/station-trust/src/actor_manifest.rs",
     "model/domain/social/feed_log.proto"
   ],
   "truth_sources": [
@@ -19,6 +21,7 @@
   ],
   "visible_surfaces": [
     {"type": "http", "route": "/api/v1/social/feed/events/submit"},
+    {"type": "http", "route": "/api/v1/social/moments/by-ref/:home_station/:object_id"},
     {"type": "desktop", "route": "#/moments"}
   ],
   "required_gates": ["social-public-feed-source", "station-api-ownership", "social-public-feed-native-e2e"],
@@ -31,6 +34,7 @@
     ],
     "visible": [
       "AFL-J01 publication and exact retry",
+      "AFL-J01 Desktop shares through the original controls and a separate Station receiver opens the verified original by its scoped reference and local ID",
       "AFL-J02 missing notification reconciliation and late follower history",
       "AFL-J03 non-follower comment and reaction plus independent thread history",
       "IC-J01 root-comment and reply LIKE set/remove converge on both Native readers and survive receiver restart",

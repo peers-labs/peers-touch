@@ -9,6 +9,11 @@ Use this project skill after the generic `skill-creator` when creating or
 editing Peers-Touch skills. It defines Peers-Touch-specific skill governance,
 not the generic SKILL.md format.
 
+Use [pt-text-authoring](../pt-text-authoring/SKILL.md) when drafting,
+rewriting, or reviewing the Skill's prose. It checks the main point, execution
+order, sentence relationships, and reader comprehension. The naming,
+ownership, and verification rules below remain applicable.
+
 ## Invoke When
 
 - Creating a new Peers-Touch project skill.

@@ -56,6 +56,12 @@ Native run ID into the deployment script triggers its Agent-only runtime
 admission and blocks ordinary Station equipment. Capture must retain the
 original parent evidence environment so child isolation does not lose the
 failure log, machine code, or original run reference.
+Parent Machine Dev lease metadata is also excluded from the deployment child.
+The bounded launcher closes those descriptors, and forwarding a parent reset
+FD number can make Local Dev's shell spawn fail with `EBADF`. Reset authority
+stays live in the parent; the canonical deployment path acquires its own
+deployment and source leases. Removing the child's metadata must not close or
+rewrite the parent's lease or change the selected Profile.
 An equipment timeout must reap the process; it cannot certify readiness.
 `EphemeralLaunchCleanupFailed` must propagate unchanged. Its Launcher parent
 type cannot be caught as an ordinary equipment block. Runner retains failed
@@ -91,6 +97,8 @@ key. A distinct operation log is required even at the same source commit.
   actual process while retaining its diagnostic. Native and Mobile child
   processes must observe no inherited runtime fields; capture must preserve
   the original parent run ID, failure bytes, machine code and log reference.
+  A real child process must observe no parent lease metadata, while the
+  original reset descriptor and metadata remain available in the parent.
 - Run the original same-run preparation/restoration regression against the real
   process launcher and immutable Evidence Store: both final logs must survive,
   and overwriting either completed operation must still fail.

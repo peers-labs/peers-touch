@@ -27,6 +27,10 @@ The existing source lease owns a private ControlMaster with no persistence.
 Each operation checks the exact target, socket permissions and actual master
 PID, then checks the real remote file lock and recorded lease owner before
 running its command. A lost master cannot fall back to a new TCP connection.
+Deployments sharing a host must bind their source lease resource explicitly.
+Target and resource select one descriptor for both the connection check and
+the remote lock guard; an absent or duplicate match cannot borrow a sibling
+deployment's socket or owner.
 Runner projects only this Environment's descriptors to parent preparation,
 ordinary Gate children and cleanup. Borrowers do not release the master.
 Runtime descriptors and socket paths are not evidence or repository artifacts.

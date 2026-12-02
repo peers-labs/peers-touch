@@ -798,6 +798,24 @@ def wait_until(
     raise GateError(f"timed out waiting for {description}{suffix}")
 
 
+def read_visible_recovery_phrase(client: TauriSession) -> str:
+    words = client.execute_script(
+        """
+        return Array.from(document.querySelectorAll(
+          '[data-recovery-phrase] > .sc-recovery-phrase__word > .sc-recovery-phrase__word-text'
+        ), element => element.textContent.trim());
+        """
+    )
+    if (
+        not isinstance(words, list)
+        or len(words) != 24
+        or any(not isinstance(word, str) or len(word.split()) != 1 for word in words)
+    ):
+        count = len(words) if isinstance(words, list) else 0
+        raise GateError(f"recovery grid must display 24 individual words, observed {count} entries")
+    return " ".join(words)
+
+
 def send_text(client: TauriSession, text: str) -> dict[str, Any]:
     composer = client.find_element('[data-pt-text-input="chat-composer"]', 30)
     client.execute_script(

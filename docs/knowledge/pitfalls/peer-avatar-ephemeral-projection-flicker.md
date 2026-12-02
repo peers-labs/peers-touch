@@ -90,13 +90,16 @@ the identity was still unknown (`absent` was confused with "not loaded yet").
 
 ## How to detect a recurrence
 
+Run from the selected worktree root. Use its configured Python interpreter
+through `PT_ACCEPTANCE_PYTHON`, or the active environment's `python3`.
+
 ```bash
-cd apps/desktop/src-tauri && cargo test application::profile
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml application::profile
 pnpm --dir apps/desktop exec vitest run \
   src/store/socialProfileProjection.test.ts \
   src/services/avatarAssets.test.ts
-/opt/homebrew/bin/python3.13 -m pytest \
-  tooling/acceptance/gates/chat/native_product_closure_static_test.py
+"${PT_ACCEPTANCE_PYTHON:-python3}" -m unittest \
+  tooling.acceptance.gates.chat.native_product_closure_static_test
 ```
 
 Manual: with an existing friend set, restart Desktop and refetch/refresh the

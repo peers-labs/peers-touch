@@ -11,10 +11,14 @@ owns:
   - apps/mobile/src/runtimes/privateMomentsRuntime.test.ts
   - apps/mobile/src/runtimes/runtimeRegistry.ts
   - apps/mobile/src/runtimes/runtimeRegistry.test.ts
+  - apps/mobile/src/acceptance/actions.ts
+  - apps/mobile/src/acceptance/contracts.ts
+  - apps/mobile/src/acceptance/actions.privateSocial.test.ts
   - apps/mobile/src/services/gateways/momentsGateway.ts
   - apps/mobile/src/services/mobileCommands.ts
   - apps/station/app/subserver/social/application/federated_private_interaction.go
   - tooling/acceptance/gates/social/cross_station_mobile_desktop_e2e.py
+  - tooling/acceptance/gates/social/same_station_mobile_desktop_e2e.py
 referenced-by:
   - docs/knowledge/README.md
 related:
@@ -69,6 +73,13 @@ and the receiver Station returned it, but Mobile still never submitted the
 Comment. Mobile required the source-signed plan key ID to equal its local
 pinned Station key and ignored the receiver Station's localized signing-key
 attestation.
+
+In the same-Station Moments Journey, the granted viewer can Comment to the
+Post author before becoming friends. The author's reply cannot target that
+viewer until the original accepted relationship exists. Preset mutual follows
+are not that relationship. Use the existing Mobile Friend Request and acceptance
+flow between the viewer's root Comment and the author's reply, then keep the
+original bilateral Comment and notification assertions.
 
 Cross-Station prepare also resolves asynchronously. Its first HTTP attempt can
 return an unknown dependency result while the exact command is in flight. The
@@ -221,6 +232,11 @@ successful terminal state into an Appium transport failure. Reconciliation
 snapshot state, not another content read, owns observation of that terminal
 projection.
 
+Retained installations also accumulate Comment drafts, Reaction commands and
+read projections across runs. Returning that complete history for every
+single-Post wait can exceed the child response budget before the original
+receiver assertions execute.
+
 The Mobile Moments Gateway made the same mistake while reconciling a retained
 Search detail. Its catch-all conversion turned the original Runtime's terminal
 refusal into `PRIVATE_SOCIAL_READ_UNAVAILABLE`. The feed therefore reported a
@@ -347,6 +363,15 @@ briefly while Session refresh or Social ingress reconciliation completes.
   It calls the access-open point-read only while no matching terminal
   projection exists, and still requires receiver-visible feed absence plus
   restart non-resurrection.
+- Private Moments snapshot and reconciliation actions accept a response-only
+  `postId` selector; publication detection uses `publishOnly` before its Post ID
+  exists. The mixed Gate requests only the collection it observes. Native
+  reconciliation, stored history, global readiness and original UI/receiver
+  assertions remain complete. Unfiltered calls retain their existing result.
+- Desktop private Comment readback returns `commentIdSha256`. Mixed Gates
+  read the canonical ID from the real visible Comment row and require its digest
+  to match the unique readback row with the expected text digest. A digest is
+  never used as a Comment ID; mismatched IDs and duplicate text rows fail.
 - The Mobile Moments Gateway checks its current authenticated session and exact
   Native activation before observing a matching `DELETED_OR_REVOKED` projection.
   It returns a payload-free `PostDetailOutcome.DELETED` without another private
@@ -432,6 +457,10 @@ briefly while Session refresh or Social ingress reconciliation completes.
 - `test_cross_station_mobile_desktop_e2e.py` verifies that a reconciled terminal
   revocation projection is accepted without calling the access-open Mobile
   action.
+- `actions.privateSocial.test.ts` verifies response selection against the
+  observed retained-install scale, complete Native reconciliation, unchanged
+  stored data and unfiltered output. Mixed Gate tests retain publication UI
+  actions and require the single-Post selector on terminal-read observations.
 - `persists ordered revocation and closes every private post operation` also
   runs the real Gateway and feed reconciliation against the original Runtime
   tombstone. Terminal detail repair succeeds without another Native read, while

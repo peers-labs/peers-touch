@@ -18,6 +18,7 @@ const privateRuntimeMocks = vi.hoisted(() => ({
 
 vi.mock('../services/gateways/momentsGateway', () => ({
   createMomentsGateway: () => ({
+    resumePublicWrites: async () => undefined,
     fetchFeed: gatewayMocks.fetchFeed,
     fetchPublicFeed: gatewayMocks.fetchPublicFeed,
     getPost: gatewayMocks.getPost,
@@ -139,6 +140,54 @@ describe('social projection runtime', () => {
   afterEach(() => {
     releaseSessionAdmission?.();
     releaseSessionAdmission = null;
+  });
+
+  it('routes only the current actor’s private creation wake to the verified read intent', async () => {
+    const runtime = createSocialProjectionRuntime(session, () => ({
+      error: null,
+      currentUserPtid: 'ptid:alice',
+      reconcile: vi.fn(async () => undefined),
+      refreshNotifications: vi.fn(async () => undefined),
+      loadCurrentUserProfile: vi.fn(async () => undefined),
+      drainProfileCacheWrites: vi.fn(async () => undefined),
+    }), {
+      wakeMessaging: vi.fn(async () => undefined),
+      revalidateSession: vi.fn(async () => undefined),
+      reportError: vi.fn(),
+    });
+    try {
+      await runtime.bootstrap();
+      const read = vi.spyOn(runtime.moments.intents, 'readPrivate').mockResolvedValue(
+        { postId: 'private-moment', state: 'READY' },
+      );
+      const event = {
+        kind: 'moment',
+        momentKind: 'post-created',
+        postId: 'private-moment',
+        authorActorPtid: 'ptid:bob',
+        actorPtid: 'ptid:bob',
+        commentId: '',
+        reactionKind: '',
+        removed: false,
+        audience: 'FRIENDS',
+        timestampMs: 10,
+      };
+      runtime.ingestRealtimeEvent({ ...event, targetActorPtid: 'ptid:eve', cursor: 'other-actor' });
+      runtime.ingestRealtimeEvent({ ...event, targetActorPtid: 'ptid:alice', cursor: 'private-created' });
+      await runtime.drain();
+      expect(read.mock.calls).toEqual([['private-moment']]);
+      expect(gatewayMocks.fetchFeed).toHaveBeenCalledOnce();
+
+      runtime.ingestRealtimeEvent({
+        ...event, targetActorPtid: 'ptid:alice', postId: 'public-moment',
+        audience: 'PUBLIC', cursor: 'public-created',
+      });
+      await runtime.drain();
+      expect(read).toHaveBeenCalledOnce();
+      expect(gatewayMocks.fetchFeed).toHaveBeenCalledTimes(2);
+    } finally {
+      await runtime.teardown();
+    }
   });
 
   it('owns bootstrap, domain routing, resume reconciliation, and teardown', async () => {

@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v1.2
-> **Created**: 2026-08-16 | **Updated**: 2026-10-16
+> **Created**: 2026-08-16 | **Updated**: 2026-11-27
 > **Owner**: Architecture Team
 > **Module**: `tooling/acceptance/`
 
@@ -36,6 +36,26 @@ Domain/Infra 结构报告只评估合同闭包。Capability 的
 数组，保留 `domain_proof_required` 对通用域证明和专属证明的区分。
 结构和证明检查的唯一输入边界由
 [execution-budget.md](execution-budget.md) 定义。
+
+### 产品日志与遥测的数据边界
+
+现有前端事件结构定义在
+[frontendTelemetry.ts](../../../../apps/desktop/src/kernel/frontendTelemetry.ts)，
+Station 接收与持久化结构定义在
+[handler.go](../../../../apps/station/app/subserver/frontend_telemetry/handler.go) 和
+[store.go](../../../../apps/station/app/subserver/frontend_telemetry/store.go)。
+事件含模块、页面、分区、交互标识、种类和耗时；普通日志与这些遥测事件是
+不同记录。前端 `interactionId` 和 Station `request_id` 的存在，不自动建立
+一条跨运行时操作链。
+
+本地 inspector、日志文件、Station 查询和平台线程栈均可作为诊断输入。
+进入正式 Acceptance 时，原 Gate 仍须按现有 ArtifactRef、源码身份、断言、
+清理和封存规则提交证据。日志缺失不能解释为“没有错误”，性能采集关闭也不能
+解释为“没有卡顿”。
+
+SDK / 平台诊断接入、业务事件关联和导出格式尚未实现，详见
+[诊断数据设计](proposals/runtime-diagnostics/data-model.md)；此处不声明第二套
+已经可消费的 EvidenceReport 或产品协议。
 
 ## 2. Environment Provisioning Contract
 

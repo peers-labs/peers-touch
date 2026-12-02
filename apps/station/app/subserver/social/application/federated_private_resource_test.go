@@ -72,7 +72,7 @@ func TestFederatedPrivateReconcileCommitsSourceOutboxAndReceiverProjection(
 	if err := source.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		allowFederatedPrivateMembership{},
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, source),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -1045,7 +1045,7 @@ func TestFederatedPrivateDeliverySourceFailureRollsBackPostAndOutbox(
 	if err := source.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		allowFederatedPrivateMembership{},
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, source),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -1206,7 +1206,7 @@ func buildFederatedPrivateTextFrame(
 	if err := source.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		allowFederatedPrivateMembership{},
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, source),
 	); err != nil {
 		t.Fatal(err)
 	}

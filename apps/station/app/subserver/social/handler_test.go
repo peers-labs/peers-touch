@@ -1216,6 +1216,52 @@ func TestPublicMomentResourcePreservesGetPostResponseWire(t *testing.T) {
 	}
 }
 
+func TestPublicMomentByRefResolvesReceiverLocalID(t *testing.T) {
+	fixture := newHandlerFixture(t)
+	const originalID = "42"
+	for _, home := range []string{"station-a", "station-b"} {
+		post := fixture.seedMoment(1, textPostReq(&model.Audience{Kind: model.Audience_PUBLIC}, home))
+		if post.GetId() == originalID {
+			t.Fatal("test requires distinct writer and receiver IDs")
+		}
+		err := fixture.gdb.Create(&infrastructure.FeedObjectRecord{
+			HomeStation: home, ObjectKind: "post", ObjectID: originalID,
+			ActorPTID: post.GetAuthorPtid(), LocalID: domain.ParseID(post.GetId()), Sequence: 1,
+		}).Error
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(home string) (*privatecontentpb.GetMomentResourceResponse, error) {
+		ctx := context.WithValue(context.Background(), socialMomentFeedRefContextKey{}, "oss://"+home+"/post/"+originalID)
+		return fixture.subserver.handleGetMomentByRef(ctx, &privatecontentpb.GetMomentResourceRequest{})
+	}
+	for _, home := range []string{"station-a", "station-b"} {
+		resp, err := read(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		post := resp.GetPost()
+		if post.GetId() == originalID || post.GetPublicFeedRef() != "oss://"+home+"/post/"+originalID || post.GetTextPost().GetText() != home {
+			t.Fatalf("resolved wrong receiver projection: %+v", post)
+		}
+	}
+	assertNotFound := func(home string) {
+		t.Helper()
+		resp, err := read(home)
+		handlerErr, typed := decodePrivateContentHandlerError(t, err)
+		if resp != nil || handlerErr.Code != http.StatusNotFound || typed.GetCode() != model.ErrorCode_ERROR_CODE_POST_NOT_FOUND {
+			t.Fatalf("unreadable original resolved: %v, %v", resp, typed)
+		}
+	}
+	assertNotFound("station-c")
+	if err := fixture.gdb.Model(&db.SocialPublicPost{}).Where("text_body = ?", "station-a").
+		Update("deleted_at", time.Now()).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertNotFound("station-a")
+}
+
 type socialHTTPRequest struct {
 	request *http.Request
 	body    []byte

@@ -78,7 +78,6 @@ type SocialContentProjection =
   | { kind: 'IMAGE'; text: string; media: readonly OpaqueMediaProjection[] }
   | { kind: 'VIDEO'; text: string; media: readonly OpaqueMediaProjection[] }
   | { kind: 'LINK'; text: string; title: string; url: string }
-  | { kind: 'POLL'; text: string; question: string; options: readonly string[] }
   | { kind: 'REPOST'; comment: string; sourcePostId: string; source: RepostSummaryProjection }
   | { kind: 'LOCATION'; text: string; name: string; address?: string };
 ```
@@ -103,7 +102,6 @@ type CanonicalMomentIntent =
   | (MomentIntentBase & { kind: 'IMAGE'; text: string; media: readonly OpaqueMediaHandle[] })
   | (MomentIntentBase & { kind: 'VIDEO'; text: string; media: readonly OpaqueMediaHandle[] })
   | (MomentIntentBase & { kind: 'LINK'; text: string; link: CanonicalLinkDraft })
-  | (MomentIntentBase & { kind: 'POLL'; text: string; poll: CanonicalPollDraft })
   | (MomentIntentBase & { kind: 'REPOST'; comment: string; sourcePostId: string })
   | (MomentIntentBase & {
       kind: 'LOCATION';
@@ -210,7 +208,9 @@ Reaction dispatch likewise revalidates the original scope and parent access
 before invoking Native, including exact-command retries.
 Rows consume the shared `MomentCommentRow` component; counts remain unchanged
 until committed, while pending, failure, and retry are rendered separately.
-Mobile public writes retain AD-08 signed-write denial.
+Mobile public intents use the shared signed Feed Log with Native actor and
+device authority. The single-writer grant still rejects a second device for
+the same actor while allowing verified reads.
 
 ## 7. Persistence
 

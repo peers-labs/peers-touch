@@ -16,7 +16,6 @@
 //! ICE candidate loss/reorder must not stall text messages. See
 //! `docs/architecture/shared/communication/event-stream.md` §2.7.2 for the contract.
 
-pub mod backup;
 pub mod device_registry;
 pub mod double_ratchet;
 pub mod error;
@@ -39,7 +38,7 @@ pub use identity::{
     load_identity_key, set_identity_file_root, store_identity_key, DeviceSigningKey,
     IdentityKeyPair, X25519KeyPair,
 };
-pub use recovery::{generate_recovery_mnemonic, validate_mnemonic};
+pub use recovery::generate_recovery_mnemonic;
 pub use session_manager::{
     CryptoEndpoint, DirectSession, DirectSessionKey, PreparedDeviceCiphertext, PreparedFanOut,
     SessionManager,

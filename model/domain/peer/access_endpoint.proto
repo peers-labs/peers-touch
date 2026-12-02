@@ -185,6 +185,12 @@ message AccessEndpointResponse {
   bytes endpoint_signature = 4;
   repeated StationRouteAttestation station_routes = 5;
   StationNodeAuthorization node_authorization = 6;
+  // Optional direct Station presentation metadata. Its node signature covers
+  // "peers-touch/access-endpoint-display-name/v1\0", SHA-256 of the exact
+  // endpoint_statement_bytes, and the UTF-8 display name, in that order.
+  // This never participates in identity admission or route selection.
+  string station_display_name = 7;
+  bytes station_display_name_signature = 8;
 }
 
 message PublishStationRouteRequest {

@@ -209,9 +209,16 @@ class MessagingPlatformContractTest(unittest.TestCase):
             core_mls_projection,
         )
         self.assertIn("pub federation_id: String", desktop_store)
+        # Local Direct can have an empty ID; the shared inbox validates the
+        # Federation scope, and Desktop hydration preserves the Station ID.
         self.assertIn(
-            "projection.federation_id.trim().is_empty()",
+            "ConversationScopeKind::Federation && federation_id.is_empty()",
+            core_event_projection,
+        )
+        self.assertRegex(
             desktop_lifecycle,
+            r"(?s)let federation_id = conversation\.federation_id;"
+            r".*?projections\.push\(ConversationProjection \{[^}]*\bfederation_id,",
         )
         self.assertIn(
             "request_proto_for_device::<",
@@ -269,10 +276,14 @@ class MessagingPlatformContractTest(unittest.TestCase):
             "pub fn list_conversations",
             mobile_transport,
         )
-        self.assertIn(
-            "conversation.federation_id == federation_id",
+        # Mobile forwards Federation identity on writes and reads it back
+        # from the durable projection; readiness matches the conversation ID.
+        self.assertRegex(
             mobile_commands,
+            r"creation_engine\.create_group_conversation\(\s*&conversation_id,\s*"
+            r"&name,\s*&member_ptids,\s*&creation_federation_id,\s*\)",
         )
+        self.assertIn("conversation.conversation_id == conversation_id", mobile_commands)
         self.assertIn(
             "federation_id: conversation.federation_id",
             mobile_commands,
@@ -941,9 +952,13 @@ class MessagingPlatformContractTest(unittest.TestCase):
         self.assertIn("message AttachmentTransferError", attachment)
         self.assertIn("google.protobuf.Duration retry_after = 2;", attachment)
 
-        descriptor = attachment.split(
-            "message EncryptedObjectDescriptor", maxsplit=1
-        )[1].split("message AttachmentPlaintextMetadata", maxsplit=1)[0]
+        descriptors = re.findall(
+            r"^message EncryptedObjectDescriptor\s*\{(.*?)^\}",
+            attachment,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        self.assertEqual(len(descriptors), 1, "expected one EncryptedObjectDescriptor")
+        descriptor, = descriptors
         self.assertNotIn("object_key", descriptor)
         self.assertNotIn("base_nonce", descriptor)
         self.assertNotIn("filename", descriptor)

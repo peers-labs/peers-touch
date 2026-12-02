@@ -16,8 +16,10 @@ node "$SCRIPT_DIR/machine-dev.mjs" check \
   --env-repo "$PT_ENV_REPO" \
   --capabilities station.connect >/dev/null
 
-# Connection is an observation. An offline Station does not trigger equipment.
-if ! curl --silent --fail --max-time 3 "$PEERS_STATION_URL/health" >/dev/null; then
+# Use the same Profile health probe as `make station-check`. An offline
+# Station does not trigger equipment from this connect-only entry.
+if ! node "$PROJECT_ROOT/tooling/devctl/index.mjs" station check \
+  --root "$PROJECT_ROOT" >/dev/null 2>&1; then
   echo "Station is unavailable at $PEERS_STATION_URL; Mobile starts with this configured origin." >&2
 fi
 echo "Profile: $PT_DEV_PROFILE · Station: $PEERS_STATION_URL · Vite: $MOBILE_WEB_PORT"

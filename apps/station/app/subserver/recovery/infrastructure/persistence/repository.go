@@ -31,7 +31,8 @@ func NewRepository(db *gorm.DB) (*Repository, error) {
 }
 
 func (r *Repository) Migrate(ctx context.Context) error {
-	if err := r.db.WithContext(ctx).AutoMigrate(&RecoveryRevisionModel{}); err != nil {
+	db := r.db.WithContext(ctx)
+	if err := db.AutoMigrate(&RecoveryRevisionModel{}, &RecoveryHeadModel{}); err != nil {
 		return domain.WrapError(
 			domain.ErrorCodePersistence,
 			"persistence.migrate",
@@ -40,7 +41,7 @@ func (r *Repository) Migrate(ctx context.Context) error {
 			err,
 		)
 	}
-	return nil
+	return migrateLegacyHeads(db)
 }
 
 func (r *Repository) StoreRecoveryRevision(
@@ -51,6 +52,13 @@ func (r *Repository) StoreRecoveryRevision(
 
 	var stored repository.StoreResult
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if revision.RecoveryEpoch == 0 {
+			return domain.NewError(domain.ErrorCodeInvalidArgument, operation, "recovery_epoch", "a bound commit is required")
+		}
+		head, err := lockRecoveryHead(tx, revision.PTID, true)
+		if err != nil {
+			return err
+		}
 		if err := requireActiveDeviceForMutation(
 			tx,
 			revision.PTID,
@@ -58,6 +66,19 @@ func (r *Repository) StoreRecoveryRevision(
 			operation,
 		); err != nil {
 			return err
+		}
+
+		existing, found, err := readByRevisionID(tx, revision.RevisionID)
+		if err != nil {
+			return err
+		}
+		if found {
+			stored, err = exactReplay(existing, revision)
+			return err
+		}
+		if head.WritesBlocked || head.RevisionID != revision.ParentRevisionID ||
+			head.RecoveryEpoch+1 != revision.RecoveryEpoch {
+			return domain.NewHeadConflict(operation, head)
 		}
 
 		model := recoveryRevisionModelFromDomain(revision)
@@ -75,31 +96,25 @@ func (r *Repository) StoreRecoveryRevision(
 			)
 		}
 		if result.RowsAffected == 1 {
-			stored = repository.StoreResult{
-				Revision: revision.Clone(),
+			if err := tx.Model(&RecoveryHeadModel{}).
+				Where("ptid = ?", revision.PTID).
+				Updates(map[string]any{
+					"revision_id":    revision.RevisionID,
+					"recovery_epoch": revision.RecoveryEpoch,
+				}).Error; err != nil {
+				return err
 			}
-
+			stored = repository.StoreResult{Revision: revision.Clone()}
 			return nil
 		}
 
-		existing, err := readByRevisionID(tx, revision.RevisionID)
+		// A different actor could concurrently insert the globally unique ID.
+		existing, _, err = readByRevisionID(tx, revision.RevisionID)
 		if err != nil {
 			return err
 		}
-		if !existing.SameImmutableContent(revision) {
-			return domain.NewError(
-				domain.ErrorCodeRevisionConflict,
-				operation,
-				"revision_id",
-				"already identifies different immutable recovery content",
-			)
-		}
-		stored = repository.StoreResult{
-			Revision: existing.Clone(),
-			Replay:   true,
-		}
-
-		return nil
+		stored, err = exactReplay(existing, revision)
+		return err
 	})
 	if err != nil {
 		var typed *domain.Error
@@ -119,15 +134,45 @@ func (r *Repository) StoreRecoveryRevision(
 	return stored, nil
 }
 
+func exactReplay(existing, candidate domain.Revision) (repository.StoreResult, error) {
+	if !existing.SameImmutableContent(candidate) {
+		return repository.StoreResult{}, domain.NewError(
+			domain.ErrorCodeRevisionConflict, "persistence.store_recovery_revision",
+			"revision_id", "already identifies different immutable recovery content",
+		)
+	}
+	return repository.StoreResult{Revision: existing.Clone(), Replay: true}, nil
+}
+
+func (r *Repository) ReadRecoveryHead(ctx context.Context, ptid string) (domain.Head, error) {
+	var model RecoveryHeadModel
+	err := r.db.WithContext(ctx).Where("ptid = ?", ptid).First(&model).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return domain.Head{}, nil
+	}
+	if err != nil {
+		return domain.Head{}, domain.WrapError(
+			domain.ErrorCodePersistence, "persistence.read_recovery_head", "ptid",
+			"failed to read the actor head", err,
+		)
+	}
+	return model.head(), nil
+}
+
 func (r *Repository) ReadLatestRecoveryRevision(
 	ctx context.Context,
 	ptid string,
 ) (domain.Revision, error) {
 	var model RecoveryRevisionModel
+	// One statement reads both the pointer and its immutable archive.
 	err := r.db.WithContext(ctx).
-		Where("ptid = ?", ptid).
-		Order("created_at DESC, revision_id DESC").
-		First(&model).
+		Model(&model).
+		Select(`recovery_revisions.revision_id, recovery_revisions.ptid, format_version,
+			encrypted_archive, encrypted_archive_sha256, created_by_device_id, created_at,
+			parent_revision_id, recovery_actor_heads.recovery_epoch`).
+		Joins("JOIN recovery_actor_heads ON recovery_actor_heads.revision_id = recovery_revisions.revision_id AND recovery_actor_heads.ptid = recovery_revisions.ptid").
+		Where("recovery_revisions.ptid = ?", ptid).
+		Take(&model).
 		Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return domain.Revision{}, domain.NewError(
@@ -152,14 +197,17 @@ func (r *Repository) ReadLatestRecoveryRevision(
 func readByRevisionID(
 	db *gorm.DB,
 	revisionID string,
-) (domain.Revision, error) {
+) (domain.Revision, bool, error) {
 	var model RecoveryRevisionModel
 	err := db.
 		Where("revision_id = ?", revisionID).
 		First(&model).
 		Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return domain.Revision{}, false, nil
+	}
 	if err != nil {
-		return domain.Revision{}, domain.WrapError(
+		return domain.Revision{}, false, domain.WrapError(
 			domain.ErrorCodePersistence,
 			"persistence.read_recovery_revision",
 			"revision_id",
@@ -167,7 +215,7 @@ func readByRevisionID(
 			err,
 		)
 	}
-	return recoveryRevisionFromModel(model), nil
+	return recoveryRevisionFromModel(model), true, nil
 }
 
 func requireActiveDeviceForMutation(
@@ -216,6 +264,8 @@ func recoveryRevisionModelFromDomain(revision domain.Revision) RecoveryRevisionM
 		EncryptedArchiveSHA256: append([]byte(nil), revision.EncryptedArchiveSHA256...),
 		CreatedByDeviceID:      revision.CreatedByDeviceID,
 		CreatedAt:              revision.CreatedAt.UTC(),
+		RecoveryEpoch:          revision.RecoveryEpoch,
+		ParentRevisionID:       revision.ParentRevisionID,
 	}
 }
 
@@ -228,5 +278,7 @@ func recoveryRevisionFromModel(model RecoveryRevisionModel) domain.Revision {
 		EncryptedArchiveSHA256: append([]byte(nil), model.EncryptedArchiveSHA256...),
 		CreatedByDeviceID:      model.CreatedByDeviceID,
 		CreatedAt:              model.CreatedAt.UTC(),
+		RecoveryEpoch:          model.RecoveryEpoch,
+		ParentRevisionID:       model.ParentRevisionID,
 	}
 }

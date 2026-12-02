@@ -1,4 +1,5 @@
 use libp2p_identity::{KeyType, PublicKey};
+pub mod actor_manifest;
 pub mod bootstrap;
 pub mod transport_identity;
 pub mod feed_log;

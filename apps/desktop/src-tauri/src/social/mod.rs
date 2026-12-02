@@ -15,7 +15,6 @@ pub(crate) mod public_feed;
 #[cfg(any(test, feature = "acceptance-webdriver"))]
 pub(crate) mod public_feed_faults;
 pub(crate) mod public_feed_read;
-mod public_feed_store;
 pub(crate) mod search_projection;
 
 use std::path::Path;
@@ -793,8 +792,8 @@ pub fn social_private_moments_acceptance_maintain_prekeys(
         Ok(lease) => lease,
         Err(error) => return native_failure(error, "AUTHENTICATION_REQUIRED"),
     };
-    let recovery_epoch = match lease.store.latest_recovery_epoch(&input.actor_ptid) {
-        Ok(Some(epoch)) => epoch,
+    let recovery_epoch = match lease.store.latest_recovery_publication(&input.actor_ptid) {
+        Ok(Some((epoch, _))) => epoch,
         Ok(None) => {
             return native_failure(
                 "secure content recovery epoch is unavailable".to_string(),

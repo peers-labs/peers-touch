@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/peers-labs/peers-touch/station/app/internal/identity"
+	conversationdomain "github.com/peers-labs/peers-touch/station/app/subserver/conversation/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/conversation/domain/valueobject"
 	federationdomain "github.com/peers-labs/peers-touch/station/app/subserver/federation/domain"
 	federationinfra "github.com/peers-labs/peers-touch/station/app/subserver/federation/infrastructure"
@@ -28,18 +29,38 @@ func newScopeResolverTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func seedActiveMembership(
+func seedScopeFederation(
 	t *testing.T,
 	db *gorm.DB,
-	federationID, station string,
-) {
+	status string,
+	stations ...string,
+) string {
 	t.Helper()
-	if err := federationinfra.NewRepos(db).Membership.Upsert(
-		context.Background(),
-		&federationdomain.MembershipRecord{
-			FederationID:  federationID,
+	id := string(identity.NewFederationID())
+	seedConversationTestFederation(t, db, id, status)
+	ctx := context.Background()
+	repos := federationinfra.NewRepos(db)
+	for _, station := range stations {
+		if err := repos.Membership.Upsert(ctx, &federationdomain.MembershipRecord{
+			FederationID:  id,
 			StationPeerID: station,
 			Status:        "active",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
+}
+
+func seedConversationTestFederation(t *testing.T, db *gorm.DB, id, status string) {
+	t.Helper()
+	if err := federationinfra.NewRepos(db).Federation.Create(
+		context.Background(),
+		&federationdomain.FederationRecord{
+			FederationID: id,
+			Status:       status,
+			GenesisHash:  make([]byte, 32),
+			HeadHash:     make([]byte, 32),
 		},
 	); err != nil {
 		t.Fatal(err)
@@ -48,11 +69,9 @@ func seedActiveMembership(
 
 func TestResolveSharedFederationReturnsUniqueActiveFederation(t *testing.T) {
 	db := newScopeResolverTestDB(t)
-	shared := string(identity.NewFederationID())
-	other := string(identity.NewFederationID())
-	seedActiveMembership(t, db, shared, "station-a")
-	seedActiveMembership(t, db, shared, "station-b")
-	seedActiveMembership(t, db, other, "station-a")
+	shared := seedScopeFederation(t, db, "active", "station-a", "station-b")
+	seedScopeFederation(t, db, "active", "station-a")
+	seedScopeFederation(t, db, "archived", "station-a", "station-b")
 
 	resolved, err := newProductionFederationDirectory(db).ResolveSharedFederation(
 		context.Background(),
@@ -69,34 +88,57 @@ func TestResolveSharedFederationReturnsUniqueActiveFederation(t *testing.T) {
 
 func TestResolveSharedFederationRejectsNoSharedFederation(t *testing.T) {
 	db := newScopeResolverTestDB(t)
-	seedActiveMembership(t, db, string(identity.NewFederationID()), "station-a")
-	seedActiveMembership(t, db, string(identity.NewFederationID()), "station-b")
+	seedScopeFederation(t, db, "active", "station-a")
+	seedScopeFederation(t, db, "active", "station-b")
+	seedScopeFederation(t, db, "archived", "station-a", "station-b")
 
 	_, err := newProductionFederationDirectory(db).ResolveSharedFederation(
 		context.Background(),
 		valueobject.StationID("station-a"),
 		valueobject.StationID("station-b"),
 	)
-	if err == nil {
-		t.Fatal("stations without a shared active federation must be rejected")
+	if !conversationdomain.IsCode(err, conversationdomain.ErrorCodeFederationInactive) {
+		t.Fatalf("stations without a shared active federation: got %v", err)
 	}
 }
 
 func TestResolveSharedFederationRejectsAmbiguousSharedFederation(t *testing.T) {
 	db := newScopeResolverTestDB(t)
-	fedA := string(identity.NewFederationID())
-	fedB := string(identity.NewFederationID())
-	for _, fedID := range []string{fedA, fedB} {
-		seedActiveMembership(t, db, fedID, "station-a")
-		seedActiveMembership(t, db, fedID, "station-b")
-	}
+	seedScopeFederation(t, db, "active", "station-a", "station-b")
+	seedScopeFederation(t, db, "active", "station-a", "station-b")
 
 	_, err := newProductionFederationDirectory(db).ResolveSharedFederation(
 		context.Background(),
 		valueobject.StationID("station-a"),
 		valueobject.StationID("station-b"),
 	)
-	if err == nil {
-		t.Fatal("stations sharing multiple active federations must be rejected as ambiguous")
+	if !conversationdomain.IsCode(err, conversationdomain.ErrorCodeFederationInactive) {
+		t.Fatalf("stations sharing multiple active federations: got %v", err)
 	}
+}
+
+func TestIsActiveStationRequiresBothFederationAndMembershipActive(t *testing.T) {
+	db := newScopeResolverTestDB(t)
+	ctx := context.Background()
+	repos := federationinfra.NewRepos(db)
+	station := "station-a"
+	id := seedScopeFederation(t, db, "active", station)
+	directory := newProductionFederationDirectory(db)
+	assertActive := func(want bool) {
+		t.Helper()
+		active, err := directory.IsActiveStation(ctx, valueobject.FederationID(id), valueobject.StationID(station))
+		if err != nil || active != want {
+			t.Fatalf("IsActiveStation() = %t, %v; want %t", active, err, want)
+		}
+	}
+	assertActive(true)
+	if err := repos.Federation.UpdateStatus(ctx, id, "archived"); err != nil {
+		t.Fatal(err)
+	}
+	assertActive(false)
+	id = seedScopeFederation(t, db, "active", station)
+	if err := repos.Membership.UpdateStatus(ctx, id, station, "left"); err != nil {
+		t.Fatal(err)
+	}
+	assertActive(false)
 }

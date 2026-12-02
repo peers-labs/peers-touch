@@ -152,6 +152,16 @@ Sequential actor switching on one physical device may prove an explicitly
 declared sequential scenario. It does not prove concurrent delivery, dual
 ring, or simultaneous receiver state.
 
+Same-Station Mobile environments retain native installations and Actor seeds.
+Their fixture setup and cleanup must also retain Station identity roots,
+device enrollment, sessions and queue lanes. A global Station reset cannot be
+paired with a retained native cursor or device certificate. Fixture mutation
+uses the existing verified non-stable Profile lease and targets only declared
+business relationships: Chat prepares an accepted contact; recovery clears the
+selected pair's requests, command results, effects and relationship projections.
+The Social Suite's existing owner prepares committed Content PreKey inventory.
+Fixture evidence records whether Actor continuity was reset or preserved.
+
 ## 6. Network Model
 
 ### iOS Simulator

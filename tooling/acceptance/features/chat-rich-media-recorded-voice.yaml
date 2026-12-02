@@ -33,7 +33,9 @@
     "packages/prototypes/desktop/features/social-chat/**",
     "tooling/acceptance/fixtures/chat_attachment_fault_proxy.py",
     "tooling/acceptance/gates/chat/lifecycle_file*.py",
-    "tooling/acceptance/gates/chat/lifecycle_rich_voice*.py"
+    "tooling/acceptance/gates/chat/lifecycle_rich_voice*.py",
+    "tooling/acceptance/gates/mobile/simulator_social_e2e.py",
+    "tooling/acceptance/gates/mobile/simulator_social_entry.py"
   ],
   "truth_sources": [
     "AttachmentPlaintextMetadata inside encrypted message private content",
@@ -50,14 +52,17 @@
     {"type": "native-desktop", "selector": "[data-chat-voice-seek]"},
     {"type": "native-desktop", "selector": "[data-chat-voice-retry]"},
     {"type": "native-desktop", "selector": "[data-chat-file-detail]"},
-    {"type": "mobile-web", "selector": "[data-chat-file-detail]"}
+    {"type": "mobile-web", "selector": "[data-chat-file-detail]"},
+    {"type": "native-mobile", "selector": "[data-product-surface=\"chat.voice-recording\"]"},
+    {"type": "native-mobile", "selector": "[data-attachment-id]"}
   ],
   "required_gates": [
     "proto-build",
     "messaging-platform-contract",
     "desktop-check",
     "chat-native-visible-static",
-    "chat-lifecycle-rich-voice-e2e"
+    "chat-lifecycle-rich-voice-e2e",
+    "mobile-simulator-chat-e2e"
   ],
   "acceptance": {
     "service": [
@@ -70,6 +75,7 @@
       "screenshot cancellation and confirmation preserve native window and renderer geometry",
       "recording exposes permission, duration, cancel, stop, preview, discard, and explicit send states",
       "receiver playback exposes persisted duration, progress, seek, pause, terminal failure, and retry",
+      "on two iOS Chat clients, both actors send a real selected photo and recorded voice in Direct and Group; each receiver opens and decodes the photo, and plays the recorded voice",
       "attachment and voice bytes remain identical across sender, receiver, retry, and restart",
       "sender and receiver file-card selection immediately opens original filename, type, size and actionable transfer state",
       "download progress, cancel and explicit retry preserve attachment identity; closing detail does not cancel Runtime-owned transfer",

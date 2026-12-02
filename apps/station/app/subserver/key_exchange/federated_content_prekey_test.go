@@ -38,6 +38,7 @@ func (m *federatedContentPreKeyMembership) ValidateActiveStationPair(
 func TestFederatedContentPreKeyExactReplayAndPlanIsolation(t *testing.T) {
 	fixture := newContentPreKeyOperationalFixture(t)
 	ctx := context.Background()
+	fixture.commitRecovery(t, ctx, contentPreKeyTestDevice)
 	fixture.publish(
 		t,
 		ctx,

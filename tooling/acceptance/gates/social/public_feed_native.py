@@ -404,6 +404,34 @@ class Gate(DeviceSearchGate):
         self.click(actor, '[data-acceptance-id="social-composer-publish"]')
         return started
 
+    def verify_public_share(self, alice_ptid: str, alice_id: str, bob_id: str, text: str) -> None:
+        share_cards = f'[data-acceptance-id="social-moment-card"][data-author-ptid="{alice_ptid}"]'
+        link = '[data-acceptance-id="social-open-original"]'
+        def shared_ids(actor: str) -> set[str]:
+            return set(self.clients[actor].execute_script("""
+                return Array.from(document.querySelectorAll(arguments[0]))
+                  .filter(card => card.querySelector(arguments[1]))
+                  .map(card => card.getAttribute('data-post-id'));
+                """, share_cards, link))
+
+        existing = {actor: shared_ids(actor) for actor in ("alice", "bob")}
+        self.click("alice", f'{share_cards}[data-post-id="{alice_id}"] [data-acceptance-id="social-share-open"]')
+        self.click("alice", '[data-acceptance-id="social-share-confirm"]')
+        for actor in ("alice", "bob"):
+            new_ids = wait_until(lambda: shared_ids(actor) - existing[actor],
+                                 f"{actor} received signed share", timeout=120)
+            self.assert_condition(f"public-share-{actor}-one-new-card", len(new_ids) == 1)
+            share_id = next(iter(new_ids))
+            if actor == "bob":
+                self.click(actor, f'{share_cards}[data-post-id="{share_id}"] {link}')
+        back = '[data-action-id="moments.detail.back"]'
+        wait_until(lambda: self.visible_element("bob", back), "receiver entered original detail", timeout=30)
+        original = self.await_painted_public_card("bob", text)
+        self.assert_condition("public-share-original-exact-receiver-id", original.get_attribute("data-post-id") == bob_id)
+        self.assert_condition("public-share-native-commit", self.action("alice", "publicFeedStatus")["pendingCount"] == 0)
+        self.capture("bob", "public-share-original")
+        self.click("bob", back)
+
     def circle_projection(self, circle_id: str) -> dict[str, Any] | None:
         projection = self.action("alice", "circleProjection")
         self.assert_condition("circle-observer-actor-bound",
@@ -1191,8 +1219,10 @@ class Gate(DeviceSearchGate):
                 alice_id = alice_card.get_attribute("data-post-id")
                 bob_id = bob_card.get_attribute("data-post-id")
                 self.assert_condition("native-public-commit", self.action("alice", "publicFeedStatus")["pendingCount"] == 0)
+                self.verify_public_share(fixture["alicePtid"], alice_id, bob_id, text)
                 self.capture("bob", SCENARIOS[0])
-                self.complete_scenario(ledger, SCENARIOS[0], "alice:composer-publish", "bob:painted-signed-body")
+                self.complete_scenario(ledger, SCENARIOS[0], "alice:composer-publish-and-share-confirm",
+                                       "bob:painted-signed-body-and-original-after-share")
 
                 self.begin_scenario(ledger, SCENARIOS[1])
                 self.action("bob", "unfollowActor", {"actorPtid": fixture["alicePtid"]})

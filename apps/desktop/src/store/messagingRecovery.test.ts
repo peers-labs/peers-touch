@@ -14,7 +14,7 @@ const identity = {
 };
 const status = { readiness: 'active' as const, identity, exists: true, latest: backup };
 const result = {
-  backup, recoveryEpoch: 1, messageCount: 2, conversationCount: 1,
+  backup, recoveryEpoch: 1, recoveryPoolReady: true, messageCount: 2, conversationCount: 1,
   attachmentCount: 0, verifiedFingerprintCount: 0,
 };
 const restored = {
@@ -58,6 +58,7 @@ describe('authenticated Messaging Recovery projection', () => {
     useMessagingRecoveryStore.getState().reset();
     vi.spyOn(messagingRecoveryService, 'status').mockResolvedValue(status);
     vi.spyOn(messagingRecoveryService, 'createRevision').mockResolvedValue(result);
+    vi.spyOn(messagingRecoveryService, 'retryRevision').mockResolvedValue(result);
     vi.spyOn(messagingRecoveryService, 'restoreLatest').mockResolvedValue(restored);
     vi.spyOn(eventBus, 'publish').mockImplementation(() => {});
   });
@@ -74,6 +75,26 @@ describe('authenticated Messaging Recovery projection', () => {
       readiness: 'active', identity, latest: backup, exists: true,
       loading: false, error: null,
     });
+  });
+
+  it('resumes the persisted backup without a phrase and projects key readiness separately', async () => {
+    vi.mocked(messagingRecoveryService.status).mockResolvedValueOnce({
+      ...status, pending: { revisionId: backup.revision, recoveryEpoch: 1, receiptVerified: false },
+    });
+    const store = () => useMessagingRecoveryStore.getState();
+    await store().refresh();
+    expect(store().pending?.receiptVerified).toBe(false);
+    vi.mocked(messagingRecoveryService.retryRevision).mockResolvedValueOnce({
+      ...result, recoveryPoolReady: false,
+    });
+    await store().retryRevision(backup.revision);
+    expect(messagingRecoveryService.createRevision).not.toHaveBeenCalled();
+    expect(messagingRecoveryService.retryRevision).toHaveBeenLastCalledWith(backup.revision);
+    expect(store().pending).toEqual({
+      revisionId: backup.revision, recoveryEpoch: 1, receiptVerified: true,
+    });
+    await store().retryRevision(backup.revision);
+    expect(store().pending).toBeNull();
   });
 
   it('projects typed recovery_required readiness so the shell can gate messaging', async () => {

@@ -3,18 +3,20 @@
 
 from __future__ import annotations
 
-import argparse
 import base64
+import dataclasses
 import hashlib
 import json
 import os
-import secrets
+import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,8 @@ from tooling.acceptance.core import (
     ProvisioningError,
     REPO_ROOT,
     RuntimeReuseContract,
+    RUN_ID_ENV,
+    RUN_WORKSPACE_ENV,
     SuiteRuntimeAction,
     SuiteRuntimeError,
     SuiteRuntimeLedger,
@@ -40,14 +44,33 @@ from tooling.acceptance.gates.mobile.messaging_journey import (
     MobileMessagingJourney,
     MessagingActor,
 )
-from tooling.acceptance.gates.mobile.moments_cutover import assert_public_composer_denial
+from tooling.acceptance.gates.mobile.moments_cutover import (
+    assert_public_composer_signed,
+    open_mobile_moments_feed,
+    open_mobile_moments_scope,
+    read_mobile_moments_feed,
+)
+from tooling.acceptance.gates.mobile.recovery_backup_fixture import prepare_mobile_backup
+from tooling.acceptance.gates.mobile.recovery_parent_report import (
+    ARCHIVE_ASSERTION_NAMES,
+    ARCHIVE_CAPTURE_CLIENTS,
+    require_archive_tail,
+    require_archive_readback,
+    require_archive_preserved,
+    require_native_input_probe,
+    require_settings_backup_ready,
+)
 from tooling.acceptance.gates.mobile.simulator_e2e import (
+    SimulatorAppiumSession,
     SimulatorCallbackRoutingGate,
     SimulatorGateBlocked,
     _redacted_markup,
     _validate_runtime_identity,
     _validate_source_identity,
 )
+from tooling.acceptance.gates.mobile.surface_audit import audit_keyboard_tree
+from tooling.acceptance.gates.mobile.simulator_native_output import ios_native_output_callbacks
+from tooling.acceptance.provisioners.preset_actor import retire_preset_actor_device
 
 
 ENVIRONMENT_ID = "mobile-direct-simulator"
@@ -171,9 +194,13 @@ RECOVERY_RELAUNCH_ACTIONS = (
     "build.identity",
     "lifecycle.waitReady",
     "lifecycle.scope.read",
+    "debug.snapshot.read",
     "messaging.projection.read",
     "reliability.draft.read",
     "station.route.snapshot",
+    "recovery.archive.observation",
+    "recovery.backup.completion",
+    "recovery.backup.inventory",
 )
 MOBILE_STATION_OUTAGE_CAPABILITY_ID = "mobile.station-outage"
 ROUTE_RENEWAL_TIMEOUT_SECONDS = 420.0
@@ -200,6 +227,7 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         if scenario not in self.scenario_gates:
             raise ValueError(f"unsupported Mobile social scenario: {scenario}")
         self.gate_id = self.scenario_gates[scenario]
+        self._parent_runtime = kwargs.pop("parent_runtime", None)
         super().__init__(**kwargs)
         self.scenario = scenario
         self.environment_id = (
@@ -209,19 +237,55 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         )
         self.suite_runtime_ledger: SuiteRuntimeLedger | None = None
         self.capability_client: EphemeralGateClient | None = None
+        self._native_output_roots: list[tempfile.TemporaryDirectory] = []
+        self.result_ref: ArtifactRef | None = None
 
-    def execute(self) -> int:
-        with ArtifactSession(
-            repo_root=REPO_ROOT,
-            gate_id=self.gate_id,
-        ) as artifacts:
+    def execute(
+        self, *, artifacts: Any = None, manifest: Mapping[str, Any] | None = None,
+    ) -> int:
+        if self.scenario == "recovery" and artifacts is None:
+            # Construction/preflight still precedes the opaque parent call.
+            with EphemeralGateClient.from_environment() as client:
+                result = client.invoke(
+                    "mobile.simulator.appium-session", "run_recovery_journey", {},
+                    timeout_seconds=3600,
+                )
+                if set(result) != {"status", "resultRef"}:
+                    raise GateError("Recovery parent result envelope is invalid")
+                reference = ArtifactRef.from_dict(result["resultRef"])
+                if (
+                    reference.gate_id != self.gate_id
+                    or reference.run_id != os.environ.get(RUN_ID_ENV)
+                    or reference.workspace_id != os.environ.get(RUN_WORKSPACE_ENV)
+                    or reference.path != "mobile-simulator-social/recovery/result.json"
+                    or reference.media_type != "application/json"
+                    or result["status"] not in {"PASS", "FAIL", "BLOCKED"}
+                ):
+                    raise GateError("Recovery parent report binding is invalid")
+                status = result["status"]
+            stream = sys.stdout if status == "PASS" else sys.stderr
+            stream.write(f"{status}: {self.gate_id}\n")
+            return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[status]
+        if artifacts is not None and (
+            self.scenario != "recovery" or self._parent_runtime is None or manifest is None
+        ):
+            raise GateError("Explicit Recovery writer requires its original parent")
+        writer_context = (
+            nullcontext(artifacts) if artifacts is not None
+            else ArtifactSession(repo_root=REPO_ROOT, gate_id=self.gate_id)
+        )
+        with writer_context as artifacts:
             status = "FAIL"
             completion_status = "PARTIAL"
             proof_status = "UNPROVEN"
             exit_code = 1
             result: dict[str, Any]
             try:
-                manifest = self._load_social_manifest()
+                manifest = (
+                    self._parent_runtime.validate_recovery_manifest(manifest)
+                    if self._parent_runtime is not None
+                    else self._load_social_manifest()
+                )
                 result = self._run_social_journey(artifacts, manifest)
                 status = "PASS"
                 completion_status = "DONE"
@@ -233,16 +297,24 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                 result = self._result_base("BLOCKED")
                 result.update(
                     {
-                        "blockedReason": redact_text(error.reason),
-                        "blockedResource": error.resource,
+                        "blockedReason": (
+                            "Recovery parent prerequisite failed"
+                            if self._parent_runtime is not None else redact_text(error.reason)
+                        ),
+                        "blockedResource": (
+                            self.gate_id if self._parent_runtime is not None else error.resource
+                        ),
                     }
                 )
                 exit_code = 2
-            except (DriverError, GateError, ProvisioningError) as error:
+            except Exception as error:
                 result = self._result_base("FAIL")
                 result.update(
                     {
-                        "reason": redact_text(str(error)),
+                        "reason": (
+                            "Recovery parent operation failed"
+                            if self._parent_runtime is not None else redact_text(str(error))
+                        ),
                         "errorType": type(error).__name__,
                     }
                 )
@@ -250,7 +322,12 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                     artifacts,
                 )
             finally:
+                if self._parent_runtime is not None:
+                    self._parent_runtime.begin_recovery_cleanup()
                 self._cleanup_sessions(artifacts)
+                for directory in self._native_output_roots:
+                    directory.cleanup()
+                self._native_output_roots = []
                 if self.capability_client is not None:
                     try:
                         self.capability_client.close()
@@ -323,37 +400,45 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
                     "cleanup": list(self.cleanup),
                 }
             )
+            lifecycle_report = {
+                "artifactKind": "mobile-simulator-social-lifecycle",
+                "gateId": self.gate_id,
+                "events": self.lifecycle,
+            }
+            if self._parent_runtime is not None:
+                result = self._parent_runtime.project_recovery_report(result)
+                lifecycle_report = self._parent_runtime.project_recovery_lifecycle(
+                    lifecycle_report
+                )
+                self._parent_runtime.assert_recovery_source()
             artifacts.write_json(
                 f"mobile-simulator-social/{self.scenario}/lifecycle.json",
-                {
-                    "artifactKind": "mobile-simulator-social-lifecycle",
-                    "gateId": self.gate_id,
-                    "events": self.lifecycle,
-                },
+                lifecycle_report,
                 role="mobile-simulator-social-lifecycle",
             )
-            artifacts.write_json(
+            self.result_ref = artifacts.write_json(
                 f"mobile-simulator-social/{self.scenario}/result.json",
                 result,
                 role="mobile-simulator-social-result",
             )
-            artifacts.complete(
-                status=status,
-                completion_status=completion_status,
-                proof_status=proof_status,
-                runtime={
-                    "environment": self.environment_id,
-                    "runtimeCell": self.gate_id,
-                    "clients": sorted(
-                        {
-                            event["clientId"]
-                            for event in self.lifecycle
-                            if event.get("clientId")
-                        }
-                    ),
-                    "physicalDeviceClaimed": False,
-                },
-            )
+            if self._parent_runtime is None:
+                artifacts.complete(
+                    status=status,
+                    completion_status=completion_status,
+                    proof_status=proof_status,
+                    runtime={
+                        "environment": self.environment_id,
+                        "runtimeCell": self.gate_id,
+                        "clients": sorted(
+                            {
+                                event["clientId"]
+                                for event in self.lifecycle
+                                if event.get("clientId")
+                            }
+                        ),
+                        "physicalDeviceClaimed": False,
+                    },
+                )
 
         stream = sys.stdout if exit_code == 0 else sys.stderr
         stream.write(f"{status}: {self.gate_id}\n")
@@ -366,12 +451,23 @@ class SimulatorSocialGate(SimulatorCallbackRoutingGate):
         diagnostics: list[dict[str, Any]] = []
         for session in self.sessions:
             client_id = session.client_id
+            if self._parent_runtime is not None:
+                try:
+                    self._parent_runtime.require_recovery_export(client_id)
+                except Exception:
+                    diagnostics.append({
+                        "clientId": client_id,
+                        "captureErrorType": "RecoveryNativePromptExportDenied",
+                    })
+                    continue
             surface: dict[str, Any] = {}
-            if self.scenario == "chat":
+            if self.scenario in {
+                "chat", "chat-contacts", "ios-social-parity", "recovery", "recovery-ui",
+            }:
                 try:
                     session.switch_to_native()
                     native_ax = artifacts.write_bytes(
-                        f"mobile-simulator-social/chat/{client_id}/failure/native-ax.xml",
+                        f"mobile-simulator-social/{self.scenario}/{client_id}/failure/native-ax.xml",
                         _redacted_markup(session.get_page_source()),
                         media_type="application/xml",
                         role=f"mobile-chat-failure-native-ax/{client_id}",
@@ -478,6 +574,32 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 }
                 if surface:
                     value["chatSurface"] = surface
+                if self.scenario == "chat":
+                    try:
+                        messaging = self._mapping(
+                            session.call_action("messaging.projection.read"),
+                            f"{client_id} failed Messaging projection",
+                        )
+                        runtime = messaging.get("runtime")
+                        value["messaging"] = (
+                            {
+                                key: runtime.get(key)
+                                for key in (
+                                    "active", "deviceEnrolled", "laneSequence",
+                                    "consumerEpoch", "conversationCount",
+                                    "activationGeneration", "workerPhase",
+                                )
+                            }
+                            if isinstance(runtime, Mapping)
+                            else None
+                        )
+                    except Exception as error:
+                        value["messagingReadError"] = {
+                            "errorType": type(error).__name__,
+                            "reason": redact_text(str(error)),
+                        }
+                if self._parent_runtime is not None:
+                    value = self._parent_runtime.project_recovery_diagnostic(value)
                 reference = artifacts.write_json(
                     f"mobile-simulator-social/{self.scenario}/"
                     f"{client_id}/failure-runtime.json",
@@ -603,17 +725,18 @@ Promise.race([check, new Promise(resolve => setTimeout(
         )
         actors = self._load_actors(artifacts, manifest)
         actor_identity_preparation = {
-            client_id: self._prepare_fresh_actor_identity(
+            client_id: self._prepare_actor_identity(
                 sessions[client_id],
-                actor,
+                actor.role,
             )
             for client_id, actor in actors.items()
             if client_id in sessions
         }
-        journey = MobileMessagingJourney(timeout_seconds=30)
-        if self.scenario == "ios-social-parity":
-            for client_id, session in sessions.items():
-                self._prepare_actor_identity(session, actors[client_id].role)
+        journey = MobileMessagingJourney(
+            timeout_seconds=30,
+            sleep=(self._parent_runtime.recovery_sleep
+                   if self._parent_runtime is not None else time.sleep),
+        )
         authentication = {
             client_id: journey.authenticate(
                 sessions[client_id],
@@ -627,12 +750,17 @@ Promise.race([check, new Promise(resolve => setTimeout(
         receiver = actors["sim-ios-peer"]
         if self.scenario == "ios-social-parity":
             journey_result = self._run_ios_social_parity_suite(
+                artifacts=artifacts,
                 manifest=manifest,
                 source_identity=source_identity,
                 sessions=sessions,
                 actors=actors,
                 journey=journey,
                 journey_id=artifacts.run_id[-12:],
+                capture_public_receiver=lambda: self._capture_client(
+                    artifacts, sessions["sim-ios-peer"],
+                    "sim-ios-peer/public-signed-mobile-received",
+                )["screenshot"],
             )
         elif self.scenario == "social-convergence":
             journey_result = journey.run_social_convergence(
@@ -663,21 +791,21 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 sender_session=sessions["sim-ios"],
                 receiver_session=sessions["sim-ios-peer"],
                 conversations=journey_result,
+                journey=journey,
                 journey_id=artifacts.run_id[-12:],
             )
             if self.scenario == "chat":
-                artifacts.write_json(
-                    "mobile-simulator-social/chat/messaging-before-media.json",
-                    journey_result,
-                    role="mobile-chat-messaging-supporting-diagnostic",
-                )
-                journey_result["nativeMedia"] = self._run_chat_native_media(
+                journey_result["nativeMedia"] = self.run_chat_native_media(
                     artifacts=artifacts,
                     sender_session=sessions["sim-ios"],
                     receiver_session=sessions["sim-ios-peer"],
                     conversations=journey_result,
                     journey=journey,
                     journey_id=artifacts.run_id[-12:],
+                )
+                journey_result["composerUx"] = self.run_chat_composer_ux(
+                    artifacts=artifacts, sessions=sessions,
+                    conversations=journey_result,
                 )
             if self.scenario == "chat-contacts":
                 journey_result["contactPreferencesAndClipboard"] = (
@@ -708,6 +836,9 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 journey=journey,
                 journey_id=artifacts.run_id[-12:],
                 expected_build_identity=expected_build_identity,
+                source_spec=next(spec for spec in specs if spec.client_id == "sim-ios"),
+                resources=resources,
+                server_url=server_url,
             )
         elif self.scenario == "recovery-ui":
             journey_result = self._run_recovery_ui_journey(
@@ -720,6 +851,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 receiver_session=sessions["sim-ios-peer"],
                 sender=sender,
                 receiver=receiver,
+                journey=journey,
                 journey_id=artifacts.run_id[-12:],
             )
         elif self.scenario == "storage-cache-cleanup":
@@ -787,61 +919,28 @@ Promise.race([check, new Promise(resolve => setTimeout(
             "assertions": assertions,
         }
 
-    @staticmethod
-    def _prepare_fresh_actor_identity(
-        session: Any,
-        actor: MessagingActor,
-        *,
-        seed: bytearray | None = None,
-    ) -> dict[str, Any]:
-        if (
-            not actor.station_peer_id.strip()
-            or not actor.ptid.startswith("ptid:")
-        ):
-            raise GateError(
-                f"{actor.client_id} fresh Actor identity scope is invalid"
-            )
-        user_scope = f"{actor.station_peer_id}|{actor.ptid}"
-        digest = hashlib.sha256(
-            user_scope.encode("utf-8")
-            + b"\x1f"
-            + actor.ptid.encode("utf-8")
-        ).digest()[:16].hex()
-        identity_seed = bytearray(secrets.token_bytes(32) if seed is None else seed)
-        if len(identity_seed) != 32:
-            identity_seed[:] = b"\x00" * len(identity_seed)
-            raise GateError("fresh Actor identity seed must contain 32 bytes")
-        seed_base64 = base64.b64encode(identity_seed).decode("ascii")
-        try:
-            prepared = session.call_action(
-                "runtime.prepareActorIdentity",
-                {
-                    "storageKey": (
-                        f"mobile-crypto-identity.v1.identity.{digest}"
-                    ),
-                    "seedBase64": seed_base64,
-                },
-            )
-        finally:
-            identity_seed[:] = b"\x00" * len(identity_seed)
-            seed_base64 = ""
-        if prepared != {"prepared": True}:
-            raise GateError(
-                f"{actor.client_id} fresh Actor identity was not prepared"
-            )
-        return {
-            "clientId": actor.client_id,
-            "devicePolicy": "fresh",
-            "prepared": True,
-        }
-
     def _start_social_session(
         self,
         artifacts: ArtifactSession,
         server_url: str,
         spec: Any,
     ) -> Any:
-        session = self._create_session(server_url, spec)
+        session = (
+            self._parent_runtime.allocate_recovery_session(spec)
+            if self._parent_runtime is not None
+            else self._create_session(server_url, spec)
+        )
+        if (
+            self._parent_runtime is None
+            and spec.platform == "ios" and isinstance(session, SimulatorAppiumSession)
+        ):
+            directory = tempfile.TemporaryDirectory(prefix="peers-mobile-native-output-")
+            self._native_output_roots.append(directory)
+            session.ios_launch, session.capture_native_output = ios_native_output_callbacks(
+                directory=Path(directory.name), client_id=spec.client_id,
+                device=spec.device.identifier, application_id=spec.build.application_id,
+                writer=artifacts, sensitive_values=(ACTOR_PASSWORD,),
+            )
         self.sessions.append(session)
         session.start()
         self._record(spec.client_id, "session-created")
@@ -1006,12 +1105,14 @@ Promise.race([check, new Promise(resolve => setTimeout(
     def _run_ios_social_parity_suite(
         self,
         *,
+        artifacts: ArtifactSession,
         manifest: Mapping[str, Any],
         source_identity: Mapping[str, str],
         sessions: Mapping[str, Any],
         actors: Mapping[str, MessagingActor],
         journey: MobileMessagingJourney,
         journey_id: str,
+        capture_public_receiver: Callable[[], Mapping[str, Any]],
     ) -> dict[str, Any]:
         sender_session = sessions["sim-ios"]
         receiver_session = sessions["sim-ios-peer"]
@@ -1063,6 +1164,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
                     receiver,
                     journey_id,
                     state,
+                    capture_public_receiver=capture_public_receiver,
                 ),
             ),
             (
@@ -1078,6 +1180,11 @@ Promise.race([check, new Promise(resolve => setTimeout(
                     receiver_session,
                     journey_id,
                     state,
+                    peer_session=sender_session,
+                    capture_client=lambda session, stage: self._capture_client(
+                        artifacts, session,
+                        f"{session.client_id}/long-comments/{stage}",
+                    ),
                 ),
             ),
             (
@@ -1166,9 +1273,13 @@ Promise.race([check, new Promise(resolve => setTimeout(
         receiver: MessagingActor,
         journey_id: str,
         state: dict[str, Any],
+        *, capture_public_receiver: Callable[[], Mapping[str, Any]],
     ) -> dict[str, Any]:
         text = f"mps09-private-{journey_id}"
-        denial = assert_public_composer_denial(self, sender_session, f"public-{journey_id}")
+        public = assert_public_composer_signed(
+            self, sender_session, receiver_session, sender.ptid, f"public-{journey_id}",
+            capture_receiver=capture_public_receiver,
+        )
         published = self._mapping(
             sender_session.call_action(
                 "moments.publish",
@@ -1193,21 +1304,10 @@ Promise.race([check, new Promise(resolve => setTimeout(
             '[data-acceptance-id="social-moments-page"]',
             "Moments page",
         )
+        open_mobile_moments_scope(self, receiver_session, "explore")
         self._click_ui(
             receiver_session,
-            '[data-acceptance-id="social-feed-scope-explore"]',
-            "Explore tab",
-        )
-        self._wait_ui_attribute(
-            receiver_session,
-            '[data-acceptance-id="social-moments-page"]',
-            "data-feed-scope",
-            "explore",
-            "Explore scope",
-        )
-        self._click_ui(
-            receiver_session,
-            '[data-acceptance-id="social-explore-sort-open"]',
+            '[data-action-id="moments.feed.sort"]',
             "Explore sort sheet",
         )
         self._click_ui(
@@ -1215,18 +1315,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
             '[data-acceptance-id="social-explore-sort-hot"]',
             "Explore hot sort",
         )
-        self._click_ui(
-            receiver_session,
-            '[data-acceptance-id="social-feed-scope-home"]',
-            "Home tab",
-        )
-        self._wait_ui_attribute(
-            receiver_session,
-            '[data-acceptance-id="social-moments-page"]',
-            "data-feed-scope",
-            "home",
-            "Home scope",
-        )
+        open_mobile_moments_scope(self, receiver_session, "home")
         receiver_post = self._wait_for_moment(
             receiver_session,
             post_id,
@@ -1238,7 +1327,7 @@ Promise.race([check, new Promise(resolve => setTimeout(
             "receiverAssertion": f"receiver-post:{post_id}",
             "supportingObservation": f"timeline-author:{sender.ptid}",
             "post": receiver_post,
-            **denial,
+            **public,
         }
 
     def _run_ios_search_profile(
@@ -1257,7 +1346,12 @@ Promise.race([check, new Promise(resolve => setTimeout(
         )
         self._click_ui(
             session,
-            '[data-acceptance-id="social-search-open"]',
+            '[data-action-id="moments.more"]',
+            "Moments more menu before People search",
+        )
+        self._click_ui(
+            session,
+            '[data-action-id="moments.people-search"]',
             "Social Search",
         )
         self._wait_ui(
@@ -1353,18 +1447,10 @@ return {
         journey_id: str,
         state: dict[str, Any],
     ) -> dict[str, Any]:
-        sender_session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
-        self._wait_ui(
-            sender_session,
-            '[data-acceptance-id="social-moments-page"]',
-            "Moments page before Circles",
-        )
+        open_mobile_moments_feed(self, sender_session)
         self._click_ui(
             sender_session,
-            '[data-acceptance-id="social-circles-open"]',
+            '.mobile-moments-scopes [data-action-id="segment.circles"]',
             "Social Circles",
         )
         self._wait_ui(
@@ -1480,14 +1566,27 @@ return {
             for item in before.get("publish", [])
             if isinstance(item, Mapping) and item.get("postId")
         }
-        sender_session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
+        open_mobile_moments_feed(self, sender_session)
         self._click_ui(
             sender_session,
             '[data-acceptance-id="social-composer-open"]',
             "Open Moment composer",
+        )
+        self._wait_for_value(
+            lambda: sender_session.execute_script(
+                """
+const selector = '[data-acceptance-id="social-audience-select"]';
+return [...document.querySelectorAll(selector)].some(node => {
+  if (node.closest('[hidden], [inert]')) return false;
+  const rect = node.getBoundingClientRect();
+  const point = document.elementFromPoint(
+    rect.left + rect.width / 2, rect.top + rect.height / 2
+  );
+  return rect.width > 0 && rect.height > 0 && !!point && node.contains(point);
+}) || null;
+"""
+            ),
+            "Audience control is reachable without scrolling the composer",
         )
         self._click_ui(
             sender_session,
@@ -1574,13 +1673,24 @@ return {
         session: Any,
         journey_id: str,
         state: Mapping[str, Any],
+        *,
+        peer_session: Any,
+        capture_client: Callable[[Any, str], Mapping[str, Any]],
     ) -> dict[str, Any]:
         post_id = self._text(
             state.get("privatePostId"),
             "MPS-09 private post state",
         )
-        for index in range(11):
-            session.call_action(
+        for index in range(40):
+            # Each private comment consumes recipient endpoint/recovery keys.
+            # Let both real runtimes maintain their pools between seed batches.
+            if index % 10 == 0:
+                for recipient in (session, peer_session):
+                    recipient.call_action("moments.private.reconcile")
+            # The real policy admits at most 30 comments per author/Post/hour.
+            # Both granted actors prepare 20, leaving room for the UI comment.
+            author_session = session if index % 2 else peer_session
+            author_session.call_action(
                 "moments.comment",
                 {
                     "postId": post_id,
@@ -1595,7 +1705,7 @@ return {
         self._click_ui_for_post(
             session,
             post_id,
-            "social-thread-open",
+            "social-open-comments",
             "Moment thread",
         )
         thread_selector = (
@@ -1647,25 +1757,127 @@ return {
         self._click_ui_for_post(
             session,
             post_id,
-            "social-reaction-open",
+            "social-reaction-trigger",
             "Reaction picker",
         )
-        for reaction_kind in range(1, 6):
+        self._wait_for_value(
+            lambda: session.execute_script(
+                "const panel = document.querySelector('.sk-react-picker')?.closest('.pt-overlay');"
+                "if (!panel) return false;"
+                "const style = getComputedStyle(panel);"
+                "if (style.opacity !== '1' || (style.transform !== 'none'"
+                " && !new DOMMatrixReadOnly(style.transform).isIdentity)) return false;"
+                "for (let node = panel; node; node = node.parentElement) {"
+                "getComputedStyle(node).transform;"
+                "if (node.getAnimations().some(a => a.playState !== 'finished')) return false;"
+                "} return true;",
+            ) or None,
+            "Reaction picker entrance finished",
+        )
+        picker_geometry = session.execute_script("""
+const picker = document.querySelector('.sk-react-picker');
+const panel = picker?.closest('.pt-overlay');
+const cells = picker ? Array.from(picker.querySelectorAll('[data-reaction-kind]')) : [];
+const boxes = cells.map(cell => { const r = cell.getBoundingClientRect(); return {
+  width:r.width, height:r.height, x:r.x, y:r.y, radius:getComputedStyle(cell).borderRadius,
+}; });
+const p = panel?.getBoundingClientRect();
+return { count:cells.length, boxes,
+  panel:p ? {left:p.left, right:p.right, top:p.top, bottom:p.bottom} : null,
+  columns:new Set(boxes.map(box => Math.round(box.x))).size,
+  borderedAncestors: (() => { let n=picker, count=0; while(n) {
+    if(parseFloat(getComputedStyle(n).borderTopWidth)>0) count++;
+    if(n===panel) break; n=n.parentElement;
+  } return count; })() };
+""")
+        if not (
+            isinstance(picker_geometry, Mapping)
+            and picker_geometry.get("count") == 16
+            and picker_geometry.get("columns") == 4
+            and picker_geometry.get("borderedAncestors") == 1
+            and all(box["width"] >= 44 and box["height"] >= 44
+                    and box["radius"] == "8px" for box in picker_geometry.get("boxes", []))
+        ):
+            raise GateError(f"Mobile reaction geometry differs from Desktop contract: {picker_geometry}")
+        from .social_scroll_boundary import read_geometry, require_reaction_boundary
+
+        picker_geometry["readingViewport"] = read_geometry(session)
+        require_reaction_boundary(picker_geometry["panel"], picker_geometry["readingViewport"])
+        picker_capture = capture_client(session, "shared-reaction-picker")
+        for reaction_kind in range(1, 17):
             self._click_ui(
                 session,
                 (
-                    '[data-reaction-picker] '
-                    '[data-reaction-picker-item]'
-                    f':nth-child({reaction_kind})'
+                    f'[data-acceptance-id="social-reaction-pick-{reaction_kind}"]'
                 ),
                 f"Reaction kind {reaction_kind}",
+            )
+            self._wait_for_value(
+                lambda: session.execute_script(
+                    "return document.querySelector(arguments[0])?.getAttribute('aria-pressed') === 'true';",
+                    f'[data-acceptance-id="social-reaction-pick-{reaction_kind}"]',
+                ) or None,
+                f"Reaction kind {reaction_kind} selected",
+            )
+        self._click_ui_for_post(
+            session, post_id, "social-reaction-trigger", "Close reaction picker",
+        )
+        self._wait_ui_absent(session, ".sk-react-picker", "Reaction picker closed")
+        from .social_scroll_boundary import observe_long_comments
+
+        boundaries = {}
+        for client in (session, peer_session):
+            open_mobile_moments_feed(self, client)
+            self._wait_post_visible(client, post_id, "")
+            thread_state = self._moment_thread_state(client, post_id)
+            if not thread_state["threads"]:
+                self._click_ui_for_post(client, post_id, "social-open-comments", "Open long comments")
+            self._wait_ui(client, thread_selector, "Long comments thread")
+            expanded = client.execute_script(
+                "const thread=Array.from(document.querySelectorAll(arguments[0]))"
+                ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
+                "return Boolean(thread?.querySelector('[data-action-id=\"moment-comments-collapse\"]'));",
+                thread_selector,
+            )
+            if expanded is not True:
+                self._click_ui(client,
+                    f'{thread_selector} [data-action-id="moment-comments-expand"]',
+                    "Expand long comments")
+            for _ in range(8):
+                def read_count() -> int:
+                    return int(client.execute_script(
+                        "const thread=Array.from(document.querySelectorAll(arguments[0]))"
+                        ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
+                        "return Number(thread?.querySelector('[data-comment-visible]')"
+                        "?.getAttribute('data-comment-visible') || 0);",
+                        thread_selector,
+                    ))
+                visible = read_count()
+                if isinstance(visible, (int, float)) and visible >= 41:
+                    break
+                self._click_ui(client,
+                    f'{thread_selector} [data-action-id="moment-comments-load-more"]',
+                    "Load long comments")
+                self._wait_for_value(
+                    lambda: read_count() if read_count() > visible else None,
+                    "Long comment page readback",
+                )
+            self._click_ui(client, '[data-action-id="moments.feed.top"]', "Read from feed top")
+            client.execute_script("document.activeElement?.blur();")
+            self._wait_for_chat_keyboard_dismissal(client)
+            client.switch_to_app_webview()
+            boundaries[client.client_id] = observe_long_comments(
+                client, capture=lambda stage: capture_client(client, stage),
             )
         return {
             "uiAction": f"thread-comment-reactions:{post_id}",
             "receiverAssertion": f"inline-comment-visible:{post_id}",
             "supportingObservation": "comments-default-visible:10",
             "postId": post_id,
-            "reactionKinds": [1, 2, 3, 4, 5],
+            "reactionKinds": list(range(1, 17)),
+            "reactionPickerGeometry": picker_geometry,
+            "reactionPickerCapture": picker_capture,
+            "longCommentBoundaries": boundaries,
         }
 
     def _run_ios_recovery_lifecycle(
@@ -1676,10 +1888,7 @@ return {
         journey_id: str,
         state: Mapping[str, Any],
     ) -> dict[str, Any]:
-        session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
+        open_mobile_moments_feed(self, session)
         self._click_ui(
             session,
             '[data-acceptance-id="social-composer-open"]',
@@ -1715,15 +1924,7 @@ return {
             '[data-acceptance-id="recovery-draft-restore"]',
             "Dismiss restored Moment draft prompt",
         )
-        session.call_action(
-            "navigation.apply",
-            {"kind": "primary", "routeId": "tab:moments"},
-        )
-        self._wait_ui(
-            session,
-            '[data-acceptance-id="social-moments-page"]',
-            "Return to Moments after draft restoration",
-        )
+        open_mobile_moments_feed(self, session)
         self._click_ui(
             session,
             '[data-acceptance-id="social-composer-open"]',
@@ -1790,28 +1991,28 @@ return {
 const page = document.querySelector(
   '[data-acceptance-id="social-moments-page"]'
 );
-const tablist = page?.querySelector('[role="tablist"]');
+const scopes = page?.querySelector('.mobile-moments-scopes .pt-segmented[role="group"]');
 const cards = page?.querySelectorAll(
   '[data-acceptance-id="social-moment-card"]'
 ) || [];
 const pageRect = page?.getBoundingClientRect();
-const scopeRect = page?.querySelector('[role="tablist"]')?.getBoundingClientRect();
+const headerRect = page?.querySelector('.mobile-moments-header')?.getBoundingClientRect();
 const firstCardStyle = cards[0] ? getComputedStyle(cards[0]) : null;
 return {
   viewportWidth: window.visualViewport?.width || window.innerWidth,
   viewportHeight: window.visualViewport?.height || window.innerHeight,
-  tabCount: tablist?.querySelectorAll('[role="tab"]').length || 0,
+  tabCount: scopes?.querySelectorAll('button[aria-pressed]').length || 0,
   cardCount: cards.length,
   searchLabelled: Boolean(
-    page?.querySelector('[data-acceptance-id="social-search-open"][aria-label]')
+    page?.querySelector('[data-action-id="moments.search.open"][aria-label]')
   ),
   circlesLabelled: Boolean(
-    page?.querySelector('[data-acceptance-id="social-circles-open"][aria-label]')
+    scopes?.querySelector('[data-action-id="segment.circles"]')?.textContent.trim()
   ),
   composerLabelled: Boolean(
     page?.querySelector('[data-acceptance-id="social-composer-open"][aria-label]')
   ),
-  scopeWidth: Number(scopeRect?.width || 0),
+  headerWidth: Number(headerRect?.width || 0),
   pageWidth: Number(pageRect?.width || 0),
   flatFeed: !firstCardStyle || (
     Number.parseFloat(firstCardStyle.borderTopLeftRadius || '0') <= 1
@@ -1829,7 +2030,7 @@ return {
             or metrics.get("searchLabelled") is not True
             or metrics.get("circlesLabelled") is not True
             or metrics.get("composerLabelled") is not True
-            or float(metrics.get("scopeWidth", 0))
+            or float(metrics.get("headerWidth", 0))
             < float(metrics.get("pageWidth", 0)) - 40
             or metrics.get("flatFeed") is not True
         ):
@@ -1849,13 +2050,30 @@ return {
             "screenshotBytes": len(screenshot),
         }
 
-    def _prepare_actor_identity(self, session: Any, role: str) -> None:
+    def _prepare_actor_identity(self, session: Any, role: str) -> dict[str, Any]:
+        if self._parent_runtime is not None:
+            result = self._parent_runtime.invoke_recovery_dependency(
+                "mobile.social.actor-identity", "prepare",
+                {"clientId": session.client_id, "sessionId": session.session_id, "role": role},
+                timeout_seconds=180,
+            )
+        else:
+            result = self._invoke_identity_from_child(session, role)
+        if result != {"prepared": True}:
+            raise GateError("Mobile retained Actor Identity was not prepared")
+        return {
+            "clientId": session.client_id,
+            "devicePolicy": "persistent-acceptance",
+            "prepared": True,
+        }
+
+    def _invoke_identity_from_child(self, session: Any, role: str) -> dict[str, Any]:
         if self.capability_client is None:
             self.capability_client = EphemeralGateClient.from_environment()
         client = self.capability_client
         if client is None:
             raise SimulatorGateBlocked(
-                "iOS Social Actor Identity capability is unavailable",
+                "Mobile retained Actor Identity capability is unavailable",
                 "mobile.social.actor-identity",
             )
         result = client.invoke(
@@ -1868,45 +2086,11 @@ return {
             },
             timeout_seconds=180,
         )
-        if result != {"prepared": True}:
-            raise GateError("iOS Social Actor Identity was not prepared")
+        return result
 
     @staticmethod
-    def _prepare_private_keys(session: Any) -> dict[str, int]:
-        prepared = SimulatorSocialGate._mapping(
-            session.call_action("moments.private.acceptance.prepareKeys"),
-            f"{session.client_id} private Content PreKey preparation",
-        )
-        reconciled = SimulatorSocialGate._mapping(
-            session.call_action("moments.private.reconcile"),
-            f"{session.client_id} private Content PreKey reconciliation",
-        )
-        report = reconciled.get("report")
-        if not isinstance(report, Mapping):
-            raise GateError(
-                f"{session.client_id} private Content PreKey report is missing"
-            )
-        inventory: dict[str, int] = {}
-        for key in (
-            "endpointPrekeysAvailable",
-            "recoveryPrekeysAvailable",
-        ):
-            prepared_value = prepared.get(key)
-            reconciled_value = report.get(key)
-            if (
-                not isinstance(prepared_value, int)
-                or isinstance(prepared_value, bool)
-                or prepared_value <= 0
-                or not isinstance(reconciled_value, int)
-                or isinstance(reconciled_value, bool)
-                or reconciled_value <= 0
-            ):
-                raise GateError(
-                    f"{session.client_id} private Content PreKey inventory "
-                    "is unavailable"
-                )
-            inventory[key] = reconciled_value
-        return inventory
+    def _prepare_private_keys(session: Any) -> dict[str, int | str]:
+        return prepare_mobile_backup(session.call_action)
 
     @staticmethod
     def _wait_ui(
@@ -1959,6 +2143,10 @@ return {
         def click() -> bool | None:
             value = session.execute_script(
                 """
+const rootError = document.querySelector('.root-error-screen');
+if (rootError) return {
+  rootError: rootError.querySelector('.root-error-message')?.textContent || '',
+};
 const node = Array.from(document.querySelectorAll(arguments[0])).find(
   candidate => !candidate.closest('[hidden], [inert]')
     && candidate.getClientRects().length > 0
@@ -1971,9 +2159,40 @@ return true;
 """,
                 selector,
             )
+            if isinstance(value, Mapping) and "rootError" in value:
+                raise GateError(
+                    f"{label} stopped by Mobile root error: "
+                    f"{redact_text(str(value['rootError']))}"
+                )
             return True if value is True else None
 
-        SimulatorSocialGate._wait_for_value(click, label)
+        try:
+            SimulatorSocialGate._wait_for_value(click, label)
+        except GateError as error:
+            if str(error) != f"{label} did not converge":
+                raise
+            state = session.execute_script(
+                """
+const visible = node => !node.closest('[hidden], [inert]')
+  && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+const candidates = Array.from(document.querySelectorAll(arguments[0]));
+return {
+  documentVisibility: document.visibilityState,
+  candidates: candidates.map(node => ({
+    visible: visible(node), disabled: Boolean(node.disabled),
+    ariaDisabled: node.getAttribute('aria-disabled'),
+  })),
+  composerInputs: Array.from(document.querySelectorAll('textarea.message-composer-input'))
+    .filter(visible).map(node => ({valueLength: node.value.length, disabled: node.disabled})),
+  composerTools: Array.from(document.querySelectorAll('[data-action-id="chat.composer.tools"]'))
+    .filter(visible).length,
+};
+""",
+                selector,
+            )
+            raise GateError(
+                f"{label} did not converge: {redact_text(json.dumps(state))}"
+            ) from error
 
     @staticmethod
     def _select_radio(
@@ -2148,7 +2367,7 @@ return {
   cards: cards.length,
   actions: cards.reduce(
     (count, card) => count + card.querySelectorAll(
-      '[data-acceptance-id="social-thread-open"]'
+      '[data-acceptance-id="social-open-comments"]'
     ).length,
     0
   ),
@@ -2260,7 +2479,11 @@ return true;
             lambda: True
             if session.execute_script(
                 """
-const node = document.querySelector(arguments[0]);
+const node = Array.from(document.querySelectorAll(arguments[0])).find(
+  candidate => !candidate.closest('[hidden], [inert]')
+    && candidate.getClientRects().length > 0
+    && getComputedStyle(candidate).visibility !== 'hidden'
+);
 return node?.getAttribute(arguments[1]) || null;
 """,
                 selector,
@@ -2280,7 +2503,11 @@ return node?.getAttribute(arguments[1]) || null;
         return str(SimulatorSocialGate._wait_for_value(
             lambda: session.execute_script(
                 """
-const node = document.querySelector(arguments[0]);
+const node = Array.from(document.querySelectorAll(arguments[0])).find(
+  candidate => !candidate.closest('[hidden], [inert]')
+    && candidate.getClientRects().length > 0
+    && getComputedStyle(candidate).visibility !== 'hidden'
+);
 return node?.getAttribute(arguments[1]) || null;
 """,
                 selector,
@@ -2300,7 +2527,11 @@ return node?.getAttribute(arguments[1]) || null;
             lambda: True
             if expected in str(session.execute_script(
                 """
-const node = document.querySelector(arguments[0]);
+const node = Array.from(document.querySelectorAll(arguments[0])).find(
+  candidate => !candidate.closest('[hidden], [inert]')
+    && candidate.getClientRects().length > 0
+    && getComputedStyle(candidate).visibility !== 'hidden'
+);
 return node?.textContent || null;
 """,
                 selector,
@@ -2322,7 +2553,9 @@ const postId = arguments[0];
 const expectedText = arguments[1];
 const card = Array.from(document.querySelectorAll(
   '[data-acceptance-id="social-moment-card"]'
-)).find((node) => node.getAttribute('data-post-id') === postId);
+)).find((node) => node.getAttribute('data-post-id') === postId
+  && !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+  && getComputedStyle(node).visibility !== 'hidden');
 if (!card) return null;
 const text = card.textContent || '';
 if (expectedText && !text.includes(expectedText)) return null;
@@ -4128,6 +4361,7 @@ return {
             sender_session, expected_build_identity, "Contact preference restart build"
         )
         journey.wait_for_authenticated_runtime(sender_session, sender)
+        self._restore_visible_recovery_drafts(sender_session)
         open_contact(sender_session, receiver.ptid)
         profile = self._wait_for_value(
             lambda: sender_session.execute_script(
@@ -4178,18 +4412,21 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
         if seeded.returncode != 0:
             raise GateError("Could not seed the owned Simulator's photo library")
         images: dict[str, Any] = {}
+        failure: Exception | None = None
         try:
             session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:settings"})
+            self._restore_visible_recovery_drafts(session)
             for field in ("avatar", "header"):
                 selector = f'[data-action-id="settings.profile.change-{field}"]'
                 before = self._mapping(session.call_action("settings.profile.read"), "Image profile before edit")
+                journey._wait_for_mobile_write_admission(
+                    session, f"Native profile {field} picker", force_reconcile=True,
+                )
                 self._click_ui(session, selector, f"Open the native {field} photo picker")
                 session.switch_to_native()
-                cancel = self._wait_for_value(
-                    lambda: self._find_native_element_or_none(
-                        session,
-                        "type == 'XCUIElementTypeButton' AND (label == 'Cancel' OR label == '取消')",
-                    ), "Native photo picker cancel control",
+                self._wait_for_value(
+                    lambda: self._find_native_photo_cancel(session),
+                    "Native photo picker cancel control",
                 )
                 native_ax = artifacts.write_bytes(
                     f"mobile-simulator-social/chat-contacts/{field}/picker.xml",
@@ -4198,25 +4435,35 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 )
                 native_image = artifacts.write_bytes(
                     f"mobile-simulator-social/chat-contacts/{field}/picker.png",
-                    session.get_screenshot(), media_type="image/png",
+                    session.screenshot_bytes(), media_type="image/png",
                     role=f"mobile-profile-image-picker-screenshot/{field}",
                 )
+                cancel = self._wait_for_value(
+                    lambda: self._find_native_photo_cancel(session),
+                    "Cancel the presented native profile photo picker",
+                )
                 session.click_element(cancel)
+                self._wait_for_value(
+                    lambda: True if self._find_native_photo_cancel(session) is None else None,
+                    "Native profile photo picker closes after cancellation",
+                )
                 session.switch_to_app_webview()
-                self._wait_ui(session, selector + '[data-execution="idle"]', "Cancelled image edit returns idle")
+                self._restore_visible_recovery_drafts(session)
+                self._wait_ui(
+                    session, selector + ':not([disabled]):not([aria-disabled="true"])',
+                    "Cancelled image edit returns idle",
+                )
                 cancelled = self._mapping(session.call_action("settings.profile.read"), "Cancelled image readback")
                 if cancelled.get(field) != before.get(field):
                     raise GateError("Cancelling the native picker changed the profile image")
+                journey._wait_for_mobile_write_admission(
+                    session, f"Native profile {field} selection", force_reconcile=True,
+                )
                 self._click_ui(session, selector, f"Select the native {field} image")
                 session.switch_to_native()
-                image = self._wait_for_value(
-                    lambda: self._find_native_element_or_none(
-                        session,
-                        "type == 'XCUIElementTypeImage' AND (label CONTAINS 'Photo' OR label CONTAINS '照片')",
-                    ), "Seeded photo in the native picker",
-                )
-                session.click_element(image)
+                selection = self._select_native_photo(session, confirm_selection=False)
                 session.switch_to_app_webview()
+                self._restore_visible_recovery_drafts(session)
 
                 def committed() -> dict[str, Any] | None:
                     value = self._mapping(session.call_action("settings.profile.read"), "Image owner readback")
@@ -4234,6 +4481,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
                 )
                 images[field] = {
                     "cancelPreservedProfile": True,
+                    "nativeSelection": selection,
                     "committedRevision": saved["profileRevision"],
                     "assetUrlSha256": hashlib.sha256(saved[field].encode("utf-8")).hexdigest(),
                     "nativeAccessibility": native_ax.to_dict(),
@@ -4244,6 +4492,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             self._require_runtime_graph_ready(session, "Image edit native restart")
             identity = self._verify_build_identity(session, expected_build_identity, "Image edit restart build")
             journey.wait_for_authenticated_runtime(session, actor)
+            self._restore_visible_recovery_drafts(session)
             readback = self._mapping(session.call_action("settings.profile.read"), "Images after native restart")
             if any(readback.get(field) != saved.get(field) for field in images):
                 raise GateError("Profile image edits did not survive native restart")
@@ -4251,15 +4500,27 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
                 "images": images, "nativeRestart": restart, "buildIdentity": identity,
                 "restartReadbackMatched": True, "fixturePickerResultInjected": False,
             }
+        except Exception as error:
+            failure = error
+            raise
         finally:
-            restored = self._mapping(
-                session.call_action("settings.profile.update", {
-                    "avatar": original.get("avatar", ""), "header": original.get("header", ""),
-                }), "Restore original profile images",
-            )
-            profile = self._mapping(restored.get("profile"), "Restored original image profile")
-            if any(profile.get(field) != original.get(field) for field in ("avatar", "header")):
-                raise GateError("Original profile image restoration did not converge")
+            try:
+                session.switch_to_app_webview()
+                restored = self._mapping(
+                    session.call_action("settings.profile.update", {
+                        "avatar": original.get("avatar", ""), "header": original.get("header", ""),
+                    }), "Restore original profile images",
+                )
+                profile = self._mapping(restored.get("profile"), "Restored original image profile")
+                if any(profile.get(field) != original.get(field) for field in ("avatar", "header")):
+                    raise GateError("Original profile image restoration did not converge")
+            except Exception as restore_error:
+                if failure is not None:
+                    raise GateError(
+                        f"{redact_text(str(failure))}; original profile image restoration "
+                        f"also failed: {redact_text(str(restore_error))}"
+                    ) from failure
+                raise
 
     def _run_recovery_journey(
         self,
@@ -4272,6 +4533,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
         journey: MobileMessagingJourney,
         journey_id: str,
         expected_build_identity: Mapping[str, Any],
+        source_spec: Any,
+        resources: Mapping[str, Any],
+        server_url: str,
     ) -> dict[str, Any]:
         initial_device = self._wait_for_enrolled_device(
             sender_session,
@@ -4503,7 +4767,12 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             chat_draft_text,
         )
         media_sources = self._select_recovery_media_files(sender_session, journey_id)
-        initial_media = self._wait_for_composer_media(sender_session, media_sources)
+        initial_media = self._wait_for_composer_media(
+            sender_session, media_sources, play_preview=True,
+        )
+        media_fixture_preparation = self._clear_previous_recovery_media(
+            sender_session, conversation_id, media_sources,
+        )
         chat_drafts = self._wait_for_value(
             lambda: self._read_chat_drafts(
                 sender_session,
@@ -4547,7 +4816,6 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             draft_text=chat_draft_text,
             label="Chat UI after SIGKILL",
         )
-        forced_restart_media = self._wait_for_composer_media(sender_session, media_sources)
         forced_restart_snapshot = self._wait_for_reliability_snapshot(
             sender_session,
             "reliability snapshot after SIGKILL",
@@ -4559,6 +4827,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
         forced_restart_draft_decision = self._restore_recovery_drafts(
             sender_session,
             (chat_draft, moment_draft),
+        )
+        forced_restart_media = self._wait_for_composer_media(
+            sender_session, media_sources, play_preview=True,
         )
 
         route_renewal = self._await_route_attestation_renewal(
@@ -4604,7 +4875,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             draft_text=chat_draft_text,
             label="Chat UI after Station restart",
         )
-        station_restart_media = self._wait_for_composer_media(sender_session, media_sources)
+        station_restart_media = self._wait_for_composer_media(
+            sender_session, media_sources, play_preview=True,
+        )
         station_restart_snapshot = self._wait_for_reliability_snapshot(
             sender_session,
             "reliability snapshot after Station restart",
@@ -4637,6 +4910,9 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             "post-recovery receiver delivery",
         )
 
+        journey._wait_for_mobile_write_admission(
+            sender_session, sender.client_id, force_reconcile=True,
+        )
         self._click_ui(
             sender_session, '[data-action-id="chat.send-message"]',
             "Send restored media draft through the real composer",
@@ -4702,6 +4978,13 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
         )
         if discarded["drafts"]:
             raise GateError("recovery draft discard did not remove all rows")
+        archive = self._run_recovery_archive_tail(
+            artifacts=artifacts, sender_session=sender_session,
+            receiver_session=receiver_session, sender=sender, receiver=receiver,
+            journey=journey, journey_id=journey_id, conversation_id=conversation_id,
+            source_spec=source_spec, resources=resources, server_url=server_url,
+            expected_build_identity=expected_build_identity,
+        )
         return {
             "scenario": "recovery",
             "commandId": command_id,
@@ -4744,6 +5027,7 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             "draftRestartReadback": True,
             "historyRestartReadback": True,
             "mediaDraftRecovery": {
+                "fixturePreparation": media_fixture_preparation,
                 "initialComposer": initial_media,
                 "forcedRestartComposer": forced_restart_media,
                 "stationRestartComposer": station_restart_media,
@@ -4754,7 +5038,562 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
             "recordedVoice": recorded_voice,
             "draftDiscarded": True,
             "recoveryProjection": recovery_ui,
+            "archiveRecovery": archive,
         }
+
+    def _run_recovery_archive_tail(
+        self, *, artifacts: ArtifactSession, sender_session: Any, receiver_session: Any,
+        sender: MessagingActor, receiver: MessagingActor, journey: MobileMessagingJourney,
+        journey_id: str, conversation_id: str, source_spec: Any,
+        resources: Mapping[str, Any], server_url: str,
+        expected_build_identity: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Mandatory continuation of the original command/draft Recovery Journey."""
+        parent = self._parent_runtime
+        if parent is None:
+            raise GateError("Archive Recovery requires its original complete parent Journey")
+        native_input_probe = require_native_input_probe(
+            parent.probe_native_recovery_input(sender_session),
+        )
+        target_spec = parent.recovery_archive_spec(source_spec)
+        preparation = self._mapping(resources.get("archivePreparation"), "Archive creation binding")
+        def receiver_binding() -> dict[str, Any]:
+            return {
+                "appiumSessionId": self._text(receiver_session.session_id, "Bob original Appium session"),
+                "providerId": self._text(receiver_session.device.identifier, "Bob original provider device"),
+                "scope": self._mapping(receiver_session.call_action("lifecycle.scope.read"), "Unchanged Bob scope"),
+            }
+
+        receiver_scope = receiver_binding()
+        original = f"archiveoriginal{journey_id}"
+        edited = f"archiveedited{journey_id}"
+        control = f"archivecontrol{journey_id}"
+        texts = {
+            "root": f"archiveroot{journey_id}", "quote": f"archivequote{journey_id}",
+            "thread": f"archivethread{journey_id}", "edited": original, "control": control,
+        }
+        ids: dict[str, str] = {}
+        known: dict[str, dict[str, str | None]] = {}
+        captures: dict[str, dict[str, Any]] = {}
+
+        def capture(stage: str, session: Any) -> None:
+            if ARCHIVE_CAPTURE_CLIENTS.get(stage) != session.client_id or stage in captures:
+                raise GateError("Archive UI capture has a wrong or repeated client/stage")
+            captures[stage] = self._capture_client(
+                artifacts, session, f"archive/{session.client_id}/{stage}",
+            )
+
+        def wait_consumed(
+            session: Any, message_id: str, text: str, *,
+            edited_body: bool = False, sender_ptid: str = sender.ptid,
+        ):
+            return journey.wait_for_message(
+                session, conversation_id, message_id,
+                lambda row: row.get("editedText" if edited_body else "plaintext") == text
+                and row.get("senderPtid") == sender_ptid
+                and type(row.get("eventSequence")) is int and row["eventSequence"] > 0,
+                "Archive message authority consumption",
+            )[0]
+
+        for kind, text in texts.items():
+            payload = {"conversationId": conversation_id, "plaintext": text}
+            if kind == "quote":
+                payload["replyToMessageId"] = ids["root"]
+            elif kind == "thread":
+                payload.update(replyToMessageId=ids["root"], threadRootMessageId=ids["root"])
+            pending = journey.call_write_action(
+                sender_session, sender.client_id, "messaging.send", payload,
+                "Archive history production send",
+            )
+            if pending.get("state") != "pending":
+                raise GateError("Archive history write was not adopted as a command")
+            message_id = self._text(pending.get("messageId"), "Archive message ID")
+            ids[kind] = message_id
+            for session in (sender_session, receiver_session):
+                wait_consumed(session, message_id, text)
+            known[message_id] = {
+                "originalPlaintextSha256": hashlib.sha256(text.encode()).hexdigest(),
+                "editedTextSha256": None,
+            }
+        edit_command = journey.call_write_action(
+            sender_session, sender.client_id, "messaging.interact",
+            {"kind": "edit", "conversationId": conversation_id,
+             "messageId": ids["edited"], "plaintext": edited},
+            "Archive history consumed edit",
+        )
+        if edit_command.get("state") != "pending":
+            raise GateError("Archive edit was not adopted as a command")
+        for session in (sender_session, receiver_session):
+            wait_consumed(session, ids["edited"], edited, edited_body=True)
+        known[ids["edited"]]["editedTextSha256"] = hashlib.sha256(edited.encode()).hexdigest()
+        selection = {"conversationId": conversation_id, "messageIds": list(ids.values())}
+        source = require_archive_readback(
+            sender_session.call_action("recovery.archive.observation", {
+                "action": "source", "selection": selection,
+            }), selection=selection, phase="source_persisted_before_backup",
+        )
+        for row in source["rows"]["messages"]:
+            if any(row[key] != value for key, value in known[row["messageId"]].items()):
+                raise GateError("Archive source did not retain independently known message bodies")
+        root, quote, thread = source["rows"]["messages"][:3]
+        if (
+            quote["replyToMessageId"] != root["messageId"]
+            or quote["threadRootMessageId"] is not None
+            or thread["replyToMessageId"] != root["messageId"]
+            or thread["threadRootMessageId"] != root["messageId"]
+        ):
+            raise GateError("Archive source lost its distinct quote and thread relationships")
+
+        destination = None
+        destination_scope = None
+        observer_armed = False
+        try:
+            sender_session.call_action(
+                "navigation.apply", {"kind": "primary", "routeId": "tab:settings"},
+            )
+            self._click_ui(
+                sender_session, '[data-action-id="me.setting.privacy-security"]',
+                "Open visible privacy and security Settings",
+            )
+            parent.recovery_native_operation(
+                "native_recovery_begin_backup", {"clientId": sender.client_id},
+            )
+            self._click_ui(
+                sender_session, '[data-action-id="settings-backup-create"]',
+                "Create backup through visible Settings",
+            )
+            parent.recovery_native_operation(
+                "native_recovery_confirm_backup", {"clientId": sender.client_id},
+            )
+            sender_session.switch_to_app_webview()
+            completion = self._wait_for_value(
+                lambda: sender_session.call_action("recovery.backup.completion"),
+                "Visible Settings backup completion",
+            )
+            while completion["result"]["state"] in {"pending_confirmation", "pending_keys"}:
+                previous_operation = completion["operationId"]
+                self._click_ui(
+                    sender_session, '[data-action-id="settings-backup-retry"]',
+                    "Retry the same visible pending backup",
+                )
+                completion = self._wait_for_value(
+                    lambda: (value if (value := sender_session.call_action(
+                        "recovery.backup.completion",
+                    )) and value.get("operationId") != previous_operation else None),
+                    "Visible Settings retry completion",
+                )
+            inventory = sender_session.call_action("recovery.backup.inventory")
+            require_settings_backup_ready(completion, inventory)
+            after_backup = require_archive_readback(
+                sender_session.call_action("recovery.archive.observation", {
+                    "action": "source", "selection": selection,
+                }), selection=selection, phase="source_persisted_before_backup",
+            )
+            if source != after_backup:
+                raise GateError("Archive source changed during the visible backup")
+            capture("backup-ready", sender_session)
+
+            destination = self._start_social_session(artifacts, server_url, target_spec)
+            destination_build = self._verify_build_identity(
+                destination, expected_build_identity, "Fresh archive installation build",
+            )
+            # Login creates a pending engine. Never import Alice's retained seed
+            # or wait for ACTIVE before the actual native recovery decision.
+            station = self._mapping(destination.call_action(
+                "station.add", {"url": sender.station_url},
+            ), "Archive destination Station")
+            if station.get("verifiedStationPeerId") != sender.station_peer_id:
+                raise GateError("Archive destination verified another Station")
+            access = self._mapping(destination.call_action(
+                "access.submit", {"kind": "start"},
+            ), "Archive destination access")
+            decision = self._mapping(access.get("decision"), "Archive access decision")
+            if decision.get("state") == "ACCESS_DECISION_STATE_GRANTED":
+                raise GateError("Fresh archive destination unexpectedly retained authenticated access")
+            access = self._mapping(destination.call_action("access.submit", {
+                "kind": "login", "attemptId": self._text(decision.get("attemptId"), "Archive login attempt"),
+                "email": journey._station_account_email(sender), "password": ACTOR_PASSWORD,
+            }), "Archive destination login")
+            authenticated = self._mapping(access.get("session"), "Archive authenticated session")
+            if (
+                authenticated.get("stationPeerId") != sender.station_peer_id
+                or authenticated.get("actorPtid") != sender.ptid
+            ):
+                raise GateError("Archive login does not bind original Alice")
+            self._restart_ios_application(destination, force_kill=False)
+            pending_scope = self._wait_for_archive_pending_engine(
+                destination, profile_id=source["profileId"],
+                station_peer_id=sender.station_peer_id,
+                station_origin=sender.station_url.rstrip("/"), actor_ptid=sender.ptid,
+            )
+            destination_scope = {
+                "profileId": source["profileId"], "stationPeerId": sender.station_peer_id,
+                "actorPtid": sender.ptid, "deviceId": pending_scope["deviceId"],
+            }
+            armed = destination.call_action("recovery.archive.observation", {
+                "action": "arm", "selection": selection,
+            })
+            if armed is not None:
+                raise GateError("Archive pending observer did not return its original arm result")
+            observer_armed = True
+            parent.recovery_native_operation("native_recovery_begin_restore", {
+                "clientId": sender.client_id, "destinationClientId": destination.client_id,
+            })
+            self._click_ui(
+                destination, '[data-acceptance-id="recovery-actor-identity-submit"]',
+                "Open the real native recovery input",
+            )
+            parent.recovery_native_operation(
+                "native_recovery_submit_restore", {"clientId": sender.client_id},
+            )
+            destination.switch_to_app_webview()
+            # Consume the saved PRE-activation capture before any live repair or
+            # explicit polling of history. A null/second read cannot be repaired.
+            restored = destination.call_action("recovery.archive.observation", {"action": "read"})
+            require_archive_preserved(
+                source, after_backup, restored, selection=selection,
+                destination_scope=destination_scope,
+            )
+            observer_armed = False
+            recovered_actor = dataclasses.replace(sender, client_id=destination.client_id)
+            journey.wait_for_authenticated_runtime(destination, recovered_actor)
+            self._open_chat_conversation(destination, conversation_id)
+            visible = self._archive_visible_history(
+                destination, ids, texts, edited, original,
+                capture=lambda stage: capture(stage, destination),
+            )
+            searches = {
+                key: self._archive_search(
+                    destination, conversation_id, token, expected_id,
+                    capture=lambda stage=key: capture(f"search-{stage}", destination),
+                ) for key, token, expected_id in (
+                    ("edited", edited, ids["edited"]), ("original", original, None),
+                )
+            }
+            redaction_command = journey.call_write_action(
+                destination, destination.client_id, "messaging.interact",
+                {"kind": "retract", "conversationId": conversation_id, "messageId": ids["edited"]},
+                "Retract restored history through its real command",
+            )
+            if redaction_command.get("state") != "pending":
+                raise GateError("Archive retraction was not adopted as a command")
+            for session in (destination, receiver_session):
+                journey.wait_for_message(
+                    session, conversation_id, ids["edited"],
+                    lambda row: row.get("retracted") is True,
+                    "Restored message retraction consumption",
+                )
+            redaction = require_archive_readback(
+                destination.call_action("recovery.archive.observation", {
+                    "action": "source", "selection": selection,
+                }), selection=selection, phase="source_persisted_before_backup",
+                scope=destination_scope,
+            )
+            redacted_row = next(row for row in redaction["rows"]["messages"]
+                                if row["messageId"] == ids["edited"])
+            if (
+                redacted_row["retracted"] is not True
+                or redacted_row["originalPlaintextSha256"] != hashlib.sha256(b"").hexdigest()
+                or redacted_row["editedTextSha256"] is not None
+                or redacted_row["editedAtUnixMs"] is not None
+            ):
+                raise GateError("Restored retraction retained original or edited plaintext")
+            searches.update({
+                key: self._archive_search(
+                    destination, conversation_id, token, expected_id,
+                    capture=lambda stage=key: capture(f"search-{stage}", destination),
+                ) for key, token, expected_id in (
+                    ("redactedEdited", edited, None), ("redactedOriginal", original, None),
+                    ("control", control, ids["control"]),
+                )
+            })
+            self._open_chat_conversation(destination, conversation_id)
+            redaction_ui = self._wait_for_value(
+                lambda: destination.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const row = Array.from(document.querySelectorAll('[data-message-ulid]'))
+  .find(n => n.dataset.messageUlid === arguments[0] && visible(n));
+const control = Array.from(document.querySelectorAll('[data-message-ulid]'))
+  .find(n => n.dataset.messageUlid === arguments[1] && visible(n));
+return row?.dataset.messageRetracted === 'true' && !row.querySelector('.message-text,.message-reply-quote')
+  && control?.querySelector('.message-text')?.textContent === arguments[2]
+  ? {messageId: arguments[0], controlMessageId: arguments[1], bodyAbsent: true, controlVisible: true} : null;
+""", ids["edited"], ids["control"], control),
+                "Visible retracted placeholder and retained control",
+            )
+            capture("retraction", destination)
+            continuation: dict[str, Any] = {}
+            for direction, outgoing, incoming, actor in (
+                ("forward", destination, receiver_session, recovered_actor),
+                ("reverse", receiver_session, destination, receiver),
+            ):
+                text = f"archivecontinuation{direction}{journey_id}"
+                command = journey.call_write_action(
+                    outgoing, actor.client_id, "messaging.send",
+                    {"conversationId": conversation_id, "plaintext": text},
+                    "Archive encrypted continuation",
+                )
+                if command.get("state") != "pending":
+                    raise GateError("Archive continuation was not adopted as a command")
+                message_id = self._text(command.get("messageId"), "Continuation message ID")
+                row = wait_consumed(incoming, message_id, text, sender_ptid=actor.ptid)
+                self._open_chat_conversation(incoming, conversation_id)
+                self._wait_for_value(
+                    lambda: self._reveal_chat_message(
+                        incoming, conversation_id, message_id=message_id,
+                    ),
+                    "Exact archive continuation row is visible",
+                )
+                self._wait_for_value(
+                    lambda: incoming.execute_script("""
+return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
+  n.dataset.messageUlid === arguments[0] && !n.closest('[hidden],[inert]')
+  && n.getClientRects().length > 0 && n.querySelector('.message-text')?.textContent === arguments[1]) || null;
+""", message_id, text), "Visible decrypted archive continuation",
+                )
+                capture(f"continuation-{direction}", incoming)
+                continuation[direction] = {
+                    "messageId": message_id, "expectedPlaintextSha256": hashlib.sha256(text.encode()).hexdigest(),
+                    "plaintextSha256": hashlib.sha256(self._text(row.get("plaintext"), "Received text").encode()).hexdigest(),
+                    "senderPtid": self._text(row.get("senderPtid"), "Continuation sender"),
+                    "eventSequence": row["eventSequence"],
+                }
+            receiver_after = receiver_binding()
+            if receiver_after != receiver_scope:
+                raise GateError("Archive continuation replaced or reseeded Bob")
+            return {
+                "nativeInputProbe": native_input_probe,
+                "selection": selection, "messageIds": ids, "knownMessages": known,
+                "source": source, "afterBackup": after_backup, "restored": restored,
+                "destinationScope": destination_scope, "destinationPreparation": preparation,
+                "destinationAuthentication": authenticated, "destinationBuildIdentity": destination_build,
+                "backupCompletion": completion, "inventory": inventory,
+                "visibleHistory": visible, "search": searches, "redaction": redaction,
+                "redactionUi": redaction_ui, "continuation": continuation,
+                "receiverScopeBefore": receiver_scope, "receiverScopeAfter": receiver_after,
+                "captures": captures,
+            }
+        finally:
+            try:
+                parent.recovery_native_operation("native_recovery_clear", {"clientId": sender.client_id})
+                if observer_armed and destination is not None:
+                    destination.switch_to_app_webview()
+                    if destination.call_action("recovery.archive.observation", {"action": "cancel"}) is not None:
+                        raise GateError("Archive observer cancellation failed")
+            finally:
+                if destination_scope is not None:
+                    try:
+                        retire_preset_actor_device(
+                            station_url=sender.station_url, station_peer_id=sender.station_peer_id,
+                            role=sender.role, account=journey._station_account_email(sender),
+                            password=ACTOR_PASSWORD, actor_ptid=sender.ptid,
+                            device_id=destination_scope["deviceId"],
+                            preserved_device_ids={
+                                source["deviceId"], receiver_scope["scope"]["deviceId"],
+                            },
+                        )
+                    except Exception as error:
+                        self.cleanup.append({
+                            "resource": "archive-destination-enrollment",
+                            "status": "failed", "errorType": type(error).__name__,
+                        })
+                    else:
+                        self.cleanup.append({
+                            "resource": "archive-destination-enrollment", "status": "passed",
+                        })
+
+    def _wait_for_archive_pending_engine(
+        self, session: Any, *, profile_id: str, station_peer_id: str,
+        station_origin: str, actor_ptid: str,
+    ) -> dict[str, Any]:
+        def read() -> dict[str, Any] | None:
+            scope = self._mapping(
+                session.call_action("lifecycle.scope.read"), "Archive authenticated scope",
+            )
+            for key, expected in (
+                ("activeStationPeerId", station_peer_id), ("activeActorPtid", actor_ptid),
+            ):
+                if scope.get(key) is None or scope.get(key) == "":
+                    return None
+                if scope[key] != expected:
+                    raise GateError("Archive authenticated scope belongs to another account")
+            if scope.get("deviceId") is None or scope.get("deviceId") == "":
+                return None
+            device_id = self._text(scope["deviceId"], "Archive destination device")
+            observed = session.call_action("recovery.archive.observation", {"action": "scope"})
+            if observed is None:
+                return None
+            runtime = self._mapping(observed, "Archive native pending engine scope")
+            route = self._mapping(
+                session.call_action("station.route.snapshot"), "Archive Station route",
+            )
+            binding = self._mapping(route.get("binding"), "Archive native route binding")
+            entries = route.get("entries")
+            stations = [
+                entry for entry in entries
+                if isinstance(entry, Mapping) and entry.get("stationPeerId") == station_peer_id
+            ] if isinstance(entries, list) else []
+            if (
+                route.get("activeStationPeerId") != station_peer_id
+                or binding.get("stationPeerId") != station_peer_id
+                or len(stations) != 1
+                or self._text(stations[0].get("url"), "Archive public Station origin").rstrip("/")
+                != station_origin
+            ):
+                raise GateError("Archive Station route belongs to another scope")
+            # The native session and engine use the route owner's transport
+            # origin; the selected Station URL remains its public identity.
+            transport_origin = self._text(
+                binding.get("transportOrigin"), "Archive native transport origin",
+            )
+            if any(runtime.get(key) != expected for key, expected in (
+                ("profileId", profile_id), ("stationPeerId", station_peer_id),
+                ("stationOrigin", transport_origin), ("actorPtid", actor_ptid),
+                ("deviceId", device_id),
+            )):
+                raise GateError("Archive native engine belongs to another scope")
+            generation = runtime.get("activationGeneration")
+            if (
+                runtime.get("capturePhase") != "pending_engine_before_restore"
+                or runtime.get("deviceEnrolled") is not False
+                or type(generation) is not int or generation <= 0
+            ):
+                raise GateError("Archive native engine is not pending identity recovery")
+            return scope
+
+        # The native archive owner observes a retained pending engine even when
+        # identity continuity failure has ended its worker.
+        return self._wait_for_value(read, "Archive pending authenticated native engine")
+
+    def _archive_visible_history(
+        self, session: Any, ids: Mapping[str, str], texts: Mapping[str, str],
+        edited: str, original: str, *, capture: Callable[[str], None],
+    ) -> dict[str, Any]:
+        history = self._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const rows = Array.from(document.querySelectorAll('[data-message-ulid]')).filter(visible);
+const row = id => rows.find(n => n.dataset.messageUlid === id);
+const edit = row(arguments[0]), quote = row(arguments[1]);
+const body = edit?.querySelector('.message-text')?.textContent;
+const label = Array.from(edit?.querySelectorAll('.message-meta-row > span') || [])
+  .map(n => n.textContent?.trim()).find(t => /^(edited|已编辑)$/i.test(t));
+const preview = quote?.querySelector('.message-reply-quote')?.textContent?.trim();
+return body === arguments[2] && !edit.textContent.includes(arguments[3]) && label
+  && preview?.includes(arguments[4]) ? {editedText: body, editedLabel: label, quotePreview: preview} : null;
+""", ids["edited"], ids["quote"], edited, original, texts["root"]),
+            "Visible restored edit metadata and quote preview",
+        )
+        capture("history-edit-quote")
+        self._click_ui(session, f'[data-action-id="chat.quote.{ids["quote"]}"]', "Reveal restored quote target")
+        self._wait_for_value(
+            lambda: session.execute_script("""
+return Array.from(document.querySelectorAll('[data-message-ulid]')).some(n =>
+  n.dataset.messageUlid === arguments[0] && n.querySelector('.message-text')?.textContent === arguments[1]
+  && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0) || null;
+""", ids["root"], texts["root"]), "Visible restored quote target",
+        )
+        capture("history-quote-target")
+        self._click_ui(session, f'[data-message-thread-root="{ids["root"]}"]', "Open restored thread")
+        thread = self._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const tree = Array.from(document.querySelectorAll('[data-thread-root]'))
+  .find(n => n.dataset.threadRoot === arguments[0] && visible(n));
+const ids = Array.from(tree?.querySelectorAll('[data-message-ulid]') || []).filter(visible).map(n => n.dataset.messageUlid);
+return ids.includes(arguments[0]) && ids.includes(arguments[1])
+  ? {rootMessageId: arguments[0], replyMessageId: arguments[1], visibleMessageIds: ids} : null;
+""", ids["root"], ids["thread"]), "Visible restored root and thread reply",
+        )
+        capture("history-thread")
+        return {
+            "editedMessageId": ids["edited"],
+            "editedTextSha256": hashlib.sha256(history["editedText"].encode()).hexdigest(),
+            "editedLabel": history["editedLabel"],
+            "quoteMessageId": ids["quote"], "quoteTargetMessageId": ids["root"],
+            "quotePreview": history["quotePreview"], "thread": thread,
+        }
+
+    def _archive_search(
+        self, session: Any, conversation_id: str, token: str, expected_id: str | None,
+        *, capture: Callable[[], None],
+    ) -> dict[str, Any]:
+        def read_native() -> tuple[Any] | None:
+            try:
+                return (session.call_action("messaging.search", {
+                    "conversationId": conversation_id, "query": token, "limit": 100,
+                }),)
+            except DriverError as error:
+                # The async result's error envelope can be interpreted by
+                # Appium before call_action sees it. Match only that exact
+                # source-change code, never a transport failure mentioning it.
+                if not re.fullmatch(
+                    r"Mobile Acceptance action 'messaging\.search' "
+                    r"(?:failed: |transport failed: Appium POST "
+                    r"/session/[^/]+/execute/async failed with )SEARCH_SOURCE_CHANGED",
+                    str(error),
+                ):
+                    raise
+                return None
+
+        native, = self._wait_for_value(
+            read_native, "Archive native search with a stable source revision",
+        )
+        if not isinstance(native, list) or any(not isinstance(row, Mapping) for row in native):
+            raise GateError("Archive search returned an invalid native result list")
+        native_ids = [self._text(row.get("messageId"), "Archive search message ID") for row in native]
+        if (expected_id is None and native_ids) or (expected_id is not None and native_ids != [expected_id]):
+            raise GateError("Archive search did not index only the current effective body")
+        session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:chat"})
+        self._click_ui(session, '[data-action-id="messages.new"]', "Open Messages menu before archive search")
+        self._click_ui(session, '[data-action-id="messages.global-search"]', "Open visible message search")
+        self._click_ui(session, '[data-search-filter="messages"]', "Select visible message search")
+        changed = session.execute_script("""
+const field = document.querySelector('#mobile-search-input');
+const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+if (!field || !setter) return false;
+setter.call(field, arguments[0]); field.dispatchEvent(new Event('input', {bubbles:true})); return true;
+""", token)
+        if changed is not True:
+            raise GateError("Archive visible search input did not accept its query")
+        self._click_ui(session, '[data-action-id="mobile-search-submit"]', "Submit visible archive search")
+        observed = self._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => n && !n.closest('[hidden],[inert]') && n.getClientRects().length > 0;
+const page = Array.from(document.querySelectorAll('[data-product-surface="search.mobile"]')).find(visible);
+if (!page || page.dataset.searchState !== 'ready' || page.querySelector('[role="alert"]')
+  || page.querySelector('#mobile-search-input')?.value !== arguments[0]) return null;
+const coverage = Array.from(page.querySelectorAll('[data-source-state]')).map(n => n.dataset.sourceState);
+if (!coverage.length || coverage.some(s => s !== '1')) return null;
+const rows = Array.from(page.querySelectorAll('[data-entity="search-result"]')).filter(visible);
+if (arguments[1] === null) {
+  if (rows.length || !Array.from(page.querySelectorAll('.mobile-search-state strong')).some(n => n.textContent.includes(arguments[0]))) return null;
+} else if (rows.length !== 1 || rows[0].dataset.resourceId !== arguments[1]
+  || !rows[0].textContent.includes(arguments[0])) return null;
+return {query: arguments[0], messageIds: rows.map(n => n.dataset.resourceId), coverage};
+""", token, expected_id), "Ready visible archive search with current coverage",
+        )
+        capture()
+        return {"nativeMessageIds": native_ids, "visible": observed}
+
+    def _restore_visible_recovery_drafts(self, session: Any) -> dict[str, Any] | None:
+        visible = session.execute_script(
+            """
+return Array.from(document.querySelectorAll(
+  '[data-acceptance-id="recovery-draft-restore"]'
+)).some(node => !node.closest('[hidden], [inert]')
+  && node.getClientRects().length > 0
+  && getComputedStyle(node).visibility !== 'hidden');
+"""
+        )
+        if not isinstance(visible, bool):
+            raise GateError("Draft restore visibility observation is invalid")
+        if not visible:
+            return None
+        snapshot = self._wait_for_reliability_snapshot(
+            session, "Retained drafts before the visible restore decision",
+        )
+        return self._restore_recovery_drafts(session, tuple(snapshot["drafts"]))
 
     def _restore_recovery_drafts(
         self,
@@ -4782,7 +5621,7 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
     def run_chat_native_text(
         self, *, artifacts: ArtifactSession, sender_session: Any,
         receiver_session: Any, conversations: Mapping[str, Any],
-        journey_id: str,
+        journey: MobileMessagingJourney, journey_id: str,
     ) -> dict[str, Any]:
         """Send through mounted composers and require the same receiver DOM ID."""
         if sender_session.platform != "ios" or receiver_session.platform != "ios":
@@ -4804,28 +5643,35 @@ return input && input.value === '' && !input.closest('[data-navigation-frame]').
                 draft = f"unsent-{journey_id}-{kind}-{direction}"
                 self._write_chat_composer_draft(receiver, draft)
                 self._write_chat_composer_draft(sender, text)
+                journey._wait_for_mobile_write_admission(
+                    sender, f"{kind} {direction} native text sender",
+                )
                 self._click_ui(
                     sender, '[data-action-id="chat.send-message"]',
                     f"{kind} {direction} visible text send",
                 )
 
                 def sent_row() -> dict[str, Any] | None:
-                    rows = sender.execute_script(
-                        """
-const visible = node => !node.closest('[hidden], [inert]')
-  && node.getClientRects().length > 0
-  && getComputedStyle(node).visibility !== 'hidden';
-return Array.from(document.querySelectorAll('[data-message-ulid]'))
-  .filter(row => visible(row) && row.querySelector('.message-text')?.textContent === arguments[0])
-  .map(row => ({messageId: row.getAttribute('data-message-ulid')}));
-""",
-                        text,
+                    row = self._reveal_chat_message(
+                        sender, conversation_id, text=text,
                     )
-                    if not isinstance(rows, list):
-                        raise GateError("Chat sender DOM did not return message rows")
-                    if len(rows) > 1:
-                        raise GateError("The native Chat text was rendered more than once")
-                    return self._mapping(rows[0], "Chat sender row") if rows else None
+                    if row is None:
+                        error = sender.execute_script(
+                            """
+return Array.from(document.querySelectorAll('[role="alert"]'))
+  .filter(node => !node.closest('[hidden], [inert]')
+    && node.getClientRects().length > 0
+    && getComputedStyle(node).visibility !== 'hidden')
+  .map(node => node.textContent.trim()).filter(Boolean).join('; ');
+"""
+                        )
+                        if error:
+                            recovery = sender.call_action("recovery.snapshot")
+                            raise GateError(
+                                f"{kind} {direction} visible send failed: {error}; "
+                                f"recovery={json.dumps(recovery, sort_keys=True)}"
+                            )
+                    return row
 
                 message_id = self._text(
                     self._wait_for_value(sent_row, f"{kind} {direction} sender text")["messageId"],
@@ -4834,6 +5680,12 @@ return Array.from(document.querySelectorAll('[data-message-ulid]'))
                 sender_ui = self._wait_for_chat_ui_state(
                     sender, message_id=message_id, message_text=text, draft_text="",
                     label=f"{kind} {direction} sender message and cleared composer",
+                )
+                self._wait_for_value(
+                    lambda: self._reveal_chat_message(
+                        receiver, conversation_id, message_id=message_id,
+                    ),
+                    f"{kind} {direction} exact receiver text row is visible",
                 )
                 receiver_ui = self._wait_for_chat_ui_state(
                     receiver, message_id=message_id, message_text=text, draft_text=draft,
@@ -4866,44 +5718,307 @@ return state === 'delivered' || state === 'read' ? state : null;
             result[kind] = directions
         return result
 
-    def _run_chat_native_media(
+    def run_chat_native_media(
         self, *, artifacts: ArtifactSession, sender_session: Any,
         receiver_session: Any, conversations: Mapping[str, Any],
         journey: MobileMessagingJourney, journey_id: str,
     ) -> dict[str, Any]:
         if sender_session.platform != "ios" or receiver_session.platform != "ios":
             raise GateError("Chat native media requires two owned iOS Simulators")
-        seeded = subprocess.run(
-            ["xcrun", "simctl", "addmedia", sender_session.device.identifier,
-             str(REPO_ROOT / "apps/mobile/src-tauri/icons/icon.png")],
-            capture_output=True, text=True, timeout=30, check=False,
-        )
-        if seeded.returncode != 0:
-            raise GateError("Could not seed the owned Chat Simulator photo library")
+        for session in (sender_session, receiver_session):
+            seeded = subprocess.run(
+                ["xcrun", "simctl", "addmedia", session.device.identifier,
+                 str(REPO_ROOT / "apps/mobile/src-tauri/icons/icon.png")],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+            if seeded.returncode != 0:
+                raise GateError("Could not seed the owned Chat Simulator photo library")
         result: dict[str, Any] = {}
         for kind in ("direct", "group"):
             conversation = self._mapping(conversations.get(kind), f"{kind} Chat journey")
             conversation_id = self._text(conversation.get("conversationId"), f"{kind} conversation ID")
             self._open_chat_conversation(sender_session, conversation_id, kind=kind)
             self._open_chat_conversation(receiver_session, conversation_id, kind=kind)
-            image = self._run_native_chat_image(
-                artifacts=artifacts, sender_session=sender_session,
-                receiver_session=receiver_session, conversation_id=conversation_id,
-                journey_id=f"{journey_id}-{kind}", journey=journey,
-            )
-            voice = self._run_recorded_voice(
-                artifacts=artifacts,
-                sender_session=sender_session, receiver_session=receiver_session,
-                conversation_id=conversation_id, journey_id=f"{journey_id}-{kind}",
-                journey=journey,
-            )
-            result[kind] = {
-                "conversationId": conversation_id, "image": image, "voice": voice,
-                "receiverCapture": self._capture_client(
-                    artifacts, receiver_session, f"sim-ios-peer-{kind}-media",
-                ),
-            }
+            directions = {}
+            for direction, sender, receiver in (
+                ("forward", sender_session, receiver_session),
+                ("reverse", receiver_session, sender_session),
+            ):
+                media_id = f"{journey_id}-{kind}-{direction}"
+                image = self._run_native_chat_image(
+                    artifacts=artifacts, sender_session=sender,
+                    receiver_session=receiver, conversation_id=conversation_id,
+                    journey_id=media_id, journey=journey,
+                )
+                voice = self._run_recorded_voice(
+                    artifacts=artifacts, sender_session=sender,
+                    receiver_session=receiver, conversation_id=conversation_id,
+                    journey_id=media_id, journey=journey,
+                )
+                directions[direction] = {
+                    "conversationId": conversation_id, "image": image, "voice": voice,
+                    "receiverCapture": self._capture_client(
+                        artifacts, receiver, f"{media_id}-media-receiver",
+                    ),
+                }
+            result[kind] = directions
         return result
+
+    def _wait_for_chat_keyboard_dismissal(self, session: Any) -> dict[str, Any]:
+        session.switch_to_native()
+
+        def read() -> dict[str, Any] | None:
+            markup = session.get_page_source()
+            try:
+                tree = ElementTree.fromstring(markup)
+            except ElementTree.ParseError as error:
+                raise GateError("Chat keyboard dismissal tree is malformed") from error
+            if not any(node.tag == "XCUIElementTypeApplication" for node in tree.iter()):
+                raise GateError("Chat keyboard dismissal tree has no application")
+            visible_keyboards = [
+                node for node in tree.iter()
+                if node.tag == "XCUIElementTypeKeyboard"
+                and node.attrib.get("visible", "true") != "false"
+            ]
+            if visible_keyboards:
+                return None
+            return {"visibleKeyboardCount": len(visible_keyboards), "markup": markup}
+
+        return self._wait_for_value(read, "Native Chat keyboard dismissal")
+
+    def _read_chat_composer_geometry(self, session: Any) -> dict[str, Any]:
+        """Read the original two-frame oracle without an Appium async callback."""
+        key = f"__peersChatComposerGeometry{time.time_ns()}"
+        try:
+            started = session.execute_script("""
+const key=arguments[0];
+const result={state:'pending'};
+window[key]=result;
+const done=value=>{
+  if(window[key]===result){result.state='done';result.value=value;}
+};
+const fail=error=>{
+  if(window[key]===result){
+    result.state='error';result.error=String(error&&error.message||error);
+  }
+};
+requestAnimationFrame(()=>{try{requestAnimationFrame(()=>{try{
+  const visible=n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length>0;
+  const input=Array.from(document.querySelectorAll('textarea.message-composer-input')).find(visible);
+  const page=input?.closest('.chat-thread-page');
+  const frame=input?.closest('[data-appearance="composer"]');
+  const panels=Array.from(page?.querySelectorAll('.message-composer-panel')||[]).filter(visible);
+  const rect=n=>{const r=n.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};};
+  const rows=Array.from(page?.querySelectorAll('[data-message-ulid]')||[]).filter(visible);
+  const last=rows.at(-1);
+  const occluder=panels[0]||frame;
+  const fr=frame?rect(frame):null;
+  const controls=Array.from(frame?.querySelectorAll('[data-action-id]')||[]).filter(visible);
+  const sheet=Array.from(document.querySelectorAll('.chat-action-sheet[role="dialog"]')).find(visible);
+  const canvas=page?getComputedStyle(page).backgroundColor:'';
+  const palette=document.createElement('canvas').getContext('2d');
+  const color=value=>{palette.fillStyle=value;return palette.fillStyle;};
+  const theme=getComputedStyle(page);
+  const ownFill=color(theme.getPropertyValue('--pt-ownBubble').trim());
+  const ownText=color(theme.getPropertyValue('--pt-onPrimary').trim());
+  const ownBubbleColors=Array.from(page.querySelectorAll(
+    '.message-bubble-row.mine .message-bubble:not(.message-bubble--bare-image)'
+  )).filter(visible).map(n=>({
+    fill:color(getComputedStyle(n).backgroundColor),
+    text:color(getComputedStyle(n).color)
+  }));
+  done({
+    sharedFrame:!!frame&&page.querySelectorAll('[data-appearance="composer"]').length===1,
+    embeddedInput:!!input&&getComputedStyle(input).borderTopWidth==='0px'
+      &&getComputedStyle(input).backgroundColor==='rgba(0, 0, 0, 0)',
+    neutralCanvas:canvas===getComputedStyle(page.querySelector('.chat-thread-header')).backgroundColor
+      &&canvas!=='rgb(238, 243, 251)',
+    ownBubblesAligned:ownBubbleColors.length>0
+      &&ownBubbleColors.every(n=>n.fill===ownFill&&n.text===ownText),
+    ownBubbleColors,expectedOwnBubble:{fill:ownFill,text:ownText},
+    controlsContained:!!fr&&controls.length>=3&&controls.every(n=>{
+      const r=rect(n);return r.left>=fr.left&&r.right<=fr.right&&r.top>=fr.top&&r.bottom<=fr.bottom;
+    }),
+    frame:fr,viewport:{width:window.innerWidth,height:window.innerHeight},
+    lastMessageClearance:last&&occluder?rect(occluder).top-rect(last).bottom:null,
+    requiredClearance:parseFloat(getComputedStyle(page).getPropertyValue('--chat-scroll-bottom-clearance')),
+    editableFocus:document.activeElement===input,
+    panelCount:panels.length,
+    sheet:sheet?rect(sheet):null
+  });
+}catch(error){fail(error);}});}catch(error){fail(error);}});
+return true;
+""", key)
+            if started is not True:
+                raise GateError("Native Chat UX geometry did not start")
+
+            def read() -> dict[str, Any] | None:
+                result = self._mapping(
+                    session.execute_script("return window[arguments[0]];", key),
+                    "Native Chat UX geometry slot",
+                )
+                if result.get("state") == "pending":
+                    return None
+                if result.get("state") == "error":
+                    raise GateError(
+                        f"Native Chat UX geometry failed: {redact_text(str(result.get('error')))}"
+                    )
+                if result.get("state") != "done":
+                    raise GateError("Native Chat UX geometry state is invalid")
+                return self._mapping(result.get("value"), "Native Chat UX observation")
+
+            return self._wait_for_value(read, "Native Chat UX geometry")
+        finally:
+            if session.execute_script("delete window[arguments[0]]; return true;", key) is not True:
+                raise GateError("Native Chat UX geometry slot cleanup failed")
+
+    def run_chat_composer_ux(
+        self, *, artifacts: ArtifactSession, sessions: Mapping[str, Any],
+        conversations: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Observe real Chat frames using the already-owned native sessions."""
+        result: dict[str, Any] = {}
+        for kind in ("direct", "group"):
+            conversation = self._mapping(conversations.get(kind), f"{kind} Chat UX")
+            for client_id in ("sim-ios", "sim-ios-peer"):
+                session = sessions[client_id]
+                self._open_chat_conversation(
+                    session, self._text(conversation.get("conversationId"), "Chat UX conversation"),
+                    kind=kind,
+                )
+                self._wait_ui(session, ".message-composer-bar", "Shared Chat writing dock")
+                original = session.execute_script(
+                    "return Array.from(document.querySelectorAll('textarea.message-composer-input'))"
+                    ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length)?.value;"
+                )
+                self._write_chat_composer_draft(session, "")
+                states: dict[str, Any] = {}
+
+                def capture(state: str) -> None:
+                    session.switch_to_app_webview()
+                    session.execute_script(
+                        "const v=Array.from(document.querySelectorAll('[data-message-viewport]'))"
+                        ".find(n=>!n.closest('[hidden],[inert]')&&n.getClientRects().length);"
+                        "if(v)v.scrollTop=v.scrollHeight;"
+                    )
+                    image_decode = self._wait_for_visible_chat_images(session)
+                    observation = self._read_chat_composer_geometry(session)
+                    observation = self._mapping(observation, "Native Chat UX observation")
+                    observation["imageDecode"] = image_decode
+                    states[state] = {
+                        "observation": observation,
+                        **self._capture_client(artifacts, session, f"ux-{kind}-{client_id}-{state}"),
+                    }
+                    artifacts.write_json(
+                        f"mobile-simulator-social/chat/ux-{kind}-{client_id}-{state}/geometry.json",
+                        observation, role=f"mobile-chat-composer-geometry/{kind}/{client_id}/{state}",
+                    )
+                    frame = observation.get("frame") or {}
+                    viewport = observation.get("viewport") or {}
+                    clearance = observation.get("lastMessageClearance")
+                    valid = (
+                        all(observation.get(key) is True for key in
+                            ("sharedFrame", "embeddedInput", "neutralCanvas",
+                             "ownBubblesAligned", "controlsContained"))
+                        and 0 <= frame.get("left", -1) < frame.get("right", 0) <= viewport.get("width", 0)
+                        and 0 <= frame.get("top", -1) < frame.get("bottom", 0) <= viewport.get("height", 0)
+                        and (state == "sheet" or
+                             isinstance(clearance, (int, float))
+                             and clearance >= observation.get("requiredClearance", 12) - 1)
+                    )
+                    if not valid:
+                        raise GateError(f"Chat UX {kind}/{client_id}/{state}: {json.dumps(observation)}")
+
+                capture("default")
+                session.switch_to_native()
+                native_input = self._wait_for_value(
+                    lambda: self._find_native_element_or_none(
+                        session, "type == 'XCUIElementTypeTextView' AND visible == true AND enabled == true",
+                    ), "Native Chat text field",
+                )
+                session.click_element(native_input)
+                self._wait_for_value(
+                    lambda: self._find_native_element_or_none(
+                        session, "type == 'XCUIElementTypeKeyboard' AND visible == true",
+                    ), "Real iOS Chat keyboard",
+                )
+                keyboard_markup = session.get_page_source()
+                keyboard = audit_keyboard_tree(keyboard_markup)
+                artifacts.write_bytes(
+                    f"mobile-simulator-social/chat/ux-{kind}-{client_id}-keyboard/accessibility.xml",
+                    _redacted_markup(keyboard_markup), media_type="application/xml",
+                    role=f"mobile-chat-keyboard-accessibility/{kind}/{client_id}",
+                )
+                capture("keyboard")
+                states["keyboard"]["keyboardAudit"] = keyboard
+                self._click_ui(session, '[data-action-id="chat.composer.emoji"]', "Open Chat emoji panel")
+                self._wait_ui(session, ".emoji-panel", "Visible Chat emoji panel")
+                dismissal = self._wait_for_chat_keyboard_dismissal(session)
+                dismissal_ref = artifacts.write_bytes(
+                    f"mobile-simulator-social/chat/ux-{kind}-{client_id}-emoji/accessibility.xml",
+                    _redacted_markup(dismissal["markup"]), media_type="application/xml",
+                    role=f"mobile-chat-emoji-keyboard-accessibility/{kind}/{client_id}",
+                )
+                capture("emoji")
+                states["emoji"]["keyboardDismissal"] = {
+                    "visibleKeyboardCount": dismissal["visibleKeyboardCount"],
+                    "accessibility": dismissal_ref.to_dict(),
+                }
+                if states["emoji"]["observation"]["editableFocus"]:
+                    raise GateError("Chat emoji panel retained editing focus")
+                self._click_ui(session, '[data-action-id="chat.composer.tools"]', "Open Chat attachment panel")
+                self._wait_ui(session, ".composer-tools-panel", "Visible Chat attachment panel")
+                capture("tools")
+                if states["tools"]["observation"]["panelCount"] != 1:
+                    raise GateError("Chat input panels are not mutually exclusive")
+                self._click_ui(session, '[data-action-id="chat.composer.tools"]', "Close Chat attachment panel")
+                self._click_ui(session, "[data-chat-actions-open]", "Open conversation action sheet")
+                self._wait_ui(session, ".chat-action-sheet[role=dialog]", "Conversation action sheet")
+                capture("sheet")
+                sheet = states["sheet"]["observation"].get("sheet") or {}
+                viewport = states["sheet"]["observation"]["viewport"]
+                if not (0 <= sheet.get("left", -1) and sheet.get("right", 1e6) <= viewport["width"]
+                        and 0 <= sheet.get("top", -1) < sheet.get("bottom", 0) <= viewport["height"] + 1):
+                    raise GateError("Chat conversation action sheet escapes the viewport")
+                self._click_ui(session, ".chat-action-sheet-header button", "Close conversation action sheet")
+                self._write_chat_composer_draft(session, original if isinstance(original, str) else "")
+                result[f"{kind}:{client_id}"] = states
+        return result
+
+    def _wait_for_visible_chat_images(self, session: Any) -> dict[str, Any]:
+        """Wait for actual visible image elements after reopening a thread."""
+        last: dict[str, Any] = {}
+
+        def read():
+            nonlocal last
+            last = self._mapping(session.execute_script("""
+const view = Array.from(document.querySelectorAll('[data-message-viewport]'))
+  .find(n => !n.closest('[hidden],[inert]') && n.getClientRects().length > 0);
+if (!view) return {ready: false, images: []};
+const bounds = view.getBoundingClientRect();
+const images = Array.from(view.querySelectorAll('.mobile-attachment-image img'))
+  .filter(n => {
+    if (n.closest('[hidden],[inert]') || !n.getClientRects().length) return false;
+    const r = n.getBoundingClientRect();
+    return Math.min(r.bottom, bounds.bottom, innerHeight) > Math.max(r.top, bounds.top, 0)
+      && Math.min(r.right, bounds.right, innerWidth) > Math.max(r.left, bounds.left, 0);
+  }).map(n => ({
+    attachmentId: n.closest('[data-attachment-id]')?.getAttribute('data-attachment-id'),
+    complete: n.complete, naturalWidth: n.naturalWidth, naturalHeight: n.naturalHeight,
+    opacity: Number(getComputedStyle(n).opacity),
+    sourceScheme: n.currentSrc.split(':', 1)[0]
+  }));
+return {ready: images.every(n => n.complete && n.naturalWidth > 0
+  && n.naturalHeight > 0 && n.opacity > 0), images};
+"""), "Visible Chat image decode")
+            if last.get("ready") is True:
+                return last
+            return None
+
+        try:
+            return self._wait_for_value(read, "Visible Chat images after conversation reopen")
+        except GateError as error:
+            raise GateError(f"{error}; last image observation={json.dumps(last)}") from error
 
     def _run_native_chat_image(
         self, *, artifacts: ArtifactSession, sender_session: Any,
@@ -4911,14 +6026,19 @@ return state === 'delivered' || state === 'read' ? state : null;
         journey: MobileMessagingJourney,
     ) -> dict[str, Any]:
         text = f"native-image-{journey_id}"
-        self._write_chat_composer_draft(sender_session, text)
         picker_attempt = 0
 
         def open_picker() -> None:
             nonlocal picker_attempt
             picker_attempt += 1
-            self._click_ui(sender_session, '[data-action-id="chat.composer.attach"]', "Open Chat attachment menu")
-            self._wait_ui(sender_session, '[data-action-id="chat.attach.file"]', "Chat file selection action")
+            # The empty writing dock exposes More; once the grid is open,
+            # restore the text before selecting Album so cancellation still
+            # has to preserve the actual visible draft.
+            self._write_chat_composer_draft(sender_session, "")
+            self._click_ui(sender_session, '[data-action-id="chat.composer.tools"]', "Open Chat composer tools")
+            self._wait_ui(sender_session, '[data-action-id="chat.attach.album"]', "Chat Album selection action")
+            self._write_chat_composer_draft(sender_session, text)
+            self._wait_ui(sender_session, '[data-action-id="chat.attach.album"]', "Chat Album action with retained draft")
             sender_session.switch_to_native()
             # Web-context click is a RemoteDebugger JavaScript atom, which
             # cannot grant WKWebView's file input a native user activation.
@@ -4932,15 +6052,15 @@ return state === 'delivered' || state === 'read' ? state : null;
                     f"{menu_base}.png", sender_session.screenshot_bytes(),
                     media_type="image/png", role=f"mobile-chat-native-file-menu-screenshot/{journey_id}/{picker_attempt}",
                 )
-                file_action = self._wait_for_value(
+                album_action = self._wait_for_value(
                     lambda: self._find_native_element_or_none(
                         sender_session,
                         "visible == true AND "
                         "(type == 'XCUIElementTypeButton' OR type == 'XCUIElementTypeMenuItem') "
-                        "AND (label == 'File' OR label == '文件')",
-                    ), "Native Chat file menu action",
+                        "AND (label == 'Album' OR label == '相册')",
+                    ), "Native Chat Album action",
                 )
-                sender_session.click_element(file_action)
+                sender_session.click_element(album_action)
                 library = self._wait_for_value(
                     lambda: self._find_native_element_or_none(
                         sender_session,
@@ -4961,11 +6081,15 @@ return state === 'delivered' || state === 'read' ? state : null;
             sender_session.click_element(library)
 
         open_picker()
-        cancel = self._wait_for_value(
-            lambda: self._find_native_element_or_none(
+        cancel_predicate = (
+            "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true "
+            "AND (label == 'Cancel' OR label == '取消')"
+        )
+        self._wait_for_value(
+            lambda: True if self._find_native_element_or_none(
                 sender_session,
-                "type == 'XCUIElementTypeButton' AND (label == 'Cancel' OR label == '取消')",
-            ), "Cancel the native Chat photo picker",
+                cancel_predicate,
+            ) is not None else None, "Native Chat photo picker is presented",
         )
         native_ax = artifacts.write_bytes(
             f"mobile-simulator-social/chat/native-media/{journey_id}/picker.xml",
@@ -4976,6 +6100,12 @@ return state === 'delivered' || state === 'read' ? state : null;
             f"mobile-simulator-social/chat/native-media/{journey_id}/picker.png",
             sender_session.screenshot_bytes(), media_type="image/png",
             role=f"mobile-chat-native-photo-picker-screenshot/{journey_id}",
+        )
+        # PhotoKit replaces its entrance controls while presenting. Readiness
+        # and evidence capture must not lend their old element to the action.
+        cancel = self._wait_for_value(
+            lambda: self._find_native_element_or_none(sender_session, cancel_predicate),
+            "Cancel the presented native Chat photo picker",
         )
         sender_session.click_element(cancel)
         sender_session.switch_to_app_webview()
@@ -4998,7 +6128,7 @@ return {
         if cancelled["attachmentCount"] != 0 or cancelled["editableFocus"]:
             raise GateError("Cancelling Chat photo selection changed attachments or focused an input")
         open_picker()
-        selection = self._select_native_chat_photo(sender_session)
+        selection = self._select_native_photo(sender_session, confirm_selection=True)
         sender_session.switch_to_app_webview()
         draft = self._wait_for_value(
             lambda: sender_session.execute_script(
@@ -5012,6 +6142,7 @@ return image?.complete && image.naturalWidth > 0
 """
             ), "Native Chat photo stages and decodes in the visible composer",
         )
+        journey._wait_for_mobile_write_admission(sender_session, "Native Chat photo sender")
         self._click_ui(sender_session, '[data-action-id="chat.send-message"]', "Send the native Chat photo")
         message = self._wait_received_media_message(receiver_session, conversation_id, text)
         attachment = self._mapping(message["attachments"][0], "Receiver photo attachment")
@@ -5033,11 +6164,13 @@ return image?.complete && image.naturalWidth > 0
             "fixturePickerResultInjected": False,
         }
 
-    def _select_native_chat_photo(self, session: Any) -> dict[str, Any]:
+    def _select_native_photo(
+        self, session: Any, *, confirm_selection: bool,
+    ) -> dict[str, Any]:
         photo = self._wait_for_value(
             lambda: self._find_native_element_or_none(
                 session, "type == 'XCUIElementTypeImage' AND name == 'PXGGridLayout-Info'",
-            ), "Native Chat photo grid item",
+            ), "Native photo grid item",
         )
         tree = ElementTree.fromstring(session.get_page_source())
         item = next(
@@ -5047,24 +6180,25 @@ return image?.complete && image.naturalWidth > 0
             None,
         )
         if item is None:
-            raise GateError("Selected native Chat photo has no matching accessibility bounds")
+            raise GateError("Selected native photo has no matching accessibility bounds")
         width, height = float(item.get("width", "0")), float(item.get("height", "0"))
         if not (0 < width < 10000 and 0 < height < 10000):
-            raise GateError("Native Chat photo accessibility bounds are invalid")
+            raise GateError("Native photo accessibility bounds are invalid")
         # PhotoKit's virtual AX images can report visible=false even while
         # rendered. Tap the semantic element's observed center directly;
         # XCUIElement.tap() may otherwise try to scroll that virtual item.
         session.execute_script("mobile: tap", {
             "elementId": photo, "x": width / 2, "y": height / 2,
         })
-        confirm = self._wait_for_value(
-            lambda: self._find_native_element_or_none(
-                session,
-                "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true AND "
-                "(label == 'Add' OR label == '添加' OR label == 'Done' OR label == '完成')",
-            ), "Native Chat photo selection enables confirmation",
-        )
-        session.click_element(confirm)
+        if confirm_selection:
+            confirm = self._wait_for_value(
+                lambda: self._find_native_element_or_none(
+                    session,
+                    "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true AND "
+                    "(label == 'Add' OR label == '添加' OR label == 'Done' OR label == '完成')",
+                ), "Native photo selection enables confirmation",
+            )
+            session.click_element(confirm)
         self._wait_for_value(
             lambda: True if self._find_native_element_or_none(
                 session,
@@ -5072,13 +6206,67 @@ return image?.complete && image.naturalWidth > 0
                 "(label == 'Cancel' OR label == '取消' OR label == 'Done' OR label == '完成' "
                 "OR label == 'Add' OR label == '添加')",
             ) is None else None,
-            "Native Chat photo picker closes after confirmation",
+            "Native photo picker closes after selection",
         )
         return {
             "photoLabel": item.get("label", ""),
             "nativeBounds": {key: item.get(key) for key in ("x", "y", "width", "height")},
             "selectionConfirmed": True, "pickerClosed": True,
         }
+
+    def _reveal_chat_message(
+        self, session: Any, conversation_id: str, *,
+        message_id: str | None = None, text: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Position one exact message through the current conversation's UI."""
+        self._text(conversation_id, "Chat reveal conversation ID")
+        if (message_id is None) == (text is None):
+            raise GateError("Chat reveal requires exactly one message ID or text")
+        self._text(message_id if message_id is not None else text, "Chat reveal selector")
+        observation = session.execute_script(
+            """
+const visible = node => !node.closest('[hidden], [inert]')
+  && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+const viewports = Array.from(document.querySelectorAll('[data-message-viewport]')).filter(visible);
+if (viewports.length > 1) return {failure: 'ambiguous-message-viewport'};
+if (viewports.length === 0) return null;
+const viewport = viewports[0];
+const windows = Array.from(viewport.querySelectorAll('[data-window-surface]')).filter(visible);
+if (windows.length > 1) return {failure: 'ambiguous-message-window'};
+if (windows.length === 0) return null;
+const window = windows[0];
+const surface = window.getAttribute('data-window-surface');
+if (![ `messages:friend:${arguments[0]}:`, `messages:group:${arguments[0]}:` ].includes(surface))
+  return {failure: 'foreign-message-window'};
+const rows = Array.from(window.querySelectorAll(
+  arguments[1] === null ? '[data-message-ulid]'
+    : `[data-message-ulid="${CSS.escape(arguments[1])}"]`
+)).filter(row => visible(row) && (arguments[1] !== null
+  || row.querySelector('.message-text')?.textContent === arguments[2]));
+if (rows.length > 1) return {failure: 'ambiguous-received-message'};
+if (rows.length === 0) {
+  const controls = Array.from(window.querySelectorAll('.bounded-list-controls > button')).filter(visible);
+  if (controls.length > 2) return {failure: 'ambiguous-latest-message-control'};
+  if (controls.length !== 2) return null;
+  const latest = controls[1];
+  if (latest.disabled || latest.getAttribute('aria-disabled') === 'true') return null;
+  latest.scrollIntoView({block: 'center', inline: 'nearest'});
+  latest.click();
+  return null;
+}
+const row = rows[0], rect = row.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
+if (Math.min(rect.bottom, bounds.bottom) > Math.max(rect.top, bounds.top)
+    && Math.min(rect.right, bounds.right) > Math.max(rect.left, bounds.left))
+  return {visible: true, messageId: row.getAttribute('data-message-ulid')};
+row.scrollIntoView({block: 'center', inline: 'nearest'});
+return null;
+""", conversation_id, message_id, text,
+        )
+        if isinstance(observation, Mapping) and observation.get("failure"):
+            raise GateError(f"Chat message reveal failed: {observation['failure']}")
+        if isinstance(observation, Mapping) and observation.get("visible") is True:
+            return {"messageId": self._text(observation.get("messageId"), "Visible Chat message ID")}
+        return None
 
     def _wait_received_media_message(
         self, session: Any, conversation_id: str, text: str,
@@ -5095,7 +6283,14 @@ return image?.complete && image.naturalWidth > 0
                 raise GateError("The Chat media message was delivered more than once")
             return matches[0] if matches else None
 
-        return dict(self._wait_for_value(delivered, "Actual Chat media receiver delivery"))
+        message = dict(self._wait_for_value(delivered, "Actual Chat media receiver delivery"))
+        message_id = self._text(message.get("messageId"), "Received Chat media message ID")
+
+        self._wait_for_value(
+            lambda: self._reveal_chat_message(session, conversation_id, message_id=message_id),
+            "Exact received Chat media row is visible",
+        )
+        return message
 
     def _wait_chat_media(
         self, session: Any, attachment_id: str, media_tag: str,
@@ -5122,54 +6317,54 @@ return null;
         journey_id: str, journey: MobileMessagingJourney,
     ) -> dict[str, Any]:
         text = f"recorded-voice-{journey_id}"
-        self._write_chat_composer_draft(sender_session, text)
         self._wait_ui(sender_session, '[data-action-id="chat.composer.voice"]', "Visible Chat voice action")
         sender_session.execute_script(
             """
 window.__peersChatVoiceActivation?.dispose();
-const button = Array.from(document.querySelectorAll('[data-action-id="chat.composer.voice"]'))
-  .find(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
-const rect = button?.getBoundingClientRect();
-const controller = new AbortController();
-const state = {
-  initial: rect ? {x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-    route: button.closest('[data-navigation-frame]')?.getAttribute('data-navigation-frame'),
-    hitAtCenter: button.contains(document.elementFromPoint(
-      rect.x + rect.width / 2, rect.y + rect.height / 2
-    ))} : null,
-  events: [],
+const voiceSelector = '[data-action-id="chat.composer.voice"]';
+const sample = () => {
+  const button = Array.from(document.querySelectorAll(voiceSelector))
+    .find(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
+  if (!button) return null;
+  const rect = button.getBoundingClientRect();
+  const hit = document.elementFromPoint(
+    rect.x + rect.width / 2, rect.y + rect.height / 2
+  );
+  return {
+    x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+    disabled: button.disabled || button.getAttribute('aria-disabled') === 'true',
+    pointerEvents: getComputedStyle(button).pointerEvents,
+    hitAtCenter: button.contains(hit),
+    hitTag: hit?.localName ?? null,
+    hitAction: hit?.closest('[data-action-id]')?.getAttribute('data-action-id') ?? null,
+    hitSurface: hit?.closest('[data-product-surface]')?.getAttribute('data-product-surface') ?? null,
+  };
 };
-const timer = setTimeout(() => controller.abort(), 30000);
+const controller = new AbortController();
+const state = {initial: sample(), ready: null, events: []};
+const timer = setTimeout(() => controller.abort(), 60000);
 for (const type of ['touchstart', 'touchend', 'click']) document.addEventListener(type, event => {
   if (state.events.length >= 12) return;
   const point = event.changedTouches?.[0] ?? event;
   const action = event.target instanceof Element ? event.target.closest('[data-action-id]') : null;
+  const target = event.target instanceof Element ? event.target : null;
+  const hit = document.elementFromPoint(point.clientX, point.clientY);
   state.events.push({type, trusted: event.isTrusted, x: point.clientX, y: point.clientY,
-    actionId: action?.getAttribute('data-action-id') ?? '', reachedVoice: button.contains(event.target)});
+    actionId: action?.getAttribute('data-action-id') ?? '',
+    targetTag: target?.localName ?? null,
+    targetClass: target?.getAttribute('class')?.slice(0, 200) ?? null,
+    targetSurface: target?.closest('[data-product-surface]')?.getAttribute('data-product-surface') ?? null,
+    hitTag: hit?.localName ?? null,
+    hitClass: hit?.getAttribute('class')?.slice(0, 200) ?? null,
+    sampleAtEvent: sample(),
+    reachedVoice: action?.matches(voiceSelector) ?? false});
 }, {capture: true, signal: controller.signal});
 window.__peersChatVoiceActivation = {
-  state, dispose() {clearTimeout(timer); controller.abort();}
+  state, sample, dispose() {clearTimeout(timer); controller.abort();}
 };
 """
         )
-        sender_session.switch_to_native()
         base = f"mobile-simulator-social/chat/native-media/{journey_id}/voice"
-        artifacts.write_bytes(
-            f"{base}-before.xml", _redacted_markup(sender_session.get_page_source()),
-            media_type="application/xml", role=f"mobile-chat-native-voice-entry/{journey_id}",
-        )
-        artifacts.write_bytes(
-            f"{base}-before.png", sender_session.screenshot_bytes(),
-            media_type="image/png", role=f"mobile-chat-native-voice-entry-screenshot/{journey_id}",
-        )
-        voice_button = self._wait_for_value(
-            lambda: self._find_native_element_or_none(
-                sender_session,
-                "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true "
-                "AND (label == 'Voice' OR label == '语音')",
-            ), "Native Chat voice recording button",
-        )
-        sender_session.click_element(voice_button)
 
         def recording() -> bool | None:
             sender_session.switch_to_native()
@@ -5181,6 +6376,42 @@ window.__peersChatVoiceActivation = {
             ) else None
 
         try:
+            self._write_chat_composer_draft(sender_session, text)
+            journey._wait_for_mobile_write_admission(
+                sender_session, "Native Chat voice sender", force_reconcile=True,
+            )
+            # Receiver delivery can precede sender adoption of the prior photo.
+            # XCTest's enabled attribute does not cover DOM aria-disabled or
+            # a recovery notice covering the button while admission settles.
+            self._wait_for_value(
+                lambda: sender_session.execute_script(
+                    """
+const probe = window.__peersChatVoiceActivation;
+const sample = probe?.sample();
+if (!sample || sample.disabled || !sample.hitAtCenter) return null;
+probe.state.ready = sample;
+return true;
+"""
+                ),
+                "Chat voice control is enabled and reachable",
+            )
+            sender_session.switch_to_native()
+            artifacts.write_bytes(
+                f"{base}-before.xml", _redacted_markup(sender_session.get_page_source()),
+                media_type="application/xml", role=f"mobile-chat-native-voice-entry/{journey_id}",
+            )
+            artifacts.write_bytes(
+                f"{base}-before.png", sender_session.screenshot_bytes(),
+                media_type="image/png", role=f"mobile-chat-native-voice-entry-screenshot/{journey_id}",
+            )
+            voice_button = self._wait_for_value(
+                lambda: self._find_native_element_or_none(
+                    sender_session,
+                    "type == 'XCUIElementTypeButton' AND visible == true AND enabled == true "
+                    "AND (label == 'Voice' OR label == '语音')",
+                ), "Native Chat voice recording button",
+            )
+            sender_session.click_element(voice_button)
             self._wait_for_value(recording, "Real MediaRecorder reaches recording")
         finally:
             # Supporting input observations never replace recording or mask its
@@ -5190,11 +6421,7 @@ window.__peersChatVoiceActivation = {
                 activation = sender_session.execute_script(
                     """
 const probe = window.__peersChatVoiceActivation;
-const button = Array.from(document.querySelectorAll('[data-action-id="chat.composer.voice"]'))
-  .find(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
-const rect = button?.getBoundingClientRect();
-const result = {...probe?.state, final: rect
-  ? {x: rect.x, y: rect.y, width: rect.width, height: rect.height} : null};
+const result = {...probe?.state, final: probe?.sample() ?? null};
 probe?.dispose();
 delete window.__peersChatVoiceActivation;
 return result;
@@ -5224,6 +6451,7 @@ return audio && audio.readyState >= 1 && !audio.error && audio.duration > 0
 """
             ), "Recorded voice becomes a playable native draft",
         )
+        journey._wait_for_mobile_write_admission(sender_session, "Recorded Chat voice sender")
         self._click_ui(sender_session, '[data-action-id="chat.send-message"]', "Send actual recorded voice")
 
         message = self._wait_received_media_message(receiver_session, conversation_id, text)
@@ -5298,6 +6526,72 @@ return audio && !audio.error && audio.currentTime >= 0.1
         if allow is None:
             raise GateError("Unexpected system alert during microphone permission request")
         session.execute_script("mobile: alert", {"action": "accept", "buttonLabel": allow})
+
+    def _clear_previous_recovery_media(
+        self, session: Any, conversation_id: str, sources: list[dict[str, str]],
+    ) -> dict[str, Any]:
+        """Remove only abandoned Recovery fixtures through their existing UI owner."""
+        script = """
+const input = [...document.querySelectorAll('textarea.message-composer-input')]
+  .find(n => !n.closest('[hidden], [inert]') && n.getClientRects().length > 0);
+const frame = input?.closest('[data-navigation-frame]');
+if (!frame || frame.getAttribute('data-navigation-frame') !==
+    `detail:chat-conversation:${arguments[0]}`) return null;
+return {text: input.value, stages: [...frame.querySelectorAll('[data-attachment-draft-id]')]
+  .map(n => ({id: n.getAttribute('data-attachment-draft-id'),
+    filename: n.getAttribute('data-attachment-filename'),
+    state: n.getAttribute('data-attachment-draft-state')}))};
+"""
+        before = self._wait_for_value(
+            lambda: session.execute_script(script, conversation_id),
+            "Recovery media fixture scope",
+        )
+        rows = before.get("stages")
+        if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
+            raise GateError("Recovery media fixture stage inventory is invalid")
+        wanted = {source["filename"] for source in sources}
+        retained = [row for row in rows if row.get("filename") in wanted]
+        if sorted(row.get("filename", "") for row in retained) != sorted(wanted):
+            raise GateError("Recovery media fixture lacks its exact current sources")
+        previous = [row for row in rows if row.get("filename") not in wanted]
+        for row in previous:
+            if (
+                not re.fullmatch(r"recovery-[0-9a-f]{12}\.(txt|wav)", str(row.get("filename", "")))
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(row.get("id", "")))
+                or row.get("state") not in {"ready", "failed"}
+            ):
+                raise GateError("Recovery media fixture contains an unrelated or active attachment")
+        if len({row.get("id") for row in rows}) != len(rows):
+            raise GateError("Recovery media fixture stage identities are ambiguous")
+        if not previous:
+            return {"removedPreviousStageCount": 0, "retainedStageCount": len(retained)}
+        drafts_before = session.call_action("reliability.draft.read")
+        if not isinstance(drafts_before, list):
+            raise GateError("Recovery media fixture durable draft inventory is invalid")
+        for row in previous:
+            self._click_ui(
+                session, f'[data-action-id="chat.attachment.remove.{row["id"]}"]',
+                "Remove exact abandoned Recovery fixture",
+            )
+        after = self._wait_for_value(
+            lambda: value if (
+                isinstance(value := session.execute_script(script, conversation_id), Mapping)
+                and value.get("stages") == retained
+            ) else None,
+            "Recovery media fixture retains exactly the current sources",
+        )
+        drafts_after = session.call_action("reliability.draft.read")
+        if not isinstance(drafts_after, list) or after.get("text") != before.get("text"):
+            raise GateError("Recovery media fixture cleanup changed its composer text")
+        unrelated = lambda drafts: [
+            row for row in drafts if row.get("targetId") != conversation_id
+        ]
+        if unrelated(drafts_after) != unrelated(drafts_before):
+            raise GateError("Recovery media fixture cleanup changed an unrelated durable draft")
+        return {
+            "removedPreviousStageCount": len(previous), "retainedStageCount": len(retained),
+            "composerTextRetained": True, "unrelatedDraftsRetained": True,
+        }
 
     def _select_recovery_media_files(
         self, session: Any, journey_id: str,
@@ -5447,24 +6741,209 @@ return row?.getAttribute('data-unread') === 'false'
             "delete": deletion, "navigation": route, "fixtureStateInjected": False,
         }
 
-    def _wait_for_composer_media(
+    @staticmethod
+    def _recovery_audio_play_target(
+        markup: str, filename: str,
+    ) -> tuple[str, dict[str, float]]:
+        if re.fullmatch(r"recovery-[0-9a-f]{12}\.wav", filename) is None:
+            raise GateError("Native Recovery playback requires the exact fixture filename")
+        try:
+            tree = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error:
+            raise GateError("Native Recovery playback tree is invalid") from error
+        if not any(
+            node.get("type") == "XCUIElementTypeApplication"
+            for node in tree.iter()
+        ):
+            raise GateError("Native Recovery playback application tree is missing")
+        parents = {child: node for node in tree.iter() for child in node}
+        controls = []
+        for node in tree.iter():
+            if not (
+                node.get("type") == "XCUIElementTypeButton"
+                and node.get("name") == "Play"
+                and node.get("visible") == "true"
+                and node.get("enabled") == "true"
+            ):
+                continue
+            ancestor = parents.get(node)
+            while ancestor is not None:
+                if (
+                    ancestor.get("type") == "XCUIElementTypeOther"
+                    and ancestor.get("name", "").startswith(filename + ",")
+                ):
+                    controls.append(node)
+                    break
+                ancestor = parents.get(ancestor)
+        if len(controls) != 1:
+            raise GateError(
+                "Exact native Recovery fixture Play control is not unique: "
+                f"matched {len(controls)} visible enabled controls"
+            )
+        try:
+            width, height = (float(controls[0].get(key, "0")) for key in ("width", "height"))
+        except ValueError as error:
+            raise GateError("Native Recovery Play bounds are invalid") from error
+        if not (0 < width < 10000 and 0 < height < 10000):
+            raise GateError("Native Recovery Play bounds are invalid")
+        selector = (
+            f'**/XCUIElementTypeOther[`name BEGINSWITH "{filename},"`]'
+            '/**/XCUIElementTypeButton[`name == "Play" AND visible == true AND enabled == true`]'
+        )
+        return selector, {"x": width / 2, "y": height / 2}
+
+    def _play_recovery_audio_preview(
         self, session: Any, sources: list[dict[str, str]],
     ) -> dict[str, Any]:
+        audio_sources = [row for row in sources if row["mimeType"].startswith("audio/")]
+        if len(audio_sources) != 1:
+            raise GateError("Recovery playback requires one exact native audio fixture")
+        filename = audio_sources[0]["filename"]
+        if re.fullmatch(r"recovery-[0-9a-f]{12}\.wav", filename) is None:
+            raise GateError("Native Recovery playback requires the exact fixture filename")
+        read_audio = """
+const rows = Array.from(document.querySelectorAll('[data-attachment-draft-id]'))
+  .filter(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
+const matches = arguments[0].map(source => rows.filter(row =>
+  row.getAttribute('data-attachment-filename') === source.filename));
+const index = arguments[0].findIndex(source => source.mimeType.startsWith('audio/'));
+const row = matches[index]?.length === 1 ? matches[index][0] : null;
+const audio = row?.querySelector('audio');
+return {
+  matchCounts: matches.map(found => found.length),
+  stagesReady: matches.every(found => found.length === 1 &&
+    found[0].getAttribute('data-attachment-draft-state') === 'ready'),
+  stageId: row?.getAttribute('data-attachment-draft-id') ?? null,
+  audioPresent: Boolean(audio), errorCode: audio?.error?.code ?? null,
+  readyState: audio?.readyState ?? null,
+  currentTimeSeconds: audio?.currentTime ?? null,
+  durationSeconds: audio && Number.isFinite(audio.duration) ? audio.duration : null,
+};
+"""
+
+        def read() -> Mapping[str, Any]:
+            value = self._mapping(
+                session.execute_script(read_audio, sources), "Recovery fixture audio",
+            )
+            if any(count > 1 for count in value.get("matchCounts", [])):
+                raise GateError("Requested Recovery media fixture is duplicated")
+            if value.get("errorCode") is not None:
+                raise GateError("Requested Recovery audio preview has a media error")
+            return value
+
+        def staged() -> Mapping[str, Any] | None:
+            value = read()
+            return value if (
+                value.get("stagesReady") is True and value.get("audioPresent") is True
+                and value.get("stageId")
+            ) else None
+
+        before = self._wait_for_value(
+            staged,
+            "Exact ready Recovery media stages before native playback",
+        )
+        # WKWebView may wait for native playback before decoding this preview.
+        # Operate the fixture's real control before waiting for its metadata.
+        try:
+            session.switch_to_native()
+            selector, point = self._recovery_audio_play_target(session.get_page_source(), filename)
+            # WebKit audio controls are virtual accessibility elements. Use
+            # their observed center, as with the native PhotoKit grid.
+            session.execute_script("mobile: tap", {
+                "elementId": session.find_element("-ios class chain", selector), **point,
+            })
+        finally:
+            session.switch_to_app_webview()
+
+        def played() -> dict[str, Any] | None:
+            value = read()
+            if value.get("stageId") != before["stageId"]:
+                raise GateError("Native Recovery playback changed the requested draft identity")
+            position = value.get("currentTimeSeconds")
+            duration = value.get("durationSeconds")
+            if not (
+                value.get("stagesReady") is True
+                and value.get("audioPresent") is True
+                and isinstance(value.get("readyState"), (int, float))
+                and value["readyState"] >= 1
+                and isinstance(duration, (int, float)) and duration > 0
+                and isinstance(position, (int, float)) and position >= 0.1
+                and position != before.get("currentTimeSeconds")
+            ):
+                return None
+            return {
+                "nativeControlUsed": True, "playbackAdvanced": True,
+                "currentTimeSeconds": position, "durationSeconds": duration,
+            }
+
         return self._wait_for_value(
-            lambda: session.execute_script(
+            played, "Exact Recovery audio preview metadata and real native playback",
+        )
+
+    def _wait_for_composer_media(
+        self, session: Any, sources: list[dict[str, str]],
+        *, play_preview: bool = False,
+    ) -> dict[str, Any]:
+        playback = self._play_recovery_audio_preview(session, sources) if play_preview else None
+        observed: dict[str, Any] = {}
+
+        def ready_media() -> dict[str, Any] | None:
+            value = session.execute_script(
                 """
 const rows = Array.from(document.querySelectorAll('[data-attachment-draft-id]'))
   .filter(node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0);
-const ready = arguments[0].every(source => rows.some(row =>
-  row.getAttribute('data-attachment-filename') === source.filename
-  && row.getAttribute('data-attachment-draft-state') === 'ready'));
-const audio = rows.find(row => row.querySelector('audio'))?.querySelector('audio');
-return ready && audio && audio.readyState >= 1 && !audio.error
-  ? {readyCount: rows.length, filenames: rows.map(row => row.getAttribute('data-attachment-filename')),
-    audioMetadataLoaded: true} : null;
+const matches = arguments[0].map(source => rows.filter(row =>
+  row.getAttribute('data-attachment-filename') === source.filename));
+const requestedRows = matches.map(found => found.length === 1 ? found[0] : null);
+const ready = requestedRows.every(row =>
+  row && row.getAttribute('data-attachment-draft-state') === 'ready');
+const requestedAudio = arguments[0].flatMap((source, index) =>
+  source.mimeType.startsWith('audio/') ? [requestedRows[index]?.querySelector('audio')] : []);
+const audio = requestedAudio[0];
+return {
+  ready: Boolean(ready && requestedAudio.length > 0 &&
+    requestedAudio.every(item => item && item.readyState >= 1 && !item.error)),
+  readyCount: requestedRows.filter(Boolean).length,
+  filenames: requestedRows.filter(Boolean).map(row => row.getAttribute('data-attachment-filename')),
+  draftStates: requestedRows.map(row => row?.getAttribute('data-attachment-draft-state') ?? null),
+  audioPresent: Boolean(audio),
+  audioReadyState: audio?.readyState ?? null,
+  audioNetworkState: audio?.networkState ?? null,
+  audioErrorCode: audio?.error?.code ?? null,
+  audioStates: requestedAudio.map(item => ({
+    present: Boolean(item), readyState: item?.readyState ?? null,
+    networkState: item?.networkState ?? null, errorCode: item?.error?.code ?? null,
+  })),
+};
 """, sources,
-            ), "Native-restored media drafts and playable audio preview",
-        )
+            )
+            if not isinstance(value, Mapping):
+                raise GateError("Composer media readiness observation has an invalid shape")
+            observed.update({
+                key: value.get(key) for key in (
+                    "readyCount", "draftStates", "audioPresent", "audioReadyState",
+                    "audioNetworkState", "audioErrorCode", "audioStates",
+                )
+            })
+            if value.get("ready") is not True:
+                return None
+            return {
+                "readyCount": value["readyCount"],
+                "filenames": value["filenames"],
+                "audioMetadataLoaded": True,
+            }
+
+        try:
+            result = self._wait_for_value(
+                ready_media, "Native-restored media drafts and playable audio preview",
+            )
+            if playback is not None:
+                result["audioPlayback"] = playback
+            return result
+        except GateError as error:
+            raise GateError(
+                f"{error}; native media readiness={json.dumps(observed, sort_keys=True)}"
+            ) from error
 
     @staticmethod
     def _verify_build_identity(
@@ -5571,34 +7050,104 @@ return ready && audio && audio.readyState >= 1 && !audio.error
                 },
             },
         )
+        route_id = "detail:group-conversation" if kind == "group" else "detail:chat-conversation"
+        SimulatorSocialGate._wait_for_value(
+            lambda: session.execute_script("""
+const visible = n => !n.closest('[hidden],[inert]') && n.getClientRects().length > 0
+  && getComputedStyle(n).visibility !== 'hidden';
+const frames = Array.from(document.querySelectorAll(
+  `[data-navigation-frame="${CSS.escape(arguments[0])}"]`
+)).filter(n => visible(n) && n.getAttribute('data-navigation-active') === 'true');
+if (frames.length !== 1) return null;
+const inputs = Array.from(frames[0].querySelectorAll('textarea.message-composer-input')).filter(visible);
+return inputs.length === 1 ? true : null;
+""", f"{route_id}:{conversation_id}"),
+            "Exact Chat conversation and composer are mounted",
+        )
 
     def _write_chat_composer_draft(
         self,
         session: Any,
         text: str,
     ) -> None:
-        result = self._wait_for_value(
-            lambda: session.execute_script(
-                """
+        key = f"__peersChatComposerDraft{time.time_ns()}"
+
+        def start() -> None:
+            started = session.execute_script("""
+const key = arguments[0], expected = arguments[1];
+const result = {state: 'pending'};
+window[key] = result;
+const done = value => {
+  if (window[key] === result && result.state === 'pending') {
+    result.state = 'done'; result.value = value;
+  }
+};
+const fail = error => {
+  if (window[key] === result && result.state === 'pending') {
+    result.state = 'error'; result.error = String(error && error.message || error);
+  }
+};
+try {
+const visible = node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+  && getComputedStyle(node).visibility !== 'hidden';
 const input = Array.from(document.querySelectorAll('textarea.message-composer-input')).find(
-  node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+  visible
 );
-if (!(input instanceof HTMLTextAreaElement)) return null;
+if (!(input instanceof HTMLTextAreaElement)) { done(null); return true; }
 const setter = Object.getOwnPropertyDescriptor(
   HTMLTextAreaElement.prototype,
   'value'
 )?.set;
-if (!setter) return null;
-setter.call(input, arguments[0]);
+if (!setter) { done(null); return true; }
+setter.call(input, expected);
 input.dispatchEvent(new Event('input', { bubbles: true }));
-return input.value;
-""",
-                text,
-            ),
-            "Chat composer input",
-        )
-        if result != text:
-            raise GateError("Chat composer did not retain the entered draft")
+requestAnimationFrame(() => { try { requestAnimationFrame(() => { try {
+  done(input.isConnected && visible(input) && input.value === expected ? input.value : null);
+} catch (error) { fail(error); } }); } catch (error) { fail(error); } });
+} catch (error) { fail(error); }
+return true;
+""", key, text)
+            if started is not True:
+                raise GateError("Chat composer draft write did not start")
+
+        def read() -> str | None:
+            result = self._mapping(
+                session.execute_script("""
+return window[arguments[0]] && (result => {
+  if (result.state !== 'done' || typeof result.value !== 'string') return result;
+  const visible = node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
+    && getComputedStyle(node).visibility !== 'hidden';
+  const input = Array.from(document.querySelectorAll('textarea.message-composer-input')).find(visible);
+  return {...result, value: input instanceof HTMLTextAreaElement && input.isConnected
+    ? input.value : null};
+})(window[arguments[0]]);
+""".strip(), key),
+                "Chat composer draft write",
+            )
+            if result.get("state") == "pending":
+                return None
+            if result.get("state") == "error":
+                raise GateError(
+                    "Chat composer draft write failed: "
+                    + redact_text(str(result.get("error")))
+                )
+            if result.get("state") != "done" or (
+                result.get("value") is not None and not isinstance(result.get("value"), str)
+            ) or "value" not in result:
+                raise GateError("Chat composer draft write returned an invalid result")
+            if result["value"] == text:
+                return text
+            start()
+            return None
+
+        try:
+            start()
+            result = self._wait_for_value(read, "Chat composer input")
+            if result != text:
+                raise GateError("Chat composer did not retain the entered draft")
+        finally:
+            if session.execute_script("delete window[arguments[0]]; return true;", key) is not True:
+                raise GateError("Chat composer draft slot cleanup failed")
 
     @staticmethod
     def _read_chat_drafts(
@@ -5932,6 +7481,18 @@ return {
         )
 
     @staticmethod
+    def _find_native_photo_cancel(session: Any) -> str | None:
+        try:
+            return session.find_element(
+                "xpath",
+                "//XCUIElementTypeButton[(@label='Cancel' or @label='取消') "
+                "and @visible='true' and @enabled='true' "
+                "and not(ancestor::XCUIElementTypeWebView)]",
+            )
+        except DriverError:
+            return None
+
+    @staticmethod
     def _find_native_element_or_none(session: Any, predicate: str) -> str | None:
         try:
             return session.find_element("-ios predicate string", predicate)
@@ -5948,20 +7509,33 @@ return {
         except DriverError:
             return None
 
-    @staticmethod
     def _restart_source_bound_station(
+        self,
         *,
         during_outage: Callable[[], None],
-        capability_client: EphemeralGateClient | None = None,
     ) -> dict[str, Any]:
-        client = capability_client or EphemeralGateClient.from_environment()
+        if self._parent_runtime is not None:
+            invoke = self._parent_runtime.invoke_recovery_dependency
+        else:
+            invoke = self._child_outage_invoke()
+        return self._run_station_outage(invoke, during_outage)
+
+    def _child_outage_invoke(self) -> Callable[..., Any]:
+        if self.capability_client is None:
+            self.capability_client = EphemeralGateClient.from_environment()
+        client = self.capability_client
         if client is None:
             raise GateError(
                 "Mobile Station outage capability is unavailable"
             )
+        return client.invoke
+
+    def _run_station_outage(
+        self, invoke: Callable[..., Any], during_outage: Callable[[], None],
+    ) -> dict[str, Any]:
         callback_error: BaseException | None = None
         try:
-            stopped = client.invoke(
+            stopped = invoke(
                 MOBILE_STATION_OUTAGE_CAPABILITY_ID,
                 "stop",
                 {},
@@ -5971,7 +7545,7 @@ return {
                 during_outage()
             except BaseException as error:
                 callback_error = error
-            restored = client.invoke(
+            restored = invoke(
                 MOBILE_STATION_OUTAGE_CAPABILITY_ID,
                 "start",
                 {},
@@ -5982,9 +7556,6 @@ return {
                 f"Station outage capability failed: "
                 f"{redact_text(str(error))}"
             ) from error
-        finally:
-            if capability_client is None:
-                client.close()
         if (
             stopped.get("stopped") is not True
             or restored.get("restored") is not True
@@ -6079,14 +7650,10 @@ return {
         receiver_session: Any,
         sender: MessagingActor,
         receiver: MessagingActor,
+        journey: MobileMessagingJourney,
         journey_id: str,
     ) -> dict[str, Any]:
         text = f"mobile-moment-{journey_id}"
-        rejected = self._mapping(sender_session.call_action(
-            "moments.publish", {"text": text, "audienceKind": 1},
-        ), "Mobile public write denial")
-        if rejected.get("rejected") is not True or rejected.get("code") != "FEED_SIGNED_WRITE_REQUIRED":
-            raise GateError("Mobile accepted an unsigned public write")
         for session in (sender_session, receiver_session):
             self._prepare_private_keys(session)
         published = self._mapping(
@@ -6129,6 +7696,15 @@ return {
             comment.get("commentId"),
             "Moment comment ID",
         )
+        # A granted viewer can comment to the post author before becoming
+        # friends. The author's reply requires the accepted relationship.
+        journey.ensure_accepted_relationship(
+            sender_session,
+            receiver_session,
+            sender=sender,
+            receiver=receiver,
+            federation_id=sender.federation_id,
+        )
         reply = self._mapping(
             sender_session.call_action(
                 "moments.comment",
@@ -6146,38 +7722,43 @@ return {
             post_id,
             {comment_id, reply_id},
         )
-        self._prepare_private_keys(sender_session)
-        self._prepare_private_keys(receiver_session)
-        private_post = self._mapping(
-            sender_session.call_action("moments.private.publishText", {
-                "draftId": f"notification-{journey_id}", "draftRevision": 1,
-                "text": f"Notification journey {journey_id}",
-                "audience": {"kind": "CUSTOM_ALLOW", "actorPtids": [receiver.ptid]},
-            }), "Mention notification parent Moment",
-        )
-        if private_post.get("state") != "PUBLISHED":
-            raise GateError("Mention notification parent Moment was not published")
-        private_post_id = self._text(private_post.get("postId"), "Mention notification parent ID")
-        self._wait_for_value(
-            lambda: True if self._mapping(
-                receiver_session.call_action("moments.private.readText", {"postId": private_post_id}),
-                "Mention parent receiver readback",
-            ).get("state") == "CONTENT_READY" else None,
-            "Receiver can read the notification parent",
-        )
         mention_ids: set[str] = set()
-        for index in range(31):
-            mention = self._mapping(
-                receiver_session.call_action("moments.private.comment.submit", {
-                    "draftId": f"mention-{journey_id}-{index}", "draftRevision": 1,
-                    "postId": private_post_id, "text": f"@Alice notification {journey_id}-{index}",
-                    "mentions": [{"actorPtid": sender.ptid, "offset": 0, "length": 6, "display": "Alice"}],
-                }), "Committed comment mention",
+        # Notifications paginate across posts. Keep each real thread below the
+        # private Comment limit of 30 per actor and post in the current window.
+        for batch, indices in enumerate((range(16), range(16, 31)), start=1):
+            private_post = journey.call_write_action(
+                sender_session, sender.client_id, "moments.private.publishText",
+                {
+                    "draftId": f"notification-{journey_id}-{batch}", "draftRevision": 1,
+                    "text": f"Notification journey {journey_id} ({batch})",
+                    "audience": {"kind": "CUSTOM_ALLOW", "actorPtids": [receiver.ptid]},
+                },
+                "Mention notification parent Moment",
             )
-            if mention.get("state") != "COMMENT_POSTED" or mention.get("mentionCount") != 1:
-                raise GateError("Comment mention was not committed by its real owner")
-            mention_id = self._text(mention.get("commentId"), "Mention comment ID")
-            mention_ids.add(mention_id)
+            if private_post.get("state") != "PUBLISHED":
+                raise GateError("Mention notification parent Moment was not published")
+            private_post_id = self._text(private_post.get("postId"), "Mention notification parent ID")
+            self._wait_for_value(
+                lambda: True if self._mapping(
+                    receiver_session.call_action("moments.private.readText", {"postId": private_post_id}),
+                    "Mention parent receiver readback",
+                ).get("state") == "CONTENT_READY" else None,
+                "Receiver can read the notification parent",
+            )
+            for index in indices:
+                mention = journey.call_write_action(
+                    receiver_session, receiver.client_id, "moments.private.comment.submit",
+                    {
+                        "draftId": f"mention-{journey_id}-{index}", "draftRevision": 1,
+                        "postId": private_post_id, "text": f"@Alice notification {journey_id}-{index}",
+                        "mentions": [{"actorPtid": sender.ptid, "offset": 0, "length": 6, "display": "Alice"}],
+                    },
+                    "Committed comment mention",
+                )
+                if mention.get("state") != "COMMENT_POSTED" or mention.get("mentionCount") != 1:
+                    raise GateError("Comment mention was not committed by its real owner")
+                mention_id = self._text(mention.get("commentId"), "Mention comment ID")
+                mention_ids.add(mention_id)
         if len(mention_ids) != 31:
             raise GateError("Notification page fixture must contain distinct real comments")
         notification_ui = self._run_notification_ui(
@@ -6216,7 +7797,6 @@ return {
         )
         return {
             "scenario": "moments",
-            "publicWriteRejected": True,
             "audience": "CUSTOM_ALLOW",
             "post": receiver_post,
             "reactionCommitted": True,
@@ -6267,8 +7847,11 @@ return {
         text: str,
     ) -> dict[str, Any]:
         def read() -> dict[str, Any] | None:
+            value = read_mobile_moments_feed(session)
+            if value is None:
+                return None
             feed = self._mapping(
-                session.call_action("moments.feed.read"),
+                value,
                 "receiver Moments feed",
             )
             posts = feed.get("posts")
@@ -6652,6 +8235,8 @@ return {
         session: Any,
         client_id: str,
     ) -> dict[str, Any]:
+        if self._parent_runtime is not None:
+            self._parent_runtime.require_recovery_export(session.client_id)
         session.switch_to_native()
         screenshot = artifacts.write_bytes(
             f"mobile-simulator-social/{self.scenario}/{client_id}/screenshot.png",
@@ -6739,8 +8324,8 @@ return {
             "stationMocksUsed": False,
         }
 
+    @staticmethod
     def _assertions_from_social_evidence(
-        self,
         *,
         report_base: Mapping[str, Any],
         source_identity: Mapping[str, Any],
@@ -6759,7 +8344,7 @@ return {
         missing or failed observation is surfaced as a ``passed: False``
         assertion and the caller fails closed before sealing the report.
         """
-        scenario = self.scenario
+        scenario = report_base["scenario"]
         source_commit = source_identity.get("commit")
         source_digest = source_identity.get("workspaceDigest")
         assertions: list[dict[str, Any]] = [
@@ -6813,7 +8398,7 @@ return {
                 {
                     "name": (
                         f"{scenario}:{client_id}:"
-                        "fresh-actor-identity-prepared"
+                        "retained-actor-identity-prepared"
                     ),
                     "passed": isinstance(
                         actor_identity_preparation.get(client_id), Mapping
@@ -6838,6 +8423,36 @@ return {
                     "passed": journey_result.get("directScope") == "local",
                 }
             )
+        if scenario == "recovery":
+            try:
+                require_archive_tail(journey_result.get("archiveRecovery"))
+                archive_passed = True
+            except (GateError, KeyError, TypeError):
+                archive_passed = False
+            assertions.extend({
+                "name": f"recovery:archive:{name}", "passed": archive_passed,
+            } for name in ARCHIVE_ASSERTION_NAMES)
+        if scenario == "ios-social-parity":
+            from .social_scroll_boundary import require_boundary
+
+            thread = next((item for item in journey_result.get("scenarios", [])
+                if item.get("scenarioId") == "rc01-thread-reaction"), {})
+            boundaries = thread.get("longCommentBoundaries", {})
+            for client_id in ("sim-ios", "sim-ios-peer"):
+                observation = boundaries.get(client_id, {})
+                try:
+                    require_boundary(observation["before"], observation["after"])
+                    passed = all(
+                        observation.get("captures", {}).get(stage, {})
+                        .get("screenshot", {}).get("path")
+                        for stage in ("top", "scrolled")
+                    )
+                except (GateError, KeyError, TypeError):
+                    passed = False
+                assertions.append({
+                    "name": f"{scenario}:{client_id}:native-long-comments-clipped-below-fixed-toolbar",
+                    "passed": bool(passed),
+                })
         if scenario in {"chat", "chat-contacts"}:
             native_text = journey_result.get("nativeText", {})
             for kind in ("direct", "group"):
@@ -6859,48 +8474,49 @@ return {
                         ),
                     })
         if scenario == "chat":
+            composer_ux = journey_result.get("composerUx", {})
+            for kind in ("direct", "group"):
+                for client_id in ("sim-ios", "sim-ios-peer"):
+                    states = composer_ux.get(f"{kind}:{client_id}", {})
+                    assertions.append({
+                        "name": f"chat:{kind}:{client_id}:native-composer-keyboard-panels-and-sheet",
+                        "passed": (
+                            isinstance(states, Mapping)
+                            and set(states) == {"default", "keyboard", "emoji", "tools", "sheet"}
+                            and all(bool(state.get("screenshot", {}).get("path")) for state in states.values())
+                            and isinstance(states.get("keyboard", {}).get("keyboardAudit"), Mapping)
+                            and states.get("emoji", {}).get("keyboardDismissal", {}).get("visibleKeyboardCount") == 0
+                            and bool(states.get("emoji", {}).get("keyboardDismissal", {}).get("accessibility", {}).get("path"))
+                        ),
+                    })
             native_media = journey_result.get("nativeMedia", {})
             for kind in ("direct", "group"):
-                media = native_media.get(kind, {}) if isinstance(native_media, Mapping) else {}
-                image = media.get("image", {}) if isinstance(media, Mapping) else {}
-                voice = media.get("voice", {}) if isinstance(media, Mapping) else {}
-                assertions.extend([
-                    {
-                        "name": f"chat:{kind}:native-photo-cancel-selection-and-receiver-decode",
-                        "passed": (
-                            image.get("fixturePickerResultInjected") is False
-                            and image.get("cancelled", {}).get("draftPreserved") is True
-                            and image.get("cancelled", {}).get("attachmentCount") == 0
-                            and image.get("cancelled", {}).get("editableFocus") is False
-                            and image.get("receiverDecoded", {}).get("decoded") is True
-                            and bool(image.get("nativeAccessibility", {}).get("path"))
-                            and bool(image.get("nativeScreenshot", {}).get("path"))
-                        ),
-                    },
-                    {
-                        "name": f"chat:{kind}:real-microphone-and-receiver-playback",
-                        "passed": (
-                            voice.get("syntheticAudioInjected") is False
-                            and voice.get("receiverBytesOpened") is True
-                            and voice.get("receiverDecoded", {}).get("decoded") is True
-                            and voice.get("receiverPlayback", {}).get("played") is True
-                        ),
-                    },
-                ])
+                directions = native_media.get(kind, {}) if isinstance(native_media, Mapping) else {}
+                for direction in ("forward", "reverse"):
+                    media = directions.get(direction, {}) if isinstance(directions, Mapping) else {}
+                    image = media.get("image", {}) if isinstance(media, Mapping) else {}
+                    voice = media.get("voice", {}) if isinstance(media, Mapping) else {}
+                    assertions.extend([
+                        {
+                            "name": f"chat:{kind}:{direction}:native-photo-cancel-selection-and-receiver-decode",
+                            "passed": (
+                                image.get("fixturePickerResultInjected") is False
+                                and image.get("cancelled", {}).get("draftPreserved") is True
+                                and image.get("cancelled", {}).get("attachmentCount") == 0
+                                and image.get("cancelled", {}).get("editableFocus") is False
+                                and image.get("receiverDecoded", {}).get("decoded") is True
+                                and bool(image.get("nativeAccessibility", {}).get("path"))
+                                and bool(image.get("nativeScreenshot", {}).get("path"))
+                            ),
+                        },
+                        {
+                            "name": f"chat:{kind}:{direction}:real-microphone-and-receiver-playback",
+                            "passed": (
+                                voice.get("syntheticAudioInjected") is False
+                                and voice.get("receiverBytesOpened") is True
+                                and voice.get("receiverDecoded", {}).get("decoded") is True
+                                and voice.get("receiverPlayback", {}).get("played") is True
+                            ),
+                        },
+                    ])
         return assertions
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--scenario",
-        choices=sorted(SCENARIO_GATES),
-        required=True,
-    )
-    args = parser.parse_args()
-    gate: AcceptanceGate = SimulatorSocialGate(args.scenario)
-    return gate.execute()
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

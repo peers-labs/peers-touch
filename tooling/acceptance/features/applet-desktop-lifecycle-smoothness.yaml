@@ -24,7 +24,8 @@
     {"type": "desktop", "route": "#/applet:<id>"}
   ],
   "required_gates": [
-    "applet-desktop-lifecycle-smoothness"
+    "applet-desktop-lifecycle-smoothness",
+    "applet-desktop-lifecycle-native-e2e"
   ],
   "acceptance": {
     "runtime": [

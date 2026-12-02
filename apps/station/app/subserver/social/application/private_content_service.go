@@ -2778,6 +2778,19 @@ func (s *PrivateContentService) persistMoment(
 	); err != nil {
 		return nil, err
 	}
+	audience := parseStoredAudienceKind(plan.AudienceKind)
+	for _, targetActorPTID := range s.localPrivateEventTargets(plan, snapshot) {
+		if err := s.events.StagePrivateCreated(
+			ctx,
+			tx.ContentPreKeyValidationTransaction(),
+			plan.ContentID,
+			plan.AuthorPTID,
+			targetActorPTID,
+			audience,
+		); err != nil {
+			return nil, mapPrivateDependencyError("social.private_content.persist_moment", err)
+		}
+	}
 	viewerEnvelope, err := viewerEnvelopeForAuthor(
 		plan,
 		request.GetPlan().GetAuthor(),
@@ -2795,7 +2808,7 @@ func (s *PrivateContentService) persistMoment(
 					request.GetPlan().GetAuthor().GetActor(),
 				).(*actormodel.ActorRef),
 				Type:         postType,
-				AudienceKind: parseStoredAudienceKind(plan.AudienceKind),
+				AudienceKind: audience,
 				CreatedAt:    timestamppb.New(committedAt),
 				UpdatedAt:    timestamppb.New(committedAt),
 				Stats:        &actormodel.PostStats{},
@@ -2943,35 +2956,16 @@ func (s *PrivateContentService) persistComment(
 	); err != nil {
 		return nil, err
 	}
-	if s.events != nil && s.localStationPeerID != "" {
-		targets := make(map[string]struct{})
-		if plan.AuthorHomeStationPeerID == s.localStationPeerID {
-			targets[plan.AuthorPTID] = struct{}{}
-		}
-		for _, locality := range snapshot.RecipientLocalities {
-			if locality.HomeStationPeerID == s.localStationPeerID {
-				targets[locality.ActorPTID] = struct{}{}
-			}
-		}
-		targetActorPTIDs := make([]string, 0, len(targets))
-		for targetActorPTID := range targets {
-			targetActorPTIDs = append(targetActorPTIDs, targetActorPTID)
-		}
-		sort.Strings(targetActorPTIDs)
-		for _, targetActorPTID := range targetActorPTIDs {
-			if err := s.events.StageImportedCommented(
-				ctx,
-				tx.ContentPreKeyValidationTransaction(),
-				prepared.ParentPostID,
-				plan.ContentID,
-				plan.AuthorPTID,
-				targetActorPTID,
-			); err != nil {
-				return nil, mapPrivateDependencyError(
-					"social.private_content.persist_comment",
-					err,
-				)
-			}
+	for _, targetActorPTID := range s.localPrivateEventTargets(plan, snapshot) {
+		if err := s.events.StageImportedCommented(
+			ctx,
+			tx.ContentPreKeyValidationTransaction(),
+			prepared.ParentPostID,
+			plan.ContentID,
+			plan.AuthorPTID,
+			targetActorPTID,
+		); err != nil {
+			return nil, mapPrivateDependencyError("social.private_content.persist_comment", err)
 		}
 	}
 	viewerEnvelope, err := viewerEnvelopeForAuthor(
@@ -3015,6 +3009,30 @@ func (s *PrivateContentService) persistComment(
 		).(*actormodel.VerifiedActorDeviceSigningKey)
 	}
 	return socialdomain.CanonicalProtoBytes(response)
+}
+
+func (s *PrivateContentService) localPrivateEventTargets(
+	plan dbmodel.SocialPrivateContentPlan,
+	snapshot socialdomain.FriendsSnapshot,
+) []string {
+	if s.events == nil || s.localStationPeerID == "" {
+		return nil
+	}
+	targets := make(map[string]struct{})
+	if plan.AuthorHomeStationPeerID == s.localStationPeerID {
+		targets[plan.AuthorPTID] = struct{}{}
+	}
+	for _, locality := range snapshot.RecipientLocalities {
+		if locality.HomeStationPeerID == s.localStationPeerID {
+			targets[locality.ActorPTID] = struct{}{}
+		}
+	}
+	ptids := make([]string, 0, len(targets))
+	for ptid := range targets {
+		ptids = append(ptids, ptid)
+	}
+	sort.Strings(ptids)
+	return ptids
 }
 
 func (s *PrivateContentService) persistSharedSubmitRows(

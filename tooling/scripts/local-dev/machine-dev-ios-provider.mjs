@@ -115,6 +115,17 @@ export class IOSResourceProvider {
     this.run(['bootstatus', canonicalProviderId(id), '-b'], 180_000);
   }
 
+  shutdown(id) {
+    const device = this.inspect(id);
+    if (!device.exists) fail('RESOURCE_PROVIDER_MISSING', 'simulator no longer exists');
+    if (device.state !== 'Shutdown') this.run(['shutdown', canonicalProviderId(id)], 180_000);
+    const after = this.inspect(id);
+    if (!after.exists || !after.directoryExists || after.state !== 'Shutdown') {
+      fail('RESOURCE_SHUTDOWN_UNVERIFIED', 'simulator must remain present and shut down', after);
+    }
+    return after;
+  }
+
   install(id, appPath) {
     this.boot(id);
     this.run(['install', canonicalProviderId(id), appPath], 180_000);

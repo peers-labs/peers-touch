@@ -1,5 +1,6 @@
 pub mod adapter;
 pub mod attachment_blob;
+pub(super) mod backup;
 pub mod commands;
 pub mod engine;
 pub mod file_access;

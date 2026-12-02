@@ -1705,6 +1705,14 @@ ORDER BY owner_ptid
             reset_station_chat_state("chat-native-acceptance")
 
     def test_station_reset_uses_only_canonical_chat_owner_tables(self) -> None:
+        recovery_model = Path(__file__).resolve().parents[4] / (
+            "apps/station/app/subserver/recovery/infrastructure/persistence/model.go"
+        )
+        recovery_tables = set(re.findall(
+            r'func \([^)]*\) TableName\(\) string\s*\{\s*return "([^"]+)"',
+            recovery_model.read_text(),
+        ))
+        self.assertTrue(recovery_tables)
         required_tables = {
             "actor_endpoint_directory_versions",
             "bot_registration",
@@ -1735,14 +1743,13 @@ ORDER BY owner_ptid
             "notifications",
             "realtime_actor_event_sequences",
             "realtime_events",
-            "recovery_revisions",
             "social_friend_request_commands",
             "social_friend_request_effects",
             "social_friend_requests",
             "social_relationship_projections",
         }
 
-        self.assertEqual(required_tables - set(CHAT_TABLES), set())
+        self.assertEqual((required_tables | recovery_tables) - set(CHAT_TABLES), set())
         self.assertFalse(
             [table for table in CHAT_TABLES if table.startswith("messaging_")]
         )

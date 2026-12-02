@@ -158,6 +158,7 @@ Pick one based on intent:
 
 ### Invariants (active)
 
+- [runtime-diagnostics-local-boundary](invariants/runtime-diagnostics-local-boundary.md) — Local diagnostics, exact operation identity and offline fault observation.
 - [`invariants/profile-resources-use-machine-owner.md`](invariants/profile-resources-use-machine-owner.md) — Profile resource callers consume the existing machine owner; physical allocation, recovery and data-scope checks cannot drift into launchers.
 - [`invariants/provider-execution-owner-boundary.md`](invariants/provider-execution-owner-boundary.md) — Provider resources, grants, credentials and shared binaries preserve the requesting actor's execution boundary.
 - [`invariants/relay-readloop-discipline.md`](invariants/relay-readloop-discipline.md) — readLoop goroutines must dispatch blocking work asynchronously.
@@ -193,6 +194,10 @@ Pick one based on intent:
 
 ### Pitfalls
 
+- [Native image decoder contention](pitfalls/native-image-decoder-contention.md) — serialize valid preview requests and revalidate grants after waiting.
+- [iOS 原生日志采集](pitfalls/mobile-native-output-uses-simulator-filesystem.md) — 读取设备文件系统，并按启动进程、时间范围和应用 subsystem 采集统一日志。
+- [Mobile 归档恢复地址校验](pitfalls/mobile-archive-pending-origin-must-use-route-owner.md) — 同时核对公开 Station 身份与原生路由的实际传输地址。
+- [MLS 已发布历史与可用库存](pitfalls/mls-published-history-is-not-available-inventory.md) — 根据 Station 设备库存补充新包，保留旧私钥和 pending 上传字节。
 - [`pitfalls/native-key-target-focus-must-not-activate.md`](pitfalls/native-key-target-focus-must-not-activate.md) — native keyboard targeting focuses the verified element without a pointer click, preventing duplicate toggle activation.
 
 - [`pitfalls/continuation-recovery-locks-settled-history.md`](pitfalls/continuation-recovery-locks-settled-history.md) — continuation recovery excludes existing queue records and repairs missing work without locking historical batches.
@@ -227,15 +232,19 @@ Pick one based on intent:
 - [`pitfalls/acceptance-mutable-artifact-rewrite.md`](pitfalls/acceptance-mutable-artifact-rewrite.md) — mutable runtime logs must be written once, after the producing client stops, when the Evidence Store path is immutable.
 - [`pitfalls/acceptance-shared-validator-variant-assumptions.md`](pitfalls/acceptance-shared-validator-variant-assumptions.md) — shared Gate validators must derive journey and topology semantics from the active Gate variant.
 - [`pitfalls/ephemeral-gate-cleanup-reset-lease-projection.md`](pitfalls/ephemeral-gate-cleanup-reset-lease-projection.md) — ephemeral Gate child env strips reset lease descriptors; the parent must re-project its own live lease for provisioner cleanup.
+- [`pitfalls/ephemeral-parent-operation-original-work-deadline.md`](pitfalls/ephemeral-parent-operation-original-work-deadline.md) — parent capability requests consume the original Gate work end; repeated requests cannot renew it, and cleanup retains its separate tail.
 - [`pitfalls/acceptance-active-docs-must-not-promote-drafts.md`](pitfalls/acceptance-active-docs-must-not-promote-drafts.md) — active Acceptance docs must keep draft proposals non-normative, inventory implemented paths only, and treat Plans as optional.
 - [`pitfalls/native-chat-gates-require-federation-context.md`](pitfalls/native-chat-gates-require-federation-context.md) — Native Direct and Group creation must pass a Federation shared by every participating client.
 - [`pitfalls/native-semantic-startup-with-object-identity.md`](pitfalls/native-semantic-startup-with-object-identity.md) — startup and chooser proof keep one scoped AX object baseline, strict deadlines, original selector and complete cleanup.
+- [`pitfalls/desktop-ipc-main-thread-blocking.md`](pitfalls/desktop-ipc-main-thread-blocking.md) — application IPC executes on workers; native responsiveness requires an actual UI action while synchronous work remains pending.
 - [`pitfalls/native-social-controls-must-reveal-clipped-targets.md`](pitfalls/native-social-controls-must-reveal-clipped-targets.md) — reveal exact Social controls before viewport visibility waits and check canonical geometry tokens; hidden targets, stale sizes and missing tokens remain failures.
 - [`pitfalls/public-feed-integrity-recovery-phases.md`](pitfalls/public-feed-integrity-recovery-phases.md) — retain the original bounded Native rejection before observing the next passive Runtime recovery cycle.
 - [`pitfalls/modal-feedback-must-escape-inert-content.md`](pitfalls/modal-feedback-must-escape-inert-content.md) — render window-local modal failure feedback through the existing overlay host while retaining identity lifetime and background isolation.
 - [`pitfalls/public-api-owner-must-follow-resource-domain.md`](pitfalls/public-api-owner-must-follow-resource-domain.md) — public capabilities must be registered by their resource owner, never by an internal implementation namespace.
 - [`pitfalls/conversation-production-schema-migration-single-source.md`](pitfalls/conversation-production-schema-migration-single-source.md) — Conversation production migration must delegate to the persistence-owned canonical schema instead of copying its model list.
 - [`pitfalls/ios-simulator-uninstall-retains-keychain.md`](pitfalls/ios-simulator-uninstall-retains-keychain.md) — independent Mobile Acceptance runs must use fresh Simulators because application uninstall preserves Keychain state.
+- [`pitfalls/mobile-attachment-container-relocation.md`](pitfalls/mobile-attachment-container-relocation.md) — rebind a retained Profile's managed attachment paths before startup cleanup so a moved data directory cannot delete completed composer sources.
+- [`pitfalls/mobile-composer-input-must-not-hide-native-drafts.md`](pitfalls/mobile-composer-input-must-not-hide-native-drafts.md) — new text and picker input preserve their own fields while earlier unsent native sources remain visible and removable.
 - [`pitfalls/ios-acceptance-embedded-web-assets-split-brain.md`](pitfalls/ios-acceptance-embedded-web-assets-split-brain.md) — iOS acceptance builds must bind Cargo asset embedding and the bundle resource copy to one immutable harness dist snapshot.
 - [`pitfalls/mobile-enrollment-must-use-profile-revision.md`](pitfalls/mobile-enrollment-must-use-profile-revision.md) — Mobile device certificates must bind the authenticated Actor's current canonical profile revision.
 - [`pitfalls/call-id-must-use-canonical-ulid.md`](pitfalls/call-id-must-use-canonical-ulid.md) — Desktop and Mobile call arbitration must use one canonical shared ULID generator.

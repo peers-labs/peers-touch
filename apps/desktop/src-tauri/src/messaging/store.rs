@@ -1,7 +1,9 @@
+use super::recovery::{MessagingRecoveryArchive, RecoveryReconciliation};
+#[cfg(test)]
 use super::recovery::{
-    MessagingRecoveryArchive, RecoveryAttachmentMetadata, RecoveryAuthorityHead,
-    RecoveryConversationProjection, RecoveryMessageProjection, RecoveryMessageRedactionTombstone,
-    RecoveryReconciliation, RecoveryRetentionFloor, RecoveryTrustRecord,
+    RecoveryAttachmentMetadata, RecoveryAuthorityHead, RecoveryConversationProjection,
+    RecoveryMessageProjection, RecoveryMessageRedactionTombstone, RecoveryRetentionFloor,
+    RecoveryTrustRecord,
 };
 use crate::domain::crypto::double_ratchet::{DrSessionState, DrSkippedMessageKey};
 use crate::domain::crypto::{CryptoEndpoint, DirectSession, DirectSessionKey};
@@ -64,6 +66,7 @@ use messaging_core::proto::chat::{
     ChatRetentionPreset, ChatStorageOperationState, ChatStoragePolicy, ChatStorageScope,
 };
 use messaging_core::proto::{actor_device_ptid, actor_device_ref};
+use messaging_core::recovery::sqlite as recovery_sqlite;
 use messaging_core::storage_governance::cache::{
     failed_file_cleanup_item, parse_storage_operation_state, storage_error_code_name,
     storage_operation_state_name, CacheCleanupItem, CacheCleanupItemState,
@@ -1502,6 +1505,17 @@ impl MessagingStore {
         self.connection
             .lock()
             .map_err(|_| "messaging store lock poisoned".to_string())
+    }
+
+    pub(crate) fn recovery_revision_transaction<T>(
+        &self,
+        operation: impl FnOnce(&Transaction<'_>) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction().map_err(|error| error.to_string())?;
+        let value = operation(&transaction)?;
+        transaction.commit().map_err(|error| error.to_string())?;
+        Ok(value)
     }
 
     pub(super) fn validate_integrity(&self) -> Result<(), String> {
@@ -6419,318 +6433,9 @@ impl MessagingStore {
         actor_identity_seed: &[u8; 32],
         actor_profile_version: u64,
     ) -> Result<MessagingRecoveryArchive, String> {
-        if ptid.trim().is_empty() || actor_profile_version == 0 {
-            return Err("messaging recovery export requires PTID and profile version".to_string());
-        }
-        let connection = self.connection()?;
-        let mut conversation_statement = connection
-            .prepare(
-                "SELECT conversation_id, authority_station_id, federation_id,
-                        kind, name, description, avatar_object_id, owner_ptid,
-                        membership_epoch, mls_epoch, active, updated_at_unix_ms
-                 FROM messaging_conversations
-                 WHERE authority_station_id <> ''
-                   AND EXISTS (
-                       SELECT 1 FROM messaging_authority_heads head
-                       WHERE head.conversation_id =
-                             messaging_conversations.conversation_id
-                   )
-                 ORDER BY conversation_id",
-            )
-            .map_err(|error| error.to_string())?;
-        let conversation_rows = conversation_statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, i32>(3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                    row.get::<_, i64>(8)?,
-                    row.get::<_, i64>(9)?,
-                    row.get::<_, bool>(10)?,
-                    row.get::<_, i64>(11)?,
-                ))
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        let mut conversations = Vec::with_capacity(conversation_rows.len());
-        for row in conversation_rows {
-            let mut member_statement = connection
-                .prepare(
-                    "SELECT ptid, role FROM messaging_conversation_members
-                     WHERE conversation_id = ?1 AND active = 1
-                     ORDER BY ptid",
-                )
-                .map_err(|error| error.to_string())?;
-            let members = member_statement
-                .query_map(params![row.0], |member| {
-                    Ok((member.get::<_, String>(0)?, member.get::<_, i32>(1)?))
-                })
-                .map_err(|error| error.to_string())?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?;
-            let member_ptids = members
-                .iter()
-                .map(|(ptid, _)| ptid.clone())
-                .collect::<Vec<_>>();
-            let member_roles = members.into_iter().collect::<BTreeMap<_, _>>();
-            let scope_kind = if row.3 == ConversationKind::Direct as i32
-                && row.2.trim().is_empty()
-            {
-                messaging_core::proto::chat::ConversationScopeKind::Local as i32
-            } else {
-                messaging_core::proto::chat::ConversationScopeKind::Federation as i32
-            };
-            conversations.push(RecoveryConversationProjection {
-                conversation_id: row.0,
-                authority_station_id: row.1,
-                federation_id: row.2,
-                scope_kind,
-                kind: row.3,
-                name: row.4,
-                description: row.5,
-                avatar_object_id: row.6,
-                owner_ptid: row.7,
-                member_ptids,
-                member_roles,
-                membership_epoch: row.8,
-                mls_epoch: row.9,
-                active: row.10,
-                updated_at_unix_ms: row.11,
-            });
-        }
-        let mut head_statement = connection
-            .prepare(
-                "SELECT head.conversation_id, head.event_sequence,
-                        head.event_hash, head.updated_at_unix_ms
-                 FROM messaging_authority_heads head
-                 JOIN messaging_conversations conversation
-                   ON conversation.conversation_id = head.conversation_id
-                  AND conversation.authority_station_id <> ''
-                 ORDER BY head.conversation_id",
-            )
-            .map_err(|error| error.to_string())?;
-        let authority_heads = head_statement
-            .query_map([], |row| {
-                Ok(RecoveryAuthorityHead {
-                    conversation_id: row.get(0)?,
-                    event_sequence: row.get(1)?,
-                    event_hash: row.get(2)?,
-                    updated_at_unix_ms: row.get(3)?,
-                })
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        let mut message_statement = connection
-            .prepare(
-                "SELECT message.conversation_id, message.event_id,
-                        message.event_sequence, authority.event_hash,
-                        message.message_id, message.sender_ptid,
-                        message.sender_device_id, message.plaintext,
-                        message.committed_at_unix_ms, message.retracted
-                 FROM messaging_message_projections message
-                 JOIN messaging_authority_events authority
-                   ON authority.conversation_id = message.conversation_id
-                  AND authority.event_id = message.event_id
-                  AND authority.event_sequence = message.event_sequence
-                 WHERE message.conversation_id IN (
-                     SELECT conversation_id FROM messaging_conversations
-                     WHERE authority_station_id <> ''
-                 )
-                   AND message.event_sequence > COALESCE((
-                       SELECT MAX(floor.pruned_through_sequence)
-                       FROM chat_retention_floor floor
-                       WHERE floor.conversation_id = message.conversation_id
-                   ), 0)
-                   AND message.hidden_for_actor = 0
-                 ORDER BY message.conversation_id, message.event_sequence, message.event_id",
-            )
-            .map_err(|error| error.to_string())?;
-        let messages = message_statement
-            .query_map([], |row| {
-                Ok(RecoveryMessageProjection {
-                    conversation_id: row.get(0)?,
-                    event_id: row.get(1)?,
-                    event_sequence: row.get(2)?,
-                    authority_event_hash: row.get(3)?,
-                    message_id: row.get(4)?,
-                    sender_ptid: row.get(5)?,
-                    sender_device_id: row.get(6)?,
-                    plaintext: row.get(7)?,
-                    committed_at_unix_ms: row.get(8)?,
-                    retracted: row.get(9)?,
-                })
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        let mut floor_statement = connection
-            .prepare(
-                "SELECT floor.station_peer_id, floor.conversation_id,
-                        floor.pruned_through_sequence, floor.authority_event_hash,
-                        floor.policy_cutoff_unix_ms, floor.reason,
-                        floor.updated_at_unix_ms
-                 FROM chat_retention_floor floor
-                 JOIN messaging_device_identity identity
-                   ON identity.id = 1
-                  AND identity.ptid = floor.actor_ptid
-                  AND identity.device_id = floor.device_id
-                 JOIN (
-                     SELECT scoped.station_peer_id, scoped.conversation_id,
-                            MAX(scoped.pruned_through_sequence) AS max_sequence
-                     FROM chat_retention_floor scoped
-                     JOIN messaging_device_identity identity
-                       ON identity.id = 1
-                      AND identity.ptid = scoped.actor_ptid
-                      AND identity.device_id = scoped.device_id
-                     GROUP BY scoped.station_peer_id, scoped.conversation_id
-                 ) latest
-                   ON latest.station_peer_id = floor.station_peer_id
-                  AND latest.conversation_id = floor.conversation_id
-                  AND latest.max_sequence = floor.pruned_through_sequence
-                 ORDER BY floor.station_peer_id, floor.conversation_id",
-            )
-            .map_err(|error| error.to_string())?;
-        let retention_floors = floor_statement
-            .query_map([], |row| {
-                Ok(RecoveryRetentionFloor {
-                    station_peer_id: row.get(0)?,
-                    conversation_id: row.get(1)?,
-                    pruned_through_sequence: row.get(2)?,
-                    authority_event_hash: row.get(3)?,
-                    policy_cutoff_unix_ms: row.get(4)?,
-                    reason: row.get(5)?,
-                    updated_at_unix_ms: row.get(6)?,
-                })
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        let mut redaction_statement = connection
-            .prepare(
-                "SELECT conversation_id, message_id, kind, authority_sequence,
-                        authority_event_hash, applied_at_unix_ms
-                 FROM message_redaction_tombstones
-                 WHERE conversation_id IN (
-                     SELECT conversation_id FROM messaging_conversations
-                     WHERE authority_station_id <> ''
-                 )
-                 ORDER BY conversation_id, authority_sequence, message_id, kind",
-            )
-            .map_err(|error| error.to_string())?;
-        let redaction_tombstones = redaction_statement
-            .query_map([], |row| {
-                Ok(RecoveryMessageRedactionTombstone {
-                    conversation_id: row.get(0)?,
-                    message_id: row.get(1)?,
-                    kind: row.get(2)?,
-                    authority_sequence: row.get(3)?,
-                    authority_event_hash: row.get(4)?,
-                    applied_at_unix_ms: row.get(5)?,
-                })
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        let mut attachment_statement = connection
-            .prepare(
-                "SELECT message_id, attachment_id, filename, mime_type,
-                        plaintext_size, plaintext_sha256, object_key, base_nonce,
-                        content_kind, duration_ms, descriptor_bytes
-                 FROM messaging_attachment_projections
-                 WHERE message_id IN (
-                     SELECT message_id FROM messaging_message_projections
-                     WHERE conversation_id IN (
-                         SELECT conversation_id FROM messaging_conversations
-                         WHERE authority_station_id <> ''
-                     )
-                 )
-                 ORDER BY message_id, attachment_id",
-            )
-            .map_err(|error| error.to_string())?;
-        let attachments = attachment_statement
-            .query_map([], |row| {
-                let descriptor_bytes = row.get::<_, Vec<u8>>(10)?;
-                let object = crate::model::chat::EncryptedObjectDescriptor::decode(
-                    descriptor_bytes.as_slice(),
-                )
-                .map_err(|error| {
-                    rusqlite::Error::FromSqlConversionFailure(
-                        descriptor_bytes.len(),
-                        rusqlite::types::Type::Blob,
-                        Box::new(error),
-                    )
-                })?;
-                let attachment_id = row.get::<_, String>(1)?;
-                let metadata = AttachmentPlaintextMetadata {
-                    attachment_id: attachment_id.clone(),
-                    filename: row.get(2)?,
-                    mime_type: row.get(3)?,
-                    plaintext_size: row.get::<_, i64>(4)?.try_into().map_err(|error| {
-                        rusqlite::Error::FromSqlConversionFailure(
-                            8,
-                            rusqlite::types::Type::Integer,
-                            Box::new(error),
-                        )
-                    })?,
-                    plaintext_sha256: row.get(5)?,
-                    object_key: row.get(6)?,
-                    base_nonce: row.get(7)?,
-                    object: Some(object),
-                    content_kind: row.get(8)?,
-                    duration_ms: row.get::<_, i64>(9)?.try_into().map_err(|error| {
-                        rusqlite::Error::FromSqlConversionFailure(
-                            9,
-                            rusqlite::types::Type::Integer,
-                            Box::new(error),
-                        )
-                    })?,
-                    voice_note: None,
-                };
-                Ok(RecoveryAttachmentMetadata {
-                    message_id: row.get(0)?,
-                    attachment_id,
-                    metadata: metadata.encode_to_vec(),
-                })
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        let mut trust_statement = connection
-            .prepare(
-                "SELECT peer_ptid, fingerprint, verified_at_unix_ms
-                 FROM messaging_trust ORDER BY peer_ptid",
-            )
-            .map_err(|error| error.to_string())?;
-        let trust = trust_statement
-            .query_map([], |row| {
-                Ok(RecoveryTrustRecord {
-                    peer_ptid: row.get(0)?,
-                    fingerprint: row.get(1)?,
-                    verified_at_unix_ms: row.get(2)?,
-                })
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        Ok(MessagingRecoveryArchive {
-            ptid: ptid.to_string(),
-            actor_identity_seed: *actor_identity_seed,
-            actor_profile_version,
-            conversations,
-            messages,
-            retention_floors,
-            authority_heads,
-            redaction_tombstones,
-            attachments,
-            trust,
-        })
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction().map_err(|error| error.to_string())?;
+        recovery_sqlite::snapshot(&transaction, ptid, actor_identity_seed, actor_profile_version)
     }
 
     // This method must only target a temporary recovery database. The caller
@@ -6739,11 +6444,8 @@ impl MessagingStore {
         &self,
         archive: &MessagingRecoveryArchive,
     ) -> Result<(), String> {
-        super::recovery::validate_archive(archive)?;
         let mut connection = self.connection()?;
-        let transaction = connection
-            .transaction()
-            .map_err(|error| error.to_string())?;
+        let transaction = connection.transaction().map_err(|error| error.to_string())?;
         transaction
             .execute_batch(
                 "DELETE FROM messaging_receipt_outbox;
@@ -6789,219 +6491,7 @@ impl MessagingStore {
                  DELETE FROM messaging_message_projections;",
             )
             .map_err(|error| error.to_string())?;
-        for conversation in &archive.conversations {
-            transaction
-                .execute(
-                    "INSERT INTO messaging_conversations(
-                        conversation_id, authority_station_id, federation_id,
-                        kind, name, description, avatar_object_id, owner_ptid,
-                        membership_epoch, mls_epoch, active, updated_at_unix_ms,
-                        recovery_ready
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 1)",
-                    params![
-                        conversation.conversation_id,
-                        conversation.authority_station_id,
-                        conversation.federation_id,
-                        conversation.kind,
-                        conversation.name,
-                        conversation.description,
-                        conversation.avatar_object_id,
-                        conversation.owner_ptid,
-                        conversation.membership_epoch,
-                        conversation.mls_epoch,
-                        conversation.active,
-                        conversation.updated_at_unix_ms,
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-            for member_ptid in &conversation.member_ptids {
-                let role = conversation
-                    .member_roles
-                    .get(member_ptid)
-                    .copied()
-                    .ok_or_else(|| {
-                        "messaging recovery member role is missing from v4 archive".to_string()
-                    })?;
-                transaction
-                    .execute(
-                        "INSERT INTO messaging_conversation_members(
-                            conversation_id, ptid, role, active
-                         ) VALUES (?1, ?2, ?3, 1)",
-                        params![conversation.conversation_id, member_ptid, role],
-                    )
-                    .map_err(|error| error.to_string())?;
-            }
-        }
-        for message in &archive.messages {
-            transaction
-                .execute(
-                    "INSERT INTO messaging_message_projections(
-                        conversation_id, event_id, event_sequence, message_id,
-                        sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
-                        reply_to_message_id, edited_text, edited_at_unix_ms, retracted
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'restored', ?8,
-                               NULL, NULL, NULL, ?9)",
-                    params![
-                        message.conversation_id,
-                        message.event_id,
-                        message.event_sequence,
-                        message.message_id,
-                        message.sender_ptid,
-                        message.sender_device_id,
-                        message.plaintext,
-                        message.committed_at_unix_ms,
-                        message.retracted,
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-            transaction
-                .execute(
-                    "INSERT INTO messaging_authority_events(
-                        conversation_id, event_id, event_sequence,
-                        event_hash, committed_at_unix_ms
-                     ) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![
-                        message.conversation_id,
-                        message.event_id,
-                        message.event_sequence,
-                        message.authority_event_hash,
-                        message.committed_at_unix_ms,
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-        for tombstone in &archive.redaction_tombstones {
-            transaction
-                .execute(
-                    "INSERT INTO message_redaction_tombstones(
-                        conversation_id, message_id, kind, authority_sequence,
-                        authority_event_hash, applied_at_unix_ms
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![
-                        tombstone.conversation_id,
-                        tombstone.message_id,
-                        tombstone.kind,
-                        tombstone.authority_sequence,
-                        tombstone.authority_event_hash,
-                        tombstone.applied_at_unix_ms,
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-        for floor in &archive.retention_floors {
-            transaction
-                .execute(
-                    "INSERT INTO chat_retention_floor(
-                        station_peer_id, actor_ptid, device_id, conversation_id,
-                        pruned_through_sequence, authority_event_hash,
-                        policy_cutoff_unix_ms, reason, updated_at_unix_ms
-                     ) VALUES(?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        floor.station_peer_id,
-                        archive.ptid,
-                        floor.conversation_id,
-                        floor.pruned_through_sequence,
-                        floor.authority_event_hash,
-                        floor.policy_cutoff_unix_ms,
-                        floor.reason,
-                        floor.updated_at_unix_ms,
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-        for head in &archive.authority_heads {
-            transaction
-                .execute(
-                    "INSERT INTO messaging_authority_heads(
-                        conversation_id, event_sequence, event_hash, updated_at_unix_ms
-                     ) VALUES (?1, ?2, ?3, ?4)",
-                    params![
-                        head.conversation_id,
-                        head.event_sequence,
-                        head.event_hash,
-                        head.updated_at_unix_ms
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-        for attachment in &archive.attachments {
-            let metadata = AttachmentPlaintextMetadata::decode(attachment.metadata.as_slice())
-                .map_err(|_| "messaging recovery attachment metadata is invalid".to_string())?;
-            super::private_content::validate_attachment_plaintext_metadata(&metadata)?;
-            let object = metadata
-                .object
-                .as_ref()
-                .ok_or_else(|| "messaging recovery attachment descriptor is missing".to_string())?;
-            transaction
-                .execute(
-                    "INSERT INTO messaging_attachment_projections(
-                        message_id, attachment_id, object_id, storage_ref,
-                        filename, mime_type, content_kind, duration_ms,
-                        plaintext_size, plaintext_sha256, object_key, base_nonce, descriptor_bytes,
-                        availability_state, local_cache_path
-                     ) VALUES (
-                        ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                        'remote', NULL
-                     )",
-                    params![
-                        attachment.message_id,
-                        attachment.attachment_id,
-                        object.object_id,
-                        object.storage_ref,
-                        metadata.filename,
-                        metadata.mime_type,
-                        metadata.content_kind,
-                        metadata.duration_ms,
-                        i64::try_from(metadata.plaintext_size)
-                            .map_err(|_| "attachment plaintext size exceeds i64")?,
-                        metadata.plaintext_sha256,
-                        metadata.object_key,
-                        metadata.base_nonce,
-                        object.encode_to_vec(),
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-        for message in &archive.messages {
-            let attachment_filenames = transaction
-                .query_row(
-                    "SELECT COALESCE(group_concat(filename, char(10)), '')
-                     FROM messaging_attachment_projections
-                     WHERE message_id = ?1
-                     ORDER BY attachment_id",
-                    params![message.message_id],
-                    |row| row.get::<_, String>(0),
-                )
-                .map_err(|error| error.to_string())?;
-            transaction
-                .execute(
-                    "INSERT INTO messaging_message_search_fts(
-                        conversation_id, message_id, plaintext, attachment_filenames
-                     ) VALUES (?1, ?2, ?3, ?4)",
-                    params![
-                        message.conversation_id,
-                        message.message_id,
-                        fts_index_text(&message.plaintext),
-                        fts_index_text(&attachment_filenames)
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-        for trust in &archive.trust {
-            transaction
-                .execute(
-                    "INSERT INTO messaging_trust(
-                        peer_ptid, fingerprint, verified_at_unix_ms
-                     ) VALUES (?1, ?2, ?3)",
-                    params![
-                        trust.peer_ptid,
-                        trust.fingerprint,
-                        trust.verified_at_unix_ms
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
+        recovery_sqlite::stage_history(&transaction, archive)?;
         transaction.commit().map_err(|error| error.to_string())
     }
 
@@ -7576,93 +7066,7 @@ impl MessagingStore {
         let transaction = connection
             .transaction()
             .map_err(|error| error.to_string())?;
-        for redaction in &reconciliation.redactions {
-            let archive_head: Option<i64> = transaction
-                .query_row(
-                    "SELECT event_sequence FROM messaging_authority_heads
-                     WHERE conversation_id = ?1",
-                    params![redaction.conversation_id],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(|error| error.to_string())?;
-            if archive_head.is_none_or(|head| redaction.authority_sequence <= head) {
-                return Err(
-                    "messaging recovery reconciliation redaction is outside replay range"
-                        .to_string(),
-                );
-            }
-            let (retracted, hidden_for_actor) = match redaction.kind.as_str() {
-                "retracted" => (1, 0),
-                "hidden_for_actor" => (0, 1),
-                _ => {
-                    return Err(
-                        "messaging recovery reconciliation redaction kind is invalid".to_string(),
-                    )
-                }
-            };
-            transaction
-                .execute(
-                    "UPDATE messaging_message_projections
-                     SET plaintext = '', edited_text = NULL, edited_at_unix_ms = NULL,
-                         retracted = MAX(retracted, ?3),
-                         hidden_for_actor = MAX(hidden_for_actor, ?4)
-                     WHERE conversation_id = ?1 AND message_id = ?2",
-                    params![
-                        redaction.conversation_id,
-                        redaction.message_id,
-                        retracted,
-                        hidden_for_actor,
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-            transaction
-                .execute(
-                    "INSERT INTO message_redaction_tombstones(
-                        conversation_id, message_id, kind, authority_sequence,
-                        authority_event_hash, applied_at_unix_ms
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                     ON CONFLICT(conversation_id, message_id, kind) DO UPDATE SET
-                        authority_sequence=excluded.authority_sequence,
-                        authority_event_hash=excluded.authority_event_hash,
-                        applied_at_unix_ms=excluded.applied_at_unix_ms
-                     WHERE excluded.authority_sequence >
-                           message_redaction_tombstones.authority_sequence",
-                    params![
-                        redaction.conversation_id,
-                        redaction.message_id,
-                        redaction.kind,
-                        redaction.authority_sequence,
-                        redaction.authority_event_hash,
-                        redaction.applied_at_unix_ms,
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-            for (sql, parameters) in [
-                (
-                    "DELETE FROM messaging_message_search_fts
-                     WHERE conversation_id = ?1 AND message_id = ?2",
-                    params![redaction.conversation_id, redaction.message_id],
-                ),
-                (
-                    "DELETE FROM messaging_attachment_projections WHERE message_id = ?2",
-                    params![redaction.conversation_id, redaction.message_id],
-                ),
-                (
-                    "DELETE FROM messaging_attachment_drafts WHERE message_id = ?2",
-                    params![redaction.conversation_id, redaction.message_id],
-                ),
-                (
-                    "DELETE FROM messaging_attachment_transfers
-                     WHERE conversation_id = ?1 AND message_id = ?2",
-                    params![redaction.conversation_id, redaction.message_id],
-                ),
-            ] {
-                transaction
-                    .execute(sql, parameters)
-                    .map_err(|error| error.to_string())?;
-            }
-        }
+        recovery_sqlite::apply_reconciliation(&transaction, reconciliation)?;
         transaction.commit().map_err(|error| error.to_string())
     }
 
@@ -7712,14 +7116,7 @@ impl MessagingStore {
                 ],
             )
             .map_err(|error| error.to_string())?;
-        transaction
-            .execute(
-                "UPDATE chat_retention_floor
-                 SET actor_ptid = ?1, device_id = ?2
-                 WHERE actor_ptid = ?1 AND device_id = ''",
-                params![ptid, device.device_id],
-            )
-            .map_err(|error| error.to_string())?;
+        recovery_sqlite::bind_restored_retention_floors(&transaction, &ptid, &device.device_id)?;
         transaction
             .execute(
                 "INSERT INTO messaging_recovery_state(id, status)
@@ -18585,6 +17982,10 @@ mod tests {
                     sender_ptid: "ptid:bob".to_string(),
                     sender_device_id: "bob-device".to_string(),
                     plaintext: "restored plaintext".to_string(),
+                    reply_to_message_id: None,
+                    thread_root_message_id: None,
+                    edited_text: None,
+                    edited_at_unix_ms: None,
                     retracted: false,
                     committed_at_unix_ms: 77,
                 },
@@ -18597,6 +17998,10 @@ mod tests {
                     sender_ptid: "ptid:alice".to_string(),
                     sender_device_id: "alice-device".to_string(),
                     plaintext: String::new(),
+                    reply_to_message_id: None,
+                    thread_root_message_id: None,
+                    edited_text: None,
+                    edited_at_unix_ms: None,
                     retracted: true,
                     committed_at_unix_ms: 78,
                 },

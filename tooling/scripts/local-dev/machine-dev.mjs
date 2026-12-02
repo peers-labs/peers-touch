@@ -21,7 +21,7 @@ import {
   verifyHeldLease,
 } from './machine-dev-registry.mjs';
 import { MachineResourceOwner } from './machine-dev-resource-store.mjs';
-import { RESOURCE_KIND, readResourceState } from './machine-dev-resource-contract.mjs';
+import { RESOURCE_KIND, readResourceState, isResourceShutdown } from './machine-dev-resource-contract.mjs';
 import { IOSResourceProvider } from './machine-dev-ios-provider.mjs';
 
 const OPTION_NAMES = new Map([
@@ -51,6 +51,7 @@ const OPTION_NAMES = new Map([
   ['snapshot', 'snapshot'],
   ['selector', 'selector'],
   ['resource-action', 'resourceAction'],
+  ['resource-activity', 'resourceActivity'],
   ['target-file', 'targetFile'],
   ['app-path', 'appPath'],
   ['operation-id', 'operationId'],
@@ -220,6 +221,7 @@ async function mutateResource(options) {
   let failure = null;
   try {
     if (operation.action === 'boot') provider.boot(operation.providerId);
+    else if (isResourceShutdown(operation)) provider.shutdown(operation.providerId);
     else if (operation.action === 'install') provider.install(operation.providerId, operation.appPath);
     else if (operation.action === 'reset') provider.reset(operation.providerId);
     else if (operation.action === 'delete') provider.delete(operation.providerId);
@@ -343,8 +345,12 @@ export async function runCli(argv) {
       requireOption(options, 'resourceAction');
       output(new MachineResourceOwner(options).propose({
         resourceId: options.resourceId, selector: options.selector,
-        action: options.resourceAction, target: readTarget(options), appPath: options.appPath,
+        action: options.resourceAction, activity: options.resourceActivity,
+        target: readTarget(options), appPath: options.appPath,
       }));
+      return 0;
+    case 'resource-migrate-terminal-shutdowns':
+      output(new MachineResourceOwner(options).migrateTerminalShutdowns());
       return 0;
     case 'resource-decide':
       for (const key of ['operationId', 'decision', 'impactDigest']) requireOption(options, key);

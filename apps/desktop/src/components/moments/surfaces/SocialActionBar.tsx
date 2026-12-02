@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button, MomentReactionBar } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { ReactionKind, type ReactionSummary } from '../../../gen/proto/domain/social/post_pb';
-import { REACTION_PRESENTATIONS } from '../reactionCatalog';
+import { REACTION_PRESENTATIONS } from '@peers-touch/client-social-feed/reactions';
 import type { PrivateReactionStatusProjection, PrivateReactionRecoveryProjection } from '../../../store/privateMoments';
 
 export interface SocialActionBarProps {
@@ -11,10 +11,11 @@ export interface SocialActionBarProps {
   onReact?: (kind: ReactionKind, operationId: string) => void | Promise<void>;
   onUnreact?: (kind: ReactionKind | undefined, operationId: string) => void | Promise<void>;
   onRetryReaction?: (kind: ReactionKind, commandId: string) => void | Promise<void>; onOpenComments: () => void;
+  trailingAction?: ReactNode;
 }
 /** Per-kind command execution adapter; the authoritative summary is never shadowed in UI. */
 export function SocialActionBar({ postId, reactions = [], commentCount = 0, commentsOpen,
-  reactionCommands = [], onReact, onUnreact, onRetryReaction, onOpenComments }: SocialActionBarProps) {
+  reactionCommands = [], onReact, onUnreact, onRetryReaction, onOpenComments, trailingAction }: SocialActionBarProps) {
   const { t } = useTranslation('moments');
   const pendingRef = useRef(new Set<ReactionKind>());
   const [pending, setPending] = useState<ReadonlySet<ReactionKind>>(new Set());
@@ -38,7 +39,7 @@ export function SocialActionBar({ postId, reactions = [], commentCount = 0, comm
       return {
         kind: String(meta.kind), emoji: meta.emoji, label: t(meta.label),
         count: Number(summary?.count ?? 0n), selected,
-        execution: pending.has(meta.kind) || isPrivatePending(meta.kind) ? 'pending' as const : 'idle' as const,
+        execution: pending.has(meta.kind as ReactionKind) || isPrivatePending(meta.kind as ReactionKind) ? 'pending' as const : 'idle' as const,
         availability: (selected ? onUnreact : onReact) ? undefined
           : { kind: 'disabled' as const, reason: t('moments.reaction.retryUnavailable') },
       };
@@ -47,6 +48,7 @@ export function SocialActionBar({ postId, reactions = [], commentCount = 0, comm
       comments: count => t('moments.identity.commentCount', { count }), selected: t('moments.identity.unreactHint') }}
     onToggleReaction={kind => void toggle(Number(kind) as ReactionKind)}
     onToggleComments={onOpenComments}
+    trailingAction={trailingAction}
     status={commands.filter(command => command.state !== 'REACTION_COMMITTED').map(command => {
       const meta = REACTION_PRESENTATIONS.find(item => item.kind === command.kind);
       return <span role="status" key={command.kind}>

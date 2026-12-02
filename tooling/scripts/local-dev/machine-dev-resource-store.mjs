@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, readFileSync, constants } from 'node:fs';
 
 import { machineResourcesPath } from '../lib/machine-dev-paths.mjs';
 import {
@@ -7,7 +8,7 @@ import {
 } from './machine-dev-registry.mjs';
 import { fail } from './machine-dev-primitives.mjs';
 import {
-  RESOURCE_ACTIONS, RESOURCE_KIND, iosRequirement, requireCompatible,
+  RESOURCE_ACTIONS, RESOURCE_KIND, iosRequirement, requireCompatible, isResourceShutdown,
   readResourceState, resourceDigest, resourceDigestEndpoint, resourceText, validateResourceState, validateResourceTarget,
 } from './machine-dev-resource-contract.mjs';
 import { IOSResourceProvider, MACHINE_DEVICE_NAME_PREFIX, appArtifactDigest } from './machine-dev-ios-provider.mjs';
@@ -60,6 +61,45 @@ export class MachineResourceOwner {
       validateResourceState(state);
       writeMachineDocumentAtomic(machineResourcesPath(this.options.home), state);
       return result;
+    });
+  }
+
+  migrateTerminalShutdowns() {
+    // Only this explicit repair reads the previous encoding. It shares the
+    // original lifecycle/registry transaction with every other resource writer.
+    return this.transaction((resolved) => {
+      const file = machineResourcesPath(this.options.home);
+      if (!existsSync(file)) return { migrated: [], backupPath: null };
+      let state;
+      try { state = JSON.parse(readFileSync(file, 'utf8')); }
+      catch { fail('RESOURCE_STORE_INVALID', 'cannot read machine resource document'); }
+      if (!Array.isArray(state?.operations)) fail('RESOURCE_STORE_INVALID', 'invalid resource operations');
+      const candidates = state.operations.filter((operation) => operation.action === 'shutdown');
+      for (const operation of candidates) {
+        const instance = state.instances?.find((item) => item.id === operation.resourceId);
+        if (operation.workspaceId !== resolved.binding.workspaceId ||
+            operation.profile !== resolved.profile.profile ||
+            !['succeeded', 'failed', 'cancelled', 'declined'].includes(operation.status) ||
+            instance?.activeOperation === operation.id || operation.activity !== undefined ||
+            operation.target !== null || operation.appPath != null || operation.installedTarget != null ||
+            !operation.impact || operation.impact.action !== 'shutdown' ||
+            operation.impactDigest !== resourceDigest(operation.impact)) {
+          fail('RESOURCE_MIGRATION_BLOCKED', 'shutdown repair requires terminal records from this workspace/Profile');
+        }
+        operation.originalEncoding = {
+          action: operation.action, impact: operation.impact, impactDigest: operation.impactDigest,
+        };
+        operation.action = 'use';
+        operation.activity = 'shutdown';
+        operation.impact = { ...operation.impact, action: 'use', activity: 'shutdown' };
+        operation.impactDigest = resourceDigest(operation.impact);
+      }
+      validateResourceState(state);
+      if (!candidates.length) return { migrated: [], backupPath: null };
+      const backupPath = `${file}.shutdown-encoding-${randomBytes(8).toString('hex')}.bak`;
+      copyFileSync(file, backupPath, constants.COPYFILE_EXCL);
+      writeMachineDocumentAtomic(file, state);
+      return { migrated: candidates.map((operation) => operation.id), backupPath };
     });
   }
 
@@ -268,7 +308,7 @@ export class MachineResourceOwner {
     });
   }
 
-  impact(state, instance, target, action) {
+  impact(state, instance, target, action, activity) {
     const observation = this.provider.inspect(instance.providerId, target?.bundleId ?? instance.content?.bundleId);
     const projection = this.projection(state, instance, observation);
     return {
@@ -280,18 +320,24 @@ export class MachineResourceOwner {
         .map(({ acquiredAt, expiresAt, ...identity }) => identity),
       currentContent: instance.content, observedInstallation: observation.installed ?? null,
       providerState: observation.state, sessions: observation.sessions ?? [],
-      targetContent: target, action,
+      targetContent: target, action, ...(activity ? { activity } : {}),
       dataImpact: ['reset', 'delete'].includes(action)
         ? 'All applications, databases, credentials and Keychain on this device are removed.'
+        : isResourceShutdown({ action, activity })
+          ? 'Stops this simulator and its sessions; assignments, installed apps, app data and Keychain are preserved.'
         : 'Install replaces this app; existing app data and Keychain are preserved. Active sessions may be interrupted.',
     };
   }
 
-  propose({ resourceId, selector, action, target = null, appPath } = {}) {
+  propose({ resourceId, selector, action, activity, target = null, appPath } = {}) {
     if (!RESOURCE_ACTIONS.has(action)) fail('INVALID_ARGUMENT', 'unsupported resource action');
+    const shutdown = isResourceShutdown({ action, activity });
+    if (activity !== undefined && (!shutdown || target !== null || appPath !== undefined)) {
+      fail('INVALID_ARGUMENT', 'shutdown activity requires use without a target or installation artifact');
+    }
     validateResourceTarget(target);
     const resolved = this.admit();
-    if (['install', 'use'].includes(action)) {
+    if (['install', 'use'].includes(action) && !shutdown) {
       resourceText(target?.bundleId, 'bundleId');
       target = { ...target, source: target?.source ?? this.source(resolved) };
       validateResourceTarget(target);
@@ -314,20 +360,20 @@ export class MachineResourceOwner {
       const resource = state.instances.find((item) => item.id === instance.id);
       if (resource.activeOperation) fail('RESOURCE_RECOVERY_REQUIRED', 'reconcile the interrupted operation before another mutation');
       if (!['present', 'cleanup-failed'].includes(resource.progress)) fail('RESOURCE_RECOVERY_BLOCKED', 'reconcile resource progress before use');
-      const impact = this.impact(state, resource, target, action);
+      const impact = this.impact(state, resource, target, action, activity);
       const { verified, ...currentBinding } = resource.content ?? {};
       if (action === 'use' && !target?.artifactDigest) delete currentBinding.artifactDigest;
       const sameContent = resourceDigest(resource.content === null ? null : currentBinding) === resourceDigest(target);
-      const changesContent = ['install', 'use'].includes(action) && !sameContent;
+      const changesContent = !shutdown && ['install', 'use'].includes(action) && !sameContent;
       const knownEmpty = resource.provenance === 'machine-created' && resource.content === null && !impact.observedInstallation;
       const requiresDecision = ['reset', 'delete'].includes(action) ||
         ((changesContent || (target?.artifactDigest && impact.observedInstallation?.artifactDigest !== target.artifactDigest)) &&
           (!knownEmpty || resource.provenance === 'external')) ||
-        (action === 'install' && impact.sessions.length > 0);
+        ((action === 'install' || shutdown) && impact.sessions.length > 0);
       const operation = {
         id: randomBytes(16).toString('hex'), resourceId: resource.id, providerId: resource.providerId,
         profile: current.profile.profile, workspaceId: current.binding.workspaceId,
-        source: this.source(current), action, target, appPath: appPath ?? null,
+        source: this.source(current), action, ...(activity ? { activity } : {}), target, appPath: appPath ?? null,
         impact, impactDigest: resourceDigest(impact),
         status: requiresDecision ? 'pending' : 'ready', decision: null,
         createdAt: new Date().toISOString(),
@@ -371,7 +417,7 @@ export class MachineResourceOwner {
       if (!state.assignments.find((item) => item.profile === operation.profile)?.resources.some((item) => item.id === instance.id)) {
         fail('RESOURCE_NOT_ASSIGNED', 'operation resource was detached');
       }
-      const impact = this.impact(state, instance, operation.target, operation.action);
+      const impact = this.impact(state, instance, operation.target, operation.action, operation.activity);
       // This operation's newly acquired holder is not a change to user impact.
       impact.holders = impact.holders.filter((item) => item.workspaceId !== operation.workspaceId ||
         item.leaseId !== process.env.PT_MACHINE_LEASE_ID);
@@ -406,7 +452,8 @@ export class MachineResourceOwner {
       const operation = state.operations.find((item) => item.id === operationId);
       this.requireOperation(operation, resolved);
       const instance = state.instances.find((item) => item.id === operation.resourceId);
-      if (operation.action !== 'use' || operation.status !== 'running' || instance.activeOperation !== operation.id) {
+      if (operation.action !== 'use' || isResourceShutdown(operation) ||
+          operation.status !== 'running' || instance.activeOperation !== operation.id) {
         fail('RESOURCE_OPERATION_MISMATCH', 'installation requires the active, admitted runtime operation');
       }
       const references = this.projection(state, instance).sharedProfiles;
@@ -444,7 +491,7 @@ export class MachineResourceOwner {
     const operation = readResourceState(this.options).operations.find((item) => item.id === operationId);
     this.requireOperation(operation, resolved);
     this.verifyLease({ providerId: operation.providerId });
-    if (operation.action !== 'use' || operation.status !== 'running') {
+    if (operation.action !== 'use' || isResourceShutdown(operation) || operation.status !== 'running') {
       fail('RESOURCE_OPERATION_MISMATCH', 'build identity requires the admitted runtime operation');
     }
     // The original Mobile producer owns the schema and validation. Pass exact
@@ -491,11 +538,15 @@ export class MachineResourceOwner {
         if (!error && operation.action === 'delete' && (observation.exists || observation.directoryExists)) {
           error = new Error('provider device or associated directory still exists');
         }
+        if (!error && isResourceShutdown(operation) &&
+            (!observation.exists || !observation.directoryExists || observation.state !== 'Shutdown')) {
+          error = new Error('simulator shutdown has no preserved-device readback');
+        }
         if (!error && operation.action === 'install' &&
             observation.installed?.artifactDigest !== operation.target.artifactDigest) {
           error = new Error('installed app artifact digest does not match target');
         }
-        if (!error && operation.action === 'use' &&
+        if (!error && operation.action === 'use' && !isResourceShutdown(operation) &&
             (!operation.installedTarget || observation.installed?.artifactDigest !== operation.installedTarget.artifactDigest)) {
           error = new Error('runtime installation has no matching provider readback');
         }
@@ -507,7 +558,8 @@ export class MachineResourceOwner {
       operation.finishedAt = new Date().toISOString();
       instance.lastObservation = observation ?? null;
       instance.lastWriter = { operationId, profile: operation.profile, workspaceId: operation.workspaceId, source: operation.source };
-      instance.content = error ? { verified: false, observedInstallation: observation?.installed ?? null }
+      instance.content = isResourceShutdown(operation) ? instance.content
+        : error ? { verified: false, observedInstallation: observation?.installed ?? null }
         : ['delete', 'reset'].includes(operation.action) ? null
           : operation.action === 'boot' ? instance.content
             : operation.installedTarget ? { ...operation.installedTarget, verified: true }
@@ -609,10 +661,13 @@ export class MachineResourceOwner {
       if (operation.status !== 'running') return this.projection(state, instance);
       const observation = this.provider.inspect(instance.providerId, operation.target?.bundleId);
       const removed = operation.action === 'delete' && !observation.exists && !observation.directoryExists;
-      operation.status = removed ? 'succeeded' : 'failed';
-      operation.error = removed ? null : 'Interrupted mutation reconciled from provider; a new operation and decision are required to retry.';
+      const shutDown = isResourceShutdown(operation) && observation.exists &&
+        observation.directoryExists && observation.state === 'Shutdown';
+      operation.status = removed || shutDown ? 'succeeded' : 'failed';
+      operation.error = removed || shutDown ? null : 'Interrupted mutation reconciled from provider; a new operation and decision are required to retry.';
       instance.progress = removed ? 'removed' : operation.action === 'delete' ? 'cleanup-failed' : 'present';
-      instance.content = removed ? null : { verified: false, observedInstallation: observation.installed ?? null };
+      instance.content = isResourceShutdown(operation) ? instance.content
+        : removed ? null : { verified: false, observedInstallation: observation.installed ?? null };
       instance.lastObservation = observation;
       instance.revision += 1;
       delete instance.activeOperation;

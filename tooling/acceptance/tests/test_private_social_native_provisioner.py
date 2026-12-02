@@ -18,7 +18,7 @@ from tooling.acceptance.core.evidence_store import ArtifactRef, EvidenceStore
 from tooling.acceptance.provisioners.native_tauri_embedded_webdriver import (
     CrossStationSocialNativeProvisioner, NativeTauriEmbeddedWebDriverProvisioner,
 )
-from tooling.acceptance.provisioners import social_relay
+from tooling.acceptance.provisioners import remote_source_identity, social_relay
 from tooling.development.secure_content import runtime_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -352,6 +352,20 @@ class PrivateSocialNativeProvisionerTest(unittest.TestCase):
         delivery = mock.Mock()
         delivery.close.return_value = SimpleNamespace(closed=True, secrets_zeroized=True)
         context = mock.Mock()
+        source_environment = self.services["station-four"].deployment_environment
+        receiver_environment = self.services["station-five-arm"].deployment_environment
+        port_by_environment = {source_environment: 2211, receiver_environment: 2222}
+
+        def deployment(path):
+            return {
+                "PT_DEPLOY_HOST": f"{path.stem}.invalid",
+                "PT_DEPLOY_USER": "fixture",
+                "PT_DEPLOY_PATH": "fixture",
+                "PT_DEPLOY_ROLE": "station",
+                "PT_DEPLOY_BUILD_CMD": "docker compose -p pt-fixture build station",
+                "PT_DEPLOY_SSH_PORT": str(port_by_environment[path.stem]),
+            }
+
         with (
             mock.patch.object(mobile_simulator, "MobileStationOutageCapabilityHandler",
                               return_value=handler) as factory,
@@ -360,6 +374,9 @@ class PrivateSocialNativeProvisionerTest(unittest.TestCase):
             mock.patch("tooling.acceptance.fixtures.social_private_delivery."
                        "SocialPrivateDeliveryHandler", return_value=delivery) as delivery_factory,
             mock.patch.object(self.provisioner, "register_cleanup") as register,
+            mock.patch.object(remote_source_identity, "resolve_deployment_environment_path",
+                              side_effect=lambda name: self.root / f"{name}.env"),
+            mock.patch.object(remote_source_identity, "load_env_file", side_effect=deployment),
         ):
             actual = self.provisioner.create_gate_launch_context(
                 gate_id=self.run.gate_id, evidence_run_id=self.run.run_id,
@@ -382,6 +399,13 @@ class PrivateSocialNativeProvisionerTest(unittest.TestCase):
             self.assertEqual(delivery_factory.call_args.kwargs["receiver_profile"], "four")
             self.assertEqual(delivery_factory.call_args.kwargs["source_station"],
                              self.services["station-four"].runtime_identity)
+            for role, environment in (("source", source_environment),
+                                      ("receiver", receiver_environment)):
+                call = delivery_factory.call_args.kwargs
+                self.assertNotIn("PT_ACCEPTANCE_ENVIRONMENT", call[f"{role}_deployment"])
+                transport = call[f"{role}_transport"]
+                self.assertEqual(transport.target.port, port_by_environment[environment])
+                self.assertEqual(transport._connection_resource, environment)
             handler.invoke.assert_not_called()
             delivery.close.assert_not_called()
             register.call_args_list[1].args[1]()
@@ -394,6 +418,37 @@ class PrivateSocialNativeProvisionerTest(unittest.TestCase):
             handler.close.return_value = SimpleNamespace(closed=False, secrets_zeroized=True)
             with self.assertRaises(BlockedError):
                 restore()
+
+    def test_public_notification_uses_the_attested_receivers_reviewed_transport(self):
+        gate_id = "social-public-feed-native-e2e"
+        epoch = "b" * 16
+        self.provisioner._manifest = replace(self.outage_manifest(), gate_id=gate_id, run_id=epoch)
+        self.provisioner._social_relay_fixture = self.relay
+        receiver = self.services["station-five-arm"]
+        context = mock.Mock()
+        with (
+            mock.patch("tooling.acceptance.provisioners.native_tauri_embedded_webdriver."
+                       "EphemeralGateLaunchContext", return_value=context),
+            mock.patch.object(remote_source_identity, "resolve_deployment_environment_path",
+                              return_value=self.root / "receiver.env") as resolve,
+            mock.patch.object(remote_source_identity, "load_env_file", return_value={
+                "PT_DEPLOY_HOST": "receiver.invalid", "PT_DEPLOY_USER": "fixture",
+                "PT_DEPLOY_PATH": "fixture", "PT_DEPLOY_ROLE": "station",
+                "PT_DEPLOY_SSH_PORT": "2222",
+                "PT_DEPLOY_BUILD_CMD": "docker compose -p pt-receiver build station",
+            }),
+        ):
+            actual = self.provisioner.create_gate_launch_context(
+                gate_id=gate_id, evidence_run_id=self.run.run_id, provisioning_run_id=epoch,
+                required_capabilities=("social-feed-notification", "social-relay-opaque"),
+            )
+            self.assertIs(actual, context)
+            resolve.assert_called_once_with(receiver.deployment_environment)
+            capability, handler = context.register_capability.call_args_list[0].args
+            self.assertEqual(capability, "social-feed-notification")
+            self.assertEqual(handler._ssh.target.port, 2222)
+            self.assertEqual(handler._ssh._connection_resource, receiver.deployment_environment)
+            self.assertEqual(handler._container, "pt-receiver-station-1")
 
     def test_private_delivery_rejects_missing_or_foreign_actor_manifest_before_transport(self):
         from tooling.acceptance.provisioners import mobile_simulator

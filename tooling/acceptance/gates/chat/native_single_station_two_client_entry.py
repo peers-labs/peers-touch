@@ -22,6 +22,8 @@ from tooling.acceptance.gates.chat.native_two_client_runner import (
 class NativeSingleStationTwoClientEntrypoint(NativeTwoClientGate):
     """Run the Direct two-client journey against one same-Station profile."""
 
+    gate_id = SINGLE_STATION_GATE_ID
+
     def __init__(self) -> None:
         cell_id = os.environ.get("PT_ACCEPTANCE_RUNTIME_CELL", "").strip()
         if not cell_id:
@@ -45,6 +47,17 @@ class NativeSingleStationTwoClientEntrypoint(NativeTwoClientGate):
             runtime_binding=runtime_binding,
             gate_id=SINGLE_STATION_GATE_ID,
         )
+
+    def configure_station_access(self, client, actor):
+        from tooling.acceptance.gates.chat.drawer_layout import prove_auth_surface
+
+        self.report.runtime.setdefault("authSurfaces", {})[actor] = prove_auth_surface(self, client, actor)
+        return super().configure_station_access(client, actor)
+
+    def prove_additional_journey_assertions(self) -> None:
+        from tooling.acceptance.gates.chat.drawer_layout import prove_profile_layout
+
+        prove_profile_layout(self)
 
 
 def main() -> int:

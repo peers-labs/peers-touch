@@ -109,6 +109,7 @@ export type MomentDetailReadback =
   | { readonly kind: 'unavailable'; readonly reason: string };
 
 export interface SelectedMomentDetailState {
+  readonly publicFeedRef?: string;
   readonly postId: string;
   readonly sourceId?: MomentReadSource;
   readonly anchorCommentId?: string;
@@ -173,6 +174,9 @@ export interface MomentsFeedStoreController {
 
   /** Read back an inline mutation without replacing pagination or detail selection. */
   refreshPost: (postId: string) => Promise<boolean>;
+
+  /** Replace signed body fields without resetting list position or interaction state. */
+  applyPublicTextEdit: (committed: Post) => void;
 
   /** Apply a realtime post event (new post prepended) */
   prependPost: (post: Post) => void;
@@ -254,9 +258,11 @@ export async function readAuthoritativeMomentDetail(
   gateway: MomentsGateway,
   postId: string,
   sourceId: MomentReadSource = 'station.social.public',
+  publicFeedRef?: string,
 ): Promise<MomentDetailReadback> {
+  if (publicFeedRef && sourceId !== 'station.social.public') return { kind: 'unavailable', reason: '' };
   const result = sourceId === 'station.social.public'
-    ? await gateway.getPost(postId)
+    ? await gateway.getPost(publicFeedRef ?? postId)
     : await gateway.getPost(postId, sourceId);
   if (!result.ok) {
     return { kind: 'unavailable', reason: result.error.message };
@@ -264,7 +270,7 @@ export async function readAuthoritativeMomentDetail(
 
   switch (result.data.outcome) {
     case PostDetailOutcome.AVAILABLE:
-      return result.data.post
+      return result.data.post && (!publicFeedRef || result.data.post.id === postId)
         ? { kind: 'available', post: result.data.post }
         : { kind: 'unavailable', reason: '' };
     case PostDetailOutcome.HIDDEN:
@@ -789,6 +795,35 @@ export function createMomentsFeedStore(
     if (projectReactions(postId, reactions)) emit();
   }
 
+  function applyPublicTextEdit(committed: Post): void {
+    if (torn || !committed.publicFeedRef || terminalPostIds.has(committed.id)) return;
+    const merge = (current: Post): Post => {
+      if (current.isDeleted || current.publicFeedRef !== committed.publicFeedRef ||
+          current.authorPtid !== committed.authorPtid) return current;
+      return { ...current, content: committed.content, updatedAt: committed.updatedAt };
+    };
+    const index = feedState.postIndex.get(committed.id);
+    let { posts, selectedDetail } = feedState;
+    if (index !== undefined) {
+      const post = merge(posts[index]);
+      if (post !== posts[index]) {
+        const updated = [...posts];
+        updated[index] = post;
+        posts = updated;
+      }
+    }
+    if (selectedDetail?.postId === committed.id && selectedDetail.readback.kind === 'available') {
+      const post = merge(selectedDetail.readback.post);
+      if (post !== selectedDetail.readback.post) {
+        selectedDetail = { ...selectedDetail, readback: { kind: 'available', post } };
+      }
+    }
+    if (posts === feedState.posts && selectedDetail === feedState.selectedDetail) return;
+    postRequestSequences.delete(committed.id);
+    feedState = { ...feedState, posts, selectedDetail };
+    emit();
+  }
+
   function reactionPost(postId: string): Post | undefined {
     const detail = feedState.selectedDetail;
     if (detail?.postId === postId) {
@@ -939,6 +974,7 @@ export function createMomentsFeedStore(
       postId,
       ...(sourceId === 'device.social' ? { sourceId } : {}),
       ...(anchorCommentId ? { anchorCommentId } : {}),
+      ...(options.publicFeedRef ? { publicFeedRef: options.publicFeedRef } : {}),
     };
     if (terminalPostIds.has(postId)) {
       const retained = feedState.selectedDetail?.postId === postId
@@ -968,7 +1004,7 @@ export function createMomentsFeedStore(
     };
     emit();
 
-    const readback = await readAuthoritativeMomentDetail(gateway, postId, sourceId);
+    const readback = await readAuthoritativeMomentDetail(gateway, postId, sourceId, options.publicFeedRef);
     if (!isDetailRequestCurrent(requestLifecycle, requestId)) return null;
 
     feedState = {
@@ -995,6 +1031,7 @@ export function createMomentsFeedStore(
       selected?.postId === postId
       && (selected.sourceId ?? 'station.social.public') === sourceId
       && (selected.anchorCommentId ?? '') === anchorCommentId
+      && selected.publicFeedRef === options.publicFeedRef
     ) {
       if (
         selected.readback.kind === 'available'
@@ -1174,6 +1211,7 @@ export function createMomentsFeedStore(
     sort,
     reconcile,
     refreshPost,
+    applyPublicTextEdit,
     prependPost,
     removePost,
     hidePost,

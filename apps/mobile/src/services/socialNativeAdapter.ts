@@ -15,13 +15,8 @@ type SocialOperationId =
   | 'social_circle_members_remove'
   | 'moments_timeline'
   | 'moments_post_get'
-  | 'moments_delete'
-  | 'moments_react'
-  | 'moments_unreact'
-  | 'moments_comments_list'
-  | 'moments_comment_create'
-  | 'moments_comment_delete'
-  | 'moments_create';
+  | 'moments_private_delete'
+  | 'moments_comments_list';
 
 export type SocialNativeOperation = Extract<
   StationTransportOperation,

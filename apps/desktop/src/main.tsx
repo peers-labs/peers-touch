@@ -19,6 +19,7 @@ import {
   teardownFrontendRuntimeProfiler,
 } from './kernel/frontendRuntimeProfiler';
 import { configureFrontendTelemetryUploader } from './kernel/frontendTelemetry';
+import { installRuntimeDiagnostics, teardownRuntimeDiagnostics } from './kernel/runtimeDiagnostics';
 import { uploadFrontendTelemetryEvents } from './services/desktop_api';
 import './kernel/events/global-error';
 import './index.css';
@@ -39,11 +40,13 @@ purgeRetiredStorage();
 initializeDesktopHostPolicy();
 registerAppletElements();
 installFrontendRuntimeProfiler();
+installRuntimeDiagnostics();
 configureFrontendTelemetryUploader(uploadFrontendTelemetryEvents);
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     teardownFrontendRuntimeProfiler();
+    teardownRuntimeDiagnostics();
   });
 }
 

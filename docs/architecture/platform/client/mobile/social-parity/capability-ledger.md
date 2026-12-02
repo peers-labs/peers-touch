@@ -37,7 +37,6 @@ Desktop 当前 source-bound Social 产品是 parity reference，不是需要复�
 | Text/image rendering | `MomentCard.tsx`, `PrivateMediaGrid.tsx` | adopt | public/private 共用一个内容 rail；图片使用稳定占位和临时查看层 |
 | Video rendering | `MomentCard.tsx`, `PrivateMediaGrid.tsx` | adapt | Mobile 临时媒体层；创建入口只在 canonical capability 可用时出现 |
 | Link rendering | `MomentCard.tsx` private link surface | adapt | 可信标题/URL 摘要；创建入口只在 canonical capability 可用时出现 |
-| Poll rendering | `MomentCard.tsx` private poll surface | adapt | 问题与选项连续呈现；投票/创建只在 canonical capability 可用时出现 |
 | Location rendering | `MomentCard.tsx` private location surface | adapt | 名称/地址为内容的一部分；地图/创建只在 canonical capability 可用时出现 |
 | Repost rendering | `MomentCard.tsx` public/private repost surface | adopt | 保留 source Post/author identity；创建只在 canonical capability 可用时出现 |
 | Private media preparation | Desktop composer + Secure Content | adopt | 现有 Mobile Rust secure-content engine |
@@ -54,7 +53,7 @@ Desktop 当前 source-bound Social 产品是 parity reference，不是需要复�
 | Author delete | `deletePost`, Social lifecycle events | adapt | Feed card action sheet + confirmation；authoritative tombstone 后关闭读取/互动/恢复 |
 | Profile block/unblock | `FollowButton`, Social relationship authority | adapt | Profile danger group；pending/readback 与 unavailable/blocked 明确区分 |
 | Delete/revoke/block invalidation | `momentsRuntime.ts` events | adopt | clear ordinary cache and close writes; no false remote-delete claim |
-| Share button placeholder | Desktop/Mobile disabled action | exclude | 不把 disabled placeholder 计入 parity |
+| Share to Moments | Desktop/Mobile signed repost | adopt | 已验证公开动态可明确确认后分享；分享仅引用原动态，接收方按同一跨站对象标识经 Native 校验后进入详情；原生双向验收待跑 |
 | Desktop hover/popover | Desktop UI adaptation | exclude | Mobile 使用 tap/long-press/BottomSheet |
 | Desktop P2P path | Desktop runtime capability | exclude | Mobile 使用 Station/Relay only |
 

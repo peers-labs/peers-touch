@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v2.4
-> **Created**: 2026-06-03 | **Updated**: 2026-10-26
+> **Created**: 2026-06-03 | **Updated**: 2026-11-27
 > **Owner**: Architecture Team
 > **Module**: `tooling/acceptance/`
 
@@ -68,6 +68,8 @@ templates, validators, and intentional fixtures only.
 - [decisions.md](decisions.md): accepted architecture decisions.
 - [data-model.md](data-model.md): manifests, evidence, artifacts, and states.
 - [module-layout.md](module-layout.md): implemented ownership and dependencies.
+- [采集器与诊断边界](design.md#415-产品采集器与诊断边界)：前端、Rust、Station
+  的现有采集组件、运行位置及 Settings / 日志覆盖缺口；源码位置见模块目录。
 - [integration.md](integration.md): integration with Profiles, Fixtures, and Gates.
 - [execution-budget.md](execution-budget.md): active budget and continuation rules.
 - [e2e-execution-hook.md](e2e-execution-hook.md): implementation reuse, fixed E2E
@@ -90,6 +92,10 @@ templates, validators, and intentional fixtures only.
 
 ## Proposed And Historical Material
 
+- [Settings 与故障诊断设计](proposals/runtime-diagnostics/README.md) 记录已确认的
+  补齐需求、SDK / 平台采集方案、接入位置和验收要求。自建采集进程只是备选，
+  实现仍待落地，
+  不代表现有模块全量入口已经包含这些检查。
 - [Execution model proposal](proposals/execution-model/README.md) is a
   non-normative draft. Its landed portions are already represented in active
   documents; remaining ideas must not be used as current instructions.

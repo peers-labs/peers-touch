@@ -29,6 +29,12 @@ and unavailable-parent transitions invalidate the corresponding in-flight
 read. Late callbacks MUST NOT recreate cleared private content. An unchanged
 or older Native bootstrap generation MUST NOT cancel the current read.
 
+Mobile `initialized` means that a Native comment page has completed. Submitting
+a comment retains the current acquisition state and cursor; it cannot mark an
+unread list as initialized. Otherwise locally authored rows suppress the first
+page read, and “load more” uses an empty cursor to replace those rows with the
+first page instead of continuing the thread.
+
 Desktop thread acquisition MUST complete even when an authorized page is empty
 or identical to retained data. Row and cursor equality cannot retain a pending
 `loading` flag, an unacquired `loaded` flag or an earlier error. Whole-thread
@@ -72,6 +78,9 @@ The controlled pending-Native cases must prove shared completion and errors,
 independent retry, refresh during pagination, historical anchor replacement,
 subscriber reentrancy, scope and post invalidation, terminal parent state, and
 unchanged versus replaced Native session generations.
+The Mobile cases also submit 20 comments before opening the unread thread,
+acquire its first page, and continue through all 41 rows without duplicates.
+Submitting into an acquired thread must retain its continuation cursor.
 Desktop cases also require first-read empty completion, empty retry after failure,
 unchanged viewport reacquisition and stable references during healthy empty and
 nonempty background refreshes.

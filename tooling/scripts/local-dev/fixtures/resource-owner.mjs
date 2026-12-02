@@ -31,6 +31,11 @@ export function resourceFixture(t) {
     install(id, artifact) {
       devices.get(id).installed = { bundleId: 'test.app', artifactDigest: appArtifactDigest(artifact) };
     },
+    shutdown(id) {
+      devices.get(id).state = 'Shutdown';
+      devices.get(id).sessions = [];
+      return this.inspect(id);
+    },
     create(intent) {
       let device = [...devices.values()].find((item) => item.name === intent.providerName);
       if (!device) {

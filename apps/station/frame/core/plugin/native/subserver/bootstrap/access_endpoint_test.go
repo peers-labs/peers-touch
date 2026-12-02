@@ -77,6 +77,28 @@ func TestSignAccessEndpointBindsAuthorizedNode(t *testing.T) {
 	}
 }
 
+func TestAccessDisplayNameSignatureBindsExactDiscovery(t *testing.T) {
+	fixture := newStationIdentityFixture(t)
+	response := &peerpb.AccessEndpointResponse{EndpointStatementBytes: []byte("signed discovery")}
+	signAccessDisplayName(response, fixture.nodeKey, "  家里的 Station  ")
+	if response.GetStationDisplayName() != "家里的 Station" {
+		t.Fatalf("display name = %q", response.GetStationDisplayName())
+	}
+	verify := func(statement []byte, name string) bool {
+		digest := sha256.Sum256(statement)
+		message := append([]byte(accessDisplayNameDomain), digest[:]...)
+		valid, err := fixture.nodeKey.GetPublic().Verify(
+			append(message, name...), response.GetStationDisplayNameSignature(),
+		)
+		return err == nil && valid
+	}
+	if !verify(response.GetEndpointStatementBytes(), response.GetStationDisplayName()) ||
+		verify([]byte("another signed discovery"), response.GetStationDisplayName()) ||
+		verify(response.GetEndpointStatementBytes(), "Another Station") {
+		t.Fatal("Station name signature did not bind the exact discovery and name")
+	}
+}
+
 func TestSignAccessEndpointRejectsGrantUnsupportedVersionAndWrongNode(
 	t *testing.T,
 ) {

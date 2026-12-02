@@ -62,6 +62,10 @@ class SocialPrivateDesktopGateTest(unittest.TestCase):
             suite_runtime_path=Path("/tmp/suite-runtime.json"),
             suite_runtime_report={},
             supporting_artifacts=(),
+            producer_runtime_manifest={
+                "state": "FIXTURE_READY", "runId": "original-native-run",
+                "source": {"commit": "b" * 40, "worktree": str(Path.cwd())},
+            },
         )
 
     def test_gate_attaches_current_css09_suite_without_runtime_owner(
@@ -94,7 +98,7 @@ class SocialPrivateDesktopGateTest(unittest.TestCase):
         )
         attach.assert_called_once_with(gate, suite)
         self.assertEqual(
-            suite.payload["runtimeManifest"],
+            suite.producer_runtime_manifest,
             gate.report.manifest,
         )
         self.assertEqual(list(INTERACTION_SCENARIOS), result["provenScope"])

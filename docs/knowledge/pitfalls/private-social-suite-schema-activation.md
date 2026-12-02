@@ -11,6 +11,8 @@ owns:
   - tooling/acceptance/provisioners/mobile_search.py
   - tooling/acceptance/provisioners/native_tauri_embedded_webdriver.py
   - tooling/development/secure_content/prepared_native.py
+  - tooling/development/secure_content/runtime_owner.py
+  - tooling/development/secure_content/test_runtime_owner.py
   - tooling/acceptance/gates/social/cross_station_support.py
   - tooling/acceptance/tests/test_private_social_native_provisioner.py
   - apps/station/app/subserver/social/infrastructure/secure_content_reset_types.go
@@ -74,6 +76,12 @@ The Evidence Run ID and provisioning epoch are different. Actor/schema
 inventories bind the provisioning epoch inside original current-run ArtifactRefs.
 Consumer manifests must preserve both identities and retain successful cleanup.
 Historical activation ancestry cannot replace that current binding.
+The private consumer must carry the original producer's sealed provisioning
+manifest into its evidence report. The Suite lifecycle summary intentionally
+omits the full source/worktree identity; using it as the consumer's runtime
+manifest passes local labels but fails the canonical formal proof reader.
+
+### Historical Poll audit guidance (retired)
 
 Public Poll rows use `encoding/json` of the canonical
 `model.CreatePollPostRequest`. The reset owner's strict attachment audit must
@@ -83,12 +91,32 @@ Social and Search preparation before mutation. Unknown object fields, wrong
 field types and trailing JSON still fail the audit. Duration and deadline Poll
 rows participate in the original byte-equal public snapshot across the reset.
 
+The preceding Poll-specific model and row-preservation guidance is historical,
+retired by [Social D-08](../../architecture/domains/social/federation/decisions.md#d-08-评论点赞与投票延伸原交互权威).
+Do not recreate that removed model, a Poll decoder or a Poll schema to prepare a
+current Suite. The original `extractLegacyAttachmentKeys` owner strictly audits
+the retained IMAGE, VIDEO and LOCATION attachment shapes; a nonempty retired
+Poll definition is an unreviewed shape and must fail before reset mutation.
+Unknown object fields, invalid types, trailing JSON, ambiguous object references
+and public snapshot equality remain required. Retirement does not authorize
+dropping an unreviewed public row or relaxing the reset audit.
+
 Private delivery capability preparation reads the independent Actor manifest
 through `RuntimeManifest.actor_manifest_ref` and the bound Evidence Store.
 `RuntimeManifest` has no `actors` field. Require the current Evidence Run,
 environment and provisioning epoch before using the receiver and outsider
 identities. Regression must use the real RuntimeManifest and ActorManifest
 types; adding `actors` to a permissive runtime substitute hides this failure.
+
+Private delivery and public notification must receive SSH transports for the
+attested deployment targets from the Suite parent. Raw deployment files do
+not contain the Chat reset projection `PT_ACCEPTANCE_ENVIRONMENT`. Calling the
+Chat reset transport from these handlers therefore failed before private
+delivery could even inspect its Station. Use the reviewed transport resolver,
+which binds the deployment resource and its configured SSH port. Keep this
+projection in the parent and do not forward reset authority or read an
+ambient Profile. The regression runs the original launch-context builders
+with files lacking the Chat reset field and checks each role's SSH binding.
 
 The cross-Station private Suite starts its FOLLOWERS relationship baseline
 after the original bound Actor producer, inside the same reset-profile context.
@@ -100,6 +128,12 @@ readiness. Keep friendship preparation, live reset lease and target verification
 with their original owners. Other Gates retain their original follow baseline.
 The private provisioner regressions require both exact subsets, ordering within
 the reset context, and refusal to mark ready after a reset failure.
+
+Federation fixture preparation receives both deployment environments from the
+prepared Stations' attestations. It must not combine current Station URLs with
+fixed `fedlab-a` / `fedlab-b` deployment definitions: the reset owner rejects
+that host and URL mismatch before seeding. Seeding and cleanup retain the same
+two explicit targets, and the regression uses non-fedlab targets.
 
 ## How to detect a recurrence
 
@@ -113,9 +147,11 @@ the reset context, and refusal to mark ready after a reset failure.
 - Confirm schema preparation occurs once at Suite scope, before the first
   scenario; public snapshot equality is checked by the reset owner.
 - Run `go test ./subserver/social/infrastructure -run
-  'TestExtractLegacyAttachmentKeysPollUsesCanonicalRequest|TestGORMSecureContentResetStoreCommitDatabase'`
-  from `apps/station/app`; canonical marshaled Polls must survive the reset
-  while unknown object fields, invalid types and trailing JSON remain rejected.
+  'TestExtractLegacyAttachmentKeysIsolatesFallbackDecodeState|TestGORMSecureContentResetStoreCommitDatabase'`
+  from `apps/station/app`; retain exact canonical Image key extraction, canonical
+  private-schema activation, public Post snapshot equality, and public comments
+  and reactions. Separately cover strict retained attachment shapes and rejected
+  nonempty retired Poll definitions before mutation; no removed Poll model is needed.
 - Run `python3 -m unittest
   tooling.development.secure_content.test_activation_transport`; profile and
   deploy children must omit parent lease metadata while the parent retains it.

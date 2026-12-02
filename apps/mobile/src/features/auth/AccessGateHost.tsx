@@ -153,7 +153,9 @@ export function AccessGateHost({
   onSchemaSubmit: (values: Record<string, string | boolean | number>) => Promise<void>;
 }) {
   const { t } = useMobileI18n();
-  const [email, setEmail] = useState('');
+  const [emailDraft, setEmail] = useState<string | null>(null);
+  // History supplies the initial value until the user explicitly edits it.
+  const email = emailDraft ?? rememberedAccounts[0]?.email ?? '';
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [schemaValues, setSchemaValues] = useState<Record<string, string | boolean | number>>({});
@@ -226,11 +228,6 @@ export function AccessGateHost({
         since: Date.now(),
       } satisfies DeviceLocalFlagState
     : expiredSession;
-
-  useEffect(() => {
-    if (email.trim() || rememberedAccounts.length === 0) return;
-    setEmail(rememberedAccounts[0].email);
-  }, [email, rememberedAccounts]);
 
   useEffect(() => {
     const projection = getRecoveryProjection();

@@ -323,16 +323,36 @@ message ListConversationEventsResponse {
   repeated ConversationEvent events = 1;
 }
 
+// Home Station resolves the route and reads a fresh authority snapshot.
+// Zero limit requests only the head; positive limits request a bounded page.
+message ReadConversationRecoveryHistoryRequest {
+  string conversation_id = 1;
+  int64 after_seq = 2;
+  int32 limit = 3;
+}
+
+message ReadConversationRecoveryHistoryResponse {
+  ConversationPublicHead head = 1;
+  repeated ConversationEvent events = 2;
+}
+
 message SyncAuthorityConversationEventsRequest {
   string federation_id = 1;
   string conversation_id = 2;
   int64 authority_epoch = 3;
   int64 after_group_seq = 4;
   int32 limit = 5;
+  // The authenticated peer subject is a member of the conversation
+  // whose Home Station is the issuer. Also requests the authority head.
+  bool for_actor_recovery = 6;
+  bytes recovery_nonce = 7;
 }
 
 message SyncAuthorityConversationEventsResponse {
   repeated ConversationEvent events = 1;
+  ConversationPublicHead recovery_head = 2;
+  string recovery_signing_key_id = 3;
+  bytes recovery_signature = 4;
 }
 
 // --- Unified Message Queries ---

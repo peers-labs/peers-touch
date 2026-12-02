@@ -57,8 +57,8 @@ class MobileSocialFeedNativeGate(AcceptanceGate):
                 "canonical Post ID composition for authorized private content",
                 "Station-owned Recent and Hot Explore ranking",
                 "scope-specific bounded-list anchors",
-                "36px Home/Explore segment with 32px controls",
-                "explicit text, image, video, link, repost, and location kinds",
+                "shared primary pane controls and explicit Explore navigation",
+                "explicit text, image, video, link, repost, and location kinds; Poll remains retired",
                 "bounded loading, empty, filtered, error, and unavailable states",
             ],
             "unproven_scope": [
@@ -76,11 +76,10 @@ class MobileSocialFeedNativeGate(AcceptanceGate):
         )
         gateway = self._read("apps/mobile/src/services/gateways/momentsGateway.ts")
         page = self._read("apps/mobile/src/pages/MomentsPage.tsx")
-        scope_header = self._read(
-            "apps/mobile/src/pages/moments/MomentsScopeHeader.tsx"
+        header = self._read(
+            "apps/mobile/src/pages/moments/MomentsHeader.tsx"
         )
         item = self._read("apps/mobile/src/pages/moments/MomentFeedItem.tsx")
-        styles = self._read("apps/mobile/src/pages/moments/Moments.css")
 
         self._require_markers(
             facade,
@@ -112,7 +111,6 @@ class MobileSocialFeedNativeGate(AcceptanceGate):
                 "case 'IMAGE'",
                 "case 'VIDEO'",
                 "case 'LINK'",
-                "case 'POLL'",
                 "case 'REPOST'",
                 "case 'LOCATION'",
             ),
@@ -129,15 +127,22 @@ class MobileSocialFeedNativeGate(AcceptanceGate):
         self._require_markers(
             page,
             (
-                "surfaceKey={`moments:feed:${feedScope}`}",
+                "surfaceKey={`moments:feed:${feedScope}:${query}`}",
                 "projection?.[feedScope]",
             ),
             "Moments page",
         )
         self._require_markers(
-            scope_header,
-            ("className=\"moments-scope\"",),
-            "Moments scope header",
+            header,
+            (
+                "<Segmented<MobileMomentsPaneId>",
+                'density="comfortable"',
+                "value={pane}",
+                "onPaneChange(value)",
+                "id: 'moments.explore'",
+                "onActivate: onOpenExplore",
+            ),
+            "Moments primary pane and Explore entrance",
         )
         self._require_markers(
             item,
@@ -147,22 +152,14 @@ class MobileSocialFeedNativeGate(AcceptanceGate):
             ),
             "Moment feed item",
         )
-        self._require_markers(
-            styles,
-            (
-                ".moments-scope {",
-                "flex: 0 0 36px;",
-                ".moments-scope button {",
-                "min-height: 32px;",
-            ),
-            "Moments feed styles",
-        )
         forbidden = (
             "readActiveMomentsRuntime",
             "usePrivateMomentsRuntime",
             "useMomentsFeed",
         )
         retired_hits = [symbol for symbol in forbidden if symbol in page]
+        if "case 'POLL'" in projection:
+            retired_hits.append("retired Poll projection")
         if retired_hits:
             raise GateError(
                 f"Retired page-owned feed paths remain: {retired_hits}"

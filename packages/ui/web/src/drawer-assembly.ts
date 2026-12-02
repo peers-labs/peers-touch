@@ -90,8 +90,13 @@ export function resolveDrawerAssembly(stage: number, preferred: number, navigati
   const parkedX = Math.max(paper, exposure + pressure * workWidth);
   const mainX = exposure + (1 - navigation) * (parkedX - exposure);
   const visibleCatalog = Math.min(paper, mainX);
+  const leafDocked = workWidth >= drawerPolicy.work.reading + drawerPolicy.leaf.width;
+  const leafWidth = leafDocked ? drawerPolicy.leaf.width : workWidth;
+  // Reserve the dock for the whole journey, not a changing strip on every
+  // animation frame. A compressed leaf covers the parent as one complete task.
+  const workContentWidth = workWidth - (leafDocked && leaf > 0 ? leafWidth : 0);
   return {
-    width, height: Math.max(0, stageHeight), paper, exposure, workWidth, pressure, mainX,
+    width, height: Math.max(0, stageHeight), paper, exposure, workWidth, workContentWidth, pressure, mainX,
     catalogResizeMin: catalogBounds(width, navigation).min,
     catalogResizeMax: catalogBounds(width, navigation).max,
     composerBudget: Math.min(280, Math.max(96, (stageHeight - 52) * .58)),
@@ -99,14 +104,14 @@ export function resolveDrawerAssembly(stage: number, preferred: number, navigati
     catalogRowsCompact: visibleCatalog < drawerPolicy.catalog.rows,
     catalogToolsCompact: visibleCatalog < drawerPolicy.catalog.tools,
     catalogInteractive: visibleCatalog >= drawerPolicy.catalog.compact,
-    workToolsCompact: workWidth < drawerPolicy.work.compactTools,
-    messageToolsBelow: workWidth < drawerPolicy.work.sideActionRail,
+    workToolsCompact: workContentWidth < drawerPolicy.work.compactTools,
+    messageToolsBelow: workContentWidth < drawerPolicy.work.sideActionRail,
     // A narrow bay cannot pretend the remaining sliver is parallel work.
     // The inner task fills that bay; only a full reading remainder docks it.
-    leafWidth: workWidth < drawerPolicy.work.reading + drawerPolicy.leaf.width
-      ? workWidth : drawerPolicy.leaf.width,
-    leafX: (workWidth < drawerPolicy.work.reading + drawerPolicy.leaf.width
-      ? workWidth : drawerPolicy.leaf.width) * (1 - leaf),
+    leafDocked,
+    leafWidth,
+    leafX: leafWidth * (1 - leaf),
+    workInteractive: leaf === 0 || (leafDocked && leaf === 1),
     compressed: pressure > 0,
   };
 }

@@ -46,6 +46,7 @@ import {
   useChannelDrafts,
 } from './channelDrafts';
 import './LarkChannelsSettings.css';
+import { SettingsContainer } from '../SettingsLayout';
 
 function IntentRow({
   icon: Icon,
@@ -679,7 +680,8 @@ export function LarkChannelsSettings() {
   };
 
   return (
-    <section className="pt-channel" data-testid="lark-product">
+    <SettingsContainer tier="standard">
+      <section className="pt-channel" data-testid="lark-product">
       <header className="pt-channel-page-header">
         <div>
           <span className="pt-channel-kicker">{t('channels.v2.page.kicker')}</span>
@@ -730,6 +732,7 @@ export function LarkChannelsSettings() {
           }}
         />
       ) : null}
-    </section>
+      </section>
+    </SettingsContainer>
   );
 }

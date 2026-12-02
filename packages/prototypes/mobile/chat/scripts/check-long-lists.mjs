@@ -21,7 +21,7 @@ const url = process.env.PROTOTYPE_URL ?? 'http://localhost:3108';
 const output = resolve(repoRoot, 'apps/mobile/src-tauri/target/prototype-long-lists');
 await mkdir(output, { recursive: true });
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, channel: process.env.PROTOTYPE_BROWSER_CHANNEL });
 const reports = [];
 try {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1100 }]) {
@@ -37,12 +37,12 @@ try {
     assert.equal(await convRows.count(), 240, '240 conversations seeded');
 
     // In-place rail filter narrows the list live; clearing restores volume.
-    await device.locator('.ma-rail-header button[aria-label="搜索"]').click();
+    await device.locator('[data-action-id="ma.rail-search"]').click();
     await page.waitForTimeout(200);
-    await device.locator('.ma-rail-header input').fill('240');
+    await device.locator('.ma-primary-search input').fill('240');
     await page.waitForTimeout(200);
     assert.equal(await convRows.count(), 1, 'filter 240 → one conversation');
-    await device.locator('.ma-rail-header input').fill('no-such-row-zzz');
+    await device.locator('.ma-primary-search input').fill('no-such-row-zzz');
     await page.waitForTimeout(150);
     assert.equal(await convRows.count(), 0, 'no match → empty');
     await device.locator("[data-action-id='ma.rail-search-close']").click();

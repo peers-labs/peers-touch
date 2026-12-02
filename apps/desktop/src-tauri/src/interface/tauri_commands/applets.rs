@@ -357,7 +357,7 @@ pub fn applets_product_window_report_lifecycle(
     let secondary_applet_id = std::env::var(PRODUCT_WINDOW_E2E_SECONDARY_APPLET_ID_ENV)
         .unwrap_or_else(|_| "peers.note".to_string());
     let evidence = json!({
-        "ok": true,
+        "ok": input.evidence.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false),
         "appletId": applet_id,
         "secondaryAppletId": secondary_applet_id,
         "launchMode": "product-window-certification",

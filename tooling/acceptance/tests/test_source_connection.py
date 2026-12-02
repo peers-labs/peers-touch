@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shlex
 import socket
 import subprocess
 import sys
@@ -190,6 +191,75 @@ class SourceConnectionTests(unittest.TestCase):
                 self.assertEqual(released.stdout, "")
         finally:
             path.unlink(missing_ok=True)
+
+    def test_same_host_connections_require_exact_deployment_resource(self) -> None:
+        target = SshTarget("host.example", "runner")
+        with tempfile.TemporaryDirectory(prefix="pt-ssh-", dir="/tmp") as directory:
+            descriptors = []
+            listeners = []
+            try:
+                for index, resource in enumerate(("source-one", "source-two"), 1):
+                    root = Path(directory) / resource
+                    root.mkdir(mode=0o700)
+                    control = root / "control"
+                    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    listeners.append(listener)
+                    listener.bind(str(control))
+                    descriptors.append({
+                        "target": ssh_target_identity(target),
+                        "pid": 1000 + index,
+                        "controlPath": str(control),
+                        "resource": resource,
+                        "owner": f"owner-{index}",
+                    })
+
+                scenarios = (
+                    ("first", "source-one", descriptors, 0, True),
+                    ("second", "source-two", descriptors, 1, True),
+                    ("missing", "other-source", descriptors, 0, False),
+                    ("ambiguous", None, descriptors, 0, False),
+                    ("duplicate", "source-one", [descriptors[0]] * 2, 0, False),
+                    ("wrong-resource", "source-two", [descriptors[0]], 0, False),
+                    ("wrong-pid", "source-one", [descriptors[0]], 1, False),
+                )
+                for name, resource, entries, index, accepted in scenarios:
+                    with self.subTest(scenario=name):
+                        expected = descriptors[index]
+                        environment = {SSH_CONNECTIONS_ENV: json.dumps(entries)}
+                        transport = SshTransport(
+                            target, connection_environment=environment,
+                            connection_resource=resource,
+                        )
+                        check = subprocess.CompletedProcess(
+                            [], 0, "", f"Master running (pid={expected['pid']})",
+                        )
+                        completed = subprocess.CompletedProcess([], 0, "executed", "")
+                        with patch(
+                            "tooling.acceptance.transports.ssh.subprocess.run",
+                            side_effect=(check, completed),
+                        ) as run:
+                            if not accepted:
+                                with self.assertRaises(BlockedError):
+                                    transport.run_argv(("printf", "executed"), timeout=2)
+                                self.assertLessEqual(run.call_count, 1)
+                                continue
+                            result = transport.run_argv(("printf", "executed"), timeout=2)
+                        self.assertEqual(result.stdout, "executed")
+                        calls = run.call_args_list
+                        self.assertEqual(calls[0].args[0], [
+                            "ssh", "-S", expected["controlPath"],
+                            "-O", "check", target.destination,
+                        ])
+                        command = calls[1].args[0]
+                        self.assertEqual(command[command.index("-S") + 1], expected["controlPath"])
+                        self.assertIn("ProxyCommand=false", command)
+                        self.assertEqual(
+                            shlex.split(command[-1])[3:5],
+                            [expected["resource"], expected["owner"]],
+                        )
+            finally:
+                for listener in listeners:
+                    listener.close()
 
 
 if __name__ == "__main__":

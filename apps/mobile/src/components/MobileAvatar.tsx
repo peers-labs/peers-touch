@@ -73,7 +73,7 @@ export function MobileAvatar({
       {...props}
       className={['mobile-user-avatar', className].filter(Boolean).join(' ')}
       size={size}
-      source={avatar.source ?? undefined}
+      source={avatar.src ?? undefined}
       name={name}
       background={background}
       style={style}

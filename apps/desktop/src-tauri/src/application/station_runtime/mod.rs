@@ -822,9 +822,9 @@ impl StationRuntime {
             .map_err(|error| error.to_string())
     }
 
-    pub fn store_verified_routes(
+    pub fn store_discovered_endpoint(
         &self,
-        routes: &[crate::infrastructure::station_discovery::VerifiedStationRoute],
+        endpoint: &crate::infrastructure::station_discovery::VerifiedEndpoint,
     ) -> Result<Vec<StationEntry>, StationBindingError> {
         let _transition = self.transition.lock().map_err(|_| {
             StationBindingError::new(
@@ -833,7 +833,22 @@ impl StationRuntime {
                 true,
             )
         })?;
-        commit_verified_route_refresh(&self.registry, &self.binding, &self.transport, routes)
+        commit_verified_route_refresh(
+            &self.registry,
+            &self.binding,
+            &self.transport,
+            &endpoint.routes,
+            endpoint.display_name.as_deref(),
+        )
+    }
+
+    #[cfg(test)]
+    fn store_verified_routes(
+        &self,
+        routes: &[crate::infrastructure::station_discovery::VerifiedStationRoute],
+    ) -> Result<Vec<StationEntry>, StationBindingError> {
+        let _transition = self.transition.lock().unwrap();
+        commit_verified_route_refresh(&self.registry, &self.binding, &self.transport, routes, None)
     }
 
     pub fn shutdown(&self) -> Result<(), String> {
@@ -855,8 +870,9 @@ fn commit_verified_route_refresh(
     binding: &StationBindingService,
     transport: &StationTransportHandle,
     routes: &[crate::infrastructure::station_discovery::VerifiedStationRoute],
+    display_name: Option<&str>,
 ) -> Result<Vec<StationEntry>, StationBindingError> {
-    let mut result = binding.store_verified_routes(registry, routes)?;
+    let mut result = binding.store_verified_routes(registry, routes, display_name)?;
     let current = binding.state();
     if let (Some(station_peer_id), Some(route_id)) = (
         current.station_peer_id.as_deref(),
@@ -1085,6 +1101,7 @@ mod tests {
             endpoint_peer_id: route.node_peer_id.clone(),
             canonical_origin: route.endpoint_origin.clone(),
             endpoint_public_key: vec![],
+            display_name: None,
             routes: vec![route],
         }
     }

@@ -1483,8 +1483,14 @@ type AccessEndpointResponse struct {
 	EndpointSignature      []byte                     `protobuf:"bytes,4,opt,name=endpoint_signature,json=endpointSignature,proto3" json:"endpoint_signature,omitempty"`
 	StationRoutes          []*StationRouteAttestation `protobuf:"bytes,5,rep,name=station_routes,json=stationRoutes,proto3" json:"station_routes,omitempty"`
 	NodeAuthorization      *StationNodeAuthorization  `protobuf:"bytes,6,opt,name=node_authorization,json=nodeAuthorization,proto3" json:"node_authorization,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Optional direct Station presentation metadata. Its node signature covers
+	// "peers-touch/access-endpoint-display-name/v1\0", SHA-256 of the exact
+	// endpoint_statement_bytes, and the UTF-8 display name, in that order.
+	// This never participates in identity admission or route selection.
+	StationDisplayName          string `protobuf:"bytes,7,opt,name=station_display_name,json=stationDisplayName,proto3" json:"station_display_name,omitempty"`
+	StationDisplayNameSignature []byte `protobuf:"bytes,8,opt,name=station_display_name_signature,json=stationDisplayNameSignature,proto3" json:"station_display_name_signature,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *AccessEndpointResponse) Reset() {
@@ -1555,6 +1561,20 @@ func (x *AccessEndpointResponse) GetStationRoutes() []*StationRouteAttestation {
 func (x *AccessEndpointResponse) GetNodeAuthorization() *StationNodeAuthorization {
 	if x != nil {
 		return x.NodeAuthorization
+	}
+	return nil
+}
+
+func (x *AccessEndpointResponse) GetStationDisplayName() string {
+	if x != nil {
+		return x.StationDisplayName
+	}
+	return ""
+}
+
+func (x *AccessEndpointResponse) GetStationDisplayNameSignature() []byte {
+	if x != nil {
+		return x.StationDisplayNameSignature
 	}
 	return nil
 }
@@ -1903,14 +1923,16 @@ const file_domain_peer_access_endpoint_proto_rawDesc = "" +
 	"&IssueStationConnectionMaterialResponse\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1b\n" +
 	"\tdeep_link\x18\x02 \x01(\tR\bdeepLink\x12+\n" +
-	"\x12expires_at_unix_ms\x18\x03 \x01(\x03R\x0fexpiresAtUnixMs\"\xbc\x03\n" +
+	"\x12expires_at_unix_ms\x18\x03 \x01(\x03R\x0fexpiresAtUnixMs\"\xb3\x04\n" +
 	"\x16AccessEndpointResponse\x12J\n" +
 	"\aoutcome\x18\x01 \x01(\x0e20.peers_touch.model.peer.v1.AccessEndpointOutcomeR\aoutcome\x128\n" +
 	"\x18endpoint_statement_bytes\x18\x02 \x01(\fR\x16endpointStatementBytes\x12.\n" +
 	"\x13endpoint_public_key\x18\x03 \x01(\fR\x11endpointPublicKey\x12-\n" +
 	"\x12endpoint_signature\x18\x04 \x01(\fR\x11endpointSignature\x12Y\n" +
 	"\x0estation_routes\x18\x05 \x03(\v22.peers_touch.model.peer.v1.StationRouteAttestationR\rstationRoutes\x12b\n" +
-	"\x12node_authorization\x18\x06 \x01(\v23.peers_touch.model.peer.v1.StationNodeAuthorizationR\x11nodeAuthorization\"}\n" +
+	"\x12node_authorization\x18\x06 \x01(\v23.peers_touch.model.peer.v1.StationNodeAuthorizationR\x11nodeAuthorization\x120\n" +
+	"\x14station_display_name\x18\a \x01(\tR\x12stationDisplayName\x12C\n" +
+	"\x1estation_display_name_signature\x18\b \x01(\fR\x1bstationDisplayNameSignature\"}\n" +
 	"\x1aPublishStationRouteRequest\x12_\n" +
 	"\x11route_attestation\x18\x01 \x01(\v22.peers_touch.model.peer.v1.StationRouteAttestationR\x10routeAttestation\"c\n" +
 	"\x1bPublishStationRouteResponse\x12\x19\n" +

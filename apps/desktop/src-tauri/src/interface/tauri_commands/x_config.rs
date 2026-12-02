@@ -69,7 +69,7 @@ pub async fn x_config_discover_suggestion(
             .map_err(DiscoveryFailure::Station)?;
         let entries = state
             .station
-            .store_verified_routes(&endpoint.routes)
+            .store_discovered_endpoint(&endpoint)
             .map_err(DiscoveryFailure::Binding)?;
         Ok::<_, DiscoveryFailure>((endpoint, entries))
     })

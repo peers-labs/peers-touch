@@ -3,11 +3,12 @@ import { currentAuthenticatedActorPtid, useSessionStore } from './session';
 import { EVENT, eventBus } from '../kernel/events';
 import {
   messagingRecoveryService,
+  type MessagingPendingRecoveryRevision,
+  type MessagingRecoveryBackupResult,
   type MessagingRecoveryIdentity,
   type MessagingProfileReadiness,
   type MessagingRecoveryRestoreResult,
   type MessagingRecoveryRevision,
-  type MessagingRecoveryResult,
 } from '../services/messaging-recovery-service';
 
 interface MessagingRecoveryState {
@@ -19,6 +20,7 @@ interface MessagingRecoveryState {
   readiness: MessagingProfileReadiness | 'unknown';
   identity: MessagingRecoveryIdentity | null;
   latest: MessagingRecoveryRevision | null;
+  pending: MessagingPendingRecoveryRevision | null;
   exists: boolean;
   loading: boolean;
   creating: boolean;
@@ -29,7 +31,8 @@ interface MessagingRecoveryState {
 interface MessagingRecoveryActions {
   reset(): void;
   refresh(): Promise<void>;
-  createRevision(recoveryPhrase: string): Promise<MessagingRecoveryResult>;
+  createRevision(recoveryPhrase: string): Promise<MessagingRecoveryBackupResult>;
+  retryRevision(revisionId: string): Promise<MessagingRecoveryBackupResult>;
   restoreLatest(recoveryPhrase: string): Promise<MessagingRecoveryRestoreResult>;
 }
 
@@ -39,6 +42,7 @@ const initialState: MessagingRecoveryState = {
   readiness: 'unknown',
   identity: null,
   latest: null,
+  pending: null,
   exists: false,
   loading: false,
   creating: false,
@@ -61,7 +65,43 @@ function currentScopeGuard(): () => boolean {
 
 export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoveryStore>(
   'messagingRecovery',
-  (set) => ({
+  (set, get) => {
+    async function submitBackup(
+      submit: () => Promise<MessagingRecoveryBackupResult>,
+    ): Promise<MessagingRecoveryBackupResult> {
+      if (!currentAuthenticatedActorPtid()) throw new Error('authentication required');
+      if (get().creating || get().restoring) throw new Error('recovery operation in progress');
+      const isCurrent = currentScopeGuard();
+      statusSequence += 1;
+      set({ creating: true, loading: false, error: null });
+      try {
+        const result = await submit();
+        if (!isCurrent()) return result;
+        statusSequence += 1;
+        set({
+          exists: true,
+          latest: result.backup,
+          pending: result.recoveryPoolReady ? null : {
+            revisionId: result.backup.revision,
+            recoveryEpoch: result.recoveryEpoch,
+            receiptVerified: true,
+          },
+          loading: false,
+          creating: false,
+        });
+        return result;
+      } catch (error) {
+        if (isCurrent()) {
+          try { await get().refresh(); } catch { /* An unavailable Station leaves the last pending state intact. */ }
+          if (isCurrent()) {
+            set({ creating: false, error: error instanceof Error ? error.message : String(error) });
+          }
+        }
+        throw error;
+      }
+    }
+
+    return {
     ...initialState,
 
     reset(): void {
@@ -86,6 +126,7 @@ export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoverySto
           readiness: status.readiness,
           identity: status.identity,
           latest: status.latest,
+          pending: status.pending ?? null,
           exists: status.exists,
           loading: false,
         });
@@ -106,30 +147,12 @@ export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoverySto
       }
     },
 
-    async createRevision(recoveryPhrase): Promise<MessagingRecoveryResult> {
-      if (!currentAuthenticatedActorPtid()) throw new Error('authentication required');
-      const isCurrent = currentScopeGuard();
-      set({ creating: true, error: null });
-      try {
-        const result = await messagingRecoveryService.createRevision(recoveryPhrase);
-        if (!isCurrent()) return result;
-        statusSequence += 1;
-        set({
-          exists: true,
-          latest: result.backup,
-          loading: false,
-          creating: false,
-        });
-        return result;
-      } catch (error) {
-        if (isCurrent()) {
-          set({
-            creating: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-        throw error;
-      }
+    createRevision(recoveryPhrase) {
+      return submitBackup(() => messagingRecoveryService.createRevision(recoveryPhrase));
+    },
+
+    retryRevision(revisionId) {
+      return submitBackup(() => messagingRecoveryService.retryRevision(revisionId));
     },
 
     async restoreLatest(recoveryPhrase): Promise<MessagingRecoveryRestoreResult> {
@@ -159,6 +182,7 @@ export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoverySto
           identity: status.identity,
           exists: status.exists,
           latest: status.latest,
+          pending: status.pending ?? null,
           loading: false,
           restoring: false,
         });
@@ -173,5 +197,6 @@ export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoverySto
         throw error;
       }
     },
-  }),
+    };
+  },
 );

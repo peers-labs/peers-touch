@@ -37,17 +37,17 @@ export type CallEndReason =
   | 'handled-elsewhere';
 
 export interface CallSnapshot {
-  callId: string;
-  mediaKind: CallMediaKind;
-  state: CallStateLifecycle;
-  startedAt?: number;
-  endReason?: CallEndReason;
-  peerPtid: string;
-  winningDeviceId?: string;
-  localStream?: MediaStream;
-  remoteStream?: MediaStream;
-  micMuted?: boolean;
-  cameraOff?: boolean;
+  readonly callId: string;
+  readonly mediaKind: CallMediaKind;
+  readonly state: CallStateLifecycle;
+  readonly startedAt?: number;
+  readonly endReason?: CallEndReason;
+  readonly peerPtid: string;
+  readonly winningDeviceId?: string;
+  readonly localStream?: MediaStream;
+  readonly remoteStream?: MediaStream;
+  readonly micMuted?: boolean;
+  readonly cameraOff?: boolean;
 }
 
 export type CallStateListener = (snapshot: CallSnapshot | null) => void;
@@ -92,7 +92,9 @@ export class MobileCallManager {
   }
 
   getSnapshot(): CallSnapshot | null {
-    return this.call ? { ...this.call.snapshot } : null;
+    // The manager replaces the snapshot on transition. Readers must see the
+    // same reference until then, including useSyncExternalStore consumers.
+    return this.call?.snapshot ?? null;
   }
 
   async getMediaStats() {
@@ -421,6 +423,7 @@ export class MobileCallManager {
   ): Promise<void> {
     const callId = stringValue(payload.callId) || event.callId;
     if (!callId) throw new Error('mobile.call.callIdMissing');
+    if (callId === this.call?.snapshot.callId) return;
     if ((this.call && !isTerminal(this.call.snapshot.state)) || this.reservation.isOccupied()) {
       await this.sendSignalFor(
         event.fromActorPtid,

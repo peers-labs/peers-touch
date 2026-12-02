@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Icon, Tag, Text } from '@peers-touch/ui';
+import { EmptyProfileCover, Icon, Tag, Text } from '@peers-touch/ui';
 import { useMobileI18n } from '../app/mobileI18n';
 import { MobileAvatar } from './MobileAvatar';
 import { useAvatarAsset } from '../runtimes/avatarAssetRuntime';
@@ -60,6 +60,7 @@ function useLongPress(onHold: () => void) {
       if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > HOLD_CANCEL_PX) cancel();
     },
     onPointerUp: cancel,
+    onPointerCancel: cancel,
     onPointerLeave: cancel,
   };
 }
@@ -88,6 +89,7 @@ export function ProfileIdentityHeader({
 }: ProfileIdentityHeaderProps) {
   const { t, language } = useMobileI18n();
   const coverAsset = useAvatarAsset(cover ?? '');
+  const hasCover = Boolean(cover?.trim());
   const [editMode, setEditMode] = useState(false);
   const rootRef = useRef<HTMLElement | null>(null);
   const coverHold = useLongPress(() => self && setEditMode(true));
@@ -138,8 +140,9 @@ export function ProfileIdentityHeader({
 
   return (
     <header ref={rootRef} className={className} data-me-profile data-profile-self={self || undefined}>
-      <div className="mobile-me-cover" data-hero-cover {...(editable ? coverHold : {})}>
-        {coverAsset.src ? <img src={coverAsset.src} alt="" /> : null}
+      <div className="mobile-me-cover" data-hero-cover data-cover-image={coverAsset.src ? '' : undefined}
+        {...(editable ? coverHold : {})}>
+        {coverAsset.src ? <img src={coverAsset.src} alt="" /> : !hasCover ? <EmptyProfileCover /> : null}
         {editable ? (
           <span className="mobile-me-cover-action mobile-me-edit-chip">{imageAction('header')}</span>
         ) : null}

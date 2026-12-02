@@ -121,8 +121,8 @@ func TestRecoverySubServerComposesCanonicalRoutesAndLifecycle(t *testing.T) {
 	}
 
 	handlers := subserver.Handlers()
-	if len(handlers) != 2 {
-		t.Fatalf("handler count = %d, want 2", len(handlers))
+	if len(handlers) != 3 {
+		t.Fatalf("handler count = %d, want 3", len(handlers))
 	}
 	assertRecoveryHandler(
 		t,
@@ -135,6 +135,14 @@ func TestRecoverySubServerComposesCanonicalRoutesAndLifecycle(t *testing.T) {
 	assertRecoveryHandler(
 		t,
 		handlers[1],
+		"recovery-head",
+		readRecoveryHeadPath,
+		server.GET,
+		2,
+	)
+	assertRecoveryHandler(
+		t,
+		handlers[2],
 		"recovery-revision-latest",
 		readLatestRecoveryRevisionPath,
 		server.GET,
@@ -180,13 +188,15 @@ func TestRecoverySubServerRoutesPersistAndReadOpaqueRevision(t *testing.T) {
 	handlers := subserver.Handlers()
 	storeHandler := findRecoveryHandler(t, handlers, storeRecoveryRevisionPath)
 	latestHandler := findRecoveryHandler(t, handlers, readLatestRecoveryRevisionPath)
-	archive := []byte{0x00, 0xff, 0x10, 0x80}
+	archive := []byte(`{"recovery_epoch":1,"manifest":[0,255,16,128]}`)
 	archiveHash := sha256.Sum256(archive)
 	storeBody, err := proto.Marshal(&recoverymodel.StoreRecoveryRevisionRequest{
 		RevisionId:             "revision-production",
 		FormatVersion:          1,
 		EncryptedArchive:       archive,
 		EncryptedArchiveSha256: archiveHash[:],
+		ExpectedHead:           &recoverymodel.RecoveryHead{},
+		RecoveryEpoch:          1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +223,8 @@ func TestRecoverySubServerRoutesPersistAndReadOpaqueRevision(t *testing.T) {
 	if err := proto.Unmarshal(storeResponse.body, stored); err != nil {
 		t.Fatal(err)
 	}
-	if stored.GetRevisionId() != "revision-production" {
+	if stored.GetRevisionId() != "revision-production" ||
+		stored.GetRecoveryEpoch() != 1 || string(stored.GetEncryptedArchiveSha256()) != string(archiveHash[:]) {
 		t.Fatalf("stored revision = %+v", stored)
 	}
 
@@ -237,8 +248,27 @@ func TestRecoverySubServerRoutesPersistAndReadOpaqueRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	if latest.GetRevisionId() != stored.GetRevisionId() ||
+		latest.GetRecoveryEpoch() != 1 ||
 		string(latest.GetEncryptedArchive()) != string(archive) {
 		t.Fatalf("latest revision = %+v", latest)
+	}
+	conflictingBody, err := proto.Marshal(&recoverymodel.StoreRecoveryRevisionRequest{
+		RevisionId: "competing-revision", FormatVersion: 1, EncryptedArchive: archive,
+		EncryptedArchiveSha256: archiveHash[:], ExpectedHead: &recoverymodel.RecoveryHead{}, RecoveryEpoch: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conflict := executeRecoveryHandler(t, storeHandler, recoveryTestRequest{
+		headers: map[string]string{
+			"Authorization": "Bearer recovery-test", "Content-Type": "application/protobuf", "X-Device-ID": "alice-device",
+		},
+		method: server.POST, path: storeRecoveryRevisionPath, body: conflictingBody,
+	})
+	head := &recoverymodel.RecoveryHead{}
+	if conflict.status != 409 || proto.Unmarshal(conflict.body, head) != nil ||
+		head.GetRevisionId() != stored.GetRevisionId() || head.GetRecoveryEpoch() != 1 {
+		t.Fatalf("head conflict status=%d head=%v", conflict.status, head)
 	}
 }
 

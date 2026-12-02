@@ -1,87 +1,29 @@
 use std::io::Read;
 use std::time::Duration;
 
-use argon2::{Algorithm, Argon2, Params, Version};
-use bip39::{Language, Mnemonic};
+use messaging_core::proto::chat::{
+    ReadConversationRecoveryHistoryRequest, ReadConversationRecoveryHistoryResponse,
+};
 use messaging_core::proto::recovery::{
     ReadLatestRecoveryRevisionRequest, ReadLatestRecoveryRevisionResponse,
 };
-use messaging_core::recovery::{DecodedRecoveryRevision, RecoveryKdf};
+use messaging_core::recovery::{
+    commit::{master_for_phrase, RestoredRecoveryMaster},
+    reconcile::reconcile_archive, CanonicalRecoveryKdf, DecodedRecoveryRevision,
+    MessagingRecoveryArchive, RecoveryReconciliation,
+};
 use prost::Message;
-use rand::{rngs::OsRng, RngCore};
 use reqwest::blocking::Client;
-use reqwest::header::{ACCEPT, AUTHORIZATION};
-use serde::{Deserialize, Serialize};
+use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use zeroize::Zeroizing;
+
+use crate::runtime::oauth::session::AuthenticatedNativeSession;
+
+use super::transport::post_proto;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_RECOVERY_REVISION_BYTES: usize = 64 * 1024 * 1024;
-const ARGON2_MEMORY_COST_KIB: u32 = 65_536;
-const ARGON2_TIME_COST: u32 = 3;
-const ARGON2_PARALLELISM: u32 = 1;
-const BACKUP_KEY_BYTES: usize = 32;
-const BACKUP_SALT_BYTES: usize = 16;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MobileRecoveryKdfParameters {
-    pub salt: Vec<u8>,
-    pub memory_cost_kib: u32,
-    pub time_cost: u32,
-    pub parallelism: u32,
-    pub output_length: u32,
-}
-
-struct MobileRecoveryKdf;
-
-impl RecoveryKdf for MobileRecoveryKdf {
-    type Params = MobileRecoveryKdfParameters;
-
-    fn default_params(&self) -> Self::Params {
-        let mut salt = vec![0; BACKUP_SALT_BYTES];
-        OsRng.fill_bytes(&mut salt);
-        MobileRecoveryKdfParameters {
-            salt,
-            memory_cost_kib: ARGON2_MEMORY_COST_KIB,
-            time_cost: ARGON2_TIME_COST,
-            parallelism: ARGON2_PARALLELISM,
-            output_length: BACKUP_KEY_BYTES as u32,
-        }
-    }
-
-    fn derive_key(&self, passphrase: &[u8], params: &Self::Params) -> Result<[u8; 32], String> {
-        if params.salt.len() != BACKUP_SALT_BYTES
-            || params.memory_cost_kib != ARGON2_MEMORY_COST_KIB
-            || params.time_cost != ARGON2_TIME_COST
-            || params.parallelism != ARGON2_PARALLELISM
-            || params.output_length != BACKUP_KEY_BYTES as u32
-        {
-            return Err("unsupported messaging recovery KDF parameters".to_string());
-        }
-        let parameters = Params::new(
-            params.memory_cost_kib,
-            params.time_cost,
-            params.parallelism,
-            Some(params.output_length as usize),
-        )
-        .map_err(|error| error.to_string())?;
-        let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, parameters);
-        let mut key = [0; BACKUP_KEY_BYTES];
-        argon2
-            .hash_password_into(passphrase, &params.salt, &mut key)
-            .map_err(|error| error.to_string())?;
-        Ok(key)
-    }
-
-    fn validate_mnemonic(&self, phrase: &str) -> Result<(), String> {
-        let mnemonic = Mnemonic::parse_in(Language::English, phrase)
-            .map_err(|_| "messaging recovery phrase is invalid".to_string())?;
-        if mnemonic.word_count() != 24 || mnemonic.to_entropy().len() != 32 {
-            return Err("messaging recovery phrase must contain 24 words".to_string());
-        }
-        Ok(())
-    }
-}
 
 /// Fetch the actor's latest recovery revision without requiring the phrase.
 /// `Ok(None)` means the Station holds no revision (HTTP 404): no recovery
@@ -105,6 +47,7 @@ pub fn fetch_latest_revision(
             station_origin.trim_end_matches('/')
         ))
         .header(AUTHORIZATION, format!("Bearer {access_token}"))
+        .header(CONTENT_TYPE, "application/protobuf")
         .header(ACCEPT, "application/protobuf")
         .body(request.encode_to_vec())
         .send()
@@ -146,12 +89,39 @@ pub fn fetch_latest_revision(
     Ok(Some(revision))
 }
 
+pub(crate) fn reconcile_restore(
+    session: &AuthenticatedNativeSession,
+    archive: &MessagingRecoveryArchive,
+) -> Result<RecoveryReconciliation, String> {
+    if archive.ptid != session.actor_ptid() {
+        return Err("messaging recovery actor does not match the native session".into());
+    }
+    let read = |id: &str, after_seq, limit| -> Result<ReadConversationRecoveryHistoryResponse, String> {
+        post_proto(
+            session.station_origin(),
+            session.access_token(),
+            session.device_id(),
+            "/conversation/recovery/history",
+            &ReadConversationRecoveryHistoryRequest { conversation_id: id.into(), after_seq, limit },
+        )
+        .map_err(|error| format!("read messaging recovery authority history: {error}"))
+    };
+    reconcile_archive(
+        archive,
+        |conversation| {
+            let response = read(&conversation.conversation_id, 0, 0)?;
+            Ok((response.head.ok_or("messaging recovery authority head is missing")?, ()))
+        },
+        |_, id, after_seq, limit| read(id, after_seq, limit).map(|response| response.events),
+    )
+}
+
 pub fn fetch_and_decode_latest(
     station_origin: &str,
     access_token: &str,
     actor_ptid: &str,
     recovery_phrase: &str,
-) -> Result<DecodedRecoveryRevision, String> {
+) -> Result<(DecodedRecoveryRevision, RestoredRecoveryMaster), String> {
     if station_origin.trim().is_empty()
         || access_token.trim().is_empty()
         || actor_ptid.trim().is_empty()
@@ -161,37 +131,93 @@ pub fn fetch_and_decode_latest(
     let revision = fetch_latest_revision(station_origin, access_token)?
         .ok_or_else(|| "messaging recovery revision is incomplete".to_string())?;
     let phrase = Zeroizing::new(recovery_phrase.trim().to_string());
-    messaging_core::recovery::decode_recovery_revision(
-        &MobileRecoveryKdf,
+    let decoded = messaging_core::recovery::decode_recovery_revision(
+        &CanonicalRecoveryKdf,
         phrase.as_str(),
         actor_ptid,
         &revision.revision_id,
         &revision.encrypted_archive,
         &revision.encrypted_archive_sha256,
-    )
+    )?;
+    if revision.recovery_epoch != 0 && revision.recovery_epoch != decoded.recovery_epoch {
+        return Err("messaging recovery Station epoch does not match the archive".to_string());
+    }
+    let material = RestoredRecoveryMaster {
+        revision_id: revision.revision_id,
+        epoch: decoded.recovery_epoch,
+        master: master_for_phrase(phrase.as_str(), actor_ptid, decoded.recovery_epoch)?,
+        publication_bound: revision.recovery_epoch == decoded.recovery_epoch,
+    };
+    Ok((decoded, material))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use messaging_core::recovery::MessagingRecoveryArchive;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
 
     const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon \
         abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
         abandon abandon abandon abandon abandon art";
 
     #[test]
-    fn rejects_noncanonical_kdf_parameters() {
-        let parameters = MobileRecoveryKdfParameters {
-            salt: vec![1; BACKUP_SALT_BYTES],
-            memory_cost_kib: ARGON2_MEMORY_COST_KIB,
-            time_cost: ARGON2_TIME_COST + 1,
-            parallelism: ARGON2_PARALLELISM,
-            output_length: BACKUP_KEY_BYTES as u32,
+    fn latest_revision_uses_the_station_protobuf_request_contract() {
+        let revision = ReadLatestRecoveryRevisionResponse {
+            revision_id: "revision-1".into(),
+            encrypted_archive: vec![1, 2, 3],
+            encrypted_archive_sha256: vec![9; 32],
+            ..Default::default()
         };
-        assert!(MobileRecoveryKdf
-            .derive_key(b"recovery phrase", &parameters)
-            .is_err());
+        let protobuf = revision.encode_to_vec();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+                request.push_str(&line);
+            }
+            // Station's typed handler selects its response from request
+            // Content-Type; Accept alone does not select binary protobuf.
+            let binary = request.lines().any(|line| {
+                line.split_once(':').is_some_and(|(name, value)| {
+                    name.eq_ignore_ascii_case("content-type")
+                        && value.trim() == "application/protobuf"
+                })
+            });
+            let (content_type, body) = if binary {
+                ("application/protobuf", protobuf)
+            } else {
+                ("application/json", br#"{"revisionId":"revision-1"}"#.to_vec())
+            };
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len(),
+            )
+            .unwrap();
+            stream.write_all(&body).unwrap();
+            request
+        });
+
+        let result = fetch_latest_revision(&origin, "fixture-token");
+        let request = server.join().unwrap();
+
+        assert_eq!(result.unwrap(), Some(revision));
+        assert!(request.starts_with("GET /recovery/latest HTTP/1.1\r\n"));
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer fixture-token"));
     }
 
     #[test]
@@ -209,7 +235,7 @@ mod tests {
             trust: Vec::new(),
         };
         let encoded = messaging_core::recovery::encode_recovery_revision(
-            &MobileRecoveryKdf,
+            &CanonicalRecoveryKdf,
             PHRASE,
             "revision-1",
             "device-1",
@@ -220,7 +246,7 @@ mod tests {
         .unwrap();
 
         let decoded = messaging_core::recovery::decode_recovery_revision(
-            &MobileRecoveryKdf,
+            &CanonicalRecoveryKdf,
             PHRASE,
             "ptid:alice",
             "revision-1",

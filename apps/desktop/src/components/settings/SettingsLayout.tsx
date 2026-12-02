@@ -1,5 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react';
-import type { PageWidthTier } from '../../layout/pageWidth';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
+import { PAGE_WIDTH_TIERS, type PageWidthTier } from '../../layout/pageWidth';
 
 /**
  * North-star settings layout primitives.
@@ -12,13 +12,9 @@ import type { PageWidthTier } from '../../layout/pageWidth';
  * migrate independently.
  */
 
-interface SettingsContainerProps {
+interface SettingsContainerProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
-  /**
-   * Responsive width tier. Retained as a stable data attribute for selectors;
-   * geometry now fills the content region (the 8px scroll gutter owns the edge
-   * inset), so tiers no longer cap the column width.
-   */
+  /** Forms and reading stay bounded; management and consoles use wider tiers. */
   tier?: PageWidthTier;
   style?: CSSProperties;
 }
@@ -27,12 +23,15 @@ export function SettingsContainer({
   children,
   tier = 'narrow',
   style,
+  className = '',
+  ...props
 }: SettingsContainerProps) {
   return (
     <div
-      className="sc-settings-column"
+      {...props}
+      className={`sc-settings-column${className ? ` ${className}` : ''}`}
       data-pt-settings-column={tier}
-      style={style}
+      style={{ '--pt-settings-column-width': `${PAGE_WIDTH_TIERS[tier]}px`, ...style } as CSSProperties}
     >
       {children}
     </div>
@@ -104,7 +103,7 @@ export function SettingsSection({
         </div>
         {extra && <div className="sc-settings-section__extra">{extra}</div>}
       </div>
-      {/* One elevated card holds the related rows; hairlines live inside. */}
+      {/* One paper surface holds related rows; only rows own inner hairlines. */}
       <div className="sc-settings-card">{children}</div>
     </section>
   );
@@ -116,9 +115,8 @@ interface SettingsItemCardProps {
 }
 
 /**
- * Inset card used inside a section when one block needs its own raised
- * surface (e.g. the security PIN panel). Token-only, peers-ui grammar; it
- * must not reintroduce antd/lobehub chrome into the settings skeleton.
+ * A content block inside a section shares its paper surface. Nesting does not
+ * create another border or material layer.
  */
 export function SettingsItemCard({ children, style }: SettingsItemCardProps) {
   return (

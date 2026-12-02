@@ -72,6 +72,7 @@ import {
   Bot,
   type LucideIcon,
 } from 'lucide-react';
+import { EmptyProfileCover, northStarVariables } from '@peers-touch/ui';
 import { T } from './theme';
 import {
   PROTOTYPE_MCP_SERVERS,
@@ -441,8 +442,9 @@ function SettingsItemCard({ children, onClick, active }: {
 // ── General · Account ────────────────────────────────────────────────────────
 const COVER_KEY = 'pt.profile.cover';
 const COVER_HISTORY_KEY = 'pt.profile.cover.history';
-const DEFAULT_COVER = 'linear-gradient(120deg,#6b5bd6 0%,#8b7df0 55%,#b794f6 100%)';
+const DEFAULT_COVER = '';
 const COVER_HISTORY_LIMIT = 8;
+const profileCoverTheme = northStarVariables('light', { material: 'flat' });
 const ACCOUNT_IDENTITY = {
   ptid: 'ptid:01HQX7K3M9VDGF2N8PWJRST6YZ',
   station: 'alpha.peers.social',
@@ -450,14 +452,14 @@ const ACCOUNT_IDENTITY = {
 
 function readCover(): string {
   if (typeof window === 'undefined') return DEFAULT_COVER;
-  return window.localStorage.getItem(COVER_KEY) || DEFAULT_COVER;
+  const cover = window.localStorage.getItem(COVER_KEY);
+  return cover?.startsWith('data:image/') ? cover : DEFAULT_COVER;
 }
 function readCoverHistory(): string[] {
   if (typeof window === 'undefined') return [DEFAULT_COVER];
   try {
     const raw = JSON.parse(window.localStorage.getItem(COVER_HISTORY_KEY) || '[]') as string[];
-    const list = raw.filter(Boolean);
-    return list.includes(DEFAULT_COVER) ? list : [DEFAULT_COVER, ...list];
+    return [DEFAULT_COVER, ...raw.filter((value) => value?.startsWith('data:image/'))];
   } catch {
     return [DEFAULT_COVER];
   }
@@ -530,14 +532,15 @@ function AccountSection({ federations }: { federations: JoinedFederation[] }) {
   const [blockedOpen, setBlockedOpen] = useState(false);
 
   const applyCover = (value: string, name = '') => {
-    window.localStorage.setItem(COVER_KEY, value === DEFAULT_COVER ? '' : value);
     if (value === DEFAULT_COVER) window.localStorage.removeItem(COVER_KEY);
+    else window.localStorage.setItem(COVER_KEY, value);
     setCover(value);
     setCoverName(name);
     setCoverHistory((prev) => {
-      const next = [value, ...prev.filter((v) => v !== value)].slice(0, COVER_HISTORY_LIMIT);
-      window.localStorage.setItem(COVER_HISTORY_KEY, JSON.stringify(next));
-      return next;
+      const custom = [value, ...prev.filter((v) => v !== value)].filter(Boolean)
+        .slice(0, COVER_HISTORY_LIMIT - 1);
+      window.localStorage.setItem(COVER_HISTORY_KEY, JSON.stringify(custom));
+      return [DEFAULT_COVER, ...custom];
     });
   };
 
@@ -547,10 +550,6 @@ function AccountSection({ federations }: { federations: JoinedFederation[] }) {
     reader.onload = () => applyCover(String(reader.result), file.name);
     reader.readAsDataURL(file);
   };
-
-  const coverBackground = cover.startsWith('linear-gradient')
-    ? cover
-    : `center / cover url("${cover}")`;
 
   return (
     <SettingsContainer>
@@ -564,13 +563,15 @@ function AccountSection({ federations }: { federations: JoinedFederation[] }) {
           borderRadius: CARD_RADIUS, overflow: 'hidden',
         }}
       >
-        <div style={{ position: 'relative' }}>
+        <div style={{ ...profileCoverTheme, position: 'relative' }}>
           <div
             data-profile-cover-preview
-            style={{ height: 124, background: coverBackground }}
-          />
+            style={{ position: 'relative', height: 124, background: cover ? `center / cover url("${cover}")` : undefined }}
+          >
+            {!cover && <EmptyProfileCover />}
+          </div>
           {/* Change: upload new or pick a past background */}
-          <div style={{ position: 'absolute', right: 10, bottom: 10 }}>
+          <div style={{ position: 'absolute', right: cover ? 10 : 20, bottom: cover ? 10 : 20 }}>
             <button
               type="button"
               data-profile-cover-change
@@ -630,13 +631,17 @@ function AccountSection({ federations }: { federations: JoinedFederation[] }) {
                               role="menuitemradio"
                               aria-checked={active}
                               aria-label={`Use background ${i + 1}`}
-                              onClick={() => { applyCover(value, value.startsWith('linear-gradient') ? '' : coverName); setHistoryOpen(false); }}
+                              onClick={() => { applyCover(value, value ? coverName : ''); setHistoryOpen(false); }}
                               style={{
+                                ...(!value ? { '--pt-profile-cover-inset': '3px' } as React.CSSProperties : {}),
+                                position: 'relative', overflow: 'hidden',
                                 height: 40, borderRadius: 8, padding: 0, cursor: 'pointer',
-                                background: value.startsWith('linear-gradient') ? value : `center / cover url("${value}")`,
+                                background: value ? `center / cover url("${value}")` : undefined,
                                 border: active ? `2px solid ${T.primary}` : `1px solid ${T.borderSoft}`,
                               }}
-                            />
+                            >
+                              {!value && <EmptyProfileCover />}
+                            </button>
                           );
                         })}
                       </div>
@@ -711,11 +716,11 @@ function AccountSection({ federations }: { federations: JoinedFederation[] }) {
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} style={inputStyle} />
           </Field>
           <Field label="Bio" hint={`${bio.length}/280`}>
-            <textarea
+            <input
               value={bio}
-              onChange={(e) => setBio(e.target.value.slice(0, 280))}
-              rows={3}
-              style={{ ...inputStyle, resize: 'vertical' }}
+              onChange={(e) => setBio(e.target.value)}
+              maxLength={280}
+              style={inputStyle}
             />
           </Field>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

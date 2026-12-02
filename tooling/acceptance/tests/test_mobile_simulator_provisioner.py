@@ -68,7 +68,6 @@ from tooling.acceptance.provisioners.mobile_simulator import (
     IOS_LAYOUT_CLIENTS,
     IOS_RUNTIME,
     MOBILE_RECOVERY_GATE_ID,
-    MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS,
     MOBILE_STATION_OUTAGE_CAPABILITY_ID,
     MOBILE_WEB_DIST_RELATIVE_PATH,
     SIMULATOR_CAPABILITY_TIMEOUT_SECONDS,
@@ -403,6 +402,11 @@ class FakeMobileIOSLayoutSimulatorProvisioner(
     def _git_workspace_digest(self) -> str:
         return "sha256:workspace"
 
+    @staticmethod
+    def _build_inputs_digest(platform: str) -> str:
+        assert platform == "ios"
+        return "sha256:" + ("c" * 64)
+
     def acquire_profile_lease(self, resource: str, owner: str) -> None:
         del owner
         self.register_cleanup(
@@ -618,6 +622,8 @@ class FakeParentSimulatorSession:
                 },
                 "navigation": {
                     "primaryRouteId": "tab:chat",
+                    "messagePane": "chats",
+                    "momentsPane": "feed",
                     "detailKeys": [],
                     "overlayRouteId": None,
                 },
@@ -859,7 +865,9 @@ class MobileSimulatorContractTests(unittest.TestCase):
                     client.actor,
                     client.service_bindings["station"].service_id,
                 )
-                for client in contract.clients
+                for client in get_provisioner(contract)._clients_for_gate(
+                    "mobile-simulator-chat-e2e", payload,
+                )
             },
             {
                 "sim-ios": ("alice", "station"),
@@ -1058,14 +1066,14 @@ class MobileSimulatorContractTests(unittest.TestCase):
         recovery = gates[MOBILE_RECOVERY_GATE_ID]
         self.assertEqual(
             recovery["ephemeralCapabilities"],
-            [MOBILE_STATION_OUTAGE_CAPABILITY_ID],
+            ["mobile.social.actor-identity", MOBILE_STATION_OUTAGE_CAPABILITY_ID, SIMULATOR_APPIUM_CAPABILITY_ID],
         )
         self.assertEqual(
             recovery["argv"][-2:],
             ["--scenario", "recovery"],
         )
         self.assertGreater(
-            MOBILE_STATION_OUTAGE_CHANNEL_TIMEOUT_SECONDS,
+            recovery["timeout_seconds"],
             420 + SIMULATOR_CAPABILITY_TIMEOUT_SECONDS,
         )
 
@@ -1309,9 +1317,10 @@ class MobileSimulatorContractTests(unittest.TestCase):
             provisioner,
             MobileSocialIOSSimulatorProvisioner,
         )
-        self.assertTrue(provisioner.requires_actor_reset)
+        self.assertTrue(provisioner.requires_fixture_mutation)
+        self.assertFalse(provisioner.resets_actor_continuity)
 
-    def test_mobile_social_ios_fixture_resets_actors_and_prekeys(
+    def test_mobile_social_ios_fixture_preserves_actors_and_prekeys(
         self,
     ) -> None:
         path = ENVIRONMENTS_DIR / "mobile-social-ios-simulator.yaml"
@@ -1367,6 +1376,10 @@ class MobileSimulatorContractTests(unittest.TestCase):
             ) as prepare_federation,
             patch(
                 "tooling.acceptance.provisioners.mobile_simulator."
+                "prepare_bound_friendships",
+            ) as prepare_friendships,
+            patch(
+                "tooling.acceptance.provisioners.mobile_simulator."
                 "require_station_reset_authority",
             ),
         ):
@@ -1388,17 +1401,20 @@ class MobileSimulatorContractTests(unittest.TestCase):
                 ("https://station.example", "station-four", "eve"),
             ],
         )
-        reset.assert_called_once_with(
-            "station-four",
-            ("alice", "bob", "eve"),
-            reset_authorized=True,
-        )
+        reset.assert_not_called()
+        self.assertFalse(any(
+            name.startswith("actor-fixture:")
+            for name, _ in provisioner._cleanup_handlers
+        ))
+        prepare_friendships.assert_called_once()
         prepare_federation.assert_called_once()
         payload = evidence.writes[-1][1]
         self.assertTrue(payload["reset"]["authorized"])
         station = payload["stations"]["station"]
         self.assertTrue(station["targetVerified"])
-        self.assertFalse(station["existingActorsVerified"])
+        self.assertTrue(station["existingActorsVerified"])
+        self.assertTrue(station["actorContinuityPreserved"])
+        self.assertFalse(payload["reset"]["actorContinuityReset"])
 
     def test_station_access_federation_boundary_prepares_fixture_context(
         self,
@@ -1505,6 +1521,17 @@ class MobileSimulatorContractTests(unittest.TestCase):
                     self._station_access_fixture()
                 )
                 with (
+                    patch(
+                        "tooling.acceptance.provisioners.mobile_simulator.resolve_service_profiles",
+                        return_value={"station": "four"},
+                    ),
+                    patch(
+                        "tooling.acceptance.fixtures.chat_reset_targets.require_reset_lease",
+                    ),
+                    patch(
+                        "tooling.acceptance.fixtures.chat_reset_targets._reviewed_profile",
+                        return_value={"profile": "four", "environment": "station-four"},
+                    ),
                     patch(
                         "tooling.acceptance.provisioners.mobile_simulator."
                         "require_station_reset_authority",
@@ -2533,12 +2560,14 @@ class MobileSimulatorContractTests(unittest.TestCase):
                 bindings,
                 provisioner._load_overlay(),
             )
+            cleanup_names = [name for name, _ in provisioner._cleanup_handlers]
+            self.assertIn("friend-request-fixture:station", cleanup_names)
+            self.assertNotIn("actor-fixture:station", cleanup_names)
+            for name, cleanup in provisioner._cleanup_handlers:
+                if name == "friend-request-fixture:station":
+                    cleanup()
 
-        reset.assert_called_once_with(
-            "chat-native-disposable-station",
-            ("alice", "bob"),
-            reset_authorized=True,
-        )
+        reset.assert_not_called()
         self.assertEqual(
             resolve_actor.call_args_list,
             [
@@ -2573,12 +2602,12 @@ class MobileSimulatorContractTests(unittest.TestCase):
             },
             {"station-direct"},
         )
-        prepare_friend_request.assert_called_once_with(
-            "chat-native-disposable-station",
-            "ptid:alice",
-            "ptid:bob",
-            reset_authorized=True,
-        )
+        self.assertEqual(prepare_friend_request.call_args_list, [
+            call(
+                "chat-native-disposable-station", "ptid:alice", "ptid:bob",
+                reset_authorized=True,
+            ),
+        ] * 2)
         self.assertTrue(
             actor_payload["stations"]["station"][
                 "friendRequestLifecyclePrepared"
@@ -3058,6 +3087,208 @@ class MobileSimulatorContractTests(unittest.TestCase):
             mobile_simulator_module.ChatMixedNativeProvisioner._desktop_profile_id(
                 "env", "a" * 60, "desktop-alice"
             )
+
+
+class MobileRecoveryArchivePreparationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path = ENVIRONMENTS_DIR / "mobile-direct-simulator.yaml"
+        self.overlay = json.loads(self.path.read_text())
+        self.contract = EnvironmentContract.from_yaml(self.path)
+        self.provisioner = MobileDirectSimulatorProvisioner(
+            self.contract, station_profiles={"station": "fiveArm"},
+        )
+        self.provisioner.bind_evidence_run(FakeEvidenceRun())
+        self.provisioner._manifest = SimpleNamespace(gate_id=MOBILE_RECOVERY_GATE_ID)
+        self.source = "a" * 40
+        self.base_contract = EnvironmentContract.from_yaml(
+            ENVIRONMENTS_DIR / "mobile-simulator.yaml",
+        )
+        purpose = f"Mobile archive replacement {self.provisioner.evidence_run.run_id}"
+        self.binding = {
+            "providerId": "new-provider", "name": f"{purpose} 1",
+            "profile": "fiveArm", "provenance": "machine-created",
+            "progress": "present", "content": None, "holders": [],
+            "sharedProfiles": [{"profile": "fiveArm", "purpose": purpose}],
+            "preparation": {
+                "requestId": f"archive-{self.provisioner.evidence_run.run_id}",
+                "beforeProviderIds": ["retained-alice", "retained-bob"],
+            },
+            "observation": {"providerId": "new-provider", "sessions": []},
+            "source": {"head": self.source, "workspaceDigest": "clean"},
+        }
+        self.owner = Mock(selections={
+            "sim-ios": {"profile": "fiveArm", "selector": "retained Alice"},
+            "sim-ios-peer": {"profile": "fiveArm", "selector": "retained Bob"},
+        })
+        self.owner.call.side_effect = [{}, self.binding]
+        self.stack = contextlib.ExitStack()
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch.object(
+            self.provisioner, "_load_overlay", return_value=self.overlay,
+        ))
+        self.stack.enter_context(patch.object(
+            self.provisioner, "_git_commit", return_value=self.source,
+        ))
+        self.stack.enter_context(patch.object(
+            self.provisioner, "_git_workspace_digest", return_value="clean",
+        ))
+        self.stack.enter_context(patch.object(
+            mobile_simulator_module.MobileIOSResources,
+            "from_environment", return_value=self.owner,
+        ))
+
+    def _prepare(self):
+        return self.provisioner._new_base_provisioner(self.base_contract, self.source)
+
+    def _reject_before_creation(self) -> None:
+        with self.assertRaises((ProvisioningError, BlockedError)):
+            self._prepare()
+        self.owner.call.assert_not_called()
+
+    def test_original_pair_remains_selected_and_one_empty_archive_client_is_prepared(self):
+        with patch.object(
+            mobile_simulator_module, "SelectedMobileSimulatorProvisioner",
+            wraps=SelectedMobileSimulatorProvisioner,
+        ) as factory:
+            base = self._prepare()
+        factory.assert_called_once()
+        original = tuple(client for client in load_mobile_simulator_spec().clients
+                         if client.platform == "ios")
+        self.assertEqual(base.selected_clients[:2], original)
+        self.assertEqual(base.selected_clients[2].id, "sim-ios-recovery")
+        self.assertEqual(len({client.storage_root for client in base.selected_clients}), 3)
+        self.assertEqual(
+            [client.id for client in self.provisioner._clients_for_gate(
+                MOBILE_RECOVERY_GATE_ID, self.overlay,
+            )], ["sim-ios", "sim-ios-peer"],
+        )
+        self.assertEqual(self.owner.call.call_args_list[0], call(
+            "resource-assign", "fiveArm", "--count", "1",
+            "--purpose", self.binding["sharedProfiles"][0]["purpose"],
+            "--create", "true", "--preparation-id",
+            self.binding["preparation"]["requestId"],
+        ))
+        selections = json.loads(base.build_environment["PT_IOS_RESOURCE_SELECTIONS_JSON"])
+        self.assertEqual(selections["sim-ios-peer"], self.owner.selections["sim-ios-peer"])
+        self.assertEqual(selections["sim-ios-recovery"]["selector"], self.binding["name"])
+
+    def test_effective_foreign_actor_override_rejects_before_creation(self):
+        self.overlay["gate_client_actor_bindings"] = {
+            MOBILE_RECOVERY_GATE_ID: {"sim-ios": "bob"},
+        }
+        self._reject_before_creation()
+
+    def test_effective_foreign_station_override_rejects_before_creation(self):
+        self.provisioner.contract = dataclasses.replace(
+            self.contract, services={
+                **self.contract.services, "other": self.contract.services["station"],
+            },
+        )
+        self.overlay["gate_client_service_bindings"] = {
+            MOBILE_RECOVERY_GATE_ID: {"sim-ios": "other"},
+        }
+        self._reject_before_creation()
+
+    def test_malformed_archive_metadata_rejects_before_creation(self):
+        for invalid in (None, [], "invalid"):
+            with self.subTest(metadata=invalid):
+                self.overlay["gate_archive_client_ids"] = invalid
+                self._reject_before_creation()
+
+    def test_missing_extra_or_duplicate_archive_ids_reject_before_creation(self):
+        for invalid in (None, [], ["sim-ios"], ["sim-ios-recovery"] * 2,
+                        ["sim-ios-recovery", "sim-ios-peer"]):
+            with self.subTest(ids=invalid):
+                self.overlay["gate_archive_client_ids"] = {MOBILE_RECOVERY_GATE_ID: invalid}
+                self._reject_before_creation()
+
+    def test_missing_or_duplicate_selected_source_rejects_before_creation(self):
+        selected = self.provisioner._clients_for_gate(MOBILE_RECOVERY_GATE_ID, self.overlay)
+        for clients in ((selected[1],), (*selected, selected[0])):
+            with self.subTest(clients=[client.id for client in clients]):
+                with patch.object(self.provisioner, "_clients_for_gate", return_value=clients):
+                    self._reject_before_creation()
+
+    def test_foreign_archive_actor_rejects_before_creation(self):
+        clients = self.contract.clients
+        self.provisioner.contract = dataclasses.replace(
+            self.contract, clients=(*clients[:2], dataclasses.replace(clients[2], actor="bob")),
+        )
+        self._reject_before_creation()
+
+    def test_stale_or_dirty_source_rejects_before_creation(self):
+        for method, value in (("_git_commit", "b" * 40),
+                              ("_git_workspace_digest", "dirty:changed")):
+            with self.subTest(method=method):
+                with patch.object(self.provisioner, method, return_value=value):
+                    self._reject_before_creation()
+
+    def test_created_binding_cannot_claim_foreign_source_or_retained_provider(self):
+        for key, invalid in (
+            ("source", {"head": "b" * 40, "workspaceDigest": "clean"}),
+            ("source", {"head": self.source, "workspaceDigest": "dirty:changed"}),
+            ("providerId", "retained-alice"),
+            ("content", {"purpose": "Development"}),
+            ("observation", {"providerId": "new-provider", "sessions": ["live"]}),
+            ("sharedProfiles", [{"profile": "other", "purpose": "foreign"}]),
+        ):
+            with self.subTest(field=key, invalid=invalid):
+                self.owner.call.reset_mock()
+                self.owner.call.side_effect = [{}, {**self.binding, key: invalid}]
+                with self.assertRaises(ProvisioningError):
+                    self._prepare()
+                self.assertEqual(self.owner.call.call_count, 2)
+
+    def test_source_drift_after_creation_rejects_even_if_binding_is_stale(self):
+        with patch.object(self.provisioner, "_git_commit", side_effect=[self.source, "b" * 40]):
+            with self.assertRaisesRegex(ProvisioningError, "source changed"):
+                self._prepare()
+        self.assertEqual(self.owner.call.call_count, 2)
+
+    def test_failed_creation_already_has_cleanup_and_never_acquires_retained_pair(self):
+        self.owner.call.side_effect = [BlockedError(
+            reason="creation interrupted", resource="machine-resource",
+        )]
+        with self.assertRaises(BlockedError):
+            self._prepare()
+        self.owner.call.side_effect = None
+        self.owner.call.return_value = {"devices": [self.binding]}
+        base_cleanup = Mock()
+        self.provisioner.register_cleanup("mobile-simulator-base", base_cleanup)
+        order = Mock()
+        order.attach_mock(base_cleanup, "base")
+        order.attach_mock(self.owner.acquire, "acquire")
+        order.attach_mock(self.owner.reclaim_created, "reclaim")
+        self.provisioner.cleanup()
+        self.assertEqual(order.mock_calls, [
+            call.base(),
+            call.acquire(["sim-ios-recovery"]),
+            call.reclaim(
+                "sim-ios-recovery",
+                preparation_id=self.binding["preparation"]["requestId"],
+            ),
+        ])
+        self.owner.release.assert_called_once()
+
+    def test_cleanup_without_created_device_never_acquires_or_reclaims(self):
+        self._prepare()
+        self.owner.call.side_effect = None
+        self.owner.call.return_value = {"devices": []}
+        self.provisioner.cleanup()
+        self.owner.acquire.assert_not_called()
+        self.owner.reclaim_created.assert_not_called()
+
+    def test_base_preparation_failure_still_reclaims_created_archive_device(self):
+        self._prepare()
+        self.owner.call.side_effect = None
+        self.owner.call.return_value = {"devices": [self.binding]}
+        self.provisioner.register_cleanup(
+            "mobile-simulator-base", Mock(side_effect=ProvisioningError("base failed")),
+        )
+        with self.assertRaisesRegex(ProvisioningError, "base failed"):
+            self.provisioner.cleanup()
+        self.owner.reclaim_created.assert_called_once()
+        self.owner.release.assert_called_once()
 
 
 class MobileStationLifecycleSimulatorProvisionerTests(unittest.TestCase):
@@ -4411,6 +4642,9 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
         active = {"bootstatus": 0, "install": 0, "xcodebuild": 0}
         maximum = {"bootstatus": 0, "install": 0, "xcodebuild": 0}
         build_boot_overlap = False
+        boot_workers_started = threading.Event()
+        native_build_started = threading.Event()
+        install_workers = threading.Barrier(2)
 
         def delayed_run(
             command: tuple[str, ...] | list[str],
@@ -4439,10 +4673,21 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
             with lock:
                 active[stage] += 1
                 maximum[stage] = max(maximum[stage], active[stage])
+                if active["bootstatus"] == 2:
+                    boot_workers_started.set()
                 if active["bootstatus"] and active["xcodebuild"]:
                     build_boot_overlap = True
             try:
-                time.sleep(0.05)
+                # Rendezvous measures overlap rather than the scheduler's 50ms window.
+                if stage == "bootstatus":
+                    if not native_build_started.wait(5):
+                        raise AssertionError("native build did not overlap the boot workers")
+                elif stage == "xcodebuild":
+                    native_build_started.set()
+                    if not boot_workers_started.wait(5):
+                        raise AssertionError("both boot workers did not overlap the native build")
+                elif stage == "install":
+                    install_workers.wait(5)
                 return original_run(
                     normalized,
                     cwd=cwd,
@@ -4550,6 +4795,36 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
                 command[:1] == ("xcodebuild",)
                 for command in self.executor.commands
             ),
+            2,
+        )
+        self.provisioner.cleanup()
+
+    def test_ios_build_cache_rebuilds_after_native_source_digest_changes(self) -> None:
+        first = self.provisioner.provision("mobile-simulator-access-e2e")
+        first_identity = first.to_dict()["mobileSimulator"]["applications"]["ios"][
+            "buildIdentity"
+        ]
+        self.provisioner.cleanup()
+        self.executor.ios_resource_source = {
+            "head": first_identity["sourceCommit"],
+            "workspaceDigest": "sha256:" + "c" * 64,
+        }
+
+        self.provisioner = self._new_provisioner()
+        second = self.provisioner.provision("mobile-simulator-access-e2e")
+        second_identity = second.to_dict()["mobileSimulator"]["applications"]["ios"][
+            "buildIdentity"
+        ]
+
+        self.assertEqual(first.source_commit, second.source_commit)
+        self.assertEqual(first.workspace_digest, second.workspace_digest)
+        self.assertEqual(second_identity["sourceCommit"], first_identity["sourceCommit"])
+        self.assertEqual(
+            second_identity["workspaceDigest"],
+            self.executor.ios_resource_source["workspaceDigest"],
+        )
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands),
             2,
         )
         self.provisioner.cleanup()
@@ -4903,6 +5178,51 @@ class MobileSimulatorProvisionerTests(unittest.TestCase):
         self.assertNotIn("chromedriver", manifest.to_dict()["mobileSimulator"])
         self.provisioner.cleanup()
 
+    def test_selected_ios_cache_preserves_exact_package_across_suites(self) -> None:
+        spec = load_mobile_simulator_spec(self.contract_path)
+        self.executor.ios_resource_source = {"head": "1" * 40, "workspaceDigest": "clean"}
+
+        def provision():
+            owner = TestSelectedMobileSimulatorProvisioner(
+                self.contract,
+                clients=tuple(client for client in spec.clients if client.platform == "ios"),
+                runtime_source_commit="1" * 40,
+                executor=self.executor,
+                repo_root=self.repo_root,
+                runtime_base=self.root / "selected-runtime",
+                runtime_cache_base=self.cache_root,
+                contract_path=self.contract_path,
+                status_reader=lambda url, timeout: {
+                    "value": {"build": {"version": "2.19.0"}}
+                },
+                sleep=lambda _: None,
+            )
+            manifest = owner.provision("selected-cache")
+            self.assertEqual(manifest.state, ProvisioningState.FIXTURE_READY)
+            application = manifest.to_dict()["mobileSimulator"]["applications"]["ios"]
+            owner.cleanup()
+            self.assertFalse(Path(application["artifact"]).exists())
+            return application
+
+        first = provision()
+        second = provision()
+        self.assertNotEqual(first["artifact"], second["artifact"])
+        self.assertEqual(first["sha256"], second["sha256"])
+        self.assertEqual(first["buildIdentity"], second["buildIdentity"])
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands), 1
+        )
+        derived_data = next(
+            Path(command[command.index("-derivedDataPath") + 1])
+            for command in self.executor.commands if command[:1] == ("xcodebuild",)
+        )
+        next(derived_data.glob("**/*.app/Peers")).write_text("tampered\n", encoding="utf-8")
+        third = provision()
+        self.assertNotEqual(first["buildIdentity"]["buildId"], third["buildIdentity"]["buildId"])
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands), 2
+        )
+
     def test_selected_build_preserves_exact_dirty_source_identity(self) -> None:
         spec = load_mobile_simulator_spec(self.contract_path)
         provisioner = TestSelectedMobileSimulatorProvisioner(
@@ -5101,11 +5421,15 @@ class MobileIOSLayoutSimulatorProvisionerTests(unittest.TestCase):
             ENVIRONMENTS_DIR / "mobile-ios-layout-simulator.yaml"
         )
         self.contract = EnvironmentContract.from_yaml(self.contract_path)
-        self.provisioner = FakeMobileIOSLayoutSimulatorProvisioner(
+        self.provisioner = self._new_provisioner()
+
+    def _new_provisioner(self) -> FakeMobileIOSLayoutSimulatorProvisioner:
+        return FakeMobileIOSLayoutSimulatorProvisioner(
             self.contract,
             executor=self.executor,
             repo_root=self.root,
             runtime_base=self.root / "runtime",
+            runtime_cache_base=self.root / "cache",
             contract_path=self.contract_path,
             base_contract_path=ENVIRONMENTS_DIR / "mobile-simulator.yaml",
             status_reader=lambda url, timeout: {
@@ -5122,6 +5446,26 @@ class MobileIOSLayoutSimulatorProvisionerTests(unittest.TestCase):
             get_provisioner(self.contract),
             MobileIOSLayoutSimulatorProvisioner,
         )
+
+    def test_layout_reuses_exact_source_bound_application_after_cleanup(self) -> None:
+        gate = "mobile-ios-simulator-layout-accessibility-e2e"
+        first = self.provisioner.provision(gate)
+        first_application = first.to_dict()["mobileSimulator"]["applications"]["ios"]
+        first_artifact = Path(first_application["artifact"])
+        self.provisioner.cleanup()
+        self.assertFalse(first_artifact.exists())
+
+        self.provisioner = self._new_provisioner()
+        second = self.provisioner.provision(gate)
+        second_application = second.to_dict()["mobileSimulator"]["applications"]["ios"]
+        self.assertEqual(
+            sum(command[:1] == ("xcodebuild",) for command in self.executor.commands),
+            1,
+        )
+        self.assertEqual(second_application["sha256"], first_application["sha256"])
+        self.assertEqual(second_application["buildIdentity"], first_application["buildIdentity"])
+        self.assertNotEqual(second_application["artifact"], first_application["artifact"])
+        self.provisioner.cleanup()
 
     def test_provision_emits_current_iphone_cell_without_android_resources(
         self,
@@ -5176,35 +5520,496 @@ class MobileNativeOutputCaptureTests(unittest.TestCase):
     def test_owned_output_generations_are_redacted_and_written_once(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             written: list[tuple[str, bytes, dict[str, Any]]] = []
+            identities: list[dict[str, Any]] = []
+            device_root = Path(raw) / "simulator-data"
+            device_root.mkdir()
+            directory = Path(raw) / "native-output"
+            native_directory = device_root / directory.absolute().relative_to("/")
             owner = SimpleNamespace(
                 _raw_authority_values=lambda: ("test-session-secret",),
-                evidence_run=SimpleNamespace(write_bytes=lambda path, data, **kwargs:
-                                             written.append((path, data, kwargs))),
+                evidence_run=SimpleNamespace(
+                    write_bytes=lambda path, data, **kwargs: written.append((path, data, kwargs)),
+                    write_json=lambda path, data, **kwargs: identities.append(data),
+                ),
             )
             from tooling.acceptance.gates.mobile.simulator_native_output import ios_native_output_callbacks
             launch, capture = ios_native_output_callbacks(
-                directory=Path(raw) / "native-output", client_id="sim-ios", device="owned-simulator",
+                directory=directory, client_id="sim-ios", device="owned-simulator",
                 application_id="com.peers.touch.mobile", writer=owner.evidence_run,
                 sensitive_values=owner._raw_authority_values(),
             )
+
+            def native_command(command, **kwargs):
+                if command[2] == "getenv":
+                    return SimpleNamespace(returncode=0, stdout=str(device_root), stderr="")
+                if command[2] == "launch":
+                    return SimpleNamespace(
+                        returncode=0, stdout=f"com.peers.touch.mobile: {1000 + generation}", stderr="",
+                    )
+                self.assertEqual(command[2], "spawn")
+                kwargs["stdout"].write("station-route test-session-secret unified diagnostic")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
             with patch.object(mobile_simulator_module.subprocess, "run",
-                              return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as run:
+                              side_effect=native_command) as run:
                 for generation in (1, 2):
                     launch()
                     argv = run.call_args.args[0]
                     self.assertEqual(argv[-2:], ("owned-simulator", "com.peers.touch.mobile"))
                     self.assertIn("--terminate-running-process", argv)
-                    root = Path(raw) / "native-output"
-                    (root / f"{generation}-stdout.log").write_text("station-route test-session-secret failed")
-                    (root / f"{generation}-stderr.log").write_text("native diagnostic")
+                    native_directory.mkdir(parents=True, exist_ok=True)
+                    (native_directory / f"{generation}-stdout.log").write_text(
+                        "station-route test-session-secret failed",
+                    )
+                    (native_directory / f"{generation}-stderr.log").write_text("native diagnostic")
                     capture()
                     capture()
-                    self.assertEqual(len(written), generation * 2)
-                self.assertEqual(run.call_count, 2)
-            self.assertEqual(len({path for path, _, _ in written}), 4)
+                    self.assertEqual(len(written), generation * 3)
+                    self.assertFalse(native_directory.exists())
+                self.assertEqual(run.call_count, 6)
+            self.assertEqual(len({path for path, _, _ in written}), 6)
             self.assertTrue(all(b"test-session-secret" not in data for _, data, _ in written))
             self.assertIn(b"station-route", written[0][1])
             self.assertEqual(written[0][2]["role"], "mobile-native-stdout/sim-ios/1")
+            self.assertEqual([item["processId"] for item in identities], [1001, 1002])
+
+
+class AppiumMachineLeaseBoundaryTests(unittest.TestCase):
+    @staticmethod
+    def owner(executor, ios_environment=None):
+        owner = object.__new__(MobileSimulatorProvisioner)
+        owner.repo_root = Path(__file__).resolve().parents[3]
+        owner.executor = executor
+        owner._ios_resources = SimpleNamespace(
+            child_environment=lambda: dict(ios_environment or {}),
+        )
+        owner.monotonic = time.monotonic
+        owner.sleep = time.sleep
+        owner.status_reader = lambda *_: {"value": {"build": {"version": "2.19.0"}}}
+        callbacks = []
+        owner.register_cleanup = lambda name, callback: callbacks.append((name, callback))
+        spec = SimpleNamespace(
+            appium_ownership="provisioner", appium_executable="appium",
+            appium_host="127.0.0.1", appium_status_path="/status",
+            appium_expected_version="2.19.0", appium_startup_timeout_seconds=2,
+        )
+        return owner, spec, callbacks
+
+    def test_appium_only_drops_machine_projection_after_ios_environment_merge(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as raw:
+            executor = Mock()
+            executor.start.return_value.poll.return_value = None
+            environment = {
+                **os.environ,
+                "PT_MACHINE_LEASE_STACK_JSON": '[{"fd":901}]',
+                "PT_MACHINE_LEASE_FD": "901",
+                "PT_MACHINE_LEASE_ID": "parent-lease",
+                "PT_MACHINE_LEASE_RESET_SCOPE": "exact-parent-scope",
+                "PT_ACCEPTANCE_RUN_ID": "retained-run",
+                "APPIUM_HOME": str(Path(raw) / "appium-home"),
+            }
+            ios_environment = {
+                "PT_MACHINE_LEASE_STACK_JSON": '[{"fd":901},{"fd":902}]',
+                "PT_IOS_RESOURCE_BINDINGS_JSON": '{"bound":true}',
+            }
+            owner, spec, callbacks = self.owner(executor, ios_environment)
+            try:
+                owner._ready_appium(spec, environment, Path(raw))
+                started = executor.start.call_args.kwargs["env"]
+                self.assertFalse(any(key.startswith("PT_MACHINE_LEASE_") for key in started))
+                self.assertEqual(started["PT_ACCEPTANCE_RUN_ID"], "retained-run")
+                self.assertEqual(started["APPIUM_HOME"], environment["APPIUM_HOME"])
+                self.assertEqual(started["PT_IOS_RESOURCE_BINDINGS_JSON"], '{"bound":true}')
+                self.assertEqual(environment["PT_MACHINE_LEASE_STACK_JSON"], '[{"fd":901}]')
+                self.assertEqual(environment["PT_MACHINE_LEASE_RESET_SCOPE"], "exact-parent-scope")
+                self.assertEqual(ios_environment["PT_MACHINE_LEASE_STACK_JSON"], '[{"fd":901},{"fd":902}]')
+                self.assertEqual([name for name, _ in callbacks],
+                                 ["port:appium", "appium-log", "appium-process"])
+            finally:
+                executor.start.return_value.stop()
+
+    @unittest.skipUnless(hasattr(__import__("os"), "fork"), "POSIX descriptor inheritance")
+    def test_interrupted_appium_parent_does_not_leave_an_orphan_holding_lease(self):
+        import fcntl
+        import os
+        import signal
+        import sys
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            lock_path = root / "fixture.lease"
+            pid_path = root / "worker.pid"
+            child = os.fork()
+            if child == 0:
+                try:
+                    handle = lock_path.open("a+")
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                    environment = {
+                        **os.environ,
+                        "PT_MACHINE_LEASE_STACK_JSON": json.dumps([{"fd": handle.fileno()}]),
+                        "PT_MACHINE_LEASE_FD": str(handle.fileno()),
+                    }
+
+                    class ProbeExecutor(mobile_simulator_module.SubprocessExecutor):
+                        def start(self, command, *, cwd, env, log_path):
+                            process = super().start(
+                                [sys.executable, "-c", "import time; time.sleep(30)"],
+                                cwd=cwd, env=env, log_path=log_path,
+                            )
+                            pid_path.write_text(str(process._process.pid), encoding="ascii")
+                            return process
+
+                    owner, spec, _ = self.owner(ProbeExecutor())
+                    owner._ready_appium(spec, environment, root)
+                    os._exit(0)
+                except BaseException:
+                    import traceback
+                    traceback.print_exc()
+                    os._exit(2)
+            worker = None
+            try:
+                _, status = os.waitpid(child, 0)
+                self.assertEqual(os.waitstatus_to_exitcode(status), 0)
+                worker = int(pid_path.read_text(encoding="ascii"))
+                self.assertEqual(os.getpgid(worker), worker)
+                os.kill(worker, 0)
+                with lock_path.open("a+") as contender:
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_UN)
+            finally:
+                if worker is None and pid_path.exists():
+                    worker = int(pid_path.read_text(encoding="ascii"))
+                if worker is not None:
+                    mobile_simulator_module._SubprocessHandle._signal_process(worker, signal.SIGTERM)
+                    deadline = time.monotonic() + 2
+                    while time.monotonic() < deadline:
+                        try:
+                            os.kill(worker, 0)
+                        except ProcessLookupError:
+                            break
+                        time.sleep(.01)
+                    else:
+                        mobile_simulator_module._SubprocessHandle._signal_process(worker, signal.SIGKILL)
+
+    @unittest.skipUnless(hasattr(__import__("os"), "fork"), "POSIX descriptor inheritance")
+    def test_generic_consumer_retains_descriptor_until_original_process_cleanup(self):
+        import fcntl
+        import os
+        import sys
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            lock_path = root / "fixture.lease"
+            handle = lock_path.open("a+")
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            environment = {
+                **os.environ,
+                "PT_MACHINE_LEASE_STACK_JSON": json.dumps([{"fd": handle.fileno()}]),
+            }
+            process = None
+            try:
+                process = mobile_simulator_module.SubprocessExecutor().start(
+                    [sys.executable, "-c", "import time; time.sleep(30)"],
+                    cwd=Path(__file__).resolve().parents[3], env=environment,
+                    log_path=root / "consumer.log",
+                )
+                handle.close()
+                with lock_path.open("a+") as contender:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                process.stop()
+                with lock_path.open("a+") as contender:
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(contender.fileno(), fcntl.LOCK_UN)
+            finally:
+                if not handle.closed:
+                    handle.close()
+                if process is not None:
+                    process.stop()
+
+
+class OwnedMobileProcessCleanupTests(unittest.TestCase):
+    def test_direct_recovery_abort_uses_original_root_without_invented_instance_attribute(self):
+        owner = object.__new__(MobileDirectSimulatorProvisioner)
+        process = Mock()
+        process.force_stop.return_value = True
+        owner._base_runtime_owner = SimpleNamespace(_owned_appium_process=process)
+        owner._base_manifest = SimpleNamespace(simulator_resources={
+            "appium": {"owned": True},
+            "applications": {"ios": {"id": "com.test.mobile"}},
+            "clients": {
+                "sim-ios": {"platform": "ios", "device": "original-source"},
+                "sim-ios-peer": {"platform": "ios", "device": "original-peer"},
+            },
+        })
+        self.assertFalse(hasattr(owner, "repo_root"))
+        with patch.dict(mobile_simulator_module.os.environ, {
+            "PT_MOBILE_IOS_WDA_BUNDLE_ID": "com.test.wda",
+        }), patch.object(mobile_simulator_module.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(returncode=0)
+            self.assertTrue(owner._abort_recovery_native_io(time.monotonic() + 5))
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ("xcrun", "simctl", "terminate", device, bundle)
+            for device in ("original-source", "original-peer")
+            for bundle in ("com.test.wda.xctrunner", "com.test.mobile")
+        ])
+        self.assertTrue(all(
+            c.kwargs["cwd"] == mobile_simulator_module.REPO_ROOT
+            for c in run.call_args_list
+        ))
+
+    def test_exited_leader_still_kills_and_verifies_reparented_group_child(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        output = Mock()
+        handle = mobile_simulator_module._SubprocessHandle(process, output)
+        handle._leader_birth = "Sun Nov 29 21:00:00 2026"
+        handle._owned_children[4242] = handle._leader_birth
+        rows = [
+            mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4242 1 4241 S Sun Nov 29 21:00:00 2026\n", stderr="",
+            ),
+            mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4242 1 4241 S Sun Nov 29 21:00:00 2026\n", stderr="",
+            ),
+            mobile_simulator_module.CommandResult(returncode=0, stdout="", stderr=""),
+        ]
+        with patch.object(mobile_simulator_module.subprocess, "run", side_effect=rows), patch.object(
+            mobile_simulator_module.os, "killpg",
+        ) as group:
+            self.assertTrue(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_called_once_with(4241, mobile_simulator_module.signal.SIGKILL)
+        output.close.assert_not_called()
+
+    def test_surviving_child_or_unknown_inspection_never_reports_success(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        for response in [
+            mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4242 1 4241 S Sun Nov 29 21:00:00 2026\n", stderr="",
+            ),
+            mobile_simulator_module.CommandResult(returncode=1, stdout="", stderr="failed"),
+        ]:
+            with self.subTest(returncode=response.returncode), patch.object(
+                mobile_simulator_module.subprocess, "run", return_value=response,
+            ), patch.object(mobile_simulator_module.os, "killpg"):
+                handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+                handle._owned_children[4242] = "Sun Nov 29 21:00:00 2026"
+                self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + .03))
+
+    def test_reused_leader_pid_is_not_signalled(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(
+                returncode=0, stdout="4241 1 4241 S Sun Nov 29 22:00:00 2026\n", stderr="",
+            ),
+        ), patch.object(mobile_simulator_module.os, "killpg") as group:
+            handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+            self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_not_called()
+
+    @unittest.skipUnless(hasattr(__import__("os"), "fork"), "POSIX process groups")
+    def test_real_reparented_process_group_is_stopped_after_leader_exit(self):
+        import os
+        import sys
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            child_path = root / "child.pid"
+            handle = mobile_simulator_module.SubprocessExecutor().start(
+                [sys.executable, "-c",
+                 "import os,signal,sys,time; from pathlib import Path; "
+                 "pid=os.fork(); "
+                 "(Path(sys.argv[1]).write_text(str(pid)),time.sleep(.3)) if pid else signal.pause()",
+                 str(child_path)],
+                cwd=Path(__file__).resolve().parents[3], env=os.environ,
+                log_path=root / "nonproduct-process.log",
+            )
+            child_pid = None
+            try:
+                deadline = time.monotonic() + 3
+                while handle.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertIsNotNone(handle.poll())
+                child_pid = int(child_path.read_text())
+                self.assertEqual(os.getpgid(child_pid), handle._process_group)
+                self.assertTrue(handle.force_stop(deadline_monotonic=time.monotonic() + 3))
+                completed = mobile_simulator_module.subprocess.run(
+                    ["ps", "-p", str(child_pid), "-o", "stat="],
+                    capture_output=True, text=True, check=False, timeout=1,
+                )
+                self.assertTrue(not completed.stdout.strip() or completed.stdout.strip().startswith("Z"))
+            finally:
+                if child_pid is not None:
+                    mobile_simulator_module._SubprocessHandle._signal_process(
+                        child_pid, mobile_simulator_module.signal.SIGKILL,
+                    )
+                handle.force_stop(deadline_monotonic=time.monotonic() + 1)
+                handle.stop()
+
+    def test_descendant_of_reparented_group_member_in_another_group_is_stopped(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        process.poll.return_value = -9
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        birth = "Sun Nov 29 21:00:00 2026"
+        handle._owned_children[4242] = birth
+        snapshot = f"4242 1 4241 S {birth}\n4243 4242 4243 Ss {birth}\n"
+        with patch.object(
+            mobile_simulator_module.subprocess, "run", side_effect=[
+                mobile_simulator_module.CommandResult(returncode=0, stdout=value, stderr="")
+                for value in (snapshot, snapshot, "")
+            ],
+        ), patch.object(mobile_simulator_module.os, "killpg") as group, patch.object(
+            mobile_simulator_module.os, "kill",
+        ) as child:
+            self.assertTrue(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_called_once_with(4241, mobile_simulator_module.signal.SIGKILL)
+        child.assert_called_once_with(4243, mobile_simulator_module.signal.SIGKILL)
+
+    def test_inspection_timeout_still_enters_original_force_escalation(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241)
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        with patch.object(handle, "_owned_processes", return_value={}), patch.object(
+            handle, "_signal_owned",
+        ), patch.object(
+            handle, "_wait_stopped", side_effect=mobile_simulator_module.subprocess.TimeoutExpired("ps", 10),
+        ), patch.object(handle, "force_stop", return_value=True) as force:
+            handle.stop()
+        force.assert_called_once()
+
+    def test_recycled_zombie_leader_and_foreign_group_are_not_signalled(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        process.poll.return_value = -9
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        handle._leader_birth = "Sun Nov 29 21:00:00 2026"
+        rows = ("4241 1 4241 Z Sun Nov 29 22:00:00 2026\n"
+                "4242 4241 4241 S Sun Nov 29 22:00:00 2026\n")
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout=rows, stderr=""),
+        ), patch.object(mobile_simulator_module.os, "killpg") as group:
+            self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_not_called()
+
+    def test_malformed_successful_inspection_does_not_prove_stopped(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        process.poll.return_value = -9
+        handle = mobile_simulator_module._SubprocessHandle(process, Mock())
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout="malformed", stderr=""),
+        ), patch.object(mobile_simulator_module.os, "killpg") as group:
+            self.assertFalse(handle.force_stop(deadline_monotonic=time.monotonic() + 1))
+        group.assert_not_called()
+
+    def test_parsing_at_deadline_neither_signals_group_nor_confirms_stop(self):
+        from unittest.mock import Mock, patch
+
+        clock = [0.0]
+        birth = "Sun Nov 29 21:00:00 2026"
+        snapshot = f"4242 1 4241 S {birth}\n"
+
+        class LateSnapshot(str):
+            def splitlines(self):
+                clock[0] = 1.01
+                return super().splitlines()
+
+        for late_confirmation in (False, True):
+            with self.subTest(confirmation=late_confirmation):
+                clock[0] = 0.0
+                process = Mock(pid=4241, returncode=-9)
+                process.poll.return_value = -9
+                output = Mock()
+                with patch.object(
+                    mobile_simulator_module.subprocess, "run",
+                    return_value=mobile_simulator_module.CommandResult(
+                        returncode=0, stdout="", stderr="",
+                    ),
+                ):
+                    handle = mobile_simulator_module._SubprocessHandle(process, output)
+                handle._owned_children[4242] = birth
+                replies = [snapshot, snapshot, LateSnapshot("")] if late_confirmation else [
+                    snapshot, LateSnapshot(snapshot),
+                ]
+                with patch.object(
+                    mobile_simulator_module.time, "monotonic", side_effect=lambda: clock[0],
+                ), patch.object(
+                    mobile_simulator_module.subprocess, "run", side_effect=[
+                        mobile_simulator_module.CommandResult(returncode=0, stdout=value, stderr="")
+                        for value in replies
+                    ],
+                ), patch.object(mobile_simulator_module.os, "killpg") as group:
+                    self.assertFalse(handle.force_stop(deadline_monotonic=1.0))
+                self.assertEqual(group.call_count, int(late_confirmation))
+                output.close.assert_not_called()
+
+    def test_poll_crossing_deadline_cannot_confirm_stop(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        output = Mock()
+        handle = mobile_simulator_module._SubprocessHandle(process, output)
+        clock = [0.0]
+
+        def late_poll():
+            clock[0] = 1.01
+            return -9
+
+        process.poll.side_effect = late_poll
+        with patch.object(
+            mobile_simulator_module.time, "monotonic", side_effect=lambda: clock[0],
+        ), patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout="", stderr=""),
+        ):
+            self.assertFalse(handle.force_stop(deadline_monotonic=1.0))
+        output.close.assert_not_called()
+
+    def test_force_stop_leaves_output_finalization_to_original_stop_owner(self):
+        from unittest.mock import Mock, patch
+        process = Mock(pid=4241, returncode=-9)
+        process.poll.return_value = -9
+        output = Mock()
+        clock = [0.99]
+
+        def slow_close():
+            clock[0] = 1.01
+
+        output.close.side_effect = slow_close
+        with patch.object(
+            mobile_simulator_module.subprocess, "run",
+            return_value=mobile_simulator_module.CommandResult(returncode=0, stdout="", stderr=""),
+        ):
+            handle = mobile_simulator_module._SubprocessHandle(process, output)
+            with patch.object(
+                mobile_simulator_module.time, "monotonic", side_effect=lambda: clock[0],
+            ):
+                self.assertTrue(handle.force_stop(deadline_monotonic=1.0))
+                self.assertLess(clock[0], 1.0)
+            output.close.assert_not_called()
+            handle.stop()
+        output.close.assert_called_once()
+
+    def test_failed_original_stop_keeps_output_open(self):
+        from unittest.mock import Mock, patch
+        output = Mock()
+        handle = mobile_simulator_module._SubprocessHandle(Mock(pid=4241), output)
+        with patch.object(handle, "_owned_processes", return_value={}), patch.object(
+            handle, "_signal_owned",
+        ), patch.object(handle, "_wait_stopped", return_value=False), patch.object(
+            handle, "force_stop", return_value=False,
+        ), self.assertRaises(mobile_simulator_module.ProvisioningError):
+            handle.stop()
+        output.close.assert_not_called()
 
 
 if __name__ == "__main__":

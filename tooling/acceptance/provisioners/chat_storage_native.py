@@ -267,7 +267,7 @@ class ChatStorageNativeProvisioner(HomeStationProvisioner):
                 resource="desktop-acceptance-binary:smoke",
             )
             return manifest
-        except (BlockedError, ValueError, subprocess.TimeoutExpired) as error:
+        except (BlockedError, subprocess.TimeoutExpired) as error:
             blocked = (
                 error
                 if isinstance(error, BlockedError)
@@ -280,7 +280,7 @@ class ChatStorageNativeProvisioner(HomeStationProvisioner):
                 )
             )
             return self._blocked(
-                manifest,
+                self._manifest,
                 reason=blocked.reason,
                 resource=blocked.resource,
                 diagnostic=blocked.diagnostic,

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Badge, Button, Empty, Icon, Spin, TextField } from '@peers-touch/ui';
+import { Badge, Button, Empty, geometry, Icon, Spin, TextField } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
 import { BoundedList } from '../../components/BoundedList';
@@ -160,6 +160,7 @@ export function ChatConversationListPageContent({
                 <div className="conversation-list">
                   {rows.map((item) => {
                     const conversation = item.conversation as MobileConversation;
+                    const title = conversationTitle(conversation);
                     const {
                       preference: preferenceState,
                       updatedAt,
@@ -186,26 +187,30 @@ export function ChatConversationListPageContent({
                         onClick={() => onOpenConversation(conversation)}
                       >
                         <span className="conversation-row">
-                          <span className="conversation-avatar-frame">
-                            <MobileAvatar src={conversationAvatar(conversation)} size={48}>
-                              {conversationTitle(conversation).slice(0, 1)}
-                            </MobileAvatar>
+                          <Badge count={visibleUnread} className="conversation-row-avatar">
+                            <MobileAvatar
+                              src={conversationAvatar(conversation)}
+                              name={title}
+                              identityKey={conversation.kind === 'friend'
+                                ? conversation.conversation.peerPtid
+                                : conversation.conversation.projection.conversationId}
+                              {...geometry.avatar.catalog}
+                            />
                             {conversation.kind === 'friend' && conversation.conversation.peerOnline
                               ? <span className="conversation-online-dot" aria-hidden="true" />
                               : null}
-                          </span>
+                          </Badge>
                           <span className="conversation-body">
                             <span className="conversation-title-row">
                               {preferenceState?.sticky ? <Icon iconId="pin" size={12} className="conversation-state-icon" /> : null}
-                              <strong>{conversationTitle(conversation)}</strong>
+                              <strong>{title}</strong>
                               {conversation.kind === 'group' ? <Icon iconId="users" size={12} className="conversation-state-icon" /> : null}
                               {preferenceState?.muted ? <Icon iconId="bell-off" size={12} className="conversation-state-icon" /> : null}
                             </span>
-                            <span className="conversation-preview">{conversationPreview(conversation, t)}</span>
-                          </span>
-                          <span className="conversation-meta">
-                            <span className="conversation-time">{formatRelativeTime(updatedAt, t)}</span>
-                            {visibleUnread > 0 ? <Badge count={visibleUnread} className="conversation-badge" /> : null}
+                            <span className="conversation-preview-row">
+                              <span className="conversation-preview">{conversationPreview(conversation, t)}</span>
+                              <span className="conversation-time">{formatRelativeTime(updatedAt, t)}</span>
+                            </span>
                           </span>
                         </span>
                       </div>

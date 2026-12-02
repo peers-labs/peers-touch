@@ -18,10 +18,6 @@ async function openSocialResource(
   }
   if (!current()) throw new Error('search.error.resourceUnavailable');
   const commentId = comment ? resource.id : undefined;
-  useMomentsNavigationStore.getState().setView(previous => ({
-    kind: 'detail', postId, commentId, from: previous.kind === 'tab' ? previous.tab : previous.from,
-  }));
-  navigation.navigateTo('moments');
   await ensureMomentDetailProjection(postId, { origin, commentId });
   if (!current()) throw new Error('search.error.resourceUnavailable');
   const state = useMomentsStore.getState();
@@ -35,6 +31,12 @@ async function openSocialResource(
       : selectMomentComments(state, postId).some(row => row.id === commentId);
     if (!found) throw new Error('search.error.resourceUnavailable');
   }
+  // Finish the original read before handing off. Search closes in the same
+  // task, before the original comment consumes its one-shot focus on paint.
+  useMomentsNavigationStore.getState().setView(previous => ({
+    kind: 'detail', postId, commentId, from: previous.kind === 'tab' ? previous.tab : previous.from,
+  }));
+  navigation.navigateTo('moments');
 }
 
 export const openDeviceSocialResource = (

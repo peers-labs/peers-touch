@@ -1,10 +1,11 @@
 import { memo, useState } from 'react';
+import { create } from '@bufbuild/protobuf';
 import { useTranslation } from 'react-i18next';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
-import { Button, Dialog, MomentAuthor, MomentCard as PeerMomentCard } from '@peers-touch/ui';
-import { ExternalLink, MapPin, Pencil, Trash2 } from 'lucide-react';
+import { Button, Dialog, MomentAuthor, MomentCard as PeerMomentCard, MomentOriginalLink, MomentShareDialog } from '@peers-touch/ui';
+import { ExternalLink, MapPin, Pencil, Share2, Trash2 } from 'lucide-react';
 import {
-  Audience_Kind, RelationshipReason_Kind, ReactionKind,
+  Audience_Kind, AudienceSchema, RelationshipReason_Kind, ReactionKind,
   type FeedObjectExplanation, type Post, type ReactionSummary,
 } from '../../gen/proto/domain/social/post_pb';
 import { MomentAttachments, MomentVideoAttachment } from './MomentAttachments';
@@ -14,22 +15,23 @@ import { MomentCommentsSection } from './MomentCommentsSection';
 import { PrivateMediaGrid } from './PrivateMediaGrid';
 import { UserSquareAvatar } from '../common/UserSquareAvatar';
 import { useActorIdentity } from '../common/useActorIdentity';
-import { useActiveMomentsFederationSlice, useActivePrivateMomentsSlice } from './useActiveMomentsStore';
+import { useActiveMomentsFederationSlice, useActiveMomentsStore, useActivePrivateMomentsSlice } from './useActiveMomentsStore';
 import { isReadablePrivateMomentProjection, privateDeliveryNoticeState } from '../../services/privateMomentsNative';
 import { SocialActionBar, SocialPrivateState, SocialTrustMeta } from './surfaces';
 import { formatMomentTime } from './momentTime';
 import { projectPrivateReactionRecovery } from '../../store/privateMoments';
 import { useMomentsNavigationStore } from '../../store/momentsNavigation';
 import { momentResourceKey } from '../../store/momentsTimeline';
+import { resolvePublicMomentOriginal } from '../../runtimes/momentsRuntime';
+import { publicFeedErrorKey, publicPostReferenceParts } from '@peers-touch/client-social-feed';
 
 interface MomentCardProps {
   post: Post; reactions?: ReactionSummary[]; explanation?: FeedObjectExplanation;
   viewerActorPtid?: string; surface?: 'home' | 'federated' | 'profile' | 'circle';
-  onOpen?: (postId: string) => void; defaultCommentsOpen?: boolean; targetCommentId?: string;
+  onOpen?: (postId: string, publicFeedRef?: string) => void; defaultCommentsOpen?: boolean; targetCommentId?: string;
   onReact?: (postId: string, kind: ReactionKind, operationId: string) => Promise<void> | void;
   onUnreact?: (postId: string, kind: ReactionKind | undefined, operationId: string) => Promise<void> | void;
   onAuthorClick?: (actorPtid: string) => void; onDelete?: (postId: string) => Promise<void> | void;
-  embedded?: boolean;
 }
 
 const audienceKeys: Partial<Record<Audience_Kind, string>> = {
@@ -58,7 +60,7 @@ function bodyText(post: Post): string {
 /** Native/Proto adapter. The shared MomentCard owns the complete visible card anatomy. */
 export const MomentCard = memo(function MomentCard({ post, reactions, explanation, viewerActorPtid,
   surface = 'home', onOpen, defaultCommentsOpen = true, targetCommentId, onReact, onUnreact,
-  onAuthorClick, onDelete, embedded }: MomentCardProps) {
+  onAuthorClick, onDelete }: MomentCardProps) {
   const { t } = useTranslation('moments');
   const createdAtMillis = post.createdAt === undefined ? undefined
     : Number(post.createdAt.seconds) * 1000 + post.createdAt.nanos / 1_000_000;
@@ -75,14 +77,15 @@ export const MomentCard = memo(function MomentCard({ post, reactions, explanatio
     }));
   const recoveryState = { scope, platform, postsById, reactionLiveFlights };
   const resourceKey = momentResourceKey(post);
-  const commentsKey = embedded ? `embedded:${resourceKey}` : resourceKey;
-  const commentsOpen = useMomentsNavigationStore(state => state.commentsOpen[commentsKey] ?? defaultCommentsOpen);
+  const commentsOpen = useMomentsNavigationStore(state => state.commentsOpen[resourceKey] ?? defaultCommentsOpen);
   const setCommentsOpen = useMomentsNavigationStore(state => state.setCommentsOpen);
   const commentFocusIntent = useMomentsNavigationStore(state => state.commentFocusIntent);
   const [commentsMounted, setCommentsMounted] = useState(commentsOpen);
   if (commentsOpen && !commentsMounted) setCommentsMounted(true);
   const [deleteOpen, setDeleteOpen] = useState(false), [deleting, setDeleting] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const createPost = useActiveMomentsStore(state => state.createPost);
   const authorPtid = post.authorPtid || post.author?.id || '';
   const identity = useActorIdentity(authorPtid, { requireCanonicalProfile: true });
   const name = identity.displayName || t('moments.author.unknown');
@@ -104,9 +107,11 @@ export const MomentCard = memo(function MomentCard({ post, reactions, explanatio
     ? reasonKeys[explanation.relationshipReason.kind] ?? fallbackReason : fallbackReason;
   const content = post.content;
   const images = !isPrivate && (content.case === 'imagePost' || content.case === 'locationPost') ? content.value.images : [];
-  const original = !isPrivate && content.case === 'repostPost' ? content.value.originalPost : undefined;
+  const originalRef = !isPrivate && content.case === 'repostPost' ? content.value.originalPostId : '';
   const delivery = privateDeliveryNoticeState(projection?.remoteDeliveryState);
   const canEdit = isSelf && !isPrivate && Boolean(post.publicFeedRef) && !post.isDeleted;
+  const canShare = !post.isDeleted && !isPrivate && post.audience?.kind === Audience_Kind.PUBLIC
+    && Boolean(publicPostReferenceParts(post.publicFeedRef));
   const shownReactions = isPrivate && projection?.reactionsHydrated ? projection.reactions ?? [] : reactions ?? post.reactions;
   const unavailable = isPrivate && !readable;
   const react = async (kind: ReactionKind, operationId: string) => {
@@ -124,7 +129,7 @@ export const MomentCard = memo(function MomentCard({ post, reactions, explanatio
     catch { feedback.error(t('moments.delete.error')); }
     finally { setDeleting(false); }
   };
-  return <PeerMomentCard postId={post.id} text={text} embedded={embedded}
+  return <PeerMomentCard postId={post.id} text={text}
     data-moments-comments-region={post.id}
     data-author-ptid={authorPtid}
     data-self={isSelf ? 'true' : 'false'}
@@ -179,8 +184,10 @@ export const MomentCard = memo(function MomentCard({ post, reactions, explanatio
         <a href={privateContent.url} target="_blank" rel="noreferrer">{privateContent.title}</a></p>}
       {privateContent?.kind === 'LOCATION' && <p><MapPin size={15} /> {privateContent.name}
         {privateContent.address && <span> · {privateContent.address}</span>}</p>}
-      {original && <blockquote><MomentCard post={original} embedded defaultCommentsOpen={false}
-        viewerActorPtid={viewerActorPtid} onAuthorClick={onAuthorClick} /></blockquote>}
+      {originalRef && onOpen && publicPostReferenceParts(originalRef) && (
+        <MomentOriginalLink key={originalRef} postId={post.id} reference={originalRef} resolve={resolvePublicMomentOriginal}
+          onOpen={onOpen} label={t('moments.share.openOriginal')} unavailable={t('moments.share.unavailable')} />
+      )}
     </>}
     actions={<SocialActionBar postId={post.id} reactions={shownReactions} commentCount={Number(post.stats?.commentsCount ?? 0n)}
       commentsOpen={commentsOpen} reactionCommands={isPrivate ? Object.values(reactionCommands).filter(command =>
@@ -190,12 +197,23 @@ export const MomentCard = memo(function MomentCard({ post, reactions, explanatio
         try { await retryReaction(post.id, '', kind, commandId); } catch { feedback.error(t('moments.reaction.retryUnavailable')); }
       } : undefined}
       onReact={!unavailable && onReact ? react : undefined} onUnreact={!unavailable && onUnreact ? unreact : undefined}
-      onOpenComments={() => setCommentsOpen(commentsKey, !commentsOpen)} />}
+      trailingAction={canShare && <Button actionId={`moment.share.${post.id}`} emphasis="quiet" density="compact"
+        leading={<Share2 size={14} />} aria-label={t('moments.share.action')} title={t('moments.share.action')}
+        data-acceptance-id="social-share-open" onActivate={() => setShareOpen(true)} />}
+      onOpenComments={() => setCommentsOpen(resourceKey, !commentsOpen)} />}
     commentsOpen={commentsOpen}
     comments={commentsMounted && !unavailable ? <MomentCommentsSection postId={post.id} isPrivate={isPrivate}
       active={commentsOpen} draftPostId={resourceKey} targetIntent={commentFocusIntent}
       viewerActorPtid={viewerActorPtid} targetCommentId={targetCommentId} onAuthorClick={onAuthorClick} /> : undefined}
     dialogs={<>
+      {shareOpen && canShare && <MomentShareDialog postId={post.id} onClose={() => setShareOpen(false)}
+        copy={{ title: t('moments.share.title'), description: t('moments.share.description'),
+          cancel: t('moments.action.cancel'), share: t('moments.share.action'), pending: t('moments.reaction.pending') }}
+        errorLabel={error => t(publicFeedErrorKey(error))}
+        onShare={async operationId => {
+          await createPost({ kind: 'repost', originalPostId: post.id, comment: '', draftId: operationId,
+            draftRevision: 0, audience: create(AudienceSchema, { kind: Audience_Kind.PUBLIC }) });
+        }} />}
       {editOpen && <MomentTextEditor postId={post.id} text={text} onClose={() => setEditOpen(false)} />}
       <Dialog open={deleteOpen} onDismiss={() => { if (!deleting) setDeleteOpen(false); }}
         title={t('moments.delete.confirmTitle')} closeLabel={t('moments.action.cancel')}

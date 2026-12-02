@@ -72,11 +72,28 @@
 | desktop | `call` | Desktop Chat/通话能力历史原型，不是一级模块 | `packages/prototypes/desktop/features/call/` | 已由 `social-chat` 中的 Call UX 接替 | voice-video-calls | superseded | [prototype/README.md](../../domains/chat/calling/prototype/README.md)（历史路径，归属 desktop） |
 | desktop | `social-chat` | Desktop Chat 能力原型，不是一级模块 | `packages/prototypes/desktop/features/social-chat/` | Desktop 私聊 / 群聊体验；原型为 React web 展示 | client/chat + social-runtime | confirmed | [prototype/README.md](../../domains/social/core/prototype/README.md) |
 | desktop | `bot-inbox` | Desktop Bot/驻留能力原型，不是一级模块，hidden 由 Shell 接入 | `packages/prototypes/desktop/features/bot-inbox/` | Coding-agent webhook Bot：Bot 会话事件卡片（接入 social-chat ChatArea）、全局 Bots 设置、菜单栏 tray 驻留与 OS 通知；原型为 React web 展示 | domains/bot | confirmed | [prototype/README.md](../../domains/bot/prototype/README.md) |
-| mobile | `mobile-chat` | Mobile Shell 一级站点基准 | `packages/prototypes/mobile/chat/` | Mobile Shell / unified device Search / message-thread return / Access Gate / Chat / Call / Social / Contacts / Settings / recovery；搜索基准已确认，当前待审范围为消息对齐、间距、文件卡片与分页预览样本；原型为 React web 展示 | apps/mobile MobileShell + client/chat + search + mobile-social-parity + social-runtime | pending-review | [prototype/README.md](../../platform/client/mobile/prototype/README.md) |
+| mobile | `mobile-chat` | Mobile Shell 一级站点基准 | `packages/prototypes/mobile/chat/` | Mobile Shell / unified device Search / message-thread return / Access Gate / Chat / Call / Social / Contacts / Settings / recovery；搜索基准已确认；一级页连续性、「我的」封面、消息布局及文件分页样本待审；原型为 React web 展示 | apps/mobile MobileShell + client/chat + search + mobile-social-parity + social-runtime | pending-review | [prototype/README.md](../../platform/client/mobile/prototype/README.md) |
 | dashboard | `station-dashboard` | Station Dashboard 一级站点运维台体验基准 | `packages/prototypes/dashboard/station-dashboard/` | Relay Operator 邀请/撤销与 Station Operator 接受/续期/迁移/卸载的双边挂载生命周期 | relay-attachment v0.1 | pending-review | [prototype/README.md](../../platform/runtime/node-connectivity/relay-attachment/prototype/README.md) |
 | control | `x-config` | X Config 一级站点管理台 | `packages/prototypes/control/x-config/` | 官方 Relay/公开 Station 候选与升级配置、草稿校验、直接发布和恢复 | x-config v2.0 | confirmed | [prototype/README.md](../../platform/client/control-plane/prototype/README.md) |
 
 > 状态取值：`drafting`（搭建中）· `pending-review`（待确认）· `confirmed`（已确认，可落地）· `landed`（已落地）· `superseded`（已废弃）。
+> 登记表的一级维度是原型站点；`frontend-eles` 承载共享元素/风格，applet、通话、聊天等仍挂在所属产品站点下。
+`mobile-chat` 的 Social 长评论滚动边界于 2026-11-28 获 Owner 确认，
+该修正为 `confirmed`；整体原型仍为 `pending-review`。
+源码摘要、截图及 Native owner 见
+[本次确认](../../platform/client/mobile/prototype/README.md#2026-11-28-social-长评论滚动边界确认)。
+该次确认仅覆盖安全区、工具栏与列表裁切。
+2026-11-29 Owner 另以「同意」确认恢复提示及表情回复的本次目标；
+范围与生产 owner 见
+[本次确认](../../platform/client/mobile/prototype/README.md#2026-11-29-恢复提示与表情回复目标确认)。
+整体原型仍为 `pending-review`，未执行的 Native 证明不提升为通过。
+2026-11-29 原生截图复核新增反馈 `mobile-social-reaction-placement-20261129`：
+表情弹层越过内容边界，顶到状态栏。本次反馈经过原型核对和共享组件候选验证，
+候选展示后，Owner 要求「提交到PR，然后检查直到通过然后merge」，
+本次位置目标据该指令进入 `confirmed`；原生与正式复验仍须完成。
+之前的确认描述控件形态与表情目录，本次指令补充位置目标的落地授权。
+目标、共享源码摘要及已查看的 Web 证据见
+[弹层位置核对](../../platform/client/mobile/prototype/README.md#2026-11-29-表情弹层位置核对)。
 > 登记表的一级维度是原型站点；`frontend-eles` 承载共享元素/风格，applet、通话、聊天等仍挂在所属产品站点下。
 
 Desktop Shell 与 Station Dashboard 内新增的模型服务生命周期候选保持
@@ -284,32 +301,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-4be43c11fb0c14bec5d6fa5a",
-        "revision": 94,
-        "request": "UI-AC02 的 20px 双端测量已通过；将共享搜索行圆角精确还原为 11px，复核原型后进入最终当前源码验收。",
-        "requestRef": "pr193-search-source-radius-restored:e861702f5dbc06a7d87760ed116cd2d697ebcaa4",
+        "id": "pr194-merge-20261202-desktop-global-search",
+        "revision": 97,
+        "request": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。",
+        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
-          "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
-          "evidence": ".local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
-          "target": "共享 Search 呈现保持精确 11px 基线，新增内叶边界规则后复核当前原型与原有搜索交互"
+          "sourceDigest": "46d7d3c54756aea68df7cb06b352f7b5359fb3790664d2dccc0a92bd76aedcfb",
+          "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
+          "target": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:trae-search",
-        "request": "按当前设计哲学复核未改变的 Search 基线，继续原始验收",
-        "evidence": ".local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
-        "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
-        "feedbackId": "feedback-4be43c11fb0c14bec5d6fa5a",
+        "by": "agent:trae-mobile",
+        "request": "依据当前设计哲学和定向原型证据放行本次合并后的生产验证；此记录不是用户验收。",
+        "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
+        "sourceDigest": "46d7d3c54756aea68df7cb06b352f7b5359fb3790664d2dccc0a92bd76aedcfb",
+        "feedbackId": "pr194-merge-20261202-desktop-global-search",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/desktop/search-experience-contract.md",
-            "docs/client/common/ui-identity/README.md"
+            "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "b97d70bad3b8ba013ca6fe90eee3918a68507a538dc8bc45d051caa46018f584",
-          "judgment": "当前 Portal 已重验 1024/360 宽度明暗主题，完整混合类型搜索仍是 44px 紧凑行、11px 圆角、单一键盘选中和临时浮层，无底部常驻工具或横向溢出。此次哲学仅补详情/线程同色阅读面边界，Search 源码和原有已还原基线字节未变；不得把内叶规则推广为搜索或目录的新描边。当前观察是原型支持证据，原始 Native Search 四 Gate 和三阶段同源测量仍分别执行。"
+          "sourceDigest": "76eea0c78836a863648317ccc9d515377a6faae581f3e94f15cc4146d5e3f0e4",
+          "judgment": "实际查看880px Search截图；结果以单行紧凑内容和右侧身份/时间呈现，长文按容器裁切，无常驻底栏。真实查询展示消息、动态与评论，并执行键盘选择和Esc关闭，父聊天草稿保留。复核仅覆盖合并后的共享呈现，不新增搜索业务范围；符合宪章§2.3及§2.6和本界面合同。"
         }
       }
     },
@@ -346,32 +362,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:trae-search",
-        "request": "依据当前哲学和实际原型放行单一内叶外框接入，继续当前源码 Native 验证",
-        "evidence": ".local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
-        "sourceDigest": "357386114b1079b34b3d312e56035c648629d8c942982b173de44fe4d260ef20",
-        "feedbackId": "feedback-1302fec2e6a366a454a74a37",
+        "by": "agent:trae-mobile",
+        "request": "依据当前设计哲学和定向原型证据放行本次合并后的生产验证；此记录不是用户验收。",
+        "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
+        "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
+        "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md",
-            "docs/client/desktop/chat-layout-contract.md",
-            "docs/client/common/ui-identity/README.md"
+            "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md"
           ],
-          "sourceDigest": "228c5954f278532aa9e5e1f596f9d1a161ae5aa40aad5fe7cdbc9f07120466f5",
-          "judgment": "已检查 1600/1024/720 三档宽度的明暗主题，详情与线程共十二个真实 Portal 状态；顶部、中段和底部均观测到唯一 1px 中性线，内容填满扣除边框后的内盒，无横向溢出。关闭详情保留主草稿和滚动；线程回程保留线程草稿。宽湾停靠和窄湾覆盖沿现有 assembly，外框不改变数据、调用、事件或动画 owner。实际打开浅色宽窗详情和深色窄窗线程截图进行视觉评审；本轮只校准同色阅读面内叶边界规则，不为目录新增线。此为 Agent 准入，当前 Native 和正式 Search 验收仍独立待证。"
+          "sourceDigest": "0acaa508ab02d8336677cc695eef2fd37cf8444d34a7498ebeadd77bed9bad27",
+          "judgment": "实际查看1360px详情与880px详情/线程截图；单一中性线贯穿外框，标题、内容、输入各自占位清晰，没有横向溢出。真实点击和窗口变化证明宽窗父聊天仍可编辑、窄窗回程保留主草稿。外框只消费既有assembly分配，不拥有业务状态；符合宪章§2.3及§2.6。"
         }
       },
       "feedback": {
-        "id": "feedback-1302fec2e6a366a454a74a37",
-        "revision": 5,
-        "request": "用户截图反馈：消息区与 Details 之间仍缺少贯穿全高的边界；恢复共享详情/线程外框的单一 1px 中性分隔线。",
-        "requestRef": "paste-files/396a3338-3fc9-4b18-9017-af4442f3ac3b_image.png",
+        "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
+        "revision": 8,
+        "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
+        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
-          "sourceDigest": "357386114b1079b34b3d312e56035c648629d8c942982b173de44fe4d260ef20",
-          "evidence": ".local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
-          "target": "详情和线程共用完整外框，在已分配宽度内绘制唯一贯穿标题、内容、底部的 1px 中性线；业务内容与开合几何保持原 owner"
+          "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
+          "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
+          "target": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。"
         }
       }
     }

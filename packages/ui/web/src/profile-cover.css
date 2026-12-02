@@ -1,0 +1,7 @@
+.pt-empty-profile-cover {
+  position: absolute;
+  inset: var(--pt-profile-cover-inset, 12px);
+  border: 1px dashed var(--pt-border-strong, var(--pt-border));
+  border-radius: var(--pt-profile-cover-radius, var(--pt-radius-lg));
+  pointer-events: none;
+}

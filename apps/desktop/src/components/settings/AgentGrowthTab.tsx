@@ -7,7 +7,6 @@ import {
   Empty,
   Icon,
   IconButton,
-  Progress,
   Select,
   Spin,
   Statistic,
@@ -25,13 +24,14 @@ import {
   type Agent,
   type CronJob,
   type GrowthSnapshot,
-  type MemoryItem,
+  type AgentMemoryEntry,
   type SkillItem,
   getAgentGrowthSnapshot,
-  getAgentMemories,
+  listAgentMemories,
   getAgentSkills,
 } from '../../services/desktop_api';
 import { notifyError, notifySuccess } from '../../ui/feedback';
+import { SettingsContainer } from './SettingsLayout';
 
 interface AgentGrowthTabProps {
   agentId?: string;
@@ -51,12 +51,6 @@ function VerdictBadge({ verdict }: { verdict: string }) {
   );
 }
 
-function TrustBar({ score }: { score: number }) {
-  const percent = Math.round(score * 100);
-  const tone: Tone = percent >= 70 ? 'success' : percent >= 40 ? 'warning' : 'danger';
-  return <Progress value={percent} tone={tone} showValue={false} className="sc-growth-trust" />;
-}
-
 function scheduleSummary(job: CronJob): string {
   if (job.scheduleKind === 'interval' && job.intervalSec > 0) {
     return `interval ${job.intervalSec}s`;
@@ -73,7 +67,7 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
   const [agentId, setAgentId] = useState(initialAgentId ?? '');
   const [loading, setLoading] = useState(false);
   const [snapshot, setSnapshot] = useState<GrowthSnapshot | null>(null);
-  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [memories, setMemories] = useState<AgentMemoryEntry[]>([]);
   const [skills, setSkills] = useState<SkillItem[]>([]);
   const [jobs, setJobs] = useState<CronJob[]>([]);
 
@@ -98,7 +92,7 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
     try {
       const [snap, mems, skls, jobPage] = await Promise.all([
         getAgentGrowthSnapshot(selectedAgentId).catch(() => null),
-        getAgentMemories(selectedAgentId).catch(() => []),
+        listAgentMemories(selectedAgentId).catch(() => []),
         getAgentSkills(selectedAgentId).catch(() => []),
         api.listCronJobs(true, selectedAgentId).catch(() => []),
       ]);
@@ -137,7 +131,7 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
     }
   };
 
-  const memoryColumns = useMemo<TableColumn<MemoryItem>[]>(() => [
+  const memoryColumns = useMemo<TableColumn<AgentMemoryEntry>[]>(() => [
     {
       id: 'content',
       label: t('settings.agentGrowth.colContent'),
@@ -153,33 +147,12 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
       renderCell: (item) => <Tag>{item.target}</Tag>,
     },
     {
-      id: 'trust_score',
-      label: t('settings.agentGrowth.colTrust'),
-      width: 120,
-      compare: (a, b) => a.trust_score - b.trust_score,
-      renderCell: (item) => <TrustBar score={item.trust_score} />,
-    },
-    {
       id: 'source',
       label: t('settings.agentGrowth.colSource'),
       width: 90,
       renderCell: (item) => (
         <Tag tone={item.source === 'review' ? 'info' : 'neutral'}>{item.source}</Tag>
       ),
-    },
-    {
-      id: 'helpful_count',
-      label: <Icon iconId="thumbs-up" size={12} />,
-      width: 50,
-      align: 'center',
-      renderCell: (item) => item.helpful_count,
-    },
-    {
-      id: 'harmful_count',
-      label: <Icon iconId="thumbs-down" size={12} />,
-      width: 50,
-      align: 'center',
-      renderCell: (item) => item.harmful_count,
     },
   ], [t]);
 
@@ -199,34 +172,14 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
       ),
     },
     {
-      id: 'trust_level',
+      id: 'trustLevel',
       label: t('settings.agentGrowth.colSkillTrust'),
       width: 100,
       renderCell: (item) => (
-        <Tag tone={item.trust_level === 'builtin' ? 'success' : item.trust_level === 'trusted' ? 'info' : 'neutral'}>
-          {item.trust_level}
+        <Tag tone={item.trustLevel === 'builtin' ? 'success' : item.trustLevel === 'trusted' ? 'info' : 'neutral'}>
+          {item.trustLevel}
         </Tag>
       ),
-    },
-    {
-      id: 'view_count',
-      label: <Icon iconId="eye" size={12} />,
-      width: 50,
-      align: 'center',
-      renderCell: (item) => item.view_count,
-    },
-    {
-      id: 'apply_count',
-      label: <Icon iconId="zap" size={12} />,
-      width: 50,
-      align: 'center',
-      renderCell: (item) => item.apply_count,
-    },
-    {
-      id: 'enabled',
-      label: t('settings.agentGrowth.colEnabled'),
-      width: 70,
-      renderCell: (item) => <Switch checked={item.enabled} disabled />,
     },
   ], [t]);
 
@@ -305,7 +258,8 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
   const schedulerRunning = jobs.some((job) => job.enabled);
 
   return (
-    <div className="sc-growth">
+    <SettingsContainer tier="standard">
+      <div className="sc-growth">
       <div className="sc-growth__header">
         <h5 className="sc-growth__title">
           <Icon iconId="activity" size={16} />
@@ -349,32 +303,32 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
               <Card className="sc-growth__stat">
                 <Statistic
                   label={t('settings.agentGrowth.growthScore')}
-                  value={snapshot.growth_score}
+                  value={snapshot.growthScore}
                   precision={3}
-                  prefix={<VerdictBadge verdict={snapshot.growth_verdict} />}
+                  prefix={<VerdictBadge verdict={snapshot.growthVerdict} />}
                 />
               </Card>
               <Card className="sc-growth__stat">
                 <Statistic
                   label={t('settings.agentGrowth.totalTurns')}
-                  value={snapshot.total_turns}
+                  value={snapshot.totalTurns}
                   prefix={<Icon iconId="zap" size={14} />}
                 />
               </Card>
               <Card className="sc-growth__stat">
                 <Statistic
                   label={t('settings.agentGrowth.feedbackRatio')}
-                  value={snapshot.feedback_ratio}
+                  value={snapshot.feedbackRatio}
                   precision={2}
                   suffix={
                     <Text tone="secondary" style={{ fontSize: 12 }}>
-                      ({snapshot.positive_feedback}+ / {snapshot.negative_feedback}-)
+                      ({snapshot.positiveFeedback}+ / {snapshot.negativeFeedback}-)
                     </Text>
                   }
                 />
               </Card>
               <Card className="sc-growth__stat">
-                <Statistic label={t('settings.agentGrowth.errorRate')} value={snapshot.error_rate} precision={3} />
+                <Statistic label={t('settings.agentGrowth.errorRate')} value={snapshot.errorRate} precision={3} />
               </Card>
             </div>
           ) : null}
@@ -418,7 +372,7 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
             <DataTable
               rows={memories}
               columns={memoryColumns}
-              rowKey="id"
+              rowKey="memoryId"
               pageSize={10}
               emptyLabel={t('settings.agentGrowth.noMemories')}
             />
@@ -437,7 +391,7 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
             <DataTable
               rows={skills}
               columns={skillColumns}
-              rowKey="id"
+              rowKey="skillId"
               pageSize={10}
               emptyLabel={t('settings.agentGrowth.noSkills')}
             />
@@ -447,6 +401,7 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
       {loading && !snapshot && memories.length === 0 ? (
         <div className="sc-growth__loading"><Spin /></div>
       ) : null}
-    </div>
+      </div>
+    </SettingsContainer>
   );
 }

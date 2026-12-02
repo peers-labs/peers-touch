@@ -41,6 +41,11 @@ the draggable blank layer its own `WindowDragRegion` (`self` for an empty
 pane background, `deep` when descendants must drag too) and let it receive
 pointer events. This is how the closed-work `sc-chat-rest-placeholder`
 recovered window dragging on the empty conversation stage.
+Decorative descendants of that blank layer must pass pointer hits to the
+marked root. The `Empty` component fills its grid cell; if it receives hits,
+even blank pixels target the unmarked child and fail Tauri's direct-hit check.
+The closed-work placeholder therefore makes its decorative child
+hit-transparent while keeping the background root hit-enabled.
 
 The single child must forward DOM attributes to its root. Use the real
 `header`, `div`, `nav`, `aside` or an attribute-forwarding component.

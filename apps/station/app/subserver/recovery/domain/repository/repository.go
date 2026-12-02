@@ -16,6 +16,7 @@ type RevisionRepository interface {
 		ctx context.Context,
 		revision domain.Revision,
 	) (StoreResult, error)
+	ReadRecoveryHead(ctx context.Context, ptid string) (domain.Head, error)
 	ReadLatestRecoveryRevision(
 		ctx context.Context,
 		ptid string,

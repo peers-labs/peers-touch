@@ -74,8 +74,8 @@ class MixedClientGroupMlsGate(AcceptanceGate):
             for index, client_id in enumerate(client_ids):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=index,
-                    window_count=len(client_ids),
+                    window_slot=0,
+                    window_count=1,
                 )
                 self.report.add_actor(
                     self.runtime.actor_runtime(client_id)

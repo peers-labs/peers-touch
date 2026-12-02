@@ -2,6 +2,7 @@ package federation
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"strings"
@@ -171,7 +172,10 @@ func (a *CapabilityAdapter) SyncAuthorityEvents(
 		request.GetConversationId() == "" ||
 		request.GetAuthorityEpoch() <= 0 ||
 		request.GetAfterGroupSeq() < 0 ||
-		request.GetLimit() <= 0 {
+		request.GetLimit() < 0 ||
+		(request.GetLimit() == 0 && (!request.GetForActorRecovery() || request.GetAfterGroupSeq() != 0)) ||
+		(request.GetForActorRecovery() && (request.GetLimit() > 500 || len(request.GetRecoveryNonce()) != sha256.Size)) ||
+		(!request.GetForActorRecovery() && len(request.GetRecoveryNonce()) != 0) {
 		return nil, invalidCapabilityRequest("authority event sync")
 	}
 	return a.eventSync.SyncAuthorityEvents(

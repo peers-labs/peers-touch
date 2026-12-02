@@ -109,6 +109,27 @@ describe('Mobile mutation admission', () => {
     }));
   });
 
+  it.each(['runtime_suspended', 'resync-required', 'cursor-repair'])(
+    'keeps the invisible %s fence closed until the original owner reopens it',
+    (reason) => {
+      const state = admissionState();
+      release = bindMobileMutationAdmission('station-a|ptid:alice', () => state);
+      state.writeAdmission = { open: false, reason, closedAt: 42 };
+
+      for (const domain of ['social', 'moments', 'group'] as const) {
+        expect(() => requireMobileMutationAdmission('station-a|ptid:alice', domain))
+          .toThrowError(expect.objectContaining({
+            code: 'MOBILE_WRITE_ADMISSION_CLOSED',
+            reason,
+          }));
+      }
+
+      state.writeAdmission = { open: true };
+      expect(() => requireMobileMutationAdmission('station-a|ptid:alice', 'social'))
+        .not.toThrow();
+    },
+  );
+
   it('rejects the wrong account scope and a stale target domain', () => {
     const state = admissionState();
     release = bindMobileMutationAdmission(

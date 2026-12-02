@@ -1,0 +1,40 @@
+{
+  "id": "desktop-command-dispatch",
+  "status": "active",
+  "product_area": "desktop-shell",
+  "owners": [
+    "apps/desktop/src-tauri/src/interface/command_dispatch.rs",
+    "apps/desktop/src-tauri/src/main.rs",
+    "apps/desktop/src-tauri/src/interface/tauri_commands/device_link.rs",
+    "docs/architecture/platform/client/desktop/runtime.md"
+  ],
+  "truth_sources": [
+    "Desktop Runtime Architecture command execution contract",
+    "actual Native Desktop IPC and UI response"
+  ],
+  "visible_surfaces": [
+    {"type": "native-macos", "surface": "native application and language menu"}
+  ],
+  "required_gates": [
+    "desktop-command-dispatch-source",
+    "desktop-command-dispatch-native-e2e"
+  ],
+  "acceptance": {
+    "runtime": [
+      "a synchronous command waiting for three seconds executes off the AppKit main thread",
+      "an independent IPC call completes within one second while the wait remains pending",
+      "device-link create/cancel retains arrival-order admission",
+      "native geometry still applies and unknown or malformed commands terminate"
+    ],
+    "visible": [
+      "the language menu opens within one second while the synchronous wait remains pending",
+      "a screenshot records the resulting menu in the actual native WebView"
+    ]
+  },
+  "negative": [
+    "a JavaScript heartbeat without a real UI action cannot prove this contract",
+    "individual business-command async annotations cannot replace the shared dispatcher",
+    "development observations are not formal Acceptance proof",
+    "long OS suspension, physical focus recovery, Linux and Windows remain separate proof obligations"
+  ]
+}

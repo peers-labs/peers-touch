@@ -3,6 +3,7 @@ use std::path::PathBuf;
 fn main() {
     let proto_root = PathBuf::from("../../model");
     let protos = [
+        proto_root.join("domain/actor/actor.proto"),
         proto_root.join("domain/peer/station_identity.proto"),
         proto_root.join("domain/peer/access_endpoint.proto"),
         proto_root.join("domain/peer/bootstrap_blob.proto"),

@@ -137,6 +137,15 @@ COMMANDS = (
         required_output_pattern=r"test result: ok\. [1-9][0-9]* passed",
     ),
     SourceCommand(
+        name="public-feed-actor-manifest-integrity",
+        argv=(
+            "cargo", "test", "--manifest-path", "packages/station-trust/Cargo.toml",
+            "actor_manifest::tests", "--locked", "--quiet",
+        ),
+        timeout_seconds=1800,
+        required_output_pattern=r"test result: ok\. [1-9][0-9]* passed",
+    ),
+    SourceCommand(
         name="public-feed-native-relationship-transport",
         argv=(
             "cargo", "test", "--manifest-path", "apps/desktop/src-tauri/Cargo.toml",
@@ -147,7 +156,16 @@ COMMANDS = (
         required_output_pattern=r"test result: ok\. [1-9][0-9]* passed",
     ),
     SourceCommand(
-        name="public-feed-native-integrity",
+        name="public-feed-native-journal-integrity",
+        argv=(
+            "cargo", "test", "--manifest-path", "packages/social-feed-journal/Cargo.toml",
+            "--locked", "--quiet",
+        ),
+        timeout_seconds=1800,
+        required_output_pattern=r"test result: ok\. [1-9][0-9]* passed",
+    ),
+    SourceCommand(
+        name="public-feed-desktop-native-integration",
         argv=(
             "cargo", "test", "--manifest-path", "apps/desktop/src-tauri/Cargo.toml",
             "--bin", "peers-touch-desktop", "social::public_feed",

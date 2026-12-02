@@ -388,6 +388,11 @@ results; staging bytes or opening an attachment alone does not satisfy media pro
 The existing `chat-contacts` scenario continues to require those extensions.
 Selecting `chat` cannot supply proof for `chat-contacts`.
 
+Final iOS Appium session cleanup stops the bound application before releasing
+the driver session, retaining its installation, app data, and Keychain.
+Driver reconnection after a runtime relaunch preserves the running application.
+A termination failure remains a cleanup failure even if the driver closes.
+
 Successful execution is recorded as `PASS / DONE / PROVEN` for the declared
 simulator scenario. The same environment also owns the required recovery,
 recovery-UI, and Moments Gates. The Settings Gate instead uses

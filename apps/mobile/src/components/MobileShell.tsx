@@ -197,9 +197,10 @@ function renderPage(
             federationId={activeDetail.federationId}
             onBack={onBack}
             onOpenChat={onOpenDetail}
-            onOpenMoment={(postId) => onOpenDetail({
+            onOpenMoment={(postId, publicFeedRef) => onOpenDetail({
               routeId: 'detail:moment',
               postId,
+              ...(publicFeedRef ? { publicFeedRef, readSource: 'station' as const } : {}),
             })}
           />
         );
@@ -209,6 +210,8 @@ function renderPage(
           activePostId={activeDetail?.routeId === 'detail:moment' ? activeDetail.postId : null}
           activeCommentId={activeDetail?.routeId === 'detail:moment' ? activeDetail.commentId : undefined}
           activeReadSource={activeDetail?.routeId === 'detail:moment' ? activeDetail.readSource : undefined}
+          activePublicFeedRef={activeDetail?.routeId === 'detail:moment' ? activeDetail.publicFeedRef : undefined}
+          onOpenOriginal={(postId, publicFeedRef) => onOpenDetail({ routeId: 'detail:moment', postId, publicFeedRef, readSource: 'station' })}
           onOpenProfile={(actorPtid, federationId) => onOpenDetail({
             routeId: 'detail:social-profile',
             actorPtid,

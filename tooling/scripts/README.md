@@ -45,6 +45,7 @@ export VITE_PORT=3000
 | `dev-testnet-desktops.sh` | 可用 | 启动 testnet Desktop 多实例 | 支持 macOS 默认 Bash；通常通过 `make testnet-desktop NODES="a b"` 调用 |
 | `generate-mobile-brand-assets.py` | 可用 | 生成 Mobile 品牌资源 | 生成 App 内透明 wordmark；系统图标从 Desktop `icon-source.png` 裁掉外圈并保留源图主体占比，再同步生成 Tauri icon、iOS AppIcon 与 Android launcher icons |
 | `proto-gen-mobile.sh` | 可用 | 生成共享 Mobile TypeScript Proto 产物 | 仅生成 `apps/mobile/src/gen/proto/`；通过临时目录只替换真实变化并统一 EOF；Kotlin/Swift native plugin 不维护平行业务绑定 |
+| `proto-gen-public-social.sh` | 可用 | 生成双端共用的公开 Feed renderer 绑定 | `bash tooling/scripts/proto-gen-public-social.sh` 从 `model/domain` 的最小导入集合生成；只在共享 renderer 使用，不改变平台的生成树 |
 | `verify-worktree-binding.py` | 推荐 | capture/verify 当前执行 worktree 的 fail-closed identity | 校验 canonical root、branch、`workspaceId` 与 expected HEAD；必须从被绑定 root 运行，且不受无关 sibling worktree 变更影响 |
 | `verify-worktree-binding-test.py` | 可用 | 回归验证 worktree identity guard 与 Goal 队列契约 | 覆盖 wrong cwd、detached HEAD、identity drift、sibling worktree churn、持久 schema，以及 Ready/Parked queue 与 exhaustion-proof 阻塞语义 |
 | `local-dev/machine-dev.mjs` | 推荐 | 管理 machine-authoritative workspace registration 与 runtime lease | `make env-{register,update,check,status-all}`；显式删除 worktree 前用 `make env-unregister`，禁止手改 registry |

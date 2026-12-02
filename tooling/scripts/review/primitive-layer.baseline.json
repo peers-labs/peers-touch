@@ -676,8 +676,6 @@
       ".pt-avatar",
       ".pt-avatar",
       ".pt-avatar",
-      ".pt-avatar",
-      ".pt-button",
       ".pt-button",
       ".pt-button",
       ".pt-button",
@@ -711,7 +709,6 @@
       ".pt-list-section",
       ".pt-list-section",
       ".pt-list-section",
-      ".pt-mobile-statusbar",
       ".pt-mobile-tabbar"
     ],
     "packages/prototypes/mobile/chat/src/mobilePrototype.css": [

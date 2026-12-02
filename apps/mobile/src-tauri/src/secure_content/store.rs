@@ -1622,33 +1622,42 @@ impl PrivateSocialStore {
         recovery_epoch: u64,
         master: &[u8; 32],
     ) -> Result<(), String> {
+        self.store_recovery_master_for_revision(actor_ptid, recovery_epoch, master, None)
+    }
+
+    pub(crate) fn store_recovery_master_for_revision(
+        &self,
+        actor_ptid: &str,
+        recovery_epoch: u64,
+        master: &[u8; 32],
+        revision_id: Option<&str>,
+    ) -> Result<(), String> {
         if actor_ptid.trim().is_empty() || recovery_epoch == 0 {
             return Err("private Social recovery master identity is invalid".to_string());
         }
+        let revision_id = revision_id.unwrap_or_default();
+        let epoch = to_i64(recovery_epoch, "recovery epoch")?;
         let connection = self.connection()?;
         connection
             .execute(
                 "INSERT INTO mobile_private_social_recovery_masters(
-                   actor_ptid, recovery_epoch, master_key, created_at_unix_ms
-                 ) VALUES(?1, ?2, ?3, ?4)
-                 ON CONFLICT(actor_ptid, recovery_epoch) DO NOTHING",
-                params![
-                    actor_ptid,
-                    to_i64(recovery_epoch, "recovery epoch")?,
-                    master.as_slice(),
-                    now_unix_ms(),
-                ],
+                   actor_ptid, recovery_epoch, master_key, created_at_unix_ms, recovery_revision_id
+                 ) VALUES(?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(actor_ptid, recovery_epoch) DO UPDATE
+                 SET recovery_revision_id = excluded.recovery_revision_id
+                 WHERE master_key = excluded.master_key AND recovery_revision_id = ''",
+                params![actor_ptid, epoch, master.as_slice(), now_unix_ms(), revision_id],
             )
             .map_err(|error| error.to_string())?;
-        let stored: Vec<u8> = connection
+        let (stored, stored_revision): (zeroize::Zeroizing<Vec<u8>>, String) = connection
             .query_row(
-                "SELECT master_key FROM mobile_private_social_recovery_masters
+                "SELECT master_key, recovery_revision_id FROM mobile_private_social_recovery_masters
                  WHERE actor_ptid = ?1 AND recovery_epoch = ?2",
-                params![actor_ptid, to_i64(recovery_epoch, "recovery epoch")?],
-                |row| row.get(0),
+                params![actor_ptid, epoch],
+                |row| Ok((zeroize::Zeroizing::new(row.get(0)?), row.get(1)?)),
             )
             .map_err(|error| error.to_string())?;
-        if stored.as_slice() != master {
+        if stored.as_slice() != master || (!revision_id.is_empty() && stored_revision != revision_id) {
             return Err("private Social recovery master epoch conflict".to_string());
         }
         Ok(())
@@ -1670,17 +1679,17 @@ impl PrivateSocialStore {
             .map_err(|error| error.to_string())
     }
 
-    pub fn latest_recovery_epoch(&self, actor_ptid: &str) -> Result<Option<u64>, String> {
-        self.connection()?
+    pub fn latest_recovery_publication(&self, actor_ptid: &str) -> Result<Option<(u64, String)>, String> {
+        let binding: Option<(i64, String)> = self.connection()?
             .query_row(
-                "SELECT MAX(recovery_epoch)
-                 FROM mobile_private_social_recovery_masters
-                 WHERE actor_ptid = ?1",
+                "SELECT recovery_epoch, recovery_revision_id FROM mobile_private_social_recovery_masters
+                 WHERE actor_ptid = ?1 AND recovery_revision_id <> '' ORDER BY recovery_epoch DESC LIMIT 1",
                 params![actor_ptid],
-                |row| row.get::<_, Option<i64>>(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .map_err(|error| error.to_string())?
-            .map(|epoch| from_i64(epoch, "recovery epoch"))
+            .optional()
+            .map_err(|error| error.to_string())?;
+        binding.map(|(epoch, id)| from_i64(epoch, "recovery epoch").map(|epoch| (epoch, id)))
             .transpose()
             .map_err(|error| error.to_string())
     }
@@ -3119,6 +3128,11 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
     }
     for (table, column, definition) in [
         (
+            "mobile_private_social_recovery_masters",
+            "recovery_revision_id",
+            "TEXT NOT NULL DEFAULT ''",
+        ),
+        (
             "mobile_private_social_comment_drafts",
             "publication_state",
             "INTEGER",
@@ -4329,6 +4343,9 @@ mod tests {
             store.recovery_master("ptid:alice", 4).unwrap(),
             Some([4; 32])
         );
-        assert_eq!(store.latest_recovery_epoch("ptid:alice").unwrap(), Some(4));
+        assert_eq!(store.latest_recovery_publication("ptid:alice").unwrap(), None);
+        store.store_recovery_master_for_revision("ptid:alice", 4, &[4; 32], Some("rev-4")).unwrap();
+        assert!(store.store_recovery_master_for_revision("ptid:alice", 4, &[4; 32], Some("different")).is_err());
+        assert_eq!(store.latest_recovery_publication("ptid:alice").unwrap(), Some((4, "rev-4".into())));
     }
 }

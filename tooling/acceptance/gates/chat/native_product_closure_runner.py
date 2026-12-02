@@ -55,6 +55,7 @@ from tooling.acceptance.gates.chat.native_support import (
     cleanup_preserving_primary_failure,
     native_runtime_source_identity,
     read_station_version,
+    read_visible_recovery_phrase,
     runtime_station_service,
     verify_runtime_fixture_ready,
     wait_until,
@@ -5015,23 +5016,7 @@ class NativeProductClosureGate(AcceptanceGate):
         self.click(actor, RECOVERY_SELECTORS["security_section"])
         self.click(actor, RECOVERY_SELECTORS["generate"])
         self.click(actor, RECOVERY_SELECTORS["reveal"])
-        phrase = str(
-            client.execute_script(
-                """
-                return Array.from(
-                  document.querySelectorAll(
-                    '[data-recovery-phrase] span:last-child'
-                  )
-                )
-                  .map((element) => element.textContent?.trim())
-                  .filter(Boolean)
-                  .join(' ');
-                """
-            )
-            or ""
-        )
-        if len(phrase.split()) != 24:
-            raise GateError("recovery phrase does not contain exactly 24 words")
+        phrase = read_visible_recovery_phrase(client)
         self.arm_recovery_feedback_probe(actor)
         try:
             self.click(actor, RECOVERY_SELECTORS["backup"])

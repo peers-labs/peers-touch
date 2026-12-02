@@ -428,6 +428,13 @@ func (s *subServer) Handlers() []server.Handler {
 			authenticatedActor...,
 		),
 		server.NewTypedHandler(
+			"conversation-recovery-history",
+			"/conversation/recovery/history",
+			server.POST,
+			s.handleReadConversationRecoveryHistory,
+			authenticatedActor...,
+		),
+		server.NewTypedHandler(
 			"conversation-messages",
 			"/conversation/messages",
 			server.GET,

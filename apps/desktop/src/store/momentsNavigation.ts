@@ -6,7 +6,7 @@ import { momentResourceKey } from './momentsTimeline';
 export type MomentsTab = 'feed' | 'circles';
 export type MomentsView =
   | { kind: 'tab'; tab: MomentsTab }
-  | { kind: 'detail'; postId: string; commentId?: string; from: MomentsTab }
+  | { kind: 'detail'; postId: string; commentId?: string; publicFeedRef?: string; from: MomentsTab }
   | { kind: 'user'; actorPtid: string; from: MomentsTab };
 
 interface MomentsNavigation {

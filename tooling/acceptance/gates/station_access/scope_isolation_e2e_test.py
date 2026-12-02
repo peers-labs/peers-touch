@@ -28,6 +28,8 @@ class _FakeRuntime:
         self.desktop_binding = _FakeBinding()
         self.mobile_generation = 2
         self.mobile_logged_out = False
+        self.logout_payload = None
+        self.drafts = {"chat:retained": "unfinished message"}
         self.identities = {
             "desktop-bob": SimpleNamespace(
                 station_peer_id="station-peer",
@@ -106,11 +108,14 @@ class _FakeRuntime:
         action: str,
         payload: dict[str, object],
     ) -> dict[str, object]:
-        del client_id, payload
+        del client_id
         if action != "session.logout":
             raise AssertionError(action)
         self.mobile_generation += 1
         self.mobile_logged_out = True
+        self.logout_payload = dict(payload)
+        if payload.get("draftDisposition") == "discard":
+            self.drafts.clear()
         return {"decision": {"state": "ACTION_REQUIRED"}}
 
     def source_identity(self) -> dict[str, object]:
@@ -153,6 +158,12 @@ class StationAccessScopeIsolationGateTest(unittest.TestCase):
         )
         self.assertEqual(result["bobActorPtid"], "ptid:example:bob")
         self.assertEqual(result["aliceActorPtid"], "ptid:example:alice")
+
+    def test_logout_preserves_retained_drafts(self) -> None:
+        runtime = _FakeRuntime()
+        StationAccessScopeIsolationGate(runtime=runtime).run()
+        self.assertEqual(runtime.logout_payload, {"draftDisposition": "retain"})
+        self.assertEqual(runtime.drafts, {"chat:retained": "unfinished message"})
 
 
 if __name__ == "__main__":

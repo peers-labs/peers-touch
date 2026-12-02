@@ -209,6 +209,11 @@ The existing `social-private-desktop-e2e` remains the same-Station and public
 continuity regression. No Mobile gate is added retroactively to this Desktop plan;
 Mobile owns separate required iOS, Android and interop cells.
 
+The private consumer retains the original Native producer's sealed runtime
+manifest, including its current source and absolute worktree. The Suite's
+`runtimeManifest` is a separate lifecycle summary and cannot replace that
+provisioning identity in formal proof.
+
 ### Runner-owned Private Suite
 
 `social-cross-station-native-e2e` is the sole producer of the original AS17 through
@@ -264,8 +269,11 @@ delegate unchanged. The two rule schemas share only their bounded, same-euid,
 no-follow, flock-protected atomic file owner.
 
 The Suite-owned `social-private-delivery` capability installs a digest-bound
-probe once in each existing PostgreSQL container. AS21 observes one original
-outbox frame during both pending attempts, then the same delivered frame and
+probe once in each existing PostgreSQL container. Preparation builds one
+stripped probe per target architecture and compresses it for the bounded SSH
+transfer; install and invocation verify the digest of the unpacked executable.
+AS21 observes one original outbox frame during both pending attempts, then
+the same delivered frame and
 one actual receiver resource row. The probe reads credentials and the existing
 Station key inside the container; it cannot create, rotate or export Station keys.
 Its standalone replay composition installs the unchanged canonical
@@ -303,9 +311,8 @@ observations use the same prepared parent and require its successful cleanup.
 Before friendship preparation, the original Suite Fixture owner verifies that
 Alice and Bob do not directionally block each other, restoring retained test
 blocks through the existing revision-bound Social command and reading back both
-projections. The poll-denial scenario restores its block before authenticated
-client cleanup on every exit. A failed restore prevents successful publication
-of the Suite result and preserves any primary scenario failure.
+projections. A failed restore prevents successful publication of the Suite
+result and preserves any primary scenario failure.
 
 `social-private-desktop-e2e` and `social-cross-station-desktop-functional` declare
 the producer dependency in the execution graph. Consumers require the original

@@ -154,12 +154,14 @@ describe('Mobile reliability recovery surfaces', () => {
     );
   });
 
-  it('keeps routine resume write fencing out of the visible recovery layer', () => {
+  it.each(['runtime_suspended', 'resync-required', 'cursor-repair'])(
+    'keeps automatic %s write fencing out of the visible recovery layer',
+    (reason) => {
     const routinePause = {
       kind: 'write-revocation',
       admission: {
         open: false,
-        reason: 'runtime_suspended',
+        reason,
         closedAt: 1,
       },
     } as const;
@@ -177,7 +179,8 @@ describe('Mobile reliability recovery surfaces', () => {
     expect(visibleRecoveryStates([controlLoss], 'shell')).toEqual([
       controlLoss,
     ]);
-  });
+    },
+  );
 
   it('keeps background synchronization and route failures out of global overlays', () => {
     const overflow = {

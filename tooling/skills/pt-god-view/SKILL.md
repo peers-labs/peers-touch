@@ -10,6 +10,12 @@ produces: ["work classification", "owning-skill route", "route blocker when inte
 
 Human operating standard: `docs/global/workflow.md`.
 
+Apply [the P0 protected-primary-worktree rule](../../../docs/global/workflow.md#p0-worktree)
+before routing. The Git primary worktree cannot be a task target. Preserve the
+user-selected non-primary worktree across new work, resume, and compaction;
+never substitute default cwd, folder order, Skill location, or a handoff's
+primary-worktree path. An invalid target cannot reach an execution owner.
+
 `pt-god-view` is the methodology facade. It answers one question:
 
 ```text

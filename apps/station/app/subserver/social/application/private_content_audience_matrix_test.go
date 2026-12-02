@@ -170,7 +170,7 @@ func TestFederatedAudienceMatrixPublishesExactMixedRecipients(t *testing.T) {
 			if err := fixture.service.ConfigureFederatedPrivateDelivery(
 				"station-local",
 				membership,
-				NewMomentEventPublisher(),
+				privateContentFixtureEventPublisher(t, fixture),
 			); err != nil {
 				t.Fatal(err)
 			}
@@ -474,7 +474,7 @@ func TestFederatedAudienceMatrixRollsBackEveryRowWhenSecondFrameFails(
 	if err := fixture.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		&federatedAudienceMembership{},
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, fixture),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -599,7 +599,7 @@ func TestFederatedAudienceGroupRevalidatesMembershipBeforePrepareAndSubmit(
 	if err := fixture.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		membership,
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, fixture),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -704,7 +704,7 @@ func TestFederatedAudienceGroupPrepareReplayRevalidatesMembershipWithoutReclaim(
 	if err := fixture.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		membership,
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, fixture),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -812,7 +812,7 @@ func TestFederatedAudienceGroupRejectsInactiveMembershipBeforePreKeyClaim(
 		&federatedAudienceMembership{
 			err: federationdomain.ErrInactiveStationPair,
 		},
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, fixture),
 	); err != nil {
 		t.Fatal(err)
 	}

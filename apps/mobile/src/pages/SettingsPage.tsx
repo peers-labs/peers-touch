@@ -50,6 +50,7 @@ import {
   useSettingsController,
 } from './settings/useSettingsController';
 import { SettingsAcceptanceSurface } from './settings/SettingsAcceptanceSurface';
+import { RecoveryBackupSection } from './settings/RecoveryBackupSection';
 import {
   BlockedUsersSection,
   DevicePrefsSection,
@@ -404,7 +405,7 @@ function SettingsPageContent({
         return controller.profileAvailable ? (
           <ProfileSection
             profile={controller.draftProfile}
-            actorIdentity={authSession?.actorRef.acct}
+            actorIdentity={authSession?.actorRef.ptid}
             disabled={false}
             onPatch={controller.patchProfile}
           />
@@ -427,6 +428,7 @@ function SettingsPageContent({
       case 'privacy-security':
         return (
           <>
+            {authSession ? <RecoveryBackupSection session={authSession} /> : null}
             {controller.profileAvailable ? (
               <PrivacySection
                 profile={controller.draftProfile}

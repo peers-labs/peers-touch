@@ -49,18 +49,28 @@ export interface MessagingRecoveryStatus {
   identity: MessagingRecoveryIdentity | null;
   exists: boolean;
   latest: MessagingRecoveryRevision | null;
+  pending?: MessagingPendingRecoveryRevision | null;
 }
 
-export interface MessagingRecoveryResult {
+export interface MessagingPendingRecoveryRevision {
+  revisionId: string;
+  recoveryEpoch: number;
+  receiptVerified: boolean;
+}
+
+export interface MessagingRecoveryBackupResult {
+  backup: MessagingRecoveryRevision;
+  recoveryEpoch: number;
+  recoveryPoolReady: boolean;
+}
+
+export interface MessagingRecoveryRestoreResult {
   backup: MessagingRecoveryRevision;
   recoveryEpoch: number;
   messageCount: number;
   conversationCount: number;
   attachmentCount: number;
   verifiedFingerprintCount: number;
-}
-
-export interface MessagingRecoveryRestoreResult extends MessagingRecoveryResult {
   actorPtid: string;
   profileId: string;
   stationPeerId: string;
@@ -126,13 +136,19 @@ export const messagingRecoveryService = {
     return invokeRecovery('messaging_recovery_generate_phrase');
   },
 
-  createRevision(recoveryPhrase: string): Promise<MessagingRecoveryResult> {
+  createRevision(recoveryPhrase: string): Promise<MessagingRecoveryBackupResult> {
     return invokeRecovery('messaging_recovery_create_revision', {
       input: { recoveryPhrase },
     });
   },
 
-  createAcceptanceRevision(): Promise<MessagingRecoveryResult> {
+  retryRevision(revisionId: string): Promise<MessagingRecoveryBackupResult> {
+    return invokeRecovery('messaging_recovery_create_revision', {
+      input: { retryRevisionId: revisionId },
+    });
+  },
+
+  createAcceptanceRevision(): Promise<MessagingRecoveryBackupResult> {
     return invokeRecovery('messaging_recovery_acceptance_create_revision');
   },
 

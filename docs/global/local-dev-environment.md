@@ -111,7 +111,13 @@ holders. An ambiguous name returns candidates for selection from that list.
 
 Both Make and `pnpm --dir apps/mobile run tauri:ios:dev -- '<name-or-purpose>'`
 use the same slot and physical-device owner. Xcode builds for the held UUID;
-the generated Tauri build phase uses the configured dev URL. Web edits reload;
+the generated Tauri build phase uses the configured dev URL. Live builds
+exclude the staged `assets` folder from Xcode resources; bundled builds own
+that folder independently of the live Vite server. The final Xcode link
+retains the native build identity for Machine Dev to verify before installation,
+without enabling the Acceptance harness. Xcode ad-hoc signs the Simulator
+application and includes its simulated app identity for iOS Keychain access.
+Web edits reload;
 native edits require rerunning the entry. Mobile checks the configured Station
 connection and starts offline when unavailable.
 
@@ -129,9 +135,15 @@ Acceptance supplies `PT_IOS_RESOURCE_SELECTIONS_JSON`, for example
 Base, selected and layout Provisioners bind these references once per Suite;
 they retain their own Fixture, Harness and evidence responsibilities. Cleanup
 releases owned sessions and locks while retaining assignments, installations
-and data. `resource-detach` removes one Profile reference; physical reset/delete
+and data. Devices booted from Shutdown by that Suite are shut down through the
+canonical resource operation before their locks are released; already-running
+devices stay running. `resource-detach` removes one Profile reference; physical reset/delete
 is a separate exact operation with its own impact/decision and provider readback.
 Current source tests cover the cut; native proof is separately required.
+
+The existing iOS resource bridge queues a Suite's proposal/execution pairs.
+Concurrent device setup still uses the canonical workspace lifecycle and
+physical-device owners; it does not race its own registry mutations.
 
 ### Reclaiming orphaned simulators (`resource-sweep`)
 
@@ -260,7 +272,7 @@ reset remains forbidden.
 | `PT_DEV_PROFILE` | yes | `one` | Profile name identifier |
 | `PT_DEV_SLOT` | yes | `0` | Port slot for multi-profile isolation |
 | `PT_STATION_MODE` | yes | `local` or `remote` | How Station is run (see §3) |
-| `PT_STATION_NAME` | yes | `one` | Human-readable Station label |
+| `PT_STATION_NAME` | yes | `one` | Human-readable Station label; used by remote Station Compose when `PEERS_NODE_LABEL` is unset or empty |
 | `PT_STATION_URL` | yes | `http://192.0.2.10:18080` | Station base URL |
 | `PT_STATION_PORT` | yes | `18080` | Station HTTP port |
 | `PT_STATION_DEPLOY_ENV` | if remote | `station-1` | Maps to `.local/deploy/envs/<name>.env` |

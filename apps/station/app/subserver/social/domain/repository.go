@@ -12,6 +12,7 @@ import (
 type PublicPostRepository interface {
 	GetByID(ctx context.Context, id uint64) (*Post, error)
 	GetByIDs(ctx context.Context, ids []uint64) ([]*Post, error)
+	ResolveFeedPostID(ctx context.Context, homeStation, objectID string) (uint64, error)
 	ProbeRecordState(ctx context.Context, id uint64) (PostRecordState, error)
 
 	ListByAuthor(ctx context.Context, authorPTID string, c Cursor, limit int) ([]*Post, error)

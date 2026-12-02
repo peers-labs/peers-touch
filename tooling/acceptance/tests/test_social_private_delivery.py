@@ -42,6 +42,7 @@ class PrivateHoldTest(unittest.TestCase):
         owner = module.SocialPrivateDeliveryHandler(
             repo_root=Path(__file__).resolve().parents[3], source_commit="a" * 40,
             run_id="b" * 16, source_deployment=deployment, receiver_deployment=deployment,
+            source_transport=HoldTransport(), receiver_transport=HoldTransport(),
             source_station="source", receiver_station="receiver", receiver_origin="https://fixture.invalid",
             receiver_actor="ptid:bob", outsider_actor="ptid:eve", receiver_profile=profile,
         )
@@ -54,7 +55,7 @@ class PrivateHoldTest(unittest.TestCase):
 
     def test_rule_uses_stdin_and_retains_one_parent_scope_until_release(self):
         owner, transport = self.owner(), HoldTransport()
-        with patch.object(module, "_remote_transport", return_value=transport):
+        with patch.dict(owner._transports, receiver=transport):
             self.assertEqual(self.invoke(owner, "hold"), {"held": True})
             argv, options = transport.calls[-1]
             self.assertNotIn("ptid:bob", " ".join(argv))
@@ -72,7 +73,7 @@ class PrivateHoldTest(unittest.TestCase):
         for scope in ("foreign", HoldTransport().scope.replace("|fixture", "|other")):
             owner, transport = self.owner(), HoldTransport()
             transport.scope = scope
-            with patch.object(module, "_remote_transport", return_value=transport):
+            with patch.dict(owner._transports, receiver=transport):
                 with self.assertRaises(module.EphemeralCapabilityBlocked):
                     self.invoke(owner, "hold")
             self.assertEqual(len(transport.calls), 1)
@@ -88,7 +89,7 @@ class PrivateHoldTest(unittest.TestCase):
         ):
             with self.subTest(key=key, value=value):
                 owner, transport = self.owner(), HoldTransport()
-                with patch.object(module, "_remote_transport", return_value=transport):
+                with patch.dict(owner._transports, receiver=transport):
                     self.invoke(owner, "hold")
                     transport.rule[key] = value
                     with self.assertRaises(module.EphemeralCapabilityBlocked):
@@ -98,7 +99,7 @@ class PrivateHoldTest(unittest.TestCase):
     def test_unknown_arm_and_failed_cleanup_retain_owner_until_retry(self):
         owner, transport = self.owner(), HoldTransport()
         transport.fail_arm = transport.fail_clear = True
-        with patch.object(module, "_remote_transport", return_value=transport):
+        with patch.dict(owner._transports, receiver=transport):
             with self.assertRaises(module.EphemeralCapabilityBlocked):
                 self.invoke(owner, "hold")
             self.assertTrue(owner._hold_attempted)
@@ -112,7 +113,7 @@ class PrivateHoldTest(unittest.TestCase):
         owner, transport = self.owner(), HoldTransport()
         cancelled = threading.Event()
         cancelled.set()
-        with patch.object(module, "_remote_transport", return_value=transport):
+        with patch.dict(owner._transports, receiver=transport):
             for payload, cancellation in (({"actor": "ptid:eve"}, None), ({}, cancelled)):
                 with self.assertRaises(module.EphemeralCapabilityBlocked):
                     self.invoke(owner, "hold", payload, cancellation)

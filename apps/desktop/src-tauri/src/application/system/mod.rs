@@ -6,7 +6,7 @@ use crate::contracts::{
 };
 use crate::error::{AppResult, ErrorCode};
 use crate::infrastructure::auth_identity;
-use crate::infrastructure::storage::{self, StorageKind};
+use crate::infrastructure::storage::{self, StorageKind, StorageLayout};
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
@@ -381,7 +381,9 @@ fn tail_log_content(
     }
 
     let mut window = &content[start..];
-    if start > 0 {
+    // An incremental cursor normally follows a newline. Skip only a partial
+    // record when a bounded window actually begins inside a line.
+    if start > 0 && content.as_bytes()[start - 1] != b'\n' {
         window = window
             .find('\n')
             .map(|line_end| &window[line_end + 1..])
@@ -403,17 +405,16 @@ fn tail_log_content(
     }
 }
 
-pub fn logs_tail(input: LogsTailInput) -> AppResult<StubPayload> {
+pub fn logs_tail(input: LogsTailInput, layout: &StorageLayout) -> AppResult<StubPayload> {
     let limit = input.limit.unwrap_or(200) as usize;
     let max_bytes = input.max_bytes.unwrap_or(512_000) as usize;
 
-    let log_dir = match storage::app_file_path("desktop", StorageKind::Logs, &[]) {
-        Ok(p) => p,
-        Err(e) => {
-            tracing::error!(error = %e, "Failed to resolve logs directory path");
+    let log_dir = match layout.dirs.get(&StorageKind::Logs) {
+        Some(path) => path,
+        None => {
             return AppResult::fail(
                 ErrorCode::InternalError,
-                format!("Failed to resolve logs directory: {}", e),
+                "The active Profile has no logs directory",
                 None,
             );
         }
@@ -470,7 +471,35 @@ pub fn logs_tail(input: LogsTailInput) -> AppResult<StubPayload> {
 
 #[cfg(test)]
 mod log_tail_tests {
-    use super::{is_application_log_file, tail_log_content};
+    use super::{is_application_log_file, logs_tail, tail_log_content};
+
+    #[test]
+    fn log_reader_uses_the_bootstrap_bound_profile() {
+        use crate::contracts::LogsTailInput;
+        use crate::infrastructure::storage::{StorageKind, StorageLayout};
+        let root = std::env::temp_dir().join(format!("peers-log-tail-{}", ulid::Ulid::new()));
+        let logs = root.join("selected-profile/logs");
+        let default_logs = root.join("desktop/logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::create_dir_all(&default_logs).unwrap();
+        std::fs::write(logs.join("app.log"), "selected-profile-record\n").unwrap();
+        std::fs::write(default_logs.join("app.log"), "other-profile-record\n").unwrap();
+        let layout = StorageLayout {
+            app_name: "selected-profile".into(),
+            root_source: "test".into(),
+            root: root.clone(),
+            dirs: [(StorageKind::Logs, logs)].into_iter().collect(),
+        };
+        let result = logs_tail(
+            LogsTailInput { cursor: -1, limit: Some(20), max_bytes: Some(1024) },
+            &layout,
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(result.ok);
+        let payload: serde_json::Value =
+            serde_json::from_str(&result.data.unwrap().status).unwrap();
+        assert_eq!(payload["lines"], serde_json::json!(["selected-profile-record"]));
+    }
 
     #[test]
     fn initial_snapshot_returns_latest_lines() {
@@ -484,6 +513,30 @@ mod log_tail_tests {
         assert_eq!(chunk.cursor, content.len());
         assert!(chunk.truncated);
         assert!(!chunk.reset);
+    }
+
+    #[test]
+    fn incremental_read_preserves_first_complete_new_record() {
+        let previous = "manual-refresh\n";
+        let content = format!("{previous}resumed\n");
+
+        let chunk = tail_log_content(&content, previous.len() as i64, 20, 1_024);
+
+        assert_eq!(chunk.lines, ["resumed"]);
+        assert_eq!(chunk.cursor, content.len());
+        assert!(!chunk.truncated);
+        assert!(!chunk.reset);
+    }
+
+    #[test]
+    fn bounded_snapshot_preserves_line_at_exact_start_boundary() {
+        let content = "old\nnew\n";
+
+        let chunk = tail_log_content(content, -1, 20, "new\n".len());
+
+        assert_eq!(chunk.lines, ["new"]);
+        assert_eq!(chunk.cursor, content.len());
+        assert!(chunk.truncated);
     }
 
     #[test]

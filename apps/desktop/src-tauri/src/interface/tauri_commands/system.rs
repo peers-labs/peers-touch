@@ -79,8 +79,8 @@ pub fn share_get(input: ShareIdInput) -> AppResult<StubPayload> {
     application_system::share_get(input)
 }
 #[tauri::command]
-pub fn logs_tail(input: LogsTailInput) -> AppResult<StubPayload> {
-    application_system::logs_tail(input)
+pub fn logs_tail(input: LogsTailInput, state: State<'_, Arc<AppState>>) -> AppResult<StubPayload> {
+    application_system::logs_tail(input, &state.storage)
 }
 #[tauri::command]
 pub fn oauth_simulate_lark_start(input: OAuthSimulateStartInput) -> AppResult<StubPayload> {

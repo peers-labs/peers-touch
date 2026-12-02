@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v1.3
-> **Created**: 2026-06-03 | **Updated**: 2026-10-16
+> **Created**: 2026-06-03 | **Updated**: 2026-11-27
 
 
 > **Owner**: Architecture Team
@@ -52,6 +52,12 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
 10. **Runner-owned explicit scope** — Acceptance runner 在创建 run 前解析明确的
     Gate、Plan、completion 或 full 范围；Gap Detector 直接解析变更、Plan 与 run。
     功能验证仍先于广泛证明，但不由第二套 Session/admission owner 代行。
+    未提供计划或手动 Gate 时，Runner 调用现有 Planner，按 Git 改动和
+    `dependsOn` 选择本轮范围；`--range`、`--changed-file` 传给该 Planner。
+    带计划或改动参数的 `--gate` 只筛选计划内项，依赖闭包必须仍在计划内。
+    增量范围为空时返回跳过，不分配资源或产生 PASS；显式计划和固定 Session
+    的空范围仍报错。调用脚本先取计划中自己支持的项，不能默认补齐固定功能菜单。
+    全量入口仅用于用户明确要求的全量范围。
 11. **Suite lifecycle before Scenario execution** — 共享服务、Actor、客户端、
     设备、存储或登录态的多场景 Task 必须声明 `runtimeReuse`。昂贵资源在
     Task/Suite scope 创建一次，Scenario attach-only，并以真实产品动作和
@@ -864,6 +870,10 @@ class EphemeralCapabilityHandler:
   frame接收预算。剩余length prefix与body共享同一个deadline，残缺prefix同样
   有界。handshake、client invoke/close及handler请求deadline仍独立有界，
   parent不得延长child已签入request digest的absolute monotonic deadline。
+- 预算执行由原 Runner 在 seal 前一次性绑定 `GateExecution` 的原工作结束时间；
+  handler 请求与该绝对期限取最小值，不向具体 Provisioner 增加预算真源。
+  未绑定 context 保留单次请求上界。计算与 cleanup/publish 边界见
+  [execution-budget.md](execution-budget.md#parent-capability-的工作期限)。
 - raw-handle-bound操作必须完全在parent handler内执行。Gate只能获得opaque session
   reference、脱敏structured result或ArtifactRef，不能获得UDID、serial、provider
   subject、token或correlation key。
@@ -1879,6 +1889,36 @@ Acceptance finalization failure。它们可以阻止primary success被发布，�
 覆盖已有primary failure。
 
 ---
+
+### 4.15 产品采集器与诊断边界
+
+产品采集器记录真实运行中的操作、错误和耗时；Acceptance 读取这些记录并验证
+声明的断言。采集器属于产品运行时，Acceptance Core 不替业务补写日志，也不把
+采集成功判成业务成功。
+
+| 现有组件 | 运行位置 | 记录什么 | 当前限制 |
+|---|---|---|---|
+| 前端日志采集器 | Desktop WebView 的 JS 线程 | 调用日志入口的业务记录、全局异常与 Promise 异常栈 | 定时批量发送依赖 JS 继续运行；发送失败不能保证保留完整记录 |
+| 前端性能采集器 | Desktop WebView 的 JS 线程 | 操作、页面、渲染、Store 更新、IPC 耗时及可用的 PerformanceObserver 事件 | 普通发布构建默认不启用；React / Store 详细采样还有显式开关；不支持的观察类型可能没有数据 |
+| 原生日志接收与写入器 | Desktop Rust；文件由非阻塞 writer 写入 | 接收前端日志并与 Rust tracing 一起写入本地滚动日志 | 已落盘的记录可取回，尚在 JS 内存中的记录不等于已保存 |
+| 前端遥测接收器 | Station 的 `frontend_telemetry` 子服务 | 鉴权接收前端事件，持久化并提供事件、耗时汇总查询 | 依赖客户端完成上传；接收成功不能证明卡死时仍能取得现场 |
+| 请求日志采集器 | Station Hertz 请求中间件及业务 logger | 请求 ID、请求开始 / 结束、状态与耗时 | 需要业务 owner 传递上下文；现有总验收没有证明前端操作与服务端请求的完整关联 |
+| 唤醒 watchdog | Desktop Rust 的独立线程 | 休眠恢复后检查 renderer 是否在 3 秒内应答，缺应答时记录并重载 | 只覆盖唤醒观察窗口；JS 应答和 DOM 存在不能证明原生点击可响应；没有自动线程栈采集 |
+
+各组件的可跳转源码位置集中在
+[模块目录](module-layout.md#产品采集器的现有源码位置)。采集器的源代码存在，
+只说明具备这部分实现；是否可用、是否纳入某个模块验收、是否有当前源码证明，
+仍须分别检查。
+
+现有 Settings 通用 Gate 检查分区可达性、原生布局和弹窗边界；Chat storage
+与 Mobile profile-settings 另有行为声明。Social 受众授权声明也不能代替所有
+设置控件的保存、生效和重启读回。日志页进入 Settings 走查，不等于筛选、导出、
+轮转或故障诊断已通过。当前 Chat、Social 和 Desktop Shell 的 domain 总 Gate
+依赖闭包没有选入 Desktop telemetry / sampler 专项 Gates。
+
+上述缺口对应的补齐需求、SDK / 平台采集器的位置及故障注入验收，记录在
+[Settings 与故障诊断设计](proposals/runtime-diagnostics/README.md)。该目录是
+待实现设计；现有 Runner 的范围选择、证据封存和 proof 判定保持唯一权威。
 
 ## 5. 端点 / API
 

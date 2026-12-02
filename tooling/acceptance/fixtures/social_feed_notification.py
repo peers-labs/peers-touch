@@ -11,9 +11,8 @@ from collections.abc import Mapping
 from tooling.acceptance.core import (
     EphemeralCapabilityBlocked, EphemeralCapabilityHandler, EphemeralHandlerCleanup,
 )
-from tooling.acceptance.fixtures.chat_native_reset import (
-    _deployment_compose_project, _remote_transport,
-)
+from tooling.acceptance.fixtures.chat_native_reset import _deployment_compose_project
+from tooling.acceptance.transports.ssh import SshTransport
 
 CAPABILITY_ID = "social-feed-notification"
 RUN_PATTERN = re.compile(r"^[0-9a-f]{16}$")
@@ -90,7 +89,7 @@ esac
 class SocialFeedNotificationHandler(EphemeralCapabilityHandler):
     """One run's retained service/source owner controls one genuine lost hint."""
 
-    def __init__(self, *, deployment: Mapping[str, str], run_id: str,
+    def __init__(self, *, transport: SshTransport, deployment: Mapping[str, str], run_id: str,
                  profile: str, commit: str, station: str, source_station: str) -> None:
         if (not RUN_PATTERN.fullmatch(run_id)
                 or not PROFILE_PATTERN.fullmatch(profile)
@@ -100,12 +99,8 @@ class SocialFeedNotificationHandler(EphemeralCapabilityHandler):
             raise ValueError("Social notification fixture identity is invalid")
         if deployment.get("PT_DEPLOY_ROLE") != "station":
             raise ValueError("Social notification fixture requires a reviewed Station")
-        self._deployment = {field: deployment[field] for field in (
-            "PT_DEPLOY_HOST", "PT_DEPLOY_USER", "PT_DEPLOY_PORT",
-            "PT_DEPLOY_KNOWN_HOSTS_FILE", "PT_DEPLOY_ROLE",
-            "PT_DEPLOY_RESTART_CMD", "PT_DEPLOY_BUILD_CMD",
-        ) if field in deployment}
-        self._project = _deployment_compose_project(self._deployment)
+        self._ssh = transport
+        self._project = _deployment_compose_project(dict(deployment))
         self._container = f"{self._project}-station-1"
         self._scope = {
             "runId": run_id, "profile": profile, "commit": commit, "station": station,
@@ -138,7 +133,7 @@ class SocialFeedNotificationHandler(EphemeralCapabilityHandler):
         remaining = deadline - time.monotonic()
         if cancellation.is_set() or remaining <= 0:
             raise TimeoutError("Social notification fixture deadline exceeded")
-        completed = _remote_transport(self._deployment).run_argv(
+        completed = self._ssh.run_argv(
             argv, timeout=min(30, remaining), check=True, input_text=input_text,
         )
         if cancellation.is_set() or time.monotonic() >= deadline:

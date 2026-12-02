@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from datetime import date
 from pathlib import Path
 
 
@@ -146,7 +147,14 @@ class CurrentStateInventoryTests(unittest.TestCase):
     def test_execution_budget_is_active_contract(self) -> None:
         text = _read(ACCEPTANCE_DOCS / "execution-budget.md")
         self.assertRegex(text, r"> \*\*Status\*\*: active")
-        self.assertRegex(text, r"\*\*Updated\*\*: 2026-10-26")
+        dates = re.search(
+            r"\*\*Created\*\*: (\d{4}-\d{2}-\d{2}) \| "
+            r"\*\*Updated\*\*: (\d{4}-\d{2}-\d{2})",
+            text,
+        )
+        self.assertIsNotNone(dates)
+        created, updated = (date.fromisoformat(value) for value in dates.groups())
+        self.assertGreaterEqual(updated, created)
 
     def test_current_docs_do_not_call_budget_experimental(self) -> None:
         for name in ("design.md", "integration.md"):

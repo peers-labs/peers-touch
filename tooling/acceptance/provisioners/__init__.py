@@ -15,6 +15,7 @@ from .desktop_primary_navigation_native import (
     DesktopPrimaryNavigationNativeProvisioner,
 )
 from .desktop_shell_native import DesktopShellNativeProvisioner
+from .desktop_runtime_diagnostics_native import DesktopRuntimeDiagnosticsNativeProvisioner
 from .home_station import HomeStationProvisioner
 from .mobile_native import (
     MobileAndroidPhysicalProvisioner,
@@ -73,6 +74,7 @@ from .station_access_relay_role import StationAccessRelayRoleProvisioner
 
 
 _PROVISIONERS: dict[str, type[EnvironmentProvisioner]] = {
+    DesktopRuntimeDiagnosticsNativeProvisioner.environment_id: DesktopRuntimeDiagnosticsNativeProvisioner,
     XConfigHomeProvisioner.environment_id: XConfigHomeProvisioner,
     ChatMixedNativeProvisioner.environment_id: ChatMixedNativeProvisioner,
     ChatStorageNativeProvisioner.environment_id: ChatStorageNativeProvisioner,

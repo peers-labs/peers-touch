@@ -36,6 +36,7 @@
   "dependencies": {
     "@bufbuild/protobuf": "^2.10.2",
     "@peers-touch/client-chat-core": "workspace:*",
+    "@peers-touch/client-social-feed": "workspace:*",
     "@peers-touch/client-media-security": "workspace:*",
     "@peers-touch/client-storage": "workspace:*",
     "@peers-touch/ui": "workspace:*",

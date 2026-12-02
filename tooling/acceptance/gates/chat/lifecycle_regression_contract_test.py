@@ -217,7 +217,11 @@ class LifecycleRegressionContractTest(unittest.TestCase):
         self.assertIn("conversation_summary_projection", messaging_store)
         self.assertIn("conversation_message_page", messaging_store)
         self.assertIn("prepare_message_retry", messaging_store)
-        self.assertIn("data-message-retry", message_row)
+        delivery_meta = (
+            REPO_ROOT / "apps/desktop/src/components/chat/message/DeliveryVerdictMeta.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<DeliveryVerdictMeta", message_row)
+        self.assertIn("data-message-retry", delivery_meta)
         self.assertIn("data-chat-conversation-preview", session_list)
         self.assertIn(
             "s.composition.QueryService.ListMessages(",

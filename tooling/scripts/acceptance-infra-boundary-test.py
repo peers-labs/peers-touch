@@ -40,10 +40,10 @@ class AcceptanceInfraBoundaryTests(unittest.TestCase):
         self.assertIn("pt-acceptance-infra-engineering", agents)
         self.assertIn("Acceptance Infra ownership first", agents)
         self.assertIn("Acceptance ownership dispatch", agents)
-        self.assertIn("Route Acceptance work by ownership", workflow)
+        self.assertIn("### 验收职责分工", workflow)
         self.assertIn("BUSINESS_INJECTION_REQUIRED", workflow)
         self.assertIn(
-            "Business Gate `FAILED`, `BLOCKED`, or `UNPROVEN` does not block",
+            "业务验收失败、受阻或未验证时，仍可独立修复和验证框架",
             workflow,
         )
 

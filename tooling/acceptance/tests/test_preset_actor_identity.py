@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import stat
+import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,12 +13,105 @@ from tooling.acceptance.provisioners.preset_actor import (
     actor_identity_fixture_root,
     actor_identity_key_name,
     ensure_preset_actor_identity_fixture,
+    retire_preset_actor_device,
 )
 
 
 STATION_PEER_ID = "12D3KooWStationOne"
 ACTOR_PTID = "ptid:v1:actor:peers:p:alice"
 FINGERPRINT = "a" * 64
+
+
+class DisposablePresetDeviceTests(unittest.TestCase):
+    def release(self, *, fault: str = "", enrolled: bool = True):
+        rows = [{
+            "ref": {"actor": {"ptid": ACTOR_PTID}, "device_id": device},
+            "status": "ACTOR_DEVICE_STATUS_ACTIVE", "profile_version": version,
+        } for device, version in (("retained", 7), ("disposable", 9))]
+        if not enrolled:
+            rows.pop()
+        requests = []
+        login = {
+            "token": "access-token", "ptid": ACTOR_PTID,
+            "stationPeerId": STATION_PEER_ID, "deviceId": "operator",
+        }
+        if fault == "foreign-station":
+            login["stationPeerId"] = "foreign"
+        elif fault == "foreign-actor":
+            login["ptid"] = "ptid:foreign"
+
+        def api(request, **kwargs):
+            requests.append(request)
+            self.assertEqual(request.get_header("X-device-id"), "operator")
+            self.assertEqual(request.get_header("Authorization"), "Bearer access-token")
+            if request.full_url.endswith("/device/revoke"):
+                self.assertEqual(json.loads(request.data), {
+                    "device_id": "disposable", "observed_profile_version": 9,
+                })
+                if fault == "revoke":
+                    raise OSError("revoke failed")
+                rows[1]["status"] = "ACTOR_DEVICE_STATUS_REVOKED"
+                if fault == "retained-changed":
+                    rows[0]["status"] = "ACTOR_DEVICE_STATUS_REVOKED"
+                response = {}
+            else:
+                response = {"devices": copy.deepcopy(rows)}
+            stream = unittest.mock.MagicMock()
+            stream.__enter__.return_value.read.return_value = json.dumps(response).encode()
+            return stream
+
+        with patch(
+            "tooling.acceptance.provisioners.preset_actor._run_access_client",
+            return_value=login,
+        ) as access, patch(
+            "tooling.acceptance.provisioners.preset_actor._release_session",
+        ) as logout, patch(
+            "tooling.acceptance.provisioners.preset_actor.urllib.request.urlopen",
+            side_effect=api,
+        ):
+            kwargs = dict(
+                station_url="https://station.test", station_peer_id=STATION_PEER_ID,
+                role="alice", account="alice@test", password="fixture-password",
+                actor_ptid=ACTOR_PTID, device_id="disposable",
+                preserved_device_ids={"retained"},
+            )
+            if fault == "protected":
+                kwargs["device_id"] = "retained"
+            if fault:
+                with self.assertRaises((BlockedError, OSError)):
+                    retire_preset_actor_device(**kwargs)
+                result = None
+            else:
+                result = retire_preset_actor_device(**kwargs)
+            if fault == "protected":
+                access.assert_not_called()
+                logout.assert_not_called()
+            else:
+                logout.assert_called_once_with(
+                    station_url="https://station.test", role="alice", token="access-token",
+                )
+        return result, requests
+
+    def test_retires_only_the_exact_disposable_and_releases_operator(self):
+        result, requests = self.release()
+        self.assertEqual(result, {"status": "revoked", "otherDeviceStatusesPreserved": True})
+        self.assertEqual([request.method for request in requests], ["GET", "POST", "GET"])
+
+    def test_pre_enrollment_failure_requires_absence_without_mutation(self):
+        result, requests = self.release(enrolled=False)
+        self.assertEqual(result["status"], "absent")
+        self.assertEqual([request.method for request in requests], ["GET"])
+
+    def test_refuses_protected_or_foreign_scope_before_mutation(self):
+        for fault in ("protected", "foreign-station", "foreign-actor"):
+            with self.subTest(fault=fault):
+                _, requests = self.release(fault=fault)
+                self.assertEqual(requests, [])
+
+    def test_retirement_failure_and_unrelated_status_change_remain_failed(self):
+        for fault in ("revoke", "retained-changed"):
+            with self.subTest(fault=fault):
+                self.release(fault=fault)
 
 
 class PresetActorIdentityFixtureTests(unittest.TestCase):

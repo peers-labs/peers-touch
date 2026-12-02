@@ -11,8 +11,10 @@ import { momentResourceKey } from '../../store/momentsTimeline';
 export interface MomentDetailViewProps {
   postId: string;
   commentId?: string;
+  publicFeedRef?: string;
   viewerActorPtid?: string;
   onBack: () => void;
+  onOpenPost: (postId: string, publicFeedRef?: string) => void;
   onAuthorClick: (actorPtid: string) => void;
 }
 
@@ -22,8 +24,10 @@ export interface MomentDetailViewProps {
 export function MomentDetailView({
   postId,
   commentId,
+  publicFeedRef,
   viewerActorPtid,
   onBack,
+  onOpenPost,
   onAuthorClick,
 }: MomentDetailViewProps) {
   const { t } = useTranslation('moments');
@@ -36,7 +40,7 @@ export function MomentDetailView({
     unreactToPost,
     deletePost,
   } = useActiveMomentsSlice((s) => ({
-    post: s.postsById[postId],
+    post: !publicFeedRef || s.postsById[postId]?.publicFeedRef === publicFeedRef ? s.postsById[postId] : undefined,
     reactions: s.reactions[postId],
     explanation: s.feedExplanations[postId],
     reactToPost: s.reactToPost,
@@ -77,6 +81,7 @@ export function MomentDetailView({
           viewerActorPtid={viewerActorPtid}
           defaultCommentsOpen
           targetCommentId={commentId}
+          onOpen={onOpenPost}
           onAuthorClick={onAuthorClick}
           onReact={reactToPost}
           onUnreact={unreactToPost}

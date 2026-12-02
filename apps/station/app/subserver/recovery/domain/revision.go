@@ -3,6 +3,8 @@ package domain
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
+	"math"
 	"strings"
 	"time"
 )
@@ -114,6 +116,54 @@ type Revision struct {
 	EncryptedArchiveSHA256 []byte
 	CreatedByDeviceID      string
 	CreatedAt              time.Time
+	RecoveryEpoch          uint64
+	ParentRevisionID       string
+}
+
+type Head struct {
+	RevisionID    string
+	RecoveryEpoch uint64
+	WritesBlocked bool
+}
+
+// EnvelopeEpoch reads only the public metadata. The Native codec checks it
+// against the epoch inside the authenticated encrypted identity section.
+func EnvelopeEpoch(archive []byte) (uint64, bool) {
+	var envelope struct {
+		RecoveryEpoch json.RawMessage `json:"recovery_epoch"`
+		Manifest      json.RawMessage `json:"manifest"`
+	}
+	if json.Unmarshal(archive, &envelope) != nil || len(envelope.Manifest) == 0 ||
+		envelope.Manifest[0] != '[' {
+		return 0, false
+	}
+	if envelope.RecoveryEpoch == nil {
+		return 1, true // Original Native envelopes predate the explicit epoch.
+	}
+	var epoch uint64
+	if json.Unmarshal(envelope.RecoveryEpoch, &epoch) != nil || epoch == 0 || epoch > math.MaxInt64 {
+		return 0, false
+	}
+	return epoch, true
+}
+
+func (r *Revision) BindCommit(expected Head, epoch uint64) error {
+	const operation = "bind_revision_commit"
+	if expected.WritesBlocked || expected.RecoveryEpoch >= math.MaxInt64 ||
+		(expected.RevisionID == "") != (expected.RecoveryEpoch == 0) {
+		return NewError(ErrorCodeInvalidArgument, operation, "expected_head", "is not a writable head")
+	}
+	if expected.RevisionID != "" {
+		if err := validateIdentifier(operation, "expected_head.revision_id", expected.RevisionID, MaxRevisionIDBytes); err != nil {
+			return err
+		}
+	}
+	if outer, valid := EnvelopeEpoch(r.EncryptedArchive); !valid || outer != epoch || epoch != expected.RecoveryEpoch+1 {
+		return NewError(ErrorCodeArchiveIntegrity, operation, "recovery_epoch", "must match the envelope and advance expected head by one")
+	}
+	r.RecoveryEpoch = epoch
+	r.ParentRevisionID = expected.RevisionID
+	return nil
 }
 
 func NewRevision(
@@ -154,6 +204,8 @@ func (r Revision) SameImmutableContent(other Revision) bool {
 		r.PTID == other.PTID &&
 		r.FormatVersion == other.FormatVersion &&
 		r.CreatedByDeviceID == other.CreatedByDeviceID &&
+		r.RecoveryEpoch == other.RecoveryEpoch &&
+		r.ParentRevisionID == other.ParentRevisionID &&
 		bytes.Equal(r.EncryptedArchive, other.EncryptedArchive) &&
 		bytes.Equal(r.EncryptedArchiveSHA256, other.EncryptedArchiveSHA256)
 }

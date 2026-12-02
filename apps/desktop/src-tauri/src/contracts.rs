@@ -1695,6 +1695,25 @@ pub struct SocialCreateMomentInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SocialGetMomentInput {
     pub id: String,
+    #[serde(default)]
+    pub home_station: Option<String>,
+}
+
+impl SocialGetMomentInput {
+    pub fn station_path(&self) -> Option<String> {
+        if self.id.is_empty() || !self.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+            return None;
+        }
+        match &self.home_station {
+            None => Some(format!("/api/v1/social/moments/{}", self.id)),
+            Some(home) if home.len() <= 255
+                && home.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+                && home.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                && self.id.bytes().all(|b| b.is_ascii_digit()) =>
+                Some(format!("/api/v1/social/moments/by-ref/{home}/{}", self.id)),
+            Some(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

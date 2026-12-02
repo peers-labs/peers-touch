@@ -1,0 +1,38 @@
+{
+  "id": "desktop-runtime-diagnostics",
+  "status": "active",
+  "product_area": "desktop-shell",
+  "owners": [
+    "apps/desktop/src/kernel/runtimeDiagnostics.ts",
+    "apps/desktop/src-tauri/src/application/runtime_diagnostics.rs",
+    "apps/desktop/src-tauri/src/infrastructure/runtime_diagnostics/",
+    "docs/architecture/platform/client/desktop/runtime-diagnostics.md"
+  ],
+  "truth_sources": ["Desktop runtime diagnostic contract", "native runtime and original saved records"],
+  "visible_surfaces": [{"type": "native-macos", "surface": "language menu and local diagnostic export"}],
+  "required_gates": ["desktop-runtime-diagnostics-source", "desktop-runtime-diagnostics-native-e2e"],
+  "acceptance": {
+    "runtime": [
+      "base recording is active in the native application and reports explicit loss and write failures",
+      "one user operation retains frontend start and terminal command records plus native admission",
+      "an intentionally blocked native main queue is observed by a separate thread and detailed mode saves a native stack",
+      "a JS long task leaves the native observer responsive and the same executable exports its saved stall before WebView recovery",
+      "Sentry captures a caught native panic without cloud traffic or panic message content",
+      "the same executable exports saved records offline without starting another Station or window",
+      "normal recovery starts a new observation window instead of counting system sleep as a hang"
+    ],
+    "visible": [
+      "a real native language-menu action is observed before fault injection and remains usable after recovery",
+      "a malformed Station-add action retains its original typed command start, native admission and terminal correlation without recording the input"
+    ]
+  },
+  "negative": [
+    "a timeout alone cannot establish root cause",
+    "native samples do not contain WebView internal stacks",
+    "minidump and cloud upload are disabled",
+    "async command context requires owned metadata at each worker boundary; unadapted commands remain UNLINKED",
+    "response body completion, failure and abandonment are distinct transport observations, not proof that a business mutation succeeded",
+    "Settings save, restart, cross-device and permissions remain business-owned assertions",
+    "Linux and Windows sampling, whole-process suspension and formal proof are not implied by macOS development checks"
+  ]
+}

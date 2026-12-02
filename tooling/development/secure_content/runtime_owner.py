@@ -2240,6 +2240,8 @@ def _prepare_social_suite_federation(
     secondary_url: str,
     primary_peer_id: str,
     secondary_peer_id: str,
+    primary_deployment_environment: str,
+    secondary_deployment_environment: str,
     primary_product_url: str,
     fixture_epoch: str,
     cleanup_stack: ExitStack,
@@ -2249,13 +2251,13 @@ def _prepare_social_suite_federation(
             "primary",
             primary_url,
             primary_peer_id,
-            runtime_schema.RUNTIME_TARGETS["fedlab-a"].deployment_environment,
+            primary_deployment_environment,
         ),
         (
             "secondary",
             secondary_url,
             secondary_peer_id,
-            runtime_schema.RUNTIME_TARGETS["fedlab-b"].deployment_environment,
+            secondary_deployment_environment,
         ),
     )
     owner_actors: dict[str, str] = {}
@@ -7504,6 +7506,8 @@ class W7RuntimeOwner:
                 secondary_url=secondary_station_url,
                 primary_peer_id=primary_attestation.runtime_identity,
                 secondary_peer_id=secondary_attestation.runtime_identity,
+                primary_deployment_environment=primary_attestation.deployment_environment,
+                secondary_deployment_environment=secondary_attestation.deployment_environment,
                 primary_product_url=station_url,
                 fixture_epoch=fixture_epoch,
                 cleanup_stack=stack,

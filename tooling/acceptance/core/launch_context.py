@@ -532,6 +532,7 @@ class EphemeralGateLaunchContext:
         self._max_cached_responses = max_cached_responses
         self._max_request_ids = max_request_ids
         self._request_timeout_seconds = request_timeout_seconds
+        self._work_deadline_monotonic: Optional[float] = None
         self._quiesce_timeout_seconds = quiesce_timeout_seconds
         self._platform = platform if platform is not None else os.name
         self._parent_endpoint: Optional[socket.socket] = None
@@ -601,6 +602,26 @@ class EphemeralGateLaunchContext:
                 allow_empty=True,
             )
             self._handlers[capability_id] = handler
+
+    def bind_work_deadline(self, deadline_monotonic: float) -> None:
+        """Bind the Runner's original work end once, before sealing."""
+        with self._lock:
+            self._require_state(
+                EphemeralLaunchContextState.CREATED,
+                operation="bind_work_deadline",
+            )
+            if self._work_deadline_monotonic is not None:
+                raise EphemeralLaunchContextInvalid(
+                    "work deadline is already bound",
+                    operation="bind_work_deadline",
+                )
+            if not _is_positive_finite_timeout(deadline_monotonic):
+                raise EphemeralLaunchContextInvalid(
+                    "work deadline must be a positive finite monotonic time",
+                    operation="bind_work_deadline",
+                )
+            # Retain an elapsed end too: dispatch must refuse, never renew it.
+            self._work_deadline_monotonic = float(deadline_monotonic)
 
     def seal(
         self,
@@ -1031,9 +1052,15 @@ class EphemeralGateLaunchContext:
         translated_deadline = (
             float(requested_deadline) + self._child_monotonic_offset
         )
+        context_deadline = (
+            self._work_deadline_monotonic
+            if self._work_deadline_monotonic is not None
+            else now + self._request_timeout_seconds
+        )
         deadline_monotonic = min(
             translated_deadline,
-            now + min(float(timeout_seconds), self._request_timeout_seconds),
+            now + float(timeout_seconds),
+            context_deadline,
         )
         if deadline_monotonic <= now:
             response = _error_response(

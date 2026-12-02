@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  Form,
-  Select,
-  InputNumber,
-  Typography,
-  message,
+  Button,
+  Card,
   Checkbox,
-  Switch,
-  Collapse,
+  CheckboxGroup,
   Drawer,
-} from 'antd';
-import { Input, Tag, Button, TextArea } from '@lobehub/ui';
-import { Flexbox } from 'react-layout-kit';
-import { Sparkles, Bot, ChevronDown } from 'lucide-react';
+  Flex,
+  Form,
+  FormField,
+  FormValidationError,
+  NumberField,
+  Select,
+  Switch,
+  Text,
+  TextArea,
+  TextField,
+  useFormController,
+} from '@peers-touch/ui';
+import { Sparkles, Bot } from 'lucide-react';
 import { ModelSelect } from './ModelSelect';
 import { findUniqueAvailableModelById } from '../utils/modelIdentity';
 import type { ModelRef, CronJob, CronJobCreate } from '../services/desktop_api';
@@ -25,8 +30,7 @@ import {
 } from '../services/desktop_api';
 import { useTranslation } from 'react-i18next';
 import { AgentIconTile } from './agent/AgentIconTile';
-
-const { Text } = Typography;
+import { notifyError, notifySuccess } from '../ui/feedback';
 
 
 function parseCronFields(expr: string) {
@@ -116,59 +120,57 @@ function CronScheduleSelector({ cronExpr, onChange }: CronScheduleSelectorProps)
   const monthValues = parseFieldValues(fields.month, 1, 12);
 
   return (
-    <Flexbox gap={12}>
-      <Flexbox horizontal gap={4} style={{ flexWrap: 'wrap' }}>
+    <Flex gap={12}>
+      <Flex direction="row" gap={4} wrap="wrap">
         {CRON_TEMPLATES.map((template) => (
-          <Tag
+          <Button
             key={template.expr}
-            style={{ cursor: 'pointer', margin: 0 }}
-            color={cronExpr === template.expr ? 'blue' : undefined}
-            onClick={() => onChange(template.expr)}
-          >
-            {template.label}
-          </Tag>
+            actionId={`cron-template-${template.expr}`}
+            density="compact"
+            emphasis="quiet"
+            aria-pressed={cronExpr === template.expr}
+            label={template.label}
+            onActivate={() => onChange(template.expr)}
+          />
         ))}
-      </Flexbox>
+      </Flex>
 
-      <Flexbox horizontal gap={12} align="center">
+      <Flex direction="row" gap={12} align="center">
         <Text style={{ width: 60, fontSize: 12, flexShrink: 0 }}>{t('cron.drawer.cron.fieldTime')}</Text>
         <Select
-          mode="multiple"
-          maxTagCount={3}
+          multiple
           style={{ flex: 1 }}
           placeholder={t('cron.drawer.cron.fieldHourPlaceholder')}
           value={hourValues === 'all' ? [] : hourValues}
-          onChange={(vals: number[]) => updateField('hour', buildFieldFromValues(vals.length ? vals : 'all', 0, 23))}
+          onValueChange={(vals) => updateField('hour', buildFieldFromValues(Array.isArray(vals) && vals.length ? vals : 'all', 0, 23))}
           options={Array.from({ length: 24 }, (_, i) => ({
             label: String(i).padStart(2, '0'),
             value: i,
           }))}
-          allowClear
-          size="small"
+          clearable
+          density="compact"
         />
         <Text style={{ fontSize: 12 }}>:</Text>
         <Select
-          mode="multiple"
-          maxTagCount={2}
+          multiple
           style={{ flex: 1 }}
           placeholder={t('cron.drawer.cron.fieldMinutePlaceholder')}
           value={minuteValues === 'all' ? [] : minuteValues}
-          onChange={(vals: number[]) => updateField('minute', buildFieldFromValues(vals.length ? vals : 'all', 0, 59))}
+          onValueChange={(vals) => updateField('minute', buildFieldFromValues(Array.isArray(vals) && vals.length ? vals : 'all', 0, 59))}
           options={[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => ({
             label: String(m).padStart(2, '0'),
             value: m,
           }))}
-          allowClear
-          size="small"
+          clearable
+          density="compact"
         />
-      </Flexbox>
+      </Flex>
 
-      <Flexbox horizontal gap={12} align="center">
+      <Flex direction="row" gap={12} align="center">
         <Text style={{ width: 60, fontSize: 12, flexShrink: 0 }}>{t('cron.drawer.cron.fieldDays')}</Text>
-        <Checkbox.Group
+        <CheckboxGroup
           value={dowValues === 'all' ? DAYS_OF_WEEK.map((d) => d.value) : dowValues}
-          onChange={(vals) => {
-            const numVals = vals as number[];
+          onValueChange={(numVals) => {
             updateField('dow', buildFieldFromValues(
               numVals.length === 7 ? 'all' : numVals, 0, 6,
             ));
@@ -176,34 +178,33 @@ function CronScheduleSelector({ cronExpr, onChange }: CronScheduleSelectorProps)
           options={DAYS_OF_WEEK}
           style={{ fontSize: 12 }}
         />
-      </Flexbox>
+      </Flex>
 
-      <Flexbox horizontal gap={12} align="center">
+      <Flex direction="row" gap={12} align="center">
         <Text style={{ width: 60, fontSize: 12, flexShrink: 0 }}>{t('cron.drawer.cron.fieldMonths')}</Text>
         <Select
-          mode="multiple"
-          maxTagCount={3}
+          multiple
           style={{ flex: 1 }}
           placeholder={t('cron.drawer.cron.fieldMonthsPlaceholder')}
           value={monthValues === 'all' ? [] : monthValues}
-          onChange={(vals: number[]) => updateField('month', buildFieldFromValues(vals.length ? vals : 'all', 1, 12))}
+          onValueChange={(vals) => updateField('month', buildFieldFromValues(Array.isArray(vals) && vals.length ? vals : 'all', 1, 12))}
           options={MONTHS}
-          allowClear
-          size="small"
+          clearable
+          density="compact"
         />
-      </Flexbox>
+      </Flex>
 
-      <Flexbox horizontal gap={12} align="center">
+      <Flex direction="row" gap={12} align="center">
         <Text style={{ width: 60, fontSize: 12, flexShrink: 0 }}>{t('cron.drawer.cron.fieldExpr')}</Text>
-        <Input
-          size="small"
+        <TextField
+          density="compact"
           value={cronExpr}
-          onChange={(e) => onChange(e.target.value)}
+          onValueChange={onChange}
           style={{ fontFamily: 'monospace', fontSize: 12 }}
           placeholder={t('cron.drawer.cron.fieldExprPlaceholder')}
         />
-      </Flexbox>
-    </Flexbox>
+      </Flex>
+    </Flex>
   );
 }
 
@@ -213,21 +214,12 @@ function SectionCard({ title, description, children }: {
   children: ReactNode;
 }) {
   return (
-    <div style={{
-      border: '1px solid #f0f0f0',
-      borderRadius: 8,
-      padding: '16px 18px',
-      marginBottom: 16,
-    }}>
-      <Text strong style={{ fontSize: 14 }}>{title}</Text>
-      {description && (
-        <div style={{ marginBottom: 12 }}>
-          <Text type="secondary" style={{ fontSize: 12 }}>{description}</Text>
-        </div>
-      )}
-      {!description && <div style={{ marginBottom: 8 }} />}
-      {children}
-    </div>
+    <Card appearance="plain" heading={title}>
+      <Flex gap={12}>
+        {description && <Text tone="secondary" style={{ fontSize: 12 }}>{description}</Text>}
+        {children}
+      </Flex>
+    </Card>
   );
 }
 
@@ -269,9 +261,26 @@ interface CronJobDrawerProps {
   onSaved: () => void;
 }
 
+interface CronDraft {
+  name?: string;
+  description?: string;
+  scheduleKind?: string;
+  cronExpr?: string;
+  intervalUnit?: string;
+  intervalValue?: number;
+  runAt?: string;
+  timezone?: string;
+  prompt?: string;
+  agentId?: string;
+  effort?: string;
+  timeoutSec?: number;
+  deleteAfterRun?: boolean;
+  enabled?: boolean;
+}
+
 export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDrawerProps) {
   const { t } = useTranslation('cron');
-  const [form] = Form.useForm();
+  const form = useFormController<CronDraft>();
   const [saving, setSaving] = useState(false);
   const [aiParsing, setAiParsing] = useState(false);
   const [aiInput, setAiInput] = useState('');
@@ -282,7 +291,6 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
   const [cronDefaultRef, setCronDefaultRef] = useState<ModelRef | null>(null);
   const [modelOverride, setModelOverride] = useState<string>('');
-  const advancedRef = useRef<HTMLDivElement>(null);
 
   const handleModelChange = useCallback((ref: ModelRef) => {
     setModelOverride(`${ref.provider}/${ref.model}`);
@@ -292,14 +300,19 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
 
   useEffect(() => {
     if (open) {
-      api.listAgents().then(setAgents).catch(() => {});
+      api.listAgents().then((roster) => {
+        setAgents(roster);
+        if (!editingJob) {
+          form.setValues({ agentId: roster.find((agent) => agent.isDefault)?.id || roster[0]?.id || '' });
+        }
+      }).catch(() => {});
       api.listAvailableModels().then((r) => setAvailableModels(r.models || [])).catch(() => {});
       api.getRuntimeDefault().then((r) => {
         setCronDefaultRef(r?.providerId && r.modelId ? { provider: r.providerId, model: r.modelId } : null);
       }).catch(() => {});
 
       if (editingJob) {
-        form.setFieldsValue({
+        form.reset({
           name: editingJob.name,
           description: editingJob.description,
           scheduleKind: editingJob.scheduleKind,
@@ -323,8 +336,7 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
         setScheduleKind(editingJob.scheduleKind);
         setCronExpr(editingJob.cronExpr || '0 9 * * *');
       } else {
-        form.resetFields();
-        form.setFieldsValue({
+        form.reset({
           scheduleKind: 'interval',
           intervalUnit: 'hours',
           intervalValue: 1,
@@ -354,24 +366,24 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
         return;
       }
       setScheduleKind(result.scheduleKind);
-      form.setFieldsValue({ scheduleKind: result.scheduleKind });
+      form.setValues({ scheduleKind: result.scheduleKind });
       if (result.cronExpr) {
         setCronExpr(result.cronExpr);
-        form.setFieldsValue({ cronExpr: result.cronExpr });
+        form.setValues({ cronExpr: result.cronExpr });
       }
       if (result.intervalSec) {
-        form.setFieldsValue({
+        form.setValues({
           intervalUnit: inferIntervalUnit(result.intervalSec),
           intervalValue: inferIntervalValue(result.intervalSec),
         });
       }
       if (result.runAt) {
-        form.setFieldsValue({ runAt: toLocalDateTimeInput(result.runAt) });
+        form.setValues({ runAt: toLocalDateTimeInput(result.runAt) });
       }
-      if (result.timezone) form.setFieldsValue({ timezone: result.timezone });
-      if (result.name && !editingJob) form.setFieldsValue({ name: result.name });
-      if (result.prompt) form.setFieldsValue({ prompt: result.prompt });
-      message.success(t('cron.drawer.ai.parseSuccess', { fields: 'schedule' }));
+      if (result.timezone) form.setValues({ timezone: result.timezone });
+      if (result.name && !editingJob) form.setValues({ name: result.name });
+      if (result.prompt) form.setValues({ prompt: result.prompt });
+      notifySuccess(t('cron.drawer.ai.parseSuccess', { fields: 'schedule' }));
     } finally {
       setAiParsing(false);
     }
@@ -379,20 +391,20 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
 
   const handleSubmit = async () => {
     try {
-      const values = await form.validateFields();
+      const values = await form.validate();
 
       setSaving(true);
 
       let intervalSec = 0;
       if (values.scheduleKind === 'interval') {
         const multipliers: Record<string, number> = { minutes: 60, hours: 3600, days: 86400 };
-        intervalSec = (values.intervalValue || 1) * (multipliers[values.intervalUnit] || 3600);
+        intervalSec = (values.intervalValue || 1) * (multipliers[values.intervalUnit || 'hours'] || 3600);
       }
       let runAt = '';
       if (values.scheduleKind === 'once' && values.runAt) {
         const instant = new Date(values.runAt);
         if (Number.isNaN(instant.getTime())) {
-          message.error(t('cron.drawer.field.runAtInvalid'));
+          notifyError(t('cron.drawer.field.runAtInvalid'));
           return;
         }
         runAt = instant.toISOString();
@@ -400,14 +412,14 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
       const modelRef = parseModelOverride(modelOverride, availableModels);
       const data: CronJobCreate = {
         agentId: values.agentId || 'assistant',
-        name: values.name,
+        name: values.name || '',
         description: values.description || '',
-        scheduleKind: values.scheduleKind,
+        scheduleKind: values.scheduleKind || scheduleKind,
         cronExpr: values.scheduleKind === 'cron' ? cronExpr : '',
         intervalSec: values.scheduleKind === 'interval' ? intervalSec : 0,
         runAt,
         timezone: values.timezone || '',
-        prompt: values.prompt,
+        prompt: values.prompt || '',
         runtimeOverride: {
           model: modelRef?.model || '',
           provider: modelRef?.provider || '',
@@ -423,16 +435,15 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
           ...data,
           expectedRevision: editingJob.revision,
         });
-        message.success(t('cron.drawer.jobUpdated'));
+        notifySuccess(t('cron.drawer.jobUpdated'));
       } else {
         await api.createCronJob(data);
-        message.success(t('cron.drawer.jobCreated'));
+        notifySuccess(t('cron.drawer.jobCreated'));
       }
       onSaved();
     } catch (err: unknown) {
-      const error = err as { errorFields?: unknown; message?: string };
-      if (error.errorFields) return;
-      message.error(error.message || 'failed to save scheduled job');
+      if (err instanceof FormValidationError) return;
+      notifyError((err as Error)?.message || 'failed to save scheduled job');
     } finally {
       setSaving(false);
     }
@@ -442,123 +453,117 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
     <Drawer
       title={editingJob ? t('cron.drawer.titleEdit') : t('cron.drawer.titleCreate')}
       open={open}
-      onClose={onClose}
-      size="default"
+      onDismiss={onClose}
+      closeLabel={t('common.action.close', { ns: 'common' })}
+      width={640}
       extra={
-        <Button type="primary" loading={saving} onClick={handleSubmit}>
-          {editingJob ? t('cron.drawer.saveButton') : t('cron.drawer.addButton')}
-        </Button>
+        <Button
+          actionId="cron-editor-save"
+          emphasis="primary"
+          execution={saving ? 'pending' : 'idle'}
+          onActivate={() => void handleSubmit()}
+          label={editingJob ? t('cron.drawer.saveButton') : t('cron.drawer.addButton')}
+        />
       }
     >
-      <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 16 }}>
+      <Flex gap={24} className="sc-cron-editor">
+      <Text tone="secondary" style={{ fontSize: 12 }}>
         {editingJob ? t('cron.drawer.descriptionEdit') : t('cron.drawer.descriptionCreate')}
         {' '}{t('cron.drawer.required')}
       </Text>
 
       {/* Local deterministic schedule phrase parser */}
-      <div
-        style={{
-          background: 'linear-gradient(135deg, #f0f5ff 0%, #f6f0ff 100%)',
-          borderRadius: 8,
-          padding: '12px 14px',
-          marginBottom: 20,
-        }}
-      >
-        <Flexbox horizontal gap={8} align="flex-start">
-          <Sparkles size={16} style={{ marginTop: 4, color: '#7c3aed', flexShrink: 0 }} />
-          <Flexbox gap={8} style={{ flex: 1 }}>
+      <Flex direction="row" gap={8} align="flex-start">
+          <Sparkles size={16} style={{ marginTop: 4, flexShrink: 0 }} />
+          <Flex gap={8} flex={1}>
             <Text style={{ fontSize: 12, fontWeight: 500 }}>{t('cron.drawer.ai.title')}</Text>
-            <Flexbox horizontal gap={8}>
-              <Input
-                size="small"
+            <Flex direction="row" gap={8}>
+              <TextField
+                density="compact"
                 placeholder={t('cron.drawer.ai.placeholder')}
                 value={aiInput}
-                onChange={(e) => setAiInput(e.target.value)}
-                onPressEnter={handleAiParse}
+                onValueChange={setAiInput}
+                onEnter={handleAiParse}
                 style={{ flex: 1 }}
               />
               <Button
-                size="small"
-                type="primary"
-                loading={aiParsing}
-                onClick={handleAiParse}
-                disabled={!aiInput.trim()}
-              >
-                {t('cron.drawer.ai.parseButton')}
-              </Button>
-            </Flexbox>
+                actionId="cron-editor-parse"
+                density="compact"
+                execution={aiParsing ? 'pending' : 'idle'}
+                onActivate={handleAiParse}
+                availability={!aiInput.trim() ? { kind: 'disabled', reason: t('cron.drawer.ai.placeholder') } : undefined}
+                label={t('cron.drawer.ai.parseButton')}
+              />
+            </Flex>
             {parseError && (
-              <Text type="danger" style={{ fontSize: 11 }}>{parseError}</Text>
+              <Text tone="danger" style={{ fontSize: 12 }}>{parseError}</Text>
             )}
-          </Flexbox>
-        </Flexbox>
-      </div>
+          </Flex>
+      </Flex>
 
-      <Form form={form} layout="vertical" size="middle">
+      <Form controller={form} disabled={saving} onCommit={() => void handleSubmit()}>
+        <Flex gap={24}>
         <SectionCard title={t('cron.drawer.section.basics')} description={t('cron.drawer.section.basicsDesc')}>
-          <Flexbox horizontal gap={12}>
-            <Form.Item
+          <div className="sc-cron-editor__fields">
+            <FormField
               name="name"
               label={t('cron.drawer.field.name')}
               rules={[{ required: true, message: t('cron.drawer.field.nameRequired') }]}
-              style={{ flex: 1, marginBottom: 12 }}
+              required
             >
-              <Input placeholder={t('cron.drawer.field.namePlaceholder')} />
-            </Form.Item>
-            <Form.Item name="description" label={t('cron.drawer.field.description')} style={{ flex: 1, marginBottom: 12 }}>
-              <Input placeholder={t('cron.drawer.field.descriptionPlaceholder')} />
-            </Form.Item>
-          </Flexbox>
+              <TextField placeholder={t('cron.drawer.field.namePlaceholder')} />
+            </FormField>
+            <FormField name="description" label={t('cron.drawer.field.description')}>
+              <TextField placeholder={t('cron.drawer.field.descriptionPlaceholder')} />
+            </FormField>
+          </div>
 
-          <Flexbox horizontal gap={12} align="flex-end">
-            <Form.Item
+          <div className="sc-cron-editor__fields">
+            <FormField
               name="agentId"
               label={t('cron.drawer.field.agent')}
-              style={{ flex: 1, marginBottom: 0 }}
-              extra={<Text type="secondary" style={{ fontSize: 11 }}>{t('cron.drawer.field.agentHint')}</Text>}
+              description={t('cron.drawer.field.agentHint')}
             >
               <Select
                 options={agents.map((agent) => ({
                   label: (
-                    <Flexbox horizontal align="center" gap={8}>
+                    <Flex direction="row" align="center" gap={8}>
                       <AgentIconTile agent={agent} size={20} subtle />
                       <span>{agent.title || agent.name}{agent.isDefault ? ` ${t('cron.drawer.field.defaultSuffix')}` : ''}</span>
-                    </Flexbox>
+                    </Flex>
                   ),
                   value: agent.id,
                 }))}
-                optionLabelProp="label"
               />
-            </Form.Item>
-            <Form.Item name="enabled" label="" valuePropName="checked" style={{ marginBottom: 0, paddingBottom: 22 }}>
-              <Switch checkedChildren={t('cron.drawer.field.enabled')} unCheckedChildren={t('cron.drawer.field.disabled')} defaultChecked />
-            </Form.Item>
-          </Flexbox>
+            </FormField>
+            <FormField name="enabled" label={t('cron.drawer.field.enabled')} valueKind="checked">
+              <Switch label={t('cron.drawer.field.enabled')} />
+            </FormField>
+          </div>
         </SectionCard>
 
         <SectionCard title={t('cron.drawer.section.schedule')} description={t('cron.drawer.section.scheduleDesc')}>
-          <Form.Item name="scheduleKind" label={t('cron.drawer.field.scheduleKind')} style={{ marginBottom: 12 }}>
+          <FormField name="scheduleKind" label={t('cron.drawer.field.scheduleKind')}>
             <Select
               options={[
                 { label: t('cron.drawer.field.scheduleInterval'), value: 'interval' },
                 { label: t('cron.drawer.field.scheduleCron'), value: 'cron' },
                 { label: t('cron.drawer.field.scheduleOnce'), value: 'once' },
               ]}
-              onChange={(val) => setScheduleKind(val)}
+              onValueChange={(val) => { if (typeof val === 'string') setScheduleKind(val); }}
             />
-          </Form.Item>
+          </FormField>
 
           {scheduleKind === 'interval' && (
-            <Flexbox horizontal gap={8} style={{ marginBottom: 12 }}>
-              <Form.Item
+            <div className="sc-cron-editor__fields">
+              <FormField
                 name="intervalValue"
                 label={t('cron.drawer.field.every')}
-                style={{ flex: 1, marginBottom: 0 }}
-                rules={[{ required: true }]}
+                rules={[{ required: true, minimum: 1, maximum: 999 }]}
               >
-                <InputNumber min={1} max={999} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item name="intervalUnit" label={t('cron.drawer.field.unit')} style={{ width: 120, marginBottom: 0 }}>
+                <NumberField min={1} max={999} />
+              </FormField>
+              <FormField name="intervalUnit" label={t('cron.drawer.field.unit')}>
                 <Select
                   options={[
                     { label: t('cron.drawer.field.unitMinutes'), value: 'minutes' },
@@ -566,8 +571,8 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
                     { label: t('cron.drawer.field.unitDays'), value: 'days' },
                   ]}
                 />
-              </Form.Item>
-            </Flexbox>
+              </FormField>
+            </div>
           )}
 
           {scheduleKind === 'cron' && (
@@ -577,21 +582,20 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
           )}
 
           {scheduleKind === 'once' && (
-            <Form.Item
+            <FormField
               name="runAt"
               label={t('cron.drawer.field.runAt')}
               rules={[{ required: true }]}
-              style={{ marginBottom: 12 }}
             >
-              <Input type="datetime-local" />
-            </Form.Item>
+              <TextField type="datetime-local" />
+            </FormField>
           )}
 
           {scheduleKind !== 'interval' && (
-            <Form.Item name="timezone" label={t('cron.drawer.field.timezone')} style={{ marginBottom: 0 }}>
+            <FormField name="timezone" label={t('cron.drawer.field.timezone')}>
               <Select
-                allowClear
-                showSearch
+                clearable
+                searchable
                 placeholder={t('cron.drawer.field.timezonePlaceholder')}
                 options={[
                   { label: 'UTC', value: '' },
@@ -603,36 +607,36 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
                   { label: 'Europe/Berlin', value: 'Europe/Berlin' },
                 ]}
               />
-            </Form.Item>
+            </FormField>
           )}
         </SectionCard>
 
         <SectionCard title={t('cron.drawer.section.execution')} description={t('cron.drawer.section.executionDesc')}>
-          <Flexbox horizontal align="center" gap={6} style={{ marginBottom: 12 }}>
-            <Bot size={14} style={{ color: '#7c3aed' }} />
-            <Text style={{ fontSize: 12 }} type="secondary">{t('cron.drawer.field.execAgentOnly')}</Text>
-          </Flexbox>
+          <Flex direction="row" align="center" gap={6}>
+            <Bot size={14} />
+            <Text style={{ fontSize: 12 }} tone="secondary">{t('cron.drawer.field.execAgentOnly')}</Text>
+          </Flex>
 
-          <Form.Item
+          <FormField
             name="prompt"
             label={t('cron.drawer.field.promptLabel')}
             rules={[{ required: true, message: t('cron.drawer.field.promptRequired') }]}
-            extra={<Text type="secondary" style={{ fontSize: 11 }}>{t('cron.drawer.field.promptHint')}</Text>}
-            style={{ marginBottom: 12 }}
+            description={t('cron.drawer.field.promptHint')}
+            required
           >
-            <TextArea rows={4} placeholder={t('cron.drawer.field.promptPlaceholder')} />
-          </Form.Item>
+            <TextArea minimumRows={4} placeholder={t('cron.drawer.field.promptPlaceholder')} />
+          </FormField>
 
-          <Flexbox horizontal gap={12}>
-            <Form.Item
+          <div className="sc-cron-editor__fields">
+            <FormField
               name="timeoutSec"
               label={t('cron.drawer.field.timeoutLabel')}
-              style={{ flex: 1, marginBottom: 0 }}
-              extra={<Text type="secondary" style={{ fontSize: 11 }}>{t('cron.drawer.field.timeoutHint')}</Text>}
+              description={t('cron.drawer.field.timeoutHint')}
+              rules={[{ minimum: 0, maximum: 3600 }]}
             >
-              <InputNumber min={0} max={3600} style={{ width: '100%' }} placeholder="0" />
-            </Form.Item>
-            <Form.Item name="effort" label={t('cron.drawer.field.effortLabel')} style={{ flex: 1, marginBottom: 0 }}>
+              <NumberField min={0} max={3600} placeholder="0" />
+            </FormField>
+            <FormField name="effort" label={t('cron.drawer.field.effortLabel')}>
               <Select
                 options={[
                   { label: t('cron.drawer.field.effortLow'), value: 'low' },
@@ -640,12 +644,10 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
                   { label: t('cron.drawer.field.effortHigh'), value: 'high' },
                 ]}
               />
-            </Form.Item>
-            <Form.Item
-              label={t('cron.drawer.field.modelLabel')}
-              style={{ flex: 1, marginBottom: 0 }}
-              extra={<Text type="secondary" style={{ fontSize: 11 }}>{t('cron.drawer.field.modelHint')}</Text>}
-            >
+            </FormField>
+          </div>
+          <Flex gap={6}>
+            <Text strong>{t('cron.drawer.field.modelLabel')}</Text>
               <ModelSelect
                 models={availableModels}
                 value={modelValue}
@@ -655,47 +657,34 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
                 }}
                 placeholder={t('cron.drawer.field.modelPlaceholder')}
               />
-            </Form.Item>
-          </Flexbox>
+            <Text tone="secondary" style={{ fontSize: 12 }}>{t('cron.drawer.field.modelHint')}</Text>
+          </Flex>
         </SectionCard>
 
-        <div ref={advancedRef}>
-          <Collapse
-            ghost
-            expandIcon={({ isActive }) => <ChevronDown size={14} style={{ transform: isActive ? 'rotate(180deg)' : 'rotate(0deg)', transition: '0.2s' }} />}
-            style={{ marginBottom: 16 }}
-            onChange={(keys) => {
-              if (Array.isArray(keys) && keys.includes('advanced')) {
-                setTimeout(() => advancedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-              }
-            }}
-            items={[{
-              key: 'advanced',
-              label: <Text strong style={{ fontSize: 13 }}>{t('cron.drawer.section.advanced')}</Text>,
-              children: (
-                <Flexbox gap={4}>
-                  <Text type="secondary" style={{ fontSize: 11, marginBottom: 8 }}>
+        <details className="sc-cron-editor__advanced">
+          <summary>{t('cron.drawer.section.advanced')}</summary>
+                <Flex gap={12}>
+                  <Text tone="secondary" style={{ fontSize: 12 }}>
                     {t('cron.drawer.advancedDesc')}
                   </Text>
-                  <Form.Item name="deleteAfterRun" valuePropName="checked" style={{ marginBottom: 8 }}>
+                  <FormField name="deleteAfterRun" valueKind="checked">
                     <Checkbox>
-                      <Flexbox>
+                      <Flex>
                         <Text style={{ fontSize: 13 }}>{t('cron.drawer.field.deleteAfterRun')}</Text>
-                        <Text type="secondary" style={{ fontSize: 11 }}>
+                        <Text tone="secondary" style={{ fontSize: 12 }}>
                           {t('cron.drawer.field.deleteAfterRunHint')}
                         </Text>
-                      </Flexbox>
+                      </Flex>
                     </Checkbox>
-                  </Form.Item>
-                  <Text type="secondary" style={{ fontSize: 11 }}>
+                  </FormField>
+                  <Text tone="secondary" style={{ fontSize: 12 }}>
                     {t('cron.drawer.field.deliveryHidden')}
                   </Text>
-                </Flexbox>
-              ),
-            }]}
-          />
-        </div>
+                </Flex>
+        </details>
+        </Flex>
       </Form>
+      </Flex>
     </Drawer>
   );
 }

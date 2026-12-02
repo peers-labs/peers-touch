@@ -10,8 +10,6 @@ use crate::model::secure_content as wire;
 use super::store::SecureContentStore;
 use super::SecureContentLease;
 
-pub const INITIAL_SECURE_CONTENT_RECOVERY_EPOCH: u64 = 1;
-
 pub fn store_recovery_phrase(
     store: &SecureContentStore,
     actor_ptid: &str,

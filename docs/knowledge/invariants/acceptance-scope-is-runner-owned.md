@@ -27,7 +27,15 @@ detected: 2026-10-14
 
 The Acceptance runner resolves its explicit Gate, Plan, completion, or full
 selection before creating a run. An empty or invalid selection fails before
-Gate execution. The Gap Detector resolves changed paths plus its explicit or
+Gate execution for explicit plans and fixed Sessions. Ordinary incremental
+selection with no affected Gates returns a skip without allocating resources,
+publishing a run or claiming PASS.
+The default and diff-selector entries use the existing Planner; `--gate`
+narrows that projection or an explicit plan and cannot replace it with Catalog
+selection. Declared prerequisites remain required and must belong to the plan.
+Standalone manual Gate selection remains explicit. The exact entry contract
+is defined in `acceptance/design.md §1`, principle 10.
+The Gap Detector resolves changed paths plus its explicit or
 canonical Plan and run inputs directly.
 
 No separate Acceptance Admission state, adapter, Development Session, task
@@ -57,6 +65,10 @@ weakening Gate assertions, current-source evidence, or runtime admission.
 - `rg -n 'acceptance[_-]admission|require_acceptance_admission' tooling`
   finds no live implementation or import.
 - Broad Acceptance with no executable selected Gate fails before a run begins.
+- Real incremental CLI tests use an independent Git fixture: unchanged Gates
+  do not execute, declared dependencies do, empty diffs allocate no evidence,
+  and Gate filtering cannot expand a plan. Fixed-session selectors cannot be
+  combined with diff selectors.
 
 ## Crosswalks
 

@@ -37,17 +37,32 @@ message OpaqueRecoveryArchiveManifest {
 message StoreRecoveryRevisionRequest {
   string revision_id = 1;
   uint32 format_version = 2;
-  // Encrypted deterministic OpaqueRecoveryArchiveManifest bytes. Station
-  // validates only the ciphertext hash and never observes archive sections.
+  // Versioned envelope containing encrypted archive sections. Station
+  // validates the digest and public epoch without decrypting any section.
   bytes encrypted_archive = 3;
   bytes encrypted_archive_sha256 = 4;
+  // Required, including on first backup (an empty head at epoch zero).
+  RecoveryHead expected_head = 5;
+  uint64 recovery_epoch = 6;
+}
+
+// Station-owned pointer for the authenticated actor. It never carries
+// archive bytes. This is also the typed body on a head conflict (HTTP 409).
+message RecoveryHead {
+  string revision_id = 1;
+  uint64 recovery_epoch = 2;
+  bool writes_blocked = 3;
 }
 
 message StoreRecoveryRevisionResponse {
   string revision_id = 1;
   google.protobuf.Timestamp created_at = 2;
+  uint64 recovery_epoch = 3;
+  bytes encrypted_archive_sha256 = 4;
+  bool exact_replay = 5;
 }
 
+message ReadRecoveryHeadRequest {}
 message ReadLatestRecoveryRevisionRequest {}
 
 message ReadLatestRecoveryRevisionResponse {
@@ -56,4 +71,7 @@ message ReadLatestRecoveryRevisionResponse {
   bytes encrypted_archive = 3;
   bytes encrypted_archive_sha256 = 4;
   google.protobuf.Timestamp created_at = 5;
+  // Zero means a readable legacy backup whose epoch was not established
+  // by Station. It does not authorize PreKey publication.
+  uint64 recovery_epoch = 6;
 }

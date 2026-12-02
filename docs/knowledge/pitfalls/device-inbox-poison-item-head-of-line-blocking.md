@@ -113,12 +113,36 @@ locally and use the ordinary ack.
 - Draft admission tests (`draft`, `submit`, `send_intent` filters) cover the
   decoupled send path.
 
+### Late command results after the sender event
+
+A native cross-Station observation on 2026-11-24 showed Mobile's sender event
+consumed at lane 3 while the following command result was repeatedly claimed;
+delivered/read receipts remained behind it. The real Mobile Store regression
+reproduces `mobile messaging accepted command result was not fenced` when the
+ordered public event commits before its accepted result.
+
+The public event correctly promotes the message and deletes its pending row.
+The later result must therefore accept the retained command ledger when the
+local command, byte-identical outbox and same-conversation attempt were already
+committed before applying the result. It must not require the deleted pending
+owner, rebuild the message, advance the authority head or skip the inbox item.
+A partially committed ledger still requires the original pending-owner fence;
+failure rolls back the marker and lane cursor.
+
+Mobile's `accepted_command_result_after_public_event_commits_the_next_lane`
+checks the late result, duplicate result, unchanged authority head and retained
+plaintext. `accepted_command_result_without_a_complete_owner_rolls_back_the_lane`
+checks absent pending ownership and each partially committed ledger. These
+Store regressions identify the transaction defect; the original mixed-client
+cross-Station Gate must separately prove receiver-visible receipts.
+
 ## How to detect a recurrence
 
 ```bash
 cargo test --manifest-path packages/messaging-core/Cargo.toml
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --bin peers-touch-desktop -- \
   rejected self_direct drain draft submit send_intent
+cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib accepted_command_result
 ```
 
 Observationally: Station `device_queue_lanes.acked_through` must keep

@@ -20,6 +20,8 @@ interface ScenarioOption { value: ProductScenario; label: string; scene: string 
 
 const SCENARIOS: ScenarioOption[] = [
   { value: 'default', label: '产品默认（消息）', scene: 'Shell / Chats' },
+  { value: 'primary-continuity', label: '一级页面 · 空态与静默同步', scene: 'Shell / Confirmed empty → settled update' },
+  { value: 'me-cover', label: '我的 · 封面与下拉', scene: 'Me / Cover pull' },
   { value: 'journey', label: '首启 · 站点选择 / 门禁登录', scene: 'Launch' },
   { value: 'station-offline', label: '首启 · 站点离线', scene: 'Launch / Offline' },
   { value: 'gate-login', label: '门禁 · 邮箱+OAuth 登录', scene: 'Gate / Login' },

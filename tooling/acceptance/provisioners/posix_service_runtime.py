@@ -254,7 +254,8 @@ class PosixServiceRuntimeConfig:
                 port=self.ssh_port,
                 known_hosts_file=self.known_hosts_file,
                 remote_platform=RemotePlatform.POSIX,
-            )
+            ),
+            connection_resource=self.environment_name,
         )
 
     def inspection_payload(self) -> dict[str, object]:

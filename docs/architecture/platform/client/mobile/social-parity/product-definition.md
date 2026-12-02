@@ -58,7 +58,7 @@ Android Home feed 中读取并互动；Eve 即使获得对象 ID 也不能读取
 | `MSP-C03` | Explore public feed | required | public timeline 支持 Desktop 已有 sort 语义、详情和互动 |
 | `MSP-C04` | Search and profile | required | 搜索 Actor，打开本地/远端 Profile、作者内容、关系和 follow/block 状态 |
 | `MSP-C05` | Circles and audience | required | 创建、重命名、删除 Circle，管理成员，并选择全部八类 Audience |
-| `MSP-C06` | Composer and media | required | text/image/video/link/poll/repost/location rendering scope 与 Desktop contract 一致；当前可创建类型按 canonical capability 启用 |
+| `MSP-C06` | Composer and media | required | text/image/video/link/repost/location rendering scope 与 Desktop contract 一致；当前可创建类型按 canonical capability 启用 |
 | `MSP-C07` | Moment thread, comments, replies | required | Feed 默认展示最多 10 条 Comment，更多折叠；public/private reply、delete、pagination、draft preservation 和 parent-unavailable 一致 |
 | `MSP-C08` | Reactions | required | 五类 Reaction、unreact、pending、unknown、retry、dedupe 和 rollback 一致 |
 | `MSP-C09` | Private trust and recovery | required | private readiness、decrypt、media open、new-device recovery、integrity 和 device revoke 可见 |

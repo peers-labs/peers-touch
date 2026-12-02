@@ -34,6 +34,8 @@ window with empty space. Geometry is owned by the native shell
 
 - The window opens at **360×640** (declared in `tauri.conf.json` so first paint
   is already compact) and stays compact across `onboarding` and `resuming`.
+  A new renderer must confirm its initial surface with the native sizing owner:
+  reloading the renderer does not recreate the window or reset its geometry.
 - On entering the ready shell it expands to the **last user-adjusted ready
   size**, persisted in logical pixels under config storage
   (`window/geometry.json`); with no saved value it falls back to **1200×800**.
@@ -44,8 +46,9 @@ window with empty space. Geometry is owned by the native shell
   remembered ready size. Logging out shrinks the window back to 360×640.
 - The hard window floor stays 320×440; persisted geometry below it or outside a
   sane maximum is discarded in favor of the default.
-- Window geometry is inert under the `acceptance-webdriver` build, where
-  harness window placement remains the single authority. Native button
+- Acceptance builds use the same Auth/Ready sizing owner. Closed window slots
+  control horizontal placement only; a single client stays centered and Mobile
+  clients do not consume Desktop slots. Native button
   visibility still follows the real Auth/Ready surface: Auth shows Close only;
   Ready restores Close, Minimize and Zoom, including diagnostic builds.
 - macOS chrome uses `titleBarStyle: "Overlay"` with `hiddenTitle: true` and
@@ -77,13 +80,15 @@ Rules:
   surface, not a tile floating on one.
 - The surface carries the light pine tint; the shell uses the same tint so
   overscroll never reveals a second background.
-- Inner content (header, brand hero, form, Station footer) keeps a fixed
+- Inner content (header, brand hero, form) keeps a fixed
   reading measure (`--pt-auth-card-width`, 336px) and centers, so wide windows
   do not stretch the controls even though the surface itself is full-bleed.
-  Header controls sit on a tight 12px horizontal inset so they hug the window
-  edges instead of floating in wide gutters.
-- The Station footer pins to the window bottom via a flex column
-  (`margin-top: auto`); the body absorbs the free space.
+  Back stays in the header. Language and the Station gear share a compact
+  utility row at the bottom-right window edge; the language menu opens upwards
+  at the width of its contents.
+- First-run Station setup uses the compact centered card. The gear on the
+  credential and account surfaces opens Station management inside the same
+  full-bleed auth surface. Back restores the original auth view.
 - Short windows scroll within the shell (no visible scrollbar) instead of
   clipping; the layout is size-independent and has no auth width breakpoints.
 - Do not split the window into two equally-weighted halves. A side-by-side
@@ -113,9 +118,10 @@ Rules:
   no drop shadow on edges or nodes.
 - The pine tint is the calm background; decoration is confined to the centered
   content measure, never spread across the full window.
-- Any identity/network metadata uses friendly names (Alice, Station, Relay,
-  Service, Agent, Storage) and the selected station's friendly name. Never an
-  IP, host, port, internal id, or raw i18n key.
+- Identity labels use friendly names. In explicit Station management, rows
+  lead with the Station name; connection address and Station ID are secondary
+  metadata at the same visual weight. An unnamed Station uses a friendly
+  fallback instead of promoting its address or ID into the title.
 - A header chip or status label is quiet metadata weight, not a badge that
   competes with the card title.
 
@@ -169,18 +175,14 @@ Auth must represent each state on the same calm backdrop:
 The outer Station gate resolves a single surface with this priority (first
 match wins), implemented in `resolveAuthGateStage`:
 
-1. A manual override (the header gear re-opening Station setup) always wins.
-2. Before the Station registry hydrates, stay on Station setup to avoid a
+1. Before the Station registry hydrates, stay on Station setup to avoid a
    login-form flash.
-3. Any existing signed-in account → the auth surface (account list card),
+2. Any existing signed-in account → the auth surface (account list card),
    even when no Station is configured. Account presence outranks Station setup.
-4. No account but a configured Station → the auth surface (sign-in) directly.
-5. No account and no Station → the Station setup card. Its top-left
-   "Continue to sign in" action is disabled until a Station exists; enabling it
-   and activating it is the only first-run exit to the auth surface.
-
-The gear-opened Station card uses a back control instead of the continue
-action; the two are mutually exclusive and share the same top-left slot.
+3. No account but a Station already configured at startup → sign-in directly.
+4. No account and no Station → inline Station setup. Adding the first Station
+   preserves this card and enables “Continue to sign in” after configuration
+   completes. Activating that control advances to credentials.
 
 ## 8. Acceptance States
 
@@ -190,8 +192,9 @@ Every Desktop Auth implementation must capture or manually verify:
 - Sign-in form (email and OAuth entry points).
 - PIN entry and PIN set/relink.
 - Expired-session re-auth banner.
-- Active station selected (friendly name shown in the Station switcher).
-- Active station with no label (friendly placeholder, not an IP/host).
+- First-run Station setup shows the configured Station and enables “Continue to
+  sign in”. From credentials or the account picker, the bottom-right gear opens
+  Station management in the same surface and Back restores the auth view.
 - Long account name and long station name.
 - Narrow desktop window (full-bleed surface holds; content stays centered at the reading measure).
 - Reduced-motion enabled.

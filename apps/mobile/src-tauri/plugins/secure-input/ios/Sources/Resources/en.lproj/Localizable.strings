@@ -6,3 +6,7 @@
 "recover" = "Recover";
 "cancel" = "Cancel";
 "acceptance_autofill" = "Fill recovery phrase";
+"backup_title" = "Save your recovery words";
+"backup_message" = "Write down all 24 words in order and keep them somewhere private. Enter the last four words to confirm.";
+"backup_placeholder" = "Last four words";
+"backup_confirm" = "Create backup";

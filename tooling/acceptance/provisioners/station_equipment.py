@@ -61,6 +61,11 @@ def equip_station_profile(
         "PT_SOCIAL_ACCEPTANCE_PROFILE", "PT_STATION_RECREATE_RUNTIME",
     ):
         deployment_environment.pop(field, None)
+    # Fixture reset authority remains in the parent. Local Dev acquires its
+    # own deployment/source leases; this bounded child inherits no parent FD.
+    for field in tuple(deployment_environment):
+        if field.startswith("PT_MACHINE_LEASE_"):
+            deployment_environment.pop(field)
     if social_notification_run_id is not None:
         if (not re.fullmatch(r"[0-9a-f]{16}",
                              social_notification_run_id)

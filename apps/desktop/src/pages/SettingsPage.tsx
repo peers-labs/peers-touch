@@ -184,7 +184,7 @@ const SETTINGS_GROUP_ORDER: TabGroupDef[] = [
     key: 'ai',
     labelKey: 'settings.group.ai',
     icon: Sparkles,
-    sectionKeys: ['models', 'discover', 'memory', 'skills', 'mcp', 'voice', 'cron'],
+    sectionKeys: ['models', 'discover', 'knowledge', 'memory', 'skills', 'mcp', 'voice', 'cron', 'agent-growth'],
   },
   {
     key: 'channels',

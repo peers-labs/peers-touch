@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
+import { MomentOriginalLink, MomentReactionBar, MomentShareDialog } from '@peers-touch/ui';
+import { publicPostReferenceParts } from '@peers-touch/client-social-feed';
+import { REACTION_PRESENTATIONS } from '@peers-touch/client-social-feed/reactions';
 import {
   Globe2,
-  MessageCircle,
   MoreHorizontal,
   Share2,
   ShieldAlert,
@@ -9,15 +11,14 @@ import {
 } from 'lucide-react';
 
 import { useMobileI18n } from '../../app/mobileI18n';
-import { ReactionChip } from '../../components/reactions/ReactionChip';
-import { ReactionPicker } from '../../components/reactions/ReactionPicker';
-import { MOBILE_REACTION_CHOICES } from '../../components/reactions/reactionChoices';
 import { MobileAvatar } from '../../components/MobileAvatar';
 import { useSocialActorIdentity } from '../../features/social/useSocialActorIdentity';
 import type {
   MomentPolicyState,
   ReactionMutationState,
 } from '../../features/social/momentsFeedStore';
+import type { SocialIntentPort } from '../../features/social/socialIntents';
+import { buildSocialAudience } from '../../features/social/socialAudience';
 import {
   ActivitySource_Kind,
   Audience_Kind,
@@ -27,6 +28,7 @@ import {
 } from '../../gen/proto/domain/social/post_pb';
 import { MomentActionsSheet } from './MomentActionsSheet';
 import { MomentContent, type OpenMomentMedia } from './MomentContent';
+import { MomentTextEditor } from './MomentTextEditor';
 
 
 function formatRelativeTime(
@@ -114,6 +116,9 @@ interface MomentFeedItemProps {
   readonly onReact: (postId: string, reactionKind: number) => void;
   readonly onOpenComments: (postId: string) => void;
   readonly onDelete?: (postId: string) => void;
+  readonly onEdit?: SocialIntentPort['updatePublicMomentText'];
+  readonly shareIntents?: Pick<SocialIntentPort, 'publishMoment' | 'openPublicOriginal'>;
+  readonly onOpenOriginal?: (postId: string, publicFeedRef: string) => void;
   readonly deleteBusy?: boolean;
   readonly onOpenAuthor?: (actorPtid: string, federationId: string) => void;
   readonly onOpenMedia?: OpenMomentMedia;
@@ -130,6 +135,9 @@ export function MomentFeedItem({
   onReact,
   onOpenComments,
   onDelete,
+  onEdit,
+  shareIntents,
+  onOpenOriginal,
   deleteBusy = false,
   onOpenAuthor,
   onOpenMedia,
@@ -140,7 +148,8 @@ export function MomentFeedItem({
   onReactionPickerOpenChange,
 }: MomentFeedItemProps) {
   const { t } = useMobileI18n();
-  const [showActions, setShowActions] = useState(false);
+  const [actions, setActions] = useState<'menu' | 'edit' | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const createdAtMs = post.createdAt
     ? Number(post.createdAt.seconds) * 1000
     : 0;
@@ -163,6 +172,14 @@ export function MomentFeedItem({
     explanation?.audienceExplanation?.kind ??
     post.audience?.kind ??
     Audience_Kind.PUBLIC;
+  const canEdit = onEdit && post.audience?.kind === Audience_Kind.PUBLIC && Boolean(post.publicFeedRef);
+  const body = post.content;
+  const canShare = shareIntents && audienceKind === Audience_Kind.PUBLIC
+    && post.audience?.kind === Audience_Kind.PUBLIC && publicPostReferenceParts(post.publicFeedRef);
+  const originalRef = audienceKind === Audience_Kind.PUBLIC && post.audience?.kind === Audience_Kind.PUBLIC
+    && body.case === 'repostPost' ? body.value.originalPostId : '';
+  const editText = body.case === 'repostPost' ? body.value.comment
+    : body.value && 'text' in body.value ? body.value.text : '';
   const reasonKey = explanation?.relationshipReason
     ? relationshipReasonLabelKey(explanation.relationshipReason.kind)
     : null;
@@ -173,18 +190,6 @@ export function MomentFeedItem({
     .filter(Boolean)
     .join(' · ');
 
-  const visibleReactions = MOBILE_REACTION_CHOICES.flatMap((choice) => {
-    const summary = post.reactions.find(({ kind }) => kind === choice.kind);
-    return summary && summary.count > 0n ? [{ ...choice, summary }] : [];
-  });
-  const selectedEmojis = new Set(
-    MOBILE_REACTION_CHOICES.filter((choice) =>
-      post.reactions.some(
-        (summary) =>
-          summary.kind === choice.kind && summary.reactedByViewer,
-      ),
-    ).map((choice) => choice.emoji),
-  );
   const reactionBusy =
     reactionMutation?.status === 'pending' ||
     reactionMutation?.status === 'retrying' ||
@@ -258,14 +263,15 @@ export function MomentFeedItem({
             {sourceAndTime ? <small>{sourceAndTime}</small> : null}
           </span>
         </button>
-        {onDelete ? (
+        {onDelete || canEdit ? (
           <button
             type="button"
             className="moments-more"
+            data-acceptance-id="social-moment-actions"
             aria-label={t('mobile.moments.actions')}
             onClick={() => {
               onReactionPickerOpenChange(false);
-              setShowActions(true);
+              setActions('menu');
             }}
           >
             <MoreHorizontal size={18} />
@@ -274,85 +280,58 @@ export function MomentFeedItem({
       </div>
 
       <MomentContent post={post} onOpenMedia={onOpenMedia} />
+      {originalRef && publicPostReferenceParts(originalRef) && shareIntents && onOpenOriginal && (
+        <MomentOriginalLink key={originalRef} postId={post.id} reference={originalRef} resolve={shareIntents.openPublicOriginal}
+          onOpen={onOpenOriginal} label={t('moments.share.openOriginal')} unavailable={t('moments.share.unavailable')} />
+      )}
 
       <div className="moments-trust-meta">
         {isRemote ? <Globe2 size={13} /> : <ShieldCheck size={13} />}
         <span>{trustLabel}</span>
       </div>
 
-      {visibleReactions.length > 0 ? (
-        <div className="moments-reaction-summary">
-          {visibleReactions.map(({ kind, emoji, summary }) => (
-            <ReactionChip
-              key={kind}
-              emoji={emoji}
-              count={Number(summary.count)}
-              selected={summary.reactedByViewer}
-              label={t('mobile.chat.reactWith', { reaction: emoji })}
-              data-reaction-kind={kind}
-              disabled={reactionBusy}
-              aria-busy={reactionBusy}
-              onClick={() => onReact(post.id, kind)}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      <div
-        className="moments-actions"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="moments-action-group">
-          <ReactionChip
-            data-acceptance-id="social-reaction-open"
-            onClick={() =>
-              onReactionPickerOpenChange(!reactionPickerOpen)
-            }
-            disabled={reactionBusy}
-            aria-busy={reactionBusy}
-            aria-expanded={reactionPickerOpen}
-            label={t('mobile.chat.addReaction')}
-          />
-          <button
-            type="button"
-            className="moments-action"
-            data-acceptance-id="social-thread-open"
-            data-post-id={post.id}
-            onClick={() => {
-              onReactionPickerOpenChange(false);
-              onOpenComments(post.id);
-            }}
-            aria-label={t('mobile.moments.comment.title')}
-          >
-            <MessageCircle size={18} />
-            {commentCount > 0 ? (
-              <span className="moments-action-count">{commentCount}</span>
-            ) : null}
-          </button>
-          <button
+      <MomentReactionBar postId={post.id} commentCount={commentCount}
+        commentsOpen={Boolean(children)} pickerOpen={reactionPickerOpen}
+        onPickerOpenChange={onReactionPickerOpenChange} pickerLayout="touch"
+        reactions={REACTION_PRESENTATIONS.map(choice => {
+          const summary = post.reactions.find(item => item.kind === choice.kind);
+          return { kind: String(choice.kind), emoji: choice.emoji,
+            label: t(choice.label), count: Number(summary?.count ?? 0n),
+            selected: summary?.reactedByViewer ?? false,
+            execution: reactionBusy ? 'pending' as const : 'idle' as const };
+        })}
+        copy={{ picker: t('mobile.chat.addReaction'), add: t('mobile.chat.addReaction'),
+          comments: count => t('moments.identity.commentCount', { count }),
+          selected: t('moments.identity.unreactHint') }}
+        onToggleReaction={kind => onReact(post.id, Number(kind))}
+        onToggleComments={() => onOpenComments(post.id)}
+        trailingAction={canShare && <button
             type="button"
             className="moments-action moments-action--share"
-            disabled
-            aria-label={t('mobile.moments.share.unavailable')}
-            title={t('mobile.moments.share.unavailable')}
+            data-acceptance-id="social-share-open"
+            aria-label={t('moments.share.action')}
+            title={t('moments.share.action')}
+            onClick={() => {
+              onReactionPickerOpenChange(false);
+              setShareOpen(true);
+            }}
           >
             <Share2 size={18} />
-          </button>
-        </div>
-      </div>
+          </button>} />
 
-      {reactionPickerOpen ? (
-        <ReactionPicker
-          selectedEmojis={selectedEmojis}
-          disabled={reactionBusy}
-          onToggle={(emoji) => {
-            const choice = MOBILE_REACTION_CHOICES.find(
-              (item) => item.emoji === emoji,
-            );
-            if (choice) onReact(post.id, choice.kind);
-          }}
-        />
-      ) : null}
+      {shareOpen && canShare && <MomentShareDialog postId={post.id} onClose={() => setShareOpen(false)}
+        copy={{ title: t('moments.share.title'), description: t('moments.share.description'),
+          cancel: t('common.action.cancel'), share: t('moments.share.action'), pending: t('moments.reaction.pending') }}
+        errorLabel={error => t(error instanceof Error ? error.message : 'moments.publicFeed.retry')}
+        onShare={async draftId => {
+          const result = await shareIntents.publishMoment({ draftId, draftRevision: 0, draft: {
+            kind: 'repost', originalPostId: post.id, text: '', audience: buildSocialAudience('PUBLIC'),
+          } });
+          if (result.route !== 'PUBLIC') throw new Error('moments.share.publicOnly');
+          if (!result.outcome.ok) throw new Error(result.outcome.error.message);
+          if (!result.outcome.data.post) throw new Error('moments.publicFeed.retry');
+        }} />}
+
 
       {reactionMutation ? (
         <span
@@ -373,12 +352,17 @@ export function MomentFeedItem({
 
       {children}
 
-      {showActions && onDelete ? (
+      {actions === 'menu' && (onDelete || canEdit) ? (
         <MomentActionsSheet
           busy={deleteBusy}
-          onClose={() => setShowActions(false)}
-          onDelete={() => onDelete(post.id)}
+          onClose={() => setActions(null)}
+          onDelete={onDelete && (() => onDelete(post.id))}
+          onEdit={canEdit ? () => setActions('edit') : undefined}
         />
+      ) : null}
+      {actions === 'edit' && canEdit && onEdit ? (
+        <MomentTextEditor postId={post.id} text={editText}
+          onSave={onEdit} onClose={() => setActions(null)} />
       ) : null}
     </article>
   );

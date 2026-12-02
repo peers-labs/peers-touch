@@ -23,7 +23,7 @@
         acceptance-desktop-performance-cell-template-static acceptance-desktop-performance-cell-template \
         acceptance-desktop-performance-cell-collect-static acceptance-desktop-performance-cell-collect \
         acceptance-desktop-performance-sampler-static acceptance-desktop-performance-sampler \
-        acceptance-desktop-performance-matrix
+        acceptance-desktop-performance-matrix acceptance-settings-single-station
 
 ACCEPTANCE_RANGE ?= HEAD
 ACCEPTANCE_PLAN ?=
@@ -37,6 +37,7 @@ export PT_ACCEPTANCE_PROFILE := $(PROFILE)
 endif
 ACCEPTANCE_PLAN_OUTPUT_ARG = $(if $(ACCEPTANCE_PLAN),--output "$(ACCEPTANCE_PLAN)",)
 ACCEPTANCE_RUN_PLAN_ARG = $(if $(PLAN),--plan "$(PLAN)",$(if $(ACCEPTANCE_PLAN),--plan "$(ACCEPTANCE_PLAN)",))
+ACCEPTANCE_RUN_SCOPE_ARG = $(if $(strip $(PLAN)$(ACCEPTANCE_PLAN)),,--range "$(ACCEPTANCE_RANGE)")
 ACCEPTANCE_DRIVER_BINARY ?= .local/acceptance/bin/peers-touch-desktop
 CELL ?= desktop-linux-native
 CELL_GATE ?= runtime-cell-preflight
@@ -75,7 +76,18 @@ acceptance-plan-self:
 	python3 tooling/scripts/acceptance-plan.py --root tooling/acceptance --self-check $(ACCEPTANCE_PLAN_OUTPUT_ARG)
 
 acceptance-run:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG)
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG)
+
+# Explicit Settings regression scope; topology levels are not fixed domain menus.
+acceptance-settings-single-station:
+	@test -n "$(PROFILE)" || { echo "PROFILE is required for the single Station"; exit 2; }
+	"$(PT_ACCEPTANCE_PYTHON)" tooling/scripts/acceptance-run.py \
+		--gate desktop-command-dispatch-source \
+		--gate desktop-primary-navigation-e2e \
+		--gate chat-lifecycle-mixed-client-same-station-e2e \
+		--runtime-cell "$(RUNTIME_CELL)" \
+		--station-profile "station-primary=$(PROFILE)" \
+		$(if $(filter 1 true,$(DRY_RUN)),--dry-run,)
 
 acceptance-run-completion:
 	python3 tooling/scripts/acceptance-run.py --completion
@@ -84,23 +96,22 @@ acceptance-run-full:
 	python3 tooling/scripts/acceptance-run.py --full
 
 acceptance-run-ci:
-	$(if $(PLAN),python3 tooling/scripts/acceptance-run.py --plan "$(PLAN)" --tier ci-structure --tier ci-cheap,python3 tooling/scripts/acceptance-run.py --completion --tier ci-structure --tier ci-cheap)
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier ci-structure --tier ci-cheap
 
 acceptance-run-local-evidence:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) --tier local-evidence
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier local-evidence
 
 acceptance-run-env-evidence:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) --tier env-evidence
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier env-evidence
 
 acceptance-run-nightly:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) --tier nightly
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier nightly
 
 acceptance-report:
 	python3 tooling/scripts/acceptance-report.py
 
 acceptance:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG)
-	python3 tooling/scripts/acceptance-report.py
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG)
 
 acceptance-validate:
 	python3 tooling/scripts/acceptance-validate.py $(if $(DOMAIN),--domain $(DOMAIN),)

@@ -19,6 +19,7 @@ from tooling.acceptance.gates.chat.mixed_native_runtime import (
     MixedNativeRuntime,
     compact_json,
 )
+from tooling.acceptance.gates.chat.mixed_native_text import MIXED_DIRECTIONS, MixedNativeText
 from tooling.acceptance.gates.chat.native_support import (
     cleanup_preserving_primary_failure,
 )
@@ -34,6 +35,7 @@ REQUIRED_ASSERTIONS = frozenset({
     "typing_indicator_cross_client",
     "attachment_preview_parity",
     "conversation_list_sync",
+    "desktop_drafts_isolated",
 })
 
 
@@ -74,8 +76,8 @@ class MixedClientSameStationGate(AcceptanceGate):
             for index, client_id in enumerate((desktop_id, mobile_id)):
                 self.runtime.start_client(
                     client_id,
-                    window_slot=index,
-                    window_count=2,
+                    window_slot=0,
+                    window_count=1,
                 )
                 self.report.add_actor(
                     self.runtime.actor_runtime(client_id)
@@ -92,81 +94,20 @@ class MixedClientSameStationGate(AcceptanceGate):
                 federation_id=desktop.federation_id,
                 timeout_seconds=STEP_TIMEOUT,
             )
-            self.runtime.submit_typing(desktop_id, direct_id, True)
-            self.runtime.wait_until(
-                lambda: self.runtime.typing_visible(
-                    mobile_id,
-                    direct_id,
-                    desktop.ptid,
-                ),
-                "Mobile typing projection",
+            visible = MixedNativeText(
+                self.runtime, self, desktop_id=desktop_id, mobile_id=mobile_id,
                 timeout_seconds=STEP_TIMEOUT,
             )
-            self.runtime.submit_typing(desktop_id, direct_id, False)
-            self.assert_condition("typing_indicator_cross_client", True)
-
-            desktop_text = f"ccu-same-desktop-{time.time_ns()}"
-            desktop_message_id = self.runtime.send_message(
-                desktop_id,
-                direct_id,
-                desktop_text,
-                kind="direct",
-            )
-            mobile_received = self.runtime.wait_for_message(
-                mobile_id,
-                direct_id,
-                desktop_message_id,
-                lambda value: value.get("plaintext") == desktop_text,
-                kind="direct",
-                timeout_seconds=STEP_TIMEOUT,
-                description="Mobile receives Desktop Direct",
-            )
-            sequence = int(mobile_received.get("eventSequence") or 0)
-            if sequence <= 0:
-                raise GateError("Direct receiver sequence is missing")
-            self.runtime.submit_read(
-                mobile_id,
-                direct_id,
-                sequence,
-                kind="direct",
-            )
-            desktop_receipt = self.runtime.wait_for_message(
-                desktop_id,
-                direct_id,
-                desktop_message_id,
-                lambda value: mobile.ptid in value.get("readByPtids", ()),
-                kind="direct",
-                timeout_seconds=STEP_TIMEOUT,
-                description="Desktop read receipt from Mobile",
+            sample = f"same-{time.time_ns()}"
+            direct = visible.exchange(direct_id, "direct", sample=sample)
+            self.assert_condition("direct_message_delivery", direct.keys() == MIXED_DIRECTIONS)
+            self.assert_condition(
+                "typing_indicator_cross_client",
+                all(row["typingCleared"] for row in direct.values()),
             )
             self.assert_condition(
                 "read_receipt_convergence",
-                mobile.ptid in desktop_receipt.get("readByPtids", ()),
-                compact_json(desktop_receipt),
-            )
-
-            mobile_text = f"ccu-same-mobile-{time.time_ns()}"
-            mobile_message_id = self.runtime.send_message(
-                mobile_id,
-                direct_id,
-                mobile_text,
-                kind="direct",
-            )
-            desktop_received = self.runtime.wait_for_message(
-                desktop_id,
-                direct_id,
-                mobile_message_id,
-                lambda value: value.get("plaintext") == mobile_text,
-                kind="direct",
-                timeout_seconds=STEP_TIMEOUT,
-                description="Desktop receives Mobile Direct",
-            )
-            self.assert_condition(
-                "direct_message_delivery",
-                (
-                    mobile_received.get("messageId") == desktop_message_id
-                    and desktop_received.get("messageId") == mobile_message_id
-                ),
+                all(row["senderReceipt"] == "read" for row in direct.values()),
             )
 
             attachment_bytes = b"peers-touch mixed-client attachment\n"
@@ -242,26 +183,10 @@ class MixedClientSameStationGate(AcceptanceGate):
                 name="CCU Same Station",
                 timeout_seconds=STEP_TIMEOUT,
             )
-            group_text = f"ccu-same-group-{time.time_ns()}"
-            group_message_id = self.runtime.send_message(
-                mobile_id,
-                group_id,
-                group_text,
-                kind="group",
-            )
-            group_received = self.runtime.wait_for_message(
-                desktop_id,
-                group_id,
-                group_message_id,
-                lambda value: value.get("plaintext") == group_text,
-                kind="group",
-                timeout_seconds=STEP_TIMEOUT,
-                description="Desktop receives Mobile Group message",
-            )
-            self.assert_condition(
-                "group_message_delivery",
-                group_received.get("messageId") == group_message_id,
-            )
+            group = visible.exchange(group_id, "group", sample=sample)
+            self.assert_condition("group_message_delivery", group.keys() == MIXED_DIRECTIONS)
+            drafts = visible.prove_desktop_draft_isolation(direct_id, group_id, sample=sample)
+            self.assert_condition("desktop_drafts_isolated", set(drafts) == {"direct", "group"})
             self.assert_condition(
                 "conversation_list_sync",
                 bool(
@@ -293,11 +218,6 @@ class MixedClientSameStationGate(AcceptanceGate):
                     )
                 ),
             )
-
-            desktop_session = self.runtime.desktop_session(desktop_id)
-            if desktop_session is not None:
-                self.save_screenshot(desktop_session, desktop_id)
-                self.save_dom(desktop_session, desktop_id)
         finally:
             cleanup = cleanup_preserving_primary_failure(
                 lambda: self.runtime.cleanup(
@@ -325,6 +245,8 @@ class MixedClientSameStationGate(AcceptanceGate):
             "stationServiceId": desktop.station_service_id,
             "directConversationId": direct_id,
             "groupConversationId": group_id,
+            "visibleText": {"direct": direct, "group": group},
+            "visibleDrafts": drafts,
             "cleanup": cleanup,
         }
 

@@ -3,7 +3,6 @@ import {
   Link as LinkIcon,
   MapPin,
   Play,
-  Repeat2,
 } from 'lucide-react';
 
 import { useMobileI18n } from '../../app/mobileI18n';
@@ -135,15 +134,6 @@ export function MomentContent({ post, onOpenMedia }: MomentContentProps) {
             <small>{post.content.value.link.url}</small>
           </span>
           <span />
-        </div>
-      ) : null}
-
-      {post.content.case === 'repostPost' ? (
-        <div className="moments-repost">
-          <strong>
-            <Repeat2 size={15} /> {post.content.value.originalPostId}
-          </strong>
-          <span>{post.content.value.comment}</span>
         </div>
       ) : null}
 

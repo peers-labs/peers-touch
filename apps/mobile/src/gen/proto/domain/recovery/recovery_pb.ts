@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/recovery/recovery.proto.
  */
 export const file_domain_recovery_recovery: GenFile = /*@__PURE__*/
-  fileDesc("Ch5kb21haW4vcmVjb3ZlcnkvcmVjb3ZlcnkucHJvdG8SHXBlZXJzX3RvdWNoLm1vZGVsLnJlY292ZXJ5LnYxIrIBChxPcGFxdWVSZWNvdmVyeUFyY2hpdmVTZWN0aW9uEk0KBGtpbmQYASABKA4yPy5wZWVyc190b3VjaC5tb2RlbC5yZWNvdmVyeS52MS5PcGFxdWVSZWNvdmVyeUFyY2hpdmVTZWN0aW9uS2luZBISCgpjaXBoZXJ0ZXh0GAIgASgMEhkKEWNpcGhlcnRleHRfc2hhMjU2GAMgASgMEhQKDHJlY29yZF9jb3VudBgEIAEoBCK2AgodT3BhcXVlUmVjb3ZlcnlBcmNoaXZlTWFuaWZlc3QSFgoOZm9ybWF0X3ZlcnNpb24YASABKA0SMwoFYWN0b3IYAiABKAsyJC5wZWVyc190b3VjaC5tb2RlbC5hY3Rvci52MS5BY3RvclJlZhITCgtyZXZpc2lvbl9pZBgDIAEoCRJNCghzZWN0aW9ucxgEIAMoCzI7LnBlZXJzX3RvdWNoLm1vZGVsLnJlY292ZXJ5LnYxLk9wYXF1ZVJlY292ZXJ5QXJjaGl2ZVNlY3Rpb24SFgoOYXJjaGl2ZV9zaGEyNTYYBSABKAwSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHAoUY3JlYXRlZF9ieV9kZXZpY2VfaWQYByABKAkiiAEKHFN0b3JlUmVjb3ZlcnlSZXZpc2lvblJlcXVlc3QSEwoLcmV2aXNpb25faWQYASABKAkSFgoOZm9ybWF0X3ZlcnNpb24YAiABKA0SGQoRZW5jcnlwdGVkX2FyY2hpdmUYAyABKAwSIAoYZW5jcnlwdGVkX2FyY2hpdmVfc2hhMjU2GAQgASgMImQKHVN0b3JlUmVjb3ZlcnlSZXZpc2lvblJlc3BvbnNlEhMKC3JldmlzaW9uX2lkGAEgASgJEi4KCmNyZWF0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiMKIVJlYWRMYXRlc3RSZWNvdmVyeVJldmlzaW9uUmVxdWVzdCK+AQoiUmVhZExhdGVzdFJlY292ZXJ5UmV2aXNpb25SZXNwb25zZRITCgtyZXZpc2lvbl9pZBgBIAEoCRIWCg5mb3JtYXRfdmVyc2lvbhgCIAEoDRIZChFlbmNyeXB0ZWRfYXJjaGl2ZRgDIAEoDBIgChhlbmNyeXB0ZWRfYXJjaGl2ZV9zaGEyNTYYBCABKAwSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAquQIKIE9wYXF1ZVJlY292ZXJ5QXJjaGl2ZVNlY3Rpb25LaW5kEjQKME9QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEjcKM09QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9BQ1RPUl9JREVOVElUWRABEjgKNE9QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9NRVNTQUdFX0hJU1RPUlkQAhI8CjhPUEFRVUVfUkVDT1ZFUllfQVJDSElWRV9TRUNUSU9OX0tJTkRfQVRUQUNITUVOVF9NRVRBREFUQRADEi4KKk9QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9UUlVTVBAEQk5aTGdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvcmVjb3ZlcnkvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_domain_actor_actor, file_google_protobuf_timestamp]);
+  fileDesc("Ch5kb21haW4vcmVjb3ZlcnkvcmVjb3ZlcnkucHJvdG8SHXBlZXJzX3RvdWNoLm1vZGVsLnJlY292ZXJ5LnYxIrIBChxPcGFxdWVSZWNvdmVyeUFyY2hpdmVTZWN0aW9uEk0KBGtpbmQYASABKA4yPy5wZWVyc190b3VjaC5tb2RlbC5yZWNvdmVyeS52MS5PcGFxdWVSZWNvdmVyeUFyY2hpdmVTZWN0aW9uS2luZBISCgpjaXBoZXJ0ZXh0GAIgASgMEhkKEWNpcGhlcnRleHRfc2hhMjU2GAMgASgMEhQKDHJlY29yZF9jb3VudBgEIAEoBCK2AgodT3BhcXVlUmVjb3ZlcnlBcmNoaXZlTWFuaWZlc3QSFgoOZm9ybWF0X3ZlcnNpb24YASABKA0SMwoFYWN0b3IYAiABKAsyJC5wZWVyc190b3VjaC5tb2RlbC5hY3Rvci52MS5BY3RvclJlZhITCgtyZXZpc2lvbl9pZBgDIAEoCRJNCghzZWN0aW9ucxgEIAMoCzI7LnBlZXJzX3RvdWNoLm1vZGVsLnJlY292ZXJ5LnYxLk9wYXF1ZVJlY292ZXJ5QXJjaGl2ZVNlY3Rpb24SFgoOYXJjaGl2ZV9zaGEyNTYYBSABKAwSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHAoUY3JlYXRlZF9ieV9kZXZpY2VfaWQYByABKAki5AEKHFN0b3JlUmVjb3ZlcnlSZXZpc2lvblJlcXVlc3QSEwoLcmV2aXNpb25faWQYASABKAkSFgoOZm9ybWF0X3ZlcnNpb24YAiABKA0SGQoRZW5jcnlwdGVkX2FyY2hpdmUYAyABKAwSIAoYZW5jcnlwdGVkX2FyY2hpdmVfc2hhMjU2GAQgASgMEkIKDWV4cGVjdGVkX2hlYWQYBSABKAsyKy5wZWVyc190b3VjaC5tb2RlbC5yZWNvdmVyeS52MS5SZWNvdmVyeUhlYWQSFgoOcmVjb3ZlcnlfZXBvY2gYBiABKAQiUwoMUmVjb3ZlcnlIZWFkEhMKC3JldmlzaW9uX2lkGAEgASgJEhYKDnJlY292ZXJ5X2Vwb2NoGAIgASgEEhYKDndyaXRlc19ibG9ja2VkGAMgASgIIrQBCh1TdG9yZVJlY292ZXJ5UmV2aXNpb25SZXNwb25zZRITCgtyZXZpc2lvbl9pZBgBIAEoCRIuCgpjcmVhdGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5yZWNvdmVyeV9lcG9jaBgDIAEoBBIgChhlbmNyeXB0ZWRfYXJjaGl2ZV9zaGEyNTYYBCABKAwSFAoMZXhhY3RfcmVwbGF5GAUgASgIIhkKF1JlYWRSZWNvdmVyeUhlYWRSZXF1ZXN0IiMKIVJlYWRMYXRlc3RSZWNvdmVyeVJldmlzaW9uUmVxdWVzdCLWAQoiUmVhZExhdGVzdFJlY292ZXJ5UmV2aXNpb25SZXNwb25zZRITCgtyZXZpc2lvbl9pZBgBIAEoCRIWCg5mb3JtYXRfdmVyc2lvbhgCIAEoDRIZChFlbmNyeXB0ZWRfYXJjaGl2ZRgDIAEoDBIgChhlbmNyeXB0ZWRfYXJjaGl2ZV9zaGEyNTYYBCABKAwSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOcmVjb3ZlcnlfZXBvY2gYBiABKAQquQIKIE9wYXF1ZVJlY292ZXJ5QXJjaGl2ZVNlY3Rpb25LaW5kEjQKME9QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEjcKM09QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9BQ1RPUl9JREVOVElUWRABEjgKNE9QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9NRVNTQUdFX0hJU1RPUlkQAhI8CjhPUEFRVUVfUkVDT1ZFUllfQVJDSElWRV9TRUNUSU9OX0tJTkRfQVRUQUNITUVOVF9NRVRBREFUQRADEi4KKk9QQVFVRV9SRUNPVkVSWV9BUkNISVZFX1NFQ1RJT05fS0lORF9UUlVTVBAEQk5aTGdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvcmVjb3ZlcnkvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_domain_actor_actor, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSection
@@ -113,8 +113,8 @@ export type StoreRecoveryRevisionRequest = Message<"peers_touch.model.recovery.v
   formatVersion: number;
 
   /**
-   * Encrypted deterministic OpaqueRecoveryArchiveManifest bytes. Station
-   * validates only the ciphertext hash and never observes archive sections.
+   * Versioned envelope containing encrypted archive sections. Station
+   * validates the digest and public epoch without decrypting any section.
    *
    * @generated from field: bytes encrypted_archive = 3;
    */
@@ -124,6 +124,18 @@ export type StoreRecoveryRevisionRequest = Message<"peers_touch.model.recovery.v
    * @generated from field: bytes encrypted_archive_sha256 = 4;
    */
   encryptedArchiveSha256: Uint8Array;
+
+  /**
+   * Required, including on first backup (an empty head at epoch zero).
+   *
+   * @generated from field: peers_touch.model.recovery.v1.RecoveryHead expected_head = 5;
+   */
+  expectedHead?: RecoveryHead | undefined;
+
+  /**
+   * @generated from field: uint64 recovery_epoch = 6;
+   */
+  recoveryEpoch: bigint;
 };
 
 /**
@@ -132,6 +144,36 @@ export type StoreRecoveryRevisionRequest = Message<"peers_touch.model.recovery.v
  */
 export const StoreRecoveryRevisionRequestSchema: GenMessage<StoreRecoveryRevisionRequest> = /*@__PURE__*/
   messageDesc(file_domain_recovery_recovery, 2);
+
+/**
+ * Station-owned pointer for the authenticated actor. It never carries
+ * archive bytes. This is also the typed body on a head conflict (HTTP 409).
+ *
+ * @generated from message peers_touch.model.recovery.v1.RecoveryHead
+ */
+export type RecoveryHead = Message<"peers_touch.model.recovery.v1.RecoveryHead"> & {
+  /**
+   * @generated from field: string revision_id = 1;
+   */
+  revisionId: string;
+
+  /**
+   * @generated from field: uint64 recovery_epoch = 2;
+   */
+  recoveryEpoch: bigint;
+
+  /**
+   * @generated from field: bool writes_blocked = 3;
+   */
+  writesBlocked: boolean;
+};
+
+/**
+ * Describes the message peers_touch.model.recovery.v1.RecoveryHead.
+ * Use `create(RecoveryHeadSchema)` to create a new message.
+ */
+export const RecoveryHeadSchema: GenMessage<RecoveryHead> = /*@__PURE__*/
+  messageDesc(file_domain_recovery_recovery, 3);
 
 /**
  * @generated from message peers_touch.model.recovery.v1.StoreRecoveryRevisionResponse
@@ -146,6 +188,21 @@ export type StoreRecoveryRevisionResponse = Message<"peers_touch.model.recovery.
    * @generated from field: google.protobuf.Timestamp created_at = 2;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: uint64 recovery_epoch = 3;
+   */
+  recoveryEpoch: bigint;
+
+  /**
+   * @generated from field: bytes encrypted_archive_sha256 = 4;
+   */
+  encryptedArchiveSha256: Uint8Array;
+
+  /**
+   * @generated from field: bool exact_replay = 5;
+   */
+  exactReplay: boolean;
 };
 
 /**
@@ -153,7 +210,20 @@ export type StoreRecoveryRevisionResponse = Message<"peers_touch.model.recovery.
  * Use `create(StoreRecoveryRevisionResponseSchema)` to create a new message.
  */
 export const StoreRecoveryRevisionResponseSchema: GenMessage<StoreRecoveryRevisionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_recovery_recovery, 3);
+  messageDesc(file_domain_recovery_recovery, 4);
+
+/**
+ * @generated from message peers_touch.model.recovery.v1.ReadRecoveryHeadRequest
+ */
+export type ReadRecoveryHeadRequest = Message<"peers_touch.model.recovery.v1.ReadRecoveryHeadRequest"> & {
+};
+
+/**
+ * Describes the message peers_touch.model.recovery.v1.ReadRecoveryHeadRequest.
+ * Use `create(ReadRecoveryHeadRequestSchema)` to create a new message.
+ */
+export const ReadRecoveryHeadRequestSchema: GenMessage<ReadRecoveryHeadRequest> = /*@__PURE__*/
+  messageDesc(file_domain_recovery_recovery, 5);
 
 /**
  * @generated from message peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionRequest
@@ -166,7 +236,7 @@ export type ReadLatestRecoveryRevisionRequest = Message<"peers_touch.model.recov
  * Use `create(ReadLatestRecoveryRevisionRequestSchema)` to create a new message.
  */
 export const ReadLatestRecoveryRevisionRequestSchema: GenMessage<ReadLatestRecoveryRevisionRequest> = /*@__PURE__*/
-  messageDesc(file_domain_recovery_recovery, 4);
+  messageDesc(file_domain_recovery_recovery, 6);
 
 /**
  * @generated from message peers_touch.model.recovery.v1.ReadLatestRecoveryRevisionResponse
@@ -196,6 +266,14 @@ export type ReadLatestRecoveryRevisionResponse = Message<"peers_touch.model.reco
    * @generated from field: google.protobuf.Timestamp created_at = 5;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * Zero means a readable legacy backup whose epoch was not established
+   * by Station. It does not authorize PreKey publication.
+   *
+   * @generated from field: uint64 recovery_epoch = 6;
+   */
+  recoveryEpoch: bigint;
 };
 
 /**
@@ -203,7 +281,7 @@ export type ReadLatestRecoveryRevisionResponse = Message<"peers_touch.model.reco
  * Use `create(ReadLatestRecoveryRevisionResponseSchema)` to create a new message.
  */
 export const ReadLatestRecoveryRevisionResponseSchema: GenMessage<ReadLatestRecoveryRevisionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_recovery_recovery, 5);
+  messageDesc(file_domain_recovery_recovery, 7);
 
 /**
  * @generated from enum peers_touch.model.recovery.v1.OpaqueRecoveryArchiveSectionKind

@@ -745,7 +745,7 @@ function MarketBrowserDialog({
                         density="compact"
                         emphasis="quiet"
                         execution={installing === entry.filePath ? 'pending' : 'idle'}
-                        availability={entry.installPolicy === 'blocked' || entry.revoked ? { kind: 'disabled', reason: '' } : undefined}
+                        availability={entry.installPolicy === 'blocked' || entry.revoked ? { kind: 'disabled', reason: t('provider.skills.market.installBlocked') } : undefined}
                         label={t('provider.skills.market.install')}
                         onActivate={() => void handleInstall(entry)}
                       />
@@ -846,7 +846,7 @@ function MarketSkillDetailModal({
                   emphasis="primary"
                   leading={<Icon iconId="download" size={14} />}
                   execution={installing ? 'pending' : 'idle'}
-                  availability={skillData.installPolicy === 'blocked' || skillData.revoked ? { kind: 'disabled', reason: '' } : undefined}
+                  availability={skillData.installPolicy === 'blocked' || skillData.revoked ? { kind: 'disabled', reason: t('provider.skills.market.installBlocked') } : undefined}
                   label={t('provider.skills.market.install')}
                   onActivate={onInstall}
                 />
@@ -1440,7 +1440,7 @@ function SkillDetailBoard({
     <Button
       actionId="skill-detail-edit"
       leading={<Icon iconId="edit" size={14} />}
-      availability={!canEdit ? { kind: 'disabled', reason: '' } : undefined}
+      availability={!canEdit ? { kind: 'disabled', reason: t('provider.skills.detail.readOnly') } : undefined}
       label={t('provider.skills.detail.editContent')}
       onActivate={() => setEditing(true)}
     />
@@ -1616,7 +1616,7 @@ function SkillVersionHistory({
               const createdAt = version.created_at || version.createdAt || '';
               const versionId = version.version_id || version.versionId || `${versionNumber}`;
               return (
-                <Card key={versionId} flat className="sc-skill-version-item">
+                <Card key={versionId} flat appearance="plain" className="sc-skill-version-item">
                   <Flex direction="row" justify="space-between" align="center" gap={8}>
                     <Flex gap={4}>
                       <Flex direction="row" gap={6} align="center">
@@ -1717,7 +1717,7 @@ function SkillResourceRow({
   const hash = resource.sha256 ? `${resource.sha256.slice(0, 12)}...` : '';
 
   return (
-    <Card flat className="sc-skill-resource-row">
+    <Card flat appearance="plain" className="sc-skill-resource-row">
       <Flex gap={6}>
         <Flex direction="row" justify="space-between" align="center">
           <Flex direction="row" gap={8} align="center">

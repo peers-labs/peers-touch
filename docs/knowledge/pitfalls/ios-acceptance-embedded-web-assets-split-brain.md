@@ -55,6 +55,15 @@ artifact, making the failure deterministic across reruns.
 - The binding applies to all three simulator provisioning flows (dual-sim
   catalog, selected-client, and layout). Cache-hit builds keep the previously
   verified sealed artifact; the check runs only when a native build executes.
+- Cache reuse also compares the sealed build identity with the currently
+  admitted native source, build inputs, environment and configuration. Only
+  the original build ID may differ across Suites. The cache directory's
+  Acceptance source digest alone cannot prove the Machine Dev native source
+  digest, which can change at the same commit.
+- Layout calls `_prepare_ios_application_build` rather than a separate native
+  build loop. A fresh build ID embedded on every retry changes the package
+  digest and invalidates the previous exact install grant, even at the same
+  source checkpoint.
 
 ### What guards against regression
 
@@ -67,6 +76,13 @@ artifact, making the failure deterministic across reruns.
 - The fixture web build emits a harness `registry-*.js` chunk only under
   `VITE_ACCEPTANCE_HARNESS=1`, and the fixture `xcodebuild` embeds the staged
   asset token set into its native stub.
+- `test_ios_build_cache_rebuilds_after_native_source_digest_changes` keeps the
+  Acceptance source/cache key unchanged while changing the admitted native
+  workspace digest, and requires a rebuilt artifact with that new identity.
+  The existing reuse test still requires one build for unchanged identities.
+- `MobileIOSLayoutSimulatorProvisionerTests.test_layout_reuses_exact_source_bound_application_after_cleanup`
+  requires one native build across two runs, identical package digest and build
+  identity, and distinct run-owned copies removed by cleanup.
 
 ## How to detect a recurrence
 

@@ -67,6 +67,13 @@ no longer supports:
 - **`client-media-security` is not call media security.** It encrypts offline
   chat attachment blobs (AES-256-GCM), not realtime SRTP/media frames. It is
   only relevant to a future "save call snapshot as attachment" path.
+- **Mobile call state is a read-only projection.** The direct call manager
+  replaces its snapshot on transition. A read without a transition returns
+  the same reference so the direct and group surfaces can subscribe safely
+  while coordinating access to the same media reservation.
+- **A redelivered invitation does not start a second call.** Both clients
+  ignore a repeated invitation for the current `callId`. A busy rejection
+  addresses the competing `callId` without resolving the existing call.
 
 ### 2.3 Net delta vs the previous draft
 

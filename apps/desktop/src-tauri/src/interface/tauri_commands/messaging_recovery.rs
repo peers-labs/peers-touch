@@ -11,35 +11,38 @@ use zeroize::Zeroizing;
 
 use crate::application::session_resolver;
 use crate::application::station_runtime::client::{
-    StationClient, StationClientError, StationClientErrorKind,
+    StationClient, StationClientError, StationClientErrorKind, StationRequestScope,
 };
 use crate::contracts::StubPayload;
 use crate::domain::crypto;
 use crate::error::{AppResult, ErrorCode};
 use crate::infrastructure::session_vault;
 use crate::messaging::{
-    decode_recovery_revision, encode_recovery_revision, MessagingEngine,
-    MessagingProfileReadiness, INITIAL_ACTOR_IDENTITY_PROFILE_VERSION,
+    decode_recovery_revision, MessagingEngine, MessagingProfileReadiness,
 };
-use crate::model::recovery::{
-    ReadLatestRecoveryRevisionRequest, ReadLatestRecoveryRevisionResponse,
-    StoreRecoveryRevisionRequest, StoreRecoveryRevisionResponse,
+use messaging_core::proto::recovery::{
+    ReadLatestRecoveryRevisionRequest, ReadLatestRecoveryRevisionResponse, ReadRecoveryHeadRequest,
+    RecoveryHead, StoreRecoveryRevisionResponse,
 };
-use crate::secure_content::recovery::{
-    store_recovery_phrase, INITIAL_SECURE_CONTENT_RECOVERY_EPOCH,
-};
+use crate::secure_content::adapter::SecureContentTransport;
+use crate::secure_content::prekey_runtime::maintain_content_prekeys;
 use crate::secure_content::store::SecureContentStore;
 use crate::state::AppState;
 use messaging_core::proto::actor_device_ptid;
+use messaging_core::recovery::{
+    commit::{PendingRevision, RevisionScope}, sqlite, validate_recovery_phrase,
+};
 
 use super::crypto::to_stub;
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MessagingRecoveryCreateInput {
-    recovery_phrase: String,
+    recovery_phrase: Option<String>,
+    retry_revision_id: Option<String>,
 }
 
+#[derive(PartialEq, Eq)]
 struct RecoverySession {
     account_id: String,
     actor_ptid: String,
@@ -79,23 +82,27 @@ fn identity_key_ref(actor_ptid: &str) -> String {
     crate::infrastructure::local_scope::LocalScope::from_actor_ptid(actor_ptid).identity_key_ref()
 }
 
-fn store_secure_content_recovery_master(
-    actor_ptid: &str,
-    recovery_epoch: u64,
-    recovery_phrase: &str,
-) -> Result<(), String> {
-    let store = SecureContentStore::open(actor_ptid)?;
-    store_recovery_phrase(&store, actor_ptid, recovery_epoch, recovery_phrase)
+fn read_recovery_head(
+    station: &StationClient,
+    session: &RecoverySession,
+) -> Result<RecoveryHead, StationClientError> {
+    station.request_proto_for_actor(
+        Method::GET,
+        "/recovery/head",
+        &session.token,
+        None,
+        None::<&ReadRecoveryHeadRequest>,
+    )
 }
 
-fn next_secure_content_recovery_epoch(actor_ptid: &str) -> Result<u64, String> {
-    let store = SecureContentStore::open(actor_ptid)?;
-    store
-        .latest_recovery_epoch(actor_ptid)?
-        .unwrap_or(INITIAL_SECURE_CONTENT_RECOVERY_EPOCH - 1)
-        .checked_add(1)
-        .filter(|epoch| *epoch <= i64::MAX as u64)
-        .ok_or_else(|| "Secure Content recovery epoch is exhausted".to_string())
+fn same_scope(
+    state: &State<'_, Arc<AppState>>,
+    window: &Window,
+    session: &RecoverySession,
+    station_scope: &StationRequestScope,
+) -> bool {
+    require_session(state, window).is_ok_and(|current| current == *session)
+        && state.station.client().active_scope().as_ref() == Some(station_scope)
 }
 
 fn timestamp_ms(timestamp: Option<&prost_types::Timestamp>) -> i64 {
@@ -202,28 +209,19 @@ pub fn messaging_recovery_create_revision(
     state: State<'_, Arc<AppState>>,
     window: Window,
 ) -> AppResult<StubPayload> {
-    let recovery_phrase = Zeroizing::new(input.recovery_phrase);
+    let recovery_phrase = input.recovery_phrase.map(Zeroizing::new);
     let session = match require_session(&state, &window) {
         Ok(session) => session,
         Err(error) => return error,
     };
-    if let Err(error) = crypto::validate_mnemonic(&recovery_phrase) {
+    let Some(station_scope) = state.station.client().active_scope() else {
         return AppResult::fail(
-            ErrorCode::InvalidArgument,
-            format!("invalid recovery phrase: {error}"),
+            ErrorCode::Unauthorized,
+            "recovery requires an active Station",
             None,
         );
-    }
-    let recovery_epoch = match next_secure_content_recovery_epoch(&session.actor_ptid) {
-        Ok(epoch) => epoch,
-        Err(error) => {
-            return AppResult::fail(
-                ErrorCode::InternalError,
-                format!("failed to allocate Secure Content recovery epoch: {error}"),
-                None,
-            )
-        }
     };
+    let station = state.station.client().bound_to_scope(&station_scope);
     let engine = match state.messaging_engines.get(&session.account_id) {
         Ok(Some(engine)) => engine,
         Ok(None) => {
@@ -235,49 +233,169 @@ pub fn messaging_recovery_create_revision(
         }
         Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
     };
-    let archive = match engine.build_recovery_archive(INITIAL_ACTOR_IDENTITY_PROFILE_VERSION) {
-        Ok(archive) => archive,
-        Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
+    let scope = RevisionScope {
+        station_peer_id: &station_scope.station_peer_id,
+        actor_ptid: &session.ptid,
+        device_id: &engine.endpoint().device_id,
     };
-    let encoded = match encode_recovery_revision(
-        &recovery_phrase,
-        &Ulid::new().to_string(),
-        &engine.endpoint().device_id,
-        crate::messaging::now_unix_ms(),
-        recovery_epoch,
-        &archive,
-    ) {
-        Ok(encoded) => encoded,
-        Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
+    let is_current = || {
+        engine.endpoint().ptid == session.ptid
+            && same_scope(&state, &window, &session, &station_scope)
+            && state.messaging_engines.get(&session.account_id)
+                .is_ok_and(|live| live.is_some_and(|live| Arc::ptr_eq(&live, &engine)))
     };
-    let request = StoreRecoveryRevisionRequest {
-        revision_id: encoded.revision_id.clone(),
-        format_version: encoded.format_version,
-        encrypted_archive: encoded.bytes,
-        encrypted_archive_sha256: encoded.sha256.to_vec(),
+    let conflict = |message: &str| AppResult::fail(ErrorCode::Conflict, message, None);
+    let failure = |message: String| AppResult::fail(ErrorCode::InternalError, message, None);
+    if !is_current() {
+        return conflict("Recovery account or Station changed");
+    }
+    let store = engine.store();
+    let existing = match store.recovery_revision_transaction(|tx| sqlite::pending_revision(tx, scope)) {
+        Ok(existing) => existing,
+        Err(error) => return failure(error),
     };
-    let response: StoreRecoveryRevisionResponse =
-        match state.station.client().request_proto_for_device(
-            Method::POST,
-            "/recovery/revision",
-            &session.token,
-            None,
-            Some(&request),
-            &engine.endpoint().device_id,
-        ) {
-            Ok(response) => response,
-            Err(error) => return error.into_app_result("failed to upload recovery revision"),
-        };
-    if let Err(error) = store_secure_content_recovery_master(
-        &session.actor_ptid,
-        encoded.recovery_epoch,
-        &recovery_phrase,
-    ) {
+    let pending = match (input.retry_revision_id.as_deref(), existing) {
+        (Some(id), Some(pending)) if recovery_phrase.is_none() && id == pending.revision_id() => pending,
+        (Some(_), _) => return conflict("No matching pending recovery revision"),
+        (None, Some(_)) => return conflict("A previous recovery upload requires confirmation"),
+        (None, None) => {
+            let Some(phrase) = recovery_phrase.as_ref() else {
+                return AppResult::fail(ErrorCode::InvalidArgument, "Recovery phrase is required", None);
+            };
+            if let Err(error) = validate_recovery_phrase(phrase) {
+                return AppResult::fail(ErrorCode::InvalidArgument, error, None);
+            }
+            let head = match read_recovery_head(&station, &session) {
+                Ok(head) => head,
+                Err(error) => return error.into_app_result("failed to read the recovery head"),
+            };
+            if messaging_core::recovery::next_commit_epoch(
+                &head.revision_id, head.recovery_epoch, head.writes_blocked,
+            ).is_none() {
+                return conflict("Station cannot advance this recovery head; the existing backup remains readable");
+            }
+            let version = match store.device_enrollment() {
+                Ok(Some(enrollment)) => enrollment.certificate.observed_profile_version,
+                Ok(None) => return conflict("Recovery requires a verified device enrollment"),
+                Err(error) => return failure(error),
+            };
+            let archive = match engine.build_recovery_archive(version) {
+                Ok(archive) => archive,
+                Err(error) => return failure(error),
+            };
+            let pending = match PendingRevision::prepare(
+                scope, head, phrase, &Ulid::new().to_string(), crate::messaging::now_unix_ms(), &archive,
+            ) {
+                Ok(pending) => pending,
+                Err(error) => return failure(error),
+            };
+            let _transition = match state.identity_transition.lock() {
+                Ok(guard) => guard,
+                Err(_) => return failure("Failed to coordinate recovery backup".into()),
+            };
+            if !is_current() {
+                return conflict("Recovery account or Station changed");
+            }
+            match store.recovery_revision_transaction(|tx| sqlite::reserve_revision(tx, scope, &pending)) {
+                Ok(true) => pending,
+                Ok(false) => return conflict("A previous recovery upload requires confirmation"),
+                Err(error) => return failure(error),
+            }
+        }
+    };
+    let recovery_epoch = pending.epoch();
+    let finish = || store.recovery_revision_transaction(
+        |tx| sqlite::finish_revision(tx, scope, pending.revision_id())
+    );
+    let pending_confirmation = || {
         return AppResult::fail(
-            ErrorCode::InternalError,
-            format!("failed to store Secure Content recovery master: {error}"),
-            None,
+            ErrorCode::Conflict,
+            "Recovery upload is awaiting confirmation",
+            Some(json!({ "pendingRevision": pending.revision_id() })),
         );
+    };
+    if !is_current() {
+        return conflict("Recovery account or Station changed");
+    }
+    let outcome = station.post_proto_bytes_for_device::<StoreRecoveryRevisionResponse>(
+        "/recovery/revision", &session.token, scope.device_id, pending.bytes().to_vec(),
+    );
+    let head = read_recovery_head(&station, &session);
+    let _transition = match state.identity_transition.lock() {
+        Ok(guard) => guard,
+        Err(_) => return failure("Failed to coordinate recovery backup".into()),
+    };
+    if !is_current() {
+        return conflict("Recovery account or Station changed");
+    }
+    if head.as_ref().is_ok_and(|head| pending.is_superseded(head)) {
+        return match finish() {
+            Ok(()) => conflict("Another device committed a newer recovery backup"),
+            Err(error) => failure(error),
+        };
+    }
+    let response = match outcome {
+        Ok(response) if pending.verify_receipt(&response).is_ok() => response,
+        _ => return pending_confirmation(),
+    };
+    match store.recovery_revision_transaction(|tx| sqlite::confirm_revision_receipt(tx, scope, &pending, &response)) {
+        Ok(true) => {}
+        Ok(false) => return conflict("Recovery backup is no longer pending"),
+        Err(error) => return failure(error),
+    }
+    if !head.is_ok_and(|head| pending.is_current(&head)) {
+        return pending_confirmation();
+    }
+    if let Err(error) = SecureContentStore::open(&session.actor_ptid).and_then(|keyring| {
+        keyring.store_recovery_master_for_revision(
+            &session.actor_ptid, recovery_epoch, pending.master().as_bytes(), Some(pending.revision_id()),
+        )
+    }) {
+        return failure(format!("failed to store Secure Content recovery master: {error}"));
+    }
+    drop(_transition);
+    let recovery_pool_ready = state
+        .secure_content
+        .lease_for_native_device(
+            window.label(),
+            &session.account_id,
+            &session.actor_ptid,
+            &engine.endpoint().device_id,
+            &session.token,
+            &station_scope,
+        )
+        .is_ok_and(|lease| {
+            if !state.secure_content.is_current(&lease.session.key) {
+                return false;
+            }
+            if let Err(error) = maintain_content_prekeys(&state.secure_content, &lease) {
+                tracing::warn!(error = %error, "recovery PreKey maintenance pending after backup");
+                return false;
+            }
+            let found = SecureContentTransport::new(lease.session.clone()).is_ok_and(|transport| {
+                transport
+                    .inventory(
+                        crate::model::secure_content::ContentPreKeyKind::ContentPrekeyKindActorRecovery,
+                    )
+                    .is_ok_and(|inventory| {
+                        inventory.current_epoch == recovery_epoch && inventory.available > 0
+                    })
+            });
+            found && state.secure_content.is_current(&lease.session.key)
+        });
+    let recovery_pool_ready = recovery_pool_ready
+        && read_recovery_head(&station, &session).is_ok_and(|head| pending.is_current(&head));
+    let _transition = match state.identity_transition.lock() {
+        Ok(guard) => guard,
+        Err(_) => return failure("Failed to coordinate recovery backup".into()),
+    };
+    if !is_current() {
+        return conflict("Recovery account or Station changed");
+    }
+    if recovery_pool_ready {
+        if let Err(error) = finish() {
+            return failure(error);
+        }
     }
     to_stub(
         "messaging_recovery_create_revision",
@@ -285,15 +403,12 @@ pub fn messaging_recovery_create_revision(
             "backup": {
                 "backupId": response.revision_id,
                 "revision": response.revision_id,
-                "formatVersion": request.format_version,
+                "formatVersion": pending.format_version(),
                 "createdAtUnixMs": timestamp_ms(response.created_at.as_ref()),
-                "blobSizeBytes": request.encrypted_archive.len(),
+                "blobSizeBytes": pending.archive_len(),
             },
-            "recoveryEpoch": encoded.recovery_epoch,
-            "messageCount": archive.messages.len(),
-            "conversationCount": archive.conversations.len(),
-            "attachmentCount": archive.attachments.len(),
-            "verifiedFingerprintCount": archive.trust.len(),
+            "recoveryEpoch": recovery_epoch,
+            "recoveryPoolReady": recovery_pool_ready,
         }),
     )
 }
@@ -304,7 +419,7 @@ pub fn messaging_recovery_acceptance_create_revision(
     state: State<'_, Arc<AppState>>,
     window: Window,
 ) -> AppResult<StubPayload> {
-    let recovery_phrase = match crypto::generate_recovery_mnemonic() {
+    let mut recovery_phrase = match crypto::generate_recovery_mnemonic() {
         Ok(phrase) => phrase,
         Err(error) => {
             return AppResult::fail(
@@ -315,7 +430,10 @@ pub fn messaging_recovery_acceptance_create_revision(
         }
     };
     messaging_recovery_create_revision(
-        MessagingRecoveryCreateInput { recovery_phrase },
+        MessagingRecoveryCreateInput {
+            recovery_phrase: Some(std::mem::take(&mut *recovery_phrase)),
+            retry_revision_id: None,
+        },
         state,
         window,
     )
@@ -342,8 +460,8 @@ pub fn messaging_recovery_restore_latest(
         Ok(session) => session,
         Err(error) => return error,
     };
-    let station_peer_id = match state.station.client().active_station_peer_id() {
-        Some(peer_id) if !peer_id.trim().is_empty() => peer_id,
+    let station_scope = match state.station.client().active_scope() {
+        Some(scope) => scope,
         _ => {
             return AppResult::fail(
                 ErrorCode::InternalError,
@@ -352,7 +470,7 @@ pub fn messaging_recovery_restore_latest(
             )
         }
     };
-    if let Err(error) = crypto::validate_mnemonic(&recovery_phrase) {
+    if let Err(error) = validate_recovery_phrase(&recovery_phrase) {
         return AppResult::fail(
             ErrorCode::InvalidArgument,
             format!("invalid recovery phrase: {error}"),
@@ -363,7 +481,24 @@ pub fn messaging_recovery_restore_latest(
         Ok(engine) => engine,
         Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
     };
-    let revision = match latest_revision(state.station.client(), &session) {
+    if let Some(engine) = engine.as_ref() {
+        let scope = RevisionScope {
+            station_peer_id: &station_scope.station_peer_id,
+            actor_ptid: &session.ptid,
+            device_id: &engine.endpoint().device_id,
+        };
+        match engine.store().recovery_revision_transaction(|tx| sqlite::pending_revision_status(tx, scope)) {
+            Ok(Some(_)) => return AppResult::fail(
+                ErrorCode::Conflict,
+                "Continue the pending recovery backup in Settings before restoring this device",
+                None,
+            ),
+            Ok(None) => {}
+            Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
+        }
+    }
+    let station = state.station.client().bound_to_scope(&station_scope);
+    let revision = match latest_revision(&station, &session) {
         Ok(revision) => revision,
         Err(error) => return error.into_app_result("failed to fetch latest recovery revision"),
     };
@@ -383,27 +518,21 @@ pub fn messaging_recovery_restore_latest(
             )
         }
     };
-    if let Err(error) = store_secure_content_recovery_master(
-        &session.actor_ptid,
-        decoded.recovery_epoch,
-        &recovery_phrase,
-    ) {
+    if revision.recovery_epoch != 0 && revision.recovery_epoch != decoded.recovery_epoch {
         return AppResult::fail(
-            ErrorCode::InternalError,
-            format!("failed to store Secure Content recovery master: {error}"),
+            ErrorCode::InvalidArgument,
+            "Recovery archive epoch mismatch",
             None,
         );
     }
+    let recovery_epoch = decoded.recovery_epoch;
     let archive = decoded.archive;
-    let reconciliation = match engine.as_ref() {
-        Some(engine) => engine.reconcile_recovery_archive_redactions(&session.token, &archive),
-        None => MessagingEngine::reconcile_recovery_archive_redactions_for_profile(
-            state.station.client(),
-            &session.ptid,
-            &session.token,
-            &archive,
-        ),
-    };
+    let reconciliation = MessagingEngine::reconcile_recovery_archive_redactions_for_profile(
+        &station,
+        &session.ptid,
+        &session.token,
+        &archive,
+    );
     let reconciliation = match reconciliation {
         Ok(reconciliation) => reconciliation,
         Err(error) => {
@@ -414,6 +543,23 @@ pub fn messaging_recovery_restore_latest(
             )
         }
     };
+    if !same_scope(&state, &window, &session, &station_scope) {
+        return AppResult::fail(ErrorCode::Conflict, "Recovery account or Home Station changed", None);
+    }
+    let recovery_revision = (revision.recovery_epoch == recovery_epoch).then_some(revision.revision_id.as_str());
+    if let Err(error) = messaging_core::recovery::commit::master_for_phrase(
+        &recovery_phrase, &session.ptid, recovery_epoch,
+    ).and_then(|master| {
+        SecureContentStore::open(&session.actor_ptid)?.store_recovery_master_for_revision(
+            &session.actor_ptid, recovery_epoch, master.as_bytes(), recovery_revision,
+        )
+    }) {
+        return AppResult::fail(
+            ErrorCode::InternalError,
+            format!("failed to store Secure Content recovery master: {error}"),
+            None,
+        );
+    }
     drop(engine);
     if let Err(error) = state
         .secure_content
@@ -498,7 +644,7 @@ pub fn messaging_recovery_restore_latest(
             "recoveryEpoch": decoded.recovery_epoch,
             "actorPtid": session.actor_ptid,
             "profileId": session.account_id,
-            "stationPeerId": station_peer_id,
+            "stationPeerId": station_scope.station_peer_id,
             "deviceId": restored_device_id,
             "fingerprint": crypto::fingerprint_hex(restored_identity.verifying_key()),
             "messageCount": archive.messages.len(),
@@ -521,7 +667,10 @@ pub fn messaging_recovery_status(
         Ok(session) => session,
         Err(error) => return error,
     };
-    let readiness = match state.messaging_engines.profile_readiness(&session.account_id) {
+    let readiness = match state
+        .messaging_engines
+        .profile_readiness(&session.account_id)
+    {
         Ok(readiness) => readiness,
         Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
     };
@@ -533,6 +682,7 @@ pub fn messaging_recovery_status(
         MessagingProfileReadiness::RecoveryRequired { .. } => "recovery_required",
         MessagingProfileReadiness::Inactive => "inactive",
     };
+    let mut pending = serde_json::Value::Null;
     let identity = match readiness {
         MessagingProfileReadiness::Active { actor_ptid } => {
             if actor_ptid != session.actor_ptid {
@@ -553,6 +703,25 @@ pub fn messaging_recovery_status(
                 }
                 Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
             };
+            if let Some(station) = state.station.client().active_scope() {
+                let scope = RevisionScope {
+                    station_peer_id: &station.station_peer_id,
+                    actor_ptid: &session.ptid,
+                    device_id: &engine.endpoint().device_id,
+                };
+                match engine.store().recovery_revision_transaction(|tx| sqlite::pending_revision_status(tx, scope)) {
+                    Ok(Some(status)) => pending = json!({
+                        "revisionId": status.revision_id,
+                        "recoveryEpoch": status.epoch,
+                        "receiptVerified": status.receipt_verified,
+                    }),
+                    Ok(None) => {}
+                    Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
+                }
+                if !same_scope(&state, &window, &session, &station) {
+                    return AppResult::fail(ErrorCode::Conflict, "Recovery account or Station changed", None);
+                }
+            }
             match identity_json(engine.as_ref()) {
                 Ok(identity) => identity,
                 Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
@@ -578,6 +747,7 @@ pub fn messaging_recovery_status(
                 "identity": identity,
                 "exists": true,
                 "latest": revision_json(&revision),
+                "pending": pending,
             }),
         ),
         Err(error) if matches!(error.kind, StationClientErrorKind::HttpStatus(404)) => to_stub(
@@ -587,6 +757,7 @@ pub fn messaging_recovery_status(
                 "identity": identity,
                 "exists": false,
                 "latest": serde_json::Value::Null,
+                "pending": pending,
             }),
         ),
         Err(error) => error.into_app_result("failed to fetch recovery backup status"),

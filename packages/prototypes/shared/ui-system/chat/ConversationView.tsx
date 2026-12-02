@@ -293,8 +293,13 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
           if (leaf) onLeafChange(null); else onBack();
         }
       }}>
-      <div className="sk-work-task" inert={!!leaf || leafProgress > 0} aria-hidden={!!leaf || leafProgress > 0}
-        style={{ '--sk-composer-budget': `${presentation.composerBudget}px` } as CSSProperties}>
+      <div className="sk-work-task"
+        inert={!presentation.workInteractive || (!!leaf && leafProgress === 0)}
+        aria-hidden={!presentation.workInteractive || (!!leaf && leafProgress === 0)}
+        style={{
+          width: presentation.workContentWidth,
+          '--sk-composer-budget': `${presentation.composerBudget}px`,
+        } as CSSProperties}>
       <ConversationHeader conversation={conversation}
         searchReturn={!!onSearchReturn}
         infoOpen={infoOpen}
@@ -541,10 +546,12 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
       {toast && <div className="sk-chat-toast" role="status">{toast}</div>}
 
       <ChatLeafFrame elementRef={leafRef} width={presentation.leafWidth} offset={presentation.leafX}
+        docked={presentation.leafDocked}
         visible={!!leaf || leafProgress > 0} interactive={!!leaf && leafProgress >= 1}
         kind={leafContent?.kind} content={<>
       {leafContent?.kind === 'detail' && (
         <DetailSheet key={`detail-${conversation.id}`} active={infoOpen}
+          docked={presentation.leafDocked}
           conversation={conversation} messages={messages} people={people}
           onClose={() => setInfoOpen(false)}
           onLocateMessage={(id) => {
@@ -573,6 +580,7 @@ export function ConversationView({ conversation, messages, call, peerTyping, onE
       )}
       {leafContent?.kind === 'thread' && threadId && threadMessage && (
         <ThreadSheet key={`${conversation.id}-${threadId}`} active={leaf?.kind === 'thread'} root={threadMessage}
+          docked={presentation.leafDocked}
           anchorRequest={anchorRequest?.rootId === threadId ? anchorRequest : undefined}
           navigationSettled={navigationSettled && leafProgress === 1}
           onAnchorReady={onAnchorReady}

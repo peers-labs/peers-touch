@@ -124,26 +124,24 @@ describe('pt custom-property references resolve to emitted tokens', () => {
   it('renders settings cards as flat hairline surfaces, matching the prototype shadowless card', () => {
     const cardRule = northstarCss.match(/\.sc-settings-card\s*\{[^}]*\}/)?.[0] ?? '';
     expect(cardRule).toContain('border-radius: 12px');
-    expect(cardRule).toContain('padding: 0 8px');
+    expect(cardRule).toContain('padding: 0 14px');
+    expect(cardRule).toContain('background: var(--pt-surface)');
     expect(cardRule).not.toContain('box-shadow');
   });
 
   it('gives every settings pane a shared right edge gutter and a stable lane', () => {
-    // The scroll layer owns the inset; the column stays padding-free so the
-    // two never stack. Left/top/bottom stay at 8px while the right edge gets an
-    // explicit content gutter (the transparent scrollbar lane alone let cards
-    // crowd the window frame). Both scroll containers consume the same token so
-    // their content/scrollbar right edges line up across every settings tab.
+    // This is a source guard only. Native Settings observation measures the
+    // actual inset, column bounds, overflow and painted borders on every page.
     // The gutter token lives on the second .sc-settings cascade block (the
     // alias-token block), so match the block that actually declares it rather
     // than the first .sc-settings layout rule.
     const tokenBlock = northstarCss.match(
-      /\.sc-settings\s*\{[^}]*--pt-settings-edge-gutter:\s*16px[^}]*\}/,
+      /\.sc-settings\s*\{[^}]*--pt-settings-edge-gutter:\s*28px[^}]*\}/,
     );
     expect(tokenBlock).not.toBeNull();
     const scroll = rule(northstarCss, '.sc-settings__scroll');
     expect(scroll).toContain(
-      'padding: 8px var(--pt-settings-edge-gutter) 8px 8px',
+      'padding: 18px var(--pt-settings-edge-gutter) 48px 28px',
     );
     expect(scroll).toContain('scrollbar-gutter: stable');
     // The provider detail now flows inside the same single column, so it adds
@@ -154,16 +152,13 @@ describe('pt custom-property references resolve to emitted tokens', () => {
     // The retired split-pane lock must leave no trace.
     expect(northstarCss).not.toContain("data-scroll-lock='true'");
     expect(rule(northstarCss, '.sc-settings-column')).toContain('padding: 0');
-    expect(rule(northstarCss, '.sc-settings-card')).toContain('padding: 0 8px');
+    expect(rule(northstarCss, '.sc-settings-card')).toContain('padding: 0 14px');
   });
 
-  it('fills the content width instead of capping and centering the column', () => {
-    // A max-width cap plus margin-inline:auto left large dead bands on both
-    // sides of every settings card. The column now fills the region; the edge
-    // breathing room is owned solely by the scroll layer's right gutter token.
+  it('uses the shared width tier without centering a detached mini-page', () => {
     const columnRule = rule(northstarCss, '.sc-settings-column');
     expect(columnRule).toContain('width: 100%');
-    expect(columnRule).not.toContain('max-width');
+    expect(columnRule).toContain('max-width: var(--pt-settings-column-width)');
     expect(columnRule).not.toContain('margin-inline');
   });
 

@@ -304,6 +304,13 @@ Bob ordered queue item
 - backup/restore codec；
 - typed local events。
 
+Desktop 和 Mobile 的 worker cycle 共用 `MlsKeyPackagePublisher` 维护入群库存。
+发布器先重试本地待上传包，再通过现有、认证且绑定当前设备的
+`GET /key-exchange/mls/key-package/count` 读取 Station 未消耗库存；不足 5 个时只生成
+缺额。计数失败或为负数时停止生成，不能用本地已发布历史推断可用库存。
+新包与包含旧包私钥的 provider pool 在同一存储事务中持久化，失败时恢复原 pool。
+上传失败后重试相同包字节；已消耗包不重新上传，其私钥仍须保留以处理延迟 Welcome。
+
 它不得：
 
 - 渲染 UI；
@@ -1057,6 +1064,11 @@ UI typed intent
   ciphertext URL 或 transfer token。restore 从 validated archive 重建 FTS。
 - transfer checkpoint 和 decrypted cache 不进入 recovery；descriptor、private metadata、
   plaintext hash 和 trust 进入 recovery。fresh device 按需重新下载 ciphertext。
+- Mobile 原安装的数据目录迁移后，Engine 必须先在同一数据库事务中重绑定该
+  Profile 的 composer source、transfer source/partial 和 cache 路径，再清理
+  不完整源文件并启动 worker。重绑定保留 stage/message identity、传输状态和
+  hash；其他 Profile、外部路径及越界路径不参与。目录变化不能使已完成的草稿
+  源文件变成无归属文件。
 
 ### 12.5 Forbidden Relationships
 

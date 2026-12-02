@@ -132,6 +132,7 @@ class ValidatedSuiteResult:
     supporting_artifacts: tuple[Path, ...]
     producer_manifest: dict[str, Any] | None = None
     result_ref: dict[str, Any] | None = None
+    producer_runtime_manifest: dict[str, Any] | None = None
 
 
 def canonical_digest(value: Mapping[str, Any]) -> str:
@@ -868,7 +869,17 @@ def load_suite_result(
                        for item in manifest["artifacts"].values()}
     if not {result.suite_runtime_path, *result.supporting_artifacts} <= inventory_paths:
         raise GateError("private Social supporting evidence is outside the original inventory")
-    return replace(result, producer_manifest=refs[0], result_ref=ref.to_dict())
+    runtime_manifest = manifest["result"].get("manifest")
+    if (
+        not isinstance(runtime_manifest, dict)
+        or runtime_manifest.get("state") != "FIXTURE_READY"
+        or not runtime_manifest.get("runId")
+    ):
+        raise GateError("private Social original runtime manifest is incomplete")
+    return replace(
+        result, producer_manifest=refs[0], result_ref=ref.to_dict(),
+        producer_runtime_manifest=dict(runtime_manifest),
+    )
 
 
 def attach_suite_evidence(

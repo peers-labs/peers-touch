@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const gateway = vi.hoisted(() => ({
   createMoment: vi.fn(),
+  updatePostText: vi.fn(),
   fetchFeed: vi.fn(),
   fetchPublicFeed: vi.fn(),
   getPost: vi.fn(),
@@ -13,6 +14,7 @@ const gateway = vi.hoisted(() => ({
   fetchComments: vi.fn(),
   createComment: vi.fn(),
   deleteComment: vi.fn(),
+  resumePublicWrites: vi.fn(async () => undefined),
 }));
 
 const privateRuntime = vi.hoisted(() => {
@@ -259,6 +261,38 @@ describe('Mobile Social facade', () => {
     expect(gateway.getPost).toHaveBeenCalledWith('post-1');
   });
 
+  it('keeps both feed views unchanged until a signed edit is confirmed', async () => {
+    facade = createMobileSocialFacade(session, { retry: vi.fn(async () => true) });
+    facade.activate();
+    const row = {
+      id: 'post-1', authorPtid: 'ptid:alice', author: { displayName: 'Alice' },
+      publicFeedRef: 'oss://station-a/post/1', reactions: [{ kind: 2, count: 1n }],
+      content: { case: 'textPost', value: { text: 'before' } },
+    };
+    const edited = { case: 'textPost', value: { text: 'after' } };
+    facade.feeds.home.prependPost(row);
+    facade.feeds.explore.prependPost(row);
+    gateway.updatePostText.mockResolvedValueOnce({
+      ok: false, error: { code: 'FEED_PENDING_ACK', message: 'moments.publicFeed.pending' },
+    }).mockResolvedValueOnce({
+      ok: true, data: { ...row, author: undefined, content: edited, reactions: [] },
+    });
+
+    await expect(facade.intents.updatePublicMomentText(row.id, 'after', 'edit-1'))
+      .resolves.toMatchObject({ ok: false, error: { code: 'FEED_PENDING_ACK' } });
+    expect(facade.state().home.posts[0].content).toEqual(row.content);
+    expect(facade.state().explore.posts[0].content).toEqual(row.content);
+
+    await expect(facade.intents.updatePublicMomentText(row.id, 'after', 'edit-1'))
+      .resolves.toMatchObject({ ok: true });
+    expect(gateway.updatePostText.mock.calls).toEqual([
+      [row.id, 'after', 'edit-1'], [row.id, 'after', 'edit-1'],
+    ]);
+    for (const feed of [facade.state().home, facade.state().explore]) {
+      expect(feed.posts[0]).toMatchObject({ content: edited, author: row.author, reactions: row.reactions });
+    }
+  });
+
   it('routes every non-public Audience through the private Native owner', async () => {
     privateRuntime.publishPrivateText.mockResolvedValue({
       draftId: 'draft-private',
@@ -310,7 +344,7 @@ describe('Mobile Social facade', () => {
 
     await expect(facade.intents.deleteMoment('post-owned')).resolves.toBe(true);
 
-    expect(gateway.deletePost).toHaveBeenCalledWith('post-owned');
+    expect(gateway.deletePost).toHaveBeenCalledWith('post-owned', 'station.social.public');
     expect(facade.state().home.posts).toEqual([]);
     expect(privateRuntime.invalidatePrivate).toHaveBeenCalledWith([{
       reason: 'RESOURCE_DELETED',

@@ -2,7 +2,7 @@
 
 > Status: Mobile platform-level contract.
 > Audience: Mobile Chat implementers, reviewers, and AI agents.
-> Updated: 2026-06-19.
+> Updated: 2026-12-02.
 
 ## 1. Purpose
 
@@ -19,6 +19,11 @@ boundary. Cancel/leave/logout await capture and SDK cleanup before releasing
 the reservation; messages and drafts remain in their original owners.
 
 ## 2. Required Screen Model
+
+The conversation catalogue uses the shared 36px / 6px avatar geometry from
+Desktop, with unread counts attached to the avatar corner. The second line
+keeps time unwrapped at the trailing edge. The message preview takes the
+remaining space and ends with an ellipsis when it does not fit.
 
 Mobile conversation detail MUST use a dedicated Chat shell:
 
@@ -88,6 +93,10 @@ State rules:
 - Camera and document selection stage real encrypted attachments. Recording
   finishes into a playable voice draft; removing it discards the stage.
   Submission clears the draft only after authoritative message projection.
+- Draft and received voice use the same audio renderer. Native attachment bytes
+  retain grant and Range validation before browser Blob decoding. The media
+  policy permits these Blob URLs. Hidden frames cancel pending reads; loaded
+  audio survives suspension and is released on actual page or message disposal.
 - Editing temporarily retains the unsent text, reply and attachment draft;
   cancel or successful edit restores it. Duplicate submission is fenced while
   the command is in flight, and results from an old conversation cannot
@@ -100,10 +109,10 @@ State rules:
 - Sender typing publication is best-effort ephemeral presence. Its progress or
   transport failure MUST NOT add a status row, retry action, or height change to
   the composer, and MUST NOT block durable message submission.
-- A routine `runtime_suspended` write fence during lifecycle resume is not a
-  user-recoverable error. It MUST NOT render a floating recovery card over the
-  thread or composer; mutation admission remains closed until reconciliation
-  succeeds.
+- Automatic `runtime_suspended`, `resync-required`, and `cursor-repair` write
+  fences are background recovery. They MUST NOT render a floating recovery
+  card over the thread or composer; mutation admission remains closed until
+  the original ingress owner completes reconciliation and reopens it.
 - When the active Chat route owner cannot recover, the route boundary MUST own
   one centered unavailable state with Retry and preserved back navigation.
   Dependency failures and background reconciliation MUST NOT add duplicate

@@ -6,8 +6,10 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -111,11 +113,37 @@ gate.wait_step(
         with tempfile.TemporaryDirectory() as directory:
             store = EvidenceStore(Path(directory), worktree=ROOT)
             with store.begin_run(gate_id, source={"commit": "synthetic"}) as run:
+                actual_popen = subprocess.Popen
+
+                class RendezvousProcess(actual_popen):
+                    """Keep the real process and two-second pending-step timeout."""
+                    rendezvous_complete = False
+
+                    def communicate(self, *args, **kwargs):
+                        if not self.rendezvous_complete:
+                            self.rendezvous_complete = True
+                            startup_deadline = time.monotonic() + 10
+                            while time.monotonic() < startup_deadline:
+                                observations = [
+                                    json.loads(store.resolve(ref).read_text())
+                                    for ref in run.collect_existing_artifacts().values()
+                                ]
+                                if [row["state"] for row in observations] == ["STARTED", "PREDICATE"]:
+                                    break
+                                if self.poll() is not None:
+                                    return super().communicate(*args, **kwargs)
+                                time.sleep(0.05)
+                            else:
+                                raise subprocess.TimeoutExpired(self.args, 10)
+                        return super().communicate(*args, **kwargs)
+
                 launcher = GateProcessLauncher(
                     cwd=str(ROOT), environment=run.subprocess_environment(),
                     termination_timeout_seconds=0.2,
                 )
-                with self.assertRaises(EphemeralLaunchTimeout):
+                with patch(
+                    "tooling.acceptance.core.launch_context.subprocess.Popen", RendezvousProcess,
+                ), self.assertRaises(EphemeralLaunchTimeout):
                     launcher.run(
                         GateLaunchSpec(argv=(sys.executable, "-c", command),
                                        timeout_seconds=2, required_capabilities=()), None,
@@ -187,7 +215,7 @@ gate.wait_step(
 
         for authorized, verified in ((True, True), (False, True), (True, False)):
             with self.subTest(authorized=authorized, verified=verified):
-                gate = NativeProductClosureGate.__new__(NativeProductClosureGate)
+                gate = object.__new__(NativeProductClosureGate)
                 gate.manifest = {"state": "FIXTURE_READY"}
                 gate.actor_manifest = {"reset": {
                     "authorized": authorized, "targetVerified": verified,
@@ -535,11 +563,10 @@ gate.wait_step(
             start,
         )
         function = main[start:end]
-        resize = function.rindex(".set_size(")
-        direct_position = function.rindex("position_acceptance_window(")
+        direct_position = function.rindex("initialize_acceptance_placement(")
         show = function.rindex(".show()")
 
-        self.assertLess(resize, direct_position)
+        self.assertNotIn(".set_size(", function)
         self.assertLess(direct_position, show)
 
     def test_initial_authentication_never_logs_out(self) -> None:
@@ -845,7 +872,9 @@ gate.wait_step(
                         GateError,
                         "requires injected runtime resources",
                     ):
-                        gate()
+                        # Preflight has separate fail-closed coverage; keep real construction here.
+                        with patch("tooling.acceptance.core.gate.preflight_gate_entry"):
+                            gate()
         finally:
             if previous is None:
                 os.environ.pop("PT_ACCEPTANCE_RUNTIME_CELL", None)

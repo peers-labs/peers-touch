@@ -49,8 +49,8 @@ export interface WindowSurfaceTransition {
   veilVisible: boolean;
   /** The veil is playing its opacity-only exit fade. */
   veilLeaving: boolean;
-  /** Ready-shell geometry is confirmed applied; the heavy shell may mount. */
-  readySurfaceSettled: boolean;
+  /** The shell can mount after native confirmation or the veil failsafe. */
+  readyShellMayMount: boolean;
 }
 
 // Drives native window geometry from the lifecycle surface while hiding the
@@ -67,12 +67,12 @@ export function useWindowSurface(viewState: AppState): WindowSurfaceTransition {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [veilVisible, setVeilVisible] = useState(false);
   const [veilLeaving, setVeilLeaving] = useState(false);
-  const [readySurfaceSettled, setReadySurfaceSettled] = useState(false);
+  const [readyShellMayMount, setReadyShellMayMount] = useState(false);
 
   const epochRef = useRef(0);
-  // The window is created at auth geometry in tauri.conf.json, so the first
-  // confirmed surface is auth.
-  const appliedSurfaceRef = useRef<WindowSurface>('auth');
+  // A renderer reload can inherit a ready-sized native window. Confirm the
+  // first surface with its native owner instead of assuming the config size.
+  const appliedSurfaceRef = useRef<WindowSurface | null>(null);
   // True while a transition is unfinished. An interrupted effect (StrictMode
   // remount, rapid view flip) leaves this true so the next run re-applies the
   // target geometry instead of assuming the previous frame landed.
@@ -90,24 +90,31 @@ export function useWindowSurface(viewState: AppState): WindowSurfaceTransition {
 
     const epoch = ++epochRef.current;
     inFlightRef.current = true;
+    appliedSurfaceRef.current = null;
 
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
-    setReadySurfaceSettled(false);
+    setReadyShellMayMount(false);
     setVeilLeaving(false);
     setVeilVisible(true);
 
     let cancelled = false;
+    let veilReleased = false;
     const schedule = (fn: () => void, ms: number) => {
       const id = setTimeout(() => {
         if (!cancelled && epoch === epochRef.current) fn();
       }, ms);
       timersRef.current.push(id);
     };
-    const finish = () => {
-      inFlightRef.current = false;
-      appliedSurfaceRef.current = targetSurface;
-    };
+    // The veil is a UI safeguard. Its release cannot confirm native chrome.
+    const failsafe = setTimeout(() => {
+      if (cancelled || epoch !== epochRef.current) return;
+      veilReleased = true;
+      setReadyShellMayMount(targetSurface === 'ready');
+      setVeilVisible(false);
+      setVeilLeaving(false);
+    }, VEIL_FORCE_RELEASE_MS);
+    timersRef.current.push(failsafe);
 
     void (async () => {
       // Let the veil paint an opaque frame before any native geometry work.
@@ -121,6 +128,14 @@ export function useWindowSurface(viewState: AppState): WindowSurfaceTransition {
         }
       } catch (error) {
         log.error('app', 'native window surface apply failed', { error });
+        if (!cancelled && epoch === epochRef.current) inFlightRef.current = false;
+        return;
+      }
+      if (cancelled || epoch !== epochRef.current) return;
+      appliedSurfaceRef.current = targetSurface;
+      if (veilReleased) {
+        inFlightRef.current = false;
+        return;
       }
       // The native frame commits before the command resolves; two frames give
       // the WebView time to re-lay out at the final bounds so nothing mounts at
@@ -132,14 +147,16 @@ export function useWindowSurface(viewState: AppState): WindowSurfaceTransition {
       if (targetSurface === 'ready') {
         // Mount the heavy shell behind the opaque veil, then wait for its first
         // commit before fading, so a half-laid-out shell is never revealed.
-        setReadySurfaceSettled(true);
+        setReadyShellMayMount(true);
         await nextFrame();
         if (cancelled || epoch !== epochRef.current) return;
       } else {
-        setReadySurfaceSettled(false);
+        setReadyShellMayMount(false);
       }
 
-      finish();
+      inFlightRef.current = false;
+      if (veilReleased) return;
+      clearTimeout(failsafe);
       setVeilLeaving(true);
       const fadeMs = reducedMotion ? 0 : VEIL_FADE_MS;
       schedule(() => {
@@ -147,14 +164,6 @@ export function useWindowSurface(viewState: AppState): WindowSurfaceTransition {
         setVeilLeaving(false);
       }, fadeMs);
     })();
-
-    // Degradation guard: release the veil even if the async chain stalls.
-    schedule(() => {
-      finish();
-      setReadySurfaceSettled(targetSurface === 'ready');
-      setVeilVisible(false);
-      setVeilLeaving(false);
-    }, VEIL_FORCE_RELEASE_MS);
 
     return () => {
       cancelled = true;
@@ -167,5 +176,5 @@ export function useWindowSurface(viewState: AppState): WindowSurfaceTransition {
     timersRef.current.forEach(clearTimeout);
   }, []);
 
-  return { veilVisible, veilLeaving, readySurfaceSettled };
+  return { veilVisible, veilLeaving, readyShellMayMount };
 }

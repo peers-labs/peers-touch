@@ -56,12 +56,8 @@ pub enum CryptoError {
     DeviceListUnavailable(String),
 
     // --- Backup & recovery ---
-    /// Argon2id key derivation failed.
-    BackupDerivationFailed(String),
     /// Backup blob decryption failed (wrong passphrase or corrupt data).
     BackupDecryptionFailed,
-    /// BIP39 mnemonic is invalid (wrong word count, checksum, or unknown word).
-    MnemonicInvalid(String),
 
     // --- Multi-device ---
     /// Self-echo delivery to own devices failed.
@@ -97,9 +93,7 @@ impl fmt::Display for CryptoError {
             Self::SessionNotFound(id) => write!(f, "session not found: {id}"),
             Self::SessionStateInvalid(d) => write!(f, "session state invalid: {d}"),
             Self::DeviceListUnavailable(d) => write!(f, "device list unavailable: {d}"),
-            Self::BackupDerivationFailed(d) => write!(f, "backup key derivation failed: {d}"),
             Self::BackupDecryptionFailed => write!(f, "backup decryption failed"),
-            Self::MnemonicInvalid(d) => write!(f, "mnemonic invalid: {d}"),
             Self::MultiDeviceFanOutFailed(d) => write!(f, "multi-device fan-out failed: {d}"),
             Self::InternalError(d) => write!(f, "internal crypto error: {d}"),
             Self::IoError(d) => write!(f, "I/O error: {d}"),

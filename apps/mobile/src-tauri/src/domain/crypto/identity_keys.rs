@@ -123,14 +123,14 @@ fn identity_seed_from_b64(seed_b64: &str) -> MobileResult<[u8; 32]> {
     Ok(bytes)
 }
 
-/// Acceptance-only: install a parent-provisioned actor identity seed before
+/// Acceptance-only: import a parent-provisioned actor identity seed before
 /// the first Session scope exists. Preset-identity harnesses own the seed and
 /// address the record by its scoped hash, so the namespace owner validates the
 /// record shape instead of deriving it from a live scope. Persistence is
 /// verified by read-back; production identity derivation never takes this
 /// path.
 #[cfg(feature = "acceptance-harness")]
-pub(crate) fn acceptance_replace_identity_seed(
+pub(crate) fn acceptance_import_identity_seed(
     storage: &SecureStorage,
     storage_key: &str,
     seed_b64: &str,
@@ -141,6 +141,10 @@ pub(crate) fn acceptance_replace_identity_seed(
         ));
     }
     let seed = identity_seed_from_b64(seed_b64)?;
+    if let Some(stored) = storage.get(storage_key)? {
+        validate_retained_acceptance_seed(&stored, &seed)?;
+        return Ok(());
+    }
     storage.set(storage_key, &B64.encode(seed))?;
     let persisted = storage.get(storage_key)?.ok_or_else(|| {
         MobileError::crypto("acceptance actor identity seed was not persisted")
@@ -148,6 +152,16 @@ pub(crate) fn acceptance_replace_identity_seed(
     if identity_seed_from_b64(&persisted)? != seed {
         return Err(MobileError::crypto(
             "acceptance actor identity seed read-back mismatch",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "acceptance-harness")]
+fn validate_retained_acceptance_seed(stored: &str, seed: &[u8; 32]) -> MobileResult<()> {
+    if identity_seed_from_b64(stored)? != *seed {
+        return Err(MobileError::crypto(
+            "acceptance actor identity conflicts with retained device identity",
         ));
     }
     Ok(())
@@ -186,6 +200,21 @@ fn scoped_hash(user_scope: &str, actor_ptid: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "acceptance-harness")]
+    #[test]
+    fn acceptance_identity_import_accepts_only_the_retained_seed() {
+        let seed = [7u8; 32];
+        let stored = B64.encode(seed);
+        assert!(validate_retained_acceptance_seed(&stored, &seed).is_ok());
+        let conflict = validate_retained_acceptance_seed(&stored, &[8u8; 32]).unwrap_err();
+        assert_eq!(
+            conflict.message,
+            "acceptance actor identity conflicts with retained device identity"
+        );
+        assert!(validate_retained_acceptance_seed("invalid-base64", &seed).is_err());
+        assert!(validate_retained_acceptance_seed(&B64.encode([7u8; 31]), &seed).is_err());
+    }
 
     #[test]
     fn identity_storage_key_shape_accepts_derived_and_preset_keys() {

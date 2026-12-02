@@ -2040,6 +2040,7 @@ func newProductionAdapterFixture(t *testing.T) productionAdapterFixture {
 	bobPrivate := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x22}, ed25519.SeedSize))
 	seedProductionAdapterIdentity(t, database, alice, alicePrivate, "alice-signing-key")
 	seedProductionAdapterIdentity(t, database, bob, bobPrivate, "bob-signing-key")
+	seedConversationTestFederation(t, database, "federation-1", "active")
 	if err := federationinfra.NewRepos(database).Membership.Upsert(
 		context.Background(),
 		&federationdomain.MembershipRecord{

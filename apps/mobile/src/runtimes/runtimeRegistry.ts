@@ -78,6 +78,7 @@ import {
   applyReliabilityProjectionCheckpoints,
   closeReliabilityScope,
   draftsRequiringRestoreDecision,
+  fenceDraftRestoration,
   getDraftRestorationPort,
   listReliabilityCommands,
   nextReliabilityRetryDelay,
@@ -779,6 +780,7 @@ export function fenceMobileRuntimeProjections(
 ): void {
   if (!PROJECTION_CLEAR_REASONS.has(reason)) return;
 
+  fenceDraftRestoration();
   fenceMobileDeviceLink();
   fenceAuthRuntimeProjection();
   fenceAccessRuntimeProjection();

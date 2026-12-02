@@ -45,7 +45,7 @@ func TestFederatedPrivateInvalidationDeleteStagesMonotonicSourceFrame(
 	if err := source.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		allowFederatedPrivateMembership{},
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, source),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestFederatedPrivateInvalidationCommitsTombstoneAndTypedWake(
 	if err := source.service.ConfigureFederatedPrivateDelivery(
 		"station-local",
 		allowFederatedPrivateMembership{},
-		NewMomentEventPublisher(),
+		privateContentFixtureEventPublisher(t, source),
 	); err != nil {
 		t.Fatal(err)
 	}

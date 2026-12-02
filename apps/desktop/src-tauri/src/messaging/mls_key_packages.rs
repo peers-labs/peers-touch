@@ -1,5 +1,8 @@
 use crate::application::station_runtime::client::StationClient;
-use crate::model::key_exchange::{UploadMlsKeyPackageRequest, UploadMlsKeyPackageResponse};
+use crate::model::key_exchange::{
+    CountMlsKeyPackagesRequest, CountMlsKeyPackagesResponse, UploadMlsKeyPackageRequest,
+    UploadMlsKeyPackageResponse,
+};
 use messaging_core::mls::key_packages::MlsKeyPackageTransport;
 use messaging_core::proto::actor_device_ptid;
 use reqwest::Method;
@@ -30,6 +33,28 @@ impl StationMlsKeyPackageTransport {
 }
 
 impl MlsKeyPackageTransport for StationMlsKeyPackageTransport {
+    fn count(&self, request: &CountMlsKeyPackagesRequest) -> Result<i64, String> {
+        let device = request
+            .device
+            .as_ref()
+            .ok_or_else(|| "messaging MLS KeyPackage device is missing".to_string())?;
+        actor_device_ptid(device)?;
+        if device.device_id != self.device_id {
+            return Err("messaging MLS KeyPackage endpoint binding mismatch".to_string());
+        }
+        self.station_client
+            .request_proto_for_device::<CountMlsKeyPackagesRequest, CountMlsKeyPackagesResponse>(
+                Method::GET,
+                "/key-exchange/mls/key-package/count",
+                &self.token,
+                None,
+                Some(request),
+                &self.device_id,
+            )
+            .map(|response| response.count)
+            .map_err(|error| error.to_string())
+    }
+
     fn upload(&self, request: &UploadMlsKeyPackageRequest) -> Result<(), String> {
         let device = request
             .device
