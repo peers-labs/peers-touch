@@ -272,23 +272,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-51f022453e599809b3c0d67c",
-        "revision": 79,
-        "request": "真实 WKWebView 确认 stable gutter 会按系统默认留 17px；标准 width/color 同为 auto 且 overflow-y scroll 时长短内容均为 10px。共享 Search 使用持续滚动轨道保持原有 quiet skin 和相同内容宽度。",
-        "requestRef": "pr193-search-native-scrollbar-gutter:b697babf",
+        "id": "feedback-0a94b5f05d1d74cee483641f",
+        "revision": 86,
+        "request": "临时共享圆角已恢复为 11px，CSS 与通过的 Native 基线逐字节一致。20px 已在 Native 失败帧测到，但绘制超时和后续桌面输入检查阻塞，实验及最终正式验收仍待完成。",
+        "requestRef": "pr193-search-restored-after-runtime-refusal:b479d4cf7996382244814c1c660b148a9c0540c5",
         "review": {
           "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
-          "evidence": ".local/pr193-search-20261202/portal-review-scrollbar-v6/evidence.json",
-          "target": "共享 Search 结果区和说明沿用 quiet grammar：持续 10px 透明 scroll lane、4px neutral thumb；WebKit 标准 width/color 同为 auto，Apple 字体能力选择 gutter auto；Chromium stable 保留 10px，短列表与滚动列表保持内容轨道"
+          "evidence": ".local/pr193-search-20261202/portal-review-restored/evidence.json",
+          "target": "UI-AC02 恢复确认基线：共享搜索行圆角已还原为 11px，继续最终当前源码验证"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:trae-search",
-        "request": "按现行设计哲学放行共享滚动条修复并继续 Native 原始 Journey",
-        "evidence": ".local/pr193-search-20261202/portal-review-scrollbar-v6/evidence.json",
+        "request": "按已确认 UI-AC02 执行可还原的单一共享源码测量，并保持同一原型总账管理",
+        "evidence": ".local/pr193-search-20261202/portal-review-restored/evidence.json",
         "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
-        "feedbackId": "feedback-51f022453e599809b3c0d67c",
+        "feedbackId": "feedback-0a94b5f05d1d74cee483641f",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -297,7 +297,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/README.md"
           ],
           "sourceDigest": "59f0ce09fcc939724cf58c107578fdbd76805d54b5c7947773d15e1a14d06c7d",
-          "judgment": "实际 Portal 宽窄窗口、明暗主题的消息/功能/动态 demo 短列表，以及历史 Native 长列表和说明已取证。真实 WKWebView 隔离 CSS 诊断证明标准 width/color 同为 auto、overflow-y scroll、gutter auto 时长短内容均为 10px；该诊断不是业务证明。历史样本保留其实际 light 主题，不把请求 dark 当作已捕获 dark。细滚动条沿用现有透明轨道与内缩中性 thumb，内容轨道由共享 Search 唯一持有。44px 行高、原有圆角、元数据比例、无常驻底栏、帮助关闭后回输入框保持。实际 Native 像素、几何与业务原始帧及 Social post/comment 将按原要求重新验收，不声称用户已验收。"
+          "judgment": "已复核原完整搜索原型证据，本次 restored 阶段实际 Portal 宽窄窗口、明暗主题均已取证。只有结果行圆角变化，44px 行高、键盘选中和扫光、无底部常驻控件及窗口边界保持。实验使用同一共享 UI 和已有数据/动作 owner；20px 仅为已授权的同源验证，最终基线必须恢复 11px。该准入允许原生测量，不替代真实业务和正式 Acceptance，也不声称用户已验收。"
         }
       }
     }
