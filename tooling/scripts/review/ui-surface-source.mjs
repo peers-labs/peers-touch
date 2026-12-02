@@ -100,7 +100,7 @@ export function sourceImports(ast, { runtimeOnly = false } = {}) {
     }
   });
   const dependencies = sourceDependencies.get(ast) ?? new Map();
-  dependencies.set(runtimeOnly, imports);
+  dependencies.set(runtimeOnly, [...imports]);
   sourceDependencies.set(ast, dependencies);
   return imports;
 }
