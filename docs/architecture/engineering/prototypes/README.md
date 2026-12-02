@@ -272,23 +272,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-f1e02dfe6f4abd022a8cde5b",
-        "revision": 89,
-        "request": "UI-AC02 已授权同源验证：共享搜索行圆角临时从 11px 改为 20px，双端实测后精确还原。",
-        "requestRef": "pr193-search-source-radius-changed:d22c195a2750cc2cf8f4725321ce05f2949956ca",
+        "id": "feedback-4be43c11fb0c14bec5d6fa5a",
+        "revision": 92,
+        "request": "UI-AC02 的 20px 双端测量已通过；将共享搜索行圆角精确还原为 11px，复核原型后进入最终当前源码验收。",
+        "requestRef": "pr193-search-source-radius-restored:e861702f5dbc06a7d87760ed116cd2d697ebcaa4",
         "review": {
-          "sourceDigest": "ae10010da0f3ed185672c59022ab932a7df9842b67109abec13fe451fd293c0c",
-          "evidence": ".local/pr193-search-20261202/portal-review-changed-d22/evidence.json",
-          "target": "UI-AC02 可还原同源实验：只把共享搜索行圆角从 11px 改为 20px，完成双端测量后恢复"
+          "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
+          "evidence": ".local/pr193-search-20261202/portal-review-restored-e861/evidence.json",
+          "target": "UI-AC02 恢复确认基线：共享搜索行圆角已还原为 11px，继续最终当前源码验证"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:trae-search",
         "request": "按已确认 UI-AC02 执行可还原的单一共享源码测量，并保持同一原型总账管理",
-        "evidence": ".local/pr193-search-20261202/portal-review-changed-d22/evidence.json",
-        "sourceDigest": "ae10010da0f3ed185672c59022ab932a7df9842b67109abec13fe451fd293c0c",
-        "feedbackId": "feedback-f1e02dfe6f4abd022a8cde5b",
+        "evidence": ".local/pr193-search-20261202/portal-review-restored-e861/evidence.json",
+        "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
+        "feedbackId": "feedback-4be43c11fb0c14bec5d6fa5a",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -297,7 +297,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/README.md"
           ],
           "sourceDigest": "59f0ce09fcc939724cf58c107578fdbd76805d54b5c7947773d15e1a14d06c7d",
-          "judgment": "已复核原完整搜索原型证据，本次 changed 阶段实际 Portal 宽窄窗口、明暗主题均已取证。只有结果行圆角变化，44px 行高、键盘选中和扫光、无底部常驻控件及窗口边界保持。实验使用同一共享 UI 和已有数据/动作 owner；20px 仅为已授权的同源验证，最终基线必须恢复 11px。该准入允许原生测量，不替代真实业务和正式 Acceptance，也不声称用户已验收。"
+          "judgment": "已复核原完整搜索原型证据，本次 restored 阶段实际 Portal 宽窄窗口、明暗主题均已取证。只有结果行圆角变化，44px 行高、键盘选中和扫光、无底部常驻控件及窗口边界保持。实验使用同一共享 UI 和已有数据/动作 owner；20px 仅为已授权的同源验证，最终基线必须恢复 11px。该准入允许原生测量，不替代真实业务和正式 Acceptance，也不声称用户已验收。"
         }
       }
     }
