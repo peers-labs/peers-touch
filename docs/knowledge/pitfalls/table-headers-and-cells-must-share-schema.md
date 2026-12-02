@@ -31,6 +31,8 @@ container width, but must retain every collapsed value. Header and cell
 visibility change together. Message bodies, approval and actions stay visible.
 Headless capability rows remain simpler lists with common layout tracks.
 
+## How to detect a recurrence
+
 The geometry battery checks shared column IDs, resolved positions, alignment,
 retained compact summaries and the absence of a second embedded surface.
 The settings logs and cron scenarios run that battery. Also verify file

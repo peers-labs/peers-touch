@@ -27,6 +27,8 @@ The existing wake acknowledgement now also confirms listener registration.
 Native recovery starts only after that confirmation; frontend resume events
 acknowledge liveness but do not reload a shell that has never painted.
 
+## How to detect a recurrence
+
 Verify the cold boot and painted-shell recovery paths together:
 
 ```sh

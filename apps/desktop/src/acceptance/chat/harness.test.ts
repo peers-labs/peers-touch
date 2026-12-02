@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
 }));
 
+const testCredential = 'test-credential';
+
 vi.mock('../../kernel/identityRuntime', () => ({
   identityRuntime: {
     boot: mocks.boot,
@@ -307,10 +309,10 @@ describe('Chat authentication harness', () => {
   it('completes account-gate authentication and returns the actor identity', async () => {
     await expect(chatHarness().loginWithPassword({
       account: 'alice@p.t',
-      password: 'test-credential',
+      password: testCredential,
     })).resolves.toEqual({ authenticated: true, actorPtid: 'ptid:alice' });
     expect(mocks.loginWithPassword).toHaveBeenCalledWith(
-      'alice@p.t', 'test-credential',
+      'alice@p.t', testCredential,
     );
     expect(mocks.completeCurrentSession).toHaveBeenCalledOnce();
     expect(mocks.logout).not.toHaveBeenCalled();
@@ -322,7 +324,7 @@ describe('Chat authentication harness', () => {
 
     await expect(chatHarness().loginWithPassword({
       account: 'alice@p.t',
-      password: 'test-credential',
+      password: testCredential,
     })).resolves.toEqual({ authenticated: true, actorPtid: 'ptid:alice' });
     expect(mocks.installCriticalRuntimes).toHaveBeenCalledWith('ptid:alice');
     expect(mocks.hydrate).not.toHaveBeenCalled();
@@ -334,7 +336,7 @@ describe('Chat authentication harness', () => {
 
     await expect(chatHarness().loginWithPassword({
       account: 'alice@p.t',
-      password: 'test-credential',
+      password: testCredential,
     })).rejects.toThrow('invalid credentials');
     expect(mocks.completeCurrentSession).not.toHaveBeenCalled();
     expect(mocks.hydrate).not.toHaveBeenCalled();

@@ -38,7 +38,7 @@
 
 修正应由成果协作合同拥有：保留三份事实——基础稿、当前稿、人工编辑稿；让用户比较后选择合并、保留为独立版本或明确放弃编辑，不能自动覆盖当前稿。
 
-依据：[ObjectView.tsx:L50–L67](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L50-L67)、[采用阻塞:L90–L93](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L90-L93)、[saveRevision](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L141-L146)。浏览器反例 F01。
+依据：[ObjectView.tsx:L50–L67](../../../../../packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L50-L67)、[采用阻塞:L90–L93](../../../../../packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L90-L93)、[saveRevision](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L141-L146)。浏览器反例 F01。
 
 ### F02 · P1：停止后继续会跳到队列，未承接当前未完成工作
 
@@ -50,7 +50,7 @@
 
 修正：分别记录原工作是否完成/停止/未知，以及队列是否暂停。默认恢复原工作；若用户要直接做后续要求，应明确选择并保留原工作终态。恢复队列不得隐式替代未完成目标。
 
-依据：[resume:L114–L121](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L114-L121)、[admitNext:L92–L99](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L92-L99)。反例 F02。模拟长执行仅用于稳定复现，之后 Stop/继续/入队均由正常产品动作触发。
+依据：[resume:L114–L121](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L114-L121)、[admitNext:L92–L99](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L92-L99)。反例 F02。模拟长执行仅用于稳定复现，之后 Stop/继续/入队均由正常产品动作触发。
 
 ### F03 · P1：待发送资料与已采用来源共用可变列表
 
@@ -62,7 +62,7 @@
 
 修正：下一轮待发送资料与每轮已采用资料分开。移除待发送资料不改变过去的采用记录；明确撤销/变更已消费来源时，失效对应的检查及采用依据并给出后续动作。
 
-依据：[移除资料:L35–L39](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L35-L39)、[上下文资料:L101–L103](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L101-L103)、[Source/Revision 模型](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/state.ts#L4-L19)。反例 F03。
+依据：[移除资料:L35–L39](../../../../../packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L35-L39)、[上下文资料:L101–L103](../../../../../packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L101-L103)、[Source/Revision 模型](../../../../../packages/prototypes/desktop/features/next-agent/src/state.ts#L4-L19)。反例 F03。
 
 ### F04 · P1：普通文字续改不以当前成果为基础
 
@@ -74,7 +74,7 @@
 
 修正：当前成果、指定基础版和本次修改要求共同成为续改输入。原型也应模拟基于当前稿的变化；没有真实生成器时明确给出候选修订，不能恢复另一份示例正文。
 
-依据：[begin:L60–L75](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L60-L75)、[默认正文:L113–L114](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/state.ts#L113-L114)。反例 F04。
+依据：[begin:L60–L75](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L60-L75)、[默认正文:L113–L114](../../../../../packages/prototypes/desktop/features/next-agent/src/state.ts#L113-L114)。反例 F04。
 
 ### F05 · P1：结果条件没有进入检查消费
 
@@ -86,7 +86,7 @@
 
 修正：按条件 revision 和成果版本形成检查记录；机器项、人工阅读项、无法验证项分别有处理者。改变条件后必须进入新检查/人工确认，不能靠固定检查文字解除。
 
-依据：[saveCriteria:L147–L152](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L147-L152)、[固定检查:L81–L93](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L81-L93)。反例 F05；违反 A14 的目标/来源失效含义。
+依据：[saveCriteria:L147–L152](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L147-L152)、[固定检查:L81–L93](../../../../../packages/prototypes/desktop/features/next-agent/src/ObjectView.tsx#L81-L93)。反例 F05；违反 A14 的目标/来源失效含义。
 
 ### F06 · P1：队列编辑草稿在刷新后丢失
 
@@ -96,7 +96,7 @@
 
 修正：编辑草稿绑定 task/input/revision，与保存动作分开持久。刷新、关闭暂存和准入竞争都保留草稿；取消编辑与取消已排队输入分别表达。
 
-依据：[局部状态:L10](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L10)、[队列编辑:L69–L81](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L69-L81)。反例 F06；前一轮刷新只验证了 composer 文本，没有验证这一输入槽。
+依据：[局部状态:L10](../../../../../packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L10)、[队列编辑:L69–L81](../../../../../packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L69-L81)。反例 F06；前一轮刷新只验证了 composer 文本，没有验证这一输入槽。
 
 ### F07 · P1：偏好确认有记录，相关召回和本次排除未表达
 
@@ -108,7 +108,7 @@
 
 修正：候选确认、有效记忆、按任务相关召回、本次排除与实际注入分别有事实。给出相关任务收益和无关任务不消费两个可操作例子；保持记忆库管理在 Dashboard。
 
-依据：[usedMemory:L71](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L71)、[remember:L153–L156](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L153-L156)。反例 F07；原型模拟局限，生产召回质量未验证。
+依据：[usedMemory:L71](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L71)、[remember:L153–L156](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L153-L156)。反例 F07；原型模拟局限，生产召回质量未验证。
 
 ### F08 · P1：没有读取的资料被统一标为已参考
 
@@ -118,7 +118,7 @@
 
 修正：区分已选择、读取失败/未支持、已读取、已进入执行上下文。保留不支持资料并提供换格式/稍后处理等出口；生成依赖缺失资料时不能宣称已有依据。
 
-依据：[attach:L11–L20](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L11-L20)、[统一标记:L43](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L43)。反例 F08。
+依据：[attach:L11–L20](../../../../../packages/prototypes/desktop/features/next-agent/src/Composer.tsx#L11-L20)、[统一标记:L43](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L43)。反例 F08。
 
 ### F09 · P2：评审里的“调整已采用”可脱离消费结果
 
@@ -130,7 +130,7 @@
 
 修正：评审场景应驱动同一消费事件，状态、采用位置和结果由同一事实产生；不要单独改“已采用”标签。
 
-依据：[计时消费:L31–L44](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L31-L44)、[场景改状态:L179–L180](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L179-L180)。反例 F09。
+依据：[计时消费:L31–L44](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L31-L44)、[场景改状态:L179–L180](../../../../../packages/prototypes/desktop/features/next-agent/src/useWorkspace.ts#L179-L180)。反例 F09。
 
 ## 3. 两个需要补具体产品路径的设计点
 
@@ -142,7 +142,7 @@ J08 与 M08 定义了父子会话、预算及结果回流，架构并非没有 O
 
 需要补：何时由助手提出计划，用户何时需要确认/调整；每项挂哪个执行；子失败后父任务如何继续；父停止如何处理子执行。不要恢复固定四步模板，也不要让用户手工搭编排图。
 
-依据：[NA06](./product-definition.md)、[子执行仅说明:L41–L44](file:///home/shuxian/peers-some/peers-agent/packages/prototypes/desktop/features/next-agent/src/Conversation.tsx#L41-L44)、[J08](./journeys.md)、[A11](./acceptance-matrix.md)。
+依据：[NA06](./product-definition.md)、[子执行仅说明:L41–L44](../../../../../packages/prototypes/desktop/features/next-agent/src/Conversation.tsx#L41-L44)、[J08](./journeys.md)、[A11](./acceptance-matrix.md)。
 
 ### F11 · P1：动态 UI 有边界原则，缺具体用户输入到成果的承接
 

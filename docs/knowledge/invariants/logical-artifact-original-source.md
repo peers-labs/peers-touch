@@ -32,6 +32,8 @@ file. A feedback revision consumes owned feedback on its exact current base
 only after exact replay is resolved. Stale base or missing source preserves
 feedback and original versions.
 
+## How to verify
+
 Run `go test ./subserver/agent/service -run 'TestLogicalArtifact|TestWorkspaceOSS'`
 from `apps/station/app`. The native Journey must separately prove Save as Version
 from the real file, equal download bytes, feedback v2, adoption/reopen and

@@ -273,8 +273,9 @@ describe('authenticated composer persistence through the original storage kernel
   it('ignores unscoped legacy drafts and removes only a deliberately emptied scoped draft', async () => {
     const env = setup();
     const legacy = createDesktopAppStorageRuntime().repositories.agentComposerDrafts;
+    const legacyText = 'unattributed legacy';
     await legacy.write('task-composer', buildAgentComposerDraftDocument({
-      texts: { secret: 'unattributed legacy' }, attachments: {},
+      texts: { secret: legacyText }, attachments: {},
     }, null));
     await env.owner.bootstrap();
     expect(env.tables().texts).toEqual({});

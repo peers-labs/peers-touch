@@ -156,8 +156,8 @@ jobs:
             tooling/scripts/review/knowledge-match.sh --range "$REVIEW_RANGE" || true
             echo
             if python3 tooling/scripts/acceptance-artifact.py cat \
-              --gate quality-evidence --role quality-markdown; then
-              true
+              --gate quality-evidence --role quality-markdown >/dev/null; then
+              echo "Complete reports are retained in the [quality-evidence artifact]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts)."
             else
               echo "Quality evidence report was not generated."
             fi

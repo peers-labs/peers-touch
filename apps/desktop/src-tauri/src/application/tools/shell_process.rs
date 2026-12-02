@@ -775,7 +775,7 @@ mod tests {
     fn escaped_stdout_does_not_keep_local_capture_workers_alive() {
         for live_leader in [true, false] {
             let script = format!(
-                "import os,time\nchild=os.fork()\nif child == 0:\n os.setsid()\n print('partial',flush=True)\n time.sleep(1.5)\n os._exit(0)\n{}\n",
+                "import os,sys,time\nchild=os.fork()\nif child == 0:\n os.setsid()\n sys.stdout.write('partial\\n')\n sys.stdout.flush()\n time.sleep(1.5)\n os._exit(0)\n{}\n",
                 if live_leader { "time.sleep(1.5)" } else { "os._exit(0)" },
             );
             let started = Instant::now();

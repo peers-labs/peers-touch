@@ -28,6 +28,8 @@ Controlled acceptance waits run after the batch locks are released. Revalidate
 readiness after release; otherwise a cancellation cannot settle during the
 barrier and may be followed by an unwanted continuation.
 
+## How to detect a recurrence
+
 Run from `apps/station/app`:
 
 ```bash
