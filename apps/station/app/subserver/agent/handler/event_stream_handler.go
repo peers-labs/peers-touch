@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/network"
@@ -93,8 +94,7 @@ func (h *EventStreamHandlers) HandleSubscribe(ctx context.Context, req server.Re
 	body := req.Body()
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &input); err != nil {
-			_, _ = resp.Write([]byte("event: error\ndata: {\"error\": \"invalid request\"}\n\n"))
-			return nil
+			return writeSSEEventChecked(resp, "error", map[string]string{"error": "invalid request"})
 		}
 	} else {
 		input.AgentID = queryValue(req.Path(), "agent_id")
@@ -103,26 +103,37 @@ func (h *EventStreamHandlers) HandleSubscribe(ctx context.Context, req server.Re
 	}
 
 	if input.AgentID == "" {
-		_, _ = resp.Write([]byte("event: error\ndata: {\"error\": \"agent_id is required\"}\n\n"))
-		return nil
+		return writeSSEEventChecked(resp, "error", map[string]string{"error": "agent_id is required"})
 	}
 
 	stream := h.eventStreamService.Subscribe(ctx, input.AgentID)
 	defer stream.Close()
 
-	_, _ = resp.Write([]byte("event: connected\ndata: {\"status\": \"connected\"}\n\n"))
+	if err := writeSSEEventChecked(resp, "connected", map[string]string{"status": "connected"}); err != nil {
+		return err
+	}
 	if !h.writeReplay(ctx, resp, input.AgentID, input.TaskID, input.AfterEventSeq) {
 		return nil
 	}
 
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
 	for {
 		select {
 		case event, ok := <-stream.Events():
 			if !ok {
 				return nil
 			}
-			data := service.SerializeEvent(event)
-			_, _ = resp.Write([]byte(fmt.Sprintf("event: %s\ndata: %s\n\n", event.EventType, string(data))))
+			if err := writeSSEEventChecked(resp, event.EventType, json.RawMessage(service.SerializeEvent(event))); err != nil {
+				return err
+			}
+		case <-heartbeat.C:
+			if _, err := resp.Write([]byte(": heartbeat\n\n")); err != nil {
+				return err
+			}
+			if err := resp.Flush(); err != nil {
+				return err
+			}
 		case <-ctx.Done():
 			return nil
 		case <-stream.Done():
@@ -154,13 +165,11 @@ func (h *EventStreamHandlers) writeReplayHertz(ctx context.Context, c *app.Reque
 func (h *EventStreamHandlers) writeReplay(ctx context.Context, resp server.Response, agentID, taskID string, afterEventSeq int64) bool {
 	replayEvents, err := h.eventStreamService.ReplayTaskEvents(ctx, subjectActorPTID(ctx), agentID, taskID, afterEventSeq)
 	if err != nil {
-		data, _ := json.Marshal(map[string]string{"error": err.Error()})
-		_, _ = resp.Write([]byte(fmt.Sprintf("event: error\ndata: %s\n\n", string(data))))
+		_ = writeSSEEventChecked(resp, "error", map[string]string{"error": err.Error()})
 		return false
 	}
 	for _, event := range replayEvents {
-		data := service.SerializeEvent(event)
-		if _, err := resp.Write([]byte(fmt.Sprintf("event: %s\ndata: %s\n\n", event.EventType, string(data)))); err != nil {
+		if err := writeSSEEventChecked(resp, event.EventType, json.RawMessage(service.SerializeEvent(event))); err != nil {
 			return false
 		}
 	}

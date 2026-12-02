@@ -238,8 +238,9 @@ impl WindowSizingState {
 /// mutations run inside one synchronous main-queue block; AppKit coalesces the
 /// frame change into a single flush at the end of the run-loop iteration, so
 /// the display only ever sees the final centered frame instead of a
-/// grow-then-jump sequence. The cross-platform fallback issues the two Tauri
-/// calls separately because no equivalent main-queue gate exists there.
+/// grow-then-jump sequence. Other platforms calculate placement from the
+/// requested size before queuing mutations: native size getters may still
+/// report the previous surface until its configure event arrives.
 #[cfg(target_os = "macos")]
 fn apply_window_frame(
     window: &Window<tauri::Wry>,
@@ -282,27 +283,52 @@ fn apply_window_frame(
 }
 
 #[cfg(not(target_os = "macos"))]
+fn target_frame_size(
+    geometry: WindowGeometry,
+    inner: tauri::PhysicalSize<u32>,
+    outer: tauri::PhysicalSize<u32>,
+    scale: f64,
+) -> LogicalSize<f64> {
+    LogicalSize::new(
+        geometry.width() + f64::from(outer.width.saturating_sub(inner.width)) / scale,
+        geometry.height() + f64::from(outer.height.saturating_sub(inner.height)) / scale,
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
 fn apply_window_frame(
     window: &Window<tauri::Wry>,
     geometry: WindowGeometry,
     _state: &WindowSizingState,
 ) -> Result<(), String> {
+    let scale = window.scale_factor().map_err(|error| error.to_string())?;
+    let monitor = window.current_monitor()
+        .map_err(|error| format!("window monitor lookup failed: {error}"))?
+        .ok_or("window has no monitor for frame placement")?;
+    let frame = target_frame_size(
+        geometry,
+        window.inner_size().map_err(|error| error.to_string())?,
+        window.outer_size().map_err(|error| error.to_string())?,
+        scale,
+    );
+    let monitor_size = monitor.size().to_logical::<f64>(scale);
+    let monitor_position = monitor.position().to_logical::<f64>(scale);
+    let position = tauri::LogicalPosition::new(
+        monitor_position.x + (monitor_size.width - frame.width) / 2.0,
+        monitor_position.y + (monitor_size.height - frame.height) / 2.0,
+    );
+    #[cfg(feature = "acceptance-webdriver")]
+    let position = match _state.placement.get() {
+        Some(placement) => tauri::LogicalPosition::new(placement.x(frame.width)?, position.y),
+        None => position,
+    };
     if let Err(error) =
         window.set_size(LogicalSize::new(geometry.width(), geometry.height()))
     {
         return Err(format!("window set_size failed: {error}"));
     }
-    if let Err(error) = window.center() {
-        return Err(format!("window center failed: {error}"));
-    }
-    #[cfg(feature = "acceptance-webdriver")]
-    if let Some(placement) = _state.placement.get() {
-        let scale = window.scale_factor().map_err(|error| error.to_string())?;
-        let size = window.outer_size().map_err(|error| error.to_string())?.to_logical::<f64>(scale);
-        let position = window.outer_position().map_err(|error| error.to_string())?.to_logical::<f64>(scale);
-        window.set_position(tauri::LogicalPosition::new(placement.x(size.width)?, position.y))
-            .map_err(|error| format!("acceptance positioning failed: {error}"))?;
-    }
+    window.set_position(position)
+        .map_err(|error| format!("window frame positioning failed: {error}"))?;
     Ok(())
 }
 
@@ -354,6 +380,38 @@ fn schedule_persist(state: &Arc<WindowSizingState>, geometry: WindowGeometry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn ready_placement_uses_requested_size_with_previous_auth_frame() {
+        let frame = target_frame_size(
+            WindowGeometry::new(DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT),
+            tauri::PhysicalSize::new(360, 640),
+            tauri::PhysicalSize::new(360, 660),
+            1.0,
+        );
+        assert_eq!(frame, LogicalSize::new(1200.0, 820.0));
+        #[cfg(feature = "acceptance-webdriver")]
+        {
+            let placement = AcceptancePlacement {
+                monitor_x: 0.0, monitor_width: 1920.0, slot: 0, count: 1,
+            };
+            assert_eq!(placement.x(frame.width).unwrap(), 360.0);
+            assert!(placement.x(frame.width).unwrap() + frame.width <= 1920.0);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn auth_placement_preserves_scaled_decorations_from_ready_frame() {
+        let frame = target_frame_size(
+            WindowGeometry::new(AUTH_WINDOW_WIDTH, AUTH_WINDOW_HEIGHT),
+            tauri::PhysicalSize::new(2400, 1600),
+            tauri::PhysicalSize::new(2416, 1640),
+            2.0,
+        );
+        assert_eq!(frame, LogicalSize::new(368.0, 660.0));
+    }
 
     #[cfg(feature = "acceptance-webdriver")]
     #[test]

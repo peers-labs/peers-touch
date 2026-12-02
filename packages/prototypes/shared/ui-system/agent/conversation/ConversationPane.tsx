@@ -8,21 +8,50 @@ import { MessageBubble } from './MessageBubble';
 import type { AttachmentView } from './types';
 import type { ConversationController } from './useConversations';
 import { requestForResult } from './result-state';
+import { RequestIndex } from './RequestIndex';
+import { useState } from 'react';
+import { ThreadPreview } from './ThreadPreview';
+import { WorkbenchRail } from '../workbench/WorkbenchRail';
+import { WORKBENCH_TOOLS } from '../workbench/workbench-data';
+import type { WorkbenchState } from '../workbench/useWorkbench';
 
 /** Conversation projection: session lifetime and serial execution belong to AgentFeature. */
-export function ConversationPane({ topicId, topicTitle, controller, extensions, onOpenLocation, catalog }: {
+export function ConversationPane({ topicId, topicTitle, controller, extensions, onOpenLocation, catalog, workbench }: {
   topicId: string | null;
   topicTitle: string;
   controller: ConversationController;
   extensions: readonly ExtensionRecord[];
   catalog: AiCatalog;
   onOpenLocation?: (path: string) => void;
+  workbench: WorkbenchState;
 }) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const session = controller.session;
+  const [showThread, setShowThread] = useState(false);
+  const [search, setSearch] = useState({ topicId, open: false, query: '', activeId: null as string | null });
+  if (search.topicId !== topicId) setSearch({ topicId, open: false, query: '', activeId: null });
+  const needle = search.query.trim().toLocaleLowerCase();
+  const results = needle ? (session?.messages ?? []).filter(message =>
+    [message.content, ...(message.attachments?.map(item => item.name) ?? [])].join(' ').toLocaleLowerCase().includes(needle),
+  ).map(message => ({ id: message.id, label: message.content || message.attachments?.map(item => item.name).join(', ') || '' })) : [];
+  const rail = <WorkbenchRail label={t('agent.workbench.title')}
+    tools={WORKBENCH_TOOLS.map(tool => ({ id: tool.id, iconId: tool.iconId, label: t(tool.labelKey) }))}
+    onOpenTool={id => { const tool = WORKBENCH_TOOLS.find(item => item.id === id); if (tool) workbench.openTool(tool.id); }}
+    searchOpen={search.open}
+    onSearchOpenChange={open => setSearch({ topicId, open, query: open ? search.query : '', activeId: null })}
+    query={search.query} onQueryChange={query => setSearch({ ...search, query, activeId: null })}
+    results={results} activeId={search.activeId ?? results[0]?.id ?? null}
+    onLocate={id => {
+      setSearch({ ...search, activeId: id });
+      document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }}
+    searchLabel={t('agent.conversation.search')} placeholder={t('agent.conversation.searchPlaceholder')}
+    resultsLabel={t('agent.conversation.searchResults')} emptyLabel={t('agent.conversation.searchEmpty')}
+    closeLabel={t('agent.common.cancel')} />;
   if (!topicId || !session) return (
     <Flex className="pa-conversation-pane" direction="column">
+      {rail}
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
         <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
@@ -31,6 +60,11 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
       <Empty className="pa-conversation__empty" description={t('agent.conversation.empty')} />
     </Flex>
   );
+  if (showThread) return <Flex className="pa-conversation-pane" direction="column">
+    <Button actionId="agent.thread.close" emphasis="quiet" density="compact"
+      label={t('agent.portal.thread')} onActivate={() => setShowThread(false)} />
+    <ThreadPreview key={topicId} messages={session.messages} />
+  </Flex>;
   const artifacts: AttachmentView[] = session.messages.flatMap(message =>
     (message.parts ? message.parts.flatMap(part => part.kind === 'tool' ? [part.tool] : []) : message.tools ?? [])
       .filter(tool => tool.kind === 'file-write' && tool.status === 'completed' && tool.path)
@@ -40,16 +74,27 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
       })));
   return (
     <Flex className="pa-conversation-pane" direction="column">
+      {rail}
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
+        <Button actionId="agent.thread.preview" emphasis="quiet" density="compact"
+          label={t('agent.portal.thread')} onActivate={() => setShowThread(true)} />
         <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
       </Flex>
+      <Flex direction="row" className="pa-conversation-reading">
+      <RequestIndex items={session.messages.filter(message => message.role === 'user').map(message => ({
+        id: message.id, label: message.content || '附件',
+      }))} activeId={session.messages.filter(message => message.role === 'user').at(-1)?.id}
+        label="请求导航" listLabel="请求列表" onNavigate={id => {
+          document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }} />
       <ScrollArea className="pa-message-list">
         <div className="pa-message-list__inner" aria-label={topicTitle}>
           {session.messages.map(message => (
-            <MessageBubble key={message.id} message={message}
+            <div key={message.id} id={`request-${message.id}`} data-located={search.activeId === message.id || undefined}>
+            <MessageBubble message={message}
               onFork={() => message.role === 'assistant' ? controller.forkResult(message.id) : controller.fork(message.id)}
               onRetry={requestForResult(session.messages, message.id) ? () => controller.retryResult(message.id) : undefined}
               onFeedback={value => controller.feedback(message.id, value)}
@@ -57,10 +102,11 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
               onOpenLocation={onOpenLocation}
               onSourceFeedback={controller.stageSourceFeedback}
               onClarificationAnswered={(toolId, answer) =>
-                controller.answerClarification(message.id, toolId, answer)} />
+                controller.answerClarification(message.id, toolId, answer)} /></div>
           ))}
         </div>
       </ScrollArea>
+      </Flex>
       <div className="pa-composer-area">
         {session.paused && !session.queue.length && <Button actionId="agent.conversation.resume"
           emphasis="quiet" density="compact" label={t('agent.wb.branches.resume')}
@@ -75,6 +121,11 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
           onCancelEdit={controller.cancelQueueEdit}
           composerRef={controller.composerRef}
           extensions={extensions} artifacts={artifacts} onDraftChange={controller.changeDraft}
+          recent={controller.topics.filter(topic =>
+            topic.agentId === controller.topics.find(item => item.id === topicId)?.agentId)
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8)
+            .map(topic => ({ id: topic.id, label: topic.title, detail: new Date(topic.updatedAt).toLocaleDateString() }))}
+          onPickRecent={controller.select}
           onSend={controller.send} onStop={controller.stop} />
       </div>
     </Flex>

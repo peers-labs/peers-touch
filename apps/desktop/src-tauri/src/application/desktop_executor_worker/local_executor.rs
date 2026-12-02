@@ -2,7 +2,7 @@ use super::fenced_executor::{CapabilityContract, CapabilityExecutor};
 use super::resource_registry::LocalResource;
 use crate::application::browser::AgentBrowserBridge;
 use crate::application::skills_market::managed_package;
-use crate::application::{mcp, oauth2, tools};
+use crate::application::{mcp, oauth2, plugins, tools};
 use crate::model::agent::ClientCapabilityRequest;
 use serde_json::Value;
 #[cfg(feature = "acceptance-webdriver")]
@@ -64,6 +64,9 @@ impl LocalCapabilityExecutor {
                     | "filesystem.list"
                     | "filesystem.write"
                     | "filesystem.edit"
+                    | "filesystem.glob"
+                    | "filesystem.search"
+                    | "filesystem.patch"
                     | "clipboard.read"
                     | "clipboard.write"
                     | "shell.execute"
@@ -73,6 +76,7 @@ impl LocalCapabilityExecutor {
                     | "browser.interact"
             ) && !is_mcp_capability_id(&contract.capability_id)
                 && !is_connector_capability_id(&contract.capability_id)
+                && !is_plugin_capability_id(&contract.capability_id)
             {
                 return Err(format!(
                     "unsupported local capability contract: {}",
@@ -165,107 +169,25 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
         let shell_mode = self.shell_mode();
         let execute_once = || {
             Ok(match request.capability_id.as_str() {
-                "filesystem.read" => {
+                "shell.allowlist" if request.tool_name.starts_with("local_process_") => {
                     record_side_effect_start()?;
-                    execute_builtin(
-                        "local_file_read",
-                        arguments,
-                        workspace_root,
-                        &allowed_roots,
-                        &request.tool_call_id,
-                        shell_mode,
-                    )?
-                }
-                "filesystem.list" => {
-                    record_side_effect_start()?;
-                    execute_builtin(
-                        "local_workspace_list",
-                        arguments,
-                        workspace_root,
-                        &allowed_roots,
-                        &request.tool_call_id,
-                        shell_mode,
-                    )?
-                }
-                "clipboard.read" => {
-                    record_side_effect_start()?;
-                    execute_builtin(
-                        "local_clipboard_read",
-                        arguments,
-                        None,
-                        &[],
-                        &request.tool_call_id,
-                        shell_mode,
-                    )?
-                }
-                "clipboard.write" => {
-                    record_side_effect_start()?;
-                    execute_builtin(
-                        "local_clipboard_write",
-                        arguments,
-                        None,
-                        &[],
-                        &request.tool_call_id,
-                        shell_mode,
-                    )?
-                }
-                "shell.execute" => {
-                    record_side_effect_start()?;
-                    execute_builtin(
-                        "local_shell_safe",
-                        arguments,
-                        workspace_root,
-                        &allowed_roots,
-                        &request.tool_call_id,
-                        shell_mode,
-                    )?
-                }
-                "filesystem.write" => {
-                    record_side_effect_start()?;
-                    tools::execute_builtin_local_tool_with_control(
-                        "local_file_write",
-                        arguments,
-                        workspace_root,
-                        Some(&allowed_roots),
-                        Some(&request.tool_call_id),
-                        shell_mode,
-                        control.clone(),
+                    crate::application::terminal::background::execute(
+                        &self.actor_ptid, request, &arguments,
+                        workspace_root.ok_or("CLIENT_CAPABILITY_RESOURCE_REQUIRED")?,
+                        &resources[0].opaque_ref, shell_mode,
+                        control.clone().ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
                     ).unwrap_or_else(|error| tools::result_failure::builtin_failure_result(
-                        "local_file_write", &request.tool_call_id, &error,
+                        &request.tool_name, &request.tool_call_id, &error,
                     ))
                 }
-                "filesystem.edit" => {
+                capability_id if tools::builtin_local_tool_name(capability_id, &request.tool_name).is_some() => {
                     record_side_effect_start()?;
                     tools::execute_builtin_local_tool_with_control(
-                        "local_file_edit",
-                        arguments,
-                        workspace_root,
-                        Some(&allowed_roots),
-                        Some(&request.tool_call_id),
-                        shell_mode,
-                        control.clone(),
+                        &request.tool_name, arguments, workspace_root, Some(&allowed_roots),
+                        Some(&request.tool_call_id), shell_mode, control.clone(),
                     ).unwrap_or_else(|error| tools::result_failure::builtin_failure_result(
-                        "local_file_edit", &request.tool_call_id, &error,
+                        &request.tool_name, &request.tool_call_id, &error,
                     ))
-                }
-                "shell.allowlist" => {
-                    record_side_effect_start()?;
-                    tools::execute_builtin_local_tool_with_control(
-                        "local_shell_exec",
-                        arguments,
-                        workspace_root,
-                        Some(&allowed_roots),
-                        Some(&request.tool_call_id),
-                        shell_mode,
-                        control.clone(),
-                    )
-                    .unwrap_or_else(|error| {
-                        tools::result_failure::builtin_failure_result(
-                            "local_shell_exec",
-                            &request.tool_call_id,
-                            &error,
-                        )
-                    })
                 }
                 "skill.resource.read" => {
                     record_side_effect_start()?;
@@ -298,6 +220,14 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                         &arguments,
                         Some(&request.tool_call_id),
                         control.as_deref(),
+                    )?
+                }
+                capability_id if is_plugin_capability_id(capability_id) => {
+                    let contract = self.contracts.get(capability_id).ok_or("CLIENT_CAPABILITY_NOT_REGISTERED")?;
+                    plugins::execute_capability(
+                        &self.actor_ptid, request, arguments, record_side_effect_start,
+                        control.as_deref().ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
+                        contract.max_result_bytes,
                     )?
                 }
                 _ => return Err("CLIENT_CAPABILITY_NOT_REGISTERED".to_string()),
@@ -402,30 +332,10 @@ fn is_mcp_capability_id(capability_id: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn execute_builtin(
-    tool_name: &str,
-    arguments: Value,
-    workspace_root: Option<&str>,
-    allowed_roots: &[String],
-    tool_call_id: &str,
-    shell_mode: tools::ShellMode,
-) -> Result<Value, String> {
-    tools::execute_builtin_local_tool(
-        tool_name,
-        arguments,
-        workspace_root,
-        Some(allowed_roots),
-        Some(tool_call_id),
-        shell_mode,
-    )
-    .or_else(|error| {
-        tracing::warn!(code = error.code, "local capability tool failed");
-        Ok(tools::result_failure::builtin_failure_result(
-            tool_name,
-            tool_call_id,
-            &error,
-        ))
-    })
+fn is_plugin_capability_id(capability_id: &str) -> bool {
+    let Some(hash) = capability_id.strip_prefix("plugin.tool.") else { return false; };
+    hash.len() == 64 && hash.bytes()
+        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn execute_mcp_capability(
@@ -521,6 +431,9 @@ fn requires_local_resource(capability_id: &str) -> bool {
             | "filesystem.list"
             | "filesystem.write"
             | "filesystem.edit"
+                    | "filesystem.glob"
+                    | "filesystem.search"
+                    | "filesystem.patch"
             | "shell.execute"
             | "shell.allowlist"
     )

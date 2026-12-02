@@ -2,6 +2,27 @@
   "version": 1,
   "rules": [
     {
+      "id": "agent-workspace-coding-tools",
+      "features": [
+        "agent-workspace-coding-tools"
+      ],
+      "when": {
+        "paths": [
+          "packages/agent-tool-contracts/**",
+          "apps/desktop/src-tauri/src/application/tools/**",
+          "apps/desktop/src-tauri/src/application/terminal/background.rs",
+          "apps/station/app/subserver/agent/service/terminal_process*",
+          "apps/station/app/subserver/agent/service/turn_admission_process.go",
+          "apps/station/app/subserver/agent/service/turn_process_source.go",
+          "model/domain/agent/terminal_session.proto",
+          "tooling/acceptance/gates/agent/workspace_coding_journey*"
+        ]
+      },
+      "require": [
+        "agent-workspace-command-native-e2e"
+      ]
+    },
+    {
       "id": "social-same-station-mixed-native",
       "features": ["social-private-same-station-mixed-native", "social-private-moments-desktop"],
       "when": {"paths": [

@@ -1,18 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
-import { ActionIcon } from '@lobehub/ui';
 import { theme } from 'antd';
 import {
   AlertTriangle,
-  ChevronDown,
-  ChevronUp,
   Compass,
   RefreshCw,
-  Search,
-  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Flexbox } from 'react-layout-kit';
-import { ConversationIndex } from '@peers-touch/ui';
+import { RequestIndex } from '../components/chat/RequestIndex';
 
 import { ChatInput } from '../components/ChatInput';
 import { MessageList, type MessageListHandle } from '../components/MessageList';
@@ -20,16 +15,14 @@ import { projectConversationIndex } from '../components/chat/conversationIndexPr
 import { TurnQueueTray } from '../components/chat/TurnQueueTray';
 import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArtifactPanel';
 import { conversationContentWidth, CONVERSATION_DOCK_WIDTH } from './conversationLayout';
-import { resolveI18nValue } from '../i18n';
 import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
-import { WindowDragRegion } from '../components/shell/WindowDragRegion';
+import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
   const { t } = useTranslation('agent');
   const { token } = theme.useToken();
   const messages = useChatStore((state) => state.messages);
-  const sessions = useChatStore((state) => state.sessions);
   const currentSessionKey = useChatStore((state) => state.currentSessionKey);
   const revisionCommandFailure = useChatStore((state) => state.revisionCommandFailure);
   const revisionReloadingConversationId = useChatStore(
@@ -43,8 +36,6 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIndex, setSearchIndex] = useState(0);
   const [searchSessionKey, setSearchSessionKey] = useState(currentSessionKey);
-  const searchTriggerRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageNavigationRef = useRef<MessageListHandle>(null);
   const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
@@ -54,8 +45,6 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   );
 
   const selectedAgentData = agents.find((agent) => agent.name === selectedAgent);
-  const currentSession = sessions.find((session) => session.key === currentSessionKey);
-  const topicTitle = resolveI18nValue(currentSession?.title) || t('agent.sidebar.newTopic');
   const contentWidth = conversationContentWidth(narrow);
   const currentRevisionFailure = revisionCommandFailure?.conversationId === currentSessionKey
     ? revisionCommandFailure
@@ -83,21 +72,6 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
     ? 0
     : Math.min(searchIndex, searchResults.length - 1);
   const highlightedMessageId = searchResults[visibleSearchIndex]?.id ?? null;
-
-  const moveSearch = (delta: number) => {
-    if (searchResults.length === 0) return;
-    setSearchIndex((current) => (
-      (Math.min(current, searchResults.length - 1) + delta + searchResults.length)
-      % searchResults.length
-    ));
-  };
-
-  const closeSearch = () => {
-    setSearchOpen(false);
-    setSearchQuery('');
-    setSearchIndex(0);
-    requestAnimationFrame(() => searchTriggerRef.current?.focus());
-  };
 
   const handleQuickAction = (prompt: string) => {
     fillComposer(prompt);
@@ -133,141 +107,32 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         display: 'flex',
         flexDirection: 'column',
         background: token.colorBgContainer,
+        position: 'relative',
       }}
     >
-      <WindowDragRegion><header
-        data-pt-agent-conversation-header
-        style={{
-          height: 52,
-          minHeight: 52,
-          padding: '0 18px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+      <WorkbenchRail key={`search:${currentSessionKey}`}
+        searchOpen={searchOpen}
+        onSearchOpenChange={open => {
+          setSearchOpen(open);
+          if (!open) { setSearchQuery(''); setSearchIndex(0); }
         }}
-      >
-        <strong
-          title={topicTitle}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            color: token.colorText,
-            fontSize: 13,
-            fontWeight: 650,
-          }}
-        >
-          {topicTitle}
-        </strong>
-        {searchOpen ? (
-          <WindowDragRegion mode="none"><div
-            role="search"
-            aria-label={t('agent.chat.search.open')}
-            style={{
-              width: narrow ? 'min(300px, 72%)' : 'min(360px, 58%)',
-              minWidth: narrow ? 180 : 220,
-              height: 34,
-              padding: '0 4px 0 9px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              border: `1px solid ${token.colorBorder}`,
-              borderRadius: 8,
-              boxSizing: 'border-box',
-            }}
-          >
-            <Search size={13} color={token.colorTextQuaternary} />
-            <input
-              ref={searchInputRef}
-              value={searchQuery}
-              aria-label={t('agent.chat.search.placeholder')}
-              placeholder={t('agent.chat.search.placeholder')}
-              onChange={(event) => {
-                setSearchQuery(event.target.value);
-                setSearchIndex(0);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.stopPropagation();
-                  closeSearch();
-                } else if (event.key === 'Enter') {
-                  event.preventDefault();
-                  moveSearch(event.shiftKey ? -1 : 1);
-                }
-              }}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: 0,
-                outline: 'none',
-                background: 'transparent',
-                color: token.colorText,
-                font: 'inherit',
-                fontSize: 12,
-              }}
-            />
-            <span
-              role="status"
-              aria-label={t('agent.chat.search.results')}
-              style={{
-                minWidth: 32,
-                color: token.colorTextTertiary,
-                fontSize: 10,
-                textAlign: 'center',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {searchResults.length === 0
-                ? '0 / 0'
-                : `${visibleSearchIndex + 1} / ${searchResults.length}`}
-            </span>
-            <ActionIcon
-              icon={ChevronUp}
-              size={{ blockSize: 24, size: 13 }}
-              disabled={searchResults.length === 0}
-              title={t('agent.chat.search.previous')}
-              aria-label={t('agent.chat.search.previous')}
-              onClick={() => moveSearch(-1)}
-            />
-            <ActionIcon
-              icon={ChevronDown}
-              size={{ blockSize: 24, size: 13 }}
-              disabled={searchResults.length === 0}
-              title={t('agent.chat.search.next')}
-              aria-label={t('agent.chat.search.next')}
-              onClick={() => moveSearch(1)}
-            />
-            <ActionIcon
-              icon={X}
-              size={{ blockSize: 24, size: 13 }}
-              title={t('agent.chat.search.close')}
-              aria-label={t('agent.chat.search.close')}
-              onClick={closeSearch}
-            />
-          </div></WindowDragRegion>
-        ) : (
-          <ActionIcon
-            ref={searchTriggerRef}
-            icon={Search}
-            size={{ blockSize: 32, size: 15 }}
-            title={t('agent.chat.search.open')}
-            aria-label={t('agent.chat.search.open')}
-            onClick={() => {
-              setSearchOpen(true);
-              requestAnimationFrame(() => searchInputRef.current?.focus());
-            }}
-          />
-        )}
-      </header></WindowDragRegion>
-
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden' }}>
+        query={searchQuery} onQueryChange={query => { setSearchQuery(query); setSearchIndex(0); }}
+        results={searchResults.map(message => ({
+          id: message.id,
+          label: message.content || message.attachments?.map(item => item.filename).join(', ')
+            || extractMessageArtifacts(message).map(item => item.title).join(', '),
+        }))}
+        activeId={highlightedMessageId}
+        onLocate={id => {
+          const index = searchResults.findIndex(message => message.id === id);
+          if (index >= 0) setSearchIndex(index);
+          messageNavigationRef.current?.locateMessage(id, { focus: false });
+        }} />
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: 44 }}>
       {conversationIndex.length > 0 && <div
         style={{ width: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
-        <ConversationIndex key={currentSessionKey}
+        <RequestIndex key={currentSessionKey}
           items={conversationIndex} activeId={readingMessageId}
           label={t('agent.chat.navigation.label')}
           listLabel={t('agent.chat.navigation.list')}

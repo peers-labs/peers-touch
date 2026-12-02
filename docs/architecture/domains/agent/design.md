@@ -10,6 +10,9 @@
 
 ## 1. 核心原则
 
+UT-D01–UT-D04 由[统一工具合同](modern-chat-agent/unified-tool-contracts.md)
+补充：共享定义归现有 Agent 模块，执行和资源状态仍归原 Owner。
+
 1. **Station 单一真源**：Agent、Conversation、Turn、Message、ToolCall 和能力绑定的业务状态由 Station 持有。
 2. **执行位置显式化**：MCP transport 与 execution owner 正交；Desktop
    Rust 执行设备本地 MCP，Station 执行 Station 运行时本地 MCP。

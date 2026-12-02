@@ -154,6 +154,30 @@ describe('chatRuntime reading owner', () => {
     expect(vi.getTimerCount()).toBe(1); // Original bounded terminal replay only.
   });
 
+  it('coalesces a replayed reasoning burst while retaining every original event', () => {
+    readyRunningTurn();
+    const changed = vi.fn();
+    const unsubscribe = useChatTurnReadingStore.subscribe(changed);
+    const key = turnReadingKey('topic', 'turn');
+    for (let index = 0; index < 80; index += 1) {
+      owner.consume(live(index + 6, 'thinking', { text: `reasoning ${index}` }));
+    }
+    expect(changed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(16);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(useChatTurnReadingStore.getState().records[key]).toMatchObject({
+      latestSequence: 85, phase: 'ready', terminal: false, rows: [],
+    });
+    expect(useChatTurnReadingStore.getState().records[key].events.size).toBe(81);
+    owner.consume(live(86, 'text', { text: '可以继续原话题' }));
+    owner.consume(live(87, 'done'));
+    expect(useChatTurnReadingStore.getState().records[key]).toMatchObject({
+      terminal: true, latestSequence: 87,
+      rows: [{ kind: 'text', text: '可以继续原话题', sequence: 86, lastSequence: 86 }],
+    });
+    unsubscribe();
+  });
+
   it('discards queued publication when the account epoch changes', () => {
     readyRunningTurn();
     owner.consume(live(6, 'text', { text: 'former account' }));

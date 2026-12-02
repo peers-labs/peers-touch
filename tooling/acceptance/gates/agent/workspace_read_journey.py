@@ -6,8 +6,11 @@ import hashlib
 import json
 import re
 import secrets
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from markdown_it import MarkdownIt
 
 if TYPE_CHECKING:
     from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney
@@ -24,6 +27,23 @@ SUCCEEDED, FAILED = 7, 8
 # AgentTurnStatus wire values from model/domain/agent/agent.proto.
 COMPLETED_TURN = 11
 TERMINAL_TURNS = {11, 12, 13, 14, 15}
+
+
+class _RenderedResponseText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str):
+        self.parts.append(data)
+
+
+def _rendered_response_text(source: str) -> str:
+    """Compare native Markdown text, retaining the original response separately."""
+    text = _RenderedResponseText()
+    text.feed(MarkdownIt("commonmark", {"html": False}).render(source))
+    text.close()
+    return "".join(text.parts)
 
 
 def _native_code_readback(
@@ -270,9 +290,9 @@ def _send_and_read(
     def visible_response() -> dict[str, Any] | None:
         visible = reveal_native_message(runner, selector)
         if visible and result.get("finalResponse"):
-            expected = "".join(result["finalResponse"].split())
+            expected = "".join(_rendered_response_text(result["finalResponse"]).split())
             displayed = "".join(visible["text"].split())
-            if displayed != expected:
+            if not expected or displayed != expected:
                 return None
         return visible
 

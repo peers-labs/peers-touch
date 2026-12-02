@@ -9,6 +9,11 @@
 
 ## 1. 目录树
 
+`packages/agent-tool-contracts/` 保存内建工具的唯一静态定义，Station 的生成
+投影和 Desktop 的编译期读取都来自该目录。签名安装目录继续归
+`packages/agent-catalog/`。具体边界见
+[统一工具合同](modern-chat-agent/unified-tool-contracts.md)。
+
 ```text
 docs/architecture/domains/agent/
 ├── README.md

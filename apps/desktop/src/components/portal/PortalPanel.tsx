@@ -40,7 +40,11 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
   if (!expanded) return null;
   if (artifactsOnly && activeView
     && activeView.type !== 'artifacts' && activeView.type !== 'artifactDetail'
-    && activeView.type !== 'turnDetails' && activeView.type !== 'delegatedExecution') return null;
+    && activeView.type !== 'turnDetails' && activeView.type !== 'delegatedExecution'
+    && activeView.type !== 'thread') return null;
+  if (activeView?.type === 'thread'
+    && (activeView.sessionKey !== currentSessionKey
+      || !messages.some(message => message.id === activeView.sourceMessageId))) return null;
   if (activeView?.type === 'delegatedExecution'
     && (activeView.sourceConversationId !== currentSessionKey || activeView.sessionEpoch !== epoch)) return null;
   if (artifactsOnly && activeView?.type === 'artifactDetail'

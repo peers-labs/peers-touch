@@ -17,7 +17,10 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::application::tools::{resolve_terminal_cwd, ToolError};
+use crate::application::tools::workspace_path::resolve_terminal_cwd;
+use crate::application::tools::ToolError;
+
+pub(crate) mod background;
 
 pub(crate) const TERMINAL_EVENT: &str = "peers-touch://terminal-session-event";
 
@@ -58,6 +61,7 @@ enum Lifecycle {
     Running,
     Exited(i32),
     Killed(i32),
+    Unknown,
 }
 
 impl Lifecycle {
@@ -66,12 +70,13 @@ impl Lifecycle {
             Lifecycle::Running => "running",
             Lifecycle::Exited(_) => "exited",
             Lifecycle::Killed(_) => "killed",
+            Lifecycle::Unknown => "unknown",
         }
     }
 
     fn exit_code(self) -> Option<i32> {
         match self {
-            Lifecycle::Running => None,
+            Lifecycle::Running | Lifecycle::Unknown => None,
             Lifecycle::Exited(code) | Lifecycle::Killed(code) => Some(code),
         }
     }
@@ -118,6 +123,10 @@ impl OutputRing {
     }
 
     fn read(&self, cursor: u64) -> (bool, Vec<u8>) {
+        self.read_bounded(cursor, RING_CAPACITY_BYTES)
+    }
+
+    fn read_bounded(&self, cursor: u64, limit: usize) -> (bool, Vec<u8>) {
         let oldest = self.oldest_cursor();
         let effective = cursor.max(oldest);
         let mut out = Vec::new();
@@ -127,7 +136,10 @@ impl OutputRing {
                 continue;
             }
             let skip = effective.saturating_sub(*start) as usize;
-            out.extend_from_slice(&bytes[skip.min(bytes.len())..]);
+            let remaining = limit.saturating_sub(out.len());
+            let bytes = &bytes[skip.min(bytes.len())..];
+            out.extend_from_slice(&bytes[..remaining.min(bytes.len())]);
+            if out.len() == limit { break; }
         }
         (cursor < oldest, out)
     }
@@ -165,8 +177,23 @@ impl SessionHandle {
     }
 }
 
-fn registry() -> &'static Mutex<HashMap<String, Arc<SessionHandle>>> {
-    static REGISTRY: OnceLock<Mutex<HashMap<String, Arc<SessionHandle>>>> = OnceLock::new();
+#[derive(Clone)]
+enum TerminalResource {
+    Pty(Arc<SessionHandle>),
+    Background(Arc<background::BackgroundSession>),
+}
+
+impl TerminalResource {
+    fn meta(&self) -> TerminalMeta {
+        match self {
+            Self::Pty(session) => session.meta(),
+            Self::Background(session) => session.meta(),
+        }
+    }
+}
+
+fn registry() -> &'static Mutex<HashMap<String, TerminalResource>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, TerminalResource>>> = OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -289,7 +316,7 @@ pub(crate) fn create_session(
     registry()
         .lock()
         .expect("terminal registry")
-        .insert(id, handle);
+        .insert(id, TerminalResource::Pty(handle));
     Ok(meta)
 }
 
@@ -315,12 +342,11 @@ fn pump_output(
         let mut child = session.child.lock().expect("terminal child");
         child.wait().ok().map(|status| status.exit_code())
     };
-    let raw_i32 = exit.map(|value| value as i32).unwrap_or(-1);
     let killed = session.kill_requested.load(Ordering::Acquire);
-    let lifecycle = if killed {
-        Lifecycle::Killed(raw_i32)
-    } else {
-        Lifecycle::Exited(raw_i32)
+    let lifecycle = match exit {
+        Some(code) if killed => Lifecycle::Killed(code as i32),
+        Some(code) => Lifecycle::Exited(code as i32),
+        None => Lifecycle::Unknown,
     };
     *session.lifecycle.lock().expect("terminal lifecycle") = lifecycle;
     let payload = serde_json::json!({
@@ -363,7 +389,12 @@ fn with_session<T>(
     let session = sessions
         .get(session_id)
         .ok_or_else(|| TerminalError::invalid("terminal session not found"))?;
-    action(session)
+    let TerminalResource::Pty(session) = session else {
+        return Err(TerminalError::invalid("background process has no interactive PTY"));
+    };
+    let session = session.clone();
+    drop(sessions);
+    action(&session)
 }
 
 pub(crate) fn write_input(session_id: &str, data: &[u8]) -> Result<(), TerminalError> {
@@ -398,6 +429,11 @@ pub(crate) fn resize(
 }
 
 pub(crate) fn kill_session(session_id: &str) -> Result<TerminalMeta, TerminalError> {
+    if let Some(TerminalResource::Background(session)) =
+        registry().lock().expect("terminal registry").get(session_id).cloned() {
+        session.stop();
+        return Ok(session.meta());
+    }
     with_session(session_id, |session| {
         session.kill_requested.store(true, Ordering::Release);
         let kill_result = session.child.lock().expect("terminal child").kill();
@@ -416,9 +452,13 @@ pub(crate) fn remove_session(session_id: &str) -> Result<(), TerminalError> {
         let mut sessions = registry().lock().expect("terminal registry");
         sessions.remove(session_id)
     };
-    if let Some(session) = handle {
-        session.kill_requested.store(true, Ordering::Release);
-        let _ = session.child.lock().expect("terminal child").kill();
+    match handle {
+        Some(TerminalResource::Pty(session)) => {
+            session.kill_requested.store(true, Ordering::Release);
+            let _ = session.child.lock().expect("terminal child").kill();
+        }
+        Some(TerminalResource::Background(session)) => session.stop_and_join(),
+        None => {}
     }
     Ok(())
 }
@@ -429,6 +469,10 @@ pub(crate) fn list_sessions() -> Vec<TerminalMeta> {
 }
 
 pub(crate) fn read_session(session_id: &str, cursor: u64) -> Result<TerminalRead, TerminalError> {
+    if let Some(TerminalResource::Background(session)) =
+        registry().lock().expect("terminal registry").get(session_id).cloned() {
+        return Ok(session.read(cursor, EVENT_CHUNK_BYTES));
+    }
     with_session(session_id, |session| {
         let (resync, bytes) = session
             .ring

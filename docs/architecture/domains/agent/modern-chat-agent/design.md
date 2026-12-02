@@ -300,10 +300,15 @@ inclusion/truncation decision, and trust/policy metadata. The budget includes
 text, reasoning replay, images/files, tool schemas, and completion reserve.
 Compression preserves branch semantics and source attribution.
 
+The Context Assembly input owner anchors every Direct Turn to its admitted
+message and branch, independently of the page-selected head. The owned-input
+transaction persists that authority in ordinary-history and durable-window
+modes; failed input reads leave no anchor. Process-exit admission consumes the
+original persisted anchor and cannot create one.
+
 Direct execution may opt into a durable effective context window through
-`context_windows_enabled`, false by default. The Context Assembly input owner
-anchors the original Turn to its admitted message and branch, independently of
-the page-selected head. Initial execution and restored tool continuation read
+`context_windows_enabled`, false by default. This option selects the history
+representation. With it enabled, initial execution and restored tool continuation read
 the same published summary plus ordered original retained/new rows. Covered
 bodies are not reloaded; their owner-maintained versions and lineage are
 validated. History APIs continue to expose the original messages.

@@ -19,6 +19,25 @@ const terminalPayload = {
 };
 
 describe('Station terminal errors with an original plain-text reason', () => {
+  it('retains denied Provider access through history hydration without granting Retry', async () => {
+    const { cachedMessageToChatMessage } = await import('../store/chat');
+    const payload = {
+      ...terminalPayload,
+      error: 'provider is not authorized for this actor',
+      error_type: 'AGENT_5005',
+    };
+    const message = cachedMessageToChatMessage({
+      messageId: 'original-assistant', conversationId: 'original-topic',
+      turnId: 'original-turn', role: 'assistant', status: 'failed',
+      content: '', seq: 2, createdAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(), errorJson: JSON.stringify(payload),
+    });
+    expect(message.error).toBe(payload.error);
+    expect(message.typedError).toEqual(payload);
+    expect(message.resolution).toBeUndefined();
+    expect(message.id).toBe('original-assistant');
+    expect(message.turnId).toBe('original-turn');
+  });
   it.each([
     'non-retryable provider error: unknown',
     'provider call exhausted 3 retries',

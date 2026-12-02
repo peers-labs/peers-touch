@@ -63,7 +63,7 @@ export function Workbench({ messages, title, agentName, workspace, workbench, ge
   }, [location]);
 
   if (!workbench.panelOpen || geometry.maximum <= 0) {
-    return <FloatingRail t={t} onOpen={workbench.openTool} />;
+    return null;
   }
 
   return (
@@ -102,26 +102,6 @@ export function Workbench({ messages, title, agentName, workspace, workbench, ge
       </div>
     </ResizablePanel>
     </div>
-  );
-}
-
-function FloatingRail({ t, onOpen }: { t: Translate; onOpen: (id: WorkbenchToolId) => void }) {
-  return (
-    <Flex direction="column" align="center" gap={2} className="pa-wb-rail"
-      aria-label={t('agent.workbench.title')} data-pt-wb-rail>
-      {WORKBENCH_TOOLS.map(tool => (
-        <IconButton
-          key={tool.id}
-          actionId={`wb.rail.${tool.id}`}
-          iconId={tool.iconId}
-          iconSize={16}
-          label={t(tool.labelKey)}
-          emphasis="quiet"
-          data-pt-wb-rail-item={tool.id}
-          onActivate={() => onOpen(tool.id)}
-        />
-      ))}
-    </Flex>
   );
 }
 

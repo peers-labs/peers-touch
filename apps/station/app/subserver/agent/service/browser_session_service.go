@@ -77,6 +77,9 @@ func (s *BrowserSessionService) Create(
 	actorID = strings.TrimSpace(actorID)
 	sessionID := strings.TrimSpace(req.GetSessionId())
 	conversationID := strings.TrimSpace(req.GetConversationId())
+	if strings.HasPrefix(conversationID, "draft:") {
+		conversationID = ""
+	}
 	deviceID := strings.TrimSpace(req.GetDeviceId())
 	if actorID == "" {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "actor is required", nil)
@@ -99,7 +102,7 @@ func (s *BrowserSessionService) Create(
 	err = db.Transaction(func(tx *gorm.DB) error {
 		// A session started from a still-draft topic has no Station
 		// conversation yet; it is stored unbound.
-		if conversationID != "" && !strings.HasPrefix(conversationID, "draft:") {
+		if conversationID != "" {
 			if _, lockErr := s.ownedConversationTx(tx, actorID, conversationID); lockErr != nil {
 				return lockErr
 			}
@@ -120,8 +123,30 @@ func (s *BrowserSessionService) Create(
 			Columns:   []clause.Column{{Name: "id"}},
 			DoNothing: true,
 		}).Create(&row).Error; createErr != nil {
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "create browser session", nil)
+			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "create browser session", createErr)
 		}
+		saved, loadErr := s.getOwnedTx(tx.Clauses(clause.Locking{Strength: "UPDATE"}), actorID, sessionID)
+		if loadErr != nil {
+			return loadErr
+		}
+		if saved.DeviceID != deviceID || saved.Engine != strings.TrimSpace(req.GetEngine()) {
+			return invalidToolState("browser session belongs to a different device or host")
+		}
+		if saved.ConversationID != "" && saved.ConversationID != conversationID {
+			return invalidToolState("browser session is already bound to another conversation")
+		}
+		// The original draft's promotion binds the same worker session. It
+		// cannot transfer a session from another actor, device or conversation.
+		if saved.ConversationID == "" && conversationID != "" {
+			if saved.Status != browserStatusActive {
+				return invalidToolState("browser session is no longer active")
+			}
+			if bindErr := tx.Model(saved).Update("conversation_id", conversationID).Error; bindErr != nil {
+				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "bind browser conversation", bindErr)
+			}
+			saved.ConversationID = conversationID
+		}
+		row = *saved
 		return nil
 	})
 	if err != nil {

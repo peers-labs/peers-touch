@@ -9,6 +9,10 @@
 
 ## 1. 跨层映射
 
+内建工具注册、Schema 和 capability 映射共同消费静态工具合同；实际
+ToolCall、执行回执和 continuation 仍归下表 Owner。后台退出的新 Turn 准入
+合同见[统一工具合同](modern-chat-agent/unified-tool-contracts.md)。
+
 | Concern | Model | Station | Desktop | Evidence |
 |---|---|---|---|---|
 | Agent | Agent proto | Agent service/persistence | Agent store/pages | Native receiver + Station readback |

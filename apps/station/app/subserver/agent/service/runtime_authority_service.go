@@ -428,6 +428,9 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithMode(
 func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
 	ctx context.Context, db *gorm.DB, config *TurnConfig, mode providerRuntimeAuthorityMode,
 ) error {
+	if _, err := loadProcessSourceTx(db.WithContext(ctx), config, time.Now().UTC()); err != nil {
+		return err
+	}
 	if s.admissionResolver == nil {
 		return invalidToolState("runtime admission authority is unavailable")
 	}

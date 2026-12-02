@@ -1830,6 +1830,44 @@ class ProvisionerBlockingTests(unittest.TestCase):
                         serialized, "undeclared-client", "station",
                     )
 
+    def test_first_turn_prepares_fresh_identity_before_ephemeral_client_launch(self):
+        provisioner = HomeStationProvisioner(EnvironmentContract(id="home-station"))
+        gate_id = "agent-first-turn-native-e2e"
+        manifest = dataclasses.replace(
+            provisioner._new_base_manifest(gate_id), profile_slot=2,
+            services={"station": self._station_attestation()},
+        )
+        actor_ref = {
+            "artifactKind": "acceptance-artifact-ref", "workspaceId": "0" * 16,
+            "gateId": gate_id, "runId": manifest.run_id, "path": "runtime/actors.json",
+            "sha256": "0" * 64, "mediaType": "application/json",
+        }
+        with patch("tooling.acceptance.provisioners.home_station.resolve_existing_actor") as retained, \
+                patch("tooling.acceptance.provisioners.home_station.produce_actor_manifest",
+                      return_value=(None, None, actor_ref)) as reset, \
+                patch.object(provisioner, "_assert_client_ports_available"):
+            bound = provisioner._agent_native_manifest(
+                manifest, gate_id=gate_id, station_url="http://station.example:18080",
+                deployment_environment="station-two",
+                profile_env={"CHAT_NATIVE_DEMO_PASSWORD": "fixture-password",
+                             "CHAT_ACCEPTANCE_RESET": "1"},
+            )
+        retained.assert_not_called()
+        reset.assert_called_once_with(
+            environment_id="home-station", run_id=manifest.run_id,
+            station_url="http://station.example:18080", deployment_environment="station-two",
+            roles=("alice",), credential_ref="profile:CHAT_NATIVE_DEMO_PASSWORD",
+            reset_authorized=True,
+        )
+        self.assertTrue(agent_native_requires_disposable_fixture(gate_id))
+        client = bound.clients[0]
+        self.assertEqual(client.storage_lifecycle, "ephemeral")
+        self.assertFalse(client.actor_identity_root)
+        service_id, service = require_runtime_client_service(bound.to_dict(), client.id, "station")
+        self.assertTrue(client.id)
+        self.assertEqual(service_id, "station")
+        self.assertEqual(service["endpoint"], "http://station.example:18080")
+
     def test_receipt_and_direction_scenarios_reset_only_at_suite_preparation(self):
         gate_id = "agent-rate-limit-retry-native-development"
         for scenario in ("receipt-cold-restart", "turn-direction-boundary"):

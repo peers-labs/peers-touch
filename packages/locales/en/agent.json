@@ -801,6 +801,7 @@
   "agent.chat.search.previous": "Previous match",
   "agent.chat.search.next": "Next match",
   "agent.chat.search.close": "Close search",
+  "agent.chat.search.empty": "No matching messages",
   "agent.chat.navigation.label": "Locate conversation task",
   "agent.chat.navigation.list": "Conversation tasks",
   "agent.chat.navigation.attachment": "Attachment task",

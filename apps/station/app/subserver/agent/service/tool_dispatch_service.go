@@ -108,10 +108,17 @@ type ToolDispatchService struct {
 	conversations       *ConversationService
 	revisions           *RevisionService
 	acceptanceScenarios *CapabilityAcceptanceScenarioService
+	terminalSessions    *TerminalSessionService
+	pluginAuthority     *CapabilityAuthorityService
+	pluginRegistry      *ToolRegistryService
 }
 
 func NewToolDispatchService() *ToolDispatchService {
 	return &ToolDispatchService{now: func() time.Time { return time.Now().UTC() }}
+}
+
+func (s *ToolDispatchService) SetTerminalSessionService(terminal *TerminalSessionService) {
+	s.terminalSessions = terminal
 }
 
 func (s *ToolDispatchService) SetCapabilityProofService(proof *ClientCapabilityProofService) {
@@ -767,6 +774,9 @@ func (s *ToolDispatchService) RegisterCapabilityLease(
 			}
 			return proto.Unmarshal(command.ResponseRef, response)
 		}
+		if err := s.registerPluginDefinitionsTx(tx, leasePTID, input.GetCapabilities()); err != nil {
+			return err
+		}
 		row := &persistence.ClientCapabilityLease{
 			SessionID:          lease.GetCapabilitySessionId(),
 			ActorID:            actorID,
@@ -799,6 +809,9 @@ func (s *ToolDispatchService) RegisterCapabilityLease(
 			responseBytes,
 		)
 	})
+	if err == nil {
+		err = s.projectPluginDefinitions(response.GetLease().GetPtid(), response.GetLease().GetCapabilities())
+	}
 	return response, err
 }
 
@@ -2188,6 +2201,16 @@ func (s *ToolDispatchService) PullCapabilityRequests(
 	}
 
 	response := &model.PullClientCapabilityRequestsResponse{ExecutionControls: executionControls}
+	if len(request.GetProcessObservations()) > 0 {
+		if s.terminalSessions == nil {
+			return nil, invalidToolState("terminal process owner is unavailable")
+		}
+		response.ProcessControls, err = s.terminalSessions.ObserveProcesses(ctx, actorID, deviceID,
+			request.GetCapabilitySessionId(), request.GetProcessObservations())
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, row := range rows {
 		var envelope model.ClientCapabilityRequest
 		if err := proto.Unmarshal(row.Envelope, &envelope); err != nil {
@@ -4042,6 +4065,11 @@ func (s *ToolDispatchService) dispatchCallTx(
 	if err := proto.Unmarshal(leaseRow.LeasePayload, &lease); err != nil {
 		return internalToolError("decode capability lease", err)
 	}
+	if _, err := loadProcessSourceTx(tx, &TurnConfig{
+		TurnID: call.TurnID, ConversationID: call.ConversationID, ActorID: call.ActorID,
+	}, now); err != nil {
+		return err
+	}
 	if !leaseAllowsCapability(&lease, call.CapabilityID, call.SchemaVersion, len(call.BoundedArguments)) {
 		return unauthorizedToolRequest("capability lease does not authorize request")
 	}
@@ -4220,6 +4248,9 @@ func (s *ToolDispatchService) issueCapabilityRequestTx(
 		return internalToolError("encode client resource references", err)
 	}
 	call.ResourceRefs = marshaledResourceRefs
+	if err := suppressProcessStopTx(tx, call, now); err != nil {
+		return err
+	}
 	envelope := &model.ClientCapabilityRequest{
 		RequestId:               generateID("capability_request"),
 		TurnId:                  call.TurnID,
@@ -4459,6 +4490,14 @@ func (s *ToolDispatchService) commitTerminalReceiptTx(
 	)
 	if err != nil {
 		return err
+	}
+	if resultStatus == persistence.ToolReceiptStatusApplied && call.ToolName == "local_process_start" {
+		if s.terminalSessions == nil {
+			return invalidToolState("terminal process owner is unavailable")
+		}
+		if err := s.terminalSessions.registerProcessStartTx(tx, call, receipt, now); err != nil {
+			return err
+		}
 	}
 	if resultStatus == persistence.ToolReceiptStatusApplied || resultStatus == persistence.ToolReceiptStatusFailed {
 		if err := persistTurnArtifactsTx(tx, call, receipt, now); err != nil {

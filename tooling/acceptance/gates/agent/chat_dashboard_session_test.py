@@ -128,5 +128,72 @@ class LiveProviderPreparationTests(unittest.TestCase):
         self.assertNotIn("credential/delete", [call.args[0] for call in session.api.call_args_list])
 
 
+class PersonalProviderPolicyTests(unittest.TestCase):
+    def session(self, *, enabled=False):
+        session = ChatDashboardSession(SimpleNamespace())
+        policy = {"personal_providers_enabled": enabled, "revision": "38",
+                  "ai_user_access": {"all_actors": False, "actor_ptids": ["owned-actor"]}}
+
+        def api(action, payload=None):
+            if action == "policy/get":
+                return {"policy": deepcopy(policy)}
+            self.assertEqual(action, "policy/set")
+            self.assertEqual(payload["revision"], policy["revision"])
+            self.assertEqual(payload["ai_user_access"], policy["ai_user_access"])
+            policy["personal_providers_enabled"] = payload["personal_providers_enabled"]
+            policy["revision"] = str(int(policy["revision"]) + 1)
+            return {"policy": deepcopy(policy)}
+
+        session.api = Mock(side_effect=api)
+        return session, policy
+
+    def test_disabled_policy_is_restored_without_changing_ai_access(self):
+        session, policy = self.session()
+        session.prepare_personal_provider_policy()
+        self.assertTrue(policy["personal_providers_enabled"])
+        session.restore_personal_provider_policy()
+        self.assertFalse(policy["personal_providers_enabled"])
+        self.assertEqual(policy["ai_user_access"], {"all_actors": False, "actor_ptids": ["owned-actor"]})
+        self.assertEqual(policy["revision"], "40")
+        self.assertIsNone(session.personal_provider_policy_fixture)
+
+    def test_already_enabled_policy_is_not_mutated_or_owned(self):
+        session, policy = self.session(enabled=True)
+        session.prepare_personal_provider_policy()
+        session.restore_personal_provider_policy()
+        self.assertEqual(policy["revision"], "38")
+        self.assertEqual([call.args[0] for call in session.api.call_args_list], ["policy/get"])
+
+    def test_uncertain_response_retains_the_original_policy_for_cleanup(self):
+        session, policy = self.session()
+        original_api = session.api.side_effect
+
+        def lost_response(action, payload=None):
+            result = original_api(action, payload)
+            if action == "policy/set":
+                raise RuntimeError("lost acknowledgement")
+            return result
+
+        session.api.side_effect = lost_response
+        with self.assertRaisesRegex(RuntimeError, "lost acknowledgement"):
+            session.prepare_personal_provider_policy()
+        session.api.side_effect = original_api
+        session.restore_personal_provider_policy()
+        self.assertFalse(policy["personal_providers_enabled"])
+
+    def test_foreign_policy_revision_and_owned_connection_prevent_restore(self):
+        session, policy = self.session()
+        session.prepare_personal_provider_policy()
+        session.runner.first_turn_provider_fixture = "owned-connection"
+        with self.assertRaisesRegex(Exception, "must be removed"):
+            session.restore_personal_provider_policy()
+        session.runner.first_turn_provider_fixture = None
+        policy["revision"] = "40"
+        with self.assertRaisesRegex(Exception, "changed outside this Suite"):
+            session.restore_personal_provider_policy()
+        self.assertIsNotNone(session.personal_provider_policy_fixture)
+        self.assertTrue(policy["personal_providers_enabled"])
+
+
 if __name__ == "__main__":
     unittest.main()

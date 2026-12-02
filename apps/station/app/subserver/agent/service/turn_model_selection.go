@@ -83,7 +83,7 @@ func (s *TurnService) resolveTurnModelSelection(ctx context.Context, db *gorm.DB
 		if err := db.WithContext(ctx).Table("agent_turn_attempts AS attempts").Select("attempts.*").
 			Joins("JOIN agent_turns AS turns ON turns.id = attempts.turn_id").
 			Joins("JOIN agent_conversations AS topics ON topics.id = turns.conversation_id").
-			Where("attempts.turn_id = ? AND attempts.id <> ? AND turns.conversation_id = ? AND turns.agent_id = ? AND topics.actor_ptid = ? AND topics.agent_id = ?",
+			Where("attempts.turn_id = ? AND attempts.id <> ? AND attempts.runtime_snapshot IS NOT NULL AND turns.conversation_id = ? AND turns.agent_id = ? AND topics.actor_ptid = ? AND topics.agent_id = ?",
 				config.ExistingTurnID, config.AttemptID, config.ConversationID, config.AgentID, config.ActorID, config.AgentID).
 			Order("attempts.attempt_index DESC").First(&source).Error; err != nil {
 			return invalidModelSelection("owned original retry attempt is unavailable", err)

@@ -534,5 +534,56 @@ class NativeDesktopLinuxTunnelSupervisorTest(unittest.TestCase):
         self.assertTrue(self.provisioner.tunnel_state_path.exists())
 
 
+class NativeDesktopLinuxMouseBoundsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        from tooling.acceptance.drivers.native.linux_x11 import (
+            LinuxX11NativeDesktopAdapter,
+        )
+
+        self.adapter = LinuxX11NativeDesktopAdapter(":99")
+        self.display = mock.MagicMock()
+        self.display.screen.return_value.root.get_geometry.return_value = (
+            SimpleNamespace(width=1280, height=720)
+        )
+
+    def test_offscreen_input_is_rejected_before_xtest_can_clamp_it(self) -> None:
+        from tooling.acceptance.core.errors import DriverError
+        from tooling.acceptance.drivers.native.base import MouseAction
+
+        with (
+            mock.patch.object(self.adapter, "_open_display", return_value=self.display),
+            mock.patch("Xlib.ext.xtest.fake_input") as post,
+        ):
+            for point in (
+                (1941.0, 177.0), (1280.0, 0.0), (0.0, 720.0),
+                (-1.0, 0.0), (1279.6, 0.0), (float("nan"), 0.0),
+            ):
+                with self.subTest(point=point), self.assertRaises(DriverError):
+                    self.adapter.post_mouse((MouseAction.LEFT_DOWN,), point)
+            post.assert_not_called()
+
+    def test_valid_input_uses_actual_screen_dimensions(self) -> None:
+        from tooling.acceptance.drivers.native.base import MouseAction
+
+        with (
+            mock.patch.object(self.adapter, "_open_display", return_value=self.display),
+            mock.patch("Xlib.ext.xtest.fake_input") as post,
+        ):
+            self.adapter.post_mouse((MouseAction.LEFT_DOWN,), (1279.0, 719.0))
+            self.assertEqual(post.call_count, 2)
+            self.assertEqual(post.call_args.kwargs, {"x": 1279, "y": 719})
+            self.display.sync.assert_called_once()
+            self.display.close.assert_called_once()
+
+    def test_offscreen_probe_reports_error_without_inspecting_windows(self) -> None:
+        with (
+            mock.patch.object(self.adapter, "_open_display", return_value=self.display),
+            mock.patch.object(self.adapter, "_client_windows") as windows,
+        ):
+            stack = self.adapter.window_stack_at_point((1941.0, 177.0))
+            self.assertIn("outside screen 1280x720", stack.error)
+            windows.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

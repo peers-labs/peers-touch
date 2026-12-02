@@ -1207,7 +1207,7 @@ export interface AgentCollaborationStreamPayload {
   data: Record<string, any>;
 }
 
-export interface AgentAuthorityStreamPayload {
+export interface AgentEventStreamPayload {
   streamId: string;
   agentId: string;
   event: string;
@@ -3150,6 +3150,7 @@ export function projectAgentTypedErrorPayload(
     // their complete canonical payload.
     const genericTerminalCode = [
       'AGENT_4001', 'AGENT_4002', 'AGENT_4004', 'AGENT_4009', 'AGENT_5000', 'AGENT_5001',
+      'AGENT_5005',
       'INVALID_SOURCE_STATE',
     ].includes(errorType);
     if (!genericTerminalCode || terminal !== true || retryable !== false
@@ -10326,18 +10327,18 @@ export function streamAgentCollaborationEvents(
   return controller;
 }
 
-export function streamAgentAuthorityEvents(
+export function streamAgentEvents(
   agentId: string,
-  onEvent: (payload: AgentAuthorityStreamPayload) => void,
+  onEvent: (payload: AgentEventStreamPayload) => void,
   onError: (error: Error) => void,
 ): AbortController {
   const controller = new AbortController();
   void (async () => {
     let unlisten: (() => void) | undefined;
-    const streamId = `agent-authority-${agentId}-${crypto.randomUUID()}`;
+    const streamId = `agent-events-${agentId}-${crypto.randomUUID()}`;
     try {
       const { listen } = await import('@tauri-apps/api/event');
-      unlisten = await listen<AgentAuthorityStreamPayload>(
+      unlisten = await listen<AgentEventStreamPayload>(
         'agent:event',
         (tauriEvent) => {
           const payload = tauriEvent.payload;
@@ -10842,6 +10843,8 @@ export interface BrowserTabMeta {
   generation: number;
   url: string;
   title: string;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
 }
 
 export type BrowserSessionStatus = 'active' | 'closed' | 'unknown';

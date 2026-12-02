@@ -1,14 +1,12 @@
-import { useEffect, useRef, useMemo, useState } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { theme, Typography } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MessageSquare } from 'lucide-react';
 
 import { useChatStore } from '../../../store/chat';
 import { MessageBubble } from '../../MessageBubble';
 import { api, type AgentMessage } from '../../../services/desktop_api';
 import { log } from '../../../utils/logger';
 import type { ChatMessage } from '../../../store/chat';
+import { ThreadPresentation } from './ThreadPresentation';
 
 interface ThreadViewProps {
   sessionKey: string;
@@ -27,11 +25,10 @@ function toChatMessage(m: AgentMessage): ChatMessage {
 }
 
 export function ThreadView({ sessionKey, sourceMessageId }: ThreadViewProps) {
-  const { token } = theme.useToken();
-  const { t } = useTranslation('chat');
+  const { t, i18n } = useTranslation(['chat', 'agent']);
   const messages = useChatStore((s) => s.messages);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [threadMessages, setThreadMessages] = useState<ChatMessage[] | null>(null);
+  const sourceKey = `${sessionKey}:${sourceMessageId}`;
+  const [threadMessages, setThreadMessages] = useState<{ sourceKey: string; messages: ChatMessage[] } | null>(null);
 
   // Resolve the durable Station Thread for this source message: reuse an
   // existing thread forked from it, else create one. Then load its messages.
@@ -50,7 +47,7 @@ export function ThreadView({ sessionKey, sourceMessageId }: ThreadViewProps) {
           });
         }
         const durable = await api.listAgentThreadMessages({ thread_id: thread.thread_id });
-        if (!cancelled) setThreadMessages(durable.map(toChatMessage));
+        if (!cancelled) setThreadMessages({ sourceKey, messages: durable.map(toChatMessage) });
       } catch (error) {
         // Durable thread unavailable (e.g. draft conversation not yet persisted).
         // Fall back to the local slice projection below.
@@ -61,7 +58,7 @@ export function ThreadView({ sessionKey, sourceMessageId }: ThreadViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [sessionKey, sourceMessageId]);
+  }, [sessionKey, sourceMessageId, sourceKey]);
 
   // Local slice projection — used until/unless durable thread messages load.
   const localSlice = useMemo(() => {
@@ -70,63 +67,12 @@ export function ThreadView({ sessionKey, sourceMessageId }: ThreadViewProps) {
     return messages.slice(sourceIndex);
   }, [messages, sourceMessageId]);
 
-  const rendered = threadMessages ?? localSlice;
-  const sourceMessage = rendered[0];
-  const sourcePreview = sourceMessage?.content
-    ? sourceMessage.content.slice(0, 80) + (sourceMessage.content.length > 80 ? '...' : '')
-    : '';
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [rendered.length]);
-
-  return (
-    <Flexbox style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Flexbox
-        horizontal
-        align="center"
-        gap={8}
-        style={{
-          padding: '12px 16px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          flexShrink: 0,
-        }}
-      >
-        <MessageSquare size={16} color={token.colorPrimary} />
-        <Flexbox style={{ flex: 1, minWidth: 0 }}>
-          <Typography.Text strong style={{ fontSize: 13 }}>
-            {t('chat.thread.title')}
-          </Typography.Text>
-          {sourcePreview && (
-            <Typography.Text
-              type="secondary"
-              ellipsis
-              style={{ fontSize: 11 }}
-            >
-              {sourcePreview}
-            </Typography.Text>
-          )}
-        </Flexbox>
-      </Flexbox>
-
-      <div
-        ref={scrollRef}
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: 'auto',
-          padding: '12px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 4,
-        }}
-      >
-        {rendered.map((message) => (
-          <MessageBubble key={message.id} message={message} />
-        ))}
-      </div>
-    </Flexbox>
-  );
+  const rendered = threadMessages?.sourceKey === sourceKey ? threadMessages.messages : localSlice;
+  return <ThreadPresentation key={sourceKey} label={t('chat.thread.title')}
+    navigationLabel={t('agent.chat.navigation.label')} attachmentLabel={t('agent.chat.navigation.attachment')}
+    emptyLabel={t('chat.thread.empty')} locale={i18n.language || 'en'}
+    messages={rendered.map(message => ({
+      id: message.id, role: message.role, content: message.content, timestamp: message.timestamp,
+      body: <MessageBubble message={message} />,
+    }))} />;
 }
