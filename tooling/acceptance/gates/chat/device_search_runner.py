@@ -758,8 +758,13 @@ class DeviceSearchGate(NativeTwoClientGate):
             const rows = [...document.querySelectorAll('.pt-search-row')];
             return rows.findIndex(row => row.classList.contains('is-active')) + 1;
         """)
-        for _ in range(moves):
-            self.press(Keys.ARROW_UP)
+        if moves:
+            self.receiver.semantic_key_sequence(self.field(), *([Keys.ARROW_UP] * moves))
+        self.wait_js(
+            "!document.querySelector('.pt-search-row.is-active')"
+            " && document.activeElement === document.querySelector('.pt-search-field input')",
+            "Search submission cursor and focus returned to the input",
+        )
         pending = self.replay.begin_action(replay_name, {"kind": "submit"}) if replay_name else None
         self.press(Keys.ENTER)
         self.settled()
