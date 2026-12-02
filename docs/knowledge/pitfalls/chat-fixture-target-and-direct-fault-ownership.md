@@ -280,3 +280,12 @@ the complete predecessor identity. Keep the device-drift rejection and original
 read exception when the deadline expires. Do not hydrate the Store, log in again,
 or extend the wait. Regression covers pending-to-ready projection, one shared
 deadline, and a foreign device; the full Native restart remains required.
+
+Mixed client identity stores the SHA-256 digest of the native device ID. Desktop
+revocation returns the original device ID, so cleanup must apply the same digest
+before comparing it with the retained identity. Comparing the raw ID directly
+rejects a successful revoke and leaves the Suite failed after its processes have
+stopped. Exercise the real revoke comparison in the existing cleanup regression:
+the matching device must retire before release, while an unsuccessful revoke,
+foreign Actor, foreign device or missing ID must remain a cleanup failure.
+Then run the original mixed Native Journey and require its terminal cleanup.

@@ -1483,12 +1483,23 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
     def test_cleanup_retires_live_disposable_desktop_before_release(self):
         from tooling.acceptance.gates.chat.native_support import NativeClientLifecycleLedger
 
-        for revoked, failed in ((False, False), (True, False), (False, True)):
-            with self.subTest(revoked=revoked, failed=failed):
+        for revoked, invalid in (
+            (False, None), (True, None), (False, "revoked"),
+            (False, "actorPtid"), (False, "deviceId"), (False, "missingDeviceId"),
+        ):
+            failed = invalid is not None
+            with self.subTest(revoked=revoked, invalid=invalid):
                 runtime = self.search_runtime()
                 session = MagicMock()
                 runtime.desktop_sessions = {"desktop-author": session}
                 runtime.desktop_instances = [session]
+                runtime.identities["desktop-author"] = MixedClientIdentity(
+                    client_id="desktop-author", actor="eve", runtime="native-tauri",
+                    station_service_id="station", station_peer_id="station-peer",
+                    ptid="ptid:eve", account_ref="station-account:eve",
+                    federation_id="fed-1",
+                    device_id=runtime._identity_digest("desktop-device"),
+                )
                 runtime.desktop_lifecycles = NativeClientLifecycleLedger()
                 runtime.desktop_lifecycles.register(session, "ptid:eve")
                 runtime.desktop_lifecycles.mark_live(session)
@@ -1496,18 +1507,36 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
                 if revoked:
                     runtime.desktop_lifecycles.mark_device_revoked(session)
                 events = []
-                def revoke(client_id):
+                result = {
+                    "revoked": True, "actorPtid": "ptid:eve", "deviceId": "desktop-device",
+                }
+                if invalid == "revoked":
+                    result["revoked"] = False
+                elif invalid == "actorPtid":
+                    result["actorPtid"] = "ptid:foreign"
+                elif invalid == "deviceId":
+                    result["deviceId"] = "foreign-device"
+                elif invalid == "missingDeviceId":
+                    del result["deviceId"]
+
+                def revoke(client_id, action, payload):
+                    self.assertEqual(
+                        (client_id, action, payload),
+                        ("desktop-author", "revokeCurrentDevice", {}),
+                    )
                     events.append("revoke")
-                    if failed:
-                        raise GateError("retirement failed")
-                    runtime.desktop_lifecycles.mark_device_revoked(session)
-                runtime.revoke_current_device = MagicMock(side_effect=revoke)
+                    return result
+                runtime.call_action = MagicMock(side_effect=revoke)
                 runtime.desktop_lifecycles.release = MagicMock(
                     side_effect=lambda client: (events.append("release"), [])[1],
                 )
-                result = runtime.cleanup()
+                cleanup = runtime.cleanup()
                 self.assertEqual(events, ["release"] if revoked else ["revoke", "release"])
-                self.assertEqual(len(result["cleanupErrors"]), int(failed))
+                self.assertEqual(len(cleanup["cleanupErrors"]), int(failed))
+                self.assertEqual(
+                    runtime.desktop_lifecycles._record(session).device_state,
+                    "active" if failed else "revoked",
+                )
 
     @patch(
         "tooling.acceptance.gates.chat.lifecycle_call_resolution.wait_until",
