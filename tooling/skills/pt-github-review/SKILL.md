@@ -391,6 +391,13 @@ hardcoded-ui-string, silent error, generated, runtime projection, CODEOWNERS,
 user-home-absolute-path, retired-product-reference, repository-debug-artifact, station-profile-bypass,
 unreviewed-environment-topology.
 
+Preserve source-path identities in dated historical evidence under
+`docs/context/implementation-reports/`; the portability rule continues to
+cover current instructions, configuration and other documentation. Do not use
+historical records as current-source proof. Debug and silent-error checks
+exclude vendored libraries through the existing source classifier; secret
+checks remain active. Authored minified files remain subject to all checks.
+
 ### Retired Reference Registry
 
 Retired identifiers are registry-driven rather than hard-coded as individual

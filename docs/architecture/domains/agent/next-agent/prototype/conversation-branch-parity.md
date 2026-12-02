@@ -6,7 +6,7 @@ UI Identity 和 `@peers-touch/ui`；不采用外部界面，也不恢复被用�
 选中状态已移除。
 
 对照源码固定在本机 OpenCode `024a1462f55aa64243b859729b2d0816b42b17e3`
-（2.3.0），路径相对于 `/home/shuxian/some-projects/opencode`：
+（2.3.0），路径相对于 `opencode (<repo-root>)`：
 
 | 功能 | OpenCode 依据 | 当前 Peers 原型 |
 | --- | --- | --- |

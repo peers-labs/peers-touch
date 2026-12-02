@@ -278,7 +278,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "requestRef": "original-social-no-store:16b652c177fb58be21ae1f216a581f5e63cae784a98bada15e78da5eb1540b5d",
         "review": {
           "sourceDigest": "b33eab02fa5c2436f1bd191fd0cee42aa667039b287a1488429dfa01864f7ab6",
-          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
+          "evidence": "<runtime-home>/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
           "target": "Preserve original public Social authority and private parent-title formatting"
         }
       },
@@ -286,7 +286,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:integration",
         "request": "Admit the original Social authority and verified parent-title mapping",
-        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
+        "evidence": "<runtime-home>/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
         "sourceDigest": "b33eab02fa5c2436f1bd191fd0cee42aa667039b287a1488429dfa01864f7ab6",
         "feedbackId": "feedback-bb657197d806911fcc004f01",
         "prototypeId": "ui-system",

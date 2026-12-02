@@ -3,7 +3,7 @@
 > 历史记录：随后用户要求区分普通设置与高级能力。当前 AI 首屏与 Profile 默认折叠扩展能力，见[分层复核](./revision-06-settings-layers-review.md)。本文 31 项及 `global-ai-*.png` 记录分层前的平铺目录，不证明当前层次。
 
 > Status：drafting · 模拟原型修复  
-> 范围：`/home/shuxian/peers-some/peers-agent`，`feat/peers-agent`；仅 next-agent 候选及其全局原型宿主。
+> 范围：`peers-agent (<repo-root>)`，`feat/peers-agent`；仅 next-agent 候选及其全局原型宿主。
 
 用户指出“设置要在 settings-AI 里”。原型此前在 Agent 内渲染能力管理，只有标题声称是 Settings，实际没有激活全局设置导航。当前页面接入现有 Settings 五组分区与 AI 目录，Agent 内移除设置页及其独立入口。
 

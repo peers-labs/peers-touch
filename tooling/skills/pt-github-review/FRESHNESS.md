@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-12-01
-covered_docs_hash: 97c729a8b490f87882bdfae25d325ee91f7627d5d5838545176e4ec8da0fab47
+last_verified_at: 2026-12-02
+covered_docs_hash: 6ecf9958a7310a4316a7267b7d17d18e2d199b270957c48368bf69344deeef8d
 
 covered_docs:
   - AGENTS.md
@@ -27,6 +27,13 @@ covered_docs:
   - docs/knowledge/README.md
 
 ## Freshness Contract
+
+Reviewed the hard-rule scope against original-evidence preservation. Dated
+historical records retain source paths; current documentation remains
+portable. Vendor classification is reused for debug and silent-error checks
+while secret detection remains active. Fixture-tree regressions exercise
+historical and current documents, authored minified code, vendor secrets and
+protocol stdout. Original historical records and ECharts bytes are preserved.
 
 Reviewed the integration checkpoint's committed-source dependency against the
 existing Development Workflow. The same verifier retains the complete manifest,

@@ -21,7 +21,7 @@ root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(root))
 from tooling.acceptance.core.source_sync import resolve_central_environment
 
-print(resolve_central_environment(root, os.environ))
+sys.stdout.write(str(resolve_central_environment(root, os.environ)) + "\n")
 GIT_CONFIG
 )"
 
