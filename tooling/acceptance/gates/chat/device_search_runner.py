@@ -399,11 +399,27 @@ class DeviceSearchGate(NativeTwoClientGate):
         self.receiver.find_element(".pt-search-info", 10).click()
         self.wait_js("!!document.querySelector('.ptc-search-popover')", "Search authority explanation")
         deadline = time.monotonic() + 30
+        last_info_visibility: dict[str, Any] | None = None
         def painted_info() -> dict[str, Any] | None:
+            nonlocal last_info_visibility
             presentation = self.receiver.execute_script(search_capture.TARGET_VISIBILITY_JS + """
                 const root = document.querySelector('.ptc-search-popover');
                 const visibility = targetVisibility(root);
-                if (!visibility.visible) return null;
+                if (!visibility.visible) {
+                    const ancestors = [];
+                    for (let node = root; node && ancestors.length < 20; node = node.parentElement) {
+                        const style = getComputedStyle(node);
+                        ancestors.push({
+                            tag: node.tagName, class: node.className,
+                            bounds: node.getBoundingClientRect().toJSON(),
+                            clientWidth: node.clientWidth, clientHeight: node.clientHeight,
+                            overflowX: style.overflowX, overflowY: style.overflowY,
+                            opacity: style.opacity, pointerEvents: style.pointerEvents,
+                            position: style.position, zIndex: style.zIndex,
+                        });
+                    }
+                    return {unpainted: true, visibility, ancestors};
+                }
                 const panel = root.closest('.pt-overlay');
                 const style = getComputedStyle(panel);
                 return {
@@ -418,6 +434,9 @@ class DeviceSearchGate(NativeTwoClientGate):
             """)
             if presentation is None:
                 return None
+            if presentation.get("unpainted"):
+                last_info_visibility = presentation
+                return None
             painted = self.receiver.execute_async_script(
                 search_capture.CAPTURE_PAINT_JS,
                 max(1, int((deadline - time.monotonic()) * 1000)),
@@ -425,7 +444,17 @@ class DeviceSearchGate(NativeTwoClientGate):
             if not painted or time.monotonic() >= deadline:
                 raise GateError("Search explanation paint frames timed out")
             return presentation
-        info_presentation = wait_until(painted_info, "painted Search authority explanation", timeout=30)
+        try:
+            info_presentation = wait_until(painted_info, "painted Search authority explanation", timeout=30)
+        except GateError:
+            diagnostic = {"name": name, "lastVisibility": last_info_visibility}
+            self.report.runtime["search"]["infoCaptureFailure"] = diagnostic
+            try:
+                diagnostic["screenshot"] = self.save_screenshot(self.receiver, "info-capture-failure")
+                diagnostic["dom"] = self.save_dom(self.receiver, "info-capture-failure")
+            except Exception as error:
+                diagnostic["diagnosticErrorType"] = type(error).__name__
+            raise
         info = self.receiver.execute_script("""
             const root = document.querySelector('.ptc-search-popover');
             return {
