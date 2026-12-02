@@ -1154,6 +1154,10 @@ def load_plan(
     store: Any,
     execution_mode: str = "closure",
     execution_plan_path: Path | None = None,
+    *,
+    diff_range: str = "HEAD",
+    changed_files: list[str] | None = None,
+    catalog_root: Path | None = None,
 ) -> tuple[dict[str, Any], Any]:
     if path is not None:
         if not path.is_file():
@@ -1165,6 +1169,12 @@ def load_plan(
         sys.executable,
         "tooling/scripts/acceptance-plan.py",
     ]
+    if catalog_root is not None:
+        command.extend(["--root", str(catalog_root)])
+    if execution_plan_path is None:
+        command.extend(["--range", diff_range])
+        for changed_file in changed_files or []:
+            command.extend(["--changed-file", changed_file])
     if execution_plan_path is not None:
         command.extend(["--execution-plan", str(execution_plan_path)])
     if execution_mode == "completion":
@@ -1441,14 +1451,28 @@ def resolve_requested_gates(
     plan: dict[str, Any],
     definitions: dict[str, Any],
     requested_gate_ids: list[str],
+    *,
+    manual_selection: bool = False,
 ) -> list[dict[str, Any]]:
+    if manual_selection:
+        resolved = []
+        for gate_id in requested_gate_ids:
+            if gate_id not in definitions:
+                raise SystemExit(f"gate {gate_id!r} is missing from gate definitions")
+            resolved.append(gate_from_definition(gate_id, definitions[gate_id]))
+        return resolved
+    planned = selected_gates_from_plan(plan, definitions)
     if not requested_gate_ids:
-        return selected_gates_from_plan(plan, definitions)
+        return planned
+    by_id = {gate["id"]: gate for gate in planned}
     resolved: list[dict[str, Any]] = []
     for gate_id in requested_gate_ids:
-        if gate_id not in definitions:
-            raise SystemExit(f"gate {gate_id!r} is missing from gate definitions")
-        resolved.append(gate_from_definition(gate_id, definitions[gate_id]))
+        if gate_id not in by_id:
+            raise SystemExit(
+                f"gate {gate_id!r} is outside the selected acceptance plan; "
+                "--gate can only narrow a plan or diff selection"
+            )
+        resolved.append(by_id[gate_id])
     return resolved
 
 
@@ -2493,6 +2517,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--plan")
     parser.add_argument("--execution-plan")
+    parser.add_argument("--range", dest="diff_range", help="Git diff range for incremental selection (default: HEAD)")
+    parser.add_argument("--changed-file", action="append", default=[], help="explicit changed path for incremental selection; repeat as needed")
     parser.add_argument("--gates", default="tooling/acceptance/gates.yaml", help="Gate Catalog path")
     parser.add_argument("--gate", action="append", default=[], help="select one Gate ID; repeat for multiple Gates")
     parser.add_argument("--all-gates", action="store_true")
@@ -2543,6 +2569,13 @@ def main() -> int:
     parser.add_argument("--candidate-ref-out")
     parser.add_argument("--candidate-manifest-sha-out")
     args = parser.parse_args()
+    diff_selection = args.diff_range is not None or bool(args.changed_file)
+    if diff_selection and (
+        args.plan or args.execution_plan or args.all_gates
+        or args.completion or args.full or args.run_id or args.allocate_run_id
+        or args.resume_session or args.prior_session_manifest
+    ):
+        raise SystemExit("diff selectors cannot be combined with a plan, full catalog, or fixed session")
     if (args.repair_record and not args.resume_session) or (
         args.resume_session and (not args.execution_budget or args.dry_run)
     ):
@@ -2707,7 +2740,11 @@ def main() -> int:
     try:
         # Planning only needs an external path, not an allocated Evidence Store.
         store = SimpleNamespace(root=Path(tempfile.gettempdir()))
-        if (args.gate or args.all_gates) and not args.plan and not args.execution_plan:
+        manual_selection = (
+            bool(args.gate or args.all_gates)
+            and not args.plan and not args.execution_plan and not diff_selection
+        )
+        if manual_selection:
             plan = {"selected_gates": []}
             plan_source = {
                 "artifactKind": "acceptance-manual-selection",
@@ -2720,6 +2757,9 @@ def main() -> int:
                 store,
                 selected_execution_mode,
                 Path(args.execution_plan) if args.execution_plan else None,
+                diff_range=args.diff_range or "HEAD",
+                changed_files=args.changed_file,
+                catalog_root=Path(args.gates).parent,
             )
         definitions = execute_stage(
             planning, "catalog", load_gate_definitions, Path(args.gates)
@@ -2741,8 +2781,12 @@ def main() -> int:
             )
             plan_source = scope
             args.gate = scope["dispatchGateIds"]
-        gates = resolve_requested_gates(plan, definitions, args.gate)
+        gates = resolve_requested_gates(
+            plan, definitions, args.gate, manual_selection=manual_selection,
+        )
         gates = filter_gates_by_tier(gates, args.tier)
+        if len({gate["id"] for gate in gates}) != len(gates):
+            raise SystemExit("acceptance selection contains duplicate Gates")
         selected_by_id = {gate["id"]: gate for gate in gates}
         graph = execute_stage(
             planning, "execution-graph", compile_graph, definitions,
@@ -2751,6 +2795,16 @@ def main() -> int:
                 item["gateId"] for item in scope["decisions"] if not item["included"]
             ) if scope else (),
         )
+        if not manual_selection:
+            planned_ids = {
+                gate["id"] for gate in selected_gates_from_plan(plan, definitions)
+            }
+            outside = set(graph["dispatchGateIds"]) - planned_ids
+            if outside:
+                raise SystemExit(
+                    "acceptance plan omits required dependencies: "
+                    + ", ".join(sorted(outside))
+                )
         gates = [
             selected_by_id.get(gate_id) or gate_from_definition(gate_id, definitions[gate_id])
             for gate_id in graph["dispatchGateIds"]
@@ -2775,6 +2829,23 @@ def main() -> int:
         if candidate_mode and len(gates) != 1:
             raise ExecutionBudgetError("candidate handoff cannot expand prerequisite scope")
         if not gates:
+            if (
+                isinstance(plan_source, dict)
+                and plan_source.get("artifactKind") == "acceptance-diff-selection"
+                and not args.gate and policy is None
+                and not args.resume_session and not args.prior_session_manifest
+            ):
+                print("selection: " + json.dumps({
+                    "artifactKind": "acceptance-diff-selection",
+                    "range": plan.get("range", "HEAD"),
+                    "changedPaths": plan.get("changed_paths", []),
+                    "gateIds": [], "status": "skipped",
+                    "reason": "no affected Gates in the selected diff and tier",
+                    "proofStatus": "NOT_APPLICABLE",
+                }, sort_keys=True))
+                if planning is not None:
+                    planning.finish()
+                return 0
             raise EvidenceError(
                 "selected Acceptance scope contains no executable Gates"
             )

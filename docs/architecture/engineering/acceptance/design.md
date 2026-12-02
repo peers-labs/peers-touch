@@ -52,6 +52,12 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
 10. **Runner-owned explicit scope** — Acceptance runner 在创建 run 前解析明确的
     Gate、Plan、completion 或 full 范围；Gap Detector 直接解析变更、Plan 与 run。
     功能验证仍先于广泛证明，但不由第二套 Session/admission owner 代行。
+    未提供计划或手动 Gate 时，Runner 调用现有 Planner，按 Git 改动和
+    `dependsOn` 选择本轮范围；`--range`、`--changed-file` 传给该 Planner。
+    带计划或改动参数的 `--gate` 只筛选计划内项，依赖闭包必须仍在计划内。
+    增量范围为空时返回跳过，不分配资源或产生 PASS；显式计划和固定 Session
+    的空范围仍报错。调用脚本先取计划中自己支持的项，不能默认补齐固定功能菜单。
+    全量入口仅用于用户明确要求的全量范围。
 11. **Suite lifecycle before Scenario execution** — 共享服务、Actor、客户端、
     设备、存储或登录态的多场景 Task 必须声明 `runtimeReuse`。昂贵资源在
     Task/Suite scope 创建一次，Scenario attach-only，并以真实产品动作和
