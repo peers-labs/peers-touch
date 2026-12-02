@@ -97,11 +97,12 @@ describe('cancelWorkspaceReadFixtureTurns', () => {
   });
 
   it('retains queue cancellation and follows the next Conversation page', async () => {
+    const nextPage = [conversation('parent')] as Awaited<ReturnType<typeof api.listAgentConversations>>;
     vi.mocked(api.listAgentConversations)
       .mockResolvedValueOnce(Array.from({ length: 100 }, (_, index) => ({
         ...conversation(`deleted-${index}`), status: 'deleted',
       })) as Awaited<ReturnType<typeof api.listAgentConversations>>)
-      .mockResolvedValueOnce([conversation('parent')] as Awaited<ReturnType<typeof api.listAgentConversations>>);
+      .mockResolvedValueOnce(nextPage);
     cancelQueue.mockResolvedValue({ queue_entry_id: 'original-entry' });
     const result = await cancelWorkspaceReadFixtureTurns(agentId, cancelQueue);
     expect(result.cancelled).toBe(true);

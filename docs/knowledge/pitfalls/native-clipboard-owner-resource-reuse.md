@@ -24,6 +24,8 @@ and registration waits bounded, retain PID command verification, and preserve
 an unmanaged selection owner. Do not remove native input or clipboard restore
 from the business Journey.
 
+## How to detect a recurrence
+
 `NativeFileInputX11Test.test_text_clipboard_can_replace_and_restore_a_managed_owner`
 reproduces the original timeout in an isolated real X11 server. It checks
 replacement through the same adapter and a new adapter, exact text readback,

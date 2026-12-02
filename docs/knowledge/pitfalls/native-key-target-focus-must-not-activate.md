@@ -31,6 +31,8 @@ textarea already has focus. Obtain the registered reference with the
 standard Find Elements command, then use that same reference as the geometry
 and focus script argument. Keep geometry results limited to JSON values.
 
+## How to detect a recurrence
+
 The original conversation Gate retains its keyboard-collapse assertion. The
 runner regression additionally requires one disclosure activation, no pointer
 click, the same registered reference for geometry and focus, and no key emission

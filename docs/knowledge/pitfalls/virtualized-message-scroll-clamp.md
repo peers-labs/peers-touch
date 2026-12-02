@@ -35,6 +35,8 @@ arrives before or after the React measurement commit. An actual reader scroll,
 wheel gesture or selected task clears this pending restoration. Do not change
 the shared disclosure's animation or add a second scroll controller.
 
+## How to detect a recurrence
+
 The public MessageList handle regressions cover both event orders, repeated
 animation measurements, reader cancellation, navigation and tail following:
 

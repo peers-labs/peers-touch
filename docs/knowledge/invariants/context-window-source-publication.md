@@ -34,6 +34,8 @@ Overflow cannot replace an already committed tool continuation request.
 History-view APIs retain original messages, and deleted Topics cannot supply
 execution input.
 
+## How to verify
+
 Run the affected `TestContextWindow*` and
 `TestContextOverflowRetainsCommittedContinuationInput` service tests. The native
 U16 Journey must independently observe the first answer after Desktop restart

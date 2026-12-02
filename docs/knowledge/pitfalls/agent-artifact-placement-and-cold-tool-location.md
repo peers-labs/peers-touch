@@ -41,6 +41,8 @@ native authorized root and Topic/Session generation and reads actual native
 bytes. A restored receipt is location evidence; its old content is not the
 current file.
 
+## How to detect a recurrence
+
 Run the real component and Store regressions:
 
 ```sh

@@ -270,7 +270,7 @@ mod tests {
     #[cfg(unix)]
     fn blocked_exchange(cancel: bool) -> Result<Value, String> {
         let mut command = Command::new("python3");
-        command.args(["-c", "import json,sys,time; json.loads(sys.stdin.readline()); print(json.dumps({'id':1,'result':{}}),flush=True); time.sleep(30)"])
+        command.args(["-c", "import json,sys,time; json.loads(sys.stdin.readline()); sys.stdout.write(json.dumps({'id':1,'result':{}})+'\\n'); sys.stdout.flush(); time.sleep(30)"])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let control = Arc::new(ExecutionControl::default());
         let running = control.clone();
