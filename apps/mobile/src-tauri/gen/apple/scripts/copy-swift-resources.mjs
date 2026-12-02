@@ -60,5 +60,5 @@ export function copySwiftResources(messagesPath, destination) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 4) throw new Error('Usage: copy-swift-resources.mjs CARGO_MESSAGES APP_RESOURCE_ROOT');
   const bundles = copySwiftResources(process.argv[2], process.argv[3]);
-  console.log(`Embedded linked Swift resources: ${bundles.join(', ')}`);
+  process.stdout.write(`Embedded linked Swift resources: ${bundles.join(', ')}\n`);
 }
