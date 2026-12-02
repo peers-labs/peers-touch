@@ -286,7 +286,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "requestRef": "pr193-search-source-radius-restored:e861702f5dbc06a7d87760ed116cd2d697ebcaa4",
         "review": {
           "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
+          "evidence": ".local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
           "target": "共享 Search 呈现保持精确 11px 基线，新增内叶边界规则后复核当前原型与原有搜索交互"
         }
       },
@@ -294,7 +294,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:trae-search",
         "request": "按当前设计哲学复核未改变的 Search 基线，继续原始验收",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
+        "evidence": ".local/pr193-search-20261202/portal-review-leaf-boundary-current/evidence.json",
         "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
         "feedbackId": "feedback-4be43c11fb0c14bec5d6fa5a",
         "prototypeId": "ui-system",
@@ -344,7 +344,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:trae-search",
         "request": "依据当前哲学和实际原型放行单一内叶外框接入，继续当前源码 Native 验证",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
+        "evidence": ".local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
         "sourceDigest": "357386114b1079b34b3d312e56035c648629d8c942982b173de44fe4d260ef20",
         "feedbackId": "feedback-1302fec2e6a366a454a74a37",
         "prototypeId": "ui-system",
@@ -366,7 +366,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "requestRef": "paste-files/396a3338-3fc9-4b18-9017-af4442f3ac3b_image.png",
         "review": {
           "sourceDigest": "357386114b1079b34b3d312e56035c648629d8c942982b173de44fe4d260ef20",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
+          "evidence": ".local/pr193-search-20261202/leaf-boundary-prototype/evidence.json",
           "target": "详情和线程共用完整外框，在已分配宽度内绘制唯一贯穿标题、内容、底部的 1px 中性线；业务内容与开合几何保持原 owner"
         }
       }
