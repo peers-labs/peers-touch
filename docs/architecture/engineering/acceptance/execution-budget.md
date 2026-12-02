@@ -287,6 +287,16 @@ owner 来源，不能批量作为未测量的性能目标。operations 绑定实
 Product Closure 3600 秒保持原样，从实际 command 开始计算。
 准备消耗整轮时间，不扣减命令自身的保护额度。
 
+Infra 的完整自检命令由其 Catalog owner 设置有限保护：
+`acceptance-run-static-gate` 为 60 秒，
+`acceptance-runtime-provisioning-self` 为 240 秒，覆盖各自命令串中的全部测试。
+这些值是资源保护，不是性能目标，也不保证任意负载下完成。
+显式 Plan 或请求 owner 的更早上界仍生效；
+`chat-w11-closure.json` 的独立 180 秒覆盖保持原样。
+取消测试的合成子进程就绪准备使用独立有限窗口，之后才开始运行中命令的
+120ms 工作窗口；实际启动取消仍由 Launcher 的原有启动及后代取消测试验证。
+清理和发布保护、业务观察窗口与原有断言不能随自检命令额度一起放宽。
+
 有效期限取整轮剩余期限、当前 phase 祖先及当前 owner 操作上界的较小值。
 未声明子操作上界时父保护仍生效，granularity 保持 owner-boundary。
 有限进展、日志与重试不续发父期限。本修订不引入 Suite/case 重构、

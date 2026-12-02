@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-12-03
-covered_docs_hash: 4ee6c8bc8875abc69729f339854f3848a3dc69a12aa0b16db9cefa4ee3018f5c
+covered_docs_hash: b3a69cfb8ec6875c2e200c756a6ae6030490a68a464913751205d2c15a4030c1
 
 covered_docs:
   - AGENTS.md
@@ -50,6 +50,13 @@ proof; concrete Journey sources retain native obligations. The Native Shell
 checker follows its existing capability-bound Feature set, and its own source
 changes select the original static proof producers. No original native
 assertion, explicit completion scope or full-scope obligation is removed.
+
+Complete-command protection for the two Infra self-tests is explicitly owned
+at 60/240 seconds; earlier independent Plan/request caps remain effective.
+The running-command cancellation fixture separates bounded real readiness
+from its unchanged 120ms work window and verifies extinction before fallback
+cleanup. Original startup/descendant cancellation and all lifecycle assertions
+remain required.
 
 ## 2026-11-30 Retained Simulator Shutdown Review
 

@@ -220,37 +220,68 @@ with deadline(0.2, ExecutionDeadline("inner", "read", "work")):
             self.assertEqual(cleanup_end, 430)
 
     def test_command_cancellation_exits_work_before_shared_cleanup(self):
-        execution = self.execution(work=0.12, cleanup=0.3, publish=0.1)
         output = []
         launcher = GateProcessLauncher(termination_timeout_seconds=0.2)
         program = (
-            "import signal,time,sys;"
+            "import signal,time,sys;from pathlib import Path;"
             "signal.signal(signal.SIGTERM,lambda *_:(time.sleep(0.06),sys.exit(0)));"
-            "print('ready',flush=True);time.sleep(10)"
+            "print('ready',flush=True);Path(sys.argv[1]).touch();time.sleep(10)"
         )
-        with self.assertRaises(ExecutionDeadline):
-            launcher.run(
-                GateLaunchSpec(
-                    (sys.executable, "-c", program), 5, (),
-                ), None,
-                capture_output=lambda stdout, stderr: output.append(stdout + stderr),
-                work_scope=lambda: execution.stage("command", timeout_seconds=5),
-                cleanup_scope=lambda: execution.stage("process-cleanup", phase="cleanup"),
-            )
-        cleanup_end = execution.ends["cleanup"]
-        execution.call("resource-cleanup", lambda: None, phase="cleanup")
-        self.assertEqual(execution.ends["cleanup"], cleanup_end)
-        execution.call("publish", lambda: None, phase="publish")
-        self.assertEqual(len(output), 1)
-        self.assertIn("ready", output[0])
-        self.assertEqual(
-            [(span["stage"], span["phase"], span["status"])
-             for span in execution.spans],
-            [("command", "work", "overrun"),
-             ("process-cleanup", "cleanup", "completed"),
-             ("resource-cleanup", "cleanup", "completed"),
-             ("publish", "publish", "completed")],
-        )
+        with tempfile.TemporaryDirectory() as temporary:
+            ready = Path(temporary) / "ready"
+            spec = GateLaunchSpec((sys.executable, "-c", program, str(ready)), 5, ())
+            options = {
+                "cwd": None, "env": None, "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+                "text": True, "shell": False, "close_fds": True,
+                "start_new_session": True,
+            }
+            process = subprocess.Popen(spec.argv, **options)
+            try:
+                # Fixture readiness has its own finite deadline. The assertion
+                # below measures cancellation of an already running command.
+                ready_end = time.monotonic() + 5
+                while not ready.exists():
+                    self.assertIsNone(process.poll(), "fixture exited before readiness")
+                    self.assertLess(time.monotonic(), ready_end, "fixture readiness timed out")
+                    time.sleep(0.005)
+                self.assertIsNone(process.poll())
+                execution = self.execution(work=0.12, cleanup=0.3, publish=0.1)
+                with mock.patch(
+                    "tooling.acceptance.core.launch_context.subprocess.Popen",
+                    return_value=process,
+                ) as transfer:
+                    with self.assertRaises(ExecutionDeadline):
+                        launcher.run(
+                            spec, None,
+                            capture_output=lambda stdout, stderr: output.append(stdout + stderr),
+                            work_scope=lambda: execution.stage("command", timeout_seconds=5),
+                            cleanup_scope=lambda: execution.stage("process-cleanup", phase="cleanup"),
+                        )
+                    transfer.assert_called_once_with(spec.argv, **options)
+                # Check extinction before fixture cleanup could conceal a leak.
+                self.assertIsNotNone(process.poll())
+                cleanup_end = execution.ends["cleanup"]
+                execution.call("resource-cleanup", lambda: None, phase="cleanup")
+                self.assertEqual(execution.ends["cleanup"], cleanup_end)
+                execution.call("publish", lambda: None, phase="publish")
+                self.assertEqual(len(output), 1)
+                self.assertIn("ready", output[0])
+                self.assertEqual(
+                    [(span["stage"], span["phase"], span["status"])
+                     for span in execution.spans],
+                    [("command", "work", "overrun"),
+                     ("process-cleanup", "cleanup", "completed"),
+                     ("resource-cleanup", "cleanup", "completed"),
+                     ("publish", "publish", "completed")],
+                )
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.communicate(timeout=1)
+                for stream in (process.stdout, process.stderr):
+                    if stream is not None:
+                        stream.close()
 
     def test_real_runner_preserves_command_protection_after_preparation(self):
         with tempfile.TemporaryDirectory() as temporary:

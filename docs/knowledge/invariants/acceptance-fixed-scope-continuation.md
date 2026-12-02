@@ -145,6 +145,13 @@ System Make needs its actual developer-tool delegate and libraries, not just
 the native launcher. Self-validation temporary fixtures can qualify only
 after their real tools and packages are closed; complete command and cleanup
 proof remain required. No partial unittest completion is a passed Gate.
+The static and Runtime self-test owners protect their complete commands for
+60 and 240 seconds respectively. An earlier explicit Plan/request cap remains
+effective; no lifecycle, probe or business window is enlarged by that policy.
+Running-command cancellation fixtures establish real child readiness within
+a separate finite window before starting the asserted work deadline. They
+retain real signaling, output capture, shared cleanup and pre-cleanup extinction;
+existing real startup and descendant cancellation coverage remains required.
 The concrete Node source owner additionally binds actual native Node and
 libraries, exact repository import origins, resolved package roots, manifests
 and transitive code. Optional absence and resolution paths are material inputs.
