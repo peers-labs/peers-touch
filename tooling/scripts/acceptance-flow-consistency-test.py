@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 import importlib.util
 import json
+import os
 import re
 import shlex
 import shutil
@@ -12,6 +14,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
@@ -365,6 +368,69 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         plan = self.legacy_plan(full=["a"])
         self.assert_ok(self.planner("--execution-plan", plan, "--range", "peer...HEAD"))
         self.assertEqual(json.loads(self.output.read_text())["candidate_gates"], ["a"])
+
+    def test_gap_rechecks_current_formal_selection_after_projection(self) -> None:
+        for mode, field in (("completion", "completion"), ("full", "full"), ("closure", "closures")):
+            with self.subTest(mode=mode):
+                plan = self.legacy_plan(full=["a"])
+                arguments = [] if mode == "closure" else [f"--{mode}"]
+                self.assert_ok(self.planner("--execution-plan", plan, "--range", "HEAD", *arguments))
+                self.assert_ok(self.fixture.runner("--plan", str(self.output)))
+                self.rewrite_block(
+                    Path(plan), "## Acceptance Execution",
+                    lambda value: value.update({
+                        field: {"closure-a": ["a", "b"]} if mode == "closure" else ["a", "b"],
+                    }),
+                )
+                result = self.call(
+                    sys.executable, "tooling/scripts/acceptance-gap-detect.py",
+                    "--range", "HEAD", "--plan", str(self.output),
+                )
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["proofState"], "UNPROVEN")
+                self.assertEqual(report["requiredGates"], ["a", "b"])
+                self.assertFalse((self.root / "b.executed").exists())
+                self.assertTrue(any(
+                    entry["gapType"] == "ACCEPTANCE_GAP_DETECTOR_INPUT_INVALID"
+                    for entry in report["gaps"]
+                ))
+
+    def test_flow_material_input_replacement_cannot_reuse_qualified_identity(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        from tooling.acceptance.input_owners.node_toolchain import node_source_observation
+        from tooling.acceptance.input_owners.installed_inputs import python_package_inputs
+
+        gate_id = "acceptance-planner-framework-self"
+        gate = json.loads((ROOT / "tooling/acceptance/gates.yaml").read_text())["gates"][gate_id]
+        argv = gate["executionInputs"]["identityProbe"]["argv"]
+        tools = [argv[index + 1] for index, value in enumerate(argv) if value == "--tool"]
+        packages = [argv[index + 1] for index, value in enumerate(argv) if value == "--python-package"]
+        tool_dir = Path(self.fixture.temporary.name) / "replaced-input"
+        tool_dir.mkdir()
+        for name in ("bash", "mktemp", "rm"):
+            with self.subTest(tool=name):
+                self.assertIn(name, tools)
+                replacement = tool_dir / name
+                replacement.write_text("#!/bin/sh\nexit 77\n")
+                replacement.chmod(0o755)
+                with patch.dict(os.environ, {"PATH": str(tool_dir) + os.pathsep + os.environ["PATH"]}):
+                    with self.assertRaisesRegex(ValueError, "script or shim"):
+                        node_source_observation(
+                            gate_id, {"gate": {"id": gate_id}, "source": {"commit": "fixture"},
+                                      "contextDigest": "current-source"},
+                            root=ROOT, tools=tools, imports=[], python_packages=packages,
+                        )
+                replacement.unlink()
+        self.assertIn("selenium", packages)
+        original_distribution = importlib.metadata.distribution
+        def missing_selenium(name):
+            if name == "selenium":
+                raise importlib.metadata.PackageNotFoundError(name)
+            return original_distribution(name)
+        with patch("importlib.metadata.distribution", side_effect=missing_selenium):
+            with self.assertRaises(importlib.metadata.PackageNotFoundError):
+                python_package_inputs(packages)
 
     def rewrite_block(self, path: Path, heading: str, transform) -> None:
         text = path.read_text()

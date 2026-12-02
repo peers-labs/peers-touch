@@ -251,6 +251,27 @@ def canonical_plan_for_paths(
             baseline = catalog_baseline(REPO_ROOT, baseline)
             catalog_changes = planner.changed_gate_ids(root, baseline)
         canonical = planner.plan(root, paths, catalog_changed_gate_ids=catalog_changes)
+        if execution is not None:
+            from tooling.acceptance.core.execution_graph import compile_graph
+
+            formal = load_formal_plan(
+                REPO_ROOT / execution["formalPlan"],
+                closure=execution.get("closure") if execution["mode"] == "closure" else None,
+            )
+            definitions = planner.load_json_yaml(root / "gates.yaml").get("gates", {})
+            declared = compile_graph(definitions, sorted(formal.all_declared_gate_ids()))
+            undeclared = set(gate_entries(canonical)) - set(declared["dispatchGateIds"])
+            if undeclared:
+                raise DetectorError(
+                    "current formal plan does not declare impacted Gates: "
+                    + ", ".join(sorted(undeclared))
+                )
+            graph = compile_graph(definitions, formal.gate_ids(execution["mode"]))
+            bindings = planner.finalizer_bindings(root, definitions)
+            canonical["formal_selected_gates"] = [
+                planner.planned_gate(gate_id, definitions[gate_id], bindings.get(gate_id))
+                for gate_id in graph["dispatchGateIds"]
+            ]
     except (Exception, SystemExit) as error:
         raise DetectorError(
             f"cannot generate canonical Acceptance plan: {error}"
@@ -462,6 +483,22 @@ def detect(
                 obligations.add(verify["gate"])
 
     if canonical_plan is not None:
+        formal_entries = canonical_plan.get("formal_selected_gates")
+        if isinstance(formal_entries, list):
+            current_formal = gate_entries({"selected_gates": formal_entries})
+            if set(selected) != set(current_formal):
+                gaps.append(gap(
+                    gap_type="ACCEPTANCE_GAP_DETECTOR_INPUT_INVALID",
+                    claim=claim,
+                    owner_stage="PLAN",
+                    required_closure="Regenerate the projection from the current formal Acceptance selection",
+                    evidence=[{
+                        "reason": "Supplied projection differs from the current formal selection",
+                        "missingFormalGates": sorted(set(current_formal) - set(selected)),
+                        "extraFormalGates": sorted(set(selected) - set(current_formal)),
+                    }],
+                ))
+            selected = current_formal
         canonical_selected = set(gate_entries(canonical_plan))
         projected_candidates = plan.get("candidate_gates")
         supplied_selected = (

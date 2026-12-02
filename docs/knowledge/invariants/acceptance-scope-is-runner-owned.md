@@ -42,6 +42,9 @@ staged, unstaged and untracked changes cannot disappear from drift checks.
 Explicit paths only validate that range. An empty obligation set is
 `NOT_APPLICABLE`, never `PROVEN`; declared Feature owners missing Registry
 mapping remain `UNPROVEN` with `BUSINESS_INJECTION_REQUIRED`.
+The Gap Detector also rebuilds the selected mode's prerequisite closure from
+the current formal plan. A cached projection cannot replace those obligations;
+`candidate_gates` records diff impact and does not prove completion or full scope.
 
 No separate Acceptance Admission state, adapter, Development Session, task
 record, or Hook receipt may select or authorize the scope. Functional
