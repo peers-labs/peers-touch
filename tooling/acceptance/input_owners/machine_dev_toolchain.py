@@ -113,7 +113,9 @@ def machine_dev_observation(context: dict[str, Any], *, root: Path) -> dict[str,
         raise ValueError("MachineDev input owner does not own this command")
     # The shared owner still rejects product equipment and closes actual tools.
     value = node_source_observation(
-        gate_id, context, root=root, tools=TOOLS, imports=[],
+        gate_id, context, root=root,
+        tools=[*TOOLS, "make"] if gate_id == "acceptance-run-static-gate" else TOOLS,
+        imports=[],
     )
     with InputOwnerTrace(gate_id, context).stage("machine-dev-fixture-inputs"):
         fixtures = fixture_inputs(root)

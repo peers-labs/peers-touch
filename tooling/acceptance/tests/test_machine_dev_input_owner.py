@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import errno
 import json
+import os
 import socket
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -54,6 +56,17 @@ class MachineDevInputOwnerTest(unittest.TestCase):
         )
         self.assertEqual(observation["gateId"], gate_id)
         self.assertEqual(observation["ownerId"], OWNER_ID)
+        with tempfile.TemporaryDirectory() as temporary:
+            replacement = Path(temporary) / "make"
+            replacement.write_text("#!/bin/sh\nexit 77\n")
+            replacement.chmod(0o755)
+            with patch.dict(os.environ, {"PATH": temporary + os.pathsep + os.environ["PATH"]}):
+                with self.assertRaisesRegex(ValueError, "script or shim"):
+                    machine_dev_observation(
+                        {"gate": {"id": gate_id, **gate}, "source": {"commit": "candidate"},
+                         "contextDigest": "candidate"},
+                        root=ROOT,
+                    )
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS MachineDev owner")
     def test_real_port_drift_changes_identity_and_preserves_the_listener(self):

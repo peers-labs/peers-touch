@@ -17,6 +17,7 @@ import stat
 import subprocess
 import sys
 import sysconfig
+import tempfile
 from typing import Any
 
 from tooling.acceptance.core.execution_budget import digest
@@ -258,7 +259,48 @@ def git_configuration(executable: Path, root: Path) -> dict[str, str]:
         "libraries": digest(macos_library_inputs([delegate])),
         "configuration": hashlib.sha256(config.stdout).hexdigest(),
         "localExclusions": file_digest(path) if path.is_file() else "absent",
+        "fixtureInitialization": digest(git_fixture_initialization(delegate, root)),
     }
+
+
+def git_fixture_initialization(executable: Path, root: Path) -> dict[str, Any]:
+    """Bind templates read by disposable Git init, including caller overrides."""
+    discovery = subprocess.run(
+        [str(executable), "--exec-path"], capture_output=True,
+        text=True, check=True, timeout=2,
+    )
+    default_templates = Path(discovery.stdout.strip()).parent.parent / "share/git-core/templates"
+    parents = dict.fromkeys((
+        root, Path(tempfile.gettempdir()), Path("/tmp"),
+        *(Path(os.environ[key]) for key in ("TMPDIR", "TEMP", "TMP") if os.environ.get(key)),
+    ))
+    observed = {}
+    for parent in parents:
+        if not parent.is_absolute() or not parent.is_dir():
+            raise ValueError("Git fixture parent is not a concrete absolute directory")
+        config = subprocess.run(
+            [str(executable), "config", "--null", "--list"], cwd=parent,
+            capture_output=True, check=True, timeout=2,
+        )
+        if len(config.stdout) > 1024 * 1024:
+            raise ValueError("Git fixture configuration exceeds its input boundary")
+        values = dict(
+            item.split(b"\n", 1) if b"\n" in item else (item, b"true")
+            for item in config.stdout.split(b"\0") if item
+        )
+        if any(key.lower().startswith(b"includeif.") for key in values):
+            raise ValueError("conditional Git fixture configuration needs another owner")
+        selected = os.environ.get("GIT_TEMPLATE_DIR")
+        if selected is None and b"init.templatedir" in values:
+            selected = os.fsdecode(values[b"init.templatedir"])
+        templates = Path(selected).expanduser() if selected is not None else default_templates
+        if not templates.is_absolute():
+            raise ValueError("relative Git fixture template origin is unqualified")
+        observed[str(parent)] = {
+            "configuration": hashlib.sha256(config.stdout).hexdigest(),
+            "templates": {"selection": selection_input(templates), "bytes": tree_digest(templates)},
+        }
+    return observed
 
 
 def make_installation(executable: Path) -> dict[str, Any]:

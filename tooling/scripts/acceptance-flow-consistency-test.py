@@ -401,27 +401,30 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         from tooling.acceptance.input_owners.node_toolchain import node_source_observation
         from tooling.acceptance.input_owners.installed_inputs import python_package_inputs
 
-        gate_id = "acceptance-planner-framework-self"
-        gate = json.loads((ROOT / "tooling/acceptance/gates.yaml").read_text())["gates"][gate_id]
-        argv = gate["executionInputs"]["identityProbe"]["argv"]
-        tools = [argv[index + 1] for index, value in enumerate(argv) if value == "--tool"]
-        packages = [argv[index + 1] for index, value in enumerate(argv) if value == "--python-package"]
+        gates = json.loads((ROOT / "tooling/acceptance/gates.yaml").read_text())["gates"]
         tool_dir = Path(self.fixture.temporary.name) / "replaced-input"
         tool_dir.mkdir()
-        for name in ("bash", "mktemp", "rm", "cat"):
-            with self.subTest(tool=name):
-                self.assertIn(name, tools)
-                replacement = tool_dir / name
-                replacement.write_text("#!/bin/sh\nexit 77\n")
-                replacement.chmod(0o755)
-                with patch.dict(os.environ, {"PATH": str(tool_dir) + os.pathsep + os.environ["PATH"]}):
-                    with self.assertRaisesRegex(ValueError, "script or shim"):
-                        node_source_observation(
-                            gate_id, {"gate": {"id": gate_id}, "source": {"commit": "fixture"},
-                                      "contextDigest": "current-source"},
-                            root=ROOT, tools=tools, imports=[], python_packages=packages,
-                        )
-                replacement.unlink()
+        for gate_id, consumed in (
+            ("acceptance-planner-framework-self", ("bash", "mktemp", "rm", "cat")),
+            ("acceptance-boundary-framework-self", ("cat", "tr")),
+        ):
+            argv = gates[gate_id]["executionInputs"]["identityProbe"]["argv"]
+            tools = [argv[index + 1] for index, value in enumerate(argv) if value == "--tool"]
+            packages = [argv[index + 1] for index, value in enumerate(argv) if value == "--python-package"]
+            for name in consumed:
+                with self.subTest(gate=gate_id, tool=name):
+                    self.assertIn(name, tools)
+                    replacement = tool_dir / name
+                    replacement.write_text("#!/bin/sh\nexit 77\n")
+                    replacement.chmod(0o755)
+                    with patch.dict(os.environ, {"PATH": str(tool_dir) + os.pathsep + os.environ["PATH"]}):
+                        with self.assertRaisesRegex(ValueError, "script or shim"):
+                            node_source_observation(
+                                gate_id, {"gate": {"id": gate_id}, "source": {"commit": "fixture"},
+                                          "contextDigest": "current-source"},
+                                root=ROOT, tools=tools, imports=[], python_packages=packages,
+                            )
+                    replacement.unlink()
         original_distribution = importlib.metadata.distribution
         def missing_yaml(name):
             if name == "pyyaml":

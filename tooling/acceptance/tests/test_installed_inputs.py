@@ -7,6 +7,7 @@ import hashlib
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import threading
 import unittest
@@ -17,6 +18,36 @@ from tooling.acceptance.input_owners import installed_inputs
 
 
 class InstalledInputsTest(unittest.TestCase):
+    def test_git_template_bytes_and_selection_are_material(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            templates = root / "templates"
+            templates.mkdir()
+            content = templates / "description"
+            content.write_text("fixture one\n")
+            configuration = root / "gitconfig"
+            configuration.write_text(f'[init]\n\ttemplateDir = "{templates}"\n')
+            executable = Path(shutil.which("git"))
+            with patch.dict(os.environ, {
+                "GIT_CONFIG_GLOBAL": str(configuration), "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_TEMPLATE_DIR": str(templates),
+            }):
+                first = installed_inputs.git_fixture_initialization(executable, root)
+                metadata = content.stat()
+                content.write_text("fixture two\n")
+                os.utime(content, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+                second = installed_inputs.git_fixture_initialization(executable, root)
+                self.assertNotEqual(first, second)
+                replacement = root / "replacement"
+                shutil.copytree(templates, replacement)
+                with patch.dict(os.environ, {"GIT_TEMPLATE_DIR": str(replacement)}):
+                    self.assertNotEqual(
+                        second, installed_inputs.git_fixture_initialization(executable, root),
+                    )
+                with patch.dict(os.environ, {"GIT_TEMPLATE_DIR": "relative"}):
+                    with self.assertRaises(ValueError):
+                        installed_inputs.git_fixture_initialization(executable, root)
+
     def test_tree_digest_preserves_bytes_modes_links_references_and_exclusions(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "node_modules"

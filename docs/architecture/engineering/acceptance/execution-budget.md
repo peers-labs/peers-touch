@@ -626,6 +626,10 @@ Boundary 自检声明真实 review shell utilities 与 governance 的 Node impor
 governance 入口及其静态 UI authority 依赖统一记录 YAML、PostCSS、
 selector parser 与从 Desktop package 位置解析的 TypeScript。metadata 与
 workflow Owner 复用这份具体清单；其它 Gate 只声明自身实际加载的包。
+静态 Runner 自检单独记录其实际 Make 调用；Boundary 自检同时记录
+hard-rules 使用的 cat/tr。Git 安装输入还记录当前及临时夹具父目录的
+有效配置、实际模板选择与全部模板字节；模板原路径的内容改变也使旧证明失效。
+相对模板路径或条件配置不能获得该具体 Owner 的复用资格。
 Provisioning 自检声明 Selenium 的完整 Python 依赖及合成构建实际调用的 Make。
 这些自有临时夹具的配方来自同一源码与 Gate；真实设备、Profile 或服务
 输入不能因此得到源码复用资格。完整命令全部通过并完成原清理后才能复用。

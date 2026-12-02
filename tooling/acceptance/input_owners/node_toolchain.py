@@ -74,7 +74,7 @@ process.stdout.write(JSON.stringify({
 
 NODE_SOURCE_TOOLS = frozenset({
     "node", "python3", "sh", "bash", "env", "git", "rg", "dirname",
-    "sed", "sort", "mktemp", "rm", "cat", "cut", "awk", "ps", "sleep", "make",
+    "sed", "sort", "mktemp", "rm", "cat", "tr", "cut", "awk", "ps", "sleep", "make",
 })
 PACKAGE_NAME = re.compile(r"^(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$")
 
