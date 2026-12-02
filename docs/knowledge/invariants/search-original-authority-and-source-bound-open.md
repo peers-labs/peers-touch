@@ -209,6 +209,14 @@ capture previously returned focus to the input between a successful result-row
 focus assertion and Space delivery. Verify this boundary with
 `device_search_seed_test` and the original Native Search Journey.
 
+Submitting a retained query must first return selection and focus to the input.
+Use the existing paced semantic key sequence for the required ArrowUp presses,
+then observe that no result is active and the input has focus before recording
+Enter. Back-to-back key dispatch can read the previous React cursor before its
+focus frame commits and leave a result selected. Enter then opens that result
+instead of submitting. An unacknowledged input state must stop before Enter;
+never clear selection through a Store or fabricate a successful submit.
+
 The original business owner MUST authorize query, hydration and resolution.
 Derived indexes and unchanged content validators MUST NOT grant read rights.
 Unreadable parents suppress comments. Private plaintext and derived tokens

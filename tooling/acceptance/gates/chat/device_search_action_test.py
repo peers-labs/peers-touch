@@ -59,12 +59,39 @@ class DeviceSearchActionTests(unittest.TestCase):
     def test_submit_consumes_retained_selection_before_recording_the_actual_enter(self):
         gate, client, events = self.gate()
         client.execute_script.return_value = 2
+        field = gate.field()
+        client.semantic_key_sequence.side_effect = lambda element, *keys: events.append(
+            ("keys", element, keys))
+        gate.wait_js.side_effect = lambda *_: events.append(("input-ready",))
         gate.submit_input(replay_name="submit")
         self.assertEqual(events, [
-            ("key", Keys.ARROW_UP), ("key", Keys.ARROW_UP),
+            ("keys", field, (Keys.ARROW_UP, Keys.ARROW_UP)), ("input-ready",),
             ("before", "submit", {"kind": "submit"}),
             ("key", Keys.ENTER), ("settled",), ("after", "submit"),
         ])
+
+    def test_submit_without_selection_still_requires_the_current_input_focus(self):
+        gate, client, events = self.gate()
+        client.execute_script.return_value = 0
+        gate.wait_js.side_effect = lambda *_: events.append(("input-ready",))
+        gate.submit_input(replay_name="submit")
+        client.semantic_key_sequence.assert_not_called()
+        self.assertEqual(events, [
+            ("input-ready",), ("before", "submit", {"kind": "submit"}),
+            ("key", Keys.ENTER), ("settled",), ("after", "submit"),
+        ])
+
+    def test_unsettled_selection_does_not_record_or_dispatch_enter(self):
+        gate, client, _ = self.gate()
+        client.execute_script.return_value = 3
+        gate.wait_js.side_effect = GateError("Search selection did not return to input")
+        with self.assertRaisesRegex(GateError, "selection did not return"):
+            gate.submit_input(replay_name="submit")
+        client.semantic_key_sequence.assert_called_once_with(
+            gate.field(), Keys.ARROW_UP, Keys.ARROW_UP, Keys.ARROW_UP)
+        gate.press.assert_not_called()
+        gate.replay.begin_action.assert_not_called()
+        gate.replay.finish_action.assert_not_called()
 
     def test_failed_before_observation_does_not_dispatch_or_retry_the_action(self):
         gate, client, _ = self.gate()
