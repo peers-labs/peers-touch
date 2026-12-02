@@ -893,7 +893,8 @@
         "SAL-D15"
       ],
       "governedPaths": [
-        "apps/desktop/src/pages/login/StationSwitcher.tsx",
+        "apps/desktop/src/pages/login/useStationRegistry.ts",
+        "apps/desktop/src/pages/login/useLoginSurface.ts",
         "apps/desktop/src-tauri/src/application/station_binding",
         "apps/desktop/src-tauri/src/infrastructure/station_registry.rs",
         "apps/desktop/src/services/desktop_api.ts",

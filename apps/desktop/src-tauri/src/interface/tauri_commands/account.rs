@@ -332,6 +332,10 @@ pub fn account_unlock(
         }
     };
 
+    if let Err(error) = auth_service::access_scope::<AuthSessionPayload>(&state.station) {
+        return error;
+    }
+
     // ── Token liveness check ───────────────────────────────────────────
     // The PIN may be correct, but the token it decrypts could already be
     // revoked or expired (Station may have restarted, kicked the device,

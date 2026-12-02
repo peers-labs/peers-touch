@@ -74,6 +74,17 @@ loggingOut
 mount the account gate or start account projection reads until teardown has
 completed.
 
+PIN verification stays in `pinGate` while the native command is pending.
+Failure keeps the same login surface mounted so it retains the selected account
+and displays the verification error. Only successful native verification enters
+`resolvingSession` and the authenticated reconciliation closure.
+
+After local PIN verification decrypts the saved token, Native resumes the
+persisted Station through the shared access-scope owner before checking the
+token against Station. The verified binding must match the active registry,
+device and lifecycle generation. Connection failure retains the encrypted
+session for retry; only explicit Station rejection clears it.
+
 The reducer stores substate on authenticated phases:
 
 | Substate | Values | Meaning |

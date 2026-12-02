@@ -2053,6 +2053,7 @@ export interface UserPreferences {
 
 export interface AccountIdentity {
   id: string;
+  actor_ptid?: string;
   provider: string;
   provider_user_id: string;
   name: string;
@@ -5110,6 +5111,19 @@ export interface StationDiscoveryResult {
   endpoint_peer_id: string;
   canonical_origin: string;
   entries: StationEntry[];
+}
+
+/** Verified preview only; no registry or active-binding mutation. */
+export interface StationProbeResult {
+  role: 'direct_station' | 'relay';
+  endpoint_peer_id: string;
+  canonical_origin: string;
+  stations: {
+    station_peer_id: string;
+    display_name?: string | null;
+    route_id: string;
+    endpoint_origin: string;
+  }[];
 }
 
 export type LocalStationCandidateSource = 'environment' | 'injected';
@@ -8191,6 +8205,7 @@ export const api = {
       status: 'pending' | 'action_required' | 'acknowledgement_pending' | 'cancelling' | 'completed' | 'failed' | 'expired';
       callback_url?: string;
       error?: string;
+      failure?: RustCommandError;
       access_decision?: AccessDecision;
     }>(
       'oauth2_poll_loopback',
@@ -9090,8 +9105,9 @@ export const api = {
   stationBindingComplete: () =>
     invokeRustDataFromStatus<void, StationBindingState>('station_binding_complete'),
 
-  stationAdd: (input: string) =>
-    invokeRustDataFromStatus<{ input: string }, StationDiscoveryResult>('station_add', { input }),
+  stationAdd: (input: string, expectedStationPeerId?: string) =>
+    invokeRustDataFromStatus<{ input: string; expected_station_peer_id?: string }, StationDiscoveryResult>(
+      'station_add', { input, expected_station_peer_id: expectedStationPeerId }),
 
   stationRemove: (stationPeerId: string) =>
     invokeRustDataFromStatus<
@@ -9104,7 +9120,7 @@ export const api = {
     >('station_remove', { station_peer_id: stationPeerId }),
 
   stationProbe: (input: string) =>
-    invokeRustDataFromStatus<{ input: string }, StationDiscoveryResult>('station_probe', { input }),
+    invokeRustDataFromStatus<{ input: string }, StationProbeResult>('station_probe', { input }),
 
   clientMeta: () =>
     invokeRustDataFromStatus<void, ClientMeta>('client_meta'),

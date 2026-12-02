@@ -680,7 +680,7 @@ class IdentityRuntime {
   };
 
   unlockWithPin = async (accountId: string, pin: string): Promise<void> => {
-    this.dispatch({ type: 'SESSION_RESOLVE_STARTED', source: 'live' });
+    this.dispatch({ type: 'PIN_REQUIRED', accountId });
     markLocalIdentityAction();
     let resp: Awaited<ReturnType<typeof api.accountUnlock>>;
     try {
@@ -690,6 +690,7 @@ class IdentityRuntime {
       this.dispatch({ type: 'PIN_REQUIRED', accountId });
       throw error;
     }
+    this.dispatch({ type: 'SESSION_RESOLVE_STARTED', source: 'live' });
     await runIdentityPipeline({
       reason: 'unlock',
       actorPtid: resp.actor_ptid ?? null,

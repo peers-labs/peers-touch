@@ -18,6 +18,7 @@ from tooling.acceptance.gates.station_access.desktop_oauth_native_e2e import (
     DesktopOAuthNativeGate,
     LEGACY_ACCOUNT_LOGIN_PROVIDER_FIELD_SELECTOR,
     OAUTH_AVATAR_URL,
+    auth_surface_geometry_matches_contract,
     find_people_scope_respects_client_boundary,
     is_native_tauri_url,
 )
@@ -152,30 +153,84 @@ class _FakeHoverRuntimeBinding:
 
 
 class DesktopOAuthNativeGateTest(unittest.TestCase):
-    def test_account_navigation_uses_the_navigation_owner_without_hash_reload(
-        self,
-    ) -> None:
+    def test_auth_layout_accepts_the_original_centered_logo_and_shared_edges(self) -> None:
+        self.assertTrue(auth_surface_geometry_matches_contract(self._auth_layout()))
+
+    def test_auth_layout_rejects_placeholder_branding_or_changed_tile(self) -> None:
+        for field, value in (("logoLoaded", False), ("logoSrc", "tauri://localhost/P.png")):
+            with self.subTest(field=field):
+                evidence = self._auth_layout()
+                evidence[field] = value
+                self.assertFalse(auth_surface_geometry_matches_contract(evidence))
+        for field, value in (("centerX", 160), ("radius", "8px"), ("border", "1px")):
+            with self.subTest(field=field):
+                evidence = self._auth_layout()
+                evidence["logo"][field] = value
+                self.assertFalse(auth_surface_geometry_matches_contract(evidence))
+
+    def test_auth_layout_rejects_misaligned_or_clipped_controls(self) -> None:
+        for node, field, value in (
+            ("station", "centerY", 615),
+            ("station", "right", 343),
+            ("station", "fontSize", "11px"),
+            ("back", "right", 80),
+            ("footer", "bottom", 658),
+        ):
+            with self.subTest(node=node, field=field):
+                evidence = self._auth_layout()
+                evidence[node][field] = value
+                self.assertFalse(auth_surface_geometry_matches_contract(evidence))
+
+    def test_auth_layout_requires_rendered_evidence(self) -> None:
+        self.assertFalse(auth_surface_geometry_matches_contract({}))
+        evidence = self._auth_layout()
+        evidence["logo"] = None
+        self.assertFalse(auth_surface_geometry_matches_contract(evidence))
+
+    @staticmethod
+    def _auth_layout() -> dict[str, object]:
+        return {
+            "surface": {"left": 0, "right": 360, "bottom": 640, "centerX": 180},
+            "logo": {"width": 96, "height": 96, "centerX": 180,
+                     "radius": "20px", "border": "0px", "shadow": "none"},
+            "logoLoaded": True, "logoSrc": "tauri://localhost/assets/peers-app-icon-original.png",
+            "logoAlt": "Peers", "logoFit": "contain", "tokenRadius": "20px",
+            "language": {"left": 12, "height": 28, "centerY": 610, "fontSize": "12px"},
+            "station": {"right": 348, "height": 28, "centerY": 610, "fontSize": "12px"},
+            "back": {"right": 348}, "footer": {"bottom": 640},
+            "horizontalOverflow": False,
+        }
+
+    def test_account_navigation_waits_for_visible_product_controls(self) -> None:
+        gate = DesktopOAuthNativeGate.__new__(DesktopOAuthNativeGate)
+        actions = []
+        session = SimpleNamespace(semantic_click=lambda element: actions.append(("click", element)))
+        def visible(_session, selector, *, timeout):
+            self.assertIs(_session, session)
+            self.assertGreater(timeout, 0)
+            actions.append(("visible", selector))
+            return selector
+        gate._wait_for_displayed = visible
+        gate._open_account_identity_via_product(session)
+        self.assertEqual(actions, [
+            (operation, selector)
+            for selector in (
+                '[data-action-id="primary-nav.settings"]',
+                '[data-settings-group="general"]',
+                '[data-settings-section="account"]',
+            )
+            for operation in ("visible", "click")
+        ])
         source = (
             REPO_ROOT
             / "apps/desktop/src/acceptance/station_access/harness.ts"
         ).read_text(encoding="utf-8")
-        method = source.split(
-            "async openAccountIdentity() {",
-            1,
-        )[1].split("async beginOAuthLogin", 1)[0]
+        self.assertNotIn("openAccountIdentity", source)
 
-        self.assertNotIn("window.location.hash", method)
-        self.assertIn(
-            "eventBus.publish(EVENT.NAVIGATION_REQUESTED",
-            method,
-        )
-        self.assertIn("resource: 'settings'", method)
-        self.assertIn("id: 'account'", method)
-
-    def test_chat_navigation_targets_the_production_role_button(self) -> None:
+    def test_chat_navigation_targets_the_production_action(self) -> None:
         self.assertEqual(
             CHAT_NAV_SELECTOR,
-            '[data-pt-primary-nav="chat"] [role="button"]',
+            '[data-action-id="primary-nav.chat"]',
         )
 
     def test_account_provider_targets_the_compact_identity_summary(self) -> None:

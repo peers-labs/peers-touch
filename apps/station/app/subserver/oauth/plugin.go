@@ -2,6 +2,8 @@ package oauth
 
 import (
 	"context"
+	"os"
+	"strings"
 
 	"github.com/peers-labs/peers-touch/station/frame/core/config"
 	"github.com/peers-labs/peers-touch/station/frame/core/option"
@@ -61,12 +63,21 @@ func init() {
 	accessgate.RegisterOAuthAvailability(configuredOAuthProviderAvailable)
 }
 
-// configuredOAuthProviderAvailable reports whether at least one enabled,
-// active provider has usable client credentials in the Station environment.
-// The access gate advertises third-party sign-in only while this holds.
+// configuredOAuthProviderAvailable includes both direct provider credentials
+// and the configured broker assertion verifier used by Desktop sign-in.
 func configuredOAuthProviderAvailable(_ context.Context) bool {
-	if !oauthOptions.Peers.Node.Server.Subserver.OAuth.Enabled {
+	config := oauthOptions.Peers.Node.Server.Subserver.OAuth
+	if !config.Enabled {
 		return false
+	}
+	if strings.TrimSpace(os.Getenv("PEERS_OAUTH_BRIDGE_SECRET")) != "" {
+		for _, provider := range config.Providers {
+			id := strings.ToLower(strings.TrimSpace(provider.ID))
+			if provider.Enabled && provider.Status == "active" &&
+				(id == "github" || id == "google") {
+				return true
+			}
+		}
 	}
 	return runtimeCredentialsAvailable()
 }

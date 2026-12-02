@@ -44,6 +44,10 @@ the session mirror and must project the non-interactive `resuming` shell.
 Auth-gate account projection reads may begin only after the Rust session and
 local runtime teardown completes.
 
+PIN verification MUST retain `pinGate` until Native returns success. Entering
+`resolvingSession` before verification unmounts the PIN surface and loses the
+selected account and failure message when the request is rejected.
+
 ## Why this is non-negotiable
 
 Desktop identity is visible in multiple places at once: account picker,
@@ -71,6 +75,9 @@ valid session.
 - `cd apps/desktop && pnpm run test -- identityLifecycle useAppLifecycle` — must prove `LOGOUT_REQUESTED` blocks session revalidation and auth-gate reads until teardown completes.
 - `cd apps/desktop && pnpm run test -- identityLifecycle useAppLifecycle` — must pass.
 - `cd apps/desktop && pnpm run check` — must pass.
+- `pnpm --dir apps/desktop exec vitest run src/kernel/identityRuntime.test.ts`
+  must keep the PIN surface mounted through delayed Native rejection and begin
+  authenticated reconciliation only after a successful unlock.
 - Manual acceptance: password login, PIN unlock, account switch, and renderer reload must all refresh `session.currentUser`, `accountIdentity`, and `knownAccounts` through the same authenticated-edge reconciliation closure.
 
 ## Crosswalks
