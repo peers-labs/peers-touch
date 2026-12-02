@@ -11,6 +11,9 @@ owns:
   - apps/mobile/src/runtimes/privateMomentsRuntime.test.ts
   - apps/mobile/src/runtimes/runtimeRegistry.ts
   - apps/mobile/src/runtimes/runtimeRegistry.test.ts
+  - apps/mobile/src/acceptance/actions.ts
+  - apps/mobile/src/acceptance/contracts.ts
+  - apps/mobile/src/acceptance/actions.privateSocial.test.ts
   - apps/mobile/src/services/gateways/momentsGateway.ts
   - apps/mobile/src/services/mobileCommands.ts
   - apps/station/app/subserver/social/application/federated_private_interaction.go
@@ -228,6 +231,11 @@ successful terminal state into an Appium transport failure. Reconciliation
 snapshot state, not another content read, owns observation of that terminal
 projection.
 
+Retained installations also accumulate Comment drafts, Reaction commands and
+read projections across runs. Returning that complete history for every
+single-Post wait can exceed the child response budget before the original
+receiver assertions execute.
+
 The Mobile Moments Gateway made the same mistake while reconciling a retained
 Search detail. Its catch-all conversion turned the original Runtime's terminal
 refusal into `PRIVATE_SOCIAL_READ_UNAVAILABLE`. The feed therefore reported a
@@ -354,6 +362,11 @@ briefly while Session refresh or Social ingress reconciliation completes.
   It calls the access-open point-read only while no matching terminal
   projection exists, and still requires receiver-visible feed absence plus
   restart non-resurrection.
+- Private Moments snapshot and reconciliation actions accept a response-only
+  `postId` selector; publication detection uses `publishOnly` before its Post ID
+  exists. The mixed Gate requests only the collection it observes. Native
+  reconciliation, stored history, global readiness and original UI/receiver
+  assertions remain complete. Unfiltered calls retain their existing result.
 - The Mobile Moments Gateway checks its current authenticated session and exact
   Native activation before observing a matching `DELETED_OR_REVOKED` projection.
   It returns a payload-free `PostDetailOutcome.DELETED` without another private
@@ -439,6 +452,10 @@ briefly while Session refresh or Social ingress reconciliation completes.
 - `test_cross_station_mobile_desktop_e2e.py` verifies that a reconciled terminal
   revocation projection is accepted without calling the access-open Mobile
   action.
+- `actions.privateSocial.test.ts` verifies response selection against the
+  observed retained-install scale, complete Native reconciliation, unchanged
+  stored data and unfiltered output. Mixed Gate tests retain publication UI
+  actions and require the single-Post selector on terminal-read observations.
 - `persists ordered revocation and closes every private post operation` also
   runs the real Gateway and feed reconciliation against the original Runtime
   tombstone. Terminal detail repair succeeds without another Native read, while

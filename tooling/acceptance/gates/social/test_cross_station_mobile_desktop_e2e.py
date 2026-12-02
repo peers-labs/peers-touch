@@ -343,7 +343,8 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
 
         gate._mobile_click = click
 
-        def mobile_action(_client_id: str, _action: str):
+        def mobile_action(_client_id: str, _action: str, payload):
+            self.assertEqual(payload, {"postId": "post-1"})
             retry_count = sum(
                 description == "Mobile private Comment retry"
                 for description, _ in clicks
@@ -461,7 +462,7 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
             gate._wait_for_mobile_reaction("sim-ios", "post-1")
 
     def test_revoked_mobile_read_uses_reconciled_terminal_projection(self) -> None:
-        actions: list[str] = []
+        actions: list[tuple[str, object]] = []
 
         class Runtime:
             @staticmethod
@@ -478,9 +479,9 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
         def mobile_action(
             _client_id: str,
             action: str,
-            _payload=None,
+            payload=None,
         ):
-            actions.append(action)
+            actions.append((action, payload))
             if action == "moments.private.reconcile":
                 return {
                     "reads": [{
@@ -510,7 +511,40 @@ class CrossStationMobileDesktopContractTest(unittest.TestCase):
                 "errorCode": "RESOURCE_DELETED",
             },
         )
-        self.assertEqual(actions, ["moments.private.reconcile"])
+        self.assertEqual(actions, [("moments.private.reconcile", {"postId": "post-1"})])
+
+    def test_mobile_publish_observes_only_publications_and_retains_ui_actions(self) -> None:
+        actions = []
+        clicks = []
+        snapshots = iter((
+            {"publish": [{"postId": "old-post", "state": "PUBLISHED"}]},
+            {"publish": [{
+                "postId": "new-post", "state": "PUBLISHED",
+                "textSha256": hashlib.sha256(b"hello").hexdigest(),
+            }]},
+        ))
+        gate = object.__new__(Gate)
+        gate.runtime = SimpleNamespace(
+            wait_until=lambda predicate, *_args, **_kwargs: predicate(),
+        )
+        gate._open_mobile_moments = lambda client: clicks.append(("open", client))
+        gate._mobile_click = lambda client, selector, description: clicks.append(description)
+        gate._mobile_set_value = lambda client, selector, text, description: clicks.append(text)
+
+        def mobile_action(client, action, payload):
+            actions.append((client, action, payload))
+            return next(snapshots)
+
+        gate._mobile_action = mobile_action
+        self.assertEqual(gate._publish_mobile_private_text_via_ui("sim-ios", "hello"), "new-post")
+        self.assertEqual(actions, [
+            ("sim-ios", "moments.private.snapshot", {"publishOnly": True}),
+            ("sim-ios", "moments.private.snapshot", {"publishOnly": True}),
+        ])
+        self.assertEqual(clicks, [
+            ("open", "sim-ios"), "Mobile Moment composer", "Mobile audience selector",
+            "Mobile FRIENDS audience", "hello", "Mobile Moment publish",
+        ])
 
     def test_revocation_restart_accepts_any_terminal_absence_state(self) -> None:
         self.assertTrue(

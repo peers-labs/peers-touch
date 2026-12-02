@@ -222,6 +222,7 @@ import type {
   MobileAcceptanceNamespace,
   PrivateMomentPublishActionOutput,
   PrivateMomentReadActionOutput,
+  PrivateMomentSnapshotActionInput,
   PrivateMomentSnapshotActionOutput,
   PublicRecoveryState,
   PublicReliabilityDraft,
@@ -1432,13 +1433,13 @@ export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
     ));
   },
 
-  'moments.private.reconcile': async () => {
+  'moments.private.reconcile': async (input) => {
     await reconcilePrivateMoments();
-    return sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot());
+    return sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot(), input);
   },
 
-  'moments.private.snapshot': async () => (
-    sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot())
+  'moments.private.snapshot': async (input) => (
+    sanitizePrivateMomentSnapshot(readPrivateMomentsSnapshot(), input)
   ),
 
   'moments.private.interaction.replay': async (input) => {
@@ -2648,11 +2649,26 @@ async function sanitizePrivateCommentPage(
 
 function sanitizePrivateMomentSnapshot(
   value: ReturnType<typeof readPrivateMomentsSnapshot>,
+  input?: PrivateMomentSnapshotActionInput,
 ): Promise<PrivateMomentSnapshotActionOutput> {
+  const postId = input?.postId === undefined
+    ? undefined
+    : requireString(input.postId, 'moments.private.snapshot.postId');
+  if (input?.publishOnly !== undefined && typeof input.publishOnly !== 'boolean') {
+    throw new Error('acceptance.mobile.invalidInput:moments.private.snapshot.publishOnly');
+  }
+  // Select the response before hashing retained history; Native reconciliation
+  // and the original runtime snapshot remain complete.
+  const matchesPost = (item: { postId?: string }) => (
+    postId === undefined || item.postId === postId
+  );
+  const includesPostDetail = (item: { postId: string }) => (
+    !input?.publishOnly && matchesPost(item)
+  );
   return Promise.all([
-    Promise.all(value.projections.map(sanitizePrivateMomentPublish)),
-    Promise.all(Object.values(value.postsById).map(sanitizePrivateMomentRead)),
-    Promise.all(value.commentDrafts.map(async (draft) => {
+    Promise.all(value.projections.filter(matchesPost).map(sanitizePrivateMomentPublish)),
+    Promise.all(Object.values(value.postsById).filter(includesPostDetail).map(sanitizePrivateMomentRead)),
+    Promise.all(value.commentDrafts.filter(includesPostDetail).map(async (draft) => {
       const draftIdSha256 = await digestText(draft.draftId);
       const textSha256 = await digestText(draft.text);
       if (!draftIdSha256 || !textSha256) {
@@ -2669,7 +2685,7 @@ function sanitizePrivateMomentSnapshot(
           : { retryAfterSeconds: draft.retryAfterSeconds }),
       };
     })),
-    Promise.all(value.reactionCommands.map(async (command) => {
+    Promise.all(value.reactionCommands.filter(includesPostDetail).map(async (command) => {
       const commandIdSha256 = await digestText(command.commandId);
       if (!commandIdSha256) {
         throw new Error('acceptance.mobile.invalidPrivateReactionCommand');
@@ -2703,6 +2719,7 @@ function sanitizePrivateMomentSnapshot(
     publishStateHistory: [...value.publishStateHistory],
     readStateHistoryByPostId: Object.fromEntries(
       Object.entries(value.readStateHistoryByPostId)
+        .filter(([id]) => !input?.publishOnly && (postId === undefined || id === postId))
         .map(([postId, states]) => [postId, [...states]]),
     ),
     report: value.lastReport

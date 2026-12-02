@@ -126,6 +126,17 @@ Unfiltered reads retain the complete history. Mixed Chat observers use these
 selectors to keep retained history out of the bounded child response without
 changing stored data, transport limits, or visible receiver assertions.
 
+Private Moments observations use `postId` on `moments.private.snapshot` and
+`moments.private.reconcile` to select the current Post's publication, reads,
+Comment drafts, Reaction commands and read-state history. Publication detection
+before the Post ID exists uses `publishOnly: true`; it returns the publication
+collection and omits Post detail. Both selectors affect only the sanitized
+response. Reconciliation still runs the complete Native operation, preserves
+the global readiness report, and leaves retained data unchanged. Calls without
+selectors retain the complete snapshot. Mixed Social observers use these
+selectors within the existing child-frame limit and retain every original UI
+action, receiver assertion and terminal-revocation check.
+
 Same-Station Chat and Social Gates prepare Actor identities through the
 parent-owned `mobile.social.actor-identity` capability. It reuses the retained
 preset seed for the verified Station and Actor. Installing a package preserves

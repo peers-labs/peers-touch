@@ -1147,6 +1147,11 @@ export interface BackupFixtureInventoryActionOutput {
   recoveryPrekeysAvailable: number;
 }
 
+export interface PrivateMomentSnapshotActionInput {
+  postId?: string;
+  publishOnly?: boolean;
+}
+
 export interface PrivateMomentSnapshotActionOutput {
   active: boolean;
   reconciling: boolean;
@@ -1623,11 +1628,11 @@ export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceCo
     output: PrivateMomentReadActionOutput;
   };
   'moments.private.reconcile': {
-    input: undefined;
+    input: PrivateMomentSnapshotActionInput | undefined;
     output: PrivateMomentSnapshotActionOutput;
   };
   'moments.private.snapshot': {
-    input: undefined;
+    input: PrivateMomentSnapshotActionInput | undefined;
     output: PrivateMomentSnapshotActionOutput;
   };
   'moments.private.interaction.replay': {

@@ -626,6 +626,7 @@ class Gate(AcceptanceGate):
         before = self._mobile_action(
             client_id,
             "moments.private.snapshot",
+            {"publishOnly": True},
         )
         before_ids = {
             str(item.get("postId"))
@@ -665,6 +666,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.snapshot",
+                {"publishOnly": True},
             )
             return next(
                 (
@@ -706,6 +708,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.reconcile",
+                {"postId": post_id},
             )
             terminal_read = next(
                 (
@@ -964,6 +967,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.reconcile",
+                {"postId": post_id},
             )
             drafts = snapshot.get("commentDrafts")
             if not isinstance(drafts, list):
@@ -1269,6 +1273,7 @@ class Gate(AcceptanceGate):
             snapshot = self._mobile_action(
                 client_id,
                 "moments.private.reconcile",
+                {"postId": post_id},
             )
             commands = snapshot.get("reactionCommands")
             if not isinstance(commands, list):
