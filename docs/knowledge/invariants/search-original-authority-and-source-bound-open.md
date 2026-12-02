@@ -86,6 +86,14 @@ Resolved credential values still fail even inside a declared public field.
 Synthetic writer mocks cannot prove that the actual writer preserves these
 identities; use the real writer/redactor and cross-language round trip.
 
+No-store is a read/cache policy, not a private-content classification. Both
+original recorder scrub sites must match Portal's `requiresCommonRow`: retain
+original text only for `station.social.public` / `social.station.public.read`,
+a `social:public:\S+` authority and its valid post or same-authority comment
+anchor/parent. Keep no-store and the complete read vector unchanged. Private,
+unknown and malformed lookalikes still require verified pre-write common input;
+the exporter must not invent public titles or alter frozen artifacts.
+
 The original Search Gate freezes its bounded journal through that same writer
 before terminal client cleanup. The report holds its reference and counts, never
 redacted in-memory frame/entry lists as replay input. Keep every recorded frame's
