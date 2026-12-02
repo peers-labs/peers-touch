@@ -382,14 +382,25 @@ return {
             raise GateError("native Social Search has no current presented result page")
         return result["page"]
 
-    def select(self, kind: str) -> None:
+    def select(self, kind: str, *, replay_name: str | None = None) -> None:
         self.open_search()
+        pending = self.replay.begin_action(replay_name + "_filter", {
+            "kind": "filter", "filterId": kind,
+        }) if replay_name else None
         self.receiver.find_element(f'[data-search-filter="{kind}"]', 20).click()
-        self.fill(self.query)
+        if pending:
+            self.settled()
+            self.replay.finish_action(pending)
+        self.fill(self.query, replay_name=replay_name + "_query" if replay_name else None)
         # Reapply the real filter submit boundary: Enter on a retained keyboard
         # selection opens that row instead of submitting the current query.
+        pending = self.replay.begin_action(replay_name + "_submit_filter", {
+            "kind": "filter", "filterId": kind,
+        }) if replay_name else None
         self.receiver.find_element(f'[data-search-filter="{kind}"]', 20).click()
         self.settled()
+        if pending:
+            self.replay.finish_action(pending)
 
     def item(self, resource_id: str) -> dict:
         page = self.page()
@@ -482,7 +493,7 @@ return {
         }
 
     def mixed(self) -> None:
-        self.select("all")
+        self.select("all", replay_name="mixed_all")
         for text in (self.public_text, self.private_text, self.public_comment_text,
                      self.private_comment_text, self.query + " 原始正文"):
             self.wait_js(
@@ -519,10 +530,10 @@ return {
             )
         ))
         self.receiver.find_element(".pt-search-info").click()
-        self.select("messages")
+        self.select("messages", replay_name="mixed_messages")
         self.visible("messages_filter", lambda: self.query + " 原始正文" in self.rows()
                      and self.public_text not in self.rows() and self.private_text not in self.rows())
-        self.select("social")
+        self.select("social", replay_name="mixed_social")
         self.visible("social_filter", lambda: self.public_text in self.rows()
                      and self.private_text in self.rows()
                      and self.query + " 原始正文" not in self.rows())
@@ -531,12 +542,14 @@ return {
         original_query = self.query
         try:
             self.query = f"new-public-{self.token}"
-            self.select("social")
+            self.select("social", replay_name="social_pagination_start")
             self.wait_js("document.querySelectorAll('.pt-search-row').length === 20",
                          "first original no-store Social page", timeout=90)
+            pending = self.replay.begin_action("social_pagination_more", {"kind": "more"})
             self.receiver.find_element(".pt-search-more", 20).click()
             self.wait_js("document.querySelectorAll('.pt-search-row').length === 2",
                          "continued original no-store Social page")
+            self.replay.finish_action(pending)
             self.reconcile_continuity("social_pagination")
             self.visible("social_pagination", lambda: (
                 len(self.receiver.find_elements(".pt-search-row")) == 2
@@ -544,7 +557,7 @@ return {
             ))
         finally:
             self.query = original_query
-        self.select("social")
+        self.select("social", replay_name="social_pagination_return")
 
     def original_open_return(self) -> None:
         for name, resource_id, text in (
@@ -553,7 +566,7 @@ return {
             ("public_old_comment", self.public_comment, self.public_comment_text),
             ("private_old_comment", self.private_comment, self.private_comment_text),
         ):
-            self.select("social")
+            self.select("social", replay_name=name + "_search")
             item = self.item(resource_id)
             resource = item["resource"]
             comment = "comment" in name
