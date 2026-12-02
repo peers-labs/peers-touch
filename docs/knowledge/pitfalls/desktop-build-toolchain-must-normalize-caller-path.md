@@ -165,3 +165,9 @@ must cancel, release temporary files and the lock, and record FAILED. The warm
 input receipt stays unchanged. An earlier outer deadline retains its original
 exception instance and attribution; process cleanup failure stays typed.
 These checks enforce the declared budget, not a new performance objective.
+The outer receipt case starts its three-second-or-shorter limit at receipt
+replacement, after the real tool initialization and input checks. The limit
+stays shorter than the remaining eight-second build budget. This ensures the
+case reaches the synchronous operation it must test. The separate outer
+cancellation case still guards the entire build; both retain exception identity,
+failure diagnostics and cleanup assertions.
