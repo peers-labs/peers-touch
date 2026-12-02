@@ -772,6 +772,42 @@ class BehaviorRuleTests(unittest.TestCase):
             selected,
         )
 
+    def test_shared_simulator_self_tests_select_only_framework_obligations(self) -> None:
+        for path in (
+            "tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
+            "tooling/acceptance/provisioners/__init__.py",
+        ):
+            with self.subTest(path=path):
+                projection = MODULE.plan(ROOT / "tooling/acceptance", [path])
+                selected = {gate["id"] for gate in projection["selected_gates"]}
+                self.assertIn("acceptance-runtime-provisioning-self", selected)
+                self.assertTrue(all(
+                    gate.get("environment", "local") == "local"
+                    for gate in projection["selected_gates"]
+                ), selected)
+
+    def test_mobile_shell_checker_selects_static_proof_and_preserves_product_impact(self) -> None:
+        for path in (
+            "apps/mobile/scripts/check-mobile-shell-contracts.py",
+            "apps/mobile/scripts/check_mobile_shell_contracts_test.py",
+            "tooling/acceptance/gates/mobile/contract_static.py",
+        ):
+            with self.subTest(path=path):
+                projection = MODULE.plan(ROOT / "tooling/acceptance", [path])
+                selected = {gate["id"] for gate in projection["selected_gates"]}
+                self.assertTrue({"mobile-contract-static", "mobile-hard-cut-static"} <= selected)
+                self.assertTrue(all(
+                    gate.get("environment", "local") == "local"
+                    for gate in projection["selected_gates"]
+                ), selected)
+                plan = MODULE.plan(ROOT / "tooling/acceptance",
+                    ["tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
+                     path, "tooling/acceptance/provisioners/mobile_simulator.py"],
+                )
+                mixed = {gate["id"] for gate in plan["selected_gates"]}
+                self.assertIn("mobile-simulator-runtime-lifecycle-e2e", mixed)
+                self.assertIn("chat-lifecycle-mixed-client-same-station-e2e", mixed)
+
     def test_mobile_station_runtime_selects_station_lifecycle_proof(self) -> None:
         selected = self.selected_ids(
             "apps/mobile/src/runtimes/stationRuntime.ts"
@@ -780,6 +816,27 @@ class BehaviorRuleTests(unittest.TestCase):
         self.assertIn("mobile-simulator-runtime-lifecycle-e2e", selected)
         self.assertIn("mobile-simulator-station-lifecycle-e2e", selected)
         self.assertNotIn("mobile-native-lifecycle-e2e", selected)
+
+    def test_concrete_simulator_journey_sources_retain_native_proof(self) -> None:
+        expectations = {
+            "simulator_e2e.py": {
+                "mobile-simulator-access-e2e", "mobile-simulator-runtime-lifecycle-e2e",
+                "mobile-simulator-platform-e2e",
+            },
+            "simulator_access_e2e.py": {"mobile-simulator-access-e2e"},
+            "simulator_lifecycle_e2e.py": {"mobile-simulator-runtime-lifecycle-e2e"},
+        }
+        for name, required in expectations.items():
+            with self.subTest(path=name):
+                selected = self.selected_ids(f"tooling/acceptance/gates/mobile/{name}")
+                self.assertTrue(required <= selected, selected)
+                projection = MODULE.plan(ROOT / "tooling/acceptance", [
+                    "tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
+                    f"tooling/acceptance/gates/mobile/{name}",
+                ])
+                self.assertTrue(required <= {
+                    gate["id"] for gate in projection["selected_gates"]
+                })
 
     def test_mobile_service_bindings_select_all_runtime_consumers(self) -> None:
         selected = self.selected_ids(

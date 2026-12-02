@@ -63,6 +63,11 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
     未暂存与未跟踪改动，`--changed-file` 只能核对，不能替换真实差异。
     Feature owners 已声明的产品路径缺少 Registry 映射时报告
     `BUSINESS_INJECTION_REQUIRED`。无义务报告 `NOT_APPLICABLE`，不证明完成。
+    共享注册入口与合成 Provisioner 自验映射到框架检查；具体 producer、业务
+    Oracle、Environment 和产品源码保留其业务 Gate。静态合同检查器及其自验
+    由原静态 Gate 验证，不因文件名或领域归属自动拉起原生旅程。
+    同时包含自验与业务实现的改动仍保留业务义务；显式 completion/full 或
+    固定 Session 的义务不随普通增量映射缩减。
 11. **Suite lifecycle before Scenario execution** — 共享服务、Actor、客户端、
     设备、存储或登录态的多场景 Task 必须声明 `runtimeReuse`。昂贵资源在
     Task/Suite scope 创建一次，Scenario attach-only，并以真实产品动作和
@@ -549,6 +554,11 @@ Coverage 从所有 Feature 文件取得分母，领域顺序只控制显示；�
 Feature 进入 shared 组，不能任选最后一个领域或删除该责任。
 一次报告只取得一个源码快照、逐唯一 Gate 核验一次，发布前复验源码稳定；
 这种单次投影复用不能跨报告保留输入或证据身份。
+当前 Coverage 报告通过既有 ArtifactSession 发布为外部 Evidence Store 的
+`acceptance-coverage-report` / `report`，不得写回 tracked 源码使刚读取的证据
+失效。报告发布自身是 `NOT_APPLICABLE`，不替代表内各 Gate 的正式证明。
+仓库内 coverage-report.md 是随声明变更人工审查并提交的文档快照；当前证据
+状态以外部报告为准。
 
 Evidence Store 的阻塞锁等待统一使用非阻塞 OS 尝试与有限保护，最大 60 秒；
 显式较短保护和已有执行 owner deadline 优先生效。每个已观察阶段记录实际

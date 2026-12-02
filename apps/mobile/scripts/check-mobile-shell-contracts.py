@@ -830,6 +830,21 @@ def web_credential_references(mobile_root: Path) -> list[str]:
     return references
 
 
+def validate_mobile_feature_ids(capabilities: list[dict], acceptance_root: Path) -> None:
+    feature_ids = {
+        identity
+        for capability in capabilities
+        for identity in capability.get("features", [])
+        if identity.startswith("mobile-")
+    }
+    if feature_ids != EXPECTED_FEATURES:
+        raise ValueError(f"Mobile Feature IDs differ: {sorted(feature_ids)}")
+    for identity in sorted(feature_ids):
+        feature = load_json(acceptance_root / "features" / f"{identity}.yaml")
+        if feature.get("id") != identity:
+            raise ValueError(f"Mobile Feature identity differs: {identity}")
+
+
 def validate() -> None:
     domain = load_json(ACCEPTANCE_ROOT / "domains" / "mobile.yaml")
     if domain.get("id") != "mobile":
@@ -844,14 +859,7 @@ def validate() -> None:
             f"Mobile Capability IDs differ: {sorted(capability_ids)}"
         )
 
-    feature_ids = {
-        load_json(path).get("id")
-        for path in (
-            ACCEPTANCE_ROOT / "features"
-        ).glob("mobile-*.yaml")
-    }
-    if feature_ids != EXPECTED_FEATURES:
-        raise ValueError(f"Mobile Feature IDs differ: {sorted(feature_ids)}")
+    validate_mobile_feature_ids(capabilities, ACCEPTANCE_ROOT)
 
     environment = load_json(
         ACCEPTANCE_ROOT / "environments" / "mobile-native.yaml"

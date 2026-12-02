@@ -76,6 +76,10 @@ The Plan is a declaration, not completion evidence. Development self-checks use
 `--execution-policy development` and focused Gates. Empty obligations are
 `NOT_APPLICABLE`; unmapped declared product owners require business injection.
 
+`make acceptance-coverage-report` publishes the current projection as the external
+`acceptance-coverage-report` / `report` artifact. It preserves tracked source;
+the committed coverage report is a reviewed declaration snapshot.
+
 ## Setup
 
 Use the repository Acceptance environment when present:

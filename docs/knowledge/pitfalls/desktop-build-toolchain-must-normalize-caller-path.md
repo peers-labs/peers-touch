@@ -91,6 +91,11 @@ performs one terminal removal; deletion retries cannot hide a live writer.
 The operator configuration and real repository Hooks remain intact. Synthetic
 source changes, build-input invalidation, real process cancellation and all
 product assertions retain their original behavior and budgets.
+The Git fixture helper retains non-Git environment selections. Desktop build
+fixtures remove inherited `PT_ACCEPTANCE_PYTHON` from their own environment
+copy so their default and explicit-policy callers select the same
+`sys.executable`. A parent Runner alias must not change that test premise;
+the product owner continues to honor every explicit interpreter selection.
 
 ## How to detect a recurrence
 

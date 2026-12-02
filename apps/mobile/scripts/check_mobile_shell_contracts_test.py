@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +20,54 @@ if SPEC is None or SPEC.loader is None:
     raise RuntimeError(f"Unable to load Mobile Shell checker: {CHECKER_PATH}")
 CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
+
+class MobileFeatureCatalogTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        (self.root / "features").mkdir()
+        self.capabilities = CHECKER.load_json(
+            CHECKER.ACCEPTANCE_ROOT / "capabilities/mobile.yaml"
+        )["capabilities"]
+        for identity in CHECKER.EXPECTED_FEATURES:
+            shutil.copyfile(
+                CHECKER.ACCEPTANCE_ROOT / "features" / f"{identity}.yaml",
+                self.root / "features" / f"{identity}.yaml",
+            )
+
+    def test_standalone_packaging_does_not_expand_native_shell_contract(self) -> None:
+        shutil.copyfile(
+            CHECKER.ACCEPTANCE_ROOT / "features/mobile-swift-resource-packaging.yaml",
+            self.root / "features/mobile-swift-resource-packaging.yaml",
+        )
+        CHECKER.validate_mobile_feature_ids(self.capabilities, self.root)
+
+    def test_missing_native_capability_feature_is_rejected(self) -> None:
+        capabilities = json.loads(json.dumps(self.capabilities))
+        for capability in capabilities:
+            if "mobile-station-trust" in capability.get("features", []):
+                capability["features"].remove("mobile-station-trust")
+        with self.assertRaisesRegex(ValueError, "Mobile Feature IDs differ"):
+            CHECKER.validate_mobile_feature_ids(capabilities, self.root)
+
+    def test_unknown_native_capability_feature_is_rejected(self) -> None:
+        capabilities = json.loads(json.dumps(self.capabilities))
+        capabilities[0]["features"].append("mobile-unknown-native")
+        (self.root / "features/mobile-unknown-native.yaml").write_text(
+            '{"id":"mobile-unknown-native"}\n', encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "Mobile Feature IDs differ"):
+            CHECKER.validate_mobile_feature_ids(capabilities, self.root)
+
+    def test_missing_or_mismatched_native_feature_file_is_rejected(self) -> None:
+        path = self.root / "features/mobile-station-trust.yaml"
+        path.write_text('{"id":"unrelated"}\n', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Mobile Feature identity differs"):
+            CHECKER.validate_mobile_feature_ids(self.capabilities, self.root)
+        path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            CHECKER.validate_mobile_feature_ids(self.capabilities, self.root)
 
 
 class DeepLinkEmissionPartitionTest(unittest.TestCase):

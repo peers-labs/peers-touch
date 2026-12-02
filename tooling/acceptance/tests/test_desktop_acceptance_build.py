@@ -40,6 +40,7 @@ class DesktopAcceptanceBuildTests(unittest.TestCase):
         self.tools = directory / "tools"
         self.tools.mkdir()
         self.git_environment = synthetic_git_environment()
+        self.git_environment.pop("PT_ACCEPTANCE_PYTHON", None)
         (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\n")
         (self.root / "Makefile").write_text(
             "export PATH := /usr/bin:/bin:$(PATH)\n"

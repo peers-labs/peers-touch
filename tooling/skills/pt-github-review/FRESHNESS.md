@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-12-03
-covered_docs_hash: 4d6889ec2c761f2772ef33bf0ac0ae43c0537f4ba19f836cba07ea74d8f579f3
+covered_docs_hash: 4ee6c8bc8875abc69729f339854f3848a3dc69a12aa0b16db9cefa4ee3018f5c
 
 covered_docs:
   - AGENTS.md
@@ -44,6 +44,12 @@ empty scope and Make forwarding. Mobile mapping changes preserve native runtime
 proof obligations and give the existing Swift packaging tests their own source
 Gate. Coverage regeneration records that declaration; it supplies no simulator
 or release proof.
+Coverage now publishes through the existing external ArtifactSession and
+preserves tracked source. Shared synthetic Provisioner checks retain framework
+proof; concrete Journey sources retain native obligations. The Native Shell
+checker follows its existing capability-bound Feature set, and its own source
+changes select the original static proof producers. No original native
+assertion, explicit completion scope or full-scope obligation is removed.
 
 ## 2026-11-30 Retained Simulator Shutdown Review
 

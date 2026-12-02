@@ -80,7 +80,7 @@ templates, validators, and intentional fixtures only.
 - [e2e-execution-hook.md](e2e-execution-hook.md): implementation reuse, fixed E2E
   selection, original-owner enhancement, and manual/Agent preparation.
 - [domain-onboarding.md](domain-onboarding.md): business-domain onboarding.
-- [coverage-report.md](coverage-report.md): current coverage projection and gaps.
+- [coverage-report.md](coverage-report.md): reviewed declaration snapshot; generate the current proof projection with `make acceptance-coverage-report` and read its external `report` artifact.
 - [operation-language-design.md](operation-language-design.md): operation-language
   authority and derived execution.
 

@@ -29,6 +29,10 @@ class MobileContractStaticGate(AcceptanceGate):
     def run(self) -> dict[str, Any]:
         commands = [
             [
+                "python3", "-m", "unittest",
+                "apps/mobile/scripts/check_mobile_shell_contracts_test.py",
+            ],
+            [
                 "pnpm",
                 "--dir",
                 "apps/mobile",
