@@ -1726,7 +1726,10 @@ pub fn social_private_activate<R: Runtime>(
                                 session.actor_ptid(), material.epoch, material.master.as_bytes(),
                                 material.publication_revision(),
                             )
-                        })
+                        })?;
+                        crate::messaging::backup::handoff_confirmed_backup(
+                            &messaging_engine, &session, keyring,
+                        )
                     })
                 })
             })

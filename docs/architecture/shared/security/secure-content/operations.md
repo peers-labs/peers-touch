@@ -69,6 +69,17 @@ epoch. The revision receipt proves backup creation; only successful
 publication and inventory readback establish the availability of recovery
 PreKeys.
 
+Mobile activation also hands off a pending backup's master before PreKey
+maintenance when its persisted receipt is verified and Station still reports
+that exact revision and epoch as the unblocked head. The existing Native
+session and Messaging engine fence owns this handoff. The pending request stays
+intact until a retry verifies publication and live inventory. A missing receipt,
+superseded head or different device cannot install the pending material.
+
+Same-Station Desktop/Mobile Social proof uses each client's normal endpoint
+bootstrap. A disposable Desktop must not create a historical recovery revision
+for the retained Mobile actor; historical-recovery scenarios own that operation.
+
 ### 2.1 Accepted Client Publication Boundary
 
 Under accepted `SC-D20`, Native publishes and inventories Content PreKeys only

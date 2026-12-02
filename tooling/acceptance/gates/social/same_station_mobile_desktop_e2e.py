@@ -86,7 +86,6 @@ class Gate(MixedSocialGate):
                 self.report.add_actor(self.runtime.actor_runtime(client_id))
             station_id = require_same_station(self.runtime)
             source = self.runtime.source_identity()
-            self._prepare_desktop_private_keys(desktop_id)
             self._wait_for_mobile_private_prekeys(mobile_id)
             self._wait_for_mobile_social_projection(mobile_id)
             session = self.runtime.desktop_session(desktop_id)

@@ -121,6 +121,29 @@ class SameStationSocialContractTest(unittest.TestCase):
 
 
 class SameStationSocialActionTest(unittest.TestCase):
+    def test_retained_actor_backup_is_not_replaced_by_disposable_desktop(self):
+        gate = object.__new__(Gate)
+        runtime = SameStationSocialContractTest().runtime()
+        runtime.start_client = Mock()
+        runtime.actor_runtime = lambda client: client
+        runtime.source_identity = Mock(return_value={"commit": "checkpoint"})
+        runtime.cleanup = Mock(return_value={"cleanupErrors": []})
+        gate.runtime = runtime
+        gate.ledger = Mock()
+        gate.report = SimpleNamespace(runtime={}, add_actor=Mock())
+        gate.save_app_log = Mock()
+        gate._prepare_desktop_private_keys = Mock(
+            side_effect=AssertionError("retained backup must not be replaced"),
+        )
+        gate._wait_for_mobile_private_prekeys = Mock(
+            side_effect=GateError("receiver preparation boundary"),
+        )
+        with self.assertRaisesRegex(GateError, "receiver preparation boundary"):
+            gate.run()
+        gate._prepare_desktop_private_keys.assert_not_called()
+        gate._wait_for_mobile_private_prekeys.assert_called_once_with("sim-ios-peer")
+        runtime.cleanup.assert_called_once()
+
     def test_failed_runtime_scope_preserves_failure_and_releases_started_clients(self):
         gate = object.__new__(Gate)
         runtime = SameStationSocialContractTest().runtime()

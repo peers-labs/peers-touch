@@ -23,6 +23,7 @@ use crate::runtime::oauth::{
 use crate::secure_content::{
     proto::secure_content::v1::ContentPreKeyKind, transport::NativeSocialTransport,
 };
+use crate::secure_content::store::PrivateSocialStore;
 use crate::social::MobilePrivateSocialRuntime;
 
 use super::{
@@ -32,6 +33,68 @@ use super::{
 };
 
 const CHANGED: &str = "backup account, device or app visibility changed";
+
+// Activation owns the current Native session fence. Keep the pending upload
+// until publication and live inventory settle, even after this idempotent handoff.
+pub(crate) fn handoff_confirmed_backup(
+    engine: &MobileMessagingEngine,
+    session: &AuthenticatedNativeSession,
+    keyring: &PrivateSocialStore,
+) -> Result<(), String> {
+    let scope = RevisionScope {
+        station_peer_id: session.station_peer_id(),
+        actor_ptid: session.actor_ptid(),
+        device_id: session.device_id(),
+    };
+    let confirmed = engine.store().with_transaction(|tx| {
+        Ok(sqlite::pending_revision_status(tx, scope)?
+            .is_some_and(|pending| pending.receipt_verified))
+    })?;
+    if !confirmed {
+        return Ok(());
+    }
+    let head = get_proto(
+        session.station_origin(),
+        session.access_token(),
+        session.device_id(),
+        "/recovery/head",
+        &ReadRecoveryHeadRequest {},
+    )
+    .map_err(|error| error.to_string())?;
+    engine.store().with_transaction(|tx| {
+        install_confirmed_backup(tx, scope, &head, |pending| {
+            keyring.store_recovery_master_for_revision(
+                session.actor_ptid(),
+                pending.epoch(),
+                pending.master().as_bytes(),
+                Some(pending.revision_id()),
+            )
+        })
+    })
+}
+
+fn install_confirmed_backup(
+    tx: &rusqlite::Transaction<'_>,
+    scope: RevisionScope<'_>,
+    head: &RecoveryHead,
+    install: impl FnOnce(&PendingRevision) -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(status) = sqlite::pending_revision_status(tx, scope)? else {
+        return Ok(());
+    };
+    if !status.receipt_verified {
+        return Ok(());
+    }
+    let pending = sqlite::pending_revision(tx, scope)?
+        .ok_or("confirmed backup reservation is missing")?;
+    if pending.revision_id() != status.revision_id || pending.epoch() != status.epoch {
+        return Err("confirmed backup reservation identity changed".into());
+    }
+    if !pending.is_current(head) {
+        return Ok(());
+    }
+    install(&pending)
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -516,4 +579,73 @@ pub async fn messaging_acceptance_backup_inventory<R: Runtime>(
         .await
         .map_err(|_| MobileError::messaging("backup fixture inventory worker did not complete"))?
         .map_err(MobileError::messaging)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use messaging_core::proto::recovery::StoreRecoveryRevisionRequest;
+    use messaging_core::recovery::MessagingRecoveryArchive;
+    use messaging_core::store::MESSAGING_SCHEMA_SQL;
+    use prost::Message;
+
+    #[test]
+    fn confirmed_backup_handoff_requires_current_receipt_and_retains_retry() {
+        let mut db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(MESSAGING_SCHEMA_SQL).unwrap();
+        let archive = MessagingRecoveryArchive {
+            ptid: "ptid:alice".into(),
+            actor_identity_seed: [7; 32],
+            actor_profile_version: 1,
+            conversations: vec![], messages: vec![], authority_heads: vec![],
+            attachments: vec![], retention_floors: vec![],
+            redaction_tombstones: vec![], trust: vec![],
+        };
+        let scope = RevisionScope {
+            station_peer_id: "home", actor_ptid: &archive.ptid, device_id: "device-a",
+        };
+        let phrase = generate_recovery_phrase().unwrap();
+        let pending = PendingRevision::prepare(
+            scope, RecoveryHead::default(), &phrase, "backup-a", 1_000, &archive,
+        ).unwrap();
+        let head = RecoveryHead {
+            revision_id: "backup-a".into(), recovery_epoch: 1, writes_blocked: false,
+        };
+        let tx = db.transaction().unwrap();
+        assert!(sqlite::reserve_revision(&tx, scope, &pending).unwrap());
+        install_confirmed_backup(&tx, scope, &head, |_| panic!("unverified receipt installed")).unwrap();
+        let request = StoreRecoveryRevisionRequest::decode(pending.bytes()).unwrap();
+        let receipt = StoreRecoveryRevisionResponse {
+            revision_id: request.revision_id, recovery_epoch: request.recovery_epoch,
+            encrypted_archive_sha256: request.encrypted_archive_sha256,
+            created_at: Some(prost_types::Timestamp { seconds: 1, nanos: 0 }),
+            exact_replay: true,
+        };
+        assert!(sqlite::confirm_revision_receipt(&tx, scope, &pending, &receipt).unwrap());
+        install_confirmed_backup(
+            &tx, RevisionScope { device_id: "another-device", ..scope }, &head,
+            |_| panic!("another device installed"),
+        ).unwrap();
+        install_confirmed_backup(
+            &tx, scope, &RecoveryHead { revision_id: "newer".into(), recovery_epoch: 2, ..head.clone() },
+            |_| panic!("superseded backup installed"),
+        ).unwrap();
+        install_confirmed_backup(
+            &tx, scope, &RecoveryHead { writes_blocked: true, ..head.clone() },
+            |_| panic!("blocked backup installed"),
+        ).unwrap();
+        assert!(install_confirmed_backup(&tx, scope, &head, |_| Err("keyring unavailable".into())).is_err());
+        let keyring = PrivateSocialStore::in_memory("home", &archive.ptid).unwrap();
+        for _ in 0..2 {
+            install_confirmed_backup(&tx, scope, &head, |material| {
+                keyring.store_recovery_master_for_revision(
+                    &archive.ptid, material.epoch(), material.master().as_bytes(),
+                    Some(material.revision_id()),
+                )
+            }).unwrap();
+        }
+        assert_eq!(keyring.latest_recovery_publication(&archive.ptid).unwrap(), Some((1, "backup-a".into())));
+        assert_eq!(keyring.recovery_master(&archive.ptid, 1).unwrap().unwrap().as_slice(), pending.master().as_bytes());
+        assert_eq!(sqlite::pending_revision(&tx, scope).unwrap().unwrap().bytes(), pending.bytes());
+    }
 }
