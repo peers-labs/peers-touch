@@ -96,7 +96,10 @@ the primary error. After freezing, reject further capture and persistence rather
 than rewriting the immutable journal.
 
 Original captures keep their complete inline `rendering.originalObservation`
-through the live Journey. At journal publication, archive each observation
+through the live Journey. Row geometry, computed radius, selected state,
+background and shadow belong to that same before/after screenshot fence;
+an external post-step observation cannot substitute for the original sample.
+At journal publication, archive each observation
 through the same budgeted public transport and standard writer, binding it to
 its original capture name, screenshot, DOM and common input. Only after every
 archive and the journal persist successfully may the report replace the inline
