@@ -272,32 +272,32 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-ca1d370582a96255b9dba581",
-        "revision": 70,
-        "request": "原始 Search 回放在连续动作之间保留了两个完全一致的原始观察，却仅按画面编号匹配，第二步被拒绝。只连接相邻且完整 owner、读取、呈现、视口、环境和返回上下文完全一致的原始观察，保留全部画面与动作身份；真实变化必须拒绝跨越。",
-        "requestRef": "pr193-original-observation-continuity:3312fe050fcd477093d58984ffe5d5faaa09de98",
+        "id": "feedback-202a12441e30f403d32f88f6",
+        "revision": 73,
+        "request": "原始 Native Search 观察没有记录当前帮助说明，Portal 因而缺少头部帮助按钮；共享帮助按钮只读公开当前说明，原始截图前后围栏一起采集，保留原始 header 对照。",
+        "requestRef": "pr193-search-original-header-observation:5b66766a567922e761e54e9174b7bf0b3c17c26e",
         "review": {
-          "sourceDigest": "437e0a0c0f76df6bfdc53315246a8f4b9e2d5c352da412350077ae316aa780d3",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-403/evidence.json",
-          "target": "保留已准入的完整搜索 UI 和原始动作连续性；按当前原始观察归档规则复审，布局、密度与实际操作语义不变"
+          "sourceDigest": "80eacb4d63647624650af9456a5bff0b0964cfe1d644ef54dc7dac8c18fc301a",
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-info-header-v3/evidence.json",
+          "target": "共享帮助按钮保留同一外观、交互与当前宿主说明，只增加只读语义数据；原始观察将当前说明与截图一同围栏校验"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:trae-search",
-        "request": "依据现行设计哲学复审同一搜索目标，更新变更后规则摘要并继续原生搜索验证",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-403/evidence.json",
-        "sourceDigest": "437e0a0c0f76df6bfdc53315246a8f4b9e2d5c352da412350077ae316aa780d3",
-        "feedbackId": "feedback-ca1d370582a96255b9dba581",
+        "request": "依据当前设计哲学放行 Search 说明观察修复，继续当前源码原生验证",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-info-header-v3/evidence.json",
+        "sourceDigest": "80eacb4d63647624650af9456a5bff0b0964cfe1d644ef54dc7dac8c18fc301a",
+        "feedbackId": "feedback-202a12441e30f403d32f88f6",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/desktop/search-experience-contract.md",
-            "docs/knowledge/invariants/search-original-authority-and-source-bound-open.md"
+            "docs/client/common/ui-identity/README.md"
           ],
-          "sourceDigest": "9188fbea9a38c6b7a88457a85293eea479231869b0f7462a4e7dafac1166ba5a",
-          "judgment": "当前实际 Portal 的宽窄窗口、明暗主题、初始/空/加载/错误/恢复、键盘筛选、Space 和同一挂载调整窗口均已取证。共享面仍是完整临时浮层、固定轨道和紧凑结果，未新增底部工具或第二套 UI。原始观察只在全部档案与 journal 保存后缩为引用，全部断言、截图、动作和预算保持；失败保留数据并执行原清理。该规则更新允许继续生产验证，未替代当前源码原生业务或正式 Acceptance。"
+          "sourceDigest": "1118c6085567b1dcd1a10c4af290adf3d0bd4d3385b61487fca66639d8effc55",
+          "judgment": "已打开当前 Portal 宽窄窗口帮助截图并核对当前说明与实际浮层内容。历史 Native 样本只供原型呈现评审，不能作为当前源码业务证明。当前共享 UI 仍保持临时浮层、紧凑结果、头部说明和原有交互；只读属性不点击、不移动焦点、不增加业务入口。原生采集必须将当前说明放入原始观察围栏，禁止事后借用已点击的旧说明修补原始画面。原始当前源码 Journey 和正式 Acceptance 继续独立执行。"
         }
       }
     }

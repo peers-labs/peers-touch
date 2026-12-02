@@ -12,6 +12,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { StrictMode, act, type ReactNode } from 'react';
+import { UIProvider } from '@peers-touch/ui';
 import { GlobalSearchSurface } from './GlobalSearchSurface';
 import type {
   GlobalSearchSurfaceProps,
@@ -71,6 +72,7 @@ afterEach(() => {
     act(() => { container.parentElement?.removeChild(container); });
   }
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 
 function mount(node: ReactNode) {
@@ -83,6 +85,32 @@ function mount(node: ReactNode) {
 }
 
 describe('GlobalSearchSurface — region hooks', () => {
+  it('exposes the current host explanation without opening or focusing the popover', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    const info = { title: 'Current source', sections: [
+      { title: 'Read scope', paragraphs: ['Original current scope'], items: ['Visible source'] },
+    ] };
+    const intents = makeIntents();
+    mount(<UIProvider><GlobalSearchSurface
+      {...makeProps({ model: { ...sampleModel, info }, intents })} /></UIProvider>);
+    const button = document.querySelector<HTMLButtonElement>('.ptc-search-info')!;
+    const focused = document.activeElement;
+    expect(JSON.parse(button.dataset.searchInfo!)).toEqual(info);
+    expect(document.querySelector('.ptc-search-popover')).toBeNull();
+    const updated = { ...info, sections: [
+      { title: 'Updated scope', paragraphs: ['Qualified replacement scope'] },
+    ] };
+    act(() => { mountedRoot!.render(<StrictMode><UIProvider><GlobalSearchSurface
+      {...makeProps({ model: { ...sampleModel, info: updated }, intents })} /></UIProvider></StrictMode>); });
+    expect(JSON.parse(document.querySelector<HTMLButtonElement>('.ptc-search-info')!
+      .dataset.searchInfo!)).toEqual(updated);
+    expect(document.activeElement).toBe(focused);
+    expect(document.querySelector('.ptc-search-popover')).toBeNull();
+    for (const intent of Object.values(intents)) expect(intent).not.toHaveBeenCalled();
+  });
+
   it('renders ptc-* class on overlay and body', () => {
     const container = mount(<GlobalSearchSurface {...makeProps()} />);
     const overlay = container.querySelector('.ptc-search-overlay');

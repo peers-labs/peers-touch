@@ -509,6 +509,7 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
                   </div>
                 }>
                   <button type="button" className={regionClass('ptc-search-info', hooks, 'infoButton')}
+                    data-search-info={JSON.stringify(model.info)}
                     aria-label={t('search.moreInfo')} title={t('search.moreInfo')}><Glyph kind="info" /></button>
                 </PeersPopover>
               </span>
