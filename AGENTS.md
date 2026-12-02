@@ -241,6 +241,11 @@ Use domain-specific loggers only (see platform docs for specifics).
 - Committed docs, plans, prompts, reports, knowledge, skills, fixtures, and
   configuration must not contain paths rooted in a developer or CI user's home.
 - Use repo-relative paths for repository content.
+- Preserve original source-path identities in dated historical evidence under
+  `docs/context/implementation-reports/`; do not rewrite those originals to
+  satisfy portability checks. They are historical evidence, not current
+  execution instructions. Current conclusions and executable configuration
+  still require portable paths.
 - Use `<repo-root>`, `<workspace-root>`, `<runtime-home>`, or `$HOME` only when
   a portable placeholder is semantically required.
 - Runtime worktree verification may use the real absolute path, but persisted

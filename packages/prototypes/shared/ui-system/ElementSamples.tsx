@@ -22,8 +22,8 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarGroup,
   Badge, Block, BrandMark, Breadcrumb, Button, CalendarView, CallControl, Card, Carousel, Center, Checkbox,
-  CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker,
-  ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, CopyButton, DataTable,
+  CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff,
+  ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, ConversationIndex, ConversationIndexTarget, CopyButton, DataTable,
   DateField, DateRangeField, DateTimeField, DateTimeRangeField, Descriptions, DiagramPreview,
   Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, FeedbackHost, Field, FieldFrame,
   FileDropzone, FilePicker, FileTypeGlyph, Flex, FloatingPanel, Form, FormField, FormFooter,
@@ -123,10 +123,14 @@ function InputStage({ c, id }: StageProps) {
       <TextField appearance="search" reveal density="comfortable" value={query} onValueChange={setQuery}
         disabled={c.disabled} aria-label="局部搜索" leading={<Icon iconId="search" size={18} />}
         placeholder={c.L('搜索联系人', '按姓名搜索已添加的联系人')} />
+      <TextField framing="inline-edit" characterCount maxLength={30}
+        value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑名称" />
     </>;
     case 'TextArea': return <>
       <TextArea value={c.L('周末把薄荷分了三盆。', '长文案条件下换成一段明显更宽的多行占位，检验自适应高度与字数。')}
         onChange={() => undefined} disabled={c.disabled} characterCount maxLength={120} minimumRows={3} aria-label="动态正文" />
+      <TextArea framing="inline-edit" characterCount maxLength={120} minimumRows={2}
+        value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑说明" />
       <FieldFrame appearance="composer">
         <IconButton actionId="el.composer.attach" iconId="folder-open" label="添加附件" emphasis="quiet" availability={c.unavailable} />
         <TextArea value={text} onValueChange={setText} disabled={c.disabled} framing="embedded" density="comfortable"
@@ -177,15 +181,25 @@ function SelectionStage({ c, id }: StageProps) {
   switch (id) {
     case 'Checkbox': return <>
       <Checkbox checked={on} onCheckedChange={setOn} disabled={c.disabled} label={c.L('同时通知管理员', '跨站点广播给所有具备管理权限的设备成员')} />
-      <Checkbox indeterminate checked={false} disabled label="部分子项已选" /></>;
+      <Checkbox indeterminate checked={false} disabled label="部分子项已选" />
+      <Checkbox presentation="row" checked={on} onCheckedChange={setOn} disabled={c.disabled}>
+        <Text truncate>{c.L('批量选择话题', '长话题标题与原生勾选控件保持在同一行，并保留完整选择语义')}</Text>
+      </Checkbox>
+    </>;
     case 'CheckboxGroup': return <CheckboxGroup value={checks} onValueChange={v => setChecks(v as string[])}
       options={[{ value: 'mention', label: '提及' }, { value: 'invite', label: '邀请' }, { value: 'reaction', label: '回应' }]} />;
     case 'RadioGroup': return <RadioGroup value={radio} onValueChange={v => setRadio(String(v))}
       options={[{ value: 'warm', label: '暖纸' }, { value: 'pine', label: '松绿' }, { value: 'night', label: '夜航' }]} />;
     case 'Switch': return <Switch checked={on} onCheckedChange={setOn} disabled={c.disabled}
       label={c.L('消息通知', '在联邦连接与本机通道上同时开启提及提醒')} />;
-    case 'Select': return <Select value={choice} onValueChange={v => setChoice(String(v))} appearance="ghost" aria-label="自动锁定"
-      options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: '5 分钟后' }, { value: 'never', label: '永不' }]} />;
+    case 'Select': return <div style={{ width: '100%', minWidth: 0 }}>
+      <Field label="表单选择">
+        <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} aria-label="表单自动锁定"
+          options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留当前未保存的配置草稿和任务上下文') }, { value: 'never', label: '永不' }]} />
+      </Field>
+      <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} appearance="ghost" aria-label="行内自动锁定"
+        options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留草稿') }, { value: 'never', label: '永不' }]} />
+    </div>;
     case 'Segmented': return <Segmented value={seg} onValueChange={v => setSeg(String(v))}
       options={[{ value: 'all', label: '全部' }, { value: 'circle', label: '生活圈' }, { value: 'following', label: '关注' }]} />;
     case 'ToggleGroup': return <ToggleGroup label="投递方式" value={toggles} onValueChange={setToggles}
@@ -324,9 +338,12 @@ function DataStage({ id }: { id: string }) {
     case 'ListItemMeta': return listMeta;
     case 'ListItem': return <ListItem actions={<Button actionId="el.li.remove" emphasis="quiet" tone="danger" density="compact" label="移除" />}>
       <ListItemMeta title="小区生活群" description="32 分钟前" /></ListItem>;
-    case 'DataTable': return <DataTable rows={DEVICE_ROWS} rowKey="id"
-      columns={[{ id: 'model', label: '设备', value: 'model', width: 180 },
-        { id: 'last', label: '上次活跃', value: 'last', width: 160 }]} />;
+    case 'DataTable': return <DataTable rows={DEVICE_ROWS} rowKey="id" presentation="embedded" responsive="collapse"
+      aria-label="设备表格"
+      columns={[
+        { id: 'model', label: '设备', value: 'model', compactSummary: row => `上次活跃 · ${row.last}` },
+        { id: 'last', label: '上次活跃', value: 'last', width: 160, compactHidden: true },
+      ]} />;
     case 'VirtualList': return <VirtualList height={132} rowHeight={36}
       items={Array.from({ length: 40 }, (_, i) => `联系人 ${i + 1}`)} itemKey={item => item}
       renderItem={item => <ListItem><Text>{item}</Text></ListItem>} />;
@@ -343,22 +360,40 @@ const DATA_IDS = ['List', 'ListItem', 'ListItemMeta', 'DataTable', 'VirtualList'
 const DATA: Record<string, Renderer> = Object.fromEntries(DATA_IDS.map(id => [id, () => <DataStage id={id} />]));
 
 /* ── navigation ───────────────────────────────────────────────────────── */
-function NavStage({ id }: { id: string }) {
+function NavStage({ id, c }: StageProps) {
   const [nav, setNav] = useState('general');
   const [treeNode, setTreeNode] = useState('privacy');
+  const [disclosed, setDisclosed] = useState(false);
+  const [draft, setDraft] = useState('');
   switch (id) {
     case 'Tabs': return <Tabs items={[
       { id: 'a', label: '通用', content: <Text tone="secondary">通用设置面板。</Text> },
       { id: 'b', label: '网络', content: <Text tone="secondary">网络设置面板。</Text> }]} />;
-    case 'Accordion': return <Accordion defaultExpanded={['q1']} items={[
-      { id: 'q1', title: '什么是联邦身份？', content: <Text tone="secondary">一对本地密钥与站点句柄。</Text> },
+    case 'Accordion': return <Accordion style={{ width: '100%' }} defaultExpanded={['q1']} items={[
+      { id: 'q1', title: c.L('什么是联邦身份？', '什么是联邦身份，以及不同设备之间如何保持同一个身份与配置？'), content: <Text tone="secondary">一对本地密钥与站点句柄。</Text> },
       { id: 'q2', title: '离线时消息去哪？', content: <Text tone="secondary">暂存于对端站，上线后投递。</Text> }]} />;
-    case 'Collapsible': return <Collapsible title="展开高级选项"><Text tone="secondary">高级内容。</Text></Collapsible>;
+    case 'Collapsible': return <Collapsible style={{ width: '100%' }} open={disclosed} onOpenChange={setDisclosed}
+      motion="height" density="compact" appearance="inline"
+      title={c.L('高级选项', '高级选项：收起后保留当前未保存的配置，不影响正在执行的任务')}>
+      <Field label="配置草稿"><TextField aria-label="折叠配置草稿" value={draft} onValueChange={setDraft}
+        disabled={c.disabled} placeholder="收起再展开，内容保留" /></Field>
+    </Collapsible>;
     case 'Breadcrumb': return <Breadcrumb items={[{ id: 'b1', label: '设置', href: '#' }, { id: 'b2', label: '网络' }, { id: 'b3', label: '联邦' }]} />;
     case 'Steps': return <Steps items={[
       { id: 's1', title: '核验', state: 'completed' }, { id: 's2', title: '配对', state: 'current' }, { id: 's3', title: '完成', state: 'pending' }]} />;
     case 'SideNav': return <div style={{ maxWidth: 200 }}><SideNav value={nav}
       items={[{ id: 'general', label: '通用', onActivate: () => setNav('general') }, { id: 'network', label: '网络', onActivate: () => setNav('network') }]} /></div>;
+    case 'ConversationIndex': return <div style={{ height: 280, width: '100%', display: 'flex', gap: 24, overflow: 'hidden' }}>
+      <ConversationIndex items={Array.from({ length: c.long ? 1000 : 12 }, (_, index) => ({
+        id: String(index),
+        label: c.L(`任务 ${index + 1}：整理本周进展`, '检查附件、回复摘要与原始消息的定位结果。'),
+        description: '已整理进展，原始回复保留在当前会话。',
+      }))} activeId={nav} onNavigate={setNav} disabled={c.disabled}
+        label="定位会话任务" listLabel="会话任务列表" />
+      <ConversationIndexTarget located={nav !== 'general'} style={{ padding: 12, flex: 1, alignSelf: 'center', minWidth: 0 }}>
+        <Text>当前定位：{nav === 'general' ? '尚未选择' : `任务 ${Number(nav) + 1}`}</Text>
+      </ConversationIndexTarget>
+    </div>;
     case 'Tree': return <div style={{ maxWidth: 240 }}><Tree label="隐私设置目录" selectedId={treeNode} onSelect={setTreeNode}
       nodes={[
         { id: 'privacy', label: '隐私', children: [
@@ -374,8 +409,8 @@ function NavStage({ id }: { id: string }) {
     default: return null;
   }
 }
-const NAV_IDS = ['Tabs', 'Accordion', 'Collapsible', 'Breadcrumb', 'Steps', 'SideNav', 'Tree', 'SectionNav', 'PageHeader', 'NavigationToggle'];
-const NAVIGATION: Record<string, Renderer> = Object.fromEntries(NAV_IDS.map(id => [id, () => <NavStage id={id} />]));
+const NAV_IDS = ['Tabs', 'Accordion', 'Collapsible', 'Breadcrumb', 'Steps', 'SideNav', 'ConversationIndex', 'Tree', 'SectionNav', 'PageHeader', 'NavigationToggle'];
+const NAVIGATION: Record<string, Renderer> = Object.fromEntries(NAV_IDS.map(id => [id, c => <NavStage c={c} id={id} />]));
 
 /* ── layout ───────────────────────────────────────────────────────────── */
 function LayoutStage({ id }: { id: string }) {
@@ -394,10 +429,18 @@ function LayoutStage({ id }: { id: string }) {
     case 'Layout':
     case 'Header': return <div style={{ height: 168 }}><Layout header={<Box tone="primary">头部</Box>} sidebar={<Box>侧栏</Box>}>
       <div style={{ height: '100%', display: 'grid', placeItems: 'center' }}><Box>主区</Box></div></Layout></div>;
-    case 'ResizablePanel': return <div style={{ height: 120, display: 'flex' }}>
-      <ResizablePanel size={rail} onSizeChange={setRail} label="调整侧栏宽度" minimum={140} maximum={280}>
-        <div style={{ padding: 8, background: 'var(--pt-subtle)', height: '100%', borderRadius: 8 }}><Text tone="secondary">{rail}px</Text></div>
-      </ResizablePanel></div>;
+    case 'ResizablePanel': return <Flex direction="column" gap={8}>
+      <div style={{ height: 120, display: 'flex' }} data-resize-specimen-edge="end">
+        <ResizablePanel size={rail} onSizeChange={setRail} label="调整侧栏宽度" minimum={140} maximum={280}>
+          <div style={{ padding: 8, background: 'var(--pt-subtle)', height: '100%', borderRadius: 8 }}><Text tone="secondary">{rail}px</Text></div>
+        </ResizablePanel>
+      </div>
+      <div style={{ height: 120, display: 'flex', justifyContent: 'flex-end' }} data-resize-specimen-edge="start">
+        <ResizablePanel size={rail} onSizeChange={setRail} label="调整右侧工作区宽度" minimum={140} maximum={280} resizeEdge="start">
+          <div style={{ padding: 8, background: 'var(--pt-subtle)', height: '100%' }}><Text tone="secondary">{rail}px</Text></div>
+        </ResizablePanel>
+      </div>
+    </Flex>;
     case 'OverflowToolbar': return <OverflowToolbar label="溢出工具条" visibleCount={2} actions={[
       { id: 'el.ot.a', label: '转发', onActivate() {} }, { id: 'el.ot.b', label: '收藏', onActivate() {} },
       { id: 'el.ot.c', label: '置顶', onActivate() {} }, { id: 'el.ot.d', label: '举报', tone: 'danger', onActivate() {} }]} />;
@@ -411,8 +454,9 @@ const LAYOUT_IDS = ['Flex', 'Center', 'Grid', 'Block', 'Card', 'Divider', 'Scrol
 const LAYOUT: Record<string, Renderer> = Object.fromEntries(LAYOUT_IDS.map(id => [id, () => <LayoutStage id={id} />]));
 
 /* ── content ──────────────────────────────────────────────────────────── */
-function ContentStage({ id }: { id: string }) {
+function ContentStage({ id, c }: { id: string; c: Ctx }) {
   const [revealed, setRevealed] = useState(false);
+  const [applied, setApplied] = useState(false);
   switch (id) {
     case 'Text': return <><Text strong>主文字</Text> <Text tone="secondary">次文字</Text> <Text tone="muted">弱文字</Text></>;
     case 'Paragraph': return <Paragraph tone="secondary">段落文字使用内容色阶，长行在此自动换行并保持可读行距。</Paragraph>;
@@ -420,7 +464,10 @@ function ContentStage({ id }: { id: string }) {
     case 'HighlightText': return <HighlightText text="松绿书屋今晚开放交换" query="松绿" />;
     case 'SecretValue': return <SecretValue value="ptid:linwan:3f9a7c" label="恢复密钥" revealed={revealed} onRevealChange={setRevealed} copyAllowed />;
     case 'ShortcutHint': return <ShortcutHint keys={['Ctrl', 'K']} label="打开命令面板" />;
-    case 'ListSection': return <ListSection title="谁可以看到" description="这些默认只影响新会话。">
+    case 'ListSection': return <ListSection inset style={{ width: '100%' }} title="谁可以看到" description="这些默认只影响新会话。"
+      footer={<Button actionId="el.list-section.apply" emphasis="secondary" availability={c.unavailable}
+        label={applied ? '已应用样本' : c.L('应用偏好', '应用这一组偏好并保留原有会话设置')}
+        onActivate={() => setApplied(true)} />}>
       <ListRow label="在线状态" description="让与你聊天的人看到你在线。" control={<Switch checked aria-label="在线状态" onCheckedChange={() => undefined} />} />
       <ListRow label="自动锁定" description="无操作一段时间后自动锁定。" control={<Select appearance="ghost" aria-label="自动锁定" value="5m"
         onValueChange={() => undefined} options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: '5 分钟后' }, { value: 'never', label: '永不' }]} />} />
@@ -431,7 +478,7 @@ function ContentStage({ id }: { id: string }) {
   }
 }
 const CONTENT_IDS = ['Text', 'Paragraph', 'Heading', 'HighlightText', 'SecretValue', 'ShortcutHint', 'ListSection', 'ListRow'];
-const CONTENT: Record<string, Renderer> = Object.fromEntries(CONTENT_IDS.map(id => [id, () => <ContentStage id={id} />]));
+const CONTENT: Record<string, Renderer> = Object.fromEntries(CONTENT_IDS.map(id => [id, c => <ContentStage id={id} c={c} />]));
 
 /* ── identity & media ─────────────────────────────────────────────────── */
 /* Self-contained sample raster (no network): a labelled neutral ink block. */
@@ -628,7 +675,14 @@ function CodeStage({ id }: { id: string }) {
       <CodeSnippet code="pnpm check" language="bash" copyLabel="复制命令" copiedLabel="已复制" />
     </Flex>;
     case 'CodeEditor': return <CodeEditor value={code} onValueChange={setCode} label="形状脚本" language="ts" rows={5} onCommit={() => undefined} />;
-    case 'CodeDiff': return <CodeDiff before={'color: purple;'} after={'color: var(--pt-primary);'} beforeLabel="改前" afterLabel="改后" />;
+    case 'CodeDiff': {
+      const before = 'color: purple;', after = 'color: var(--pt-primary);';
+      const counts = summarizeCodeDiff(before, after);
+      return <Flex direction="column" gap={8}>
+        <Text tone="secondary">+{counts.added} / −{counts.removed}</Text>
+        <CodeDiff before={before} after={after} beforeLabel="改前" afterLabel="改后" />
+      </Flex>;
+    }
     case 'DiagramPreview': return <DiagramPreview label="连接关系" source={'graph TD\n A[你的设备] --> B[松绿书屋站]'} />;
     case 'Markdown': return <Markdown content={'### 标题\n\n这是一段 **Markdown**，含 `行内代码` 与一个[链接](#)。'} />;
     default: return null;
@@ -661,8 +715,15 @@ function AdvancedStage({ c, id }: StageProps) {
     case 'FilePicker': return <FilePicker label="选择文件" onFiles={() => undefined} disabled={c.disabled} />;
     case 'FileDropzone': return <FileDropzone label="拖入文件" onFiles={() => undefined} disabled={c.disabled}>
       <Text tone="secondary">点击或拖拽文件到此</Text></FileDropzone>;
-    case 'ReorderableList': return <ReorderableList items={order} itemKey={item => item} onOrderChange={setOrder} label="可排序列表"
-      renderItem={item => <Text>{item}</Text>} />;
+    case 'ReorderableList': return <Flex direction="column" gap={12} style={{ width: '100%' }}>
+      <ReorderableList items={order} itemKey={item => item} onOrderChange={setOrder} label="可排序列表"
+        renderItem={item => <Text>{item}</Text>} />
+      <ListSection inset aria-label="紧凑排序列表">
+        <ReorderableList items={order} itemKey={item => item} itemLabel={item => item} onOrderChange={setOrder}
+          label="紧凑排序列表" density="compact" labels={{ handle: '调整顺序', moveUp: '上移', moveDown: '下移' }}
+          renderItem={item => <Text truncate>{item}</Text>} />
+      </ListSection>
+    </Flex>;
     case 'RichTextEditor': return <RichTextEditor value={rich} onValueChange={setRich} label="富文本编辑" />;
     case 'CalendarView': return <CalendarView month={month} onMonthChange={setMonth} label="日历"
       events={[{ id: 'ev1', date: '2026-11-04', label: '书架交换' }]} />;
@@ -727,11 +788,12 @@ const COMPOSED_IN: Record<string, string> = {
 const WIDE = new Set<string>([
   'TextField', 'TextArea', 'PasswordField', 'NumberField', 'OTPField', 'SearchField', 'Slider',
   'Rating', 'InlineEdit', 'ColorPicker', 'ColorSwatches', 'DateField', 'TimeField', 'DateTimeField',
-  'DateTimeRangeField', 'DateRangeField', 'ShortcutField', 'CheckboxGroup', 'ToggleGroup',
+  'DateTimeRangeField', 'DateRangeField', 'ShortcutField', 'CheckboxGroup', 'ToggleGroup', 'Select',
   'ImageChoice', 'TreeSelect', 'Form', 'FormField', 'FormGroup', 'FormFooter', 'Field', 'Alert',
   'Empty', 'Result', 'Progress', 'Skeleton', 'List', 'ListItem', 'ListItemMeta', 'DataTable',
   'VirtualList', 'Pagination', 'Descriptions', 'Statistic', 'Tabs', 'Accordion', 'Collapsible',
   'Breadcrumb', 'Steps', 'SideNav', 'SectionNav', 'PageHeader', 'Grid', 'Block', 'Card', 'Divider',
+  'ConversationIndex',
   'ScrollArea', 'Layout', 'Header', 'ResizablePanel', 'ResizableNavigationRail', 'OverflowHint',
   'SurfaceFade', 'Paragraph', 'ListSection', 'ListRow', 'Image', 'ImageViewer', 'HtmlPreview',
   'ImageGrid', 'Lightbox', 'IdentityCard',

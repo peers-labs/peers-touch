@@ -34,6 +34,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if ! command -v rg >/dev/null 2>&1; then
+  echo "review run: ripgrep (rg) is required; no checks were run" >&2
+  exit 2
+fi
+
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
@@ -81,10 +86,21 @@ echo "== Primitive layer boundary =="
 node tooling/scripts/review/primitive-layer-guard.mjs
 
 echo
+echo "== Composite dependency and style boundary =="
+node tooling/scripts/ui-system/composite-layer-guard.mjs
+node --test --test-reporter=tap tooling/scripts/ui-system/composite-layer-guard.test.mjs
+
+echo
+echo "== Complete UI surface authority =="
+node tooling/scripts/review/ui-surface-authority.mjs verify
+node --test tooling/scripts/review/ui-surface-authority.test.mjs
+
+echo
 echo "== peers token reference guard =="
 # Every var(--pt-*) the desktop renderer consumes must be emitted by the
 # token package or defined as a local alias/extension point.
 node tooling/scripts/review/pt-token-reference-guard.mjs "$(pwd)"
+node --test tooling/scripts/review/pt-token-reference-guard.test.mjs
 
 echo
 echo "== Mobile surface boundary =="

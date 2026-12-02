@@ -42,7 +42,17 @@ import {
   SubmitToolApprovalDecisionRequestSchema,
   SubmitToolApprovalDecisionResponseSchema,
   ToolApprovalDecisionErrorCode,
+  ToolApprovalRecoveryAcknowledgementSchema,
+  ToolApprovalRecoveryIntentSchema,
 } from '../gen/proto/domain/agent/agent_config_pb';
+import {
+  BrowserControlLease,
+  BrowserHandoffSchema,
+  BrowserSessionSchema,
+  BrowserSessionStatus,
+  UpdateBrowserSessionRequestSchema,
+  UpdateBrowserSessionResponseSchema,
+} from '../gen/proto/domain/agent/browser_session_pb';
 import {
   AdvanceCapabilityAcceptanceScenarioClockRequestSchema,
   AdvanceCapabilityAcceptanceScenarioClockResponseSchema,
@@ -106,6 +116,109 @@ const roundTrip = <Desc extends DescMessage>(
 ): MessageShape<Desc> => fromBinary(schema, toBinary(schema, value));
 
 describe('Modern Chat Agent V2 Mobile Foundation contracts', () => {
+  it('preserves explicit rejection continuation and ordinary denial on the wire', () => {
+    const recovery = create(ToolApprovalRecoveryIntentSchema, {
+      conversationId: 'conversation-mobile',
+      turnId: 'turn-mobile',
+      sourceAttemptId: 'attempt-original',
+      expectedConversationVersion: 9007199254740993n,
+    });
+    const command = create(SubmitToolApprovalDecisionRequestSchema, {
+      approvalId: 'approval-mobile',
+      toolCallId: 'tool-call-mobile',
+      decisionId: 'decision-mobile',
+      expectedRevision: 7n,
+      approved: false,
+      idempotencyKey: 'deny-and-continue-mobile',
+      payloadHash: 'sha256:deny-and-continue',
+      recovery,
+    });
+    const acknowledgement = create(ToolApprovalRecoveryAcknowledgementSchema, {
+      conversationId: recovery.conversationId,
+      turnId: recovery.turnId,
+      sourceAttemptId: recovery.sourceAttemptId,
+      attemptId: 'attempt-successor',
+      continuationId: 'continuation-mobile',
+      conversationVersion: recovery.expectedConversationVersion + 1n,
+      agentId: 'agent-mobile',
+    });
+    const response = create(SubmitToolApprovalDecisionResponseSchema, {
+      accepted: true,
+      decisionRevision: command.expectedRevision + 1n,
+      approvalId: command.approvalId,
+      toolCallId: command.toolCallId,
+      decisionId: command.decisionId,
+      approved: false,
+      idempotencyKey: command.idempotencyKey,
+      payloadHash: command.payloadHash,
+      recovery: acknowledgement,
+    });
+
+    expect(roundTrip(SubmitToolApprovalDecisionRequestSchema, command))
+      .toEqual(command);
+    expect(roundTrip(SubmitToolApprovalDecisionResponseSchema, response))
+      .toEqual(response);
+    const ordinaryDenial = create(SubmitToolApprovalDecisionRequestSchema, {
+      ...command,
+      idempotencyKey: 'ordinary-denial-mobile',
+      recovery: undefined,
+    });
+    expect(roundTrip(SubmitToolApprovalDecisionRequestSchema, ordinaryDenial))
+      .toEqual(ordinaryDenial);
+    expect(roundTrip(
+      SubmitToolApprovalDecisionRequestSchema, ordinaryDenial,
+    ).recovery).toBeUndefined();
+  });
+
+  it('preserves Browser handoff identity and lease CAS on the wire', () => {
+    const handoff = create(BrowserHandoffSchema, {
+      requestId: 'handoff-mobile',
+      turnId: 'turn-mobile',
+      attemptId: 'attempt-mobile',
+      tabId: 'tab-mobile',
+      origin: 'https://example.test',
+      state: 'human',
+    });
+    const session = create(BrowserSessionSchema, {
+      sessionId: 'browser-session-mobile',
+      conversationId: 'conversation-mobile',
+      turnId: handoff.turnId,
+      deviceId: 'device-mobile',
+      status: BrowserSessionStatus.ACTIVE,
+      lease: BrowserControlLease.HUMAN,
+      leaseVersion: 9007199254740993n,
+      handoff,
+    });
+    expect(roundTrip(BrowserSessionSchema, session)).toEqual(session);
+    expect(roundTrip(
+      UpdateBrowserSessionResponseSchema,
+      create(UpdateBrowserSessionResponseSchema, { session }),
+    ).session).toEqual(session);
+    for (const controlAction of ['takeover', 'return', 'replace', 'end']) {
+      const command = create(UpdateBrowserSessionRequestSchema, {
+        sessionId: session.sessionId,
+        status: session.status,
+        lease: session.lease,
+        expectedLeaseVersion: session.leaseVersion,
+        controlAction,
+        handoffRequestId: handoff.requestId,
+        tabId: handoff.tabId,
+        replacementSessionId: 'replacement-session-mobile',
+      });
+      expect(roundTrip(UpdateBrowserSessionRequestSchema, command))
+        .toEqual(command);
+    }
+    const lifecycle = create(UpdateBrowserSessionRequestSchema, {
+      sessionId: session.sessionId,
+      expectedLeaseVersion: session.leaseVersion,
+    });
+    expect(roundTrip(UpdateBrowserSessionRequestSchema, lifecycle))
+      .toEqual(lifecycle);
+    expect(roundTrip(
+      UpdateBrowserSessionRequestSchema, lifecycle,
+    ).controlAction).toBe('');
+  });
+
   it('[evaluation-mobile-cell:AS-15-V2-E01] round-trips Evaluation lineage and scenario clock control', () => {
     const metrics = roundTrip(
       EvaluationMetricsSchema,

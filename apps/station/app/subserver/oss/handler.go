@@ -18,6 +18,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/frame/core/auth"
 	authhttp "github.com/peers-labs/peers-touch/station/frame/core/auth/adapter/http"
 	"github.com/peers-labs/peers-touch/station/frame/core/auth/federation"
+	"github.com/peers-labs/peers-touch/station/frame/core/facility/storage"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	serverwrapper "github.com/peers-labs/peers-touch/station/frame/core/plugin/native/server/wrapper"
 	"github.com/peers-labs/peers-touch/station/frame/core/server"
@@ -601,6 +602,18 @@ func (s *ossSubServer) handleFileGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	etag := `"` + meta.Sha256 + `"`
+	if expected := r.Header.Get("If-Match"); expected != "" && expected != "*" && expected != etag {
+		w.WriteHeader(http.StatusPreconditionFailed)
+		return
+	}
+	rng, rangeErr := parseFileRange(r.Header.Get("Range"), meta.Size)
+	if rangeErr != nil {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", meta.Size))
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+		return
+	}
+
 	storageKey := key
 	if s.blobRepo != nil {
 		resolved, err := s.blobRepo.ResolveStorageKey(r.Context(), meta.Backend, key)
@@ -615,7 +628,7 @@ func (s *ossSubServer) handleFileGet(w http.ResponseWriter, r *http.Request) {
 	// the client straight to the underlying store. This is the
 	// bandwidth-offload story that justifies running an S3-protocol
 	// backend at all — bytes never traverse the Station.
-	if pb := s.presignedBackend(); pb != nil {
+	if pb := s.presignedBackend(); pb != nil && rng == nil && r.Header.Get("If-Match") == "" {
 		pr, err := pb.PresignGet(r.Context(), storageKey, s.presignedDownloadTTL)
 		if err == nil {
 			http.Redirect(w, r, pr.URL, http.StatusFound)
@@ -627,18 +640,39 @@ func (s *ossSubServer) handleFileGet(w http.ResponseWriter, r *http.Request) {
 		logger.Warnf(r.Context(), "[handleFileGet] presign get failed, streaming: %v", err)
 	}
 
-	rc, size, mt, err := s.backend.Open(r.Context(), storageKey, nil)
+	rc, size, mt, err := s.backend.Open(r.Context(), storageKey, rng)
 	if err != nil {
+		if errors.Is(err, storage.ErrRangeNotSatisfiable) {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", meta.Size))
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
 	defer rc.Close()
+	if (rng != nil || r.Header.Get("If-Match") != "") && size != meta.Size {
+		w.WriteHeader(http.StatusPreconditionFailed)
+		return
+	}
 
 	if mt == "" {
 		mt = getMimeTypeByExtension(key)
 	}
 	if mt != "" {
 		w.Header().Set("Content-Type", mt)
+	}
+	w.Header().Set("Accept-Ranges", "bytes")
+	if meta.Sha256 != "" {
+		w.Header().Set("ETag", etag)
+	}
+	if rng != nil {
+		length := rng.End - rng.Start + 1
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", rng.Start, rng.End, size))
+		w.Header().Set("Content-Length", fmt.Sprintf("%d", length))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = io.CopyN(w, rc, length)
+		return
 	}
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", size))
 	_, _ = io.Copy(w, rc)

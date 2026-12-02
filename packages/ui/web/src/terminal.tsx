@@ -29,6 +29,14 @@ export interface TerminalLine {
 }
 
 export interface TerminalSurfaceProps extends HTMLAttributes<HTMLDivElement> {
+  /** Embedded workspace shells share their host plane; tool logs keep the default frame. */
+  appearance?: 'embedded';
+  /**
+   * Render the command/cwd/status meta bar. Defaults to true for bounded tool
+   * logs; an interactive workspace shell passes false so the prompt itself is
+   * the only chrome (its working directory lives in the prompt).
+   */
+  chrome?: boolean;
   /** Append-only output stream, oldest first. */
   lines: readonly TerminalLine[];
   status: TerminalStatus;
@@ -40,12 +48,14 @@ export interface TerminalSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   cwd?: string;
   /** Optional header actions (kill / restart / copy). */
   actions?: ReactNode;
+  /** Caller-owned shell input; PTY, input dispatch and draft remain outside UI. */
+  input?: ReactNode;
   runningLabel?: string;
   exitedLabel?: string;
   killedLabel?: string;
   unknownLabel?: string;
   exitLabel?: string;
-  /** Placeholder shown before the first line arrives. */
+  /** Placeholder before the first line. Empty string with input reserves no blank output row. */
   emptyLabel?: string;
   /** Max viewport height; defaults to the bounded 240px console surface. */
   maxHeight?: number | string;
@@ -73,12 +83,15 @@ function statusLabel(status: TerminalStatus, exitCode: number | undefined, label
 }
 
 export function TerminalSurface({
+  appearance,
+  chrome = true,
   lines,
   status,
   exitCode,
   command,
   cwd,
   actions,
+  input,
   runningLabel = 'Running',
   exitedLabel = 'Exited',
   killedLabel = 'Killed',
@@ -109,24 +122,27 @@ export function TerminalSurface({
   const tone = status === 'exited' && exitCode !== 0 ? 'danger' : STATUS_TONE[status];
 
   return (
-    <div {...props} className={`pt-terminal ${className}`}>
-      <div className="pt-terminal__bar">
-        <span className="pt-terminal__command" title={command}>{command ?? 'shell'}</span>
-        {cwd && <span className="pt-terminal__cwd" title={cwd}>{cwd}</span>}
-        <span className="pt-terminal__spacer" />
-        <Tag tone={tone} data-pt-terminal-status={status}>
-          {statusLabel(status, exitCode, {
-            running: runningLabel, exited: exitedLabel, killed: killedLabel,
-            unknown: unknownLabel, exit: exitLabel,
-          })}
-        </Tag>
-        {actions && <span className="pt-terminal__actions">{actions}</span>}
-      </div>
+    <div {...props} className={`pt-terminal ${className}`} data-appearance={appearance} data-chrome={chrome || undefined}>
+      {chrome && (
+        <div className="pt-terminal__bar">
+          <span className="pt-terminal__command" title={command}>{command ?? 'shell'}</span>
+          {cwd && <span className="pt-terminal__cwd" title={cwd}>{cwd}</span>}
+          <span className="pt-terminal__spacer" />
+          <Tag tone={tone} data-pt-terminal-status={status}>
+            {statusLabel(status, exitCode, {
+              running: runningLabel, exited: exitedLabel, killed: killedLabel,
+              unknown: unknownLabel, exit: exitLabel,
+            })}
+          </Tag>
+          {actions && <span className="pt-terminal__actions">{actions}</span>}
+        </div>
+      )}
       <pre
         ref={viewportRef}
         className={`pt-terminal__viewport ${viewportClassName}`}
         style={{ maxHeight }}
         role="log"
+        data-empty-output={lines.length === 0 && emptyLabel === '' && !!input || undefined}
         aria-live="polite"
         aria-label={command ?? 'terminal output'}
         onScroll={handleScroll}
@@ -144,6 +160,7 @@ export function TerminalSurface({
             </span>
           ))}
       </pre>
+      {input && <div className="pt-terminal__input">{input}</div>}
     </div>
   );
 }

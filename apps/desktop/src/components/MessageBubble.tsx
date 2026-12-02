@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { memo, useState, useCallback, useMemo } from 'react';
 import { Flexbox } from 'react-layout-kit';
 import { Tag, toast } from '@lobehub/ui';
 import { theme } from 'antd';
@@ -25,7 +25,7 @@ interface Props {
  * Handles card messages and tool messages inline; delegates user/assistant
  * messages to their dedicated sub-components.
  */
-export function MessageBubble({ message, onOpenArtifact }: Props) {
+export const MessageBubble = memo(function MessageBubble({ message, onOpenArtifact }: Props) {
   const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const [hovered, setHovered] = useState(false);
@@ -145,4 +145,4 @@ export function MessageBubble({ message, onOpenArtifact }: Props) {
 
   // --- Assistant message (default) ---
   return <AssistantMessage message={message} onOpenArtifact={onOpenArtifact} />;
-}
+});

@@ -4,6 +4,18 @@ Runtime evidence for peers-ui specimens. Every gate participates in the runner
 exit code and the evidence-envelope rollup; a gate failure is never a silent
 pass. Gates are ordered by what they can honestly decide.
 
+The existing review entry also runs `composite-layer-guard.mjs` and its negative
+regressions. This source check enforces the accepted composite dependency
+allowlist and `.ptc-*` style ownership; it is not rendered UI or product evidence.
+
+The raw-control debt baseline includes three unchanged files already present
+in accepted base `5792cc34465b48c7058f13422d5f697eb09c4f8f` that its baseline
+omitted: Workbench (2 buttons), AccessGateView (1 button), and app/screens
+(5 buttons, 2 inputs). Their implementations entered through `1e24b3c0`,
+`eb66638e5`, and `8b6099fea`, respectively. These counts come from those accepted
+Git objects, not a fresh scan of PR changes. This reconciles recorded historical
+debt; it does not admit additional controls or relax training-board rules.
+
 ## Gate ① Physics — token color & WCAG (machine)
 
 - `computedStyle` / `computedStyleNone` oracles assert the **resolved** paint
@@ -67,14 +79,17 @@ boards without those elements.
 The battery is mutation-tested: injecting a stretched switch or a raw file
 input must fail the gate.
 
-## Gate ④ Signature craft — product argument & Peers identity (human)
+## Gate ④ Signature craft — product argument & Peers identity
 
-Taste, "generic SaaS vs recognizably Peers", hierarchy confidence and the
-product argument cannot be machine-scored. They require an **independent
-human verdict** in the craft-quality.md §10 format (verdict, blocking
-findings with screenshots, evidence, exact UNPROVEN cells). The author never
-self-passes. Human findings that describe geometry/composition are promoted
-into Gate ③ battery rules so the same defect class cannot regress.
+Taste, hierarchy and the product argument require a reasoned review of actual
+rendering and interaction, using the craft-quality.md §10 format. Follow the
+[design philosophy](../../../docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md#2-自训练宪章硬规则):
+an Agent may record its rule references, source snapshot and judgment in the
+existing admission gate, then continue production verification. An explicitly
+requested user review still requires that user's confirmation. Agent admission
+does not mean user acceptance. If user acceptance fails, revise the philosophy
+from the concrete finding and repeat the same feedback flow. Promote repeatable
+geometry defects into Gate ③ battery rules.
 
 ## Usage
 

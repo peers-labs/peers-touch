@@ -334,7 +334,8 @@ export function ChatComposer({ working, budget, compactTools, groupMembers, repl
             {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
         )}
-        <IconButton iconId="send" iconSize={16} label={editTarget ? t('composer.saveEdit') : t('composer.sendLabel')}
+        <IconButton iconId="send" iconSize={16} appearance="composer" className="sk-composer-action"
+          label={editTarget ? t('composer.saveEdit') : t('composer.sendLabel')}
           actionId="sk.send-message"
           emphasis="primary"
           data-edit-send={editTarget ? 'true' : undefined}

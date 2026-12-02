@@ -140,15 +140,7 @@ pub(crate) fn build_workspace_grants(
             continue;
         }
         let capability_id = capability.capability_id.as_str();
-        let resource_ref = deterministic_id(
-            "wks",
-            &[
-                lease.ptid.as_bytes(),
-                lease.device_id.as_bytes(),
-                capability_id.as_bytes(),
-                locator.as_bytes(),
-            ],
-        );
+        let resource_ref = workspace_resource_ref(&lease.ptid, &lease.device_id, capability_id, locator);
         grants.push(WorkspaceGrant {
             reference: ClientResourceRef {
                 resource_ref,
@@ -170,6 +162,12 @@ pub(crate) fn build_workspace_grants(
             .cmp(&right.reference.capability_id)
     });
     Ok(grants)
+}
+
+/// The original grant identity is also projected by the local workspace reader.
+/// It addresses the current root; it does not create or renew a resource grant.
+pub(crate) fn workspace_resource_ref(actor: &str, device: &str, capability: &str, root: &str) -> String {
+    deterministic_id("wks", &[actor.as_bytes(), device.as_bytes(), capability.as_bytes(), root.as_bytes()])
 }
 
 /// Registers the grants in the device-local opaque resource registry.
@@ -251,4 +249,44 @@ fn now_unix_ms() -> i64 {
         .unwrap_or_default()
         .as_millis()
         .min(i64::MAX as u128) as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::agent::CapabilityConstraints;
+
+    #[test]
+    fn current_root_projection_matches_original_grants_and_keeps_scopes_distinct() {
+        let lease = ClientCapabilityLease {
+            ptid: "ptid:original-actor".to_string(),
+            device_id: "original-device".to_string(),
+            capability_session_id: "original-session".to_string(),
+            expires_at: Some(Timestamp { seconds: now_unix_ms() / 1000 + 60, nanos: 0 }),
+            capabilities: ["filesystem.read", "filesystem.list"].into_iter().map(|id|
+                ClientCapability {
+                    capability_id: id.to_string(),
+                    constraints: Some(CapabilityConstraints {
+                        allowed_resource_kinds: vec!["workspace".to_string()],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }).collect(),
+            ..Default::default()
+        };
+        let grants = build_workspace_grants(&lease, Path::new("/original/workspace")).unwrap();
+        assert_eq!(grants.len(), 2);
+        for grant in &grants {
+            let projected = workspace_resource_ref(&lease.ptid, &lease.device_id,
+                &grant.reference.capability_id, &grant.locator);
+            assert_eq!(projected, grant.reference.resource_ref);
+            assert_ne!(projected, workspace_resource_ref("ptid:other-actor", &lease.device_id,
+                &grant.reference.capability_id, &grant.locator));
+            assert_ne!(projected, workspace_resource_ref(&lease.ptid, "other-device",
+                &grant.reference.capability_id, &grant.locator));
+            assert_ne!(projected, workspace_resource_ref(&lease.ptid, &lease.device_id,
+                &grant.reference.capability_id, "/other/workspace"));
+        }
+        assert_ne!(grants[0].reference.resource_ref, grants[1].reference.resource_ref);
+    }
 }

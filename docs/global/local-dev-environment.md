@@ -341,6 +341,12 @@ repository is a deployment transport, not a collaboration remote: this update
 is covered by the Profile deploy capability and does not publish a branch,
 deliver a stage, or authorize push to origin/GitHub.
 
+`make setup-git-server` resolves the same tracked-clean central transport
+definition as source sync: `peers-touch/<profile>/deploy/git-server.env.example`
+in the environment repository. Use `PT_GIT_SERVER_ENV` only to select one
+reviewed definition explicitly. The setup command initializes the bare
+repository when absent and ensures its configured Git fetch daemon is listening.
+
 ### 3.3 Mode-specific behavior summary
 
 | Command | `local` mode | `remote` mode |

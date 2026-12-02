@@ -14,6 +14,31 @@
 - [Tabs](#ui.spec.tabs)
 - [Tree](#ui.spec.tree)
 - [CommandPalette](#ui.spec.commandpalette)
+- [ConversationIndex](#ui.spec.conversationindex)
+
+<a id="ui.spec.conversationindex"></a>
+## ConversationIndex
+
+组件接收按原会话顺序排列的 `items`、真实消息 `activeId` 与 `onNavigate`。
+业务消息、回复摘要和滚动归会话 Owner；刻度、预览、列表、焦点和高亮归
+`packages/ui`。不增加任务存储或新的浮层定位逻辑。
+
+刻度最多绘制 64 条，指针附近四条逐级放大，动画只改变 transform 和透明度，
+不改变命中区域。移动事件每帧最多提交一次。预览使用 Tooltip 的受控状态和
+point anchor；原提问最多三行，回复摘要最多两行，遵守当前会话的裁切边界。
+完整列表使用 VirtualList，行高 56px、最高 336px，键盘选择会使目标行可见。
+
+列表和刻度支持 Arrow、Home、End、PageUp、PageDown、Enter 与 Space。
+Escape 关闭当前入口，列表关闭恢复来源焦点。点击回调只提交目标身份；
+`ConversationIndexTarget` 在真实消息上提供不占布局空间的高亮。
+重复定位、空会话、单条会话、长列表、窄窗、深色和 reduced-motion 均需验证。
+隐藏列表不挂载列表内容；卸载取消待提交的指针帧。
+消息列表重测时保留 key 函数和未变化的消息体；Markdown 按正文和功能开关值
+缓存解析结果，等价的配置对象不得触发重复解析。
+消息定位的焦点移交等待原虚拟列表停止滚动，并确认目标处于实际测量后的
+落点。估算跳转过程中临时挂载的消息不能提前消费这次焦点移交；重复定位
+已在落点的消息仍须立即聚焦。该判断归原消息列表，不增加浮层或全局焦点 Owner。
+等待期间的新鼠标或键盘操作取消未完成的焦点移交，不得抢回用户的新操作焦点。
 
 <a id="ui.spec.anchor"></a>
 ## SectionNav
@@ -864,4 +889,3 @@ scope/commandRegistry/objectQueryPort/resultViews/onExecute/onNavigate。这是�
 反例至少包括本项所有禁止组合；极端数据使用本项边界，再叠加总入口的主题、文字放大、RTL、输入模式和 reduced-motion 条件。生命周期验证本项资源释放与身份切换，不只验证默认截图。
 
 specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、原生或业务 Journey PASS。业务事实与 receiver 侧结果仍需对应业务 Gate。
-

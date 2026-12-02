@@ -42,6 +42,7 @@ import {
   type SkillZipValidation,
 } from '../services/desktop_api';
 import { isTextResourceReadable, skillService } from '../services/skill-service';
+import { SkillLibraryScope } from '../gen/proto/domain/agent/skill_pb';
 import { useSkillStore } from '../store/skill';
 import { SettingsContainer } from './settings/SettingsLayout';
 import { confirmRequest, notifyError, notifySuccess, notifyWarning } from '../ui/feedback';
@@ -1021,13 +1022,13 @@ function SkillCard({
           {skill.scanVerdict && (
             <Tag tone={skill.scanVerdict === 'safe' ? 'success' : 'warning'}>{skill.scanVerdict}</Tag>
           )}
-          <Tooltip label={skill.enabled ? t('common.action.disable', { ns: 'common' }) : t('common.action.enable', { ns: 'common' })}>
+          {skill.libraryScope !== SkillLibraryScope.PERSONAL ? <Tooltip label={skill.enabled ? t('common.action.disable', { ns: 'common' }) : t('common.action.enable', { ns: 'common' })}>
             <Switch
               checked={skill.enabled}
               aria-label={skill.enabled ? t('common.action.disable', { ns: 'common' }) : t('common.action.enable', { ns: 'common' })}
               onCheckedChange={(checked) => onToggle(skill.id, checked)}
             />
-          </Tooltip>
+          </Tooltip> : null}
           <ConfirmAction
             actionId={`skill-delete-${skill.id}`}
             title={t('provider.skills.deleteConfirm')}
@@ -1120,6 +1121,19 @@ function ImportZipModal({
   const [stage, setStage] = useState<'idle' | 'validating' | 'ready' | 'importing'>('idle');
   const [loading, setLoading] = useState(false);
 
+  const validateBlocked = !file
+    ? t('provider.skills.zip.chooseBeforeValidate')
+    : stage === 'importing' ? t('provider.skills.zip.importInProgress') : undefined;
+  const importBlocked = !file
+    ? t('provider.skills.zip.chooseBeforeValidate')
+    : stage === 'importing'
+      ? t('provider.skills.zip.importInProgress')
+      : stage === 'validating'
+        ? t('provider.skills.zip.validateInProgress')
+        : !validation?.valid || stage !== 'ready'
+          ? validation?.error?.trim() || t('provider.skills.zip.validateBeforeImport')
+          : undefined;
+
   const resetPicker = () => {
     setFile(null);
     setValidation(null);
@@ -1179,9 +1193,7 @@ function ImportZipModal({
           <Button
             actionId="skill-zip-validate"
             execution={loading ? 'pending' : 'idle'}
-            availability={!file || stage === 'importing' ? { kind: 'disabled', reason: !file
-              ? t('provider.skills.zip.chooseFirst')
-              : t('common.availability.operationInProgress', { ns: 'common' }) } : undefined}
+            availability={validateBlocked ? { kind: 'disabled', reason: validateBlocked } : undefined}
             label={t('provider.skills.zip.validate')}
             onActivate={() => void handleValidate()}
           />
@@ -1189,9 +1201,7 @@ function ImportZipModal({
             actionId="skill-zip-import"
             emphasis="primary"
             execution={loading ? 'pending' : 'idle'}
-            availability={!validation?.valid || stage !== 'ready' ? { kind: 'disabled', reason: stage === 'importing'
-              ? t('common.availability.operationInProgress', { ns: 'common' })
-              : t('provider.skills.zip.validateFirst') } : undefined}
+            availability={importBlocked ? { kind: 'disabled', reason: importBlocked } : undefined}
             label={t('provider.skills.zip.import')}
             onActivate={() => void handleImport()}
           />
@@ -1338,6 +1348,7 @@ function SkillDetailBoard({
     try {
       const resourceContent = await skillService.readVersionedResource({
         agentId: skill.agentId,
+        libraryScope: skill.libraryScope,
         skillId: skill.id,
         version: Number(skill.version),
         path: resourcePath,
@@ -1626,7 +1637,10 @@ function SkillVersionHistory({
                         density="compact"
                         leading={<Icon iconId="rotate-ccw" size={14} />}
                         execution={rollbackVersion === versionNumber ? 'pending' : 'idle'}
-                        availability={versionNumber === currentVersion ? { kind: 'disabled', reason: t('provider.skills.detail.currentVersion') } : undefined}
+                        availability={versionNumber === currentVersion ? {
+                          kind: 'disabled',
+                          reason: t('provider.skills.detail.rollbackCurrent'),
+                        } : undefined}
                         label={t('provider.skills.detail.rollback')}
                       />
                     </ConfirmAction>

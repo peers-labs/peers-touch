@@ -13,8 +13,7 @@ function makeRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-token-guard-'));
   fs.mkdirSync(path.join(root, 'packages/ui/tokens/src'), { recursive: true });
   fs.mkdirSync(path.join(root, 'apps/desktop/src'), { recursive: true });
-  // Minimal token source that emits --pt-primary, --pt-mono and --pt-space-sm.
-  // Color keys sit at exactly two-space indent, matching the real token files.
+  // Minimal actual emission owner, independent of source formatting.
   fs.writeFileSync(
     path.join(root, 'packages/ui/tokens/src/index.ts'),
     [
@@ -56,6 +55,87 @@ test('fails on an undefined token with no fallback', () => {
   const res = run(root);
   assert.equal(res.status, 1);
   assert.match(res.stderr, /undefined --pt token reference: --pt-doesNotExist/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('reads imported palettes and explicit geometry emissions from the owner', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'packages/ui/tokens/src/palette.ts'), "export const palette = { reading: '#fff' };");
+  fs.writeFileSync(path.join(root, 'packages/ui/tokens/src/index.ts'), [
+    "import { palette } from './palette';",
+    "export function tokenVariables(mode) {",
+    "  return { ...Object.fromEntries(Object.entries(palette).map(([key, value]) => [`--pt-${key}`, value])), '--pt-frame-inset': '1px' };",
+    "}",
+  ].join('\n'));
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/ok.css'), '.a { color: var(--pt-reading); padding: var(--pt-frame-inset); }');
+  const res = run(root);
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('does not treat an unexported palette field as an emitted token', () => {
+  const root = makeRoot();
+  fs.appendFileSync(path.join(root, 'packages/ui/tokens/src/index.ts'), "\nconst unused = { phantom: '#fff' };");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/bad.css'), '.a { color: var(--pt-phantom); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /undefined --pt token reference: --pt-phantom/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('recognizes a renderer inline style definition but not a test-only definition', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/host.tsx'), "export const Host = () => <main style={{ '--pt-live-width': '300px' }} />;");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/ok.css'), '.a { width: var(--pt-live-width); }');
+  assert.equal(run(root).status, 0);
+  fs.renameSync(path.join(root, 'apps/desktop/src/host.tsx'), path.join(root, 'apps/desktop/src/host.test.tsx'));
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /undefined --pt token reference: --pt-live-width/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('does not count an ordinary data object as a renderer style definition', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/data.ts'), "export const data = { '--pt-phantom': '300px' };");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/bad.css'), '.a { width: var(--pt-phantom); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /undefined --pt token reference: --pt-phantom/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('does not count nested data inside a style value as a variable definition', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/host.tsx'),
+    "export const Host = () => <main style={{ color: getColor({ '--pt-phantom': '300px' }) }} />;");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/bad.css'), '.a { width: var(--pt-phantom); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /undefined --pt token reference: --pt-phantom/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('requires referenced tokens in both light and dark emissions', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'packages/ui/tokens/src/index.ts'),
+    "export function tokenVariables(mode) { return mode === 'light' ? { '--pt-light-only': '#fff' } : {}; }");
+  fs.writeFileSync(path.join(root, 'apps/desktop/src/bad.css'), '.a { color: var(--pt-light-only); }');
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /undefined --pt token reference: --pt-light-only/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('rejects a symlink import outside the canonical token package', () => {
+  const root = makeRoot();
+  fs.writeFileSync(path.join(root, 'outside.ts'), "export const palette = { '--pt-escaped': '#fff' };");
+  fs.symlinkSync(path.join(root, 'outside.ts'), path.join(root, 'packages/ui/tokens/src/palette.ts'));
+  fs.writeFileSync(path.join(root, 'packages/ui/tokens/src/index.ts'),
+    "import { palette } from './palette'; export function tokenVariables(mode) { return palette; }");
+  const res = run(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /token import escapes package/);
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -116,7 +196,7 @@ test('does not treat a private un-emitted palette key as a public token', () => 
 test('recognizes a host inline style assignment without requiring a fallback', () => {
   const root = makeRoot();
   fs.writeFileSync(path.join(root, 'apps/desktop/src/host.tsx'),
-    "export const style = { '--pt-settings-column-width': '480px' };");
+    "export const style = { '--pt-settings-column-width': '480px' }; export const Host = () => <main style={style} />;");
   fs.writeFileSync(path.join(root, 'apps/desktop/src/frame.css'),
     '.frame { max-width: var(--pt-settings-column-width); }');
   const res = run(root);

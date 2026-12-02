@@ -97,8 +97,13 @@ _KEY_VK_MAP: dict[NativeKey, tuple[int, bool]] = {
     NativeKey.COMMA: (_VK_OEM_COMMA, False),
     NativeKey.DELETE: (_VK_DELETE, True),
     NativeKey.ENTER: (_VK_RETURN, False),
+    NativeKey.SPACE: (0x20, False),
     NativeKey.TAB: (_VK_TAB, False),
     NativeKey.ESCAPE: (_VK_ESCAPE, False),
+    NativeKey.HOME: (0x24, True),
+    NativeKey.END: (0x23, True),
+    NativeKey.ARROW_UP: (0x26, True),
+    NativeKey.ARROW_DOWN: (0x28, True),
 }
 
 # Map NativeModifier to virtual key code

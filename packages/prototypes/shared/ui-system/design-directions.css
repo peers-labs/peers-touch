@@ -5,7 +5,7 @@
 
 /* ---- external page: always neutral, never themed ---- */
 .sk-page {
-  height: 100%; min-height: 0; box-sizing: border-box;
+  height: 100%; min-height: 0; min-width: 0; box-sizing: border-box;
   display: flex; flex-direction: column;
   padding: clamp(0px, calc(6vw - 45.6px), 22px) clamp(0px, calc(7vw - 53.2px), 26px);
   background: #eceef1;
@@ -110,7 +110,7 @@
   --sk-frame-radius: var(--sk-radius-soft);
   position: relative;
   max-width: 1180px; width: 100%; margin: 0 auto;
-  display: flex; flex: 1; min-height: 0;
+  display: flex; flex: 1; min-height: 0; min-width: 0;
   border-radius: var(--sk-frame-radius); overflow: hidden;
   background: var(--sk-rail-bg);
   border-style: solid;
@@ -202,6 +202,15 @@
   --sk-card-border: rgba(22,26,24,.09);
   --sk-card-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 10px 30px -18px rgba(20,24,22,.22);
   --sk-shell-glow: none;
+  /* North-star glass material roles, mirrored from ui-tokens northStarVariables.
+     Feeding these lets peers-ui overlays/cards render real frosted glass
+     instead of degrading to opaque white with zero blur. */
+  --sk-glass-surface: rgba(255,255,255,.68);
+  --sk-glass-surface-modal: rgba(255,255,255,.94);
+  --sk-glass-surface-alt: rgba(255,255,255,.54);
+  --sk-glass-tile: rgba(255,255,255,.52);
+  --sk-glass-top-light: rgba(255,255,255,.55);
+  --sk-glass-shadow: var(--sk-card-shadow);
 }
 .sk-shell[data-wallpaper="image"] .sk-shell-wall::after {
   content: ""; position: absolute; inset: 0;
@@ -401,12 +410,8 @@
   min-height: 0; max-height: none; height: auto;
 }
 .sk-theme .sk-composer textarea:focus-visible { outline: none; }
-/* Send is a squircle in the pine radius family, never a circle — circles are
-   reserved for the small composer tool glyphs beside the input. */
-.sk-composer .pt-icon-button {
-  flex-shrink: 0; align-self: flex-end;
-  width: 36px; height: 36px; border-radius: var(--sk-radius-control);
-}
+/* The public composer action variant owns send geometry; this is placement only. */
+.sk-composer-action { align-self: flex-end; }
 
 /* Increment 3: contact picker dialog (portaled, inherits .sk-theme tokens) */
 /* Pick-person dialog layout lives in chat/chat.css (inc 35 headless picker). */

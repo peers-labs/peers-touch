@@ -1,6 +1,6 @@
 import {
-  Children, cloneElement, forwardRef, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState,
-  type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode,
+  Children, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
+  type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode, type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { DismissReason, MenuAction, OverlayPlacement } from '@peers-touch/ui-contracts';
@@ -92,10 +92,12 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   className?: string;
   style?: CSSProperties;
   dismissOutside?: boolean;
+  /** Resolve after close when a task action replaces its source surface. */
+  returnFocus?: () => HTMLElement | null;
 }
 function OverlayLayer({
   children, open, kind, anchor, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
-  label, labelledBy, describedBy, className = '', style, dismissOutside = true, ...rootAttributes
+  label, labelledBy, describedBy, className = '', style, dismissOutside = true, returnFocus, ...rootAttributes
 }: OverlayLayerProps) {
   const host = useOverlayHost();
   const inputFocus = useInputFocusPolicy();
@@ -103,6 +105,8 @@ function OverlayLayer({
   const root = useRef<HTMLDivElement>(null);
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
+  const focusDestination = useRef(returnFocus);
+  focusDestination.current = returnFocus;
   const modal = kind === 'dialog' || kind === 'drawer' || kind === 'sheet';
   const [position, setPosition] = useState<CSSProperties>({});
   useLayoutEffect(() => {
@@ -147,7 +151,7 @@ function OverlayLayer({
       const maxTop = Math.min(cb.h - r.height - gap, clip.bottom - r.height - gap);
       // Flip above the trigger when opening below would leave the visible box.
       const minTop = Math.max(gap, clip.top + gap);
-      const maxViewTop = Math.max(minTop, maxTop);
+      const maxViewTop = Math.min(cb.h, clip.bottom) - r.height - gap;
       if (top > maxViewTop) {
         const above = a.top - r.height - gap;
         if (!edgeBottom && above >= minTop) top = above;
@@ -201,7 +205,17 @@ function OverlayLayer({
       doc.removeEventListener('scroll', positionPopup, true);
       doc.removeEventListener('keydown', keydown, true);
       doc.removeEventListener('pointerdown', pointerdown, true);
-      if (kind !== 'tooltip' && previous?.isConnected && (modal || inputMode === 'keyboard')) host.restoreFocus(previous);
+      if (kind !== 'tooltip' && (modal || inputMode === 'keyboard')) {
+        if (focusDestination.current) host.restoreFocus(() => focusDestination.current?.() ?? previous);
+        else if (previous?.isConnected) host.restoreFocus(() => {
+          const active = doc.activeElement;
+          // A navigation action may already have focused its destination.
+          // Resolve on the scheduled frame, after virtual rows have mounted.
+          if (!modal && active instanceof win.HTMLElement && active !== doc.body
+              && active.isConnected && !root.current?.contains(active)) return active;
+          return previous;
+        });
+      }
     };
   }, [open, host, id, modal, anchor, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside]);
   if (!open || !host.element) return null;
@@ -216,7 +230,7 @@ function OverlayLayer({
     }}>{content}</div> : content, host.element);
 }
 interface TriggerEvents extends HTMLAttributes<HTMLElement> {
-  ref?: (node: HTMLElement | null) => void;
+  ref?: Ref<HTMLElement>;
   onActivate?: React.MouseEventHandler<HTMLElement>;
 }
 function useTrigger(children: ReactNode, open: boolean, toggle: (value: boolean) => void, kind: 'menu' | 'popover') {
@@ -224,19 +238,28 @@ function useTrigger(children: ReactNode, open: boolean, toggle: (value: boolean)
   const mode = useRef<'pointer' | 'keyboard'>('pointer');
   const child = Children.only(children);
   if (!isValidElement<TriggerEvents>(child)) throw new Error('Overlay requires one semantic trigger.');
+  const childRef = child.props.ref;
+  const bindAnchor = useCallback((node: HTMLElement | null) => {
+    setAnchor(node);
+    if (typeof childRef === 'function') {
+      const cleanup = childRef(node);
+      if (typeof cleanup === 'function') return () => { cleanup(); setAnchor(null); };
+    }
+    else if (childRef) childRef.current = node;
+  }, [childRef]);
   const activate: React.MouseEventHandler<HTMLElement> = event => {
       (child.props.onActivate ?? child.props.onClick)?.(event);
       if (event.defaultPrevented) return;
       mode.current = event.detail === 0 ? 'keyboard' : 'pointer';
-      if (mode.current === 'pointer') event.currentTarget.blur();
+      if (mode.current === 'pointer' && !['INPUT', 'TEXTAREA'].includes(event.currentTarget.tagName)) event.currentTarget.blur();
       toggle(!open);
   };
   const trigger = cloneElement(child as ReactElement<TriggerEvents>, {
-    ref: setAnchor, 'aria-expanded': open, 'aria-haspopup': child.props['aria-haspopup'] ?? (kind === 'menu' ? 'menu' : 'dialog'),
+    ref: bindAnchor, 'aria-expanded': open, 'aria-haspopup': child.props['aria-haspopup'] ?? (kind === 'menu' ? 'menu' : 'dialog'),
     onClick: activate, ...(child.props.onActivate ? {onActivate:activate} : {}),
     onKeyDown: event => {
       child.props.onKeyDown?.(event);
-      if (!event.defaultPrevented && event.key === 'ArrowDown') {
+      if (!event.defaultPrevented && event.key === 'ArrowDown' && !['INPUT', 'TEXTAREA'].includes(event.currentTarget.tagName)) {
         event.preventDefault(); mode.current = 'keyboard'; toggle(true);
       }
     },
@@ -254,8 +277,12 @@ export function Popover({ children, content, open: controlled, onOpenChange, pla
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, inputMode } = useTrigger(children, open, toggle, 'popover');
+  const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} placement={placement}
-    inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={() => toggle(false)}>{content}</OverlayLayer></>;
+    inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={reason => {
+      toggle(false);
+      if (reason !== 'outside' && anchor) host.restoreFocus(anchor);
+    }}>{content}</OverlayLayer></>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
   label: ReactNode; leading?: ReactNode; kind?: 'action'|'separator';
@@ -318,6 +345,9 @@ export function ContextMenu({children,actions,label,onOpenChange}: {children:Rea
 }
 export interface TooltipProps extends HTMLAttributes<HTMLSpanElement> {
   label: ReactNode; placement?: OverlayPlacement;
+  open?: boolean;
+  anchorPoint?: { x: number; y: number };
+  contentClassName?: string;
 }
 // Popover/Menu inject an anchor ref and activation props onto their single
 // trigger child. Tooltip must forward that contract to its anchor span —
@@ -325,10 +355,12 @@ export interface TooltipProps extends HTMLAttributes<HTMLSpanElement> {
 // only open path is silently dropped (the trigger child never receives the
 // injected onClick and the panel has no anchor). Mirrors Badge's spread.
 export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Tooltip(
-  { children, label, placement, className, onFocus, onBlur, onClick, onKeyDown, ...props },
+  { children, label, placement, className, onFocus, onBlur, onClick, onKeyDown,
+    onPointerEnter, onPointerLeave, open: controlled, anchorPoint, contentClassName, ...props },
   forwardedRef,
 ) {
-  const [open, setOpen] = useState(false), [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [localOpen, setOpen] = useState(false), [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const open = controlled ?? localOpen;
   return <span {...props}
     ref={(node) => {
       setAnchor(node);
@@ -336,13 +368,14 @@ export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Toolti
       else if (forwardedRef) forwardedRef.current = node;
     }}
     className={`pt-tooltip-trigger${className ? ` ${className}` : ''}`}
-    onPointerEnter={() => setOpen(true)}
-    onPointerLeave={() => setOpen(false)}
+    onPointerEnter={event => { onPointerEnter?.(event); setOpen(true); }}
+    onPointerLeave={event => { onPointerLeave?.(event); setOpen(false); }}
     onFocus={(event) => { onFocus?.(event); setOpen(true); }}
     onBlur={(event) => { onBlur?.(event); setOpen(false); }}
     onClick={onClick}
     onKeyDown={onKeyDown}>
-    {children}<OverlayLayer open={open} kind="tooltip" anchor={anchor} placement={placement} onDismiss={() => setOpen(false)}>
+    {children}<OverlayLayer open={open} kind="tooltip" anchor={anchor} anchorPoint={anchorPoint}
+      placement={placement} className={contentClassName} onDismiss={() => setOpen(false)}>
       {label}
     </OverlayLayer>
   </span>;
@@ -353,6 +386,8 @@ export interface DialogProps {
   width?: number | string; className?: string; style?: CSSProperties;
   closeLabel?: string; dismissOutside?: boolean; onOpenChange?: (open: boolean) => void;
   contentStyle?: CSSProperties;
+  /** Task-owned destination after successful navigation; null restores the source. */
+  returnFocus?: () => HTMLElement | null;
 }
 export function Dialog({ title, description, footer, children, width = 520, closeLabel = 'Close',
   onOpenChange, contentStyle, ...props }: DialogProps) {

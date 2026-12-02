@@ -117,6 +117,21 @@ describe('buildWorkspaceFileIndex', () => {
     expect(index.capped).toBe(true);
     expect(api.agentWorkspaceFsList).toHaveBeenCalledTimes(FILE_SEARCH_MAX_DIRS);
   });
+
+  it('continues within a capped directory without losing unvisited entries', async () => {
+    api.agentWorkspaceFsList.mockResolvedValue({
+      root: '/repo', rootName: 'repo', isGit: false,
+      entries: Array.from({ length: 450 }, (_, index) => entry({ name: `${index}.txt`, relativePath: `${index}.txt` })),
+    });
+    const first = await buildWorkspaceFileIndex();
+    expect(first.files).toHaveLength(400);
+    expect(first.capped).toBe(true);
+    const next = await buildWorkspaceFileIndex(first);
+    expect(next.files).toHaveLength(450);
+    expect(next.capped).toBe(false);
+    expect(new Set(next.files.map((file) => file.relativePath)).size).toBe(450);
+    expect(api.agentWorkspaceFsList).toHaveBeenCalledOnce();
+  });
 });
 
 describe('isWorkspaceUnavailableError', () => {

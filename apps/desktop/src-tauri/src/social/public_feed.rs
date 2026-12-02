@@ -173,6 +173,9 @@ pub fn social_public_feed_submit(state: State<'_, Arc<AppState>>, window: Window
     }
     let head = response.head.as_ref().ok_or("FEED_INVALID")?;
     p.store.confirm(&p.actor, &p.root, &input.command_id, head)?;
+    // The ACK guard remains held through confirmation and this final check.
+    // Acquiring the same non-reentrant mutex again would block this command.
+    validate_prepared(&state, &window, &p)?;
     let result = json!({"commandId": input.command_id, "state": "COMMITTED",
         "sourceState": "COMMITTED", "duplicate": response.duplicate,
         "headB64": STANDARD.encode(head.encode_to_vec()), "sequence": head.sequence.to_string(),

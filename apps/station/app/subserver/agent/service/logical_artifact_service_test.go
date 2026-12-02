@@ -291,12 +291,12 @@ func TestLogicalArtifactChecksAcceptanceAndInvalidation(t *testing.T) {
 		t.Fatalf("acceptance should be current: current=%v err=%v", current, err)
 	}
 
-	// New version invalidates the old acceptance; checks remain immutable facts.
+	// New agent output invalidates the old acceptance; checks remain immutable facts.
 	_, v2, err := svc.ClaimVersion(ctx, "ptid:actor-1", &model.ClaimArtifactVersionRequest{
 		ConversationId:        "conv-art",
 		ArtifactId:            artifact.ID,
 		ExpectedBaseVersionId: v1.ID,
-		Origin:                model.ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_FEEDBACK_REVISION,
+		Origin:                model.ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_AGENT_OUTPUT,
 		SourceMessageId:       "msg-v2",
 	})
 	if err != nil {

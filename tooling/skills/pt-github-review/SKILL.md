@@ -127,7 +127,21 @@ Schema fixtures prove admission rules; new isolated Agent cases prove only
 the observed calibration sample. See the owning contract:
 `docs/architecture/engineering/quality/integration-review.md`.
 
+For a local integration checkpoint, use that same owner's explicit `checkpoint`
+phase. The full manifest retains committed-source Journeys for `delivery`;
+builds, unit tests, original baseline checks and actual rendered UI evidence
+still run before the local commit. Review binds the actual phase and must not
+call an unexecuted Journey passed. External evidence, reverse-sync and GitHub
+merge require the complete default `delivery` phase after exact-source deployment.
+
 ### 2. Collect Quality Evidence
+
+For UI feedback, verify that the existing Dev Intake registered the current
+feedback in prototype ledger §4.2. Review and user confirmation must bind that
+round, prototype ID and current presentation dependency digest. A previous
+confirmed status or unchanged prototype cannot establish this round's approval.
+Use the shared surface authority check; do not create review-owned UI state.
+Native Journey and formal Acceptance remain separate proof obligations.
 
 Run the review route first. When it includes `code-structure`, invoke
 `pt-code-structure-review` and record its source-bound decision before quality
@@ -376,6 +390,13 @@ Keywords intentionally present for freshness checks: hardcoded secrets, No mock,
 hardcoded-ui-string, silent error, generated, runtime projection, CODEOWNERS,
 user-home-absolute-path, retired-product-reference, repository-debug-artifact, station-profile-bypass,
 unreviewed-environment-topology.
+
+Preserve source-path identities in dated historical evidence under
+`docs/context/implementation-reports/`; the portability rule continues to
+cover current instructions, configuration and other documentation. Do not use
+historical records as current-source proof. Debug and silent-error checks
+exclude vendored libraries through the existing source classifier; secret
+checks remain active. Authored minified files remain subject to all checks.
 
 ### Retired Reference Registry
 

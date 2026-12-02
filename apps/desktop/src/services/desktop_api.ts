@@ -6,6 +6,7 @@ import {
   toBinary,
   toJson,
 } from '@bufbuild/protobuf';
+import { PreviewAgentDeletionResponseSchema } from '../gen/proto/domain/agent/agent_pb';
 import type { JsonValue, Message as ProtoMessage } from '@bufbuild/protobuf';
 import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
 import { log } from '../utils/logger';
@@ -67,6 +68,7 @@ import type {
   ListTurnTracesResponse,
   RecordFeedbackResponse,
   ResetConversationRuntimeResponse,
+  RetryTurnResponse,
 } from '../gen/proto/domain/agent/agent_pb';
 import {
   ExportTurnDiagnosticsResponseSchema,
@@ -78,6 +80,7 @@ import {
   QuickCompletionResponseSchema,
   RecordFeedbackResponseSchema,
   ResetConversationRuntimeResponseSchema,
+  RetryTurnResponseSchema,
   ClaimArtifactVersionResponseSchema,
   ListTaskArtifactsResponseSchema,
   ListArtifactVersionsResponseSchema,
@@ -88,7 +91,14 @@ import {
   ListArtifactChecksResponseSchema,
   AcceptArtifactVersionResponseSchema,
   ListArtifactAcceptancesResponseSchema,
+  SubmitTurnDirectionRequestSchema,
+  SubmitTurnDirectionResponseSchema,
+  ListTurnDirectionsRequestSchema,
+  ListTurnDirectionsResponseSchema,
+  CancelTurnDirectionRequestSchema,
+  CancelTurnDirectionResponseSchema,
 } from '../gen/proto/domain/agent/agent_pb';
+import type { SubmitTurnDirectionRequest } from '../gen/proto/domain/agent/agent_pb';
 import {
   CreateTerminalSessionResponseSchema,
   UpdateTerminalSessionResponseSchema,
@@ -192,6 +202,7 @@ import type {
 import {
   ReadSkillResourceRequestSchema,
   ReadSkillResourceResponseSchema,
+  SkillLibraryScope,
 } from '../gen/proto/domain/agent/skill_pb';
 import type {
   HomeWorkProjection,
@@ -626,6 +637,23 @@ export async function invokeRustProto<TInput, TMsg extends ProtoMessage>(
   throw new RustCommandException(command, response.error);
 }
 
+export const turnDirectionApi = {
+  submit: (request: SubmitTurnDirectionRequest) => invokeRustProtoRequest(
+    'agent_turn_direction_submit', SubmitTurnDirectionRequestSchema,
+    SubmitTurnDirectionResponseSchema, request,
+  ),
+  list: (conversationId: string, turnId: string) => invokeRustProtoRequest(
+    'agent_turn_direction_list', ListTurnDirectionsRequestSchema,
+    ListTurnDirectionsResponseSchema,
+    create(ListTurnDirectionsRequestSchema, { conversationId, turnId }),
+  ),
+  cancel: (conversationId: string, turnId: string, directionId: string) => invokeRustProtoRequest(
+    'agent_turn_direction_cancel', CancelTurnDirectionRequestSchema,
+    CancelTurnDirectionResponseSchema,
+    create(CancelTurnDirectionRequestSchema, { conversationId, turnId, directionId }),
+  ),
+};
+
 async function invokeRustProtoRequest<
   TRequest extends ProtoMessage,
   TResponse extends ProtoMessage,
@@ -733,6 +761,17 @@ export interface OssUploadAttachmentBytesInput {
 }
 
 /** Portable Agent attachment wire shape defined by `AgentAttachmentRef`. */
+export interface AgentAttachmentSourceInput {
+  workspace_relative_path: string;
+  source_sha256: string;
+  side: 'AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE' | 'AGENT_ATTACHMENT_SOURCE_SIDE_BASE'
+    | 'AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE' | 'AGENT_ATTACHMENT_SOURCE_SIDE_AFTER';
+  source_revision: string;
+  start_line: number;
+  end_line: number;
+  source_artifact_id?: string;
+}
+
 export interface AgentAttachmentRefInput {
   attachment_id: string;
   object_ref: string;
@@ -743,6 +782,7 @@ export interface AgentAttachmentRefInput {
   authorization_scope: string;
   expires_at: string;
   extracted_content_ref: string;
+  source?: AgentAttachmentSourceInput;
 }
 
 export type AgentUploadAttachmentBytesInput = OssUploadAttachmentBytesInput;
@@ -1560,6 +1600,8 @@ export interface SkillListItem {
   useCount: number;
   lastUsedAt?: string;
   agentId?: string;
+  libraryScope?: SkillLibraryScope;
+  ownerPtid?: string;
   resourceCount?: number;
   resources?: SkillResourceMeta[];
 }
@@ -1642,6 +1684,7 @@ export interface SkillVersionsOutput {
 
 export interface SkillVersionsInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   id: string;
   limit?: number;
   offset?: number;
@@ -1649,6 +1692,7 @@ export interface SkillVersionsInput {
 
 export interface SkillRollbackInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   id: string;
   target_version: number;
 }
@@ -2568,17 +2612,20 @@ export interface ChatCompletionInput {
 
 export interface SkillsListInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   source?: string;
 }
 
 export interface SkillsSearchInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   q: string;
   limit?: number;
 }
 
 export interface SkillIdInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   id: string;
 }
 
@@ -2588,12 +2635,14 @@ export interface BuiltinSkillIdInput {
 
 export interface SkillCreateInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   name: string;
   content: string;
 }
 
 export interface SkillUpdateInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   id: string;
   name?: string;
   description?: string;
@@ -2602,6 +2651,7 @@ export interface SkillUpdateInput {
 
 export interface SkillToggleInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   id: string;
   enabled: boolean;
 }
@@ -2632,6 +2682,24 @@ export interface AgentToolDecisionIntentInput {
   approved: boolean;
   idempotency_key: string;
   answer?: string;
+  recovery?: AgentToolApprovalRecoveryIntent;
+}
+
+export interface AgentToolApprovalRecoveryIntent {
+  conversation_id: string;
+  turn_id: string;
+  source_attempt_id: string;
+  expected_conversation_version: number;
+}
+
+export interface AgentToolApprovalRecoveryAcknowledgement {
+  agent_id: string;
+  conversation_id: string;
+  turn_id: string;
+  source_attempt_id: string;
+  attempt_id: string;
+  continuation_id: string;
+  conversation_version: number;
 }
 
 export interface AgentTypedErrorPayload {
@@ -2729,6 +2797,8 @@ export const AGENT_PROVIDER_MODEL_UNAVAILABLE_LOCALE_KEY =
 export const AGENT_PROVIDER_TIMEOUT_ERROR_TYPE = 'PROVIDER_TIMEOUT';
 export const AGENT_PROVIDER_TIMEOUT_LOCALE_KEY =
   'agent.errors.providerTimeout';
+export const AGENT_PROVIDER_FAILED_ERROR_TYPE = 'AGENT_5001';
+export const AGENT_PROVIDER_FAILED_LOCALE_KEY = 'agent.errors.providerFailed';
 export const AGENT_TOOL_UNKNOWN_ERROR_TYPE = 'TOOL_UNKNOWN';
 export const AGENT_TOOL_UNKNOWN_LOCALE_KEY = 'agent.errors.toolUnknown';
 export const AGENT_TOOL_LOOP_BUDGET_EXHAUSTED_ERROR_TYPE =
@@ -2823,6 +2893,14 @@ export type AgentProviderTimeoutError = AgentTypedErrorPayload & {
     provider_id: string;
     model_id: string;
     deadline: string;
+  };
+};
+
+export type AgentProviderFailedError = AgentTypedErrorPayload & {
+  details: {
+    provider_id: string;
+    model_id: string;
+    reason_code: string;
   };
 };
 
@@ -3059,12 +3137,26 @@ export function projectAgentTypedErrorPayload(
     : '';
   const retryable = agentTypedErrorBoolean(data.retryable);
   const terminal = agentTypedErrorBoolean(data.terminal);
-  if (!errorType || !localeKey || retryable === undefined || terminal === undefined) {
+  if (!errorType || retryable === undefined || terminal === undefined) {
     return undefined;
   }
   const details = agentTypedErrorDetails(data);
   if (!details) {
     return undefined;
+  }
+  if (!localeKey) {
+    // Station's generic BizError codes carry an original diagnostic reason.
+    // They grant no recovery action; localized/actionable errors still need
+    // their complete canonical payload.
+    const genericTerminalCode = [
+      'AGENT_4001', 'AGENT_4002', 'AGENT_4004', 'AGENT_4009', 'AGENT_5000', 'AGENT_5001',
+      'INVALID_SOURCE_STATE',
+    ].includes(errorType);
+    if (!genericTerminalCode || terminal !== true || retryable !== false
+      || typeof data.error !== 'string' || !data.error.trim()
+      || Object.keys(details).length !== 0) {
+      return undefined;
+    }
   }
   return {
     error: typeof data.error === 'string' ? data.error : localeKey,
@@ -3267,6 +3359,24 @@ export function isAgentProviderTimeoutError(
     && error.details.model_id.trim().length > 0
     && isFiniteRFC3339UTC(error.details.deadline)
   );
+}
+
+export function isAgentProviderFailedError(
+  error: AgentTypedErrorPayload | null | undefined,
+): error is AgentProviderFailedError {
+  if (error?.error_type !== AGENT_PROVIDER_FAILED_ERROR_TYPE
+    || error.locale_key !== AGENT_PROVIDER_FAILED_LOCALE_KEY
+    || !error.terminal) {
+    return false;
+  }
+  const detailKeys = Object.keys(error.details).sort();
+  return detailKeys.length === 3
+    && detailKeys[0] === 'model_id'
+    && detailKeys[1] === 'provider_id'
+    && detailKeys[2] === 'reason_code'
+    && error.details.provider_id.trim().length > 0
+    && error.details.model_id.trim().length > 0
+    && error.details.reason_code.trim().length > 0;
 }
 
 export function isAgentToolUnknownError(
@@ -3510,6 +3620,14 @@ export function isAgentLifecycleTerminalMutationError(
 export function resolveAgentTypedErrorAction(
   error: AgentTypedErrorPayload | null | undefined,
 ): AgentErrorResolutionAction | undefined {
+  if (isAgentProviderFailedError(error) && error.retryable) {
+    return {
+      type: 'retry',
+      providerId: error.details.provider_id,
+      modelId: error.details.model_id,
+      label: 'agent.recovery.retry',
+    };
+  }
   if (isAgentProviderTimeoutError(error)) {
     return {
       type: 'retry',
@@ -3712,6 +3830,7 @@ export interface AgentToolDecisionIntentResponse {
   payload_hash: string;
   error_code: string;
   outcome_error?: AgentTypedErrorPayload | null;
+  recovery?: AgentToolApprovalRecoveryAcknowledgement | null;
 }
 
 export interface McpToolSchemaEntry {
@@ -3739,7 +3858,10 @@ export interface AgentExecuteTurnInput {
   client_capability_session_id?: string;
   available_tools?: McpToolSchemaEntry[];
   memory_disabled?: boolean;
+  admission_intent?: AgentTurnAdmissionIntent;
 }
+
+export type AgentTurnAdmissionIntent = 'TURN_ADMISSION_INTENT_QUEUE_ONLY';
 
 function createAgentTurnStreamId(): string {
   const randomId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -3767,6 +3889,7 @@ export interface AgentTurnReplayStreamInput {
   turn_id: string;
   after_seq: number;
   attempt_id?: string;
+  replay_only?: boolean;
 }
 
 export interface AgentTurnReplayStreamCancelInput {
@@ -3778,12 +3901,14 @@ export function toAgentTurnReplayWireInput(input: Omit<AgentTurnReplayStreamInpu
   turn_id: string;
   afterSequence: number;
   attempt_id?: string;
+  replay_only?: boolean;
 } {
   return {
     conversation_id: input.conversation_id,
     turn_id: input.turn_id,
     afterSequence: input.after_seq,
     ...(input.attempt_id ? { attempt_id: input.attempt_id } : {}),
+    ...(input.replay_only ? { replay_only: true } : {}),
   };
 }
 
@@ -3795,6 +3920,7 @@ export interface AgentTurnQueueEntry {
   status?: string;
   queue_sequence: number;
   queue_position: number;
+  revision: number;
   admitted_turn_id: string;
   user_input: string;
   client_capability_session_id?: string;
@@ -3811,6 +3937,21 @@ export interface AgentTurnQueueCancelInput {
   queue_entry_id: string;
   idempotency_key: string;
   expected_conversation_version: number;
+}
+
+export interface AgentTurnQueueEditInput {
+  conversation_id: string;
+  queue_entry_id: string;
+  user_input: string;
+  idempotency_key: string;
+  expected_entry_revision: number;
+  expected_conversation_version: number;
+}
+
+export interface AgentTurnQueueEditOutput {
+  entry: AgentTurnQueueEntry;
+  conversation_version: number;
+  replayed: boolean;
 }
 
 export interface AgentTurnTraceListInput {
@@ -3832,6 +3973,11 @@ export interface AgentTurnArtifactListInput {
 
 export interface AgentTurnArtifactInput {
   artifact_id: string;
+  conversation_id?: string;
+  expected_browser_source?: number[];
+  expected_tool_source?: number[];
+  byte_offset?: number;
+  byte_limit?: number;
 }
 
 export interface AgentTurnArtifactLocalInput {
@@ -4100,6 +4246,7 @@ export interface AgentWorkspaceFsList {
   isGit: boolean;
   path: string;
   entries: AgentWorkspaceEntry[];
+  toolPathRoots: Record<string, string>;
 }
 
 export interface AgentWorkspaceFile {
@@ -4107,6 +4254,10 @@ export interface AgentWorkspaceFile {
   content: string;
   truncated: boolean;
   size: number;
+  root: string;
+  sha256: string;
+  side: 'worktree' | 'base';
+  revision: string;
 }
 
 export interface AgentWorkspaceChange {
@@ -4123,6 +4274,8 @@ export interface AgentWorkspaceDiff {
   path: string;
   untracked: boolean;
   diff: string;
+  root?: string;
+  baseRevision?: string;
 }
 
 export interface AgentConversation {
@@ -4353,6 +4506,7 @@ export interface AgentRetryTurnInput {
   client_idempotency_key: string;
   expected_conversation_version: number;
   requested_budget?: AgentRuntimeBudgetInput;
+  client_capability_session_id?: string;
 }
 
 export interface AgentRegenerateTurnInput {
@@ -4724,12 +4878,14 @@ export interface AppletProductWindowLifecycleInput {
 
 export interface SkillImportAddressInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   address: string;
   oauth_provider?: string;
 }
 
 export interface SkillImportGitHubInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   owner: string;
   repo: string;
   branch?: string;
@@ -4738,6 +4894,7 @@ export interface SkillImportGitHubInput {
 
 export interface SkillImportZipInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   file_name: string;
   data_base64: string;
 }
@@ -4770,6 +4927,7 @@ export interface SkillMarketListInput {
 
 export interface SkillMarketDetailInput {
   agent_id?: string;
+  library_scope?: SkillLibraryScope;
   market_id: string;
   file_path: string;
   risk_acknowledged?: boolean;
@@ -5451,8 +5609,13 @@ export const api = {
   updateAgent: (id: string, data: Partial<AgentCreate>) =>
     invokeRustDataFromStatus<AgentUpdateInput, Agent>('agents_update', { id, data }),
 
-  deleteAgent: (id: string) =>
-    invokeRustDataFromStatus<AgentIdInput, { ok: boolean }>('agents_delete', { id }),
+  previewAgentDeletion: (id: string) =>
+    invokeRustProto('agents_delete_preview', PreviewAgentDeletionResponseSchema, { id }),
+
+  deleteAgent: async (id: string, expectedScopeHash?: string) =>
+    invokeRustDataFromStatus<{ id: string; expected_scope_hash: string }, { ok: boolean }>(
+      'agents_delete', { id, expected_scope_hash: expectedScopeHash ?? (await api.previewAgentDeletion(id)).scopeHash },
+    ),
 
   exportAgentPackage: async (
     id: string,
@@ -5925,11 +6088,11 @@ export const api = {
       { conversation_id: conversationId, turn_ids: turnIds ?? [] },
     ),
 
-  uploadAgentTurnArtifact: (artifactId: string) =>
+  uploadAgentTurnArtifact: (artifactId: string, scope?: Omit<AgentTurnArtifactInput, 'artifact_id'>) =>
     invokeRustProto(
       'agent_turn_artifact_upload',
       CompleteTurnArtifactUploadResponseSchema,
-      { artifact_id: artifactId },
+      { artifact_id: artifactId, ...scope },
     ),
 
   openAgentTurnArtifact: (clientLocalRef: string, reveal = false) =>
@@ -5938,11 +6101,18 @@ export const api = {
       { client_local_ref: clientLocalRef, reveal },
     ),
 
-  downloadAgentTurnArtifact: (artifactId: string) =>
+  downloadAgentTurnArtifact: (artifactId: string, scope?: Omit<AgentTurnArtifactInput, 'artifact_id'>) =>
     invokeRustDataFromStatus<AgentTurnArtifactInput, { downloaded: boolean }>(
       'agent_turn_artifact_download',
-      { artifact_id: artifactId },
+      { artifact_id: artifactId, ...scope },
     ),
+
+  previewAgentTurnArtifact: (artifactId: string, scope: Omit<AgentTurnArtifactInput, 'artifact_id'> & { conversation_id: string }) =>
+    invokeRustDataFromStatus<
+      AgentTurnArtifactInput,
+      { mime_type: string; base64: string; byte_offset?: number; next_byte_offset?: number | null;
+        total_size?: number; sha256?: string; range_sha256?: string }
+    >('agent_turn_artifact_preview', { artifact_id: artifactId, ...scope }),
 
   listAgentTurnFeedback: (turnId: string) =>
     invokeRustProto(
@@ -5964,6 +6134,7 @@ export const api = {
       | 'ARTIFACT_VERSION_ORIGIN_IMPORT';
     sourceTurnId?: string;
     sourceMessageId?: string;
+    sourceTurnArtifactId?: string;
     body?: string;
     contentType?: string;
     summary?: string;
@@ -5982,6 +6153,7 @@ export const api = {
         origin: input.origin,
         source_turn_id: input.sourceTurnId ?? '',
         source_message_id: input.sourceMessageId ?? '',
+        source_turn_artifact_id: input.sourceTurnArtifactId ?? '',
         body: input.body ?? '',
         content_type: input.contentType ?? '',
         summary: input.summary ?? '',
@@ -6548,39 +6720,41 @@ export const api = {
   listSkills: (source?: string) =>
     invokeRustDataFromStatus<SkillsListInput, { skills: SkillListItem[]; builtin: BuiltinSkillInfo[] }>(
       'skills_list',
-      { source },
+      { source, library_scope: SkillLibraryScope.PERSONAL },
     ),
 
   // Backend BM25 full-text search on skills (name + description + content + keywords).
   // Frontend calls this for deep/content-level search; for instant UI filtering,
   // use client-side fuzzy match on the already-loaded list.
   searchSkills: (q: string, limit?: number) =>
-    invokeRustDataFromStatus<SkillsSearchInput, { skills: SkillListItem[] }>('skills_search', { q, limit }),
+    invokeRustDataFromStatus<SkillsSearchInput, { skills: SkillListItem[] }>('skills_search', { q, limit, library_scope: SkillLibraryScope.PERSONAL }),
 
-  getSkill: (id: string) => invokeRustDataFromStatus<SkillIdInput, SkillRecord>('skills_get', { id }),
+  getSkill: (id: string) => invokeRustDataFromStatus<SkillIdInput, SkillRecord>('skills_get', { id, library_scope: SkillLibraryScope.PERSONAL }),
   getBuiltinSkill: (identifier: string) =>
     invokeRustDataFromStatus<BuiltinSkillIdInput, BuiltinSkillRecord>('skills_get_builtin', { identifier }),
 
   createSkill: (name: string, content: string) =>
-    invokeRustDataFromStatus<SkillCreateInput, SkillImportResult>('skills_create', { name, content }),
+    invokeRustDataFromStatus<SkillCreateInput, SkillImportResult>('skills_create', { name, content, library_scope: SkillLibraryScope.PERSONAL }),
 
   updateSkill: (id: string, data: Partial<SkillRecord>) =>
     invokeRustDataFromStatus<SkillUpdateInput, { ok: boolean }>('skills_update', {
       id,
+      library_scope: SkillLibraryScope.PERSONAL,
       name: data.name,
       description: data.description,
       content: data.content,
     }),
 
   deleteSkill: (id: string) =>
-    invokeRustDataFromStatus<SkillIdInput, { ok: boolean }>('skills_delete', { id }),
+    invokeRustDataFromStatus<SkillIdInput, { ok: boolean }>('skills_delete', { id, library_scope: SkillLibraryScope.PERSONAL }),
 
   toggleSkill: (id: string, enabled: boolean) =>
-    invokeRustDataFromStatus<SkillToggleInput, { ok: boolean }>('skills_toggle', { id, enabled }),
+    invokeRustDataFromStatus<SkillToggleInput, { ok: boolean }>('skills_toggle', { id, enabled, library_scope: SkillLibraryScope.PERSONAL }),
 
   listSkillVersions: (id: string, limit = 20, offset = 0) =>
     invokeRustDataFromStatus<SkillVersionsInput, SkillVersionsOutput>('skills_versions', {
       id,
+      library_scope: SkillLibraryScope.PERSONAL,
       limit,
       offset,
     }),
@@ -6588,18 +6762,21 @@ export const api = {
   rollbackSkill: (id: string, targetVersion: number) =>
     invokeRustDataFromStatus<SkillRollbackInput, { ok: boolean }>('skills_rollback', {
       id,
+      library_scope: SkillLibraryScope.PERSONAL,
       target_version: targetVersion,
     }),
 
   importSkillFromAddress: (address: string, oauthProvider?: string) =>
     invokeRustDataFromStatus<SkillImportAddressInput, SkillImportBatchResult>('skills_import_url', {
       address,
+      library_scope: SkillLibraryScope.PERSONAL,
       oauth_provider: oauthProvider,
     }),
 
   importSkillFromGitHub: (owner: string, repo: string, branch?: string, filePath?: string) =>
     invokeRustDataFromStatus<SkillImportGitHubInput, SkillImportResult>('skills_import_github', {
       owner,
+      library_scope: SkillLibraryScope.PERSONAL,
       repo,
       branch,
       file_path: filePath,
@@ -6608,6 +6785,7 @@ export const api = {
   importSkillFromZIP: async (file: File): Promise<SkillImportResult> => {
     return invokeRustDataFromStatus<SkillImportZipInput, SkillImportResult>('skills_import_zip', {
       file_name: file.name,
+      library_scope: SkillLibraryScope.PERSONAL,
       data_base64: await fileToBase64(file),
     });
   },
@@ -6615,6 +6793,7 @@ export const api = {
   validateSkillZIP: async (file: File): Promise<SkillZipValidation> => {
     return invokeRustDataFromStatus<SkillImportZipInput, SkillZipValidation>('skills_validate_zip', {
       file_name: file.name,
+      library_scope: SkillLibraryScope.PERSONAL,
       data_base64: await fileToBase64(file),
     });
   },
@@ -6694,12 +6873,14 @@ export const api = {
   getMarketSkillDetail: (marketId: string, filePath: string) =>
     invokeRustDataFromStatus<SkillMarketDetailInput, MarketSkillDetail>('skills_market_detail', {
       market_id: marketId,
+      library_scope: SkillLibraryScope.PERSONAL,
       file_path: filePath,
     }),
 
   installMarketSkill: (marketId: string, filePath: string, riskAcknowledged = false) =>
     invokeRustDataFromStatus<SkillMarketDetailInput, SkillImportResult>('skills_market_install', {
       market_id: marketId,
+      library_scope: SkillLibraryScope.PERSONAL,
       file_path: filePath,
       risk_acknowledged: riskAcknowledged,
     }),
@@ -6710,6 +6891,7 @@ export const api = {
       {
         market_id: marketId,
         file_path: filePath,
+        library_scope: SkillLibraryScope.PERSONAL,
       },
     ),
 
@@ -6876,6 +7058,10 @@ export const api = {
       conversation_version: number;
       replayed: boolean;
     }>('agent_turn_queue_cancel', input),
+  editQueuedAgentTurn: (input: AgentTurnQueueEditInput) =>
+    invokeRustDataFromStatus<AgentTurnQueueEditInput, AgentTurnQueueEditOutput>(
+      'agent_turn_queue_edit', input,
+    ),
 
   submitAgentToolDecision: (input: AgentToolDecisionIntentInput) =>
     invokeRustDataFromStatus<AgentToolDecisionIntentInput, AgentToolDecisionIntentResponse>(
@@ -7276,10 +7462,13 @@ export const api = {
       'agent_workspace_fs_list',
       { path },
     ),
-  agentWorkspaceFsRead: (path: string) =>
-    invokeRustData<{ path: string }, AgentWorkspaceFile>(
+  agentWorkspaceFsRead: (path: string, snapshot?: {
+    expectedRoot?: string; expectedSha256?: string; side?: 'worktree' | 'base'; revision?: string;
+  }) =>
+    invokeRustData<{ path: string; expectedRoot?: string; expectedSha256?: string;
+      side?: 'worktree' | 'base'; revision?: string }, AgentWorkspaceFile>(
       'agent_workspace_fs_read',
-      { path },
+      { path, ...snapshot },
     ),
   agentWorkspaceGitChanges: () =>
     invokeRustData<Record<string, never>, AgentWorkspaceChanges>(
@@ -7372,7 +7561,9 @@ export const api = {
     >('agent_conversation_runtime_rebind', input),
 
   retryAgentTurn: (input: AgentRetryTurnInput) =>
-    invokeRustDataFromStatus<AgentRetryTurnInput, Record<string, unknown>>('agent_retry_turn', input),
+    invokeRustProto<AgentRetryTurnInput, RetryTurnResponse>(
+      'agent_retry_turn', RetryTurnResponseSchema, input,
+    ),
 
   regenerateAgentTurn: (input: AgentRegenerateTurnInput) =>
     invokeRustDataFromStatus<AgentRegenerateTurnInput, Record<string, unknown>>('agent_regenerate_turn', input),
@@ -9199,6 +9390,8 @@ export interface StreamEvent {
 export interface AgentTurnSourceDelivery {
   transport: 'station-sse';
   ptid: string;
+  stationPeerId?: string;
+  sessionEpoch?: number;
   conversationId: string;
   turnId: string;
   sequence: number;
@@ -9212,6 +9405,11 @@ export interface AgentTurnStreamController extends AbortController {
   readonly streamId: string;
   readonly streamGeneration: number;
   disconnectTransport(): Promise<void>;
+}
+
+export interface AgentTurnReplayStreamController extends AbortController {
+  readonly streamId: string;
+  readonly streamGeneration: number;
 }
 
 export interface ChatImageInput {
@@ -9478,6 +9676,7 @@ export function agentTurnStreamErrorFromData(
   const typedError = projectAgentTurnErrorPayload(data);
   const error = new Error(
     typedError?.locale_key
+    || typedError?.error
     || (typeof data.error === 'string' ? data.error : 'agent.error.streamFailed'),
   ) as AgentTurnStreamError;
   error.typedError = typedError;
@@ -9532,6 +9731,7 @@ export function createAgentTurnSourceDelivery(
   ptid: string,
   _fallbackConversationId: string,
   _fallbackTurnId = '',
+  scope?: { stationPeerId: string | null; sessionEpoch: number },
 ): AgentTurnSourceDelivery {
   const conversationId = String(
     data.conversationId ?? data.conversation_id ?? '',
@@ -9541,6 +9741,7 @@ export function createAgentTurnSourceDelivery(
   return {
     transport: 'station-sse',
     ptid,
+    ...(scope ? { stationPeerId: scope.stationPeerId ?? '', sessionEpoch: scope.sessionEpoch } : {}),
     conversationId,
     turnId,
     sequence: Number.isSafeInteger(sequence) && sequence > 0 ? sequence : 0,
@@ -9549,6 +9750,13 @@ export function createAgentTurnSourceDelivery(
       data: { ...data },
     },
   };
+}
+
+async function agentTurnDeliveryScope() {
+  // Resolve the session owner at stream acquisition without an import cycle.
+  const { useSessionStore } = await import('../store/session');
+  const session = useSessionStore.getState();
+  return { stationPeerId: session.stationPeerId, sessionEpoch: session.sessionEpoch };
 }
 
 function publishAgentTurnRuntimeEvent(
@@ -9700,6 +9908,7 @@ export function streamAgentTurn(
     enumerable: true,
   });
   (async () => {
+    let deliveryScope: { stationPeerId: string | null; sessionEpoch: number } | undefined;
     let unlistenLive: (() => void) | undefined;
     let settled = false;
     let startCompleted = false;
@@ -9750,6 +9959,7 @@ export function streamAgentTurn(
     };
     controller.signal.addEventListener('abort', abortNativeStream, { once: true });
     try {
+      deliveryScope = await agentTurnDeliveryScope();
       const { listen } = await import('@tauri-apps/api/event');
       let lastEventSeq = 0;
       let capturedConversationId = input.conversation_id || '';
@@ -9795,6 +10005,7 @@ export function streamAgentTurn(
             payload.ptid || sourcePtid,
             capturedConversationId || input.conversation_id,
             capturedTurnId,
+            deliveryScope,
           ),
         };
         publishAgentTurnRuntimeEvent(
@@ -9893,6 +10104,8 @@ export function streamAgentTurn(
               sourceData,
               sourcePtid,
               input.conversation_id,
+              '',
+              deliveryScope,
             ),
           };
           publishAgentTurnRuntimeEvent(
@@ -9917,10 +10130,14 @@ export function streamAgentTurnReplay(
   onEvent: (event: StreamEvent) => void,
   onError: (error: Error) => void,
   sourcePtid = '',
-): AbortController {
-  const controller = new AbortController();
+): AgentTurnReplayStreamController {
+  const controller = new AbortController() as AgentTurnReplayStreamController;
   const streamId = createAgentTurnStreamId();
   const streamGeneration = nextAgentTurnStreamGeneration();
+  Object.defineProperties(controller, {
+    streamId: { value: streamId, enumerable: true },
+    streamGeneration: { value: streamGeneration, enumerable: true },
+  });
   let catchupEstablished = false;
   let replayErrorReported = false;
   const clearCatchupDeadline = () => {
@@ -9990,6 +10207,7 @@ export function streamAgentTurnReplay(
     };
     controller.signal.addEventListener('abort', cancelReplay, { once: true });
     try {
+      const deliveryScope = await agentTurnDeliveryScope();
       const { listen } = await import('@tauri-apps/api/event');
       unlisten = await listen<AgentTurnStreamPayload>(
         'agent:turn-stream-event',
@@ -10008,11 +10226,13 @@ export function streamAgentTurnReplay(
                   payload.ptid || sourcePtid,
                   input.conversation_id,
                   input.turn_id,
+                  deliveryScope,
                 ),
           };
           const terminalStatus = classifyAgentTurnTerminalEvent(event);
-          const closesReplay = terminalStatus !== null
-            && (liveTailEstablished || event.event === 'snapshot');
+          const closesReplay = input.replay_only
+            ? event.event === 'catchup_done'
+            : terminalStatus !== null && (liveTailEstablished || event.event === 'snapshot');
           if (event.event === 'catchup_done') {
             liveTailEstablished = true;
           }
@@ -10632,6 +10852,9 @@ export interface BrowserSessionMeta {
   engine: string;
   status: string;
   lease: string;
+  leaseVersion: number;
+  handoffRequestId: string;
+  screenshotRequired: boolean;
   tabs: BrowserTabMeta[];
   startedAtMs: number;
 }
@@ -10815,6 +11038,18 @@ export async function browserWorkerInspect(sessionId: string): Promise<BrowserSe
   return invokeRustData<Record<string, unknown>, BrowserSessionMeta>('browser_inspect', { sessionId });
 }
 
+export async function browserWorkerControl(input: {
+  sessionId: string;
+  conversationId: string;
+  requestId: string;
+  tabId: string;
+  expectedLeaseVersion: number;
+  action: 'takeover' | 'return' | 'replace' | 'end';
+  replacementSessionId?: string;
+}): Promise<BrowserSessionMeta> {
+  return invokeRustData<typeof input, BrowserSessionMeta>('browser_control', input);
+}
+
 export async function browserWorkerRemove(sessionId: string): Promise<boolean> {
   return invokeRustData<Record<string, unknown>, boolean>('browser_remove', { sessionId });
 }
@@ -10842,9 +11077,20 @@ export interface BrowserStationSession {
     | 'BROWSER_CONTROL_LEASE_AGENT'
     | 'BROWSER_CONTROL_LEASE_HUMAN'
     | string;
+  leaseVersion?: bigint | string | number;
+  handoff?: BrowserHandoffView;
   tabs?: BrowserTabMeta[];
   createdAt?: { seconds?: string };
   endedAt?: { seconds?: string };
+}
+
+export interface BrowserHandoffView {
+  requestId: string;
+  turnId: string;
+  attemptId: string;
+  tabId: string;
+  origin: string;
+  state: 'waiting' | 'human' | 'returned' | 'ended';
 }
 
 export async function browserStationCreate(input: {
@@ -10873,11 +11119,13 @@ export async function browserStationUpdate(input: {
   status: number;
   lease: number;
   tabs?: BrowserTabMeta[];
+  expectedLeaseVersion?: number;
 }): Promise<void> {
   await invokeRustProto('agent_browser_session_update', UpdateBrowserSessionResponseSchema, {
     session_id: input.sessionId,
     status: input.status,
     lease: input.lease,
+    expected_lease_version: input.expectedLeaseVersion ?? 0,
     tabs: (input.tabs ?? []).map((tab) => ({
       tab_id: tab.tabId,
       generation: tab.generation,

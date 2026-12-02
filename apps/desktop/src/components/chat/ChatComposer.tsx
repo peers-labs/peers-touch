@@ -48,6 +48,7 @@ import {
 } from '@peers-touch/client-chat-core';
 
 import { log } from '../../utils/logger';
+import { useNativeFileDrop } from '../composer/useNativeFileDrop';
 import { imServiceV1 } from '../../services/im-service';
 import { RustCommandException } from '../../services/desktop_api';
 import type { MessagingLocalAttachmentIntent } from '../../services/im-service-contract';
@@ -202,6 +203,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { t } = useTranslation('chat');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dropTargetRef = useRef<HTMLDivElement>(null);
   // Keep the geometry callback in a ref so the auto-grow layout effect does
   // not re-run when the parent passes a fresh function identity each render.
   const onGeometryChangeRef = useRef(onComposerGeometryChange);
@@ -272,9 +274,10 @@ export function ChatComposer({
   const {
     drafts,
     readyAttachments,
-    uploading,
+    uploading: attachmentUploading,
     failed,
     addFiles,
+    getInputScope,
     appendPickedAttachment,
     appendReadyAttachment,
     clearDrafts,
@@ -290,6 +293,15 @@ export function ChatComposer({
     fallbackName: t('chat.social.composer.attachmentFallbackName'),
     onUploadFailed: () => notifyError(t('chat.social.composer.uploadFailed')),
   });
+  const nativeDropReading = useNativeFileDrop({
+    targetRef: dropTargetRef,
+    disabled: disabled || editing,
+    getInputScope,
+    onFiles: addFiles,
+    onError: () => notifyError(t('chat.input.fileDropReadFailed')),
+    onDraggingChange: setDragging,
+  });
+  const uploading = attachmentUploading || nativeDropReading;
   const discardRecordedVoice = useCallback(() => {
     setRecordedVoice(null);
   }, []);
@@ -365,6 +377,7 @@ export function ChatComposer({
   // failure still blocks until the user retries or removes the bad draft.
   const canSend = !disabled
     && !sending
+    && !nativeDropReading
     && !voiceSending
     && !recordedVoice
     && !failed
@@ -614,6 +627,7 @@ export function ChatComposer({
 
   return (
     <div
+      ref={dropTargetRef}
       className={`sc-composer${visualSurface === 'desktop-thread' ? ' sc-composer--thread' : ''}`}
       data-chat-composer={activeConversationId}
       data-chat-send-outcome-revision={latestSendOutcome?.revision ?? 0}

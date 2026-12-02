@@ -15,13 +15,10 @@
  *
  * Usage: node tooling/scripts/review/pt-token-reference-guard.mjs [root]
  */
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { runInNewContext } from 'node:vm';
-
-const require = createRequire(import.meta.url);
-// Use the TypeScript bundler already owned by the repository's Vite dependency.
-const { buildSync, transformSync } = createRequire(require.resolve('vite'))('esbuild');
+import { readFileSync, readdirSync, statSync, existsSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { ts } from './ui-surface-source.mjs';
 
 const ROOT = process.argv[2] ?? process.cwd();
 const TOKENS_DIR = `${ROOT}/packages/ui/tokens/src`;
@@ -44,43 +41,81 @@ function walk(dir, acc = []) {
   return acc;
 }
 
-const emitted = new Set();
-const entry = `${TOKENS_DIR}/index.ts`;
-const result = buildSync({
-  entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', write: false,
-});
-const module = { exports: {} };
-runInNewContext(result.outputFiles[0].text, { module, exports: module.exports }, {
-  filename: entry, timeout: 5000,
-});
-for (const name of ['tokenVariables', 'northStarVariables']) {
-  const emit = module.exports[name];
-  if (name === 'tokenVariables' && typeof emit !== 'function') {
-    throw new Error('Canonical tokenVariables export is missing');
-  }
-  if (typeof emit !== 'function') continue;
-  for (const mode of ['light', 'dark']) {
-    const variants = name === 'northStarVariables' ? [{ material: 'flat' }, { material: 'glass' }] : [{}];
-    for (const options of variants) {
-      for (const [key, value] of Object.entries(emit(mode, options))) {
-        if (key.startsWith('--pt-') && typeof value === 'string' && value.trim()) emitted.add(key);
-      }
+// Read the actual emission owner, including imported palette spreads and
+// explicit geometry outputs. Formatting heuristics cannot determine exports.
+// Token modules are repository-owned pure data; imports stay inside this package.
+const tokenModules = new Map();
+const tokenRoot = realpathSync(TOKENS_DIR);
+function loadTokenModule(file) {
+  file = realpathSync(file);
+  const relative = path.relative(tokenRoot, file);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error(`token import escapes package: ${file}`);
+  if (tokenModules.has(file)) return tokenModules.get(file).exports;
+  const module = { exports: {} };
+  tokenModules.set(file, module);
+  const compiled = ts.transpileModule(readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    fileName: file,
+  }).outputText;
+  const requireToken = specifier => {
+    if (!specifier.startsWith('.')) throw new Error(`unsupported token import: ${specifier}`);
+    return loadTokenModule(path.resolve(path.dirname(file), `${specifier}.ts`));
+  };
+  vm.runInNewContext(compiled, { exports: module.exports, module, require: requireToken }, { filename: file, timeout: 1000 });
+  return module.exports;
+}
+const tokens = loadTokenModule(`${TOKENS_DIR}/index.ts`);
+const modeEmissions = ['light', 'dark'].map(mode => {
+  const emitted = new Set(Object.entries(tokens.tokenVariables(mode))
+    .filter(([, value]) => typeof value === 'string' && value.trim()).map(([name]) => name));
+  for (const material of ['flat', 'glass']) {
+    if (typeof tokens.northStarVariables !== 'function') continue;
+    for (const [name, value] of Object.entries(tokens.northStarVariables(mode, { material }))) {
+      if (typeof value === 'string' && value.trim()) emitted.add(name);
     }
   }
-}
+  return emitted;
+});
+const emitted = new Set([...modeEmissions[0]].filter(name => modeEmissions.every(mode => mode.has(name))));
 
-// Definitions include host inline styles, not type-only property declarations.
+// Custom properties defined in desktop CSS or inline style objects.
 const files = walk(SCAN_DIR);
 const locallyDefined = new Set();
-for (const path of files) {
-  const source = readFileSync(path, 'utf8');
-  const src = path.endsWith('.css') ? source : transformSync(source, {
-    loader: path.endsWith('.tsx') ? 'tsx' : 'ts',
-  }).code;
-  const definitions = path.endsWith('.css')
-    ? /(--pt-[a-zA-Z0-9-]+)\s*:/g
-    : /['"](--pt-[a-zA-Z0-9-]+)['"]\s*:/g;
-  for (const m of src.matchAll(definitions)) locallyDefined.add(m[1]);
+for (const file of files) {
+  const src = readFileSync(file, 'utf8');
+  if (file.endsWith('.css')) {
+    for (const m of src.matchAll(/(--pt-[a-zA-Z0-9-]+)\s*:/g)) locallyDefined.add(m[1]);
+  } else {
+    const program = ts.createProgram([file], { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve });
+    const source = program.getSourceFile(file);
+    const checker = program.getTypeChecker();
+    const unwrap = expression => {
+      while (ts.isAsExpression(expression) || ts.isTypeAssertionExpression(expression)
+        || ts.isParenthesizedExpression(expression) || ts.isSatisfiesExpression(expression)) {
+        expression = expression.expression;
+      }
+      return expression;
+    };
+    const visit = node => {
+      if (ts.isJsxAttribute(node) && node.name.getText(source) === 'style'
+        && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+        let value = unwrap(node.initializer.expression);
+        if (ts.isIdentifier(value)) {
+          const declaration = checker.getSymbolAtLocation(value)?.valueDeclaration;
+          value = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
+            ? unwrap(declaration.initializer) : value;
+        }
+        if (ts.isObjectLiteralExpression(value)) {
+          for (const property of value.properties) {
+            if (ts.isPropertyAssignment(property) && ts.isStringLiteral(property.name)
+              && /^--pt-/.test(property.name.text)) locallyDefined.add(property.name.text);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
 }
 
 let missing = 0;

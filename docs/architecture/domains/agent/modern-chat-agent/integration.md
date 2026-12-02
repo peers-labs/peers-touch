@@ -14,6 +14,14 @@ single-Agent runtime. The referenced benchmark-era source remains an upstream
 constraint, not the product identity. This design does not create a second
 Agent subsystem.
 
+The existing Desktop tool Runtime sends explicit rejection and continuation as
+one decision command. Native transport hashes the complete recovery intent and
+requires its typed acknowledgement. Station ToolDispatch delegates revision
+admission within its decision transaction to RevisionService. The existing
+continuation worker reads the new attempt's recovery snapshot, original blocked
+batch and denial feedback. It owns lease recovery, cancellation and the provider
+emission fence; no additional runner, queue or client Retry chain participates.
+
 Upstream constraints retained:
 
 - `docs/architecture/architecture.md`
@@ -210,6 +218,18 @@ runtimes. The target projection split is:
 | `toolRuntime` | Tool registry, approvals, execution/audit status |
 | `skillRuntime` | Skill bindings, trust, activation diagnostics |
 | `knowledgeRuntime` | Resource/index/retrieval diagnostics |
+
+`chatRuntime` owns one ordered reading cache for the bound Station PeerID,
+Session epoch and actor. Topic/Turn/Attempt identify each record. Live and
+recovery deliveries enter the same reducer; visible history uses bounded
+one-shot replay from zero through the original Station owner. Components
+subscribe only to the projection and do not open streams. Duplicate events
+retain row identity; conflicting duplicates or missing events require replay.
+Snapshot status settles execution and verifies boundaries without replacing
+reader text. Copy/export follow the visible rows; Markdown/code actions use
+their exact segment bytes. Feedback and file versions retain persistent
+message/artifact identity. Only a verified eventless historical record permits
+the explained legacy view. The temporary U06 comparison path is removed.
 
 Every runtime has:
 

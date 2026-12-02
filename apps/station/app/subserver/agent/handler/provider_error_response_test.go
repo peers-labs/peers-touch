@@ -35,10 +35,45 @@ func assertProviderErrorResponse(t *testing.T, route server.Handler, ctx context
 
 func TestProviderRuntimeDefaultRejectionsReachHTTPClient(t *testing.T) {
 	t.Setenv("PATH", "")
+	for name, body := range map[string]string{
+		"provider without model": `{"provider_id":"codex-cli"}`,
+		"model without provider": `{"model_id":"default"}`,
+		"unavailable model":      `{"provider_id":"codex-cli","model_id":"default"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			handlers, _, ctx := newControlPlaneHandlers(t)
+			route := server.NewTypedHandler("default", "/default", server.POST, handlers.HandleSetRuntimeDefault)
+			assertProviderErrorResponse(t, route, ctx, body, http.StatusBadRequest)
+		})
+	}
+}
+
+func TestProviderRuntimeDefaultClearReachesHTTPClient(t *testing.T) {
 	handlers, _, ctx := newControlPlaneHandlers(t)
 	route := server.NewTypedHandler("default", "/default", server.POST, handlers.HandleSetRuntimeDefault)
-	for _, body := range []string{`{}`, `{"provider_id":"codex-cli","model_id":"default"}`} {
-		assertProviderErrorResponse(t, route, ctx, body, http.StatusBadRequest)
+	response := &fakeStreamResponse{}
+	if err := route.Handler()(ctx, &fakeTurnRequest{body: []byte(`{}`)}, response); err != nil {
+		t.Fatalf("clear escaped the HTTP boundary: %v", err)
+	}
+	if response.status != http.StatusOK || response.Header()["Content-Type"] != "application/json" {
+		t.Fatalf("clear response = %d %+v", response.status, response.Header())
+	}
+	var body struct {
+		RuntimeDefault struct {
+			ProviderID string `json:"provider_id"`
+			ModelID    string `json:"model_id"`
+			Revision   string `json:"revision"`
+		} `json:"runtime_default"`
+	}
+	if err := json.Unmarshal(response.body.Bytes(), &body); err != nil ||
+		body.RuntimeDefault.ProviderID != "" || body.RuntimeDefault.ModelID != "" ||
+		body.RuntimeDefault.Revision != "1" {
+		t.Fatalf("clear response = %q, %v", response.body.String(), err)
+	}
+	after, err := handlers.HandleGetRuntimeDefault(ctx, &model.GetRuntimeDefaultRequest{})
+	if err != nil || after.GetRuntimeDefault().GetProviderId() != "" ||
+		after.GetRuntimeDefault().GetModelId() != "" || after.GetRuntimeDefault().GetRevision() != 1 {
+		t.Fatalf("clear readback = %v, %v", after, err)
 	}
 }
 

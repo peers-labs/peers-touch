@@ -7,6 +7,12 @@ import "domain/agent/agent.proto";
 
 option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
 
+enum SkillLibraryScope {
+  SKILL_LIBRARY_SCOPE_UNSPECIFIED = 0;
+  SKILL_LIBRARY_SCOPE_AGENT_PRIVATE = 1;
+  SKILL_LIBRARY_SCOPE_PERSONAL = 2;
+}
+
 message SkillManifest {
   string skill_id = 1;
   string agent_id = 2;
@@ -24,6 +30,8 @@ message SkillManifest {
   google.protobuf.Timestamp updated_at = 14;
   bool enabled = 15;
   repeated SkillResource resources = 16;
+  SkillLibraryScope library_scope = 17;
+  string owner_ptid = 18;
 }
 
 message SkillConditions {
@@ -78,6 +86,7 @@ message SkillScanResult {
 message ListSkillsRequest {
   string agent_id = 1;
   string category = 2;
+  SkillLibraryScope library_scope = 3;
 }
 
 message ListSkillsResponse {
@@ -89,6 +98,7 @@ message GetSkillRequest {
   string file_path = 2;
   // Required for Station lookup; optional for file-only clients.
   string agent_id = 3;
+  SkillLibraryScope library_scope = 4;
 }
 
 message GetSkillResponse {
@@ -96,11 +106,20 @@ message GetSkillResponse {
   string file_content = 2;
 }
 
+message ListSkillVersionsRequest {
+  string agent_id = 1;
+  SkillLibraryScope library_scope = 2;
+  string skill_id = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
 message ReadSkillResourceRequest {
   string agent_id = 1;
   string skill_id = 2;
   int32 version = 3;
   string path = 4;
+  SkillLibraryScope library_scope = 5;
 }
 
 message ReadSkillResourceResponse {
@@ -115,6 +134,7 @@ message InstallSkillRequest {
   string content = 4;
   string trust_level = 5;
   repeated SkillResourceInput resources = 6;
+  SkillLibraryScope library_scope = 7;
 }
 
 message InstallSkillResponse {
@@ -134,6 +154,7 @@ message UpdateSkillRequest {
   optional string description = 4;
   optional string content = 5;
   repeated SkillResourceInput resources = 8;
+  SkillLibraryScope library_scope = 9;
 }
 
 message UpdateSkillResponse {
@@ -145,6 +166,7 @@ message UpdateSkillResponse {
 message DeleteSkillRequest {
   string agent_id = 1;
   string skill_id = 2;
+  SkillLibraryScope library_scope = 3;
 }
 
 message DeleteSkillResponse {

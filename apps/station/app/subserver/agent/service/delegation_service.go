@@ -183,6 +183,14 @@ func (s *DelegationService) executeChild(
 	now := time.Now()
 	result.EndedAt = &now
 
+	// A failed executor may already have persisted a real child. Keep its
+	// original identity while this service owns the final failure classification.
+	if execResult != nil {
+		result.ChildConversationID = execResult.ChildConversationID
+		result.ChildTurnID = execResult.ChildTurnID
+		result.ToolIterations = execResult.ToolIterations
+	}
+
 	if err != nil {
 		// Distinguish context deadline exceeded (timeout) from other errors.
 		if childCtx.Err() == context.DeadlineExceeded {
@@ -206,7 +214,9 @@ func (s *DelegationService) executeChild(
 		result.ResultSummary = execResult.ResultSummary
 		result.ToolIterations = execResult.ToolIterations
 
-		if execResult.EndedAt != nil {
+		if execResult.Status == domain.DelegationStatusRunning {
+			result.EndedAt = nil
+		} else if execResult.EndedAt != nil {
 			result.EndedAt = execResult.EndedAt
 		}
 	}

@@ -31,14 +31,13 @@ export function WorkbenchResizeHandle() {
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
-    const rail = event.currentTarget.closest('[data-pt-conversation-rail]');
     const panel = event.currentTarget.closest('[data-pt-workbench-panel]') as HTMLElement | null;
-    if (!rail || !panel) return;
+    const container = panel?.parentElement;
+    if (!container || !panel) return;
     event.preventDefault();
-    // The rail contains only the chat wrapper and this panel; the agent/topic
-    // rails are outer siblings, so its width is exactly the space shared by
-    // chat + panel. The store clamp reserves the chat-column floor.
-    const containerWidth = rail.getBoundingClientRect().width;
+    // Share the observer's chat + panel width; Portal is an outer sibling.
+    // The store clamp reserves the chat-column floor.
+    const containerWidth = container.getBoundingClientRect().width;
     dragState.current = {
       startX: event.clientX,
       startWidth: panel.getBoundingClientRect().width,
@@ -67,9 +66,10 @@ export function WorkbenchResizeHandle() {
   const handleDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     // Reset through the same clamp as dragging so the default can never clip
     // the chat column in a narrow rail.
-    const rail = event.currentTarget.closest('[data-pt-conversation-rail]');
-    if (!rail) return;
-    setPanelWidth(DEFAULT_PANEL_WIDTH, rail.getBoundingClientRect().width);
+    const panel = event.currentTarget.closest('[data-pt-workbench-panel]') as HTMLElement | null;
+    const container = panel?.parentElement;
+    if (!container) return;
+    setPanelWidth(DEFAULT_PANEL_WIDTH, container.getBoundingClientRect().width);
     commitWidth(useWorkbenchTabsStore.getState().panelWidth);
   };
 

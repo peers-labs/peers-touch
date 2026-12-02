@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { Fragment, forwardRef, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { visibleRange } from '@peers-touch/ui-semantics';
 import { Empty, Spin } from './feedback';
 import { Button, CopyButton } from './actions';
@@ -6,9 +6,28 @@ import type { Tone } from '@peers-touch/ui-contracts';
 
 export interface TextProps extends HTMLAttributes<HTMLSpanElement> {
   strong?: boolean; tone?: Tone | 'primary' | 'secondary' | 'muted'; truncate?: boolean; as?:'span'|'code'; copyValue?:string;
+  /** Shimmer only while the caller owns an active operation. */
+  shimmer?: boolean;
+  /** Animate a changed value after mount; historical values mount statically. */
+  transition?: 'none' | 'value';
 }
-export function Text({ strong, tone = 'primary', truncate, style, as:Tag='span', copyValue, children, className='', ...props }: TextProps) {
-  return <Tag {...props} className={`pt-text ${className}`} data-tone={tone} style={{ fontWeight: strong ? 600 : undefined,
+export function Text({ strong, tone = 'primary', truncate, shimmer, transition = 'none', style, as:Tag='span', copyValue, children, className='', ...props }: TextProps) {
+  const valueRef = useRef(children);
+  const elementRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const changed = valueRef.current !== children;
+    valueRef.current = children;
+    if (!changed || transition !== 'value' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const animation = elementRef.current?.animate(
+      [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 180, easing: 'ease-out' },
+    );
+    const cancel = () => { if (media.matches) animation?.cancel(); };
+    media.addEventListener('change', cancel);
+    return () => { media.removeEventListener('change', cancel); animation?.cancel(); };
+  }, [children, transition]);
+  return <Tag {...props} ref={elementRef} className={`pt-text ${className}`} data-tone={tone} data-transition={transition} data-shimmer={shimmer ? 'on' : undefined} style={{ fontWeight: strong ? 600 : undefined,
     color: `var(--pt-${tone === 'primary'||tone==='neutral' ? 'text' : tone})`,
     ...(truncate ? { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as CSSProperties : {}),
     ...style }}>{children}{copyValue!==undefined&&<CopyButton actionId="text.copy" text={copyValue} label="Copy" copiedLabel="Copied" emphasis="quiet" density="compact"/>}</Tag>;
@@ -108,6 +127,10 @@ export interface TableColumn<T> {
   id: string; label: ReactNode; value?: keyof T | ((row: T) => ReactNode);
   renderCell?: (row: T, index: number) => ReactNode; width?: number | string; align?: 'left' | 'right' | 'center';
   compare?: (a: T, b: T) => number;
+  /** Collapse this column only when another column summarizes its value. */
+  compactHidden?: boolean;
+  /** Owner-provided summary of collapsed fields, displayed below the main cell. */
+  compactSummary?: (row: T, index: number) => ReactNode;
 }
 export interface DataTableProps<T> extends HTMLAttributes<HTMLDivElement> {
   rows: readonly T[]; columns: readonly TableColumn<T>[]; rowKey: keyof T | ((row: T) => string | number);
@@ -115,9 +138,13 @@ export interface DataTableProps<T> extends HTMLAttributes<HTMLDivElement> {
   initialSort?: {columnId:string;direction:'ascending'|'descending'};
   rowAttributes?: (row: T, index: number) => HTMLAttributes<HTMLTableRowElement>;
   renderExpanded?: (row: T) => ReactNode;
+  /** Embedded tables share their parent's surface rather than adding a second card. */
+  presentation?: 'standalone' | 'embedded';
+  /** Collapse secondary columns into owner-provided summaries at narrow container widths. */
+  responsive?: 'scroll' | 'collapse';
 }
 export function DataTable<T>({ rows, columns, rowKey, loading, emptyLabel, pageSize, initialSort,
-  rowAttributes, renderExpanded, className = '', ...props }: DataTableProps<T>) {
+  rowAttributes, renderExpanded, presentation = 'standalone', responsive = 'scroll', className = '', ...props }: DataTableProps<T>) {
   const [page, setPage] = useState(1), [sort, setSort] = useState<{ column: string; reverse: boolean } | null>(
     initialSort ? {column:initialSort.columnId,reverse:initialSort.direction==='descending'} : null);
   const [expanded, setExpanded] = useState(new Set<string | number>());
@@ -128,10 +155,13 @@ export function DataTable<T>({ rows, columns, rowKey, loading, emptyLabel, pageS
   const keyFor = (row: T) => typeof rowKey === 'function' ? rowKey(row) : String(row[rowKey]);
   return <div {...props} className={className}>
     {loading && <Spin label="Loading" />}
-    <div className="pt-table-container"><table className="pt-table">
+    <div className="pt-table-container" data-table-presentation={presentation} data-table-responsive={responsive}>
+      <table className="pt-table" aria-label={props['aria-label']}>
       <thead><tr>{renderExpanded && <th scope="col" aria-label="Details" />}
-        {columns.map(column => <th key={column.id} scope="col" style={{ width: column.width,
-          minWidth: typeof column.width === 'number' ? column.width : undefined, textAlign: column.align }}
+        {columns.map(column => <th key={column.id} scope="col" data-column-id={column.id}
+          data-compact-hidden={column.compactHidden || undefined} style={{ width: column.width,
+            minWidth: responsive === 'scroll' && typeof column.width === 'number' ? column.width : undefined,
+            textAlign: column.align }}
           aria-sort={sort?.column === column.id ? sort.reverse ? 'descending' : 'ascending' : undefined}>
           {column.compare ? <Button actionId={`table.sort.${column.id}`} emphasis="quiet"
             onActivate={() => setSort({ column: column.id, reverse: sort?.column === column.id ? !sort.reverse : false })}>{column.label}</Button> : column.label}
@@ -144,7 +174,11 @@ export function DataTable<T>({ rows, columns, rowKey, loading, emptyLabel, pageS
             aria-expanded={expanded.has(key)} emphasis="quiet" onActivate={() => setExpanded(old => {
               const next = new Set(old); if (next.has(key)) next.delete(key); else next.add(key); return next;
             })} /></td>}
-            {columns.map(column => <td key={column.id} style={{ textAlign: column.align }}>{cell(column)}</td>)}</tr>
+            {columns.map(column => <td key={column.id} data-column-id={column.id}
+              data-compact-hidden={column.compactHidden || undefined} style={{ textAlign: column.align }}>
+              {cell(column)}
+              {column.compactSummary && <div className="pt-table-compact-summary">{column.compactSummary(row,index)}</div>}
+            </td>)}</tr>
           {renderExpanded && expanded.has(key) && <tr><td colSpan={columns.length+1}>{renderExpanded(row)}</td></tr>}
         </Fragment>;
       }) : null}</tbody>
@@ -167,18 +201,31 @@ export function Pagination({ page, total, pageSize = 20, onPageChange, previousL
 export interface VirtualListProps<T> extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   items: readonly T[]; itemKey: (item: T, index: number) => string | number; renderItem: (item: T, index: number) => ReactNode;
   rowHeight: number; height: number; overscan?: number; emptyLabel?: ReactNode;
+  /** Reveal a keyboard-selected row without mounting the complete collection. */
+  scrollToIndex?: number;
 }
-export function VirtualList<T>({ items, itemKey, renderItem, rowHeight, height, overscan, emptyLabel, style, ...props }: VirtualListProps<T>) {
+export function VirtualList<T>({ items, itemKey, renderItem, rowHeight, height, overscan, emptyLabel, scrollToIndex, style, ...props }: VirtualListProps<T>) {
   if (!items.length) return <Empty description={emptyLabel}/>;
-  return <VirtualListWindow items={items} itemKey={itemKey} renderItem={renderItem} rowHeight={rowHeight} height={height} overscan={overscan} style={style} {...props}/>;
+  return <VirtualListWindow items={items} itemKey={itemKey} renderItem={renderItem} rowHeight={rowHeight} height={height} overscan={overscan} scrollToIndex={scrollToIndex} style={style} {...props}/>;
 }
-function VirtualListWindow<T>({ items, itemKey, renderItem, rowHeight, height, overscan, style, ...props }: VirtualListProps<T>) {
+function VirtualListWindow<T>({ items, itemKey, renderItem, rowHeight, height, overscan, scrollToIndex, style, onScroll, ...props }: VirtualListProps<T>) {
   const [scrollTop, setScrollTop] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollToIndex === undefined || !root.current) return;
+    const element = root.current;
+    const top = Math.max(0, Math.min(items.length - 1, scrollToIndex)) * rowHeight;
+    const viewport = element.clientHeight || height;
+    if (top < element.scrollTop) element.scrollTop = top;
+    else if (top + rowHeight > element.scrollTop + viewport) element.scrollTop = top + rowHeight - viewport;
+    setScrollTop(element.scrollTop);
+  }, [scrollToIndex, items.length, rowHeight, height]);
   const range = visibleRange(scrollTop, height, rowHeight, items.length, overscan);
-  return <div {...props} role="list" style={{ height, overflow: 'auto', ...style }} onScroll={event => setScrollTop(event.currentTarget.scrollTop)}>
+  return <div {...props} ref={root} role={props.role ?? 'list'} style={{ height, overflow: 'auto', ...style }} onScroll={event => { setScrollTop(event.currentTarget.scrollTop); onScroll?.(event); }}>
     <div style={{ height: items.length * rowHeight, position: 'relative' }}>
-      {items.slice(range.start, range.end).map((item,i) => <div role="listitem" key={itemKey(item,range.start+i)}
-        aria-setsize={items.length} aria-posinset={range.start+i+1}
+      {items.slice(range.start, range.end).map((item,i) => <div role={props.role === 'listbox' ? 'presentation' : 'listitem'} key={itemKey(item,range.start+i)}
+        aria-setsize={props.role === 'listbox' ? undefined : items.length}
+        aria-posinset={props.role === 'listbox' ? undefined : range.start+i+1}
         style={{ position: 'absolute', top: (range.start+i)*rowHeight, height: rowHeight, left: 0, right: 0 }}>
         {renderItem(item,range.start+i)}</div>)}
     </div>

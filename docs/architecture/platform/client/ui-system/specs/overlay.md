@@ -371,6 +371,12 @@ specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、
 
 需要专注或明确承诺的任务。创建编辑、删除确认、批准权限；内容/footer/标题/描述。相邻选择：轻信息用 Popover；侧补充用 Drawer；非承诺不弹窗。
 
+独立资源的新增、导入、加入和多字段编辑统一使用 Dialog，打开时不把表单
+插入现有列表、挤动行。字段具名，取消/保存固定在 footer；高级项按需展开。
+编辑中的参数、键值对、标签属于草稿内部内容，仍内联操作；已确认的直接
+Agent 创建使用完整 Profile 编辑器。Escape/遮罩关闭保留草稿，明确“取消”
+才丢弃；失败保留字段并展开含错误的高级组。
+
 来源公共值逐项归属见 [符号处置](../public-symbol-dispositions.md#ui.spec.modal)；Provider、聚合入口和子槽位不是额外的独立控件。
 
 ### Anatomy 与状态所有权
@@ -431,6 +437,11 @@ closed→open→editing/asking→submitting→confirmed/failed；请求关闭先
 ### 键盘、焦点、触摸与读屏
 
 modal trap focus且其他scope inert；Escape遵dismiss；关闭恢复来源或安全fallback；touchback同政策；reader标题描述。
+
+Web `Dialog.returnFocus` 可由任务 Owner 提供延迟目标解析器：成功操作
+替换内容时，Overlay Owner 在关闭后的共享焦点帧解析新目标；取消返回
+`null` 时仍回到原入口。后继浮层可取消该焦点帧，断开的目标不强制聚焦，
+移动端 explicit input policy 保持有效。页面不实现额外的焦点计时器。
 
 ### 图形、几何与动效
 

@@ -113,11 +113,14 @@ type ToolCall struct {
 	ReceiptRecoveryCredentialID string     `gorm:"not null;type:varchar(64);default:'';index"`
 	ExecutionAttemptCount       uint32     `gorm:"not null;default:0"`
 	DuplicateDeliveryCount      uint32     `gorm:"not null;default:0"`
+	StdoutTotalBytes            uint64     `gorm:"not null;default:0"`
+	StderrTotalBytes            uint64     `gorm:"not null;default:0"`
 	Status                      string     `gorm:"not null;type:varchar(25);index"`
 	ResultRef                   string     `gorm:"not null;type:text;default:''"`
 	ResultID                    string     `gorm:"not null;type:varchar(64);default:''"`
 	ErrorCode                   string     `gorm:"not null;type:varchar(100);default:''"`
 	ResultPersisted             bool       `gorm:"not null;default:false"`
+	UnknownReceiptAbandonedAt   *time.Time `gorm:"type:timestamp"`
 	ExecutionDeadline           *time.Time `gorm:"type:timestamp;index"`
 	ReconciliationDeadline      *time.Time `gorm:"type:timestamp;index"`
 	StartedAt                   *time.Time `gorm:"type:timestamp"`

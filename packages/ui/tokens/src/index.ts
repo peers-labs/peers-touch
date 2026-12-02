@@ -13,6 +13,7 @@ export const geometry = {
   avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 } },
   composer: { radius: 8, inset: 6, outerInset: 8, inputPadding: '12px 16px 8px', collapsedRows: 1, expandedRows: 4, maximumRows: 10 },
   chatRail: { defaultWidth: 300, minWidth: 64, rowsMinWidth: 144, toolsMinWidth: 160, rowHeight: 48, maxWidth: 360, keyboardStep: 16, resizeHitWidth: 10 },
+  conversationIndex: { rowHeight: 56, listHeight: 336, maximumTicks: 64, highlightDuration: 1600 },
   drawer: { work: { minimum: 200, usable: 280, reading: 480, compactTools: 400, sideActionRail: 720 }, leaf: { width: 320 } },
   icon: { compact: 16, normal: 18, comfortable: 20 },
   font: {
@@ -137,6 +138,7 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   out['--pt-avatar-catalog-size'] = `${geometry.avatar.catalog.size}px`;
   out['--pt-avatar-catalog-radius'] = `${geometry.avatar.catalog.radius}px`;
   out['--pt-chat-session-row-height'] = `${geometry.chatRail.rowHeight}px`;
+  out['--pt-conversation-index-row-height'] = `${geometry.conversationIndex.rowHeight}px`;
   for (const [key, value] of Object.entries(geometry.motion)) out[`--pt-motion-${key}`] = typeof value === 'number' ? `${value}ms` : value;
   out['--pt-font'] = geometry.font.sans;
   out['--pt-mono'] = geometry.font.mono;

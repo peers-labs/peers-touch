@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -165,6 +166,7 @@ func migrateRevisionModels(t *testing.T, db *gorm.DB) {
 		&persistence.AgentTurn{},
 		&persistence.TurnAttempt{},
 		&persistence.RevisionCommand{},
+		&persistence.ToolCall{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -573,6 +575,7 @@ func TestRetryAddsAttemptUnderSameTurnWithoutBranchMutation(t *testing.T) {
 		Ptid:                        "ptid:person:owner",
 		ConversationID:              "conversation-revision",
 		SourceTurnID:                "turn-failed",
+		ClientCapabilitySessionID:   "current-owned-desktop-session",
 		IdempotencyKey:              "retry-1",
 		ExpectedConversationVersion: 1,
 	})
@@ -586,6 +589,7 @@ func TestRetryAddsAttemptUnderSameTurnWithoutBranchMutation(t *testing.T) {
 		executor.configs[0].ExistingTurnID != "turn-failed" ||
 		executor.configs[0].PrecreatedTurnID != "" ||
 		executor.configs[0].AssistantMessageID != "assistant-failed" ||
+		executor.configs[0].ClientCapabilitySessionID != "current-owned-desktop-session" ||
 		executor.configs[0].ThinkingMode != domain.ThinkingModeDisabled {
 		t.Fatalf("retry executor config=%+v", executor.configs)
 	}
@@ -607,6 +611,106 @@ func TestRetryAddsAttemptUnderSameTurnWithoutBranchMutation(t *testing.T) {
 	}
 	if messageCount != 2 || result.Conversation.ActiveBranchMessageID != "assistant-failed" {
 		t.Fatalf("retry created branch mutation: messages=%d conversation=%+v", messageCount, result.Conversation)
+	}
+}
+
+func TestRetryRateLimitRetainsSourceUntilWindowEnds(t *testing.T) {
+	db := openConversationAuthorityDB(t, "revision_rate_limit_"+generateID("db"))
+	migrateRevisionModels(t, db)
+	if err := db.AutoMigrate(&persistence.ExecutionStep{}); err != nil {
+		t.Fatal(err)
+	}
+	seedRevisionConversation(t, db)
+	const turnID = "turn-source"
+	const attemptID = "attempt-" + turnID
+	const providerID = "provider-rate-limited"
+	const delayMS = 60_000
+	seedRevisionRuntimeSnapshot(t, db, turnID, domain.ThinkingModeDisabled)
+	now := time.Now()
+	if err := db.Model(&persistence.AgentTurn{}).Where("id = ?", turnID).
+		Updates(map[string]any{"status": "running", "ended_at": nil}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", attemptID).
+		Updates(map[string]any{"status": "running", "ended_at": nil}).Error; err != nil {
+		t.Fatal(err)
+	}
+	sourceTurnID := turnID
+	if err := db.Create(&persistence.AgentMessage{
+		ID:             "assistant-rate-limited",
+		ConversationID: "conversation-revision",
+		TurnID:         &sourceTurnID,
+		Role:           string(domain.MessageRoleAssistant),
+		Status:         "pending",
+		Seq:            2,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	cause := errcode.NewProviderRateLimit(providerID, delayMS)
+	event, err := (&TurnService{}).failTurnWithEvent(ctx, "agent-1", turnID, "", "", "", 0, cause.Message, cause)
+	if err != nil || event.AttemptID != attemptID || event.Seq == 0 {
+		t.Fatalf("persist original provider failure: event=%+v err=%v", event, err)
+	}
+	var failedAttempt persistence.TurnAttempt
+	if err := db.First(&failedAttempt, "id = ?", attemptID).Error; err != nil ||
+		failedAttempt.Status != string(domain.TurnStatusFailed) || failedAttempt.EndedAt == nil {
+		t.Fatalf("original attempt did not settle as failed: %+v, err=%v", failedAttempt, err)
+	}
+	executor := &revisionFakeTurnExecutor{db: db}
+	service := NewRevisionService(NewConversationService(), executor)
+	request := RevisionRequest{
+		Ptid:                        "ptid:person:owner",
+		ConversationID:              "conversation-revision",
+		SourceTurnID:                turnID,
+		IdempotencyKey:              "retry-rate-limited",
+		ExpectedConversationVersion: 1,
+	}
+	mB, eB, cB, vB := revisionStateCounts(t, db)
+	_, err = service.RetryTurn(ctx, request)
+	var limited *errcode.BizError
+	if !errors.As(err, &limited) || limited.HTTPStatus != http.StatusTooManyRequests ||
+		limited.Code != errcode.AgentProviderRateLimit || limited.Payload.GetDetails()["provider_id"] != providerID {
+		t.Fatalf("early retry must return the source provider's typed 429: %v", err)
+	}
+	remaining, err := strconv.ParseInt(limited.Payload.GetDetails()["retry_after_ms"], 10, 64)
+	if err != nil || remaining <= 0 || remaining > delayMS {
+		t.Fatalf("invalid remaining retry delay: %v, %d", err, remaining)
+	}
+	var attempts int64
+	if err := db.Model(&persistence.TurnAttempt{}).Where("turn_id = ?", turnID).Count(&attempts).Error; err != nil {
+		t.Fatal(err)
+	}
+	mA, eA, cA, vA := revisionStateCounts(t, db)
+	if mB != mA || eB != eA || cB != cA || vB != vA || attempts != 1 || executor.calls != 0 {
+		t.Fatal("the early retry mutated durable state or attempted execution")
+	}
+	// Move the same fixture beyond its window without sleeping. Use the
+	// same idempotency key: the rejected invocation did not admit a command.
+	if err := db.Model(&persistence.TurnEvent{}).Where("turn_id = ? AND attempt_id = ? AND event_seq = ?", turnID, attemptID, event.Seq).
+		Update("created_at", now.Add(-time.Duration(delayMS)*time.Millisecond)).Error; err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.RetryTurn(ctx, request)
+	if err != nil {
+		t.Fatalf("retry original turn after window: %v", err)
+	}
+	var originalInput persistence.AgentMessage
+	if err := db.First(&originalInput, "id = ?", "user-source").Error; err != nil {
+		t.Fatal(err)
+	}
+	if result.Turn == nil || result.Turn.TurnID != turnID ||
+		result.Attempt == nil || result.Attempt.AttemptIndex != 2 ||
+		result.AssistantMessage == nil || result.AssistantMessage.MessageID != "assistant-rate-limited" ||
+		revisionStringValue(originalInput.TurnID) != turnID || revisionStringValue(originalInput.Content) != "question" ||
+		executor.calls != 1 || executor.configs[0].ExistingTurnID != turnID || !executor.configs[0].SkipUserMessage {
+		t.Fatalf("expected one execution of the original turn: %+v (calls=%d)", result, executor.calls)
+	}
+	replay, err := service.RetryTurn(ctx, request)
+	if err != nil || replay.Attempt == nil || replay.Attempt.ID != result.Attempt.ID || executor.calls != 1 {
+		t.Fatalf("replaying the same command dispatched again: %+v, calls=%d, err=%v", replay, executor.calls, err)
 	}
 }
 

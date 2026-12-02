@@ -1,6 +1,7 @@
-import { create, toBinary } from '@bufbuild/protobuf';
+import { create, fromJson, toBinary, toJson } from '@bufbuild/protobuf';
 import type { Message as ProtoMessage } from '@bufbuild/protobuf';
 import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
+import { browserJourneyApi } from './browserJourneyApi';
 import { identityRuntime } from '../../kernel/identityRuntime';
 import { getIdleRuntimeInstallStatus } from '../../kernel/boot';
 import { reconcileRuntime } from '../../kernel/runtime';
@@ -12,6 +13,9 @@ import {
 import {
   api,
   AuthCommandException,
+  RustCommandException,
+  browserStationList,
+  browserWorkerScreenshot,
   classifyAgentTurnTerminalEvent,
   isAgentCapabilityReady,
   isAgentLifecycleTerminalMutationError,
@@ -20,6 +24,7 @@ import {
   invokeRustProto,
   streamAgentTurn,
   streamAgentTurnReplay,
+  turnDirectionApi,
   submitAgentFeedback,
   type AgentAttachmentRefInput,
   type AgentCapabilityNegativeControlFact,
@@ -38,16 +43,20 @@ import {
 import {
   refreshEvaluationTargetProjection,
 } from '../../runtimes/evaluationRuntime';
-import { toolRuntime } from '../../runtimes/toolRuntime';
+import { resolveToolCallProjection, toolRuntime } from '../../runtimes/toolRuntime';
 import { useAgentStore } from '../../store/agent';
 import { useAgentTopicStore } from '../../store/agentTopics';
+import { useBrowserSessionsStore } from '../../store/browserSessions';
 import { isAgentDraftKey } from '../../store/agentDraft';
 import { useAgentTurnRecoveryStore } from '../../store/agentTurnRecovery';
-import { useChatStore } from '../../store/chat';
+import { chatComposerDraftOwner, useChatStore } from '../../store/chat';
+import { turnReadingKey, useChatTurnReadingStore } from '../../store/chatTurnReading';
+import { flushChatQueueEditPersistence, useChatQueueEditStore } from '../../store/chatQueueEdits';
 import { terminalReasonFromStreamData } from '../../store/streaming/handler';
 import { usePortalStore } from '../../store/portal';
 import { useProviderStore } from '../../store/provider';
 import { useSessionStore } from '../../store/session';
+import { createDesktopClientStorageRuntime } from '../../storage/desktopClientStorage';
 import { evaluationRevisionMutationKey } from '../../store/evaluation/commands';
 import {
   selectAgentCommandCapabilityProjectionState,
@@ -61,6 +70,8 @@ import {
   FailoverReason,
   ToolCallStatus,
   ToolExecutionOwner,
+  SubmitTurnDirectionRequestSchema,
+  BrowserArtifactSourceSchema,
 } from '../../gen/proto/domain/agent/agent_pb';
 import {
   AdvanceCapabilityAcceptanceScenarioClockRequestSchema,
@@ -153,6 +164,7 @@ import {
   type CapabilityBindingScenarioInput,
 } from './capabilityBindingScenario';
 import {
+  cancelWorkspaceReadFixtureTurns,
   runAcceptanceCleanupSteps,
   type AcceptanceCleanupFailure,
 } from './cleanup';
@@ -168,6 +180,7 @@ interface ConfigureStationInput {
 
 interface SendMessageInput {
   content: string;
+  requestedBudget?: AgentRuntimeBudgetInput;
 }
 
 interface ConversationInput {
@@ -893,12 +906,10 @@ function installFoundationF06Observation(): void {
 async function foundationStationReplayReadback(
   handoff: FoundationTurnReplayLocator,
   options: {
-    finishOnTerminal?: boolean;
     onSnapshot?: (event: StreamEvent) => void;
   } = {},
 ): Promise<FoundationF06ReplayDelivery[]> {
   const deliveries: FoundationF06ReplayDelivery[] = [];
-  const finishOnTerminal = options.finishOnTerminal ?? true;
   let recording = Promise.resolve();
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -923,6 +934,7 @@ async function foundationStationReplayReadback(
       turn_id: handoff.turnId,
       after_seq: handoff.acknowledgedCursor,
       attempt_id: handoff.attemptId,
+      replay_only: true,
     }, (event) => {
       const sourceDelivery = event.sourceDelivery;
       if (
@@ -954,26 +966,12 @@ async function foundationStationReplayReadback(
         }).catch((error) => {
           finish(error instanceof Error ? error : new Error(String(error)));
         });
-        if (
-          finishOnTerminal
-          && classifyAgentTurnTerminalEvent(event) !== null
-        ) {
-          finish();
-        }
         return;
       }
-      if (
-        event.event === 'catchup_done'
-        || event.event === 'snapshot'
-        || (
-          finishOnTerminal
-          && classifyAgentTurnTerminalEvent(event) !== null
-        )
-      ) {
-        if (event.event === 'snapshot') options.onSnapshot?.(event);
-        finish();
-      }
+      if (event.event === 'snapshot') options.onSnapshot?.(event);
+      if (event.event === 'catchup_done') finish();
     }, finish, handoff.actorPtid);
+    if (settled) controller.abort();
     timeout = window.setTimeout(() => {
       finish(new Error('agent.acceptance.foundationStationReplayTimeout'));
     }, 120_000);
@@ -1834,14 +1832,16 @@ async function foundationTurnEvidence(
   const agent = selectedAgent();
   if (!agent) throw new Error('agent.acceptance.agentMissing');
   const agentId = agent.id || agent.name;
-  const [traces, trace, diagnostics, feedback, messages] = await Promise.all([
+  const diagnostics = await api.exportAgentTurnDiagnostics(turnId);
+  const [traces, trace, feedback, messages] = await Promise.all([
     api.listAgentTurnTraces(agentId, {
       conversationId,
       page: 1,
       pageSize: 200,
     }),
-    api.getAgentTurnTrace({ turnId }),
-    api.exportAgentTurnDiagnostics(turnId),
+    diagnostics.replay?.attempts.length
+      ? api.getAgentTurnTrace({ turnId })
+      : Promise.resolve(null),
     api.listAgentTurnFeedback(turnId),
     api.listAgentConversationMessages({
       conversation_id: conversationId,
@@ -18484,7 +18484,6 @@ async function runFoundationCancelledScenario(input: {
             streamGeneration: observed.controller.streamGeneration,
             actorPtid,
           }, {
-            finishOnTerminal: false,
             onSnapshot: (event) => {
               replaySnapshot.current = event;
             },
@@ -18969,7 +18968,7 @@ async function runFoundationInterruptedScenario(input: {
     streamGeneration: handoff.streamGeneration,
     actorPtid: handoff.actorPtid,
     acknowledgedCursor: 0,
-  }, { finishOnTerminal: false });
+  });
   const terminalDeliveries = replayDeliveries.filter((delivery) =>
     ['done', 'error', 'cancelled'].includes(delivery.eventType));
   const interruptedDelivery = terminalDeliveries.find(
@@ -19181,7 +19180,7 @@ async function runFoundationInterruptedScenario(input: {
     streamGeneration: handoff.streamGeneration,
     actorPtid: handoff.actorPtid,
     acknowledgedCursor: 0,
-  }, { finishOnTerminal: false });
+  });
   const sourceDeliveryAfter = replayAfterRecovery.find(
     (delivery) =>
       delivery.eventType === interruptedDelivery.eventType
@@ -32573,6 +32572,7 @@ async function activateExternalRuntimeConversation(input: {
   agentId: string;
   conversationId: string;
 }): Promise<void> {
+  await useAgentStore.getState().loadModels();
   await useAgentStore.getState().loadAgents();
   const agent = useAgentStore.getState().agents.find(
     (candidate) =>
@@ -32637,7 +32637,7 @@ async function executeExternalRuntimeTurn(input: {
       { clientIdempotencyKey: crypto.randomUUID() },
     );
     if (!accepted) {
-      throw new Error('agent.acceptance.externalRuntimeSendRejected');
+      throw new Error(`agent.acceptance.externalRuntimeSendRejected:${useChatStore.getState().readinessErrorKey ?? 'submission-conflict'}`);
     }
     await waitFor(
       () => {
@@ -32891,6 +32891,7 @@ async function cleanupExternalRuntimeResidue(): Promise<void> {
 export function installAcceptanceHarness(): void {
   installFoundationF06Observation();
   registerAcceptanceHarness('agent', {
+    ...browserJourneyApi,
     async getAcceptanceHarnessStatus() {
       // Lightweight probe used by the Foundation scenario runner to confirm
       // the full JS → Rust IPC path is operational before login attempts.
@@ -33158,6 +33159,123 @@ export function installAcceptanceHarness(): void {
       state: HomeCommandCenterScenarioState,
     ) {
       return cleanupHomeCommandCenterScenario(state);
+    },
+
+    async controlGovernedToolReceiptScenario(input: {
+      action: 'prepare' | 'wait' | 'release' | 'cleanup' | 'snapshot';
+      runId?: string;
+      scenarioExecutionId?: string;
+      cell?: 'CR-03' | 'CR-04N' | 'CR-05' | 'CR-06';
+      scenarioHandle?: string;
+      barrier?: string;
+    }) {
+      if (input.action === 'snapshot') {
+        return evidenceValue(await api.getAgentCapabilitySessionSnapshot());
+      }
+      if (input.action === 'prepare') {
+        if (!input.runId || !input.scenarioExecutionId || !input.cell) {
+          throw new Error('agent.acceptance.receiptScenarioIdentityMissing');
+        }
+        const prepared = await api.prepareCapabilityAcceptanceScenario(create(
+          PrepareCapabilityAcceptanceScenarioRequestSchema,
+          {
+            runId: input.runId,
+            scenarioExecutionId: input.scenarioExecutionId,
+            sampleId: 'sample-001',
+            cell: input.cell,
+            platform: 'desktop_app',
+            locale: 'neutral',
+            ordering: 'single',
+            family: CapabilityAcceptanceScenarioFamily.GOVERNED_TOOL_J03,
+            runtimeAttestationProfile: CapabilityAcceptanceRuntimeProfile.CLIENT_CAPABILITY_TURN,
+          },
+        ));
+        try {
+          if (input.cell === 'CR-06') {
+            if (prepared.executorHookTicket) throw new Error('agent.acceptance.unexpectedExecutorHook');
+            return evidenceValue({ prepared, armed: {
+              scenarioHandle: prepared.scenarioHandle, barrier: 'result-committed-before-continuation',
+            } });
+          }
+          if (!prepared.executorHookTicket) {
+            throw new Error('agent.acceptance.receiptScenarioHookMissing');
+          }
+          const armed = await api.armCapabilityAcceptanceExecutorHook(create(
+            ArmCapabilityAcceptanceExecutorHookRequestSchema,
+            {
+              scenarioHandle: prepared.scenarioHandle,
+              executorHookTicket: prepared.executorHookTicket,
+            },
+          ));
+          return evidenceValue({ prepared, armed });
+        } catch (error) {
+          await api.cleanupCapabilityAcceptanceScenario(create(
+            CleanupCapabilityAcceptanceScenarioRequestSchema,
+            { scenarioHandle: prepared.scenarioHandle },
+          ));
+          throw error;
+        }
+      }
+      if (!input.scenarioHandle) {
+        throw new Error('agent.acceptance.receiptScenarioHandleMissing');
+      }
+      if (input.action === 'cleanup') {
+        return evidenceValue(await api.cleanupCapabilityAcceptanceScenario(create(
+          CleanupCapabilityAcceptanceScenarioRequestSchema,
+          { scenarioHandle: input.scenarioHandle },
+        )));
+      }
+      if (!input.barrier) {
+        throw new Error('agent.acceptance.receiptScenarioBarrierMissing');
+      }
+      return input.action === 'wait'
+        ? evidenceValue(await api.waitCapabilityAcceptanceBarrier(create(
+          WaitCapabilityAcceptanceBarrierRequestSchema,
+          { scenarioHandle: input.scenarioHandle, barrier: input.barrier },
+        )))
+        : evidenceValue(await api.releaseCapabilityAcceptanceBarrier(create(
+          ReleaseCapabilityAcceptanceBarrierRequestSchema,
+          { scenarioHandle: input.scenarioHandle, barrier: input.barrier },
+        )));
+    },
+
+    async getTurnDirectionEvidence(input: {
+      conversationId: string; turnId: string; repeatOriginal?: boolean; lateText?: string;
+    }) {
+      const response = await turnDirectionApi.list(input.conversationId, input.turnId);
+      const session = useSessionStore.getState();
+      const actorId = session.currentUser?.actorPtid;
+      if (!actorId || !session.stationPeerId) throw new Error('agent.acceptance.directionScopeMissing');
+      const saved = await createDesktopClientStorageRuntime({
+        ptid: actorId, stationPeerId: session.stationPeerId,
+      }).repositories.agentComposerDrafts.readValue('turn-direction-commands');
+      const requests = Array.isArray(saved) ? saved.map((row) => fromJson(
+        SubmitTurnDirectionRequestSchema, row.request,
+      )) : [];
+      const original = requests.find((request) => request.conversationId === input.conversationId
+        && request.turnId === input.turnId);
+      if (input.repeatOriginal && !original) throw new Error('agent.acceptance.originalDirectionMissing');
+      const repeated = input.repeatOriginal && original ? await turnDirectionApi.submit(original) : undefined;
+      let lateSubmission;
+      if (input.lateText !== undefined) {
+        if (!original) throw new Error('agent.acceptance.originalDirectionMissing');
+        const request = create(SubmitTurnDirectionRequestSchema, {
+          ...original, text: input.lateText, clientIdempotencyKey: crypto.randomUUID(),
+        });
+        try {
+          const accepted = await turnDirectionApi.submit(request);
+          lateSubmission = { rejected: false, accepted };
+        } catch (error) {
+          if (!(error instanceof RustCommandException)) throw error;
+          lateSubmission = {
+            rejected: true, code: error.code, message: error.message, details: error.details,
+          };
+        }
+      }
+      return evidenceValue({
+        response, originalRequest: original ? toJson(SubmitTurnDirectionRequestSchema, original) : undefined,
+        repeated, lateSubmission, evidenceRole: 'supporting-native-bff',
+      });
     },
 
     async runGovernedToolDevelopment({
@@ -33497,6 +33615,34 @@ export function installAcceptanceHarness(): void {
       return evidenceValue({ ...inventory, bindings });
     },
 
+    async revokeWorkspaceWriteFixtureBinding({ agentId, turnId }: {
+      agentId: string;
+      turnId: string;
+    }) {
+      const { replay } = await api.exportAgentTurnDiagnostics(turnId);
+      if (replay?.agentId !== agentId || replay.turnId !== turnId
+          || replay.toolCalls.length !== 1
+          || replay.toolCalls[0].toolName !== 'local_file_write') {
+        throw new Error('agent.acceptance.workspaceWriteRevokeTurnMismatch');
+      }
+      const agent = await api.getAgent(agentId);
+      const before = (await api.listAgentCapabilityBindings(agentId)).find(
+        (binding) => binding.capabilityId === 'filesystem.write'
+          && binding.enabled && !binding.tombstonedAt,
+      );
+      if (!before) throw new Error('agent.acceptance.workspaceWriteBindingMissing');
+      const after = await api.upsertAgentCapabilityBinding({
+        bindingId: before.bindingId,
+        agentId,
+        capabilityId: before.capabilityId,
+        capabilityVersion: before.capabilityVersion,
+        enabled: false,
+        approvalPolicy: before.approvalPolicy,
+        expectedAgentVersion: agent.version,
+      }, before.revision, `workspace-write-revoke-${crypto.randomUUID()}`);
+      return evidenceValue({ before, after, evidenceRole: 'supporting-native-fault' });
+    },
+
     async cleanupChatSuiteCapabilityBindings({
       agentId,
     }: {
@@ -33517,11 +33663,17 @@ export function installAcceptanceHarness(): void {
       return { agentId, removed };
     },
 
-    async prepareChatSuiteToolApproval({ agentId }: { agentId: string }) {
+    async prepareChatSuiteToolApproval({
+      agentId, toolName,
+    }: {
+      agentId: string;
+      toolName?: 'ask_user';
+    }) {
+      if (toolName !== undefined && toolName !== 'ask_user') {
+        throw new Error('agent.acceptance.unsupportedChatSuiteTool');
+      }
       const agent = await api.getAgent(agentId);
-      const fixture = await foundationToolFixture(agentId, 'secondary', {
-        toolName: 'skills_list',
-      });
+      const fixture = await foundationToolFixture(agentId, 'secondary', { toolName });
       if (fixture.binding) {
         throw new Error('agent.acceptance.chatSuiteToolBindingAlreadyExists');
       }
@@ -33530,6 +33682,239 @@ export function installAcceptanceHarness(): void {
       );
       await reconcileRuntime('agent-capability', 'acceptance-chat-suite-setup');
       return evidenceValue({ binding, toolName: fixture.toolName });
+    },
+
+    async getChatSuiteClarificationDeadline({ toolCallId, turnId }: {
+      toolCallId: string;
+      turnId: string;
+    }) {
+      const tool = toolRuntime.getProjection(toolCallId);
+      if (tool?.toolName !== 'ask_user' || tool.turnId !== turnId
+        || tool.status !== 'approval_required' || !tool.expiresAt) {
+        throw new Error('agent.acceptance.chatSuiteClarificationDeadlineMissing');
+      }
+      return { toolCallId, turnId, expiresAt: tool.expiresAt, approvalId: tool.approvalId };
+    },
+
+    async prepareWorkspaceReadFixture({ agentId }: { agentId: string }) {
+      const agent = await api.getAgent(agentId);
+      const fixture = await foundationToolFixture(agentId, 'desktop_app', {
+        toolName: 'local_file_read',
+      });
+      if (fixture.binding || fixture.manifest.capabilityId !== 'filesystem.read') {
+        throw new Error('agent.acceptance.workspaceReadFixtureBindingConflict');
+      }
+      const binding = await updateFoundationToolPolicy(
+        agent, fixture, null, CapabilityApprovalPolicy.AUTO,
+      );
+      const delegation = await foundationToolFixture(agentId, 'secondary', {
+        toolName: 'delegate_task',
+      });
+      if (delegation.binding || delegation.manifest.executionOwner !== ToolExecutionOwner.STATION) {
+        throw new Error('agent.acceptance.workspaceReadFixtureBindingConflict');
+      }
+      const delegationBinding = await updateFoundationToolPolicy(
+        await api.getAgent(agentId), delegation, null, CapabilityApprovalPolicy.AUTO,
+      );
+      await reconcileRuntime('agent-capability', 'acceptance-workspace-read-setup');
+      return evidenceValue({ binding, delegationBinding, toolName: fixture.toolName });
+    },
+
+    async prepareWorkspaceArtifactFixture({
+      agentId, includeEdit = false, includeCommand = false, includeList = false, includeWrite = true,
+      includeBrowserScreenshot = false, includeBrowserInteract = false,
+    }: {
+      agentId: string;
+      includeEdit?: boolean;
+      includeCommand?: boolean;
+      includeList?: boolean;
+      includeWrite?: boolean;
+      includeBrowserScreenshot?: boolean;
+      includeBrowserInteract?: boolean;
+    }) {
+      const bindings = [];
+      const tools: [string, string, CapabilityApprovalPolicy][] = includeBrowserScreenshot ? [
+        ['browser_screenshot', 'browser.observe', CapabilityApprovalPolicy.AUTO],
+      ] : includeBrowserInteract ? [] : [
+        ['local_file_read', 'filesystem.read', CapabilityApprovalPolicy.AUTO],
+      ];
+      if (includeBrowserInteract) tools.push(['browser_click', 'browser.interact', CapabilityApprovalPolicy.AUTO]);
+      if (includeWrite) tools.push(['local_file_write', 'filesystem.write', CapabilityApprovalPolicy.AUTO]);
+      if (includeEdit) tools.push(['local_file_edit', 'filesystem.edit', CapabilityApprovalPolicy.AUTO]);
+      if (includeCommand) tools.push(['local_shell_exec', 'shell.allowlist', CapabilityApprovalPolicy.MANUAL]);
+      if (includeList) tools.push(['local_workspace_list', 'filesystem.list', CapabilityApprovalPolicy.AUTO]);
+      for (const [toolName, capabilityId, policy] of tools) {
+        const agent = await api.getAgent(agentId);
+        // Browser observe has one manifest shared by navigate/snapshot/screenshot.
+        // Its original source instance is browser_navigate, not a per-tool row.
+        const fixture = await foundationToolFixture(agentId, 'desktop_app', {
+          toolName: toolName === 'browser_screenshot' ? 'browser_navigate' : toolName,
+        });
+        if (fixture.binding || fixture.manifest.capabilityId !== capabilityId) {
+          throw new Error('agent.acceptance.workspaceArtifactFixtureBindingConflict');
+        }
+        bindings.push(await updateFoundationToolPolicy(
+          agent, fixture, null, policy,
+        ));
+      }
+      await reconcileRuntime('agent-capability', 'acceptance-workspace-artifact-setup');
+      return evidenceValue(bindings);
+    },
+
+    async getWorkspaceCommandPolicy({ agentId }: { agentId: string }) {
+      const { binding, manifest } = await foundationToolFixture(agentId, 'desktop_app', {
+        toolName: 'local_shell_exec',
+      });
+      return evidenceValue({ binding, manifest });
+    },
+
+    async getWorkspaceArtifactEvidence({ conversationId, turnId, includeReadScope = false }: {
+      conversationId: string;
+      turnId: string;
+      includeReadScope?: boolean;
+    }) {
+      const response = await api.listAgentTurnArtifacts(conversationId, [turnId]);
+      if (!includeReadScope) return evidenceValue(response);
+      return {
+        artifacts: evidenceValue(response.artifacts),
+        readScopes: response.artifacts.filter((artifact) => artifact.browserSource).map((artifact) => ({
+          artifact_id: artifact.artifactId,
+          conversation_id: conversationId,
+          expected_browser_source: Array.from(toBinary(BrowserArtifactSourceSchema, artifact.browserSource!)),
+        })),
+      };
+    },
+
+    async getWorkspaceVersionEvidence({ conversationId, artifactId, attachmentTopicId }: {
+      conversationId: string;
+      artifactId?: string;
+      attachmentTopicId?: string;
+    }) {
+      // Read the original API owners only. Native controls own every claim,
+      // feedback, adoption and selected-version attachment mutation.
+      const artifacts = await api.listTaskArtifacts(conversationId);
+      const id = artifactId ?? artifacts.artifacts[0]?.artifactId;
+      const detail = id ? await Promise.all([
+        api.listTaskArtifactVersions(id),
+        api.listTaskArtifactFeedback(id),
+        api.listTaskArtifactChecks(id),
+        api.listTaskArtifactAcceptances(id),
+      ]) : null;
+      const bodies = detail ? await Promise.all(
+        detail[0].versions.map((version) => api.getTaskArtifactVersionBody(version.versionId)),
+      ) : [];
+      const attachments = attachmentTopicId
+        ? useChatStore.getState().composerAttachments[attachmentTopicId] ?? []
+        : [];
+      const attachmentResolutions = await Promise.all(attachments.map(async (attachment) => ({
+        attachmentId: attachment.attachment_id,
+        // Text has no inline image/PDF data URL. The native Journey reads the
+        // cache materialized by this original authorized OSS resolver.
+        resolved: await api.ossResolveUrl(attachment.object_ref),
+      })));
+      return evidenceValue({
+        artifacts: artifacts.artifacts,
+        versions: detail?.[0].versions ?? [],
+        feedback: detail?.[1].feedback ?? [],
+        checks: detail?.[2].checks ?? [],
+        acceptances: detail?.[3].acceptances ?? [],
+        bodies,
+        attachments,
+        attachmentResolutions,
+      });
+    },
+
+    async getBrowserScreenshotBaseline({ conversationId, tabId }: {
+      conversationId: string;
+      tabId?: string;
+    }) {
+      if (useChatStore.getState().currentSessionKey !== conversationId) {
+        throw new Error('Browser evidence requires the active Topic');
+      }
+      const rows = await browserStationList(conversationId);
+      if (!tabId) return { station: evidenceValue(rows) };
+      const store = useBrowserSessionsStore.getState();
+      const sessionId = store.activeSessionByConversation[conversationId];
+      const session = rows.find(row => row.sessionId === sessionId && row.conversationId === conversationId);
+      const view = store.sessionsByConversation[conversationId]?.find(row => row.sessionId === sessionId);
+      const tab = view?.tabs.find(row => row.tabId === tabId);
+      if (!session || !tab) throw new Error('Selected Browser tab has no matching Station session');
+      return {
+        station: evidenceValue(session),
+        tab: evidenceValue(tab),
+        image: await browserWorkerScreenshot(sessionId, tabId),
+      };
+    },
+
+    async getWorkspaceOrderReplay({ conversationId, turnId }: {
+      conversationId: string;
+      turnId: string;
+    }) {
+      return foundationStationReplayReadback({
+        conversationId, turnId, streamId: 'workspace-order-catchup',
+        streamGeneration: 0, actorPtid: authenticatedFoundationActorPtid(),
+        acknowledgedCursor: 0,
+      });
+    },
+
+    async getWorkspaceOrderAccountDiagnostics() {
+      const actorId = authenticatedFoundationActorPtid();
+      const state = useChatTurnReadingStore.getState();
+      if (state.scope?.actorId !== actorId) {
+        throw new Error('agent.acceptance.orderedReadingScopeMismatch');
+      }
+      return evidenceValue({ scope: state.scope, records: Object.keys(state.records) });
+    },
+
+    async getWorkspaceOrderReadingDiagnostics({ conversationId, turnId }: {
+      conversationId: string;
+      turnId: string;
+    }) {
+      const actorPtid = authenticatedFoundationActorPtid();
+      const state = useChatTurnReadingStore.getState();
+      if (useChatStore.getState().currentSessionKey !== conversationId
+          || state.scope?.actorId !== actorPtid) {
+        throw new Error('agent.acceptance.orderedReadingScopeMismatch');
+      }
+      const record = state.records[turnReadingKey(conversationId, turnId)];
+      const reading = record ? evidenceValue({
+        ...record, events: [...record.events.values()],
+      }) : null;
+      let snapshot: unknown = null;
+      const replay = await foundationStationReplayReadback({
+        conversationId, turnId, actorPtid,
+        streamId: 'workspace-order-diagnostics', streamGeneration: 0,
+        acknowledgedCursor: 0,
+      }, {
+        onSnapshot: (event) => { snapshot = evidenceValue(event.sourceDelivery); },
+      });
+      return { reading, snapshot, replay };
+    },
+
+    async disconnectWorkspaceOrderTransport({ conversationId, turnId }: {
+      conversationId: string;
+      turnId: string;
+    }) {
+      const state = useChatStore.getState();
+      const operation = Object.values(state.operations).find((entry) => (
+        entry.conversationId === conversationId && entry.turnId === turnId
+        && !['completed', 'failed', 'cancelled'].includes(entry.runState)
+      ));
+      const controller = operation?.abortController as
+        (AbortController & { disconnectTransport?: () => Promise<void> }) | undefined;
+      if (state.currentSessionKey !== conversationId || !controller?.disconnectTransport) {
+        throw new Error('agent.acceptance.orderedReadingLiveTransportMissing');
+      }
+      await controller.disconnectTransport();
+      return { conversationId, turnId, disconnected: true };
+    },
+
+    async cancelWorkspaceReadFixtureTurn({ agentId }: { agentId: string }) {
+      const agent = selectedAgent();
+      if (!agent || (agent.id || agent.name) !== agentId) {
+        throw new Error('agent.acceptance.workspaceReadCleanupAgentMismatch');
+      }
+      return cancelWorkspaceReadFixtureTurns(agentId, cancelFoundationQueuedTurns);
     },
 
     async ensureProvider({
@@ -37516,9 +37901,12 @@ export function installAcceptanceHarness(): void {
       });
     },
 
-    async sendMessage({ content }: SendMessageInput) {
+    async sendMessage({ content, requestedBudget }: SendMessageInput) {
       const chatStore = useChatStore.getState();
       const beforeCount = chatStore.messages.length;
+      if (requestedBudget) {
+        return { sent: chatStore.sendMessage(content, [], { requestedBudget }), beforeCount };
+      }
       chatStore.sendMessage(content);
       return {
         sent: true,
@@ -37581,6 +37969,22 @@ export function installAcceptanceHarness(): void {
         messageCount: chatState.messages.length,
         isStreaming: chatState.isStreaming,
         operationCount: Object.keys(chatState.operations).length,
+        recovery: evidenceValue(
+          useAgentTurnRecoveryStore.getState().active[chatState.currentSessionKey] ?? null,
+        ),
+        recoveryFailureReason:
+          useAgentTurnRecoveryStore.getState().active[chatState.currentSessionKey]?.failureKey ?? null,
+        recoveryWatermark: evidenceValue(
+          useAgentTurnRecoveryStore.getState().watermarks[chatState.currentSessionKey] ?? null,
+        ),
+        scopedOperations: Object.values(chatState.operations)
+          .filter((entry) => entry.conversationId === chatState.currentSessionKey)
+          .map((entry) => ({
+            id: entry.id, turnId: entry.turnId, status: entry.status, runState: entry.runState,
+            streamGeneration: entry.streamGeneration, lastEventSeq: entry.lastEventSeq,
+            assistantMessageId: entry.assistantMessageId,
+            sessionMatchesCurrent: entry.sessionKey === chatState.currentSessionKey,
+          })),
         operation: operation
           ? {
               id: operation.id,
@@ -37588,6 +37992,7 @@ export function installAcceptanceHarness(): void {
               runState: operation.runState,
               turnId: operation.turnId ?? null,
               conversationId: operation.conversationId ?? null,
+              streamGeneration: operation.streamGeneration ?? null,
               lastEventSeq: operation.lastEventSeq ?? 0,
               assistantMessageId: operation.assistantMessageId,
               aborted: operation.abortController.signal.aborted,
@@ -37599,6 +38004,11 @@ export function installAcceptanceHarness(): void {
               turnId: assistant.turnId ?? null,
               content: assistant.content,
               loading: assistant.loading,
+              toolCalls: evidenceValue((assistant.toolCalls ?? []).map((tool) => ({
+                source: tool,
+                projection: toolRuntime.getProjection(tool.id) ?? null,
+                resolved: resolveToolCallProjection(tool, toolRuntime.getProjection(tool.id)),
+              }))),
               error: assistant.error ?? null,
               typedError: assistant.typedError
                 ? {
@@ -38762,6 +39172,44 @@ export function installAcceptanceHarness(): void {
       turnId: string;
     }) {
       return foundationTurnEvidence(conversationId, turnId);
+    },
+
+    // AS-F02 queue authority remains the original Turn Admission Service.
+    // This read-only projection accompanies native edit/save/cancel actions.
+    async getFoundationQueueEditEvidence({ conversationId }: { conversationId: string }) {
+      await Promise.all([chatComposerDraftOwner.flush(), flushChatQueueEditPersistence()]);
+      const chat = useChatStore.getState();
+      return evidenceValue({
+        conversationId,
+        queue: await api.listAgentTurnQueue(conversationId),
+        drafts: Object.values(useChatQueueEditStore.getState().drafts)
+          .filter((draft) => draft.conversationId === conversationId),
+        composerText: chat.composerDrafts[conversationId] ?? '',
+        composerAttachments: chat.composerAttachments[conversationId] ?? [],
+        receiver: {
+          recovery: useAgentTurnRecoveryStore.getState().active[conversationId] ?? null,
+          watermark: useAgentTurnRecoveryStore.getState().watermarks[conversationId] ?? null,
+          streaming: chat.currentSessionKey === conversationId ? chat.isStreaming : null,
+          operations: Object.values(chat.operations)
+            .filter((operation) => operation.conversationId === conversationId)
+            .map((operation) => ({
+              turnId: operation.turnId,
+              status: operation.status,
+              runState: operation.runState,
+              awaitingAdmission: operation.awaitingAdmission,
+              streamGeneration: operation.streamGeneration,
+              lastEventSeq: operation.lastEventSeq,
+            })),
+          messages: (chat.currentSessionKey === conversationId
+            ? chat.messages : chat.sessionBuffers[conversationId] ?? [])
+            .filter((message) => message.role === 'assistant')
+            .map((message) => ({
+              id: message.id, turnId: message.turnId, queued: message.queued,
+              queueEntryId: message.queueEntryId, loading: message.loading,
+              terminalStatus: message.terminalStatus,
+            })),
+        },
+      });
     },
 
     async submitFoundationFeedback({
@@ -43998,8 +44446,10 @@ export function installAcceptanceHarness(): void {
 
     async prepareExternalRuntimeLifecycle({
       sampleId,
+      armCleanupFailure = true,
     }: {
       sampleId: string;
+      armCleanupFailure?: boolean;
     }) {
       const agentStore = useAgentStore.getState();
       let priorSelection = agentStore.selectedAgent;
@@ -44085,12 +44535,12 @@ export function installAcceptanceHarness(): void {
           expected: 'completed',
         });
         stage = 'secondary-arm-cleanup-failure';
-        const secondaryArmed = await executeExternalRuntimeTurn({
+        const secondaryArmed = armCleanupFailure ? await executeExternalRuntimeTurn({
           agentId,
           conversationId: secondary.conversation_id,
           content: 'P12_ARM_RESET_FAILURE',
           expected: 'completed',
-        });
+        }) : secondaryStart;
         stage = 'primary-conversation-reactivate';
         await activateExternalRuntimeConversation({
           agentName,
@@ -44192,6 +44642,36 @@ export function installAcceptanceHarness(): void {
           },
         });
       }
+    },
+
+    async armExternalRuntimeDeletionFailure({
+      fixture,
+    }: {
+      fixture: ExternalRuntimeLifecycleFixture;
+    }) {
+      const conversationId = [fixture.primaryConversationId, fixture.secondaryConversationId].sort()[1];
+      await activateExternalRuntimeConversation({ agentName: fixture.agentName, agentId: fixture.agentId, conversationId });
+      const armed = await executeExternalRuntimeTurn({
+        agentId: fixture.agentId, conversationId, content: 'P12_ARM_RESET_FAILURE', expected: 'completed',
+      });
+      return evidenceValue({ conversationId, armed });
+    },
+
+    async prepareAgentDeletionRetainedVersion({ conversationId, body }: { conversationId: string; body: string }) {
+      const claimed = await api.claimTaskArtifactVersion({
+        conversationId, name: 'summary.md', origin: 'ARTIFACT_VERSION_ORIGIN_IMPORT',
+        body, contentType: 'text/markdown', clientIdempotencyKey: `delete-retention-${crypto.randomUUID()}`,
+      });
+      if (!claimed.artifact || !claimed.version) throw new Error('agent.acceptance.deletionVersionMissing');
+      const material = await api.getTaskArtifactVersionBody(claimed.version.versionId);
+      const versions = await api.listTaskArtifactVersions(claimed.artifact.artifactId);
+      return evidenceValue({ artifactId: claimed.artifact.artifactId, versionId: claimed.version.versionId, material, versions });
+    },
+
+    async readAgentDeletionRetainedVersion({ artifactId, versionId }: { artifactId: string; versionId: string }) {
+      const material = await api.getTaskArtifactVersionBody(versionId);
+      const versions = await api.listTaskArtifactVersions(artifactId);
+      return evidenceValue({ artifactId, versionId, material, versions });
     },
 
     async resumeExternalRuntimeAfterRestart({

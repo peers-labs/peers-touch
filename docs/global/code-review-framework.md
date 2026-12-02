@@ -138,6 +138,16 @@ These checks are automatic and blocking:
   committed documentation-like files; require repo-relative paths or portable
   placeholders.
 
+The portability check preserves source-path identities in dated historical
+evidence under `docs/context/implementation-reports/`, as required by the
+no-fabricated-evidence rule. It still checks current design, knowledge,
+configuration and other documentation. Historical records cannot authorize
+current execution or prove a different source.
+
+Debug-output and silent-error checks apply to authored source. Vendored
+libraries use the existing `isVendoredSource` classifier; secret checks still
+inspect them. A minified filename alone does not make authored code vendored.
+
 Hard gates are intentionally conservative. A false positive should be fixed by narrowing the script rule and adding a fixture, not by bypassing review.
 
 ## 8. Required Verification

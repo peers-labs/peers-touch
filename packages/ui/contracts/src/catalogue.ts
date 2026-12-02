@@ -2,16 +2,16 @@ import type { CapabilityRecord } from './index';
 /** Contract presence and source implementation are never product proof. */
 export const capabilityCatalogue: readonly CapabilityRecord[] = [
   {
-    id: 'ui.spec.drawerassembly', title: 'DrawerAssembly / DrawerRailResizer',
+    id: 'ui.spec.drawerassembly', title: 'DrawerAssembly / DrawerRailResizer / ChatLeafSurface',
     category: 'layout', owner: 'Client Platform / UI System',
     specRef: 'docs/architecture/platform/client/ui-system/specs/layout.md#ui.spec.drawerassembly',
-    exports: ['useDrawerAssembly', 'resolveDrawerAssembly', 'DrawerRailResizer'],
-    implementationRefs: ['packages/ui/web/src/drawer-assembly.ts', 'packages/ui/web/src/use-drawer-assembly.ts', 'packages/ui/web/src/drawer-resizer.tsx'],
+    exports: ['useDrawerAssembly', 'resolveDrawerAssembly', 'DrawerRailResizer', '@peers-touch/ui-composite/chat#ChatLeafSurface'],
+    implementationRefs: ['packages/ui/web/src/drawer-assembly.ts', 'packages/ui/web/src/use-drawer-assembly.ts', 'packages/ui/web/src/drawer-resizer.tsx', 'packages/ui/composite/src/chat/ChatLeafSurface.tsx'],
     specimenRef: 'packages/prototypes/shared/ui-system/chat/ChatFeature.tsx; frontend-eles desktop drawer assembly',
     platformSupport: [{ renderer: 'web', status: 'implemented' }, { renderer: 'lynx', status: 'unsupported', reason: 'No Lynx guide adapter implemented' }],
     evidenceStatus: 'UNPROVEN', implementationStatus: 'PRESENTATION_IMPLEMENTED',
     ownerBoundary: 'Shared UI owns measured guides and gestures; hosts own object selection, commands, content and preference storage.',
-    anatomy: 'Fixed frame / finite catalogue paper / exposed catalogue / main work bay / one current inner task.',
+    anatomy: 'Fixed frame / finite catalogue paper / exposed catalogue / main work bay / one current inner task; shared leaf envelope owns one full-height 1px neutral edge inside its allocated width.',
     statePolicy: 'Pressure changes exposure, gesture changes preference, selection changes navigation. Back retains business selection.',
     invalidCombinations: 'Viewport breakpoint pane swaps, unbounded catalogue, snapping during pointer movement, child admitted before parent, covered input.',
     lifecycleAndCleanup: 'One observer and cancellable RAF guides per host; current leaf retained for closing travel/draft; observer and frames release on unmount.',
@@ -209,11 +209,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "behavior=action/submit/reset；默认 action；提交、恢复初值显式。",
       "tone=neutral/danger；默认 neutral；按实际影响选 danger。",
       "appearance=control/identity；默认 control；identity 图像就是命中区，无二次边框、垫边或阴影。",
-      "execution=idle/pending/succeeded/failed/recovering；默认 idle，消费外部投影。"
+      "execution=idle/pending/succeeded/failed/recovering；默认 idle，消费外部投影。",
+      "Web contentAlign=center/start；默认 center；列表选择显式 start，alignment 由 UI Owner 绘制。"
     ],
     "geometryAndMotion": "24/28/30/32/34/36/40 既有视觉尺度按角色使用；圆角方形；fast 颜色反馈，pending 不换宽。",
     "extremeData": "超长本地化标签、批量对象数、零可提交内容、别端已处理与200%文本。",
-    "publicContractFields": "actionId/label/behavior/emphasis/tone/density/appearance/availability/execution/onActivate；Split 另有 defaultActionId/alternatives"
+    "publicContractFields": "actionId/label/behavior/emphasis/tone/density/appearance/availability/execution/onActivate；Web renderer 另有 contentAlign；Split 另有 defaultActionId/alternatives"
   },
   {
     "id": "ui.spec.actionicon",
@@ -250,11 +251,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "density=inline/header；默认 inline；头部工具用 header。",
       "intent=command/menu-trigger；默认 command；触发菜单不同时执行命令。",
-      "emphasis=quiet/secondary；默认 quiet；频繁关键承诺用文本 Button。"
+      "emphasis=quiet/secondary；默认 quiet；频繁关键承诺用文本 Button。",
+      "Web appearance=composer；输入发送/停止消费 composer radius，其他图标动作不受影响。"
     ],
     "geometryAndMotion": "glyph16/18/20 按密度；外框24/36按角色，独立44目标提案；不采用圆形按钮；fast颜色变化。",
     "extremeData": "多个同行图标、长动作名称、触摸放大和无鼠标场景；仅 Tooltip 不算触摸说明。",
-    "publicContractFields": "iconId/label/actionId/density/execution/availability/onActivate/optionalMenuId"
+    "publicContractFields": "iconId/label/actionId/density/execution/availability/onActivate/optionalMenuId；Web renderer 另有 appearance=composer"
   },
   {
     "id": "ui.spec.actionicongroup",
@@ -506,7 +508,8 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "validation=untouched/checking/valid/invalid；默认 untouched，与transport分离。",
       "appearance=field/search；search共享主题accent焦点，reveal仅在原位展开时淡入。",
       "FieldFrame.appearance=composer；一个外框包含工具、embedded TextArea和发送；唯一焦点边界。",
-      "TextArea.autoGrow=false/true；true由控件测量内容与宽度，minimumRows/maximumRows控制展开和滚动。"
+      "TextArea.autoGrow=false/true；true由控件测量内容与宽度，minimumRows/maximumRows控制展开和滚动。",
+      "TextField/TextArea.framing=inline-edit；静止透明，聚焦共享圆角边框与ring；characterCount在右侧保留轨、仅聚焦显示，通过aria-describedby关联maxLength计数。"
     ],
     "geometryAndMotion": "同意图一个外框和focus ring；composer为8px圆角、6px内距，embedded输入不画第二个边框或ring，发送保留primary语义；聊天文字通过--pt-textarea-padding消费composer.inputPadding（12px 16px 8px），游标通过--pt-textarea-caret-color消费accent，其他embedded输入保留默认留白；autoGrow以实际字体/内容/宽度计算行限，上下限服从控件最小高度，超限内部滚动；comfortable embedded输入至少44px触控高度；search原位160ms ease-out淡入，焦点32% accent边框、2px 9% accent光晕，140ms cubic-bezier(.22,1,.36,1)；减弱动效关闭动画和过渡；comfortable/触控输入16px防iOS缩放；不加位移动画。",
     "extremeData": "空与0、负数/指数/小数精度、中文IME、emoji组合字符、长URL、粘贴带空格、200%字；PIN长度不写死为6。",
@@ -709,7 +712,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "statePolicy": "closed→open→querying/options/failed→choose→draft；multi选择不每次关闭；失效已选值保留可读信息并要求修正。",
     "invalidCombinations": "自由文本当合法ID、多选截断无数量、菜单关闭自动保存、加载时清空既有选择。",
     "lifecycleAndCleanup": "query取消、选中按stableID；dataset切换不把旧ID解释为新对象；关闭不清已选draft。",
-    "accessibility": "Arrow/Enter选择、Escape返回trigger；输入搜索用activedescendant；chip Backspace先定位再删除；触摸sheet适配；读屏value/数量/原因。",
+    "accessibility": "具名field传给实际combobox、listbox与搜索框；Arrow/Enter选择、Escape返回trigger；输入搜索用activedescendant；chip Backspace先定位再删除；触摸sheet适配；读屏value/数量/原因。",
     "variantAxes": [
       "selection=single/multiple；默认 single；多值明确MultiSelect合同。",
       "appearance=field/ghost；默认 field（描边输入框，用于真实表单）；ghost 用于扁平设置行——静止透明无边框，仅 hover/open 起 neutral well，30 高，不制造 SaaS 输入框。",
@@ -717,7 +720,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "clear=allowed/required；默认 required，清空不造未知值。",
       "commit=choose/draft；默认 draft，由Form决定提交。"
     ],
-    "geometryAndMotion": "field 由 FieldFrame 给唯一 ring；ghost 静止无框、open 起 well；value-label-status 槽稳定；长值省略有完整阅读；菜单 surface-in 且收在 anchor 裁剪框内。",
+    "geometryAndMotion": "field 填满字段轨；ghost 保留所在行分配宽度、静止无框、open 起 well；Button 内部 content 槽填满，caption 靠起边、chevron 固定末边，长值省略且 title 可读全文；菜单采用不透明 reading 表面（缺省回退 surface），surface-in 且收在 anchor 裁剪框内。",
     "extremeData": "同名、无项、上万项虚拟、已选不可见、全部选中、长chip与RTL。",
     "publicContractFields": "valueId/valueIds/options/appearance/queryPort/clearPolicy/selectionMode/onChoose/onRemove"
   },
@@ -1276,7 +1279,8 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "ReorderableList"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/advanced-fields.tsx"
+      "packages/ui/web/src/advanced-fields.tsx",
+      "packages/ui/web/src/reorderable.tsx"
     ],
     "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#sortablelist",
     "platformSupport": [
@@ -1305,7 +1309,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     ],
     "geometryAndMotion": "拖动跟手0ms，落位normal；保留行高度placeholder；焦点轮廓随itemID。",
     "extremeData": "零/一项、上千项、固定项、过滤排序、跨组限制和保存冲突。",
-    "publicContractFields": "items/orderIds/constraints/onDraftReorder/onCommitOrder/onCancel"
+    "publicContractFields": "Web: items/itemKey/itemLabel/renderItem/renderActions/onOrderChange/label/density(comfortable|compact)/disabledReason/labels；handle 拖动与键盘预览，完整稳定 ID 排列提交；紧凑模式保留可聚焦的具名上移/下移。原多平台提案: items/orderIds/constraints/onDraftReorder/onCommitOrder/onCancel"
   },
   {
     "id": "ui.spec.upload",
@@ -2412,7 +2416,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Settings/Preference Owner 管分组、行身份与右侧 control 的值；UI Owner 管扁平形状语法，页面不得为行画盒或重涂 control。",
-    "anatomy": "Section 拥有 quiet heading（12px secondary，icon 可选且仅表语义）+ body；Row 是左 meaning（label/description/可选语义 icon）右 control（Switch/ghost Select/Segmented/Button）两区；行自身零 chrome。",
+    "anatomy": "Section 拥有 quiet heading（12px secondary，icon 可选且仅表语义）+ body + 可选 footer；footer 在同一 well 内拥有上下内边距和动作轨道。Row 是左 meaning（label/description/可选语义 icon）右 control（Switch/ghost Select/Segmented/Button）两区；行自身零 chrome。",
     "statePolicy": "Row 不持有值；control 投影 owner 状态。标题与描述静态表达设置本身，不随开关值换成两个命令。",
     "invalidCombinations": "应用层给行/control 写 .pt-* 覆盖、每行一个描边或填充卡片、用装饰性 icon、把右侧 control 拉通成行内第二个盒子、inset well 内嵌多层 well。",
     "lifecycleAndCleanup": "纯展示组合；control 的 pending/timer 归各原语 owner；条件行（如子偏好）由数据决定挂载，不保留隐藏状态。",
@@ -2422,9 +2426,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "rowControl=switch/ghost-select/segmented/button/link；由组合的原语决定，ListRow 不重绘它。",
       "headingIcon=absent/semantic；默认 absent；仅 trust/danger 等语义可显式提供，禁止装饰。"
     ],
-    "geometryAndMotion": "heading 12px secondary；行 min-height 40、label 14、description 12.5 muted；满宽 1px hairline 分隔，行无背景无边框；inset well 用 subtle 面 + md 半径，发丝线收在 well 内。",
+    "geometryAndMotion": "heading 12px secondary；行 min-height 40、label 14、description 12.5 muted；满宽 1px hairline 分隔，行无背景无边框；inset well 用 subtle 面 + md 半径，发丝线收在 well 内；footer 复用行纵向内边距，子项限制在可用轨道宽度内并自然换行。",
     "extremeData": "超长本地化 label/description、无 control 的只读行、宽域 200% 文本、条件显隐行、长选项 ghost Select。",
-    "publicContractFields": "ListSection: title/description/icon/inset；ListRow: label/description/icon/control"
+    "publicContractFields": "ListSection: title/description/icon/inset/toolbar/actions/footer；ListRow: label/description/icon/control/layout(row|stacked)。inset 内容栏的横向内边距、行间距、footer 上下内边距与分隔色通过 --pt-list-body-x/row-x/row-y/divider 统一配置；--pt-list-footer-border 显式开启 footer 分隔线，默认 0；480px 以下按实际内容换行，短开关仍在右侧。"
   },
   {
     "id": "ui.spec.markdown",
@@ -2546,11 +2550,13 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "purpose=read-table/interactive-grid；默认 read-table。",
       "data=client/server；默认 server，sort语义与来源一致。",
       "selection=none/single/multiple；默认 none。",
-      "scale=ordinary/virtual；默认 ordinary；数值 column.width 是最小阅读宽度，窄容器内横向滚动，不压成逐字表头。"
+      "scale=ordinary/virtual；默认 ordinary；数值 column.width 是最小阅读宽度，responsive=scroll 时横向滚动，不压成逐字表头。",
+      "Web presentation=standalone/embedded，默认 standalone；embedded 复用宿主 surface。",
+      "Web responsive=scroll/collapse，默认 scroll；480px 容器下 compactHidden 与 compactSummary 配对。"
     ],
     "geometryAndMotion": "共享column tracks、sticky边界统一；长单元格有展开；resize跟手；不以卡片替代精确比较。",
     "extremeData": "0行、上万行、缺字段、长路径、冻结列、服务器排序、分页全选与权限混合。",
-    "publicContractFields": "rowIds/columns/cellViews/query/sort/filter/selection/expansion/paging"
+    "publicContractFields": "rowIds/columns/cellViews/query/sort/filter/selection/expansion/paging/presentation/responsive/compactHidden/compactSummary"
   },
   {
     "id": "ui.spec.text",
@@ -2836,11 +2842,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "axis=horizontal/vertical；默认 horizontal。",
       "state=expanded/collapsed；默认 expanded。",
+      "resizeEdge=start/end；默认 end；start 从左/上边界向较小坐标扩展。",
       "bounds=owner-min/max；必供，偏好恢复须clamp。"
     ],
     "geometryAndMotion": "drag0ms；handle命中外扩不遮内容；collapse normal；窗口变小重新clamp。",
     "extremeData": "父容器0宽、极窄、双侧panel、200%内容、偏好超过新bounds。",
-    "publicContractFields": "axis/size/minSize/maxSize/collapsed/onResize/onCommitSize/onCollapse"
+    "publicContractFields": "axis/resizeEdge/size/minSize/maxSize/collapsed/onResize/onCommitSize/onCollapse"
   },
   {
     "id": "ui.spec.flex",
@@ -3211,9 +3218,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "initial=important-open/all-closed；默认 important-open。",
       "mount=preserve/conditional；默认 preserve仅按PageHost允许隐藏。"
     ],
-    "geometryAndMotion": "所有header共享indicator/title/action轨；panel normal开合；reduced即时；不固定高度裁内容。",
+    "geometryAndMotion": "所有 header 复用 Collapsible：起边 14px chevron、shared small gap、左对齐可换行 title；panel 同起边并保留 shared top inset；reduced 即时；不固定高度裁内容。",
     "extremeData": "0项、超长标题、嵌套、panel有表单、lazy失败与200%字。",
-    "publicContractFields": "items/expandedIds/expansionMode/initialPolicy/mountPolicy/onExpandedChange"
+    "publicContractFields": "items(id/title/content/keepMounted)/expanded/defaultExpanded/onExpandedChange；Web 当前支持独立多开"
   },
   {
     "id": "ui.spec.collapsible",
@@ -3250,11 +3257,13 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "purpose=details/advanced-controls；默认 details。",
       "initial=open/closed；默认 closed，关键任务不得隐藏。",
-      "content=passive/interactive；默认 passive，interactive有焦点与draft政策。"
+      "content=passive/interactive；默认 passive，interactive有焦点与draft政策。",
+      "motion=默认即时 / height；density=默认标准 / compact。",
+      "appearance=默认标准 / inline；inline 沿正文起边，指示图标挂在起边外侧。"
     ],
-    "geometryAndMotion": "chevron自有glyph与title同轨；normal高度变化，reduced即时；不整条message缩放。",
+    "geometryAndMotion": "起边 14px 自有 chevron、shared small gap、左对齐可换行 title；height 用共享 normal/out 转场，开合可中途反向，可变内容保持自然高度；reduced 即时；不整条 message 缩放。",
     "extremeData": "空panel、长日志、嵌套、未保存输入和流式增高。",
-    "publicContractFields": "label/open/onOpenChange/contentPurpose/mountPolicy"
+    "publicContractFields": "title/open/defaultOpen/onOpenChange/keepMounted（默认 true）/triggerProps/motion/density/appearance；aria-expanded/controls 与关闭焦点由组件拥有"
   },
   {
     "id": "ui.spec.anchor",
@@ -3570,7 +3579,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Page/Route Owner管panel和alive；UI管tab交互",
-    "anatomy": "TabList/Triggers/ActiveIndicator/TabPanels；同上下文平级内容。",
+    "anatomy": "TabHeader(TabList/Triggers/ActiveIndicator + optional extra actions)/TabPanels；同上下文平级内容。extra 不进入 tablist 的方向键与选中状态。",
     "statePolicy": "focus tab与selected分开manual；activate→panel loading/ready/error；切tab不等于完成panel任务。",
     "invalidCombinations": "Tabs当全局Shell、隐藏panel可Tab、箭头触发昂贵请求无manual、切换清draft。",
     "lifecycleAndCleanup": "PageHost管alive；panel保留draft/scroll；组件不得每次切换重boot runtime。",
@@ -3582,7 +3591,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     ],
     "geometryAndMotion": "统一tab轨道，normal indicator；过多可滚/overflow；200%不缩字；reduced即时。",
     "extremeData": "disabled tab、panel dirty、重请求、深链接失效、tab移除。",
-    "publicContractFields": "tabs/selectedId/activation/mountPolicy/routePolicy/onSelect/panelViews"
+    "publicContractFields": "items/value/defaultValue/onValueChange/panelClassName/extra；extra 与 tablist 同轨，窄视口可自然换行，保留完整操作。"
   },
   {
     "id": "ui.spec.tree",
@@ -3623,7 +3632,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     ],
     "geometryAndMotion": "缩进与indicator统一，深层不压字到无宽；水平scroll或路径详情；展开normal。",
     "extremeData": "循环数据、超深、上万节点、partial权限、lazy空与失败。",
-    "publicContractFields": "nodes/nodePort/expandedIds/selectedIds/checkPolicy/onExpand/onSelect"
+    "publicContractFields": "nodes(id/label/children/disabled/icon/trailing)/expanded/defaultExpanded/onExpandedChange/selectedId/onSelect/label；行固定箭头槽与左对齐标签轨，嵌套组拥有缩进与连接线"
   },
   {
     "id": "ui.spec.commandpalette",
@@ -3870,7 +3879,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     ],
     "geometryAndMotion": "明确标题/body/footer轨道；内容有界滚动，键盘不遮动作；normal/slow空间动效。",
     "extremeData": "超长文、嵌套confirm、来源卸载、软键盘、200%字与后台提交。",
-    "publicContractFields": "dialogId/kind/title/description/dismissPolicy/initialFocus/taskView/onRequestClose"
+    "publicContractFields": "dialogId/kind/title/description/dismissPolicy/initialFocus/taskView/onRequestClose/returnFocus (web lazy task destination; null restores source)"
   },
   {
     "id": "ui.spec.drawer",
@@ -4398,7 +4407,8 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "owner": "Client Platform / UI System",
     "specRef": "docs/architecture/platform/client/ui-system/specs/code.md#ui.spec.codediff",
     "exports": [
-      "CodeDiff"
+      "CodeDiff",
+      "summarizeCodeDiff"
     ],
     "implementationRefs": [
       "packages/ui/web/src/content.tsx"
@@ -4522,7 +4532,8 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "owner": "Client Platform / UI System",
     "specRef": "docs/architecture/platform/client/ui-system/specs/runtime.md#ui.spec.focusscope",
     "exports": [
-      "FocusBoundary"
+      "FocusBoundary",
+      "ReadingAnchor"
     ],
     "implementationRefs": [
       "packages/ui/web/src/runtime.tsx"
@@ -4542,7 +4553,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "UI Focus Owner管理scope；surface提供语义target",
-    "anatomy": "FocusBoundary/InitialTarget/RestoreTarget/AllowedOutside；不绘第二focus ring。",
+    "anatomy": "FocusBoundary/InitialTarget/RestoreTarget/AllowedOutside；Scope不绘第二focus ring。ReadingAnchor是被动内容目标，拥有一个token化内描圆角焦点线，不是Button或trap。",
     "statePolicy": "activate scope→按entry进入→deactivate恢复；隐藏焦点先转安全target；scope层级按window stack。",
     "invalidCombinations": "所有popover trap、Scope自己描环、pointer强制焦点、来源消失focus掉不可见。",
     "lifecycleAndCleanup": "focus listeners成对释放；不会残留trap；不在close盲focus document.body。",
@@ -5582,5 +5593,65 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "geometryAndMotion": "label/help/control/status共享track；窄屏按同意图堆叠；pending占status槽不挤label。",
     "extremeData": "长说明、复合地址、disabled、未知远端值、立即设置和大表单并存。",
     "publicContractFields": "settingId/label/help/commitPolicy/controlContract/availability/saveView/recoveryActions"
+  },
+  {
+    "id": "ui.comp.search-surface",
+    "title": "GlobalSearchSurface 全局搜索命令浮层（复合件）",
+    "category": "navigation",
+    "owner": "Client Platform / UI System",
+    "specRef": "docs/architecture/platform/client/ui-system/composite-promotion/data-model.md#2-globalsearchsurface",
+    "exports": ["GlobalSearchSurface"],
+    "implementationRefs": [
+      "packages/ui/composite/src/search/GlobalSearchSurface.tsx",
+      "packages/ui/composite/src/search/search.types.ts",
+      "packages/prototypes/shared/ui-system/search/GlobalSearchOverlay.tsx",
+      "apps/desktop/src/components/search/SearchOverlay.tsx"
+    ],
+    "specimenRef": null,
+    "platformSupport": [
+      { "renderer": "web", "status": "implemented" },
+      { "renderer": "lynx", "status": "unsupported", "reason": "Composite pilot scopes web hosts (prototype + Desktop); Lynx reuse unassessed" }
+    ],
+    "evidenceStatus": "SOURCE_CHECK",
+    "implementationStatus": "EXISTING_CONSUMER_CUTOVER",
+    "ownerBoundary": "复合件只管 UI 瞬时态（roving/IME/进出相位）与纯渲染；宿主经 SearchSurfaceModel 供数据、经 SearchSurfaceIntents 回传副作用，store/runtime/seed 不进包。",
+    "anatomy": "overlay/scrim/panel/field/input/intents/body/group/row/footer 具名区域；SurfaceHooks 注入宿主 legacy 类名与 data 钩子；model.info 为共享 coverage Popover 提供纯数据。",
+    "statePolicy": "status=idle/loading/ready/error 判别联合；isProgressive/opening/pendingSources 由宿主收敛成普通字段；组件不持业务 Promise。",
+    "invalidCombinations": "把 store/runtime 实例传入 model、组件内发请求、app 层重绘 .ptc-*、包内 import antd/zustand/react-i18next/lucide。",
+    "lifecycleAndCleanup": "open/close 相位与 opener 焦点还原由组件管理；查询缓存/请求取消归宿主 searchRuntime，组件卸载不冒充取消。",
+    "accessibility": "dialog 内 searchbox 与结果 list/button；↑↓ 移动实际焦点，Enter 打开，含空格的可打印字符回输入框，Esc 关闭，IME keyCode229 守卫；筛选 tab 使用 aria-selected；data-search-* 与 pt-search-* 选择器保留。",
+    "variantAxes": [
+      "宿主=prototype(sk-* 注入)/desktop(pt-search-* 注入)，同一 ptc-* 组件实现",
+      "空查询=recent/quick；非空=分组结果；functions 模式独立分组"
+    ],
+    "geometryAndMotion": "panel 660px/r18/200ms，6px blur scrim；固定 coverage/action 轨道；原型与生产消费同一 search.css 和 --pt-* 主题。",
+    "extremeData": "零结果空态、错误重试、progressive pending、超长 query 256 scalar 边界、IME 合成态、窄面板横向省略。",
+    "publicContractFields": "open/model(SearchSurfaceModel)/intents(SearchSurfaceIntents)/t(CompositeTranslate)/hooks(SurfaceHooks)"
+  },
+  {
+    "id": "ui.spec.conversationindex",
+    "title": "ConversationIndex",
+    "category": "navigation",
+    "owner": "Client Platform / UI System",
+    "specRef": "docs/architecture/platform/client/ui-system/specs/navigation.md#ui.spec.conversationindex",
+    "exports": ["ConversationIndex", "ConversationIndexTarget"],
+    "implementationRefs": ["packages/ui/web/src/conversation-index.tsx"],
+    "specimenRef": "packages/prototypes/shared/ui-system/ElementSamples.tsx#ConversationIndex",
+    "platformSupport": [
+      { "renderer": "web", "status": "implemented" },
+      { "renderer": "lynx", "status": "unsupported", "reason": "No native Lynx adapter accepted or implemented" }
+    ],
+    "evidenceStatus": "UNPROVEN",
+    "implementationStatus": "PRESENTATION_IMPLEMENTED",
+    "ownerBoundary": "Conversation owner supplies prompt identity, summary and measured scrolling; UI owns bounded ticks, lens, preview and keyboard list.",
+    "anatomy": "ListTrigger/TickRail/PromptPreview/VirtualList/ConversationIndexTarget",
+    "statePolicy": "Pointer previews without navigating; explicit activation navigates; close and Topic replacement release transient state.",
+    "invalidCombinations": "Tool events as tasks, all-history DOM, independent floating positioning, smooth jumps through unmeasured messages.",
+    "lifecycleAndCleanup": "Cancel pending pointer frame on unmount; list mounts only while open; message owner cancels highlight timer on Topic replacement.",
+    "accessibility": "Named list trigger and vertical slider; Arrow/Home/End/Page/Enter/Space; active descendant follows visible keyboard row.",
+    "variantAxes": ["input=pointer/keyboard/touch", "availability=enabled/disabled"],
+    "geometryAndMotion": "64 ticks maximum; 56px rows; 336px list; transform-only lens; reduced motion removes transitions.",
+    "extremeData": "Empty, one item, 1000+ items, long prompt, attachment-only prompt, narrow clip frame, dark theme.",
+    "publicContractFields": "items/activeId/onNavigate/label/listLabel/disabled"
   }
 ];

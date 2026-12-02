@@ -12,6 +12,7 @@
 .sk-settings {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
   --sk-row-hairline: color-mix(in srgb, var(--sk-text) 6%, transparent);
+  --pt-table-divider: var(--sk-row-hairline);
   --sk-set-ease: cubic-bezier(.22, 1, .36, 1);
   /* Trae-style grouped cards: retune the shared ListSection primitives for
      this surface ONLY (token overrides, never .pt-* selectors). Each related
@@ -26,6 +27,9 @@
   --pt-list-heading-gap: 8px;
   --pt-list-section-gap: 22px;
   --pt-list-row-y: 11px;
+  --pt-list-row-x: 0px;
+  --pt-list-body-x: 14px;
+  --pt-list-divider: var(--sk-row-hairline);
   /* Trae grammar: card titles are plain text, no leading glyphs. */
   --pt-list-heading-icon-display: none;
 }
@@ -48,7 +52,7 @@
 .sk-settings-sidebar {
   width: 190px; flex-shrink: 0;
   border-right: 1px solid var(--sk-card-border);
-  padding: 14px 8px;
+  padding: 0 8px 14px;
   display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
 }
 .sk-settings-side {
@@ -67,13 +71,18 @@
   background: color-mix(in srgb, var(--sk-text) 5.5%, transparent);
   color: var(--sk-text); font-weight: 600;
 }
+.sk-settings-advanced { margin: 14px 10px 0; }
+.sk-settings-advanced-items {
+  display: flex; flex-direction: column; gap: 2px;
+}
 
 .sk-settings-scroll {
   flex: 1; min-width: 0; overflow: auto;
-  padding: 18px 28px 48px;
+  padding: 0 20px 28px;
   container-type: inline-size;
   container-name: settings-prototype-content;
 }
+.sk-settings-scroll > * { max-width: 880px; }
 
 /* Section = a titled CARD (Trae grouping): title sits above an elevated
    white card, sections separate by whitespace — never a full-bleed hairline
@@ -89,84 +98,16 @@
   display: flex; flex-direction: column;
   max-width: 880px;
 }
-.sk-settings-section + .sk-settings-section { margin-top: 22px; }
-.sk-settings-section-head {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 14px; margin: 2px 2px 8px;
-}
-/* The card: one surface per related block, matching the inset ListSection. */
-.sk-settings-card {
-  background: var(--sk-overlay);
-  border: 1px solid var(--pt-card-border);
-  border-radius: 12px;
-  padding: 0 14px;
-}
-.sk-settings-card > .sk-settings-row:first-child { padding-top: 12px; }
-.sk-settings-card > .sk-settings-row:last-child { padding-bottom: 12px; }
-.sk-settings-section-id h2 {
-  margin: 0; display: flex; align-items: center; gap: 8px;
-  font-size: 13.5px; font-weight: 600; color: var(--sk-text);
-}
-.sk-settings-section-id h2 svg { display: none; }
-.sk-settings-section-id p { margin: 3px 0 0; font-size: 12px; color: var(--sk-text-3); }
-.sk-settings-section-extra { flex-shrink: 0; }
-
-/* Row: label block left, intrinsic control right, one hairline between. */
-.sk-settings-row {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 18px; padding: 11px 0;
-}
-.sk-settings-row + .sk-settings-row {
-  border-top: 1px solid var(--sk-row-hairline);
-}
-.sk-settings-row.is-vertical { flex-direction: column; align-items: stretch; gap: 9px; }
-.sk-settings-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sk-settings-row-label { font-size: 14px; font-weight: 500; color: var(--sk-text); }
-.sk-settings-row-desc { font-size: 12.5px; color: var(--sk-text-3); line-height: 1.5; }
-.sk-settings-row-control { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
-.sk-settings-row.is-vertical .sk-settings-row-control { width: 100%; }
-.sk-settings-row.is-vertical .sk-settings-row-control > .pt-field-frame { flex: 1; }
+/* Section and row material/geometry have one owner: peers-ui ListSection /
+   ListRow. The feature only composes content and supplies the above tokens. */
 /* PIN management actions sit directly under the PIN-lock row, aligned to the
    row's label before the next hairline-separated row begins. */
 .sk-pin-manage { padding: 2px 0 8px; }
 
-/* Every control frame in settings uses the same quiet hairline instead of
-   the library's strong border; focus warms one line only. This overrides
-   --pt-borderStrong-derived frames without touching the library contract. */
-.sk-settings .pt-field-frame {
-  background: var(--sk-card-bg);
-  border-color: var(--sk-card-border);
-  border-radius: var(--sk-radius-control);
-  transition: border-color 140ms var(--sk-set-ease), box-shadow 140ms var(--sk-set-ease);
-}
-.sk-settings .pt-field-frame:focus-within {
-  border-color: color-mix(in srgb, var(--sk-primary) 32%, var(--sk-card-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sk-primary) 9%, transparent);
-}
-/* Embedded multiline fields stay flat, not tinted tiles. */
-.sk-settings-section .pt-field-frame[data-framing="embedded"] {
-  background: transparent;
-  border: 1px solid var(--sk-card-border);
-  border-radius: var(--sk-radius-control);
-  padding: 4px 8px;
-  align-items: flex-start;
-}
-.pt-dialog .pt-field-frame:has(.sk-restore-input) {
-  background: var(--pt-subtle);
-  border: 1px solid var(--pt-border);
-  border-radius: 10px;
-  padding: 4px 8px;
-  align-items: flex-start;
-}
-
-.sk-settings-item { margin-top: 12px; }
-.sk-settings-section > .pt-button { align-self: flex-start; }
-
-/* Nested item groups are plain spacing, not a tinted inner card. */
 .sk-settings-item {
-  padding: 0; border-radius: 0;
-  background: transparent;
+  padding: 12px 0; border-radius: 0; background: transparent;
 }
+.sk-settings-item + .sk-settings-item { border-top: 1px solid var(--sk-row-hairline); }
 
 /* Shortcut recorder */
 .sk-shortcut-editor { display: flex; align-items: center; gap: 8px; }
@@ -269,35 +210,19 @@
 }
 .sk-identity-field .pt-icon-button:hover { color: var(--sk-primary); }
 
-/* Linked devices: compact table, pager only beyond one page. */
-.sk-device-list { display: flex; flex-direction: column; }
-.sk-device-row {
-  display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1.1fr 44px;
-  align-items: center; gap: 10px; padding: 9px 4px; font-size: 12.5px; color: var(--sk-text-2);
-}
-.sk-device-row + .sk-device-row { border-top: 1px solid var(--sk-row-hairline); }
-.sk-device-row.is-head { font-size: 11px; color: var(--sk-text-3); padding-bottom: 6px; }
+/* Shared DataTable owns device columns; page composition owns the identity. */
 .sk-device-model { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .sk-device-model strong {
   font-weight: 550; color: var(--sk-text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sk-device-icon { color: var(--sk-text-3); flex-shrink: 0; }
-.sk-device-op { display: inline-flex; align-items: center; justify-content: flex-end; }
 .sk-device-pager {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-top: 10px; font-size: 12px; color: var(--sk-text-3);
 }
 .sk-device-pager-controls { display: inline-flex; align-items: center; gap: 2px; }
 
-.sk-form-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px;
-}
-.sk-form-grid .sk-settings-row-control { flex: 1; justify-content: flex-end; }
-.sk-form-grid .pt-field-frame { width: 100%; }
-@container settings-prototype-content (max-width: 620px) {
-  .sk-settings .sk-form-grid { grid-template-columns: 1fr; }
-}
 .sk-tag-editor { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sk-tag-input { width: 150px; }
 .sk-links-head {
@@ -311,13 +236,12 @@
 .sk-link-row > :nth-child(2) { flex: 1; }
 
 /* device link dialog */
-.sk-device-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 0 4px; }
+.sk-device-stage { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .sk-device-hint { margin: 0; font-size: 12.5px; color: var(--sk-text-3); text-align: center; }
 .sk-device-code {
   font-size: 26px; font-weight: 700; letter-spacing: .22em; color: var(--sk-text);
   font-variant-numeric: tabular-nums;
 }
-.sk-device-decide { display: flex; gap: 10px; width: 100%; justify-content: center; }
 .sk-device-status { font-size: 13.5px; color: var(--sk-text-2); padding: 24px 0; }
 
 /* ── Security ────────────────────────────────────────────── */
@@ -331,7 +255,6 @@
 .sk-recovery-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sk-text-3); flex: 0 0 auto; }
 .sk-recovery-state.is-backed { color: var(--sk-text-2); }
 .sk-recovery-state.is-backed .sk-recovery-dot { background: var(--sk-accent); }
-[data-recovery-restored] .sk-settings-row-label { color: var(--sk-accent); }
 .sk-recovery-phrase { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .sk-recovery-phrase ol {
   list-style: none; margin: 0; padding: 12px; display: grid; width: 100%;
@@ -343,7 +266,6 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .sk-recovery-phrase li em { font-style: normal; font-size: 10px; color: var(--sk-text-3); width: 16px; text-align: right; }
-.sk-recovery-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 
 /* ── Help ────────────────────────────────────────────────── */
 .sk-about-copy { margin: 4px 0 0; font-size: 13px; color: var(--sk-text-2); line-height: 1.7; }
@@ -375,19 +297,11 @@
 .sk-help-item span { font-size: 12px; color: var(--sk-text-3); }
 
 @media (max-width: 760px) {
-  .sk-form-grid { grid-template-columns: 1fr; }
   .sk-recovery-phrase ol { grid-template-columns: repeat(2, 1fr); }
   .sk-identity-joined { margin-left: 0; }
-  .sk-settings-subbar { padding: 8px 12px; }
-  .sk-settings-scroll { padding: 4px 12px 20px; }
+  .sk-settings-subbar { padding: 8px 12px 10px; }
+  .sk-settings-scroll { padding: 0 12px 20px; }
   .sk-settings-nav { width: 128px; padding: 6px 6px 14px; }
-  .sk-settings-row { flex-direction: column; align-items: stretch; gap: 10px; }
-  .sk-settings-row-control { justify-content: flex-start; }
-  /* Device table collapses to model + op on one line, last-used below. */
-  .sk-device-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
-  .sk-device-row > :nth-child(2) { display: none; }
-  .sk-device-row > :nth-child(3) { font-size: 11px; }
-  .sk-device-op { grid-row: 1; grid-column: 2; }
 }
 
 /* ── Data: storage / files / logs ───────────────────────── */
@@ -405,9 +319,6 @@
 .sk-inline-status { font-size: 12px; }
 .sk-inline-status.is-ok { color: #2f9e5e; }
 
-.sk-inline-confirm {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-}
 .sk-inline-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
 .sk-storage-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
@@ -443,24 +354,11 @@
 .sk-upload-pick { display: flex; gap: 10px; align-items: center; }
 .sk-upload-pick .pt-field-frame { flex: 1; }
 
-.sk-log-toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-.sk-log-filter {
-  border: 1px solid var(--sk-card-border); background: var(--sk-tile);
-  border-radius: 999px; padding: 3px 11px; font-size: 11px; font-weight: 600;
-  color: var(--sk-text-3); cursor: pointer; font-family: inherit; letter-spacing: .04em;
-}
-.sk-log-filter.is-on { color: var(--sk-btn-primary-ink); background: var(--sk-btn-primary-bg); border-color: transparent; }
-.sk-log-filter.is-on.is-warn { background: #b9802f; }
-.sk-log-filter.is-on.is-error { background: #b0413a; }
 .sk-log-list {
   margin-top: 10px; border-radius: var(--sk-radius-control); background: var(--sk-tile);
   padding: 8px 12px; display: flex; flex-direction: column; gap: 5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-.sk-log-line { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--sk-text-2); }
-.sk-log-line code { color: var(--sk-text-3); }
-.sk-log-line.is-warn { color: #9a6a1f; }
-.sk-log-line.is-error { color: #a23b35; }
 
 @media (max-width: 760px) {
   .sk-usage-grid { grid-template-columns: repeat(2, 1fr); }
@@ -470,48 +368,19 @@
 }
 
 /* ── Tools: cron / palette / table ──────────────────────── */
-/* Scheduled tasks — global read-only registry (creation lives in Agents).
-   Same flat table grammar as devices/storage: quiet head, hairline rows,
-   status expressed by one small dot + text. */
-.sk-cron-registry { display: flex; flex-direction: column; }
-.sk-cron-registry-head,
-.sk-cron-registry-row {
-  display: grid; grid-template-columns: minmax(0, 2fr) 1.1fr 96px;
-  align-items: center; gap: 12px;
-}
-.sk-cron-registry-head {
-  padding: 2px 4px 7px;
-  font-size: 11px; font-weight: 500; color: var(--sk-text-3);
-}
-.sk-cron-registry-row { padding: 11px 4px; }
-.sk-cron-registry-row + .sk-cron-registry-row { border-top: 1px solid var(--sk-row-hairline); }
-.sk-cron-registry-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sk-cron-registry-id strong { font-size: 13px; font-weight: 550; color: var(--sk-text); }
-.sk-cron-registry-owner { font-size: 11.5px; color: var(--sk-text-3); }
-.sk-cron-registry-schedule { font-size: 12.5px; color: var(--sk-text-2); font-variant-numeric: tabular-nums; }
+/* Task status is a semantic dot + text; DataTable owns the record geometry. */
 .sk-cron-registry-state {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--sk-text-3);
 }
 .sk-cron-registry-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--sk-text-3); }
-.sk-cron-registry-row[data-task-state='active'] .sk-cron-registry-state { color: var(--sk-text-2); }
-.sk-cron-registry-row[data-task-state='active'] .sk-cron-registry-state i { background: #2f9e5e; }
+.sk-cron-registry-state[data-active] { color: var(--sk-text-2); }
+.sk-cron-registry-state[data-active] i { background: #2f9e5e; }
 
 .sk-field-hint { margin: 0; font-size: 12px; color: var(--sk-text-3); }
 .sk-field-hint code, .sk-about-copy code {
   font-size: 11px; padding: 1px 5px; border-radius: 5px; background: var(--pt-subtle, var(--sk-tile));
 }
-
-.sk-palette { display: flex; flex-direction: column; gap: 10px; }
-.sk-palette-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
-.sk-palette-item {
-  display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%;
-  border: 0; border-radius: 6px; background: transparent;
-  padding: 8px 10px; cursor: pointer; font-family: inherit;
-}
-.sk-palette-item:hover { background: color-mix(in srgb, var(--sk-text) 4.5%, transparent); }
-.sk-palette-item strong { font-size: 13px; color: var(--sk-text); }
-.sk-palette-item span { font-size: 11.5px; color: var(--sk-text-3); }
 
 .sk-tools-table { display: flex; flex-direction: column; }
 .sk-tools-row {
@@ -521,23 +390,10 @@
 .sk-tools-row.is-head { font-size: 11px; color: var(--sk-text-3); padding-bottom: 4px; }
 .sk-tools-row strong { font-size: 13px; color: var(--sk-text); font-weight: 550; }
 
-/* ── Channels ──────────────────────────────────────────── */
-/* Connected integrations read as a flat list divided by hairlines, not
-   floating tiles. */
-.sk-channel-list { display: flex; flex-direction: column; margin-bottom: 12px; }
-.sk-channel-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-  padding: 13px 2px; border-radius: 0; background: transparent;
-  border-top: 1px solid var(--sk-row-hairline);
-}
-.sk-channel-list .sk-channel-card:first-child { border-top: 0; }
-.sk-channel-id { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
-.sk-channel-title { display: flex; align-items: center; gap: 8px; }
-.sk-channel-title strong { font-size: 13px; font-weight: 600; color: var(--sk-text); }
-.sk-channel-domain {
-  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--sk-text-3);
-}
-.sk-channel-switches { display: flex; align-items: center; gap: 14px; }
+/* Channel identity content composes public text/tags inside ListRow.
+   The shared row owns all insets, typography, dividers and control tracks. */
+.sk-channel-title, .sk-bot-title, .sk-bot-meta { min-width: 0; }
+.sk-bot-meta > span { flex: 0 0 auto; white-space: nowrap; }
 
 /* The "Bots unavailable" note must not shout: neutral hairline panel, ink
    copy; the info tone survives only as semantics, not a saturated frame. */
@@ -576,8 +432,6 @@
 @media (max-width: 760px) {
   .sk-tools-row { grid-template-columns: 1fr auto; }
   .sk-tools-row > .pt-tag:nth-child(2) { display: none; }
-  .sk-cron-registry-head, .sk-cron-registry-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .sk-cron-registry-schedule { display: none; }
 }
 
 /* inc23: relationships (flat: no inner tinted surface) */
@@ -604,39 +458,11 @@
 }
 .sk-quiet-icon:hover { color: var(--sk-primary); background: color-mix(in srgb, var(--sk-primary) 10%, transparent); }
 
-/* Danger zone — the one framed block in settings; the hairline itself is the
-   warning, so it stays faint and only fills on confirm. */
-.sk-danger-zone { border: 1px solid color-mix(in srgb, var(--sk-danger) 30%, transparent); border-radius: 8px; padding: 14px 16px; }
-.sk-danger-zone header h3 { margin: 0 0 2px; font-size: 14.5px; color: var(--sk-danger); font-weight: 650; }
-.sk-danger-zone header p { margin: 0 0 8px; font-size: 12px; color: var(--sk-text-3); }
-.sk-danger-link, .sk-danger-button {
-  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
-  border: 0; background: transparent; padding: 4px 0; cursor: pointer;
-  color: var(--sk-danger); font-family: inherit; font-size: 13px; font-weight: 550;
-}
-.sk-danger-button {
-  height: 34px; padding: 0 14px; border-radius: 10px;
-  background: var(--sk-danger); color: #fff; font-weight: 600;
-}
-.sk-inline-confirm {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 10px 12px; border-radius: var(--sk-radius-control);
-  background: color-mix(in srgb, var(--sk-danger) 8%, transparent);
-  font-size: 12px; color: var(--sk-text-2); line-height: 1.5;
-}
-.sk-inline-confirm-danger { background: color-mix(in srgb, var(--sk-danger) 10%, transparent); }
 
 /* Station */
-.sk-station-binding { display: flex; align-items: center; gap: 14px; }
-.sk-station-tile {
-  width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
-  display: grid; place-items: center;
-  background: color-mix(in srgb, var(--sk-primary) 12%, transparent); color: var(--sk-primary);
-}
-.sk-station-meta { display: flex; flex-direction: column; gap: 3px; }
-.sk-station-meta strong { font-size: 15px; color: var(--sk-text); }
-.sk-station-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #2f9e5e; font-weight: 600; }
-.sk-station-status i { width: 8px; height: 8px; border-radius: 50%; background: #2f9e5e; }
+.sk-station-binding { min-width: 0; }
+.sk-station-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sk-primary); }
+.sk-station-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--sk-primary); }
 .sk-station-status i[data-online='0'] { background: var(--sk-text-3); }
 .sk-handle { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 550; }
 
@@ -644,12 +470,7 @@
 .sk-discovery-feds { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--sk-row-hairline); }
 .sk-discovery-feds-head strong { font-size: 13px; color: var(--sk-text); }
 
-/* Federation — add form is a flat band separated by one hairline. */
-.sk-federation-add {
-  display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding: 12px 0 14px;
-  border: 0; border-bottom: 1px solid var(--sk-row-hairline); border-radius: 0;
-  background: transparent;
-}
+/* Federation membership list; independent join tasks use the shared Dialog. */
 .sk-federation-row { display: flex; align-items: center; gap: 12px; }
 .sk-federation-id { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .sk-federation-id strong { font-size: 13px; color: var(--sk-text); }
@@ -663,75 +484,39 @@
 .sk-federation-detail dt { color: var(--sk-text-3); font-size: 11px; }
 .sk-federation-detail dd { margin: 2px 0 0; color: var(--sk-text-2); word-break: break-all; }
 
-/* Providers — the catalog is a row list like the command surface: naked
-   rows, neutral wash on hover/selection, never a primary-bordered card. */
-.sk-providers { display: flex; gap: 16px; align-items: flex-start; }
-.sk-provider-list { width: 248px; flex-shrink: 0; display: flex; flex-direction: column; gap: 1px; }
-.sk-provider-item {
-  width: 100%; display: flex; align-items: center; gap: 10px;
-  padding: 8px 10px; border-radius: 6px; border: 1px solid transparent;
-  background: transparent; color: var(--sk-text-2); cursor: pointer;
-  font-family: inherit; text-align: left;
-  transition: background 160ms var(--sk-set-ease), color 160ms var(--sk-set-ease);
-}
-.sk-provider-item:hover { background: color-mix(in srgb, var(--sk-text) 4.5%, transparent); border-color: transparent; }
-.sk-provider-item.is-active {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--sk-text) 5.5%, transparent);
-  color: var(--sk-text);
-}
-.sk-provider-name { flex: 1; font-size: 13px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sk-text-3); flex-shrink: 0; }
-.sk-dot[data-on='1'] { background: #2f9e5e; }
-.sk-providers > .sk-settings-section { flex: 1; min-width: 0; max-width: none; }
-.sk-key-row { display: flex; gap: 8px; width: 100%; }
-.sk-key-row .pt-field-frame { flex: 1; }
-.sk-model-list { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--sk-row-hairline); }
+.sk-provider-entry + .sk-provider-entry { border-top: 1px solid var(--sk-row-hairline); }
+.sk-model-list { padding: 0 0 12px; }
 .sk-model-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .sk-model-head strong { font-size: 13.5px; color: var(--sk-text); }
-.sk-model-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.sk-model-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px auto; align-items: center; gap: 10px; padding: 9px 0; justify-items: start; }
 .sk-model-name { flex: 1; font-size: 13px; color: var(--sk-text); }
 
-/* Discover packages */
-.sk-discover-toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+/* Discovery inherits the capability-list rhythm: inset search, semantic
+   leading icon, name/kind with publisher below, and one trailing action track. */
+.sk-discover-toolbar { display: flex; width: 100%; }
+.sk-discover-toolbar > * { flex: 1; min-width: 0; }
+.sk-package-list { display: grid; grid-template-columns: 18px minmax(0, 1fr) 88px; column-gap: 12px; }
 .sk-package-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
-  padding: 12px 0; border-top: 1px solid var(--sk-row-hairline);
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 12px;
+  padding: 12px 0; border-top: 1px solid var(--sk-row-hairline); color: var(--sk-text-3);
 }
 .sk-package-row:first-child { border-top: 0; }
 .sk-package-id { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sk-package-id strong { font-size: 13px; color: var(--sk-text); }
-.sk-package-id span { font-size: 12px; color: var(--sk-text-3); }
-
-/* Memory */
-.sk-dsn-row { display: flex; gap: 8px; padding-top: 8px; }
-.sk-dsn-row .pt-field-frame { flex: 1; }
-.sk-weights { display: flex; flex-direction: column; gap: 14px; padding: 8px 0; }
-.sk-weights label { display: block; }
-.sk-weights label > span { display: flex; justify-content: space-between; font-size: 13px; color: var(--sk-text); margin-bottom: 8px; }
-.sk-weights label > span em { font-style: normal; font-weight: 650; color: var(--sk-primary); }
-.sk-weights input[type='range'] { width: 100%; accent-color: var(--sk-primary); }
+.sk-package-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.sk-package-name strong { font-size: 13.5px; color: var(--sk-text); overflow-wrap: anywhere; }
+.sk-package-id > p { margin: 0; font-size: 12px; color: var(--sk-text-3); }
+.sk-package-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 /* Skills */
-.sk-skill-import { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding: 12px 0 14px;
-  border: 0; border-bottom: 1px solid var(--sk-row-hairline); border-radius: 0; background: transparent; }
-.sk-skill-import-kinds { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sk-text-2); }
-.sk-subtabs { display: flex; gap: 4px; margin-bottom: 10px; }
-.sk-subtab {
-  border: 0; background: transparent; border-radius: 6px; padding: 6px 12px;
-  font-family: inherit; font-size: 13px; font-weight: 450; cursor: pointer; color: var(--sk-text-2);
-  transition: background 160ms var(--sk-set-ease), color 160ms var(--sk-set-ease);
-}
-.sk-subtab:hover { color: var(--sk-text); }
-.sk-subtab.is-active {
-  background: color-mix(in srgb, var(--sk-text) 5.5%, transparent);
-  color: var(--sk-text); font-weight: 600;
-}
-.sk-skill-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0;
+/* Skills tabs use the library Tabs primitive (2px ink underline); the page
+   only tunes rhythm inside the card, never the indicator itself. */
+.sk-skill-tabs { width: 100%; }
+.sk-skill-tab-panel { padding-top: 4px; }
+.sk-skill-row { display: flex; align-items: center; gap: 12px; padding: 12px 0;
   border-top: 1px solid var(--sk-row-hairline); color: var(--sk-text-3); }
 .sk-skill-row:first-of-type { border-top: 0; }
 .sk-skill-id { flex: 1; min-width: 0; }
-.sk-skill-id > div { display: flex; align-items: center; gap: 8px; }
+.sk-skill-id > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sk-skill-id strong { font-size: 13.5px; color: var(--sk-text); }
 .sk-skill-id p { margin: 2px 0 0; font-size: 12px; color: var(--sk-text-3); }
 .sk-scan { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
@@ -739,51 +524,38 @@
 .sk-scan-warn { color: #b5832c; }
 
 /* MCP */
-.sk-mcp-add { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding: 12px 0 14px;
-  border: 0; border-bottom: 1px solid var(--sk-row-hairline); border-radius: 0; background: transparent; }
-.sk-mcp-row { display: flex; align-items: center; gap: 12px; padding: 12px 0;
+.sk-resource-form { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sk-mcp-pairs { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sk-mcp-pair-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sk-mcp-pair-heading strong { font-size: 13px; font-weight: 600; }
+.sk-mcp-pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; }
+.sk-mcp-argument { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.sk-mcp-timeouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 640px) {
+  .sk-mcp-timeouts { grid-template-columns: minmax(0, 1fr); }
+}
+.sk-mcp-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0;
   border-top: 1px solid var(--sk-row-hairline); color: var(--sk-text-3); }
 .sk-mcp-row:first-of-type { border-top: 0; }
 .sk-mcp-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sk-mcp-id > div { display: flex; align-items: center; gap: 8px; }
+.sk-mcp-id > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Right action cluster: test status, enable switch and delete share one
+   center-aligned track with a fixed gap, never loose siblings of the identity. */
+.sk-mcp-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
 .sk-mcp-id strong { font-size: 13.5px; color: var(--sk-text); }
 .sk-mcp-id code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-mcp-tools { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 0 30px; }
+.sk-mcp-tools { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 640px) {
+  .sk-package-list, .sk-package-row, .sk-skill-row, .sk-mcp-row { column-gap: 8px; }
+  .sk-mcp-actions { gap: 2px; }
+}
 .sk-link-button { border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--sk-primary); font-size: 11px; font-family: inherit; }
 
-/* Bots — flat rows in the same grammar as Lark channels. Three fixed tracks:
-   identity (name + state, then id/rate meta) | trailing action cluster.
-   Nothing in the identity column may wrap to a second line: the name
-   ellipsizes, the state tag is a non-shrinking pill. */
-.sk-bot-list { display: flex; flex-direction: column; }
-.sk-bot-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  padding: 13px 2px;
-  border: 0; border-top: 1px solid var(--sk-row-hairline); border-radius: 0; background: transparent;
-}
-.sk-bot-list .sk-bot-row:first-child { border-top: 0; }
-.sk-bot-icon { width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 0;
-  background: transparent; color: var(--sk-text-3); }
-.sk-bot-icon.is-initials { border-radius: var(--pt-radius-xs); background: var(--sk-tile); color: var(--sk-text-2); }
-.sk-bot-icon.is-initials strong { font-size: 10.5px; font-weight: 650; letter-spacing: .02em; }
-.sk-bot-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.sk-bot-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sk-bot-title strong {
-  font-size: 13.5px; color: var(--sk-text); font-weight: 600;
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.sk-bot-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11.5px; color: var(--sk-text-3); }
-.sk-bot-meta code { font-size: 11.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-bot-meta span { flex: 0 0 auto; white-space: nowrap; }
-.sk-bot-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
-
 /* Create dialog: labeled fields, rate limit is deliberately absent. */
-.sk-bot-create { display: flex; flex-direction: column; gap: 14px; }
-.sk-bot-avatar-field { display: flex; justify-content: flex-start; }
 .sk-upload-dialog { display: flex; flex-direction: column; gap: 10px; }
 
 /* One-time credential dialog. */
-.sk-bot-cred { display: flex; flex-direction: column; gap: 14px; }
+.sk-bot-cred { display: flex; flex-direction: column; gap: 16px; }
 .sk-bot-cred-actions { display: inline-flex; align-items: center; }
 .sk-bot-curl { display: flex; flex-direction: column; gap: 6px; }
 .sk-bot-curl > span { font-size: 11.5px; color: var(--sk-text-3); }
@@ -794,97 +566,24 @@
   overflow-x: auto; white-space: pre;
 }
 
-/* Data & storage */
-.sk-storage-bar { margin: 10px 0; }
-.sk-storage-bar > div { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: var(--sk-text); }
-.sk-storage-bar em { font-style: normal; color: var(--sk-text-3); }
-.sk-storage-track { height: 6px; border-radius: 3px; background: var(--sk-tile); overflow: hidden; }
-.sk-storage-track i { display: block; height: 100%; background: var(--sk-primary); border-radius: 3px; }
-
-/* Statistics */
-.sk-stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-.sk-stat-card { padding: 12px; border-radius: 8px; border: 1px solid var(--sk-row-hairline);
-  background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--sk-text-3); }
-.sk-stat-card strong { font-size: 20px; color: var(--sk-text); }
-.sk-stat-card span { font-size: 12px; }
-.sk-heatmap { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.sk-heatmap i { aspect-ratio: 1; border-radius: 4px; background: var(--sk-tile); }
-.sk-heatmap i[data-level='1'] { background: color-mix(in srgb, var(--sk-primary) 25%, transparent); }
-.sk-heatmap i[data-level='2'] { background: color-mix(in srgb, var(--sk-primary) 55%, transparent); }
-.sk-heatmap i[data-level='3'] { background: var(--sk-primary); }
-.sk-rank-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
-.sk-rank-card { padding: 14px; border-radius: 8px; border: 1px solid var(--sk-row-hairline); background: transparent; }
-.sk-rank-card > strong { font-size: 13px; display: block; margin-bottom: 12px; }
-.sk-rank-row { margin-bottom: 10px; }
-.sk-rank-row > span { display: flex; justify-content: space-between; font-size: 12px; color: var(--sk-text); margin-bottom: 4px; }
-.sk-rank-row > span em { font-style: normal; color: var(--sk-text-3); }
-.sk-rank-track { height: 4px; border-radius: 2px; background: var(--sk-tile); }
-.sk-rank-track i { display: block; height: 100%; background: var(--sk-primary); border-radius: 2px; }
-
-/* About */
-.sk-about-grid { display: grid; grid-template-columns: 1fr 1fr; }
-.sk-about-group { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 0;
-  border: 0; background: transparent; cursor: pointer; font-family: inherit; color: var(--sk-text-2); text-align: left; }
-.sk-about-group strong { flex: 1; font-size: 13px; color: var(--sk-text); }
-.sk-about-group em { font-style: normal; font-size: 12px; color: var(--sk-text-3); }
-.sk-about-items { padding: 0 0 8px 24px; display: flex; flex-direction: column; }
-.sk-about-items span { font-size: 13px; color: var(--sk-text-2); padding: 4px 0; }
-
-/* inc23 log table (3 columns: target / level / message) */
-.sk-log-table { border: 1px solid var(--sk-card-border); border-radius: var(--sk-radius-control); overflow: hidden; }
-.sk-log-head { display: grid; grid-template-columns: 110px 70px 1fr; gap: 10px;
-  padding: 8px 12px; background: var(--sk-tile); font-size: 11px; color: var(--sk-text-3); font-weight: 650; }
-.sk-log-table .sk-log-line { display: grid; grid-template-columns: 110px 70px 1fr; gap: 10px;
-  padding: 8px 12px; border-top: 1px solid color-mix(in srgb, var(--sk-text) 6%, transparent); }
-.sk-log-table .sk-log-line > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-@media (max-width: 900px) {
-  .sk-providers { flex-direction: column; }
-  .sk-provider-list { width: 100%; }
-  .sk-rank-grid { grid-template-columns: 1fr; }
-  .sk-stat-cards { grid-template-columns: repeat(2, 1fr); }
-}
+/* Diagnostics owns only the two-column fact layout. Controls use peers-ui. */
+.sk-file-filters { display: grid; grid-template-columns: minmax(0, 1fr) 112px minmax(140px, 210px); gap: 8px; width: 100%; }
+@media (max-width: 900px) { .sk-file-filters { grid-template-columns: minmax(0, 1fr) 112px; } }
+@media (max-width: 640px) { .sk-file-filters { grid-template-columns: minmax(0, 1fr); } }
+.sk-diagnostic-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-block: 10px; }
+@media (max-width: 640px) { .sk-diagnostic-meta { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
-  .sk-settings-sidebar { width: 132px; }
-  .sk-log-table .sk-log-line, .sk-log-head { grid-template-columns: 70px 1fr; }
-  .sk-log-table .sk-log-line > span:last-child { display: none; }
-  .sk-about-grid { grid-template-columns: 1fr; }
+  .sk-settings-sidebar { width: 148px; }
 }
 
 /* ── Lark provisioning wizard (Linear command grammar inside dialog) ──── */
 /* Method choice is the peers-ui Segmented primitive; the app only owns rhythm. */
 .sk-wiz-tabs { margin: 0 0 20px; }
 
-/* The dialog portals outside .sk-settings, so the tool-surface field
-   grammar must be re-scoped here: hairline frames, one warmed line on focus,
-   never the library's strong border. */
-.sk-wizard .pt-field-frame,
-.sk-wizard .pt-select-trigger {
-  background: var(--sk-overlay);
-  border: 1px solid var(--sk-card-border);
-  box-shadow: none;
-  transition: border-color 140ms var(--sk-set-ease), box-shadow 140ms var(--sk-set-ease);
-}
-.sk-wizard .pt-select-trigger:hover:not([aria-disabled='true']) {
-  background: var(--sk-overlay);
-  border-color: color-mix(in srgb, var(--sk-primary) 24%, var(--sk-card-border));
-}
-.sk-wizard .pt-field-frame:focus-within {
-  border-color: color-mix(in srgb, var(--sk-primary) 24%, var(--sk-card-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sk-primary) 8%, transparent);
-}
-
-/* The form step keeps one footprint across both provisioning methods —
-   switching tabs must never resize the dialog. Content stays at the old
-   520px column measure even though the dialog itself is 680px. */
+/* Both methods use the same Field column; the Dialog owns phase bounds. */
 .sk-wiz-form {
   display: flex; flex-direction: column; gap: 16px;
-  max-width: 486px; min-height: 204px;
 }
-.sk-wiz-grid { display: grid; grid-template-columns: 1fr 220px; gap: 14px; }
-.sk-wiz-grid-3 { grid-template-columns: 200px 1fr 1fr; }
-.sk-wiz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.sk-wiz-field > span { font-size: 12.5px; font-weight: 500; color: var(--sk-text-2); }
 
 /* Scan hint card in the form: one hairline, no fill emphasis. */
 .sk-wiz-scancard {
@@ -932,7 +631,6 @@
   border: 1px solid var(--sk-row-hairline); border-radius: 10px;
   display: grid; place-items: center;
 }
-.sk-wiz-qr-art { width: 100%; height: 100%; display: block; }
 .sk-wiz-qr-scan {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12.5px; font-weight: 500; color: var(--sk-text-2);
@@ -987,83 +685,13 @@
 }
 
 @media (max-width: 640px) {
-  .sk-wiz-grid, .sk-wiz-grid-3 { grid-template-columns: 1fr; }
   .sk-wiz-qr { grid-template-columns: 1fr; }
   .sk-wiz-qr-side { border-left: 0; border-top: 1px solid var(--sk-row-hairline); padding: 16px 4px 0; }
 }
 
-/* ── Five-group remap additions: agents, tool registry, my files ─────── */
+/* ── Five-group remap additions: tool registry, my files ─────────────── */
 
 .sk-settings-note {
   margin: 8px 2px 0;
   font-size: 11px; line-height: 1.5; color: var(--sk-text-3);
-}
-
-/* Agent management */
-.sk-agent-list { display: flex; flex-direction: column; gap: 8px; }
-.sk-agent-card {
-  border: 1px solid var(--sk-card-border);
-  border-radius: var(--sk-radius-card, 12px);
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--sk-text) 3%, transparent);
-  display: flex; flex-direction: column; gap: 6px;
-}
-.sk-agent-head { display: flex; align-items: center; gap: 8px; }
-.sk-agent-head strong { font-size: 13px; color: var(--sk-text); min-width: 0; }
-.sk-agent-tags { display: inline-flex; gap: 6px; flex: 1; flex-wrap: wrap; }
-.sk-agent-desc { margin: 0; font-size: 12px; color: var(--sk-text-2); line-height: 1.5; }
-.sk-agent-edit { display: flex; flex-direction: column; gap: 8px; }
-.sk-agent-edit-controls { display: flex; gap: 8px; flex-wrap: wrap; }
-.sk-agent-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
-
-/* Read-only tool registry */
-.sk-tool-registry { display: flex; flex-direction: column; }
-.sk-tool-row {
-  display: grid; grid-template-columns: 1fr 96px 104px;
-  gap: 8px; align-items: center;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--sk-row-hairline);
-  font-size: 12.5px; color: var(--sk-text-2);
-}
-.sk-tool-row:last-child { border-bottom: 0; }
-.sk-tool-head {
-  font-size: 11px; font-weight: 600; color: var(--sk-text-3);
-  text-transform: none; letter-spacing: 0;
-}
-.sk-tool-name code {
-  font-family: var(--sk-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11.5px; color: var(--sk-text);
-}
-
-/* My Files (object storage inventory) */
-.sk-files-filters {
-  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  margin-bottom: 10px;
-}
-.sk-files-filters .sk-files-filter { min-width: 140px; flex: 1 1 140px; }
-.sk-files-include { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sk-text-2); }
-.sk-files-list { display: flex; flex-direction: column; }
-.sk-file-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px 72px 64px auto;
-  gap: 8px; align-items: center;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--sk-row-hairline);
-  font-size: 12px; color: var(--sk-text-2);
-}
-.sk-file-row:last-child { border-bottom: 0; }
-.sk-file-row[data-file-state='deleted'] { opacity: .55; }
-.sk-file-id { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.sk-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sk-text); }
-.sk-file-size, .sk-file-state { font-variant-numeric: tabular-nums; }
-.sk-file-actions { display: inline-flex; justify-content: flex-end; }
-.sk-files-footer { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
-
-@media (max-width: 760px) {
-  .sk-tool-row { grid-template-columns: 1fr 84px; }
-  .sk-tool-row > span:nth-child(3) { display: none; }
-  .sk-file-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .sk-file-row > span:nth-child(2),
-  .sk-file-row > .sk-file-size,
-  .sk-file-row > .sk-file-state { display: none; }
 }

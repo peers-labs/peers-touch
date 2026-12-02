@@ -1,6 +1,5 @@
 // Focused tests for the pure Search frame contract:
 //   - progressive frames merge by source and never gain a cursor
-//   - roving keyboard model moves real focus and returns to the input
 //   - coverage status and authorized copy text never invent content
 import { describe, expect, it, vi } from 'vitest';
 import { create, toBinary } from '@bufbuild/protobuf';
@@ -11,8 +10,8 @@ import {
 import { decodeSearchFrame } from '../services/search';
 import {
   STABLE_ADMISSION_MS, MAX_QUERY_CHARS, authorizedRowCopyText, clampQuery,
-  coverageStatus, deliveredCoverage, isPrintableCharacterKey, mergeProgressiveFrame,
-  nextRovingIndex, pendingSources, retainTransientlyUnavailableSources, searchPresentation,
+  coverageStatus, deliveredCoverage, mergeProgressiveFrame,
+  pendingSources, retainTransientlyUnavailableSources, searchPresentation,
 } from '../runtimes/searchFrames';
 
 function source(sourceId: string) {
@@ -83,28 +82,6 @@ describe('progressive frame merge', () => {
   });
 });
 
-describe('roving keyboard model', () => {
-  it('moves from input to the first row only on ArrowDown', () => {
-    expect(nextRovingIndex(null, 1, 3)).toBe(0);
-    expect(nextRovingIndex(null, -1, 3)).toBeNull();
-  });
-  it('moves between rows and returns to input past either edge', () => {
-    expect(nextRovingIndex(1, 1, 3)).toBe(2);
-    expect(nextRovingIndex(2, 1, 3)).toBeNull();
-    expect(nextRovingIndex(0, -1, 3)).toBeNull();
-  });
-  it('never moves without rows', () => {
-    expect(nextRovingIndex(null, 1, 0)).toBeNull();
-  });
-  it('recognizes printable characters that return focus to the input', () => {
-    expect(isPrintableCharacterKey('a')).toBe(true);
-    expect(isPrintableCharacterKey('中')).toBe(true);
-    expect(isPrintableCharacterKey(' ')).toBe(true);
-    expect(isPrintableCharacterKey('ArrowDown')).toBe(false);
-    expect(isPrintableCharacterKey('Dead')).toBe(false);
-  });
-});
-
 describe('coverage and copy content', () => {
   it('maps coverage states to compact status kinds', () => {
     const coverage = (state: SourceState, detailKey = '') => ({ state, detailKey }) as SourceCoverage;
@@ -168,12 +145,12 @@ describe('progressive presentation decision', () => {
       }).showEmpty).toBe(false);
     }
 
-    // Same final frame shape but still loading (e.g. late publication): no empty.
+    // A new read keeps the completed empty frame attached to its old query.
     const loading = searchPresentation({
       ...base, status: 'loading', response: finalResponse,
       displayedQuery: 'camino', progressive: null, progressiveRequestId: null,
     });
-    expect(loading.showEmpty).toBe(false);
+    expect(loading.showEmpty).toBe(true);
 
     // Terminal error must never render empty, even with a zero-item frame.
     const errored = searchPresentation({
@@ -183,6 +160,32 @@ describe('progressive presentation decision', () => {
     });
     expect(errored.showEmpty).toBe(false);
   });
+
+  it.each(['camino', 'next query'])('retains a completed empty frame while %s is pending', draft => {
+    const completed = response({ items: [] });
+    const next = response({ items: [item('device.messaging', 'new')] });
+    const presentation = searchPresentation({
+      ...base, draft, displayedQuery: 'camino', response: completed,
+      progressive: next, progressiveRequestId: 'new-flight',
+    });
+    expect(presentation.observation).toBe(completed);
+    expect(presentation.showEmpty).toBe(true);
+    expect(presentation.isProgressive).toBe(false);
+    expect(presentation.pendingSources).toEqual([]);
+  });
+
+  it.each([SourceState.PARTIAL, SourceState.INDEXING, SourceState.UNAVAILABLE])(
+    'never calls concealed or incomplete coverage an empty result (%s)',
+    state => {
+      const presentation = searchPresentation({
+        ...base, displayedQuery: 'camino', response: response({
+          items: [], coverage: [{ sourceId: 'device.messaging', state } as SourceCoverage],
+        }),
+        progressiveRequestId: null,
+      });
+      expect(presentation.showEmpty).toBe(false);
+    },
+  );
 
   it('labels an empty Device-suggestion draft as recent with quick functions', () => {
     const presentation = searchPresentation({

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { toast } from '@lobehub/ui';
-import { useAgentStore, resolveAvailableModelSelection } from '../store/agent';
+import { useAgentStore } from '../store/agent';
+import { resolveTopicModelSelection } from '../utils/topicModelSelection';
 import { useAgentTopicStore } from '../store/agentTopics';
 import { useChatStore } from '../store/chat';
 import { log } from '../utils/logger';
@@ -13,7 +14,7 @@ export function useTopicModel() {
   const models = useAgentStore((state) => state.availableModels);
   const defaultModel = useAgentStore((state) => state.defaultModel);
   const defaultProvider = useAgentStore((state) => state.defaultProviderId);
-  const selection = resolveAvailableModelSelection(
+  const selection = resolveTopicModelSelection(
     models, topic?.model_override || '', topic?.provider_override || '',
     defaultModel, defaultProvider,
   );
@@ -30,6 +31,8 @@ export function useTopicModel() {
   return {
     selectedModel: selection.modelId,
     selectedProviderId: selection.providerId,
+    inherited: selection.inherited,
+    unavailableReason: selection.unavailableReason,
     setSelectedModel,
   };
 }

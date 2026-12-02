@@ -39,7 +39,7 @@ export function MemoryDock() {
   return (
     <div className="pa-wb-dock pa-wb-memory" data-pt-wb-memory-panel>
       <Flex direction="row" align="center" justify="space-between" className="pa-wb-memory__head">
-        <Text strong>{t('agent.wb.memory.title')}</Text>
+        <Text tone="secondary">{t('agent.wb.memory.pending', { count: candidates.length })}</Text>
         <Spin active={refreshing} size="small">
           <IconButton actionId="wb.memory.refresh" iconId="refresh-cw" iconSize={13}
             label={t('agent.wb.memory.refresh')} emphasis="quiet" density="compact"

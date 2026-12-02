@@ -60,6 +60,16 @@ export function messageTimestampDate(message: ChatMessage): Date | null {
   return message.sentAtMs > 0 ? new Date(message.sentAtMs) : null;
 }
 
+
+/** Original Native time rules. Main and thread retain their distinct guards. */
+export function formatChatMessageTime(
+  sentAtMs: number,
+  surface: 'main' | 'thread',
+): string {
+  if (surface === 'main' ? sentAtMs <= 0 : !(sentAtMs > 0)) return '';
+  return new Date(sentAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 export function messageTimestampMs(message: ChatMessage): number {
   return message.sentAtMs;
 }

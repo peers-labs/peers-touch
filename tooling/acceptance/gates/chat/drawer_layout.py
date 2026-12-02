@@ -101,7 +101,7 @@ def prove_profile_layout(gate: Any) -> None:
     def observe():
         return client.execute_script("""
             const root = document.querySelector('[data-social-chat-layout]');
-            const leaf = root?.querySelector('.sc-chat-leaf');
+            const leaf = root?.querySelector('[data-drawer-leaf]');
             const body = root?.querySelector('.sc-chat-work__body');
             const composer = body?.querySelector('.sc-composer');
             const editor = composer?.querySelector('textarea');

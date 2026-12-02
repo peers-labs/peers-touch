@@ -160,6 +160,8 @@ func TestSkillPromptUsesOnlyPinnedBindingAndExactBodyVersion(t *testing.T) {
 		},
 	}
 	authorized := &AuthorizedCapabilitySet{
+		ActorID: "ptid:person:test",
+		AgentID: "assistant",
 		byCapability: map[string]AuthorizedCapability{
 			authorizedCapabilityKey(manifest.GetCapabilityId(), manifest.GetVersion()): capability,
 		},
@@ -219,6 +221,7 @@ func TestSkillPromptUsesOnlyPinnedBindingAndExactBodyVersion(t *testing.T) {
 	result := registry.Dispatch(
 		ctx,
 		&domain.ToolCallMeta{
+			ActorID: "ptid:person:test",
 			AgentID: "assistant",
 			AuthorizedSkills: map[string]domain.AuthorizedSkillRef{
 				"Bound Skill": {

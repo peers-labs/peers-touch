@@ -72,6 +72,7 @@ CHAT_SEARCH_DROPDOWN = (
     ROOT / "apps/desktop/src/components/chat/ChatSearchDropdown.tsx"
 )
 CHAT_CSS = ROOT / "apps/desktop/src/ui/chat.css"
+CHAT_LEAF_CSS = ROOT / "packages/ui/composite/src/chat/chat-leaf.css"
 NATIVE_FILE_PICKER = (
     ROOT / "tooling/acceptance/gates/chat/native_file_picker.py"
 )
@@ -1025,11 +1026,11 @@ class NativeProductClosureStaticTests(unittest.TestCase):
             self.macos_adapter,
         )
         self.assertIn(
-            'copied_boolean(window, "AXMain", deadline=deadline)',
+            'window, "AXMain", deadline=deadline, required=focus_state == "no-value"',
             self.macos_adapter,
         )
         self.assertIn(
-            'copied_boolean(window, "AXFocused", deadline=deadline)',
+            'window, "AXFocused", deadline=deadline, required=focus_state == "no-value"',
             self.macos_adapter,
         )
         click_start = self.source.index(
@@ -3535,7 +3536,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         anchor_index = self.message_row.index("data-message-action-anchor")
         bubble_index = self.message_row.index("data-message-content", anchor_index)
         metadata_index = self.message_row.index(
-            "formatMsgTime(message.sentAtMs)", bubble_index
+            "formatChatMessageTime(message.sentAtMs, 'main')", bubble_index
         )
         rail_index = self.message_row.index("<MessageInteractionRail", metadata_index)
         self.assertLess(anchor_index, bubble_index)
@@ -3741,27 +3742,33 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         chat_page = (
             ROOT / "apps/desktop/src/pages/SocialChatPage.tsx"
         ).read_text(encoding="utf-8")
-        chat_css = CHAT_CSS.read_text(encoding="utf-8")
+        leaf_css = CHAT_LEAF_CSS.read_text(encoding="utf-8")
         self.assertIn("data-chat-side-panel-open=", chat_page)
         self.assertIn("data-drawer-catalog", chat_page)
-        self.assertIn("className=\"sc-chat-leaf\"", chat_page)
+        self.assertIn("<ChatLeafFrame width={pose.leafWidth} offset={pose.leafX}", chat_page)
         self.assertIn(
             "inert={!pose.catalogInteractive || !!assembly.leaf || assembly.leafProgress > 0 || (assembly.open && assembly.navigation < 1)}",
             chat_page,
         )
-        self.assertIn("width: var(--sc-leaf-width);", chat_css)
-        uncommented_css = re.sub(r"/\*.*?\*/", "", chat_css, flags=re.DOTALL)
+        self.assertIn("docked={pose.leafDocked}", chat_page)
+        self.assertIn("width: var(--pt-chat-leaf-width);", leaf_css)
+        self.assertIn("box-sizing: border-box;", leaf_css)
+        self.assertIn("border-inline-start: 1px solid var(--pt-border);", leaf_css)
+        uncommented_css = re.sub(r"/\*.*?\*/", "", leaf_css, flags=re.DOTALL)
         thread_rules = re.findall(
-            r"\.sc-chat-leaf\s*>\s*\.sc-thread\s*\{([^}]*)\}", uncommented_css,
+            r"\.ptc-chat-leaf\s*>\s*:first-child\s*\{([^}]*)\}", uncommented_css,
         )
         self.assertEqual(len(thread_rules), 1)
         declarations: dict[str, str] = {}
-        allowed = {"width": "100%", "min-width": "0", "border-inline-start": "0"}
+        allowed = {
+            "position": "relative", "inset": "auto", "width": "100%", "height": "100%",
+            "min-width": "0", "box-sizing": "border-box", "border-inline-start": "0",
+        }
         for raw in thread_rules[0].split(";"):
             if not raw.strip():
                 continue
             declaration = re.fullmatch(
-                r"\s*([a-z-]+)\s*:\s*([0-9]+%?)\s*", raw.lower(), flags=re.ASCII,
+                r"\s*([a-z-]+)\s*:\s*([a-z0-9%-]+)\s*", raw.lower(), flags=re.ASCII,
             )
             self.assertIsNotNone(declaration, f"Unsupported narrow-thread declaration: {raw!r}")
             name, value = declaration.groups()
@@ -3775,7 +3782,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
 
     def test_narrow_thread_standard_rejects_effective_width_overrides(self) -> None:
         original_read = Path.read_text
-        css = CHAT_CSS.read_text(encoding="utf-8")
+        css = CHAT_LEAF_CSS.read_text(encoding="utf-8")
         for override in (
             "width: 900px;", "min-width: 900px;",
             "WIDTH: 900px;", "MIN-WIDTH: 900px;",
@@ -3787,7 +3794,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         ):
             with self.subTest(override=override):
                 mutated = re.sub(
-                    r"(\.sc-chat-leaf\s*>\s*\.sc-thread\s*\{[^}]*)(\})",
+                    r"(\.ptc-chat-leaf\s*>\s*:first-child\s*\{[^}]*)(\})",
                     lambda match: match[1] + override + match[2],
                     css, count=1,
                 )
@@ -3795,16 +3802,16 @@ class NativeProductClosureStaticTests(unittest.TestCase):
                 with patch.object(
                     Path, "read_text",
                     lambda path, *args, **kwargs: (
-                        mutated if path == CHAT_CSS else original_read(path, *args, **kwargs)
+                        mutated if path == CHAT_LEAF_CSS else original_read(path, *args, **kwargs)
                     ),
                 ), self.assertRaises(AssertionError):
                     self.test_narrow_thread_panel_keeps_native_controls_in_viewport()
 
     def test_narrow_thread_standard_accepts_safe_css_case_and_comments(self) -> None:
         original_read = Path.read_text
-        css = CHAT_CSS.read_text(encoding="utf-8")
+        css = CHAT_LEAF_CSS.read_text(encoding="utf-8")
         safe = re.sub(
-            r"(\.sc-chat-leaf\s*>\s*\.sc-thread\s*\{)[^}]*(\})",
+            r"(\.ptc-chat-leaf\s*>\s*:first-child\s*\{)[^}]*(\})",
             r"\1/**/WIDTH:/**/100%; MIN-WIDTH/**/: 0; BORDER-INLINE-START: 0;\2",
             css, count=1,
         )
@@ -3812,7 +3819,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         with patch.object(
             Path, "read_text",
             lambda path, *args, **kwargs: (
-                safe if path == CHAT_CSS else original_read(path, *args, **kwargs)
+                safe if path == CHAT_LEAF_CSS else original_read(path, *args, **kwargs)
             ),
         ):
             self.test_narrow_thread_panel_keeps_native_controls_in_viewport()

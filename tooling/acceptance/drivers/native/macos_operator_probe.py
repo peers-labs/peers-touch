@@ -79,6 +79,7 @@ class NativeFocusUnavailable(ValueError):
             "controlPresent": bool(references[0]) if references else False,
             "windowPresent": bool(references[1]) if len(references) > 1 else False,
             "rolePresent": bool(identity["platformRole"]),
+            "focusState": identity["focusState"],
             **{key: identity[key] for key in ("frontmost", "focusedWindow", "mainWindow")},
         }
         super().__init__("native focus objects are unavailable")
@@ -146,6 +147,7 @@ def _failure(error: BaseException) -> dict:
             "axReadElapsedSeconds", "focusDeadlineExceeded", "actualControlRequestPid",
             "actualFrontmostPid", "focusReferenceCount", "controlPresent",
             "windowPresent", "rolePresent", "frontmost", "focusedWindow", "mainWindow",
+            "focusState",
             "focusSamplesCompleted", "focusBudgetRemainingAtEntrySeconds",
             "frontmostReadElapsedSeconds",
             "selectorTraversalPhase", "selectorDepth", "selectorSiblingIndex",
@@ -178,10 +180,14 @@ class FocusObjects:
         self._release(self.previous)
         self._release(self.baseline)
 
+    def _reference_equal(self, left, right) -> bool:
+        if left is None or right is None:
+            return left is None and right is None
+        return bool(left and right and self.native["core_foundation"].CFEqual(left, right))
+
     def _equal(self, left: list, right: list) -> bool:
-        return len(left) == len(right) == 2 and all(
-            a and b and self.native["core_foundation"].CFEqual(a, b)
-            for a, b in zip(left, right)
+        return len(left) == len(right) == 2 and bool(left[1] and right[1]) and all(
+            self._reference_equal(a, b) for a, b in zip(left, right)
         )
 
     def observe(self, mode: str, pid: int, end: float, *, focus_end: float) -> dict:
@@ -215,14 +221,32 @@ class FocusObjects:
                 )
                 fields = control_fields(control)
                 identity = {key: fields[field] for key, field in _IDENTITY_FIELDS.items()}
+                identity["focusState"] = control.get("focusState", "unknown")
                 if identity["actualFrontmostPid"] != operator_pid:
                     raise ValueError("native operator frontmost process changed")
-                if not identity["platformRole"] or len(current) != 2 or not all(current):
+                present = (
+                    identity["focusState"] == "present"
+                    and bool(identity["platformRole"])
+                    and len(current) == 2 and all(current)
+                )
+                absent = (
+                    identity["focusState"] == "no-value"
+                    and len(current) == 2 and current[0] is None and bool(current[1])
+                    and identity["frontmost"] and identity["focusedWindow"]
+                    and not identity["platformRole"] and not identity["platformSubrole"]
+                )
+                if not (present or absent):
                     raise NativeFocusUnavailable(operator_pid, current, identity)
                 if self.baseline and (
                     identity != self.baseline_identity or not self._equal(self.baseline, current)
                 ):
                     raise ValueError("native operator focus changed from its frozen baseline")
+                if self.previous and "no-value" in (
+                    identity["focusState"], self.previous_identity["focusState"],
+                ) and (
+                    identity != self.previous_identity or not self._equal(self.previous, current)
+                ):
+                    raise ValueError("native operator absent focus changed before stabilization")
                 count += 1
                 if time.monotonic() >= focus_end:
                     raise TimeoutError("native keyboard focus reply expired")
@@ -234,7 +258,7 @@ class FocusObjects:
                         self.baseline, self.previous = self.previous, []
                         self.baseline_identity = dict(identity)
                     matches = [
-                        bool(native["core_foundation"].CFEqual(a, b))
+                        self._reference_equal(a, b)
                         for a, b in zip(self.baseline, current)
                     ]
                     self._release(self.previous)

@@ -85,6 +85,13 @@ Confirm north star, contribution, completion obligations, scope, worktree, and
 separately governed operations. Ask only when a missing fact changes behavior
 or authorization.
 
+For UI feedback or visible adjustments, resolve one surface through pre-edit
+`uiSurfaces` and immediately call this workflow's
+`dev-work.mjs intake --kind ui-feedback`. Follow prototype ledger §4.2 for exact
+arguments. Registration atomically marks the existing ledger drafting and
+clears prior confirmation. It needs no Plan or Task. Missing coverage must be
+resolved before product edits; do not silently downgrade UI feedback.
+
 ### 2. Research
 
 Read governing sources and operational knowledge. Follow actual call paths.
@@ -92,6 +99,23 @@ Separate source facts, runtime observations, and hypotheses. Reproduce bugs or
 collect equivalent evidence before fixing.
 
 ### 3. Design
+
+For any UI feedback or visible adjustment, including "UI 不对", invoke
+`pt-prototype-sync-guardian` before production edits. Resolve the surface from
+pre-edit `uiSurfaces`, review/show the prototype, adjust it when needed, and
+record user confirmation or philosophy-based Agent admission before production integration.
+Follow ledger §4.2 even for implementation defects or small fixes. A correct
+existing prototype can be confirmed unchanged; prior status cannot waive this
+feedback's review and confirmation. Use this workflow's `ui-review` to bind the
+rendered target and source digest. Use `ui-admit` when current design philosophy,
+product contracts and rendered evidence support proceeding; record the Agent's
+judgment and rule snapshot without claiming user acceptance. Use `ui-confirm`
+only for actual user confirmation, and never request that confirmation twice.
+Explicitly required user review remains required; register it at Intake with
+`--require-user-confirmation true`. User rejection returns to Intake, revokes
+admission, and updates the owning philosophy from concrete feedback before
+repair and re-verification. These actions delegate to the prototype ledger owner;
+they do not create another workflow or store.
 
 Choose the owning layer, behavior, data/contracts, failure semantics, and
 verification. Use existing SDKs and components. Obtain user confirmation before
@@ -105,6 +129,10 @@ Preserve unrelated changes. Prepare only runtime resources needed for the next
 verification slice.
 
 ### 5. Implement
+
+For registered UI work, run `dev-work.mjs before-implement --surface <id>`
+before production edits. A stale digest or another feedback round returns to
+Design. Continue verification and delivery through this same lifecycle.
 
 Invoke `pt-read-before-edit` and applicable coding/domain Skills. Keep changes
 inside scope and at the owning layer. Structural replacement must remove the

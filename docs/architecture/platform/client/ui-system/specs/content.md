@@ -8,6 +8,7 @@
 - [KeyValueList](#ui.spec.descriptions)
 - [ShortcutHint](#ui.spec.hotkey)
 - [List / ListItem](#ui.spec.list)
+- [Settings ListSection / ListRow](#ui.spec.settingslist)
 - [Markdown / RichText](#ui.spec.markdown)
 - [Metric](#ui.spec.statistic)
 - [DataTable](#ui.spec.table)
@@ -15,6 +16,43 @@
 - [CalendarView](#ui.spec.calendarview)
 - [VirtualList](#ui.spec.virtuallist)
 - [SecretValue](#ui.spec.secretvalue)
+
+<a id="ui.spec.settingslist"></a>
+## Settings ListSection / ListRow
+
+展示、配置、列表共用一个分组和行 renderer。
+`ListSection` 提供 title/description/inset/toolbar/actions/footer；
+`ListRow` 提供 label/description/control 和 row/stacked 布局。
+文件结果行显式使用 `wrap="never"` 保持尾部增删统计与名称同一行；
+名称和路径截断并保留完整 title。一般偏好行仍采用默认 auto 换行。
+Topic 批量选择采用公共 `Checkbox.presentation="row"`；
+同一原生 checkbox 表达勾选，整行及缩略标题由公共内容轨道承载，
+不将行样式传给 input 或在页面复制勾选图标。
+展示值和配置控件使用同一尾部区域；多行编辑有意 stacked。
+480px 以下按 section 内名称和控件的实际宽度自然换行；短开关仍在右侧。
+显式多行配置使用 stacked，控件和值不丢失。
+
+列表工具栏置于 well 内，过滤/搜索在左，动作在右。
+单行名称/说明有共同起点；条目用一条分隔线，不另套实体卡。
+标题已有导航表达时省略，保留可访问 region 名称。
+公共 token `--pt-list-body-x/row-x/row-y/divider` 统一内边距与分隔。
+北极星绑定为内容横向 14px、行纵向 11px、分组间距 22px。
+卡片末尾动作进入公共 footer，沿 `--pt-list-row-y` 保留上下内边距。
+需要区分状态栏与条目时，显式设置 `--pt-list-footer-border`；默认 0，仍由公共 footer 绘制。
+footer 为唯一子项时不绘制内部顶部分隔线，避免收起后的分隔线破坏 well 圆角轮廓。
+实际控件到卡片内底边的距离不能小于该值；禁用、生成、备份完成与恢复完成
+均测真实矩形。仅添加上外边距不能满足这项边界要求。
+footer 子项受可用宽度约束，长动作文字自然换行；样本宿主为容器查询分组
+分配明确的列宽，不用压窄文字列掩盖尺寸缺陷。
+
+独立编辑任务在同一公共 Dialog 中使用 Field 单列与 16px 间隔；
+阶段型任务保留同一有界尺寸及 footer，内容区滚动。
+控件形状、焦点、颜色、Tab 和浮层由原语所有，页面不覆写。
+普通偏好的值由原有 Owner 所有；关闭记忆使用不删除已有数据。
+
+场景覆盖当前 Settings 的 25 个分区；公开值和实际证据见
+`north-star.suite.json`、当前设置逐元素审查及 UI contract catalogue。
+浏览器原型证据不证明生产后端或原生适配。
 
 <a id="ui.spec.a"></a>
 ## Link
@@ -558,6 +596,14 @@ Data/Query Owner管排序与分页；UI管二维呈现。人员映射：OWNER_UN
 - data=client/server；默认 server，sort语义与来源一致。
 - selection=none/single/multiple；默认 none。
 - scale=ordinary/virtual；默认 ordinary。
+- Web `presentation=standalone/embedded`，默认 standalone。embedded 复用宿主
+  card，不画第二层边框、底色与圆角；表头 12px、正文 13px，单元格内缩 8px/12px。
+- Web `responsive=scroll/collapse`，默认 scroll。collapse 按表格容器宽度
+  480px 折叠 `compactHidden` 列；同一列的表头与单元格同时折叠。
+  `compactSummary(row,index)` 由数据 Owner 提供，必须完整携带被折叠字段。
+  消息正文、审批结果和操作不得静默隐藏。宽度恢复后仍使用同一行、同一状态。
+- Web `TableColumn.id/label/width/align` 同时定义 th/td 的轨道与对齐；
+  任务名与归属 Agent 各自有具名列，操作列 `align=right`。
 
 禁止：仅当前页排序却称全量、选当前页当全库、index key、所有cell无意义Tab。
 
@@ -653,6 +699,8 @@ UI Typography Owner管角色；Domain Owner供文案事实。人员映射：OWNE
 - role=pageTitle/sectionTitle/body/meta/caption/code；默认 body。
 - overflow=wrap/ellipsis/clip-approved；默认 wrap。
 - semantics=heading/paragraph/inline；按内容明确。
+- `shimmer` 默认 false；业务只在执行中开启，等待审批、断线和终态关闭。
+- `transition` 默认 none；value 只对挂载后的真实值变化做 180ms 入场，挂载和相同值重放保持静态。
 
 禁止：fontSize当heading、clip关键错误、metadata低对比、Text onclick假按钮。
 
@@ -696,7 +744,7 @@ UI Typography Owner管角色；Domain Owner供文案事实。人员映射：OWNE
 
 ### 图形、几何与动效
 
-唯一type scale、line-height、weight；中文英文200%不硬截高；纯文不动效。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+唯一type scale、line-height、weight；中文英文200%不硬截高。默认静态；显式运行扫光不改变布局，值入场不插入中间数值。reduced-motion 关闭扫光与入场，动画在值替换和卸载时释放。轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)。
 
 ### 极端数据与生命周期
 

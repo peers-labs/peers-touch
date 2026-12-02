@@ -164,6 +164,8 @@
         "tooling/acceptance/finalizers/**",
         "tooling/acceptance/environments/**",
         "tooling/acceptance/provisioners/**",
+        "tooling/acceptance/drivers/**",
+        "tooling/acceptance/images/**",
         "tooling/acceptance/templates/**",
         "tooling/acceptance/transports/**",
         "tooling/acceptance/tests/**",
@@ -218,6 +220,7 @@
         "tooling/scripts/check-agent-v2-*.py",
         "tooling/scripts/expand-agent-v2-runtime-matrix.py",
         "tooling/acceptance/capabilities/agent.yaml",
+        "tooling/acceptance/behavior-rules/agent-chat-production.yaml",
         "tooling/acceptance/domains/agent.yaml",
         "tooling/acceptance/features/agent*.yaml",
         "tooling/acceptance/gates/agent/**",
@@ -249,6 +252,23 @@
       "impactClass": "STATION_RUNTIME"
     },
     {
+      "id": "agent-station-storage-dependency",
+      "patterns": [
+        "apps/station/app/go.mod",
+        "apps/station/app/go.sum",
+        "apps/station/app/subserver/oss/README.md",
+        "apps/station/app/subserver/oss/file_range.go",
+        "apps/station/app/subserver/oss/file_range_test.go",
+        "apps/station/app/subserver/oss/handler.go",
+        "apps/station/app/subserver/oss/handler_test.go",
+        "apps/station/app/subserver/oss/service/file_service.go",
+        "apps/station/app/subserver/oss/service/file_service_test.go",
+        "apps/station/app/subserver/oss/service/owned_file_reader.go",
+        "apps/station/app/subserver/oss/service/owned_file_reader_test.go"
+      ],
+      "impactClass": "STATION_RUNTIME"
+    },
+    {
       "id": "agent-generated-client-contract",
       "patterns": [
         "apps/desktop/src/gen/proto/domain/agent/**",
@@ -271,6 +291,7 @@
         "apps/desktop/src-tauri/src/application/agent_turn/**",
         "apps/desktop/src-tauri/src/application/agent_workspace/**",
         "apps/desktop/src-tauri/src/application/agent_local_capability/**",
+        "apps/desktop/src-tauri/src/application/desktop_executor_worker/**",
         "apps/desktop/src-tauri/src/application/agents/**",
         "apps/desktop/src-tauri/src/application/capability_operation/**",
         "apps/desktop/src-tauri/src/application/mcp/**",
@@ -285,8 +306,32 @@
       "impactClass": "DESKTOP_HOST"
     },
     {
+      "id": "agent-desktop-host-dependency",
+      "patterns": [
+        "apps/desktop/src-tauri/Cargo.lock",
+        "apps/desktop/src-tauri/Cargo.toml",
+        "apps/desktop/src-tauri/tauri.conf.json",
+        "apps/desktop/src-tauri/src/contracts.rs",
+        "apps/desktop/src-tauri/src/application/browser/**",
+        "apps/desktop/src-tauri/src/application/oauth2/mod.rs",
+        "apps/desktop/src-tauri/src/application/station_runtime/README.md",
+        "apps/desktop/src-tauri/src/application/station_runtime/client.rs",
+        "apps/desktop/src-tauri/src/application/station_runtime/oss_transport.rs"
+      ],
+      "impactClass": "DESKTOP_HOST"
+    },
+    {
       "id": "desktop-agent-ui",
       "patterns": [
+        "apps/desktop/src/components/SkillsTab.tsx",
+        "apps/desktop/src/components/settings/*Skill*.ts",
+        "apps/desktop/src/components/settings/*Skill*.tsx",
+        "apps/desktop/src/components/settings/*skill*.ts",
+        "apps/desktop/src/components/settings/*skill*.tsx",
+        "apps/desktop/src/components/ChatInput.tsx",
+        "apps/desktop/src/components/composer/**",
+        "apps/desktop/src/components/messages/**",
+        "apps/desktop/src/components/portal/**",
         "apps/desktop/src/components/agent/**",
         "apps/desktop/src/components/agent*.ts",
         "apps/desktop/src/components/agent*.tsx",
@@ -299,11 +344,60 @@
         "apps/desktop/src/pages/**/*Agent*.ts",
         "apps/desktop/src/pages/**/*Agent*.tsx",
         "apps/desktop/src/runtimes/agent*.ts",
+        "apps/desktop/src/runtimes/chatRuntime.ts",
+        "apps/desktop/src/runtimes/chatRuntime.test.ts",
+        "apps/desktop/src/runtimes/toolRuntime.ts",
+        "apps/desktop/src/runtimes/toolRuntime.test.ts",
+        "apps/desktop/src/services/desktop_api.ts",
+        "apps/desktop/src/services/api.test.ts",
+        "apps/desktop/src/store/chat.ts",
+        "apps/desktop/src/store/chatArtifacts*.ts",
+        "apps/desktop/src/store/chatDelegation*.ts",
+        "apps/desktop/src/store/portal*.ts",
+        "apps/desktop/src/store/taskArtifacts*.ts",
+        "apps/desktop/src/store/workspaceFs*.ts",
+        "apps/desktop/src/store/chat.admissionRecovery.test.ts",
+        "apps/desktop/src/store/chat.turnQueueBinding.test.ts",
+        "apps/desktop/src/store/streaming/handler.ts",
+        "apps/desktop/src/store/streaming/handler.*.test.ts",
         "apps/desktop/src/services/agent/**",
         "apps/desktop/src/services/agent*.ts",
+        "apps/desktop/src/services/artifactDocument*.ts",
+        "apps/desktop/src/services/artifactMedia.ts",
+        "apps/desktop/src/services/toolExecution*.ts",
+        "apps/desktop/src/services/toolResultContents*.ts",
+        "apps/desktop/src/services/toolSnapshotSelection*.ts",
+        "apps/desktop/src/services/toolWorkspacePresentation*.ts",
+        "apps/desktop/src/services/workspaceSource*.ts",
+        "apps/desktop/src/storage/desktopAgent*.ts",
         "apps/desktop/src/store/agent*.ts"
       ],
       "impactClass": "DESKTOP_UI"
+    },
+    {
+      "id": "agent-shared-chat-dependency",
+      "patterns": [
+        "packages/client-chat-core/src/agentChatCache.ts",
+        "packages/locales/en/agent.json",
+        "packages/locales/en/chat.json",
+        "packages/locales/zh-CN/agent.json",
+        "packages/locales/zh-CN/chat.json"
+      ],
+      "impactClass": "SHARED_CONTRACT",
+      "addTargetSelectors": ["desktop-native", "mobile"]
+    },
+    {
+      "id": "agent-shared-documentation-dependency",
+      "patterns": [
+        "docs/knowledge/README.md",
+        "docs/knowledge/pitfalls/agent-terminal-upload-recovery-after-renewal.md",
+        "docs/architecture/platform/station/object-storage.md",
+        "docs/client/desktop/runtime-projections.md",
+        "docs/client/common/ui-identity/modules/agent/**",
+        "docs/context/implementation-reports/20261128-agent-core-capability-review.md",
+        "docs/context/implementation-reports/20261128-agent-core-tool-and-child-inspection.md"
+      ],
+      "impactClass": "DOCS_ONLY"
     },
     {
       "id": "agent-proto-contract",

@@ -17,48 +17,72 @@
  * Preferences (language/layout/notifications/privacy/appearance) persist via
  * the shared prefs module; the other sections own honest local demo state.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import {
   type LucideIcon,
   Bell as BellIcon, Bot as BotIcon, Brain, Clock3, Command as CommandIcon, Cpu, Database,
-  FolderOpen, Globe, HardDrive, Info, Lock, Mic, MonitorSmartphone, Network, Plug, Radio,
+  FolderOpen, Globe, HardDrive, Info, Lock, Network, Plug, Radio,
   ScrollText, Search as SearchIcon, Send, Server, Settings as SettingsIcon, SlidersHorizontal,
   Sparkles, User, Wrench,
 } from 'lucide-react';
-import { Segmented } from '@peers-touch/ui';
+import { Collapsible, IconButton, Segmented } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../prefs';
 import type { StringKey } from '../prefs';
-import { AgentsSection, AppearanceSection, NotificationsSection, PrivacySection } from './sections/GeneralSections';
+import type { AiCatalog, Provider } from '../ai-catalog';
+import { AppearanceSection, NotificationsSection, PrivacySection } from './sections/GeneralSections';
 import { AccountSection } from './sections/AccountSection';
 import { DiscoverySection, FederationSection, StationSection } from './sections/NetworkSections';
 import {
   DiscoverSection as AiDiscoverSection, McpSection, MemorySection, ModelsSection,
-  ProvidersSection, SkillsSection, VoiceSection,
+  ProvidersSection, SkillsSection,
 } from './sections/AiSections';
 import { BotsSection, LarkSection } from './sections/ChannelsSections';
 import {
-  AboutSection, CommandPaletteSection, CronJobsSection, DataStorageSection, FilesSection,
-  LogsSection, StatisticsSection, ToolsSection,
+  CommandPaletteSection, CronJobsSection, ToolsSection,
 } from './sections/AdvancedSections';
+import { DataStorageSection } from './sections/StorageSection';
+import { FilesSection } from './sections/FilesSection';
+import { LogsSection } from './sections/LogsSection';
+import { HelpSection } from './sections/HelpSection';
 import './settings.css';
 
 export type SettingsGroup = 'general' | 'network' | 'ai' | 'channels' | 'advanced';
 export type SettingsSectionKey =
-  | 'account' | 'agents' | 'notifications' | 'privacy' | 'appearance'
+  | 'account' | 'notifications' | 'privacy' | 'appearance'
   | 'station' | 'discovery' | 'federation'
-  | 'providers' | 'models' | 'discover' | 'memory' | 'skills' | 'mcp' | 'voice'
+  | 'providers' | 'models' | 'discover' | 'memory' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'knowledge'
   | 'bots' | 'lark'
-  | 'storage' | 'files' | 'statistics' | 'logs' | 'tools' | 'cron' | 'command-menu' | 'about';
+  | 'storage' | 'files' | 'logs' | 'tools' | 'cron' | 'command-menu' | 'about';
 
 interface SectionDef { key: SettingsSectionKey; labelKey: StringKey; icon: LucideIcon }
 interface GroupDef { key: SettingsGroup; labelKey: StringKey; icon: LucideIcon; sections: SectionDef[] }
+
+export type AiSectionKey = 'providers' | 'models' | 'discover' | 'memory' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'knowledge' | 'cron';
+const AI_SECTIONS: SectionDef[] = [
+  { key: 'providers', labelKey: 'sec.providers', icon: Server },
+  { key: 'models', labelKey: 'sec.models', icon: Brain },
+  { key: 'discover', labelKey: 'sec.discover', icon: SearchIcon },
+  { key: 'memory', labelKey: 'sec.memory', icon: HardDrive },
+  { key: 'skills', labelKey: 'sec.skills', icon: ScrollText },
+  { key: 'mcp', labelKey: 'sec.mcp', icon: Plug },
+  { key: 'plugins', labelKey: 'sec.plugins', icon: Cpu },
+  { key: 'hooks', labelKey: 'sec.hooks', icon: Wrench },
+  { key: 'knowledge', labelKey: 'sec.knowledge', icon: FolderOpen },
+  { key: 'cron', labelKey: 'sec.cron', icon: Clock3 },
+];
+
+export type AiSettingsContent = {
+  sections: AiSectionKey[];
+  advancedSections?: AiSectionKey[];
+  supportedSections: AiSectionKey[];
+  renderSection: (section: AiSectionKey) => ReactNode;
+};
 
 const GROUPS: GroupDef[] = [
   {
     key: 'general', labelKey: 'group.general', icon: SettingsIcon,
     sections: [
       { key: 'account', labelKey: 'sec.account', icon: User },
-      { key: 'agents', labelKey: 'sec.agents', icon: BotIcon },
       { key: 'notifications', labelKey: 'sec.notifications', icon: BellIcon },
       { key: 'privacy', labelKey: 'sec.privacy', icon: Lock },
       { key: 'appearance', labelKey: 'sec.appearance', icon: SlidersHorizontal },
@@ -74,16 +98,7 @@ const GROUPS: GroupDef[] = [
   },
   {
     key: 'ai', labelKey: 'group.ai', icon: Sparkles,
-    sections: [
-      { key: 'providers', labelKey: 'sec.providers', icon: Server },
-      { key: 'models', labelKey: 'sec.models', icon: Brain },
-      { key: 'discover', labelKey: 'sec.discover', icon: SearchIcon },
-      { key: 'memory', labelKey: 'sec.memory', icon: HardDrive },
-      { key: 'skills', labelKey: 'sec.skills', icon: ScrollText },
-      { key: 'mcp', labelKey: 'sec.mcp', icon: Plug },
-      { key: 'voice', labelKey: 'sec.voice', icon: Mic },
-      { key: 'cron', labelKey: 'sec.cron', icon: Clock3 },
-    ],
+    sections: AI_SECTIONS.filter(entry => !['plugins', 'hooks', 'knowledge'].includes(entry.key)),
   },
   {
     key: 'channels', labelKey: 'group.channels', icon: Send,
@@ -97,42 +112,62 @@ const GROUPS: GroupDef[] = [
     sections: [
       { key: 'storage', labelKey: 'sec.dataStorage', icon: Database },
       { key: 'files', labelKey: 'sec.files', icon: FolderOpen },
-      { key: 'statistics', labelKey: 'sec.statistics', icon: MonitorSmartphone },
       { key: 'logs', labelKey: 'sec.logs', icon: ScrollText },
       { key: 'tools', labelKey: 'sec.tools', icon: Cpu },
       { key: 'command-menu', labelKey: 'sec.commandMenu', icon: CommandIcon },
-      { key: 'about', labelKey: 'sec.about', icon: Info },
+      { key: 'about', labelKey: 'help.title', icon: Info },
     ],
   },
 ];
 
-function renderSection(section: SettingsSectionKey) {
+/** Admission and navigation use the same IA, including cross-group sections. */
+export function supportsSettingsDestination(group: string, section: string, aiContent?: AiSettingsContent): boolean {
+  return settingsGroups(aiContent).some(item => item.key === group && item.sections.some(item => item.key === section));
+}
+
+function settingsGroups(aiContent?: AiSettingsContent): GroupDef[] {
+  return aiContent ? GROUPS.map(entry => entry.key === 'ai' ? {
+    ...entry,
+    sections: [...aiContent.sections, ...(aiContent.advancedSections ?? [])]
+      .flatMap(key => AI_SECTIONS.filter(section => section.key === key))
+      .filter(entry => aiContent.supportedSections.some(key => key === entry.key)),
+  } : entry).filter(entry => entry.sections.length > 0) : GROUPS;
+}
+
+export type SettingsCommand = 'new-chat' | 'open-settings' | 'search-messages' | 'open-command-menu'
+  | 'create-agent' | 'help-security' | 'help-general' | 'help-federation' | 'help-storage';
+type ModelCatalog = {
+  providers: Provider[]; setProviders: Dispatch<SetStateAction<Provider[]>>;
+  defaultModel: string; onDefaultModel: (model: string) => void;
+};
+function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, onCommand?: (command: SettingsCommand) => void) {
   switch (section) {
     case 'account': return <AccountSection />;
-    case 'agents': return <AgentsSection />;
     case 'notifications': return <NotificationsSection />;
     case 'privacy': return <PrivacySection />;
     case 'appearance': return <AppearanceSection />;
     case 'station': return <StationSection />;
     case 'discovery': return <DiscoverySection />;
     case 'federation': return <FederationSection />;
-    case 'providers': return <ProvidersSection />;
-    case 'models': return <ModelsSection />;
+    case 'providers': return <ProvidersSection {...catalog} />;
+    case 'models': return <ModelsSection {...catalog} />;
     case 'discover': return <AiDiscoverSection />;
     case 'memory': return <MemorySection />;
     case 'skills': return <SkillsSection />;
     case 'mcp': return <McpSection />;
-    case 'voice': return <VoiceSection />;
+    // These sections are supplied by the next-agent candidate only.
+    case 'plugins':
+    case 'hooks':
+    case 'knowledge': return null;
     case 'bots': return <BotsSection />;
     case 'lark': return <LarkSection />;
     case 'storage': return <DataStorageSection />;
     case 'files': return <FilesSection />;
-    case 'statistics': return <StatisticsSection />;
     case 'logs': return <LogsSection />;
     case 'tools': return <ToolsSection />;
     case 'cron': return <CronJobsSection />;
-    case 'command-menu': return <CommandPaletteSection />;
-    case 'about': return <AboutSection />;
+    case 'command-menu': return <CommandPaletteSection onCommand={onCommand} />;
+    case 'about': return <HelpSection onCommand={onCommand} />;
     default: {
       const exhaustive: never = section;
       return exhaustive;
@@ -146,29 +181,69 @@ export type SettingsNavigationRequest = {
   section: SettingsSectionKey;
 };
 
-export function SettingsFeature({ navigation }: { navigation?: SettingsNavigationRequest | null }) {
+export function SettingsFeature({ navigation, cancelledOpenId, onAnchorReady, onSearchReturn,
+  aiContent, onCommand, catalog, setProviders, onDefaultModel }: {
+  navigation?: SettingsNavigationRequest | null;
+  cancelledOpenId?: number | null;
+  onAnchorReady?: (requestId: number, anchor: HTMLElement) => void;
+  onSearchReturn?: () => void;
+  aiContent?: AiSettingsContent;
+  onCommand?: (command: SettingsCommand) => void;
+  catalog: AiCatalog;
+  setProviders: Dispatch<SetStateAction<Provider[]>>;
+  onDefaultModel: (model: string) => void;
+}) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const locale = prefs.locale;
   const [group, setGroup] = useState<SettingsGroup>('general');
   const [section, setSection] = useState<SettingsSectionKey>('account');
+  const targetRef = useRef<HTMLDivElement>(null);
+  const accepted = useRef<number | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const { providers, defaultModel } = catalog;
 
   // External navigation (global search function result).
   const lastNavNonce = useRef(0);
   useEffect(() => {
-    if (!navigation || navigation.nonce === lastNavNonce.current) return;
+    if (!navigation || navigation.nonce === cancelledOpenId || navigation.nonce === lastNavNonce.current) return;
     lastNavNonce.current = navigation.nonce;
     setGroup(navigation.group);
     setSection(navigation.section);
-  }, [navigation]);
+    setAdvancedOpen(navigation.group === 'ai' && !!aiContent?.advancedSections?.some(key => key === navigation.section));
+  }, [navigation, cancelledOpenId, aiContent?.advancedSections]);
 
-  const activeGroup = GROUPS.find(entry => entry.key === group) ?? GROUPS[0];
+  const groups = settingsGroups(aiContent);
+  const activeGroup = groups.find(entry => entry.key === group) ?? groups[0];
   const activeSection = activeGroup.sections.find(entry => entry.key === section) ?? activeGroup.sections[0];
+  useLayoutEffect(() => {
+    if (!navigation || navigation.nonce === cancelledOpenId || accepted.current === navigation.nonce || navigation.group !== group
+      || !supportsSettingsDestination(navigation.group, navigation.section, aiContent)
+      || navigation.section !== activeSection.key || !targetRef.current?.getClientRects().length) return;
+    accepted.current = navigation.nonce;
+    onAnchorReady?.(navigation.nonce, targetRef.current);
+  }, [navigation, cancelledOpenId, group, activeSection.key, aiContent, onAnchorReady]);
+  const customSection = aiContent?.supportedSections.find(key => group === 'ai' && key === activeSection.key);
 
   const switchGroup = (next: SettingsGroup) => {
     setGroup(next);
-    const target = GROUPS.find(entry => entry.key === next) ?? GROUPS[0];
+    setAdvancedOpen(false);
+    const target = groups.find(entry => entry.key === next) ?? groups[0];
     setSection(target.sections[0].key);
+  };
+  const advancedSections = group === 'ai' ? activeGroup.sections.filter(entry =>
+    aiContent?.advancedSections?.some(key => key === entry.key)) : [];
+  const visibleSections = activeGroup.sections.filter(entry => !advancedSections.includes(entry));
+  const renderSectionEntry = (entry: SectionDef) => {
+    const Icon = entry.icon;
+    const active = entry.key === activeSection.key;
+    return <button key={entry.key} type="button"
+      className={`sk-settings-side${active ? ' is-active' : ''}`}
+      aria-current={active ? 'page' : undefined}
+      data-settings-section={entry.key}
+      onClick={() => setSection(entry.key)}>
+      <Icon size={15}/><span>{t(entry.labelKey)}</span>
+    </button>;
   };
 
   return (
@@ -178,9 +253,12 @@ export function SettingsFeature({ navigation }: { navigation?: SettingsNavigatio
           across modules; see ui-identity components.md §5/§9). Settings keeps
           an extra level below it (the plain section sidebar). */}
       <div className="sk-settings-subbar">
+        {onSearchReturn && <IconButton iconId="chevron-left" iconSize={15} label={t('search.return')}
+          actionId="search.return" data-search-return="true" emphasis="quiet" density="compact"
+          onActivate={onSearchReturn} />}
         <Segmented<SettingsGroup> className="sk-settings-groups" density="compact" aria-label={t('settings.groupsAria')}
           value={group} onValueChange={value => switchGroup((value ?? 'general') as SettingsGroup)}
-          options={GROUPS.map(entry => {
+          options={groups.map(entry => {
             const Icon = entry.icon;
             return {
               value: entry.key,
@@ -194,27 +272,27 @@ export function SettingsFeature({ navigation }: { navigation?: SettingsNavigatio
       {/* Section sidebar + content */}
       <div className="sk-settings-body">
         <nav className="sk-settings-sidebar" aria-label={t('settings.sectionsAria')}>
-          {activeGroup.sections.map(entry => {
-            const Icon = entry.icon;
-            const active = entry.key === activeSection.key;
-            return (
-              <button key={entry.key} type="button"
-                className={`sk-settings-side${active ? ' is-active' : ''}`}
-                aria-current={active ? 'page' : undefined}
-                data-settings-section={entry.key}
-                onClick={() => setSection(entry.key)}>
-                <Icon size={15} />
-                <span>{t(entry.labelKey)}</span>
-              </button>
-            );
-          })}
+          {visibleSections.map(renderSectionEntry)}
+          {advancedSections.length > 0 && <Collapsible className="sk-settings-advanced" open={advancedOpen}
+            title={t('settings.aiAdvanced')} triggerProps={{ 'data-settings-advanced-toggle': true } as Record<string, boolean>}
+            onOpenChange={open => {
+              setAdvancedOpen(open);
+              if (!open && advancedSections.some(entry => entry.key === section)) setSection(visibleSections[0].key);
+            }}>
+            <div className="sk-settings-advanced-items">{advancedSections.map(renderSectionEntry)}</div>
+          </Collapsible>}
         </nav>
 
         {/* No article-style page heading: the active item in the section rail
             already identifies the surface; content opens straight into its
             grouped cards. */}
-        <div className="sk-settings-scroll">
-          {renderSection(activeSection.key)}
+        <div className="sk-settings-scroll" ref={targetRef} tabIndex={-1}
+          data-search-settings-target={`${group}:${activeSection.key}`}>
+          {/* The candidate content stays alive across global/group navigation. */}
+          {aiContent && <div hidden={!customSection}>
+            {aiContent.renderSection(customSection ?? aiContent.supportedSections[0])}
+          </div>}
+          {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, onCommand)}
         </div>
       </div>
     </div>

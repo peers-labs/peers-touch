@@ -300,3 +300,42 @@ return {
   anchorTop: anchor?.getBoundingClientRect().top ?? null,
 };
 """
+
+# Same original pre-Open and Return observation for Messaging and Social.
+SEARCH_RETURN_CONTEXT_JS = """
+const root = document.querySelector('.pt-search-body');
+const rows = root ? [...root.querySelectorAll('.pt-search-row')] : [];
+const anchor = rows.find(row => row.getBoundingClientRect().bottom
+  > root.getBoundingClientRect().top);
+return {
+  query: document.querySelector('.pt-search-field input')?.value || '',
+  filter: document.querySelector('[data-search-filter][aria-selected="true"]')?.dataset.searchFilter || '',
+  selected: root?.querySelector('.pt-search-row.is-active')?.dataset.resourceId || '',
+  selectedRowKey: root?.querySelector('.pt-search-row.is-active')?.dataset.searchRowKey || '',
+  activeDescendant: document.querySelector('.pt-search-field input')?.getAttribute('aria-activedescendant') || '',
+  items: rows.map(row => ({id: row.dataset.resourceId, sourceId: row.dataset.sourceId, rowKey: row.dataset.searchRowKey})),
+  scrollTop: root?.scrollTop ?? null,
+  anchor: anchor?.dataset.resourceId || '', anchorTop: anchor?.getBoundingClientRect().top ?? null,
+  anchorRowKey: anchor?.dataset.searchRowKey || '',
+};
+"""
+
+
+def search_return_context_matches(before: dict, after: dict) -> bool:
+    import math
+
+    def same_position(field: str) -> bool:
+        values = [sample.get(field) for sample in (before, after)]
+        return (all(isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and math.isfinite(value) for value in values)
+                and abs(values[0] - values[1]) <= 1)
+
+    return bool(
+        before.get("selected") and before.get("selectedRowKey") and before.get("items")
+        and before.get("anchor") and before.get("anchorRowKey")
+        and all(before.get(field) == after.get(field) for field in (
+            "query", "filter", "selected", "selectedRowKey", "activeDescendant",
+            "items", "anchor", "anchorRowKey",
+        ))
+        and same_position("scrollTop") and same_position("anchorTop")
+    )

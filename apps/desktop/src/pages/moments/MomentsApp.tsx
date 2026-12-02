@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Dialog, MomentScopeBar } from '@peers-touch/ui';
 import { publicFeedErrorKey } from '../../services/publicFeedNative';
@@ -49,14 +49,6 @@ function MomentsSessionView() {
   const goBack = useCallback(() => setView(previous => previous.kind === 'tab' ? previous
     : { kind: 'tab', tab: previous.from }), [setView]);
   const closeCreate = useCallback(() => setCircleCreateOpen(false), []);
-  // Portaled dialogs/menus/popovers render in the app-level overlay host,
-  // outside .moments-app. Mark that host only while Social is mounted so the
-  // glass skin tokens reach overlays without leaking into other modules.
-  useEffect(() => {
-    const host = document.querySelector('.pt-overlay-host');
-    host?.setAttribute('data-social-glass', '');
-    return () => host?.removeAttribute('data-social-glass');
-  }, []);
   return <div className="moments-app" data-social-glass="" data-social-scope={activeTab}>
     {view.kind === 'tab' && <WindowDragRegion><MomentScopeBar value={activeTab}
       options={[{ value: 'feed', label: t('moments.tab.feed') }, { value: 'circles', label: t('moments.tab.circle') }]}

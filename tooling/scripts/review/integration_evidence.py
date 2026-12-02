@@ -89,6 +89,9 @@ def main() -> int:
             require(args.pr is not None and args.pr > 0, "PR_REQUIRED", "--pr")
             require(all((args.plan, args.results, args.review)), "EVIDENCE_REQUIRED", "three inputs")
             value = {key: load(getattr(args, key)) for key in ("plan", "results", "review")}
+            require(all(value[key].get("phase", "delivery") == "delivery"
+                        for key in ("results", "review")),
+                    "DELIVERY_PROOF_REQUIRED", "checkpoint evidence cannot be published")
             encoded = base64.b64encode(zlib.compress(json.dumps(value).encode())).decode()
             decode(encoded)
             args.output.write_text(json.dumps({"pr": str(args.pr), "bundle": encoded}) + "\n")

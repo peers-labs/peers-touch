@@ -408,9 +408,10 @@ func (h *GrowthHandlers) HandleFreezeMemory(ctx context.Context, req *FreezeMemo
 
 // TODO(agent): replace with generated proto messages when growth skill rollback is in agent.proto.
 type SkillRollbackRequest struct {
-	AgentID       string `json:"agent_id"`
-	SkillID       string `json:"skill_id"`
-	TargetVersion int    `json:"target_version"`
+	AgentID       string                  `json:"agent_id"`
+	LibraryScope  model.SkillLibraryScope `json:"library_scope"`
+	SkillID       string                  `json:"skill_id"`
+	TargetVersion int                     `json:"target_version"`
 }
 
 type SkillRollbackResponse struct {
@@ -419,8 +420,9 @@ type SkillRollbackResponse struct {
 
 // HandleSkillRollback restores a skill to a previously recorded version.
 func (h *GrowthHandlers) HandleSkillRollback(ctx context.Context, req *SkillRollbackRequest) (*SkillRollbackResponse, error) {
-	if req.AgentID == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.AgentID, req.LibraryScope)
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
 	if req.SkillID == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "skill_id is required", nil))
@@ -429,7 +431,7 @@ func (h *GrowthHandlers) HandleSkillRollback(ctx context.Context, req *SkillRoll
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "target_version must be > 0", nil))
 	}
 
-	if err := h.skillService.RollbackSkill(ctx, req.AgentID, req.SkillID, req.TargetVersion); err != nil {
+	if err := h.skillService.RollbackSkill(ctx, agentID, req.SkillID, req.TargetVersion); err != nil {
 		logger.Errorf(ctx, "HandleSkillRollback failed: agent_id=%s skill_id=%s target_version=%d err=%v",
 			req.AgentID, req.SkillID, req.TargetVersion, err)
 		return nil, toHandlerError(err)
@@ -441,14 +443,6 @@ func (h *GrowthHandlers) HandleSkillRollback(ctx context.Context, req *SkillRoll
 // ===========================================================================
 // 9. HandleListSkillVersions — GET /agent/growth/skill/versions
 // ===========================================================================
-
-// TODO(agent): replace with generated proto messages when growth skill versions list is in agent.proto.
-type ListSkillVersionsRequest struct {
-	AgentID string `json:"agent_id"`
-	SkillID string `json:"skill_id"`
-	Limit   int    `json:"limit"`
-	Offset  int    `json:"offset"`
-}
 
 type SkillVersionItem struct {
 	VersionID string `json:"version_id"`
@@ -465,21 +459,22 @@ type ListSkillVersionsResponse struct {
 }
 
 // HandleListSkillVersions returns a paginated version history for a skill.
-func (h *GrowthHandlers) HandleListSkillVersions(ctx context.Context, req *ListSkillVersionsRequest) (*ListSkillVersionsResponse, error) {
-	if req.AgentID == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+func (h *GrowthHandlers) HandleListSkillVersions(ctx context.Context, req *model.ListSkillVersionsRequest) (*ListSkillVersionsResponse, error) {
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.GetAgentId(), req.GetLibraryScope())
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
-	if req.SkillID == "" {
+	if req.GetSkillId() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "skill_id is required", nil))
 	}
 
-	limit := clampLimit(req.Limit)
-	offset := clampOffset(req.Offset)
+	limit := clampLimit(int(req.GetLimit()))
+	offset := clampOffset(int(req.GetOffset()))
 
-	versions, total, err := h.skillService.ListVersions(ctx, req.AgentID, req.SkillID, limit, offset)
+	versions, total, err := h.skillService.ListVersions(ctx, agentID, req.GetSkillId(), limit, offset)
 	if err != nil {
 		logger.Errorf(ctx, "HandleListSkillVersions failed: agent_id=%s skill_id=%s err=%v",
-			req.AgentID, req.SkillID, err)
+			req.GetAgentId(), req.GetSkillId(), err)
 		return nil, toHandlerError(err)
 	}
 
@@ -508,9 +503,10 @@ func (h *GrowthHandlers) HandleListSkillVersions(ctx context.Context, req *ListS
 
 // TODO(agent): replace with generated proto messages when growth skill toggle is in agent.proto.
 type ToggleSkillRequest struct {
-	AgentID string `json:"agent_id"`
-	SkillID string `json:"skill_id"`
-	Enabled bool   `json:"enabled"`
+	AgentID      string                  `json:"agent_id"`
+	LibraryScope model.SkillLibraryScope `json:"library_scope"`
+	SkillID      string                  `json:"skill_id"`
+	Enabled      bool                    `json:"enabled"`
 }
 
 type ToggleSkillResponse struct {
@@ -521,14 +517,15 @@ type ToggleSkillResponse struct {
 // Disabled skills are excluded from the skill index and will not be
 // loaded by the LLM.
 func (h *GrowthHandlers) HandleToggleSkill(ctx context.Context, req *ToggleSkillRequest) (*ToggleSkillResponse, error) {
-	if req.AgentID == "" {
-		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "agent_id is required", nil))
+	ctx, agentID, err := h.skillService.ResolveSkillLibrary(ctx, subjectActorID(ctx), req.AgentID, req.LibraryScope)
+	if err != nil {
+		return nil, toHandlerError(err)
 	}
 	if req.SkillID == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "skill_id is required", nil))
 	}
 
-	if err := h.skillService.ToggleSkill(ctx, req.AgentID, req.SkillID, req.Enabled); err != nil {
+	if err := h.skillService.ToggleSkill(ctx, agentID, req.SkillID, req.Enabled); err != nil {
 		logger.Errorf(ctx, "HandleToggleSkill failed: agent_id=%s skill_id=%s enabled=%v err=%v",
 			req.AgentID, req.SkillID, req.Enabled, err)
 		return nil, toHandlerError(err)

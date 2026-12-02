@@ -117,6 +117,8 @@ type FileService interface {
 	SaveFile(ctx context.Context, attr UploadAttribution, file multipart.File, header *multipart.FileHeader) (*ossmodel.FileMeta, error)
 	GetFileMeta(ctx context.Context, key string) (*ossmodel.FileMeta, error)
 	ReadOwnedFile(ctx context.Context, ownerActorID, key string, maxBytes uint64) (*ossmodel.FileMeta, []byte, error)
+	OpenOwnedFile(ctx context.Context, ownerActorID, key string, maxBytes uint64) (*ossmodel.FileMeta, io.ReadCloser, error)
+	ReadOwnedFileRange(ctx context.Context, ownerActorID, key string, offset, maxBytes uint64) (*ossmodel.FileMeta, []byte, error)
 	PrepareUpload(ctx context.Context, presigner storage.PresignedBackend, attr UploadAttribution, req PrepareUploadRequest, ttl time.Duration) (PrepareUploadResult, error)
 	CompleteUpload(ctx context.Context, presigner storage.PresignedBackend, attr UploadAttribution, req CompleteUploadRequest) (*ossmodel.FileMeta, error)
 
@@ -177,6 +179,8 @@ type FileService interface {
 // before opening bytes and enforces a caller-provided read bound.
 type AttachmentReader interface {
 	ReadOwnedFile(ctx context.Context, ownerActorID, key string, maxBytes uint64) (*ossmodel.FileMeta, []byte, error)
+	OpenOwnedFile(ctx context.Context, ownerActorID, key string, maxBytes uint64) (*ossmodel.FileMeta, io.ReadCloser, error)
+	ReadOwnedFileRange(ctx context.Context, ownerActorID, key string, offset, maxBytes uint64) (*ossmodel.FileMeta, []byte, error)
 }
 
 // DeleteResult is what the handler echoes back on a successful
@@ -503,17 +507,51 @@ func (s *fileService) resolveAttribution(ctx context.Context, attr UploadAttribu
 }
 
 func (s *fileService) SaveFile(ctx context.Context, attr UploadAttribution, file multipart.File, header *multipart.FileHeader) (*ossmodel.FileMeta, error) {
+	if strings.TrimSpace(attr.ActorPTID) == "" {
+		return nil, ErrActorRequired
+	}
+	mt, err := s.multipartMime(header)
+	if err != nil {
+		return nil, err
+	}
 	res, err := s.resolveAttribution(ctx, attr)
 	if err != nil {
 		return nil, err
 	}
 	if s.strategy == KeyStrategyCAS {
-		return s.saveCAS(ctx, attr, res, file, header)
+		return s.saveCAS(ctx, attr, res, file, header, mt)
 	}
-	return s.saveRandom(ctx, attr, res, file, header)
+	return s.saveRandom(ctx, attr, res, file, header, mt)
 }
 
-func (s *fileService) saveRandom(ctx context.Context, attr UploadAttribution, res *resolved, file multipart.File, header *multipart.FileHeader) (*ossmodel.FileMeta, error) {
+// multipartMime preserves an explicit resource type without allowing it to
+// conceal a blocked extension. Generic file uploads still infer their type.
+// Validate before bucket creation, quota, blob or metadata effects.
+func (s *fileService) multipartMime(header *multipart.FileHeader) (string, error) {
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	detected := detectMime(ext)
+	declared := strings.TrimSpace(header.Header.Get("Content-Type"))
+	var params map[string]string
+	if declared != "" {
+		var err error
+		declared, params, err = mime.ParseMediaType(declared)
+		if err != nil {
+			return "", fmt.Errorf("%w: invalid content type", ErrMimeBlocked)
+		}
+	}
+	for _, mt := range []string{detected, declared} {
+		if isBlockedMime(s.mimeBlocklist, mt) {
+			return "", fmt.Errorf("%w: %s", ErrMimeBlocked, mt)
+		}
+	}
+	if _, executable := executableMimeCanonical[ext]; executable ||
+		declared == "" || declared == "application/octet-stream" {
+		return detected, nil
+	}
+	return mime.FormatMediaType(declared, params), nil
+}
+
+func (s *fileService) saveRandom(ctx context.Context, attr UploadAttribution, res *resolved, file multipart.File, header *multipart.FileHeader, mt string) (*ossmodel.FileMeta, error) {
 	hasher := sha256.New()
 	if _, err := io.Copy(hasher, file); err != nil {
 		return nil, err
@@ -525,10 +563,6 @@ func (s *fileService) saveRandom(ctx context.Context, attr UploadAttribution, re
 
 	rnd, _ := touchutil.RandomString(16)
 	ext := filepath.Ext(header.Filename)
-	mt := detectMime(ext)
-	if isBlockedMime(s.mimeBlocklist, mt) {
-		return nil, fmt.Errorf("%w: %s", ErrMimeBlocked, mt)
-	}
 	now := s.clock()
 	day := now.Format("2006/01/02")
 	// Use forward slash explicitly for OSS keys to be cross-platform and URL friendly
@@ -594,7 +628,7 @@ func (s *fileService) saveRandom(ctx context.Context, attr UploadAttribution, re
 // We rely on `multipart.File` being seekable — Go's mime/multipart
 // implementation keeps small parts in memory and spills large parts
 // to a temp file, both of which are seekable.
-func (s *fileService) saveCAS(ctx context.Context, attr UploadAttribution, res *resolved, file multipart.File, header *multipart.FileHeader) (*ossmodel.FileMeta, error) {
+func (s *fileService) saveCAS(ctx context.Context, attr UploadAttribution, res *resolved, file multipart.File, header *multipart.FileHeader, mt string) (*ossmodel.FileMeta, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, file); err != nil {
 		return nil, err
@@ -603,10 +637,6 @@ func (s *fileService) saveCAS(ctx context.Context, attr UploadAttribution, res *
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
 	key := casKey(sum, ext)
-	mt := detectMime(ext)
-	if isBlockedMime(s.mimeBlocklist, mt) {
-		return nil, fmt.Errorf("%w: %s", ErrMimeBlocked, mt)
-	}
 
 	// Step 1: live CAS dedup — cheapest path. The bytes are already
 	// counted under this actor's previous claim, so no usage debit.
@@ -1048,42 +1078,14 @@ func (s *fileService) ReadOwnedFile(
 	key string,
 	maxBytes uint64,
 ) (*ossmodel.FileMeta, []byte, error) {
-	owner := strings.TrimSpace(ownerActorID)
-	key = strings.TrimSpace(key)
-	if owner == "" {
-		return nil, nil, ErrActorRequired
-	}
-	if key == "" || maxBytes == 0 {
-		return nil, nil, errors.New("oss: bounded owner read requires key and max_bytes")
-	}
-
-	meta, err := s.repo.FindByOwnerKey(ctx, owner, key)
-	if err != nil {
-		return nil, nil, err
-	}
-	if meta == nil || meta.OwnerPTID != owner || meta.DeletedAt != nil {
-		return nil, nil, ErrFileNotFound
-	}
-	if meta.Size < 0 || uint64(meta.Size) > maxBytes {
-		return nil, nil, ossrepo.ErrQuotaExceeded
-	}
-
-	storageKey, err := s.blobs.ResolveStorageKey(ctx, meta.Backend, key)
-	if err != nil {
-		return nil, nil, err
-	}
-	reader, _, _, err := s.backend.Open(ctx, storageKey, nil)
+	meta, reader, err := s.OpenOwnedFile(ctx, ownerActorID, key, maxBytes)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer reader.Close()
-
-	body, err := io.ReadAll(io.LimitReader(reader, int64(maxBytes)+1))
+	body, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, nil, err
-	}
-	if uint64(len(body)) > maxBytes || int64(len(body)) != meta.Size {
-		return nil, nil, errors.New("oss: object body exceeds bound or size metadata")
 	}
 	return meta, body, nil
 }

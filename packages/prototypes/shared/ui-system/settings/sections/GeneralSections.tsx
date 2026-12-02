@@ -14,7 +14,7 @@
  */
 import { useState } from 'react';
 import { Bell, Eye, KeyRound, Lock, Upload } from 'lucide-react';
-import { Button, CopyButton, Dialog, ListRow, ListSection, Select, Segmented, Switch, Tag, TextArea, TextField } from '@peers-touch/ui';
+import { Button, CopyButton, Dialog, Field, ListRow, ListSection, Select, Segmented, Switch, TextArea, TextField } from '@peers-touch/ui';
 import {
   makeTranslate, setPrefs, usePrefs,
   type DensityMode, type NotificationPrefs, type Prefs, type ThemeMode, type Translate,
@@ -85,7 +85,8 @@ export function PrivacySection() {
         {privacy.pinLock && (
           <div className="sk-inline-actions sk-pin-manage">
             <Button actionId="privacy.change-pin" emphasis="quiet" density="compact"
-              label={t('privacy.changePin')} />
+              label={t('privacy.changePin')}
+              availability={{ kind: 'disabled', reason: t('privacy.pinUnavailable') }} />
             <Button actionId="privacy.remove-pin" emphasis="quiet" density="compact" tone="danger"
               label={t('privacy.removePin')} onActivate={() => flip('pinLock')} />
           </div>
@@ -167,38 +168,30 @@ function RecoveryBlock() {
           <Button actionId="security.restore-open" emphasis="quiet" density="compact"
             label={t('security.restoreOpen')}
             onActivate={() => { setRestored(false); setRestoreOpen(true); }} />
-        }>
+        }
+        footer={<Button actionId="security.backup-create" emphasis="primary" leading={<Upload size={14} />}
+          label={t('security.createBackup')} execution={creating ? 'pending' : 'idle'}
+          availability={!phrase || creating
+            ? { kind: 'disabled', reason: phrase ? t('security.creating') : t('security.generateFirst') }
+            : undefined}
+          onActivate={createBackup} />}>
         {/* Backup status is one quiet label/value row, never a nested warning
             callout: "no backup yet" is the default empty state, not a fault.
             A small status dot is the only tone; no triangle, no inset rail. */}
-        <div className="sk-settings-row">
-          <div className="sk-settings-row-text">
-            <span className="sk-settings-row-label">{t('security.backupStatus')}</span>
-            <span className="sk-settings-row-desc">{t('security.noBackupDesc')}</span>
-          </div>
-          <div className="sk-settings-row-control">
+        <ListRow label={t('security.backupStatus')} description={t('security.noBackupDesc')}
+          control={
             <span className={`sk-recovery-state${backupExists ? ' is-backed' : ''}`} data-recovery-state={backupExists ? 'backed' : 'none'}>
               <i className="sk-recovery-dot" aria-hidden="true" />
               {backupExists ? t('security.lastBackup', { time: lastBackup }) : t('security.noBackupTitle')}
             </span>
-          </div>
-        </div>
+          } />
         {restored && (
-          <div className="sk-settings-row" data-recovery-restored>
-            <div className="sk-settings-row-text">
-              <span className="sk-settings-row-label">{t('security.restoredTitle')}</span>
-              <span className="sk-settings-row-desc">{t('security.restoredDesc')}</span>
-            </div>
-          </div>
+          <ListRow data-recovery-restored label={t('security.restoredTitle')} description={t('security.restoredDesc')} />
         )}
 
-        <div className="sk-settings-row is-vertical">
-          <div className="sk-settings-row-text">
-            <span className="sk-settings-row-label">{t('security.keyLabel')}</span>
-            <span className="sk-settings-row-desc">{t('security.keyDesc')}</span>
-          </div>
-          <div className="sk-settings-row-control">
-            {phrase ? (
+        <ListRow layout="stacked" label={t('security.keyLabel')} description={t('security.keyDesc')}
+          control={
+            phrase ? (
               <div className="sk-recovery-phrase">
                 <ol data-phrase-words={phrase.length}>
                   {phrase.map((word, index) => <li key={`${word}-${index}`}><em>{index + 1}</em>{word}</li>)}
@@ -209,20 +202,8 @@ function RecoveryBlock() {
             ) : (
               <Button actionId="security.generate" emphasis="secondary" leading={<KeyRound size={14} />}
                 label={t('security.generate')} execution={generating ? 'pending' : 'idle'} onActivate={generate} />
-            )}
-          </div>
-        </div>
-        {/* Forward path only: create-backup stays the ink primary action next
-            to the key it acts on. Restore is the separate reverse entry in the
-            section header, not a sibling posing as the same flow. */}
-        <div className="sk-recovery-actions">
-          <Button actionId="security.backup-create" emphasis="primary" leading={<Upload size={14} />}
-            label={t('security.createBackup')} execution={creating ? 'pending' : 'idle'}
-            availability={!phrase || creating
-              ? { kind: 'disabled', reason: phrase ? t('security.creating') : t('security.generateFirst') }
-              : undefined}
-            onActivate={createBackup} />
-        </div>
+            )
+          } />
       </SettingsSection>
 
       <Dialog open={restoreOpen} onDismiss={() => setRestoreOpen(false)} title={t('security.dialogTitle')}
@@ -230,10 +211,10 @@ function RecoveryBlock() {
         footer={
           <>
             <Button actionId="security.restore-cancel" emphasis="quiet" label={t('common.cancel')}
-              onActivate={() => setRestoreOpen(false)} />
+              onActivate={() => { setRestoreOpen(false); setPhraseInput(''); }} />
             <Button actionId="security.restore-confirm" emphasis="primary" label={t('security.restoreConfirm')}
               execution={restoring ? 'pending' : 'idle'}
-              availability={phraseInput.trim().split(/\s+/).length < 24
+              availability={phraseInput.trim().split(/\s+/).length !== 24
                 ? { kind: 'disabled', reason: t('security.need24') }
                 : undefined}
               onActivate={confirmRestore} />
@@ -253,7 +234,7 @@ function RecoveryBlock() {
 export function AppearanceSection() {
   const { t, prefs } = useGeneralPrefs();
   return (
-    <ListSection inset title={t('appearance.title')}>
+    <ListSection inset aria-label={t('appearance.title')}>
       <ListRow label={t('appearance.theme')} description={t('appearance.themeDesc')}
         control={<Segmented<ThemeMode>
           label={t('appearance.theme')}
@@ -294,114 +275,5 @@ export function AppearanceSection() {
           value={prefs.locale}
           onValueChange={value => setPrefs({ locale: (Array.isArray(value) ? value[0] : value) ?? 'zh-CN' })} />} />
     </ListSection>
-  );
-}
-
-/* ── Agent management (desktop GeneralTab Agents parity) ─────────────── */
-
-type AgentVisibility = 'private' | 'workspace';
-type AgentEffort = 'low' | 'medium' | 'high';
-type VisibilityFilter = 'all' | AgentVisibility;
-
-type AgentFixture = {
-  id: string; name: string; description: string;
-  effort: AgentEffort; visibility: AgentVisibility;
-};
-
-const INITIAL_AGENTS: AgentFixture[] = [
-  { id: 'assistant', name: 'Assistant', description: '默认通用助手，处理日常对话与检索。',
-    effort: 'medium', visibility: 'private' },
-  { id: 'bookshelf-bot', name: '书架值班助手', description: '管理共享书架排期与交换提醒。',
-    effort: 'low', visibility: 'workspace' },
-];
-
-export function AgentsSection() {
-  const { t } = useGeneralPrefs();
-  const [filter, setFilter] = useState<VisibilityFilter>('all');
-  const [agents, setAgents] = useState<AgentFixture[]>(INITIAL_AGENTS);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<AgentFixture | null>(null);
-
-  const visible = agents.filter(agent => filter === 'all' || agent.visibility === filter);
-
-  const startEdit = (agent: AgentFixture) => {
-    setEditingId(agent.id);
-    setDraft({ ...agent });
-  };
-  const saveEdit = () => {
-    if (!draft) return;
-    setAgents(list => list.map(agent => (agent.id === draft.id ? draft : agent)));
-    setEditingId(null);
-    setDraft(null);
-  };
-
-  return (
-    <SettingsSection title={t('agents.title')} subtitle={t('agents.desc')}
-      extra={<Segmented<VisibilityFilter> density="compact" aria-label={t('agents.filter')}
-        data-agent-visibility-filter
-        options={[
-          { value: 'all', label: t('agents.visibility.all') },
-          { value: 'private', label: t('agents.visibility.private') },
-          { value: 'workspace', label: t('agents.visibility.workspace') },
-        ]}
-        value={filter} onValueChange={value => setFilter(value ?? 'all')} />}>
-      <div className="sk-agent-list" data-agent-list>
-        {visible.length === 0 && <p className="sk-settings-note">{t('agents.empty')}</p>}
-        {visible.map(agent => {
-          const editing = editingId === agent.id && draft;
-          return (
-            <div key={agent.id} className="sk-agent-card" data-agent-id={agent.id}
-              data-agent-visibility={agent.visibility}>
-              {editing ? (
-                <div className="sk-agent-edit">
-                  <TextField density="compact" aria-label={t('agents.description')}
-                    value={draft.description} onValueChange={value => setDraft({ ...draft, description: value })} />
-                  <div className="sk-agent-edit-controls">
-                    <Select<AgentEffort> appearance="ghost" aria-label={t('agents.effort')}
-                      data-agent-effort
-                      options={[
-                        { value: 'low', label: t('agents.effort.low') },
-                        { value: 'medium', label: t('agents.effort.medium') },
-                        { value: 'high', label: t('agents.effort.high') },
-                      ]}
-                      value={draft.effort}
-                      onValueChange={value => setDraft({ ...draft, effort: (Array.isArray(value) ? value[0] : value) ?? 'medium' })} />
-                    <Select<AgentVisibility> appearance="ghost" aria-label={t('agents.visibility.label')}
-                      data-agent-visibility-select
-                      options={[
-                        { value: 'private', label: t('agents.visibility.private') },
-                        { value: 'workspace', label: t('agents.visibility.workspace') },
-                      ]}
-                      value={draft.visibility}
-                      onValueChange={value => setDraft({ ...draft, visibility: (Array.isArray(value) ? value[0] : value) ?? 'private' })} />
-                  </div>
-                  <div className="sk-agent-edit-actions">
-                    <Button emphasis="quiet" density="compact" label={t('common.cancel')}
-                      actionId={`agents.${agent.id}.cancel`}
-                      onActivate={() => { setEditingId(null); setDraft(null); }} />
-                    <Button emphasis="primary" density="compact" label={t('agents.save')}
-                      actionId={`agents.${agent.id}.save`} onActivate={saveEdit} />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="sk-agent-head">
-                    <strong>{agent.name}</strong>
-                    <span className="sk-agent-tags">
-                      <Tag tone="neutral">{t(`agents.effort.${agent.effort}` as Parameters<Translate>[0])}</Tag>
-                      <Tag tone="info">{t(`agents.visibility.${agent.visibility}` as Parameters<Translate>[0])}</Tag>
-                    </span>
-                    <Button emphasis="quiet" density="compact" label={t('agents.edit')}
-                      actionId={`agents.${agent.id}.edit`} onActivate={() => startEdit(agent)} />
-                  </div>
-                  <p className="sk-agent-desc">{agent.description}</p>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <p className="sk-settings-note">{t('agents.note')}</p>
-    </SettingsSection>
   );
 }

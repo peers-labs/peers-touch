@@ -7,6 +7,7 @@ owns:
   - packages/prototypes/shared/ui-system/chat/chat.css
   - packages/prototypes/portal/src/App.tsx
   - packages/prototypes/portal/src/responsive.css
+  - packages/ui/composite/src/search/search.css
   - tooling/scripts/ui-system/craft-battery.mjs
   - tooling/scripts/ui-system/suites/north-star.suite.json
 related:
@@ -61,6 +62,21 @@ universal `thin` reset. Main conversation and thread scroll hosts must not
 override the shared grammar with `--pt-subtle` white thumbs. Verify native
 pixels as well as computed styles; the pseudo style alone cannot prove which
 channel paints.
+
+Complete Search owns this grammar in its shared `search.css` for the result
+region and portaled explanation. Both standard width and color must be `auto`;
+an inherited non-auto color alone also overrides the pseudo-element skin.
+The shared regions use `overflow-y: scroll` so short and overflowing lists
+use the custom lane. Chromium also needs `scrollbar-gutter: stable` because
+its overlay scrollbar otherwise reserves no space. WebKit instead uses
+`auto`, selected by `@supports (font: -apple-system-body)`.
+WebKit's `stable` gutter reserves
+the 17px system width even with a 10px custom skin
+([WebKit bug 286348](https://bugs.webkit.org/show_bug.cgi?id=286348)).
+A component-level
+`thin` override previously reserved 13px in Native and 0px in Chromium, while
+inheriting different host pseudo-element widths. Verify original row and
+metadata widths through both hosts; equal outer panels do not prove parity.
 
 Horizontal: the preview host is `overflow-x: hidden`, and content surfaces
 must REFLOW rather than rely on a fixed-width floor. `.sk-chat-feature` is

@@ -1,4 +1,4 @@
-// Pure Search frame logic: progressive merging, roving keyboard navigation,
+// Pure Search frame logic: progressive merging,
 // coverage status and authorized copy text. No React, no IPC, no content cache
 // here — the runtime owns transport and the component owns rendering.
 import {
@@ -7,14 +7,48 @@ import {
   type SearchResponse,
   type SourceCoverage,
 } from '../gen/proto/domain/search/search_pb';
-import { resourceIdentity } from '../services/search';
-import type { SearchContentFilter, SearchMode } from '../store/search';
+import { resourceIdentity, searchRowKey } from '../services/search';
+import type { SearchContentFilter, SearchMode, SearchReadObservation, SearchReadOperation, SearchRowReadAssociation } from '../store/search';
+import { structuralEqual } from '../utils/structuralEqual';
 
 // UI/core/Station share the 256 Unicode scalar input boundary.
 export const MAX_QUERY_CHARS = 256;
 // Non-empty input admits one FIND after this stable pause; IME composition and
 // rapid typing restart the admission instead of firing partial queries.
 export const STABLE_ADMISSION_MS = 200;
+
+export function findSearchRowRead(
+  item: ResultItem,
+  observation: SearchReadObservation | null,
+): SearchRowReadAssociation | null {
+  return observation?.rows.find(row => row.rowKey === searchRowKey(item.resource)
+    && row.sourceId === item.sourceId && structuralEqual(row.resource, item.resource)) ?? null;
+}
+
+/** Follow the rows actually retained by the original merge. Earlier inputs
+ * win equal associations; row object reuse must never choose the issuance. */
+export function selectSearchReadObservation(
+  response: SearchResponse,
+  responseRead: SearchReadOperation | null,
+  ...observations: Array<SearchReadObservation | null>
+): SearchReadObservation {
+  const rows = response.items.flatMap(item => {
+    for (const observation of observations) {
+      const row = findSearchRowRead(item, observation);
+      if (row) return [row];
+    }
+    return [];
+  });
+  const referenced = new Set(rows.map(row => row.requestId));
+  const reads = new Map<string, SearchReadObservation['reads'][number]>();
+  if (responseRead) reads.set(responseRead.requestId, responseRead);
+  for (const observation of observations) {
+    for (const read of observation?.reads ?? []) {
+      if (referenced.has(read.requestId) && !reads.has(read.requestId)) reads.set(read.requestId, read);
+    }
+  }
+  return { responseRead, reads: [...reads.values()], rows };
+}
 
 export function clampQuery(query: string): string {
   return Array.from(query).slice(0, MAX_QUERY_CHARS).join('');
@@ -141,27 +175,6 @@ export function coverageStatus(coverage: SourceCoverage): CoverageStatusKind | n
   }
 }
 
-// ── Roving keyboard model ─────────────────────────────────────────────────
-
-export type RowFocus = number | null;
-
-/**
- * Move real DOM focus over result rows. `null` means the input owns focus;
- * ArrowUp on the first row returns focus to the input instead of clamping.
- */
-export function nextRovingIndex(current: RowFocus, delta: 1 | -1, count: number): RowFocus {
-  if (count <= 0) return null;
-  if (current === null) return delta === 1 ? 0 : null;
-  const next = current + delta;
-  if (next < 0 || next >= count) return null;
-  return next;
-}
-
-/** A printable character typed while a row owns focus returns to the input. */
-export function isPrintableCharacterKey(key: string): boolean {
-  return key.length === 1;
-}
-
 /**
  * Copyable text is only the title/snippet the current read authority issued
  * for this row. No preview cache, no resource fields, no fabricated fallback.
@@ -203,7 +216,7 @@ export interface SearchPresentation {
   isProgressive: boolean;
   /** Sources that have not delivered a progressive frame yet. */
   pendingSources: string[];
-  /** The qualified final frame for the current draft owns the empty state. */
+  /** The retained qualified final frame owns its query-specific empty state. */
   showEmpty: boolean;
   /** Quick functions belong to the empty Device-suggestion surface only. */
   showQuickFunctions: boolean;
@@ -224,18 +237,16 @@ export function searchPresentation(input: PresentationInput): SearchPresentation
     };
   }
   const draft = input.draft.trim();
-  const finalMatches = !!input.response
-    && input.displayedQuery === draft
-    && input.displayedFilter === input.contentFilter;
-  const isProgressive = input.mode === 'submit' && !finalMatches && !!input.progressiveRequestId;
-  const observation = finalMatches || !input.progressiveRequestId ? input.response : input.progressive;
+  const isProgressive = input.mode === 'submit' && !input.response && !!input.progressiveRequestId;
+  const observation = input.response ?? input.progressive;
   const pending = isProgressive && observation
     ? pendingSources(observation, input.progressiveSources)
     : [];
-  const showEmpty = finalMatches
-    && input.status === 'ready'
+  const showEmpty = !!input.response
+    && (input.status === 'ready' || input.status === 'loading')
     && !input.errorKey
-    && (observation?.items.length ?? 0) === 0;
+    && input.response.coverage.every(source => source.state === SourceState.READY)
+    && input.response.items.length === 0;
   const showQuickFunctions = input.mode === 'suggest' && !draft;
   const groupTitle: SearchGroupTitle = input.mode === 'submit'
     ? 'search.results'

@@ -19,6 +19,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
+	ossservice "github.com/peers-labs/peers-touch/station/app/subserver/oss/service"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 )
 
@@ -41,8 +42,9 @@ const (
 // LogicalArtifactService owns the TW-D3 immutable version sequence,
 // feedback, check and acceptance contracts for task results.
 type LogicalArtifactService struct {
-	db  *gorm.DB
-	now func() time.Time
+	db            *gorm.DB
+	now           func() time.Time
+	resolveReader func() ossservice.AttachmentReader
 }
 
 func NewLogicalArtifactService() *LogicalArtifactService {
@@ -50,6 +52,10 @@ func NewLogicalArtifactService() *LogicalArtifactService {
 }
 
 func (s *LogicalArtifactService) SetDB(db *gorm.DB) { s.db = db }
+
+func (s *LogicalArtifactService) SetAttachmentReaderResolver(resolve func() ossservice.AttachmentReader) {
+	s.resolveReader = resolve
+}
 
 func (s *LogicalArtifactService) getDB(ctx context.Context) (*gorm.DB, error) {
 	if s.db != nil {
@@ -306,17 +312,38 @@ func (s *LogicalArtifactService) ClaimVersion(
 		if lockErr != nil {
 			return lockErr
 		}
+		// Keys are actor-scoped, including across Topics. Serialize first
+		// applications before the read/insert pair on the production database.
+		if key := strings.TrimSpace(req.GetClientIdempotencyKey()); key != "" && tx.Dialector.Name() == "postgres" {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+				"artifact-claim:"+actorID+"\x1f"+key).Error; err != nil {
+				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "lock artifact claim identity", err)
+			}
+		}
 
 		// Resolve bytes: either a persisted assistant message or the
 		// explicit request body (human edit / import).
 		var body []byte
+		sourceName := ""
 		contentType := strings.TrimSpace(req.GetContentType())
 		if contentType == "" {
 			contentType = defaultArtifactContentType
 		}
 		sourceTurnID := strings.TrimSpace(req.GetSourceTurnId())
 		sourceMessageID := strings.TrimSpace(req.GetSourceMessageId())
-		if sourceMessageID != "" {
+		sourceToolCallID := strings.TrimSpace(req.GetSourceToolCallId())
+		sourceArtifactID := strings.TrimSpace(req.GetSourceTurnArtifactId())
+		if sourceArtifactID != "" {
+			source, sourceErr := s.readArtifactFileSourceTx(ctx, tx, actorID, conversation, req)
+			if sourceErr != nil {
+				return sourceErr
+			}
+			body = source.Body
+			contentType = source.ContentType
+			sourceName = source.Name
+			sourceTurnID = source.TurnID
+			sourceToolCallID = source.ToolCallID
+		} else if sourceMessageID != "" {
 			var message persistence.AgentMessage
 			if findErr := tx.
 				Where("id = ? AND conversation_id = ? AND role = ?",
@@ -339,6 +366,20 @@ func (s *LogicalArtifactService) ClaimVersion(
 			body = []byte(*message.Content)
 		} else {
 			body = []byte(req.GetBody())
+			// A human edit without a new type inherits its exact base. Do not
+			// silently reinterpret CSV/JSON/code as Markdown.
+			if origin == model.ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_HUMAN_EDIT &&
+				req.GetContentType() == "" && req.GetArtifactId() != "" {
+				target, targetErr := s.getOwnedArtifactTx(tx, actorID, req.GetArtifactId())
+				if targetErr != nil {
+					return targetErr
+				}
+				var base persistence.ArtifactVersion
+				if err := tx.Where("id = ? AND artifact_id = ?", target.CurrentVersion, target.ID).First(&base).Error; err != nil {
+					return artifactSourceConflict("the original edit base is unavailable", err)
+				}
+				contentType = base.ContentType
+			}
 		}
 		if strings.TrimSpace(string(body)) == "" {
 			return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "artifact version body is empty", nil)
@@ -356,6 +397,12 @@ func (s *LogicalArtifactService) ClaimVersion(
 				if loadErr := tx.Where("id = ?", existing.ArtifactID).First(&existingArtifact).Error; loadErr != nil {
 					return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load replayed artifact", loadErr)
 				}
+				if replayErr := validateArtifactClaimReplay(
+					actorID, conversation, &existingArtifact, &existing, req,
+					hash, contentType, sourceTurnID, sourceToolCallID,
+				); replayErr != nil {
+					return replayErr
+				}
 				savedArtifact = existingArtifact
 				savedVersion = existing
 				return nil
@@ -370,6 +417,21 @@ func (s *LogicalArtifactService) ClaimVersion(
 			kind = model.LogicalArtifactKind_LOGICAL_ARTIFACT_KIND_DOCUMENT
 		}
 		name := strings.TrimSpace(req.GetName())
+		if sourceArtifactID != "" && name == "" {
+			name = sourceName
+		}
+		if sourceArtifactID != "" {
+			var claimed persistence.ArtifactVersion
+			findErr := tx.Where("source_turn_artifact_id = ? AND created_by = ?", sourceArtifactID, actorID).
+				First(&claimed).Error
+			if findErr == nil {
+				return artifactSourceConflict(
+					fmt.Sprintf("the original file already supplies artifact=%s version=%s; reopen that version", claimed.ArtifactID, claimed.ID), nil)
+			}
+			if !errors.Is(findErr, gorm.ErrRecordNotFound) {
+				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "resolve original file version", findErr)
+			}
+		}
 
 		var artifact *persistence.LogicalArtifact
 		baseVersionID := ""
@@ -406,6 +468,10 @@ func (s *LogicalArtifactService) ClaimVersion(
 			}
 		}
 
+		if err := validateArtifactFeedbackBaseTx(tx, actorID, conversation, artifact, req); err != nil {
+			return err
+		}
+
 		// Identical current bytes never manufacture a new revision.
 		if artifact.CurrentVersion != "" {
 			var currentBody persistence.ArtifactVersionBody
@@ -440,9 +506,13 @@ func (s *LogicalArtifactService) ClaimVersion(
 			FeedbackID:            strings.TrimSpace(req.GetFeedbackId()),
 			AdoptedAttachmentRefs: encodeAttachmentRefs(req.GetAdoptedAttachmentRefs()),
 			IdempotencyKey:        idempotencyKey,
-			SourceToolCallID:      strings.TrimSpace(req.GetSourceToolCallId()),
-			CreatedBy:             actorID,
-			CreatedAt:             now,
+			SourceToolCallID:      sourceToolCallID,
+			SourceTurnArtifactID:  sourceArtifactID,
+			ClaimCreatesArtifact:  strings.TrimSpace(req.GetArtifactId()) == "",
+			ClaimPayloadHash: artifactClaimPayloadHash(req, artifact.ID, hash, contentType,
+				sourceTurnID, sourceToolCallID, strings.TrimSpace(req.GetArtifactId()) == ""),
+			CreatedBy: actorID,
+			CreatedAt: now,
 		}
 		if err := tx.Create(version).Error; err != nil {
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "create artifact version", err)
@@ -1071,6 +1141,7 @@ func artifactVersionToProto(row *persistence.ArtifactVersion) *model.ArtifactVer
 		FeedbackId:            row.FeedbackID,
 		AdoptedAttachmentRefs: decodeAttachmentRefs(row.AdoptedAttachmentRefs),
 		SourceToolCallId:      row.SourceToolCallID,
+		SourceTurnArtifactId:  row.SourceTurnArtifactID,
 		CreatedBy:             row.CreatedBy,
 		CreatedAt:             timestamppb.New(row.CreatedAt),
 	}

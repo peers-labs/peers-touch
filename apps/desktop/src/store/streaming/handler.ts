@@ -133,7 +133,7 @@ export function reduceStreamEvent(msg: ChatMessage, event: TurnStreamEvent): Cha
         ?? (suppliedResolution?.type === 'recover' ? null : suppliedResolution);
       return {
         ...msg,
-        error: budgetNotice?.localeKey || typedError?.locale_key || errMsg,
+        error: budgetNotice?.localeKey || typedError?.locale_key || typedError?.error || errMsg,
         typedError: typedError ?? msg.typedError,
         budgetNotice: budgetNotice ?? msg.budgetNotice,
         terminalStatus: interrupted ? 'interrupted' : 'failed',
@@ -143,6 +143,8 @@ export function reduceStreamEvent(msg: ChatMessage, event: TurnStreamEvent): Cha
         resolution,
         providerId: s(d.providerId),
         loading: false,
+        queued: false,
+        queueEntryId: undefined,
       };
     }
 
@@ -157,6 +159,8 @@ export function reduceStreamEvent(msg: ChatMessage, event: TurnStreamEvent): Cha
         cancelled: true,
         terminalStatus: 'cancelled',
         loading: false,
+        queued: false,
+        queueEntryId: undefined,
         lastEventAt: Date.now(),
       };
     }
@@ -249,8 +253,8 @@ export function reduceStreamEvent(msg: ChatMessage, event: TurnStreamEvent): Cha
       const status = s(d.status).toLowerCase();
       const terminalReason = terminalReasonFromStreamData(d);
       const budgetNotice = projectBudgetNotice(d);
-      const hasSnapshotText = typeof d.text === 'string';
       const projectedError = projectAgentTurnErrorPayload(d);
+      const failedError = status === 'failed' ? projectedError ?? msg.typedError : undefined;
       const cancelledError = (
         status === 'cancelled'
         && msg.typedError?.error_type === 'LIFECYCLE_CANCELLED'
@@ -267,15 +271,18 @@ export function reduceStreamEvent(msg: ChatMessage, event: TurnStreamEvent): Cha
       const terminalStatus = ['completed', 'failed', 'cancelled', 'interrupted'].includes(status)
         ? status as NonNullable<ChatMessage['terminalStatus']>
         : msg.terminalStatus;
+      const leavesQueue = status === 'running'
+        || ['completed', 'failed', 'cancelled', 'interrupted'].includes(status);
       return {
         ...msg,
-        content: hasSnapshotText ? d.text as string : msg.content,
+        // Snapshot settles execution only. Ordered text is owned by chatRuntime.
+        content: msg.content,
         cancelled: status === 'cancelled',
         error:
           status === 'interrupted'
             ? interruptedError?.locale_key || terminalReason || msg.error
             : status === 'failed'
-              ? terminalReason || msg.error
+              ? failedError?.locale_key || failedError?.error || terminalReason || msg.error
               : status === 'cancelled'
                 ? cancelledError?.locale_key
                 : status === 'completed'
@@ -286,20 +293,24 @@ export function reduceStreamEvent(msg: ChatMessage, event: TurnStreamEvent): Cha
             ? cancelledError
             : status === 'interrupted'
               ? interruptedError
-              : msg.typedError,
+              : status === 'failed'
+                ? failedError
+                : status === 'completed' ? undefined : msg.typedError,
         errorDetail:
           status === 'failed' || status === 'cancelled' || status === 'interrupted'
             ? terminalReason || msg.errorDetail
-            : msg.errorDetail,
+            : status === 'completed' ? undefined : msg.errorDetail,
         resolution:
           status === 'cancelled'
             ? null
             : status === 'interrupted'
               ? resolveAgentTypedErrorAction(interruptedError) ?? null
-              : msg.resolution,
-        budgetNotice: budgetNotice ?? msg.budgetNotice,
+              : status === 'completed' ? null : msg.resolution,
+        budgetNotice: status === 'completed' ? undefined : budgetNotice ?? msg.budgetNotice,
         terminalStatus,
         loading: status === 'running',
+        queued: leavesQueue ? false : msg.queued,
+        queueEntryId: leavesQueue ? undefined : msg.queueEntryId,
         lastEventAt: Date.now(),
       };
     }
@@ -313,8 +324,16 @@ export function reduceStreamEvent(msg: ChatMessage, event: TurnStreamEvent): Cha
     case 'done': {
       return {
         ...msg,
+        error: undefined,
+        typedError: undefined,
+        errorDetail: undefined,
+        resolution: null,
+        budgetNotice: undefined,
+        cancelled: false,
         loading: false,
         terminalStatus: 'completed',
+        queued: false,
+        queueEntryId: undefined,
         model: s(d.model) || msg.model,
         processDuration: Math.round((Date.now() - msg.timestamp) / 1000),
         followUpSuggestions: Array.isArray(d.suggestions) ? d.suggestions as string[] : undefined,

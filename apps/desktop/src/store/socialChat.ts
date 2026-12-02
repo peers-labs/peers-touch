@@ -1095,8 +1095,9 @@ function projectMessagesMemoized(
   kind: 'friend' | 'group',
   conversationId: string,
   source: SocialMessage[],
+  threadRootId?: string,
 ): DesktopIMMessageProjection[] {
-  const key = `${kind}:${conversationId}`;
+  const key = JSON.stringify([kind, conversationId, threadRootId ?? null]);
   const cached = messageProjectionCache.get(key);
   if (cached && cached.source === source) return cached.projected;
   const projected = projectDesktopIMMessages(kind, conversationId, source);
@@ -2977,8 +2978,9 @@ export const useSocialChatStore = createDesktopStore<SocialChatState>('socialCha
     const key = socialThreadKey(kind, conversationUlid, rootUlid);
     return projectMessagesMemoized(
       kind,
-      `thread:${key}`,
+      conversationUlid,
       state.threadMessages[key] || [],
+      rootUlid,
     );
   },
 
