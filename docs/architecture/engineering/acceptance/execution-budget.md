@@ -622,7 +622,10 @@ requirements、平台 marker、版本约束及传递 extras；解析器本身也
 外层 Launcher 继续拥有完整进程的取消和固定清理期限。
 Node Owner 可声明额外 Python 包和经审查的原生 shell utilities；系统 Make
 启动器还必须绑定 `xcrun` 实际选中的 developer-tool delegate 及其动态库。
-Boundary 自检声明真实 review shell utilities 与 governance 的 `yaml` import；
+Boundary 自检声明真实 review shell utilities 与 governance 的 Node imports；
+governance 入口及其静态 UI authority 依赖统一记录 YAML、PostCSS、
+selector parser 与从 Desktop package 位置解析的 TypeScript。metadata 与
+workflow Owner 复用这份具体清单；其它 Gate 只声明自身实际加载的包。
 Provisioning 自检声明 Selenium 的完整 Python 依赖及合成构建实际调用的 Make。
 这些自有临时夹具的配方来自同一源码与 Gate；真实设备、Profile 或服务
 输入不能因此得到源码复用资格。完整命令全部通过并完成原清理后才能复用。
@@ -826,6 +829,9 @@ Runner 通过同一脱敏 writer 写入 `input-owner-failure` supporting artifac
 
 - Provisioner registration 使用同一 lazy registry，仅加载选定环境，
   构造策略与 identity 校验仍保留；不在 import 注册时加载 Selenium 或全部平台。
+  同一注册项声明 module、class 与 constructor binding policy；公共导出由该
+  注册表派生。Profile 别名冲突在加载 adapter 前按重叠 role 检查，互不重叠的
+  分配完整传给构造器，不能用整个 map 不相等代替角色冲突。
 - 所选 Domain/Infra 只扫描自己的 Feature source/synthetic path；
   glob 只需要第一个真实匹配，不枚举依赖和构建目录。
 - validator 调用同一规范 Planner 的纯入口，不重复启动解释器。

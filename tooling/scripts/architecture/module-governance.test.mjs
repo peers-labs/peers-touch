@@ -346,6 +346,8 @@ test('current repository satisfies the module registry', () => {
     'client.schema.qr',
     'client.search.portable-core',
     'client.secure-content.portable-core',
+    'client.social-feed.headless',
+    'client.social-feed.portable-journal',
     'client.station-trust.portable-core',
     'client.storage.headless',
     'client.ui.system',
@@ -404,6 +406,11 @@ test('current shared client dependencies are capability-registered', () => {
         reuseLayer: 'portable-rust-core',
       },
       {
+        id: 'cargo:social-feed-journal',
+        capabilityId: 'client.social-feed.portable-journal',
+        reuseLayer: 'portable-rust-core',
+      },
+      {
         id: 'cargo:station-libp2p-http',
         capabilityId: 'relay.transport.circuit',
         reuseLayer: 'portable-rust-core',
@@ -426,6 +433,11 @@ test('current shared client dependencies are capability-registered', () => {
       {
         id: 'pnpm:@peers-touch/client-media-security',
         capabilityId: 'client.media-security.headless',
+        reuseLayer: 'shared-ts-core',
+      },
+      {
+        id: 'pnpm:@peers-touch/client-social-feed',
+        capabilityId: 'client.social-feed.headless',
         reuseLayer: 'shared-ts-core',
       },
       {

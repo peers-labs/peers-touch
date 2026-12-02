@@ -422,15 +422,14 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
                             root=ROOT, tools=tools, imports=[], python_packages=packages,
                         )
                 replacement.unlink()
-        self.assertIn("selenium", packages)
         original_distribution = importlib.metadata.distribution
-        def missing_selenium(name):
-            if name == "selenium":
+        def missing_yaml(name):
+            if name == "pyyaml":
                 raise importlib.metadata.PackageNotFoundError(name)
             return original_distribution(name)
-        with patch("importlib.metadata.distribution", side_effect=missing_selenium):
+        with patch("importlib.metadata.distribution", side_effect=missing_yaml):
             with self.assertRaises(importlib.metadata.PackageNotFoundError):
-                python_package_inputs(packages)
+                python_package_inputs(["yaml", *packages])
 
     def rewrite_block(self, path: Path, heading: str, transform) -> None:
         text = path.read_text()
