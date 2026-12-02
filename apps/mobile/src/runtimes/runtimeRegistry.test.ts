@@ -15,6 +15,7 @@ const commandRuntimeMocks = vi.hoisted(() => ({
   applyReliabilityProjectionCheckpoints: vi.fn(async () => 0),
   closeReliabilityScope: vi.fn(async () => undefined),
   draftsRequiringRestoreDecision: vi.fn(() => []),
+  fenceDraftRestoration: vi.fn(),
   listReliabilityCommands: vi.fn(async () => []),
   nextReliabilityRetryDelay: vi.fn(() => null),
   openReliabilityAdmission: vi.fn(async () => undefined),
@@ -70,6 +71,7 @@ vi.mock('./commandRuntime', () => ({
   closeReliabilityScope: commandRuntimeMocks.closeReliabilityScope,
   draftsRequiringRestoreDecision:
     commandRuntimeMocks.draftsRequiringRestoreDecision,
+  fenceDraftRestoration: commandRuntimeMocks.fenceDraftRestoration,
   getDraftRestorationPort: vi.fn(() => ({ list: vi.fn(async () => []) })),
   listReliabilityCommands: commandRuntimeMocks.listReliabilityCommands,
   nextReliabilityRetryDelay: commandRuntimeMocks.nextReliabilityRetryDelay,
@@ -297,6 +299,7 @@ describe('mobile runtime registry', () => {
     expect(
       socialRuntimeMocks.fencePrivateMomentsRuntimeProjection,
     ).not.toHaveBeenCalled();
+    expect(commandRuntimeMocks.fenceDraftRestoration).not.toHaveBeenCalled();
   });
 
   it('synchronously clears scope projections and navigation on Station replacement', () => {
@@ -310,6 +313,15 @@ describe('mobile runtime registry', () => {
     ).toHaveBeenCalledOnce();
     expect(readMobileNavigationProjection().primaryRouteId).toBe('tab:chat');
     expect(readListAnchor('moments:feed:home')).toBeUndefined();
+  });
+
+  it.each([
+    'app-unmount', 'station-replace', 'actor-replace', 'logout', 'revocation',
+    'reliability-recovery', 'acceptance-restart',
+  ])('fences process-local draft restoration on %s', (reason) => {
+    fenceMobileRuntimeProjections(6, reason);
+
+    expect(commandRuntimeMocks.fenceDraftRestoration).toHaveBeenCalledOnce();
   });
 
   it('owns persisted Friend Request retry wakeups in the command runtime', () => {

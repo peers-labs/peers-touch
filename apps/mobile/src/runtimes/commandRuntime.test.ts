@@ -21,6 +21,7 @@ import {
   applyReliabilityProjectionCheckpoints,
   discardReliabilityDrafts,
   draftsRequiringRestoreDecision,
+  fenceDraftRestoration,
   getDraftRestorationPort,
   nextReliabilityRetryDelay,
   notifyReliabilityCommandChanged,
@@ -37,6 +38,7 @@ import {
 describe('commandRuntime draft recovery', () => {
   beforeEach(() => {
     invokeMock.mockReset();
+    fenceDraftRestoration();
   });
 
   it('revalidates and delivers every restored draft through its typed consumer', async () => {
@@ -275,6 +277,133 @@ describe('commandRuntime draft recovery', () => {
       unregister();
     }
     expect(draftsRequiringRestoreDecision([candidate])).toEqual([]);
+  });
+
+  it.each(['save', 'load'])('requires a new recovery decision after fencing a draft claimed by %s', async (operation) => {
+    const draft = momentDraft('fenced-claimed-draft');
+    const candidate = projection(draft);
+    invokeMock.mockResolvedValue(
+      Array.from(toBinary(MobileDraftEnvelopeV2Schema, draft)),
+    );
+    const port = getDraftRestorationPort();
+    if (operation === 'save') {
+      await port.save(draft);
+    } else {
+      await port.load(draft.stationPeerId, draft.actorPtid, draft.surfaceKind, draft.targetId);
+    }
+    expect(draftsRequiringRestoreDecision([candidate])).toEqual([]);
+
+    fenceDraftRestoration();
+
+    expect(draftsRequiringRestoreDecision([candidate])).toEqual([candidate]);
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([`draft_${operation}`]);
+  });
+
+  it('drops old consumer and deferred handoffs without deleting their durable drafts', async () => {
+    const mounted = momentDraft('fenced-mounted-draft');
+    const deferred = momentDraft('fenced-deferred-draft');
+    const consumer = vi.fn();
+    const unregister = registerDraftRestorationConsumer(
+      mounted.stationPeerId, mounted.actorPtid, mounted.surfaceKind, mounted.targetId, consumer,
+    );
+    invokeMock.mockResolvedValue(
+      Array.from(toBinary(MobileDraftEnvelopeV2Schema, deferred)),
+    );
+    await restoreReliabilityDrafts([projection(deferred)]);
+
+    fenceDraftRestoration();
+
+    const candidates = [projection(mounted), projection(deferred)];
+    expect(draftsRequiringRestoreDecision(candidates)).toEqual(candidates);
+    const unregisterCurrent = registerDraftRestorationConsumer(
+      mounted.stationPeerId, mounted.actorPtid, mounted.surfaceKind, mounted.targetId, consumer,
+    );
+    unregister();
+    expect(draftsRequiringRestoreDecision(candidates)).toEqual([projection(deferred)]);
+    unregisterCurrent();
+    const unregisterDeferred = registerDraftRestorationConsumer(
+      deferred.stationPeerId, deferred.actorPtid, deferred.surfaceKind, deferred.targetId, consumer,
+    );
+    expect(consumer).not.toHaveBeenCalled();
+    unregisterDeferred();
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['draft_load']);
+  });
+
+  it('does not let a save from the old runtime claim a draft after fencing', async () => {
+    const draft = momentDraft('fenced-saving-draft');
+    const pending = Promise.withResolvers();
+    invokeMock.mockReturnValueOnce(pending.promise);
+    const saving = getDraftRestorationPort().save(draft);
+    fenceDraftRestoration();
+    pending.resolve(undefined);
+    await saving;
+
+    expect(draftsRequiringRestoreDecision([projection(draft)])).toEqual([projection(draft)]);
+  });
+
+  it.each([true, false])('rejects a stale load without consuming the new handoff (present=%s)', async (present) => {
+    const draft = momentDraft('fenced-loading-draft');
+    const bytes = Array.from(toBinary(MobileDraftEnvelopeV2Schema, draft));
+    const pending = Promise.withResolvers();
+    invokeMock.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(bytes);
+    const loading = getDraftRestorationPort().load(
+      draft.stationPeerId, draft.actorPtid, draft.surfaceKind, draft.targetId,
+    );
+    fenceDraftRestoration();
+    await restoreReliabilityDrafts([projection(draft)]);
+    pending.resolve(present ? bytes : null);
+
+    await expect(loading).rejects.toThrow('mobile.reliability.draftRestorationSuperseded');
+    const consumer = vi.fn();
+    const unregister = registerDraftRestorationConsumer(
+      draft.stationPeerId, draft.actorPtid, draft.surfaceKind, draft.targetId, consumer,
+    );
+    expect(consumer).toHaveBeenCalledExactlyOnceWith(draft);
+    unregister();
+  });
+
+  it('rejects an old restore decision instead of handing it to the new runtime', async () => {
+    const draft = momentDraft('fenced-restoring-draft');
+    const pending = Promise.withResolvers();
+    invokeMock.mockReturnValueOnce(pending.promise);
+    const restoring = restoreReliabilityDrafts([projection(draft)]);
+    fenceDraftRestoration();
+    const consumer = vi.fn();
+    const unregister = registerDraftRestorationConsumer(
+      draft.stationPeerId, draft.actorPtid, draft.surfaceKind, draft.targetId, consumer,
+    );
+    pending.resolve(Array.from(toBinary(MobileDraftEnvelopeV2Schema, draft)));
+
+    await expect(restoring).rejects.toThrow('mobile.reliability.draftRestorationSuperseded');
+    expect(consumer).not.toHaveBeenCalled();
+    unregister();
+    expect(draftsRequiringRestoreDecision([projection(draft)])).toEqual([projection(draft)]);
+  });
+
+  it('rejects an old discard completion without clearing a new restore handoff', async () => {
+    const draft = momentDraft('fenced-discarding-draft');
+    const pending = Promise.withResolvers();
+    const readStarted = Promise.withResolvers();
+    invokeMock.mockResolvedValueOnce(true).mockImplementationOnce(() => {
+      readStarted.resolve(undefined);
+      return pending.promise;
+    });
+    const discarding = discardReliabilityDrafts([projection(draft)]);
+    const rejected = expect(discarding)
+      .rejects.toThrow('mobile.reliability.draftRestorationSuperseded');
+    await readStarted.promise;
+    fenceDraftRestoration();
+    invokeMock.mockResolvedValueOnce(Array.from(toBinary(MobileDraftEnvelopeV2Schema, draft)));
+    await restoreReliabilityDrafts([projection(draft)]);
+    pending.resolve(null);
+
+    await rejected;
+    const consumer = vi.fn();
+    const unregister = registerDraftRestorationConsumer(
+      draft.stationPeerId, draft.actorPtid, draft.surfaceKind, draft.targetId, consumer,
+    );
+    expect(consumer).toHaveBeenCalledExactlyOnceWith(draft);
+    unregister();
   });
 
   it('propagates consumer delivery failure instead of fabricating no draft', async () => {

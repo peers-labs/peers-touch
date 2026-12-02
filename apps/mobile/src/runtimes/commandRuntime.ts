@@ -156,6 +156,20 @@ let reliabilityReconciliationWake: (() => void) | null = null;
 const draftRestorationConsumers = new Map<string, DraftRestorationConsumer>();
 const pendingDraftRestorations = new Map<string, MobileDraftEnvelopeV2>();
 const observedDraftConsumers = new Set<string>();
+let draftRestorationRevision = 0;
+
+export function fenceDraftRestoration(): void {
+  draftRestorationRevision += 1;
+  draftRestorationConsumers.clear();
+  pendingDraftRestorations.clear();
+  observedDraftConsumers.clear();
+}
+
+function assertDraftRestorationCurrent(revision: number): void {
+  if (revision !== draftRestorationRevision) {
+    throw new Error('mobile.reliability.draftRestorationSuperseded');
+  }
+}
 
 function draftRestorationKey(
   stationPeerId: string,
@@ -228,6 +242,7 @@ export function registerDraftRestorationConsumer(
   targetId: string,
   consumer: DraftRestorationConsumer,
 ): () => void {
+  const revision = draftRestorationRevision;
   const key = draftRestorationKey(
     stationPeerId,
     actorPtid,
@@ -253,7 +268,10 @@ export function registerDraftRestorationConsumer(
   }
 
   return () => {
-    if (draftRestorationConsumers.get(key) === consumer) {
+    if (
+      revision === draftRestorationRevision
+      && draftRestorationConsumers.get(key) === consumer
+    ) {
       draftRestorationConsumers.delete(key);
     }
   };
@@ -571,6 +589,7 @@ export async function reconcileReliableSocialRelationships(
 export async function restoreReliabilityDrafts(
   drafts: readonly DraftProjection[],
 ): Promise<readonly MobileDraftEnvelopeV2[]> {
+  const revision = draftRestorationRevision;
   const restored: MobileDraftEnvelopeV2[] = [];
   for (const draft of drafts) {
     const envelope = await loadDraftEnvelopeFromOwner(
@@ -579,6 +598,7 @@ export async function restoreReliabilityDrafts(
       draft.envelope.surfaceKind,
       draft.envelope.targetId,
     );
+    assertDraftRestorationCurrent(revision);
     if (!envelope) {
       throw new Error('mobile.reliability.draftMissing');
     }
@@ -606,6 +626,7 @@ export function draftsRequiringRestoreDecision(
 export async function discardReliabilityDrafts(
   drafts: readonly DraftProjection[],
 ): Promise<void> {
+  const revision = draftRestorationRevision;
   const port = getDraftRestorationPort();
   for (const draft of drafts) {
     await port.remove(
@@ -614,12 +635,14 @@ export async function discardReliabilityDrafts(
       draft.envelope.surfaceKind,
       draft.envelope.targetId,
     );
+    assertDraftRestorationCurrent(revision);
     const remaining = await loadDraftEnvelopeFromOwner(
       draft.envelope.stationPeerId,
       draft.envelope.actorPtid,
       draft.envelope.surfaceKind,
       draft.envelope.targetId,
     );
+    assertDraftRestorationCurrent(revision);
     if (remaining) {
       throw new Error('mobile.reliability.draftDiscardIncomplete');
     }
@@ -632,6 +655,7 @@ export async function discardReliabilityDrafts(
 function createDraftRestorationPort(): DraftRestorationPort {
   return {
     async save(envelope): Promise<void> {
+      const revision = draftRestorationRevision;
       await invoke('draft_save', {
         input: {
           stationPeerId: envelope.stationPeerId,
@@ -639,16 +663,20 @@ function createDraftRestorationPort(): DraftRestorationPort {
           envelopeBytes: Array.from(toBinary(MobileDraftEnvelopeV2Schema, envelope)),
         },
       });
-      observedDraftConsumers.add(envelopeRestorationKey(envelope));
+      if (revision === draftRestorationRevision) {
+        observedDraftConsumers.add(envelopeRestorationKey(envelope));
+      }
     },
 
     async load(stationPeerId, actorPtid, surfaceKind, targetId) {
+      const revision = draftRestorationRevision;
       const envelope = await loadDraftEnvelopeFromOwner(
         stationPeerId,
         actorPtid,
         surfaceKind,
         targetId,
       );
+      assertDraftRestorationCurrent(revision);
       const key = draftRestorationKey(
         stationPeerId,
         actorPtid,
