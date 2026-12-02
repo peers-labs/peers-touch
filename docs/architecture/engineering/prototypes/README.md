@@ -293,23 +293,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-3f1fff77dcbe55219b1efe16",
-        "revision": 16,
-        "request": "恢复上版真实Logo及居中边框，语言与Station控件对称对齐，所有返回统一靠右；原型与实现同步修复并验收后提交。",
-        "requestRef": "user:auth-logo-footer-alignment-20261203",
+        "id": "feedback-a9510601fa7a81a2cbe83d13",
+        "revision": 19,
+        "request": "Restore the confirmed OAuth cancellation focus in the production adapter.",
+        "requestRef": "auth-mr-independent-focus-review-20261203",
         "review": {
           "sourceDigest": "ffcd0310571d8e21436227b1628d5a5cf76b7d66467e4f70e453a22c0e2689fb",
-          "evidence": "/tmp/pt-auth-layout-20261203/result.json；accounts-light.png、stations-light.png、long-dark-narrow.png 已打开检查；原图 SHA256 与 Tauri icon.png 一致。",
-          "target": "恢复原始 96×96 Logo 和圆角框体，水平居中；返回固定靠右；底部控件同高度、同字号、同中心线、等外边距并保持可见。"
+          "evidence": "Existing prototype authPrototypeModel.ts cancellation explicitly focuses the original provider; shared AuthSurface renders the named focus targets. Independent AUTH-IR003 confirms the production null-provider transition omits that intent. Layout/branding remains covered by /tmp/pt-auth-layout-20261203/result.json.",
+          "target": "Retain the original provider through opening/waiting cancellation and focus its rendered action when the attempt returns to idle; keep the confirmed shared presentation."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:gpt-6",
-        "request": "按用户三项明确要求和更新后的设计合同修正共享表面，继续生产接线及原生验证。",
-        "evidence": "/tmp/pt-auth-layout-20261203/result.json；accounts-light.png、stations-light.png、long-dark-narrow.png 已打开检查；原图 SHA256 与 Tauri icon.png 一致。",
+        "request": "Restore the existing admitted keyboard recovery at its adapter owner.",
+        "evidence": "Existing prototype authPrototypeModel.ts cancellation explicitly focuses the original provider; shared AuthSurface renders the named focus targets. Independent AUTH-IR003 confirms the production null-provider transition omits that intent. Layout/branding remains covered by /tmp/pt-auth-layout-20261203/result.json.",
         "sourceDigest": "ffcd0310571d8e21436227b1628d5a5cf76b7d66467e4f70e453a22c0e2689fb",
-        "feedbackId": "feedback-3f1fff77dcbe55219b1efe16",
+        "feedbackId": "feedback-a9510601fa7a81a2cbe83d13",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
@@ -318,7 +318,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/layout.md"
           ],
           "sourceDigest": "82e9e202a658b1f24852f3844d24f6151ab0f9127814260653b09cf69f9fae84",
-          "judgment": "保留原始品牌母版、96×96 尺寸和既有 20px 圆角，没有额外边框或阴影。实测 Logo 居中，底栏成对控件的高度、字号、中心线和相对外边距相同，所有返回位于右缘。18 个原型状态以及暗色/窄窗口已检查，真实点击返回保留邮箱草稿，语言切换仍有效。底栏保持可见，长 Station 名称按可用宽度截断。生产宿主只补品牌数据接线；原生行为与几何仍由原 Gate 验证。"
+          "judgment": "The accepted prototype returns cancellation to the same provider action. Retaining the previous provider only for focus recovery preserves keyboard continuity without changing auth state ownership, adding UI elements, or altering the approved logo/footer/Back geometry. A rendered regression will exercise the null-provider transition and the actual focused cancel button."
         }
       }
     },
