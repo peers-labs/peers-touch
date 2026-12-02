@@ -529,8 +529,6 @@ export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
         '--sk-catalog-visible': `${pose.visibleCatalog}px`,
         '--sk-work-width': `${pose.workWidth}px`,
         '--sk-work-x': `${pose.mainX}px`,
-        '--sk-leaf-width': `${pose.leafWidth}px`,
-        '--sk-leaf-x': `${pose.leafX}px`,
       } as CSSProperties}
       data-drawer-assembly="candidate"
       data-compressed={pose.compressed}

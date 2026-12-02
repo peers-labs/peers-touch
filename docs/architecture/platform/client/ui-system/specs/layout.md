@@ -26,6 +26,9 @@ owns allocation, admission, reversal, cancellation, element budgets and
 retained working state. The host provides content, business intent, localized
 separator label and preference persistence. UI owns observer/RAF cleanup.
 Both Desktop and canonical prototype consume this implementation.
+Their detail/thread envelopes consume `ChatLeafSurface` through the public
+`@peers-touch/ui-composite/chat` entry. It draws the full-height neutral edge
+inside the allocated leaf width; the assembly still owns width and motion.
 Catalogue presentation restores left-aligned names and direct tab/search/new
 controls at 200px exposure; Segmented owns the measured label fit. That
 budget is independent of the stable drag width, which can be any value in

@@ -161,11 +161,11 @@ describe('real original presentation inside the digest fence (candidate SOURCE_C
     layout.innerHTML = `<div class="sc-catalog-guide" data-drawer-catalog="true" inert aria-hidden="true"></div>
       <div data-drawer-work="true" data-visible="true" aria-hidden="false">
         <div class="sc-chat-work__body" inert aria-hidden="true"></div></div>
-      <div class="sc-chat-leaf" data-visible="true" aria-hidden="false"></div>`;
+      <div data-drawer-leaf data-visible="true" aria-hidden="false"></div>`;
     document.body.append(layout);
     layout.querySelector('[data-drawer-catalog]')!.append(conversation);
     layout.querySelector('.sc-chat-work__body')!.append(pane);
-    layout.querySelector('.sc-chat-leaf')!.append(panel);
+    layout.querySelector('[data-drawer-leaf]')!.append(panel);
     const before = document.body.innerHTML, active = document.activeElement;
     const observed = await observe();
     if (!observed.accepted) throw new Error(observed.reason);

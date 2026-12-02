@@ -3720,13 +3720,16 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         chat_page = (
             ROOT / "apps/desktop/src/pages/SocialChatPage.tsx"
         ).read_text(encoding="utf-8")
-        chat_css = CHAT_CSS.read_text(encoding="utf-8")
+        leaf_css = (
+            ROOT / "packages/ui/composite/src/chat/chat-leaf.css"
+        ).read_text(encoding="utf-8")
         self.assertIn("data-chat-side-panel-open=", chat_page)
         self.assertIn("data-drawer-catalog", chat_page)
-        self.assertIn("className=\"sc-chat-leaf\"", chat_page)
+        self.assertIn("<ChatLeafFrame width={pose.leafWidth} offset={pose.leafX}", chat_page)
         self.assertIn("inert={!!assembly.leaf || assembly.leafProgress > 0}", chat_page)
-        self.assertIn("width: var(--sc-leaf-width);", chat_css)
-        self.assertIn(".sc-chat-leaf > .sc-thread { width: 100%; min-width: 0; }", chat_css)
+        self.assertIn("width: var(--pt-chat-leaf-width);", leaf_css)
+        self.assertIn("box-sizing: border-box;", leaf_css)
+        self.assertIn("border-inline-start: 1px solid var(--pt-border);", leaf_css)
         self.assertNotIn("@media (max-width: 960px)", chat_page)
 
 

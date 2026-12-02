@@ -6,6 +6,7 @@
   "sideEffects": ["**/*.css"],
   "exports": {
     ".": "./src/index.ts",
+    "./chat": "./src/chat/index.ts",
     "./search.css": "./src/search/search.css"
   },
   "scripts": {
