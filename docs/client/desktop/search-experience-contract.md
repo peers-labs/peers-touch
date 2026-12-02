@@ -40,11 +40,15 @@ a suspended WebView animation must not retain an invisible Search surface.
   themes and actual wide/narrow containers, including long metadata, before
   confirming this target. Native data projection and destination verification
   remain separate from the prototype's local sample index.
-- The shared result region and explanation reserve a stable scrollbar lane.
+- The shared result region and explanation keep an always-present scroll lane
+  with `overflow-y: scroll`. Chromium reserves the custom lane with a stable
+  gutter; WebKit uses `auto`, selected through its Apple system-font capability.
   Both hosts use the existing quiet grammar: a transparent 10px WebKit gutter
   with a 4px inset neutral thumb, resting alpha .16 and hover .30.
   Standard `thin` and color properties apply only where WebKit scrollbar
-  selectors are unavailable; host resets cannot replace this shared lane.
+  selectors are unavailable; both standard properties stay `auto` in WebKit.
+  Its `stable` gutter reserves the system width rather than the custom width,
+  so host resets and system gutter metrics cannot define this shared lane.
   Short and scrolling result lists retain the same content and metadata widths.
 - Input admission is debounced by 120 ms. Enter submits the current draft
   immediately.

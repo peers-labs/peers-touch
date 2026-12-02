@@ -272,23 +272,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-bf4a4313becc99ae35b0556b",
-        "revision": 76,
-        "request": "Native 与 Portal 原始回放结果列相差 13px：共享 Search 的 thin 覆盖细滚动条 skin，且宿主 gutter 不同；按现有 quiet grammar 由共享 Search 固定 10px gutter、4px thumb 并预留稳定内容轨道。",
-        "requestRef": "pr193-search-original-scrollbar-width:6e82a674",
+        "id": "feedback-51f022453e599809b3c0d67c",
+        "revision": 79,
+        "request": "真实 WKWebView 确认 stable gutter 会按系统默认留 17px；标准 width/color 同为 auto 且 overflow-y scroll 时长短内容均为 10px。共享 Search 使用持续滚动轨道保持原有 quiet skin 和相同内容宽度。",
+        "requestRef": "pr193-search-native-scrollbar-gutter:b697babf",
         "review": {
-          "sourceDigest": "297377e7b372d2ba99f34987e53e52febf1e52e18a203a34d306fdfed116c3a4",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-scrollbar-v4/evidence.json",
-          "target": "共享 Search 结果区和说明沿用 quiet grammar：稳定 10px 透明 gutter、4px neutral thumb，标准 thin 只作 fallback，短列表与滚动列表保持内容轨道"
+          "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
+          "evidence": ".local/pr193-search-20261202/portal-review-scrollbar-v6/evidence.json",
+          "target": "共享 Search 结果区和说明沿用 quiet grammar：持续 10px 透明 scroll lane、4px neutral thumb；WebKit 标准 width/color 同为 auto，Apple 字体能力选择 gutter auto；Chromium stable 保留 10px，短列表与滚动列表保持内容轨道"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:trae-search",
         "request": "按现行设计哲学放行共享滚动条修复并继续 Native 原始 Journey",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/pr193-search-20261202/portal-review-scrollbar-v4/evidence.json",
-        "sourceDigest": "297377e7b372d2ba99f34987e53e52febf1e52e18a203a34d306fdfed116c3a4",
-        "feedbackId": "feedback-bf4a4313becc99ae35b0556b",
+        "evidence": ".local/pr193-search-20261202/portal-review-scrollbar-v6/evidence.json",
+        "sourceDigest": "010ad820066ef42c8dd1fe0cb7b5e181ae8766b1092df0fdc2a676f6279f384c",
+        "feedbackId": "feedback-51f022453e599809b3c0d67c",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -296,8 +296,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/search-experience-contract.md",
             "docs/client/common/ui-identity/README.md"
           ],
-          "sourceDigest": "b998427f1da691779de4d5d4828451152b6e69dba9d5a7f8443e3c8f2f22d84a",
-          "judgment": "实际 Portal 宽窄窗口、明暗主题的消息/功能/动态 demo 短列表，以及历史 Native 长列表和说明已取证。历史样本保留其实际 light 主题，不把请求 dark 当作已捕获 dark。细滚动条沿用现有透明轨道与内缩中性 thumb，内容轨道由共享 Search 唯一持有，避免宿主默认样式改变结果宽度。44px 行高、原有圆角、元数据比例、无常驻底栏、帮助关闭后回输入框保持。历史 Native 输入仅用于原型评审，实际 Native 像素、几何与业务原始帧及 Social post/comment 将按原要求重新验收，不声称用户已验收。"
+          "sourceDigest": "59f0ce09fcc939724cf58c107578fdbd76805d54b5c7947773d15e1a14d06c7d",
+          "judgment": "实际 Portal 宽窄窗口、明暗主题的消息/功能/动态 demo 短列表，以及历史 Native 长列表和说明已取证。真实 WKWebView 隔离 CSS 诊断证明标准 width/color 同为 auto、overflow-y scroll、gutter auto 时长短内容均为 10px；该诊断不是业务证明。历史样本保留其实际 light 主题，不把请求 dark 当作已捕获 dark。细滚动条沿用现有透明轨道与内缩中性 thumb，内容轨道由共享 Search 唯一持有。44px 行高、原有圆角、元数据比例、无常驻底栏、帮助关闭后回输入框保持。实际 Native 像素、几何与业务原始帧及 Social post/comment 将按原要求重新验收，不声称用户已验收。"
         }
       }
     }
