@@ -822,7 +822,7 @@
       "description": "Validate selected-root installer, Skill and Hook projections with isolated synthetic repositories; this is host framework coverage, not Agent product acceptance."
     },
     "acceptance-planner-framework-self": {
-      "executionInputs": {"environmentKeys": [], "identityProbe": {"ownerId": "node-source-toolchain", "argv": ["python3", "-B", "-m", "tooling.acceptance.input_owners.node_toolchain", "--gate", "acceptance-planner-framework-self", "--tool", "node", "--tool", "python3", "--tool", "sh", "--tool", "bash", "--tool", "env", "--tool", "git", "--tool", "make", "--tool", "mktemp", "--tool", "rm", "--node-import", "tooling/scripts/architecture/module-governance.mjs", "yaml", "--python-package", "selenium"], "timeoutSeconds": 10}},
+      "executionInputs": {"environmentKeys": [], "identityProbe": {"ownerId": "node-source-toolchain", "argv": ["python3", "-B", "-m", "tooling.acceptance.input_owners.node_toolchain", "--gate", "acceptance-planner-framework-self", "--tool", "node", "--tool", "python3", "--tool", "sh", "--tool", "bash", "--tool", "env", "--tool", "git", "--tool", "make", "--tool", "mktemp", "--tool", "rm", "--tool", "cat", "--node-import", "tooling/scripts/architecture/module-governance.mjs", "yaml", "--python-package", "selenium"], "timeoutSeconds": 10}},
       "command": "env -u PT_ACCEPTANCE_WORKSPACE_ID -u PT_ACCEPTANCE_GATE_ID -u PT_ACCEPTANCE_RUN_ID sh -c 'python3 tooling/scripts/acceptance-plan-test.py && python3 tooling/scripts/acceptance-flow-consistency-test.py'",
       "timeout_seconds": 120,
       "environment": "local",

@@ -408,7 +408,7 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         packages = [argv[index + 1] for index, value in enumerate(argv) if value == "--python-package"]
         tool_dir = Path(self.fixture.temporary.name) / "replaced-input"
         tool_dir.mkdir()
-        for name in ("bash", "mktemp", "rm"):
+        for name in ("bash", "mktemp", "rm", "cat"):
             with self.subTest(tool=name):
                 self.assertIn(name, tools)
                 replacement = tool_dir / name
