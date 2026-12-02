@@ -1355,10 +1355,10 @@ class MixedNativeRuntime:
         if (
             result.get("revoked") is not True
             or result.get("actorPtid") != record.expected_actor_ptid
-            or not result.get("deviceId")
+            or not result.get("deviceIdentityDigest")
             or (
                 identity is not None
-                and self._identity_digest(result["deviceId"]) != identity.device_id
+                and result["deviceIdentityDigest"] != identity.device_id
             )
         ):
             raise GateError("Desktop device revoke returned another endpoint")

@@ -243,7 +243,48 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
                         "kind": "friend",
                     }),
                 ])
-                diagnostic, = gate.report.runtime["failedMessageDiagnostics"]
+                diagnostic, = gate.report.runtime["failedChatDiagnostics"]
+                self.assertTrue(diagnostic["supportingDiagnosticOnly"])
+                if broken_capture:
+                    self.assertEqual(
+                        diagnostic["mobileDom"]["captureError"],
+                        "RuntimeError: capture unavailable",
+                    )
+                gate.save_screenshot.assert_called_once()
+                runtime.mobile_binding.capture_screenshot.assert_called_once()
+
+    def test_failed_typing_capture_preserves_failure_without_sending(self) -> None:
+        for broken_capture in (False, True):
+            with self.subTest(broken_capture=broken_capture):
+                runtime = self._native_text_test_runtime()
+                gate = MagicMock()
+                gate.report.runtime = {}
+                journey = MixedNativeText(
+                    runtime, gate, desktop_id="d", mobile_id="m", timeout_seconds=1,
+                )
+                failure = GateError("original visible typing failure")
+                if broken_capture:
+                    runtime.mobile_binding.capture_web_dom.side_effect = RuntimeError(
+                        "capture unavailable",
+                    )
+                with patch.object(journey, "open"), patch.object(
+                    journey, "send_desktop",
+                ) as send, patch(
+                    "tooling.acceptance.gates.chat.mixed_native_text._exercise_typing",
+                    side_effect=failure,
+                ):
+                    with self.assertRaises(GateError) as caught:
+                        journey.exchange("conversation-id", "group", sample="proof")
+                self.assertIs(caught.exception, failure)
+                send.assert_not_called()
+                runtime.wait_for_message.assert_not_called()
+                self.assertEqual(runtime.call_action.call_args_list, [
+                    call("m", "messaging.projection.read", {"conversationId": "conversation-id"}),
+                    call("d", "typingProjection", {"conversationId": "conversation-id"}),
+                ])
+                diagnostic, = gate.report.runtime["failedChatDiagnostics"]
+                self.assertEqual(diagnostic["failureStage"], "typing")
+                self.assertNotIn("messageId", diagnostic)
                 self.assertTrue(diagnostic["supportingDiagnosticOnly"])
                 if broken_capture:
                     self.assertEqual(
@@ -1519,18 +1560,21 @@ class MixedClientAcceptanceContractTest(unittest.TestCase):
                 elif invalid == "missingDeviceId":
                     del result["deviceId"]
 
-                def revoke(client_id, action, payload):
+                def revoke(client, action, payload, *, timeout):
                     self.assertEqual(
-                        (client_id, action, payload),
-                        ("desktop-author", "revokeCurrentDevice", {}),
+                        (client, action, payload, timeout),
+                        (session, "revokeCurrentDevice", {}, 45.0),
                     )
                     events.append("revoke")
                     return result
-                runtime.call_action = MagicMock(side_effect=revoke)
                 runtime.desktop_lifecycles.release = MagicMock(
                     side_effect=lambda client: (events.append("release"), [])[1],
                 )
-                cleanup = runtime.cleanup()
+                with patch(
+                    "tooling.acceptance.gates.chat.mixed_native_runtime.async_harness",
+                    side_effect=revoke,
+                ):
+                    cleanup = runtime.cleanup()
                 self.assertEqual(events, ["release"] if revoked else ["revoke", "release"])
                 self.assertEqual(len(cleanup["cleanupErrors"]), int(failed))
                 self.assertEqual(

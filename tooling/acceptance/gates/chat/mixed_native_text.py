@@ -301,11 +301,15 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
             ("mobile-to-desktop", self.mobile_id, self.desktop_id),
         ):
             text = f"{sample}-{kind}-{direction}"
-            _exercise_typing(
-                write=lambda value: self._write(sender, value),
-                receiver_typing=lambda: self._typing(receiver),
-                wait=self._wait, text=text, direction=direction,
-            )
+            try:
+                _exercise_typing(
+                    write=lambda value: self._write(sender, value),
+                    receiver_typing=lambda: self._typing(receiver),
+                    wait=self._wait, text=text, direction=direction,
+                )
+            except GateError:
+                self._capture_failed_exchange(conversation_id, None, kind, direction, sample)
+                raise
             if sender == self.desktop_id:
                 message_id = self.send_desktop(conversation_id, text)
             else:
@@ -315,7 +319,7 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
             try:
                 self.mobile.wait_message(message_id, text, own=sender == self.mobile_id)
             except GateError:
-                self._capture_failed_message(conversation_id, message_id, kind, direction, sample)
+                self._capture_failed_exchange(conversation_id, message_id, kind, direction, sample)
                 raise
             # Semantic observation checks visible text; exact persisted content is a separate check.
             for client_id in (sender, receiver):
@@ -353,14 +357,17 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
             }
         return directions
 
-    def _capture_failed_message(
-        self, conversation_id: str, message_id: str, kind: str, direction: str, sample: str,
+    def _capture_failed_exchange(
+        self, conversation_id: str, message_id: str | None, kind: str, direction: str, sample: str,
     ) -> None:
-        capture_id = f"{sample}-{kind}-{direction}-failed-message"
+        stage = "message" if message_id is not None else "typing"
+        capture_id = f"{sample}-{kind}-{direction}-failed-{stage}"
         diagnostic: dict[str, Any] = {
-            "conversationId": conversation_id, "messageId": message_id,
+            "conversationId": conversation_id, "failureStage": stage,
             "direction": direction, "supportingDiagnosticOnly": True,
         }
+        if message_id is not None:
+            diagnostic["messageId"] = message_id
         # Capture the failed UI before reading state. Never reconcile or retry
         # the Journey here: its original receiver-visible failure stays failed.
         operations = (
@@ -372,22 +379,36 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
             ).to_dict()),
             ("desktopDom", lambda: self.gate.save_dom(self.desktop, capture_id)),
             ("desktopScreenshot", lambda: self.gate.save_screenshot(self.desktop, capture_id)),
-            ("mobileProjection", lambda: self.runtime.call_action(
-                self.mobile_id, "messaging.projection.read",
-                {"conversationId": conversation_id, "messageId": message_id},
-            )),
-            ("desktopProjection", lambda: self.runtime.call_action(
-                self.desktop_id, "interactionProjection",
-                {"conversationId": conversation_id,
-                 "kind": "friend" if kind == "direct" else "group", "messageId": message_id},
-            )),
         )
-        for name, capture in operations:
+        if message_id is None:
+            projection_operations = (
+                ("mobileProjection", lambda: self.runtime.call_action(
+                    self.mobile_id, "messaging.projection.read",
+                    {"conversationId": conversation_id},
+                )),
+                ("desktopProjection", lambda: self.runtime.call_action(
+                    self.desktop_id, "typingProjection",
+                    {"conversationId": conversation_id},
+                )),
+            )
+        else:
+            projection_operations = (
+                ("mobileProjection", lambda: self.runtime.call_action(
+                    self.mobile_id, "messaging.projection.read",
+                    {"conversationId": conversation_id, "messageId": message_id},
+                )),
+                ("desktopProjection", lambda: self.runtime.call_action(
+                    self.desktop_id, "interactionProjection",
+                    {"conversationId": conversation_id,
+                     "kind": "friend" if kind == "direct" else "group", "messageId": message_id},
+                )),
+            )
+        for name, capture in operations + projection_operations:
             try:
                 diagnostic[name] = capture()
             except Exception as error:
                 diagnostic[name] = {"captureError": f"{type(error).__name__}: {error}"}
-        self.gate.report.runtime.setdefault("failedMessageDiagnostics", []).append(diagnostic)
+        self.gate.report.runtime.setdefault("failedChatDiagnostics", []).append(diagnostic)
 
 
 def _projected_mobile_message_id(

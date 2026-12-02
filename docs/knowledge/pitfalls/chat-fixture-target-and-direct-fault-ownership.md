@@ -15,6 +15,7 @@ owns:
   - tooling/acceptance/gates/chat/native_interactions_runner.py
   - tooling/acceptance/gates/chat/native_product_closure_runner.py
   - tooling/acceptance/gates/chat/mixed_native_runtime.py
+  - tooling/acceptance/gates/chat/mixed_native_text.py
   - tooling/acceptance/gates/chat/lifecycle_mixed_client_test.py
   - tooling/acceptance/gates/mobile/simulator_harness_contract.py
   - tooling/acceptance/provisioners/mobile_simulator.py
@@ -281,11 +282,19 @@ read exception when the deadline expires. Do not hydrate the Store, log in again
 or extend the wait. Regression covers pending-to-ready projection, one shared
 deadline, and a foreign device; the full Native restart remains required.
 
-Mixed client identity stores the SHA-256 digest of the native device ID. Desktop
-revocation returns the original device ID, so cleanup must apply the same digest
-before comparing it with the retained identity. Comparing the raw ID directly
-rejects a successful revoke and leaves the Suite failed after its processes have
-stopped. Exercise the real revoke comparison in the existing cleanup regression:
-the matching device must retire before release, while an unsuccessful revoke,
-foreign Actor, foreign device or missing ID must remain a cleanup failure.
-Then run the original mixed Native Journey and require its terminal cleanup.
+The mixed action boundary replaces native `deviceId` with its SHA-256
+`deviceIdentityDigest`; raw device IDs do not leave that boundary. Cleanup must
+compare this projected digest with the retained client identity. Checking the
+removed raw field rejects a successful revoke after its processes have stopped.
+The cleanup regression must use the real `call_action` projection with a fake
+native transport response. Mocking `call_action` itself hides the contract.
+The matching device must retire before release; unsuccessful revocation, a
+foreign Actor or device and a missing ID remain cleanup failures. Then run the
+original mixed Native Journey and require its terminal cleanup.
+
+Mixed typing and message failures capture both original native surfaces before
+cleanup, then read the corresponding projections without reconciliation.
+Typing failure records its conversation and direction without inventing a
+message ID. Capture errors cannot replace the original failure or allow sending
+to continue. Keep the real composer action, visible typing predicate and original
+wait budget; the rejected UI and typing maps must guide the next diagnosis.
