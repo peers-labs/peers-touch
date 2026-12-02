@@ -14,6 +14,7 @@ import {
 import { uiSurfaceAuthorityPlugin } from './ui-surface-vite.mjs';
 import { scan } from './primitive-layer-guard.mjs';
 import { DESIGN_PHILOSOPHY, philosophySourceDigest } from './ui-surface-philosophy.mjs';
+import { parseSource, sourceChecker } from './ui-surface-source.mjs';
 
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 const { build, createServer } = await import(pathToFileURL(require.resolve('vite')));
@@ -183,6 +184,7 @@ test('unused shared imports and disconnected public exports or real entries cann
 
 test('all app/prototype CSS rejects ptc and legacy-hook overrides', t => {
   const f = fixture(t);
+  verifySurfaceAuthority(f.root);
   for (const [relative, selector] of [
     ['apps/desktop/src/override.css', '.ptc-example'],
     ['apps/mobile/src/override.css', '.ptc-example'],
@@ -192,6 +194,68 @@ test('all app/prototype CSS rejects ptc and legacy-hook overrides', t => {
     f.write(relative, `${selector} { color: red; }`);
     assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_LOCAL_STYLE/);
     fs.unlinkSync(path.join(f.root, relative));
+  }
+});
+
+function rewritePreservingMetadata(f, relative, text) {
+  const full = path.join(f.root, relative);
+  const before = fs.statSync(full);
+  assert.equal(Buffer.byteLength(text), before.size);
+  f.write(relative, text);
+  fs.utimesSync(full, before.atime, before.mtime);
+}
+
+test('warm source parsing and binding reject same-size edits with unchanged timestamps', t => {
+  const f = fixture(t);
+  verifySurfaceAuthority(f.root);
+  const before = parseSource(f.root, f.surface.production.adapter);
+  const checker = sourceChecker(before);
+  assert.equal(sourceChecker(parseSource(f.root, f.surface.production.adapter)), checker);
+  rewritePreservingMetadata(f, f.surface.production.adapter,
+    f.adapter.replace('<Surface />', '<SurfacE />'));
+  const changed = parseSource(f.root, f.surface.production.adapter);
+  assert.notEqual(changed, before);
+  assert.notEqual(sourceChecker(changed), checker);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_ADAPTER_REIMPLEMENTED/);
+  f.write(f.surface.production.adapter, f.adapter);
+  assert.equal(verifySurfaceAuthority(f.root).length, 1);
+});
+
+test('warm CSS audits reject same-size edits with unchanged timestamps on every retry', t => {
+  const f = fixture(t);
+  const relative = 'apps/desktop/src/override.css';
+  f.write(relative, '.app-example { color: red; }');
+  verifySurfaceAuthority(f.root);
+  rewritePreservingMetadata(f, relative, '.ptc-example { color: red; }');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_LOCAL_STYLE/);
+  }
+  f.write(relative, '.app-example { color: red; }');
+  assert.equal(verifySurfaceAuthority(f.root).length, 1);
+});
+
+test('warm CSS audits use the current protected prefixes', t => {
+  const f = fixture(t);
+  f.write('apps/mobile/src/override.css', '.app-example { color: red; }');
+  verifySurfaceAuthority(f.root);
+  f.surface.protectedClasses.push('app-');
+  f.approveSynthetic();
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_LOCAL_STYLE/);
+});
+
+test('warm parsing and CSS audits cannot bypass containment after a file is replaced by a symlink', t => {
+  for (const relative of ['apps/desktop/src/Adapter.tsx', 'apps/mobile/src/safe.css']) {
+    const f = fixture(t);
+    if (relative.endsWith('.css')) f.write(relative, '.app-example { color: red; }');
+    verifySurfaceAuthority(f.root);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-ui-outside-'));
+    t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+    const original = path.join(f.root, relative);
+    const target = path.join(outside, path.basename(relative));
+    fs.copyFileSync(original, target);
+    fs.unlinkSync(original);
+    fs.symlinkSync(target, original);
+    assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_PATH_INVALID/);
   }
 });
 
