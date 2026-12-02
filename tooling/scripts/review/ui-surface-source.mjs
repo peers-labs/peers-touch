@@ -6,6 +6,9 @@ import postcss from 'postcss';
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 export const ts = require('typescript');
 export const unparen = node => ts.isParenthesizedExpression(node) ? unparen(node.expression) : node;
+const sources = new Map();
+const checkers = new WeakMap();
+const sourceLimit = 128;
 
 export function visit(node, action) {
   action(node);
@@ -18,19 +21,32 @@ export function parseSource(root, relative) {
   const kind = extension === '.tsx' ? ts.ScriptKind.TSX
     : extension === '.jsx' ? ts.ScriptKind.JSX
       : ['.js', '.mjs', '.cjs'].includes(extension) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  const ast = ts.createSourceFile(full, fs.readFileSync(full, 'utf8'),
-    ts.ScriptTarget.Latest, true, kind);
+  // Always check containment and read current contents; timestamps are not authority.
+  const text = fs.readFileSync(full, 'utf8');
+  const previous = sources.get(full);
+  if (previous?.text === text && previous.kind === kind) {
+    sources.delete(full);
+    sources.set(full, previous);
+    return previous.ast;
+  }
+  const ast = ts.createSourceFile(full, text, ts.ScriptTarget.Latest, true, kind);
   if (ast.parseDiagnostics.length) reject('UI_SURFACE_ADAPTER_INVALID', `${relative}: invalid syntax`);
+  sources.delete(full);
+  sources.set(full, { text, kind, ast });
+  if (sources.size > sourceLimit) sources.delete(sources.keys().next().value);
   return ast;
 }
 
 /** Binding uses TS symbols, so a same-name parameter cannot impersonate an import. */
 export function sourceChecker(ast) {
+  if (checkers.has(ast)) return checkers.get(ast);
   const options = { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve };
   const host = ts.createCompilerHost(options);
   host.getSourceFile = file => file === ast.fileName ? ast : undefined;
   const program = ts.createProgram([ast.fileName], options, host);
-  return program.getTypeChecker();
+  const checker = program.getTypeChecker();
+  checkers.set(ast, checker);
+  return checker;
 }
 
 export function resolveImport(root, from, specifier) {
