@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
 from typing import Any
 
@@ -16,6 +17,26 @@ from tooling.acceptance.gates.chat.native_support import async_harness
 
 MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
 MAX_REPLAY_BYTES = 32 * 1024 * 1024
+
+
+def declared_public_social(source: dict[str, Any], resource: dict[str, Any]) -> bool:
+    """Match the declared public owner admitted by Portal's requiresCommonRow."""
+    namespace = resource.get("authorityNamespace")
+    if (source.get("sourceId") != "station.social.public"
+            or source.get("bindingId") != "social.station.public.read"
+            or not isinstance(namespace, str)
+            or not re.fullmatch(r"social:public:\S+", namespace)):
+        return False
+    anchor, parent = resource.get("anchor"), resource.get("parent")
+    if resource.get("kind") == "social-post":
+        return parent is None and (anchor is None or isinstance(anchor, dict)
+                                   and anchor.get("kind") == "post"
+                                   and anchor.get("id") == resource.get("id"))
+    return (resource.get("kind") == "social-comment"
+            and isinstance(anchor, dict) and anchor.get("kind") == "comment"
+            and anchor.get("id") == resource.get("id")
+            and isinstance(parent, dict) and parent.get("kind") == "social-post"
+            and parent.get("authorityNamespace") == namespace)
 
 
 def original_frame_transport(observation: dict[str, Any]) -> dict[str, Any]:
@@ -62,9 +83,10 @@ def original_frame_transport(observation: dict[str, Any]) -> dict[str, Any]:
         read = next(read for read in reads if read["requestId"] == association["requestId"])
         source_state = next(source for source in read["sources"]
                             if source["sourceId"] == association["sourceId"])
-        if source_state.get("noStore"):
-            # A complete row remains addressable. Only the verified common
-            # sample mapper may later install title/snippet/copy text.
+        if source_state.get("noStore") and not declared_public_social(
+                source_state, association["resource"]):
+            # Private and unknown sources need verified common sample text.
+            # The declared public owner retains its original presentation.
             row["title"] = ""
             row.pop("snippet", None)
             row.pop("copyText", None)
@@ -133,7 +155,7 @@ def qualified_original_action(before: dict[str, Any], after: dict[str, Any],
 
 
 def qualified_search_owner(owner: dict[str, Any]) -> dict[str, Any] | None:
-    """Keep the complete original read vector; omit no-store text in transport."""
+    """Keep original reads; omit private and unknown no-store plaintext."""
     observation = owner.get("readObservation")
     if (not owner.get("open") or not owner.get("currentIntent")
             or owner.get("status") != "ready" or not observation):
@@ -169,7 +191,7 @@ def qualified_search_owner(owner: dict[str, Any]) -> dict[str, Any] | None:
                    and row["resource"] == item["resource"])
         read = next(read for read in reads if read["requestId"] == row["requestId"])
         source = next(source for source in read["sources"] if source["sourceId"] == row["sourceId"])
-        if source.get("noStore"):
+        if source.get("noStore") and not declared_public_social(source, row["resource"]):
             # Original DOM/screenshot diagnostics remain with the native Gate.
             # Only the pre-write common input can later supply replay plaintext.
             item.pop("title", None)

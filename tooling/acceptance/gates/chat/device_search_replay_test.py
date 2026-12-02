@@ -52,8 +52,25 @@ def original_open(owner, index=1):
     }}
 
 
-def original_frame():
-    owner = replay.qualified_search_owner(search_owner())
+def public_search_owner(comment=False):
+    owner = search_owner()
+    row = owner["readObservation"]["rows"][0]
+    source = owner["readObservation"]["reads"][0]["sources"][0]
+    source.update({"sourceId": "station.social.public", "bindingId": "social.station.public.read",
+                   "noStore": True})
+    row["sourceId"] = source["sourceId"]
+    owner["page"]["items"][0]["sourceId"] = source["sourceId"]
+    resource = row["resource"]
+    resource["authorityNamespace"] = "social:public:station.example:18680"
+    if comment:
+        resource.update({"kind": "social-comment", "anchor": {"kind": "comment", "id": resource["id"]},
+                         "parent": {"kind": "social-post", "id": "parent",
+                                    "authorityNamespace": resource["authorityNamespace"]}})
+    return owner
+
+
+def original_frame(owner=None):
+    owner = replay.qualified_search_owner(owner if owner is not None else search_owner())
     displayed = [{
         "rowKey": row["rowKey"], "sourceId": row["sourceId"],
         "id": row["resource"]["id"], "kind": row["resource"]["kind"],
@@ -435,6 +452,52 @@ class OriginalReplayTests(unittest.TestCase):
         self.assertEqual(private["metaText"], "original author\ntime")
         self.assertEqual(public["copyText"], "title-0\nsnippet-0")
         self.assertEqual(set(transported), {"model", "labels", "theme"})
+
+    def test_declared_public_no_store_post_and_comment_keep_original_presentation(self):
+        for comment in (False, True):
+            owner = public_search_owner(comment)
+            before = copy.deepcopy(owner)
+            observation = original_frame(owner)
+            transported = replay.original_frame_transport(observation)
+            with self.subTest(comment=comment):
+                self.assertEqual(owner, before)
+                self.assertEqual(observation["owner"]["page"]["items"][0], owner["page"]["items"][0])
+                self.assertTrue(observation["owner"]["readObservation"]["reads"][0]["sources"][0]["noStore"])
+                private, public = transported["model"]["groups"][0]["rows"]
+                self.assertEqual(public["title"], "private diagnostic text")
+                self.assertEqual(public["snippet"], "private diagnostic snippet")
+                self.assertEqual(public["copyText"], "title-0\nsnippet-0")
+                self.assertEqual(private["title"], "")
+                self.assertNotIn("title", observation["owner"]["page"]["items"][1])
+
+    def test_no_store_public_lookalikes_still_require_common_sample_text(self):
+        for defect in ("source", "binding", "namespace", "kind", "anchor", "parent"):
+            owner = public_search_owner(comment=True)
+            row = owner["readObservation"]["rows"][0]
+            source = owner["readObservation"]["reads"][0]["sources"][0]
+            if defect == "source":
+                source["sourceId"] = "lookalike.public"
+                row["sourceId"] = source["sourceId"]
+                owner["page"]["items"][0]["sourceId"] = source["sourceId"]
+            elif defect == "binding":
+                source["bindingId"] = "lookalike.read"
+            elif defect == "namespace":
+                row["resource"]["authorityNamespace"] = "social:public:station example"
+            elif defect == "kind":
+                row["resource"]["kind"] = "message"
+            elif defect == "anchor":
+                row["resource"]["anchor"]["id"] = "different"
+            else:
+                row["resource"]["parent"]["authorityNamespace"] = "social:public:other.example"
+            observation = original_frame(owner)
+            transported = replay.original_frame_transport(observation)
+            with self.subTest(defect=defect):
+                self.assertNotIn("title", observation["owner"]["page"]["items"][0])
+                public = transported["model"]["groups"][0]["rows"][1]
+                self.assertEqual(public["title"], "")
+                self.assertNotIn("snippet", public)
+                self.assertNotIn("copyText", public)
+                self.assertFalse(public["copyable"])
 
     def test_frame_rejects_partial_wrong_query_filter_resource_and_changed_order(self):
         for change in ("order", "missing", "duplicate", "resource", "query", "displayed",
