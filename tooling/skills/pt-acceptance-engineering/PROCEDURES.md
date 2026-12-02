@@ -819,7 +819,7 @@ make status
 Focused development check:
 
 ```bash
-python3 tooling/scripts/acceptance-run.py --execution-policy development --gate <gate-id>
+python3 tooling/scripts/acceptance-run.py --execution-policy development --work-item <check-id> --gate <gate-id>
 ```
 
 Current closure:

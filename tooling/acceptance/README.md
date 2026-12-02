@@ -17,6 +17,12 @@ Framework self-tests prove framework conformance only. Harness observations,
 API success, command exit zero, prerequisite reuse, and Suite lifecycle
 conformance do not substitute for required UI or receiver-visible evidence.
 
+Swift resource packaging has a separate source Feature and Capability in
+`features/mobile-swift-resource-packaging.yaml` and
+`capabilities/mobile-swift-resource-packaging.yaml`. Its Gate is selected for
+packaging script changes. The native Mobile domain profile retains its own
+receiver proof; packaging script tests do not change that profile's proof claim.
+
 ## Ownership Map
 
 - `capabilities/`: business capabilities and required proof.

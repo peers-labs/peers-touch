@@ -3093,11 +3093,13 @@
     },
     {
       "id": "mobile-swift-resource-packaging",
-      "features": ["mobile-native-accessibility-performance"],
+      "features": ["mobile-swift-resource-packaging"],
       "when": {
         "paths": [
           "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.mjs",
-          "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.test.mjs"
+          "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.test.mjs",
+          "tooling/acceptance/features/mobile-swift-resource-packaging.yaml",
+          "tooling/acceptance/capabilities/mobile-swift-resource-packaging.yaml"
         ]
       },
       "require": ["mobile-swift-resource-packaging-source"]

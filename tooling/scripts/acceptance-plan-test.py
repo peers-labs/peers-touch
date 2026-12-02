@@ -76,7 +76,7 @@ class ChangedPathsTests(unittest.TestCase):
             makefile,
         )
         self.assertIn(
-            'acceptance-plan.py --root tooling/acceptance --range "$(ACCEPTANCE_RANGE)"',
+            'acceptance-plan.py --root tooling/acceptance $(ACCEPTANCE_RANGE_ARG)',
             makefile,
         )
         self.assertNotIn("--active-plan", makefile)
@@ -420,6 +420,17 @@ class BehaviorRuleTests(unittest.TestCase):
             [gate["id"] for gate in projection["selected_gates"]],
             ["mobile-swift-resource-packaging-source"],
         )
+        self.assertEqual(projection["impacted_features"], ["mobile-swift-resource-packaging"])
+        self.assertEqual(projection["unmapped_product_paths"], [])
+        capability = MODULE.load_json_yaml(
+            ROOT / "tooling/acceptance/capabilities/mobile-swift-resource-packaging.yaml",
+        )["capabilities"][0]
+        feature = MODULE.load_json_yaml(
+            ROOT / "tooling/acceptance/features/mobile-swift-resource-packaging.yaml",
+        )
+        self.assertEqual(capability["required_gates"], feature["required_gates"])
+        self.assertEqual(capability["evidence"]["proven_by"], feature["required_gates"])
+        self.assertEqual(capability["features"], [feature["id"]])
         for path in (
             "apps/mobile/src-tauri/gen/apple/Sources/peers-touch-mobile/main.mm",
             "apps/mobile/src-tauri/gen/apple/peers-touch-mobile.xcodeproj/project.pbxproj",

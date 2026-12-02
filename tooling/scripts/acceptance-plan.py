@@ -342,7 +342,7 @@ def plan(
     unmapped = []
     for feature_path in sorted((root / "features").glob("*.yaml")):
         feature = load_json_yaml(feature_path)
-        if not feature.get("product_area") or feature.get("id") == "acceptance-framework":
+        if feature.get("id") == "acceptance-framework":
             continue
         owned = [
             path for path in paths
@@ -412,12 +412,13 @@ def main() -> int:
             raise ExecutionPlanError(
                 PLAN_DRIFT, "--changed-file must exactly match the formal plan's real git changes",
             )
-        baseline = (args.diff_range or formal_plan.initial_head) if formal_plan else None
-        if baseline:
-            baseline = catalog_baseline(REPO_ROOT, baseline)
+        baseline = catalog_baseline(
+            REPO_ROOT,
+            args.diff_range or (formal_plan.initial_head if formal_plan else "HEAD"),
+        ) if gate_catalog_path(root) in paths else None
         catalog_changes = (
             changed_gate_ids(root, baseline)
-            if formal_plan and gate_catalog_path(root) in paths
+            if baseline
             else None
         )
         result = plan(

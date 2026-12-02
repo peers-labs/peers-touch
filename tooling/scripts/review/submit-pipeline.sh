@@ -17,7 +17,8 @@ usage() {
 Usage: submit-pipeline.sh [--base <base-ref>] [--range <git-range>]
   [--execution-plan <formal-plan>]
   --integration-plan <external-json> --integration-results <external-json>
-  --integration-review <external-json> [--skip-ci-gates]
+  --integration-review <external-json> [--acceptance-run <original-run-json>]
+  [--skip-ci-gates]
 
 Runs the submit-time review pipeline before creating or updating a PR/MR.
 Default base: origin/master when available, otherwise master.
@@ -31,6 +32,7 @@ integration_plan=""
 integration_results=""
 integration_review=""
 execution_plan="${PT_EXECUTION_PLAN:-}"
+acceptance_run=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -44,6 +46,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --execution-plan)
       execution_plan="${2:?missing --execution-plan value}"
+      shift 2
+      ;;
+    --acceptance-run)
+      acceptance_run="${2:?missing --acceptance-run value}"
       shift 2
       ;;
     --skip-ci-gates)
@@ -179,15 +185,19 @@ fi
 make acceptance-coverage-report
 echo
 echo "== Acceptance CI gates =="
-make acceptance-run-ci PLAN="$scope_plan"
+make acceptance-run-ci PLAN="$scope_plan" EXECUTION_PLAN= ACCEPTANCE_CLOSURE= ACCEPTANCE_POLICY=acceptance
 make acceptance-report
 
 echo
 echo "== Acceptance gap detector =="
+gap_run_args=()
+if [[ -n "$acceptance_run" ]]; then
+  gap_run_args+=(--run "$acceptance_run")
+fi
 python3 tooling/scripts/acceptance-gap-detect.py \
   --claim "Change range $diff_range is ready for PR review" \
   --range "$diff_range" \
-  --plan "$scope_plan"
+  --plan "$scope_plan" "${gap_run_args[@]}"
 
 echo
 echo "== Current integration admission =="

@@ -138,13 +138,17 @@ def resolve_changed_paths(
     )
 
 
-def formal_closure_paths(plan: dict[str, Any]) -> list[str] | None:
+def formal_closure_paths(
+    plan: dict[str, Any], diff_range: str | None = None,
+) -> list[str] | None:
     execution = plan.get("execution")
     if not isinstance(execution, dict):
         return None
     mode = execution.get("mode")
     if mode not in {"closure", "completion", "full"}:
         raise DetectorError("formal Acceptance plan has an invalid execution mode")
+    if diff_range is not None and execution.get("range") not in {None, diff_range}:
+        raise DetectorError("formal Acceptance projection does not match the explicit source range")
     formal_plan_ref = execution.get("formalPlan")
     if not isinstance(formal_plan_ref, str) or not formal_plan_ref:
         raise DetectorError(
@@ -193,7 +197,8 @@ def formal_closure_paths(plan: dict[str, Any]) -> list[str] | None:
         )
     try:
         return changed_paths_for_plan(
-            REPO_ROOT, formal_plan, mode, diff_range=execution.get("range"),
+            REPO_ROOT, formal_plan, mode,
+            diff_range=diff_range if diff_range is not None else execution.get("range"),
         )
     except ExecutionPlanError as error:
         raise DetectorError(f"cannot inspect formal source range: {error}") from error
@@ -224,6 +229,7 @@ def gate_entries(plan: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def canonical_plan_for_paths(
     paths: list[str], *, execution: dict[str, Any] | None = None,
+    diff_range: str = "HEAD",
 ) -> dict[str, Any]:
     planner_path = Path(__file__).with_name("acceptance-plan.py")
     spec = importlib.util.spec_from_file_location(
@@ -237,11 +243,11 @@ def canonical_plan_for_paths(
         spec.loader.exec_module(planner)
         root = REPO_ROOT / "tooling" / "acceptance"
         catalog_changes = None
-        if execution is not None and planner.gate_catalog_path(root) in paths:
-            formal = load_formal_plan(REPO_ROOT / execution["formalPlan"])
-            baseline = execution.get("range") or formal.initial_head
-            if not baseline:
-                raise DetectorError("formal catalog comparison requires a source range")
+        if planner.gate_catalog_path(root) in paths:
+            baseline = diff_range
+            if execution is not None:
+                formal = load_formal_plan(REPO_ROOT / execution["formalPlan"])
+                baseline = execution.get("range") or formal.initial_head or diff_range
             baseline = catalog_baseline(REPO_ROOT, baseline)
             catalog_changes = planner.changed_gate_ids(root, baseline)
         canonical = planner.plan(root, paths, catalog_changed_gate_ids=catalog_changes)
@@ -630,7 +636,7 @@ def detect(
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--claim", default="Current change is acceptance-ready")
-    parser.add_argument("--range", dest="diff_range", default="HEAD")
+    parser.add_argument("--range", dest="diff_range")
     parser.add_argument("--changed-file", action="append", default=[])
     parser.add_argument("--plan")
     parser.add_argument("--run")
@@ -680,9 +686,9 @@ def main() -> int:
                 contract = _load_contract(contract_path)
         source_commit, workspace_digest = current_source_identity()
         paths = resolve_changed_paths(
-            args.diff_range,
+            args.diff_range or plan.get("range") or "HEAD",
             args.changed_file,
-            formal_closure_paths(plan),
+            formal_closure_paths(plan, args.diff_range),
         )
         report = detect(
             claim=args.claim,
@@ -693,7 +699,10 @@ def main() -> int:
             source_commit=source_commit,
             workspace_digest=workspace_digest,
             contract=contract,
-            canonical_plan=canonical_plan_for_paths(paths, execution=plan.get("execution")),
+            canonical_plan=canonical_plan_for_paths(
+                paths, execution=plan.get("execution"),
+                diff_range=args.diff_range or plan.get("range") or "HEAD",
+            ),
         )
     except (DetectorError, EvidenceError) as error:
         sys.stderr.write(f"acceptance gap detector failed closed: {error}\n")

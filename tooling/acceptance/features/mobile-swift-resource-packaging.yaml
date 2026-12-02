@@ -1,0 +1,21 @@
+{
+  "id": "mobile-swift-resource-packaging",
+  "status": "active",
+  "product_area": "mobile",
+  "owners": [
+    "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.mjs",
+    "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.test.mjs"
+  ],
+  "truth_sources": ["Swift resource packaging script and current linked Cargo target resources"],
+  "required_gates": ["mobile-swift-resource-packaging-source"],
+  "acceptance": {
+    "source": [
+      "copy current linked target resources to the app bundle",
+      "reject missing, stale, host-only resources and failed Cargo builds"
+    ]
+  },
+  "negative": [
+    "script tests prove packaging behavior only",
+    "source proof must not replace simulator or native product journeys"
+  ]
+}

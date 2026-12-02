@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -105,6 +106,26 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
             self.assertNotEqual(missing.returncode, 0)
             self.assertIn("EXECUTION_PLAN is required", missing.stderr)
 
+    def test_make_default_cannot_hide_committed_formal_drift(self) -> None:
+        plan = self.legacy_plan(full=["a"])
+        (self.root / "b.txt").write_text("committed drift\n")
+        self.commit("undeclared product change")
+        for mode in ("completion", "full"):
+            result = self.call("make", f"acceptance-run-{mode}", f"EXECUTION_PLAN={plan}")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("ACCEPTANCE_PLAN_DRIFT", result.stderr)
+        self.assertFalse((self.root / "a.executed").exists())
+
+    def test_development_make_forwards_work_item(self) -> None:
+        (self.root / "a.txt").write_text("development change\n")
+        result = self.call(
+            "make", "acceptance-run", "ACCEPTANCE_POLICY=development",
+            "ACCEPTANCE_WORK_ITEM=fixture-development",
+        )
+        self.assert_ok(result)
+        self.assertIn('--work-item "fixture-development"', result.stdout)
+        self.assertTrue((self.root / "a.executed").exists())
+
     def test_projection_json_cannot_ignore_full_mode(self) -> None:
         self.output.write_text(json.dumps({"selected_gates": ["a"]}))
         result = self.fixture.runner("--plan", str(self.output), "--full")
@@ -135,6 +156,88 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         self.assertNotIn("--active-plan", result.stderr)
         self.assertFalse((self.root / "a.executed").exists())
 
+    def test_nested_make_submit_consumes_original_complete_run(self) -> None:
+        review = self.root / "tooling/scripts/review"
+        review.mkdir()
+        for name in ("submit-pipeline.sh",):
+            shutil.copy2(ROOT / "tooling/scripts/review" / name, review / name)
+        (review / "integration_review.py").write_text("raise SystemExit(0)\n")
+        (review / "run.sh").write_text("#!/bin/sh\nexit 0\n")
+        (review / "run.sh").chmod(0o755)
+        shutil.copy2(ROOT / "tooling/make/review.mk", self.root / "tooling/make/review.mk")
+        # Exercise real submit routing, Planner, Runner, and Gap. Unrelated
+        # quality/structure owners and integration topology have their own suites.
+        with (self.root / "Makefile").open("a") as handle:
+            handle.write(
+                "\ninclude tooling/make/review.mk\n"
+                "quality-evidence acceptance-validate acceptance-infra-validate "
+                "acceptance-coverage-report acceptance-report:\n\t@true\n"
+            )
+        self.fixture.definitions["b"]["tier"] = "local-evidence"
+        self.fixture.write_catalog()
+        self.commit("nested submit fixture")
+        self.baseline = self.fixture.git("rev-parse", "HEAD")
+        plan = self.legacy_plan()
+        self.rewrite_block(
+            Path(plan), "## Acceptance Execution",
+            lambda value: value.update(completion=["a", "b"]),
+        )
+        self.assert_ok(self.fixture.runner("--execution-plan", plan, "--full"))
+        original = Path(self.fixture.temporary.name) / "original-run.json"
+        capture = self.call(
+            sys.executable, "-c",
+            "import json; from pathlib import Path; "
+            "from tooling.acceptance.core import EvidenceStore; "
+            "s=EvidenceStore.from_environment(repo_root=Path.cwd()); "
+            "print(json.dumps(s.read_json(s.latest_artifact_ref('acceptance-run','run'))))",
+        )
+        self.assert_ok(capture)
+        original.write_text(capture.stdout)
+        result = self.call(
+            "make", "review-submit", f"EXECUTION_PLAN={plan}",
+            "REVIEW_BASE=HEAD", "REVIEW_RANGE=HEAD",
+            "INTEGRATION_PLAN=fixture", "INTEGRATION_RESULTS=fixture",
+            "INTEGRATION_REVIEW=fixture", f"ACCEPTANCE_RUN={original}",
+        )
+        self.assert_ok(result)
+        self.assertIn("submit-pipeline: pass", result.stdout)
+        self.assertNotIn("cannot be combined", result.stderr)
+        self.assertIn('"proofState": "PROVEN"', result.stdout)
+
+    def skill_commands(self, skill: str, replacements: dict[str, str]) -> list[list[str]]:
+        text = (ROOT / "tooling/skills" / skill / "SKILL.md").read_text()
+        block = re.search(r"```bash\n([\s\S]*?)\n```", text)[1]
+        commands = []
+        for line in block.replace("\\\n", "").splitlines():
+            if not line.startswith("python3 tooling/scripts/"):
+                continue
+            for placeholder, value in replacements.items():
+                line = line.replace(placeholder, shlex.quote(value))
+            argv = shlex.split(line)
+            argv[0] = sys.executable
+            commands.append(argv)
+        return commands
+
+    def test_pr_skill_preflight_executes_without_progress_completion(self) -> None:
+        commands = self.skill_commands("pt-github-pr", {})
+        self.assertEqual(len(commands), 1)
+        self.assert_ok(self.call(*commands[0]))
+
+    def test_release_skill_full_scope_reads_current_proof(self) -> None:
+        plan = self.legacy_plan()
+        commands = self.skill_commands("pt-github-release", {
+            "<completed-execution-plan>": plan,
+            "<release-base>...HEAD": f"{self.baseline}...HEAD",
+            "<external-full-projection.json>": str(self.output),
+        })
+        self.assertEqual(len(commands), 4)
+        for command in commands:
+            result = self.call(*command)
+            self.assert_ok(result)
+        self.assertEqual(json.loads(result.stdout)["proofState"], "PROVEN")
+        self.assertTrue((self.root / "a.executed").exists())
+        self.assertTrue((self.root / "b.executed").exists())
+
     def test_empty_obligations_are_skipped_without_pass(self) -> None:
         (self.root / "readme.md").write_text("documentation\n")
         self.assert_ok(self.planner())
@@ -157,7 +260,7 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         features = self.root / "tooling/acceptance/features"
         features.mkdir()
         (features / "fixture.yaml").write_text(json.dumps({
-            "id": "fixture-product", "product_area": "fixture", "owners": ["product/**"],
+            "id": "fixture-product", "domain": "fixture", "owners": ["product/**"],
         }))
         self.commit("declared product ownership")
         (self.root / "product").mkdir()
@@ -198,6 +301,55 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         )
         self.assert_ok(result)
         self.assertEqual(json.loads(result.stdout)["proofState"], "PROVEN")
+
+    def test_standalone_catalog_change_selects_only_changed_definitions(self) -> None:
+        registry = self.root / "tooling/acceptance/registry.yaml"
+        rules = json.loads(registry.read_text())
+        rules["rules"].append({
+            "id": "catalog", "when": {"paths": ["tooling/acceptance/gates.yaml"]},
+            "require": ["a", "b"],
+        })
+        registry.write_text(json.dumps(rules))
+        self.commit("catalog impact mapping")
+        baseline = self.fixture.git("rev-parse", "HEAD")
+        self.fixture.definitions["a"]["description"] = "changed source proof"
+        self.fixture.write_catalog()
+        self.assert_ok(self.planner())
+        self.assertEqual(
+            [gate["id"] for gate in json.loads(self.output.read_text())["selected_gates"]],
+            ["a"],
+        )
+        self.commit("changed catalog definition")
+        self.assert_ok(self.planner("--range", f"{baseline}...HEAD"))
+        self.assertEqual(
+            [gate["id"] for gate in json.loads(self.output.read_text())["selected_gates"]],
+            ["a"],
+        )
+        self.assert_ok(self.fixture.runner("--range", f"{baseline}...HEAD"))
+        result = self.call(
+            sys.executable, "tooling/scripts/acceptance-gap-detect.py",
+            "--range", f"{baseline}...HEAD", "--plan", str(self.output),
+        )
+        self.assert_ok(result)
+        self.assertEqual(json.loads(result.stdout)["proofState"], "PROVEN")
+
+    def test_formal_gap_rejects_conflicting_explicit_source_range(self) -> None:
+        plan = self.legacy_plan()
+        (self.root / "b.txt").write_text("committed product change\n")
+        self.commit("declared future Gate change")
+        for mode in ("completion", "full"):
+            self.assert_ok(self.fixture.runner(
+                "--execution-plan", plan, f"--{mode}", "--range", "HEAD",
+            ))
+            self.assert_ok(self.planner(
+                "--execution-plan", plan, f"--{mode}", "--range", "HEAD",
+            ))
+            result = self.call(
+                sys.executable, "tooling/scripts/acceptance-gap-detect.py",
+                "--range", f"{self.baseline}..HEAD", "--plan", str(self.output),
+            )
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("explicit source range", result.stderr)
 
     def test_three_dot_catalog_comparison_uses_git_merge_base(self) -> None:
         self.fixture.git("checkout", "-b", "feature")
@@ -276,6 +428,13 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         result = self.fixture.runner("--execution-plan", plan, "--closure", "primary-closure")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("explicit --range", result.stderr)
+        for target in ("acceptance-run", "acceptance-run-completion", "acceptance-run-full"):
+            arguments = ["make", target, f"EXECUTION_PLAN={plan}"]
+            if target == "acceptance-run":
+                arguments.append("ACCEPTANCE_CLOSURE=primary-closure")
+            result = self.call(*arguments)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("explicit --range", result.stderr)
         self.assert_ok(self.fixture.runner(
             "--execution-plan", plan, "--closure", "primary-closure", "--range", self.baseline,
         ))
