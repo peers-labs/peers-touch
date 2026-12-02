@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-14
+updated: 2026-11-17
 review-cadence: quarterly
-next-review: 2027-02-14
+next-review: 2027-02-17
 ---
 
 # UI Identity Components
@@ -55,6 +55,44 @@ Rules:
 - Action groups inside a row share one horizontal center line and one
   trailing edge (button bottoms and centers align); an action that floats
   off the shared line is a defect.
+- List and catalog rows keep meaning on the left and operations on the far
+  right of the row's content rail. Add, Remove and selection affordances
+  share that right edge across rows; they must not follow the intrinsic
+  width of the label or description.
+- A Switch inherits its host's cross-axis alignment and has a minimum 24px
+  pointer hit height; its visible track remains 36×20px.
+  Coarse-pointer input grows the hit target to 44×44px while retaining that track.
+  It must not force top alignment inside a
+  centered list/action row. Visible `label` text is optional; an instruction used
+  only as an accessible name belongs in `aria-label`.
+- A list choice uses a left-aligned primary label, optional secondary context,
+  and a stable selection track. It does not concatenate metadata into a
+  centered action caption. Web list actions consume the public
+  `contentAlign="start"` slot; menu ownership stays with the shared Menu.
+- A Select's accessible field name reaches its actual combobox trigger and
+  listbox, rather than only an outer container. Form-choice menus use an opaque
+  reading surface (`--pt-reading`, falling back to `--pt-surface`) so underlying
+  field text cannot mix with the option labels, including in a glass theme.
+- Select captions align to the leading content edge; their chevron occupies
+  a fixed trailing track at the opposite content edge. Long captions shrink
+  and ellipsize without moving the chevron; the full caption remains readable.
+  Form selects fill the field track, while ghost selects keep their row's
+  allocated width. Alignment belongs to the shared trigger's inner content
+  slot, not a page override on the outer button.
+- Collapsible and Accordion use the same leading 14px chevron and start-aligned
+  title track, with the shared small gap between them. Long titles wrap.
+  Panels keep the parent content's leading edge and shared top inset. Enter
+  and Space toggle; collapsed content leaves Tab navigation. Collapsing
+  preserves drafts and returns child focus to the trigger. Page code composes
+  peers-ui; it does not introduce native details/summary chrome.
+- Settings with dependency-disabled controls explain the missing dependency.
+  A prototype test cannot manufacture network/authentication success with a
+  timer; a supported local preview labels its simulation and requires the
+  corresponding explicit action.
+- Chat and Agent send actions use the same public `IconButton` recipe:
+  `iconId="send"`, `iconSize={16}`, `emphasis="primary"`,
+  `appearance="composer"` and default density.
+  Page CSS does not restyle their geometry or paint.
 - Across repeated rows, metadata and actions follow the list's shared
   tracks ([layout.md §3.1](./layout.md#31-symmetry-and-repeated-row-tracks)).
   Different action counts do not move time labels or primary content.
@@ -95,6 +133,46 @@ Rules:
 - Detail surfaces should not duplicate the same border hierarchy as list surfaces.
 - Nested cards are allowed only when each level has a separate user intent.
 - Card internal actions must align to the same action row model.
+- Settings navigation and the selected list item identify the current subject.
+  Do not repeat that subject as a detail heading or repeat a one-row label above
+  its card. Keep an accessible region name when the visible heading is omitted.
+  Subgroup headings remain when they distinguish separate user tasks. Explain
+  each setting once beside its control; retain prerequisites, state and recovery
+  guidance. Filters/search and creation/import actions share the `ListSection`
+  in-body toolbar: reading/filtering starts left, actions finish right.
+  A title-free action toolbar stays inside the related well, without an empty
+  title slot or a floating spacer row. Its divider is the only line before
+  the first ListRow; the row must not add a second adjacent hairline.
+  Tabs put related actions in their public
+  `extra` slot outside the tablist's keyboard and selection model.
+  Trailing card actions use `ListSection.footer`. The shared renderer owns
+  their vertical inset using `--pt-list-row-y`; painted controls must retain
+  that distance from the inner bottom edge in empty, disabled, pending and
+  completed states. A page-owned trailing flex group with only margin-top
+  does not establish card containment. Footer actions are bounded by the
+  available track width and can wrap. A flex-hosted container-query section
+  needs an allocated inline size; the base specimen must demonstrate that
+  allocation rather than allowing its text column to shrink to zero.
+  All Settings sections compose the same `ListSection` / `ListRow`; the
+  feature must not draw a second section/card/row implementation.
+  Display values use the row's value zone; configuration uses that zone for
+  its control; repeated entities use flat rows or one schema-driven table.
+  Multiline editing stacks intentionally; below a 480px section container,
+  configuration rows wrap only when the actual control and meaning do not
+  fit. A short Switch stays beside its label. Independent resource
+  forms use `Field` in a single 16px-gap column inside the shared Dialog.
+  Per-method form grids, nested entity cards, stretched charts and private
+  dialog field chrome are forbidden. A short page sizes to its actual content.
+- A record table defines its headers and cells through the same `DataTable`
+  column schema. A header names the primary field below it; a task name must
+  not sit under an Agent header. Data, dates, status and actions keep stable
+  tracks across all rows. Only actions and numeric quantities use right
+  alignment, with the matching header aligned identically.
+  Embedded tables reuse their parent's paper and hairlines. Below a 480px
+  table container, secondary fields may move into the primary cell's summary;
+  their headers and cells collapse together. Message content, approval state
+  and row actions remain available. Headless capability lists retain their
+  simpler row form, with common identity/type/action tracks.
 - Foreground identity elements that overlap a cover keep their separation
   contour visible on every edge and rounded corner. The cover, clipping, and
   transient menus must not erase it or hide the face. A separation ring is
@@ -167,6 +245,28 @@ Rules:
   Positioning measures layout dimensions independently of entrance transforms,
   and narrow panels wrap their cells rather than compressing or clipping them.
 - Menus need keyboard access and focus restoration.
+- Independent resource creation, import, joining, and multi-field editing use
+  the shared Dialog with labeled fields and Cancel/Save in its footer. Opening
+  a task must not insert a form above an existing list or move its rows.
+  Intrinsic row editing and adding an item inside an active draft (arguments,
+  key/value entries, tags) stay inside that editor. The accepted direct Agent
+  creation path keeps its full Profile editor.
+- Advanced configuration starts collapsed. Transport/auth switches preserve
+  inactive drafts, but Save commits only the selected configuration. Errors
+  inside a collapsed group reveal it. Escape/outside close retains the draft
+  for reopening; the explicit Cancel action discards it. These drafts remain
+  section-local in the prototype and are released when the section unmounts.
+- Assembly previews take raised/modal surface colors from the shared
+  `northStarVariables` palette after the legacy skin bridge. Light fallback
+  values must not overwrite dark roles in portaled Dialogs; verify text and
+  field-label contrast as well as geometry in each theme.
+- A Dialog task that navigates to a replacement surface supplies the public
+  `returnFocus` resolver; the Overlay Owner resolves it after close. Cancel
+  returns to the original trigger. App pages do not add competing focus timers.
+- Overlay triggers retain the consumer's original ref, including callback-ref
+  cleanup. Input triggers keep native focus and arrow-key editing; Escape
+  restores the live trigger, while outside click preserves the newly chosen
+  focus target.
 - Expanding a compact preview into a complete viewer replaces the preview
   with one dialog and retains the same data and row components. Search and
   pagination preserve the dialog's bounds; closing restores source focus.

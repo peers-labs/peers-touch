@@ -43,6 +43,7 @@
       "A submitted query can show mixed messages, public posts/comments and acquired private posts/comments with explicit source coverage",
       "Messages and Posts and comments filters isolate their declared kinds",
       "Opening a post or independent historical comment focuses the exact original target",
+      "From historical comment focus through original viewport acquisition and native capture, the target stays visible and focused inside the bounded Moments scroller",
       "Return preserves query, filter, selection and list position after current read validation",
       "Delete, revoke or block removes affected source content and makes an old result reference unavailable",
       "An unavailable Social source leaves successful Messaging results usable and reports incomplete coverage",

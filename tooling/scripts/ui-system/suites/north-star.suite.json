@@ -15,15 +15,52 @@
       "packages/prototypes/shared/ui-system/settings/sections/GeneralSections.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/NetworkSections.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/AiSections.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/McpSection.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/McpServerDialog.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/mcp-config.ts",
       "packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/AdvancedSections.tsx",
+      "packages/prototypes/shared/ui-system/settings/advanced-copy.ts",
+      "packages/prototypes/shared/ui-system/settings/sections/StorageSection.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/FilesSection.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/FileDetailsDialog.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/file-preview.ts",
+      "packages/prototypes/shared/ui-system/settings/sections/file-context.ts",
+      "packages/prototypes/shared/ui-system/settings/sections/LogsSection.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/HelpSection.tsx",
+      "packages/prototypes/shared/ui-system/agent/conversation/useConversations.ts",
+      "packages/prototypes/shared/ui-system/agent/conversation/queue-state.ts",
+      "packages/prototypes/shared/ui-system/agent/conversation/composer-state.ts",
+      "packages/prototypes/shared/ui-system/agent/conversation/workspace-state.ts",
+      "packages/prototypes/shared/ui-system/agent/conversation/ComposerQueue.tsx",
+      "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
+      "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+      "packages/prototypes/shared/ui-system/agent/conversation/MessageBubble.tsx",
+      "packages/prototypes/shared/ui-system/agent/conversation/ResultView.tsx",
+      "packages/prototypes/shared/ui-system/agent/conversation/result-state.ts",
+      "packages/prototypes/shared/ui-system/agent/conversation/conversation-data.ts",
+      "packages/ui/web/src/content.tsx",
+      "packages/ui/web/src/reorderable.tsx",
+      "packages/prototypes/shared/ui-system/agent/types.ts",
       "packages/prototypes/shared/ui-system/settings/sections/LinkedDevices.tsx",
       "packages/prototypes/shared/ui-system/chat/MessageActions.tsx",
       "packages/prototypes/shared/ui-system/chat/chat.css",
       "packages/prototypes/shared/ui-system/settings/settings.css",
+      "packages/prototypes/shared/ui-system/agent/AgentFeature.tsx",
+      "packages/prototypes/shared/ui-system/agent/AgentListBody.tsx",
+      "packages/prototypes/shared/ui-system/agent/profile/AgentProfile.tsx",
+      "packages/prototypes/shared/ui-system/agent/profile/IdentitySection.tsx",
+      "packages/prototypes/shared/ui-system/agent/profile/ExtensionsSection.tsx",
+      "packages/prototypes/shared/ui-system/agent/profile/ExtensionPickerDialog.tsx",
+      "packages/prototypes/shared/ui-system/agent/profile/profile-data.ts",
+      "packages/ui/web/src/list.tsx",
+      "packages/ui/web/src/navigation.tsx",
       "tooling/scripts/ui-system/craft-battery.mjs",
       "packages/prototypes/shared/ui-system/search/GlobalSearchOverlay.tsx",
       "packages/prototypes/shared/ui-system/search/global-search.css",
+      "packages/ui/composite/src/search/GlobalSearchSurface.tsx",
+      "packages/ui/composite/src/search/search.types.ts",
+      "packages/ui/composite/src/search/search.css",
       "packages/prototypes/shared/ui-system/chat/ChatFeature.tsx"
     ]
   },
@@ -4827,13 +4864,88 @@
         {
           "op": "click",
           "target": "[data-profile-search]"
+        },
+        {
+          "op": "waitFor",
+          "target": ".sk-leaf-guide",
+          "state": "hidden"
+        },
+        {
+          "op": "expect",
+          "id": "closed-detail-is-inert",
+          "oracle": { "type": "attr", "target": ".sk-leaf-guide", "attr": "inert", "equals": "" }
+        },
+        {
+          "op": "expect",
+          "id": "search-input-focused",
+          "oracle": { "type": "exists", "scope": "global", "target": "[data-message-search] input:focus" }
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-action-id='search-messages.close']"
+        },
+        {
+          "op": "waitFor",
+          "scope": "global",
+          "target": "[data-message-search]",
+          "state": "hidden"
+        },
+        {
+          "op": "expect",
+          "id": "search-closed-without-focus-in-parked-detail",
+          "oracle": { "type": "missing", "target": ".sk-leaf-guide :focus" }
+        },
+        {
+          "op": "click",
+          "target": "[data-action-id='chat.open-info']"
+        },
+        {
+          "op": "waitFor",
+          "target": ".sk-leaf-guide:not([inert])",
+          "state": "visible"
+        },
+        {
+          "op": "expect",
+          "id": "detail-reopens",
+          "oracle": { "type": "visible", "target": "[data-detail-panel]" }
+        },
+        {
+          "op": "click",
+          "target": "[data-profile-search]"
+        },
+        {
+          "op": "waitFor",
+          "target": ".sk-leaf-guide",
+          "state": "hidden"
         }
       ],
       "oracles": [
         {
           "id": "sheet-closed",
-          "type": "missing",
-          "target": "[data-detail-panel]"
+          "type": "attr",
+          "target": ".sk-leaf-guide",
+          "attr": "data-drawn",
+          "equals": "false"
+        },
+        {
+          "id": "closed-detail-accessibility-hidden",
+          "type": "attr",
+          "target": ".sk-leaf-guide",
+          "attr": "aria-hidden",
+          "equals": "true"
+        },
+        {
+          "id": "closed-detail-is-inert-after-return",
+          "type": "attr",
+          "target": ".sk-leaf-guide",
+          "attr": "inert",
+          "equals": ""
+        },
+        {
+          "id": "search-input-focused-after-return",
+          "type": "exists",
+          "scope": "global",
+          "target": "[data-message-search] input:focus"
         },
         {
           "id": "search-dialog-open",
@@ -9319,11 +9431,11 @@
           "equals": "36px"
         },
         {
-          "id": "general-five-sides",
+          "id": "general-four-sides",
           "type": "count",
           "scope": "global",
           "target": ".sk-settings-sidebar [data-settings-section]",
-          "equals": 5
+          "equals": 4
         },
         {
           "id": "general-labels",
@@ -9432,6 +9544,213 @@
       ]
     },
     {
+      "id": "ui.prototype.north-star.settings-agent-ownership",
+      "title": "通用设置没有重复 Agent 管理，资料与绑定归现有 Profile",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='general']" }
+      ],
+      "oracles": [
+        { "id": "no-agent-settings-entry", "type": "missing", "target": "[data-settings-section='agents']" },
+        { "id": "no-second-agent-registry", "type": "missing", "target": "[data-agent-list], [data-agent-visibility-filter], [data-agent-effort], [data-agent-visibility-select]" },
+        { "id": "four-general-sections", "type": "count", "target": ".sk-settings-sidebar [data-settings-section]", "equals": 4 },
+        { "id": "shared-grammar", "type": "craftBattery" }
+      ],
+      "finalizers": []
+    },
+    {
+      "id": "ui.prototype.north-star.agent-profile-ownership",
+      "title": "同一 Agent Profile 维护资料与 Skill/MCP，切换隔离并保留原任务草稿",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='agent']" },
+        { "op": "click", "target": "[data-action-id='agent.roster.select.agent-dogfood']" },
+        { "op": "click", "target": "[data-action-id='agent.topic.select.topic-dogfood']" },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "Profile ownership regression draft" },
+        { "op": "click", "target": "[data-action-id='agent.roster.menu.agent-dogfood']" },
+        { "op": "clickGlobal", "target": "[data-action-id='agent.row.profile.agent-dogfood']" },
+        { "op": "type", "target": "[data-pt-agent-profile-title='agent-dogfood']", "value": "Profile owner check" },
+        { "op": "type", "target": ".pa-profile__description", "value": "资料与能力归同一个 Agent。" },
+        { "op": "type", "target": "[data-pt-doc-input='soulMd']", "value": "# Profile owner SOUL" },
+        { "op": "click", "target": ".pa-profile [role='tab']:text-is('扩展')" },
+        { "op": "click", "target": "[data-pt-extension-add='skill']" },
+        { "op": "clickGlobal", "target": "[data-pt-extension-catalog='skill.proto-review']" },
+        { "op": "click", "target": "[data-pt-extension-add='mcp']" },
+        { "op": "clickGlobal", "target": "[data-pt-extension-catalog='mcp.browser-cdp']" },
+        { "op": "click", "target": "[data-pt-extension-switch='skill.proto-review']" },
+        { "op": "click", "target": "[data-action-id='agent.roster.menu.agent-assistant']" },
+        { "op": "clickGlobal", "target": "[data-action-id='agent.row.profile.agent-assistant']" },
+        { "op": "expect", "id": "other-agent-identity", "oracle": { "type": "attr", "target": "[data-pt-agent-profile-title='agent-assistant']", "attr": "value", "equals": "assistant" } },
+        { "op": "expect", "id": "other-agent-document-isolated", "oracle": { "type": "textNotContains", "target": "[data-pt-doc-input='soulMd']", "contains": "Profile owner SOUL" } },
+        { "op": "click", "target": ".pa-profile [role='tab']:text-is('扩展')" },
+        { "op": "expect", "id": "other-agent-bindings-isolated", "oracle": { "type": "missing", "target": ".pa-profile [data-pt-extension='skill.proto-review'], .pa-profile [data-pt-extension='mcp.browser-cdp']" } },
+        { "op": "expect", "id": "other-agent-original-bindings", "oracle": { "type": "count", "target": ".pa-profile [data-pt-extension]", "equals": 2 } },
+        { "op": "click", "target": "[data-action-id='agent.roster.menu.agent-dogfood']" },
+        { "op": "clickGlobal", "target": "[data-action-id='agent.row.profile.agent-dogfood']" },
+        { "op": "expect", "id": "identity-retained", "oracle": { "type": "attr", "target": "[data-pt-agent-profile-title='agent-dogfood']", "attr": "value", "equals": "Profile owner check" } },
+        { "op": "expect", "id": "description-retained", "oracle": { "type": "textContains", "target": ".pa-profile__description", "contains": "资料与能力归同一个 Agent。" } },
+        { "op": "expect", "id": "document-retained", "oracle": { "type": "textContains", "target": "[data-pt-doc-input='soulMd']", "contains": "Profile owner SOUL" } },
+        { "op": "click", "target": ".pa-profile [role='tab']:text-is('扩展')" },
+        { "op": "expect", "id": "bound-skill-toggle-retained", "oracle": { "type": "attr", "target": "[data-pt-extension-switch='skill.proto-review']", "attr": "aria-checked", "equals": "false" } },
+        { "op": "expect", "id": "bound-mcp-retained", "oracle": { "type": "exists", "target": "[data-pt-extension='mcp.browser-cdp']" } },
+        { "op": "click", "target": "[data-pt-extension-remove='mcp.browser-cdp']" },
+        { "op": "expect", "id": "remove-only-selected-binding", "oracle": { "type": "missing", "target": ".pa-profile [data-pt-extension='mcp.browser-cdp']" } },
+        { "op": "click", "target": "[data-pt-agent-profile-back]" }
+      ],
+      "oracles": [
+        { "id": "return-to-original-task", "type": "textContains", "target": ".pa-conversation__heading", "contains": "dogfood real worktree" },
+        { "id": "composer-draft-retained", "type": "textContains", "target": "[data-pt-agent-composer-input]", "contains": "Profile ownership regression draft" }
+      ],
+      "finalizers": []
+    },
+    {
+      "id": "ui.prototype.north-star.agent-queue-order-edit",
+      "title": "输入框上方紧凑队列：键盘换序、插队和原 composer 编辑保留草稿",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='agent']" },
+        { "op": "click", "target": "[data-action-id='agent.roster.select.agent-dogfood']" },
+        { "op": "click", "target": "[data-action-id='agent.topic.select.topic-dogfood']" },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "当前执行" },
+        { "op": "press", "key": "Enter" },
+        { "op": "waitFor", "target": "[data-pt-agent-stop]" },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "等待 A" },
+        { "op": "press", "key": "Enter" },
+        { "op": "click", "target": "[data-action-id='queue.pause']" },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "等待 B" },
+        { "op": "press", "key": "Enter" },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "等待 C" },
+        { "op": "press", "key": "Enter" },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "保留原草稿" },
+        { "op": "focus", "target": "[data-reorder-item]:nth-child(3) [data-action-id$='.handle']" },
+        { "op": "press", "key": "Space" },
+        { "op": "press", "key": "ArrowUp" },
+        { "op": "press", "key": "ArrowUp" },
+        { "op": "press", "key": "Space" },
+        { "op": "expect", "id": "keyboard-order", "oracle": { "type": "textEquals", "target": "[data-reorder-item]:first-child .pa-composer-queue__text", "equals": "等待 C" } },
+        { "op": "focus", "target": "[data-reorder-item]:last-child [data-action-id$='.handle']" },
+        { "op": "press", "key": "Space" },
+        { "op": "press", "key": "ArrowUp" },
+        { "op": "press", "key": "Escape" },
+        { "op": "expect", "id": "cancel-preview", "oracle": { "type": "textEquals", "target": "[data-reorder-item]:last-child .pa-composer-queue__text", "equals": "等待 B" } },
+        { "op": "click", "target": "[data-reorder-item]:last-child [data-action-id^='queue.run-now.']" },
+        { "op": "expect", "id": "run-immediately", "oracle": { "type": "textContains", "target": "[data-pt-agent-message='user']:nth-last-child(2) .pa-msg__text", "contains": "等待 B" } },
+        { "op": "expect", "id": "remaining-order", "oracle": { "type": "textEquals", "target": "[data-reorder-item]:first-child .pa-composer-queue__text", "equals": "等待 C" } },
+        { "op": "click", "target": "[data-reorder-item]:last-child [data-action-id^='queue.edit.']" },
+        { "op": "expect", "id": "main-composer-editor", "oracle": { "type": "textEquals", "target": "[data-pt-agent-composer-input]", "equals": "等待 A" } },
+        { "op": "expect", "id": "edit-pauses-admission", "oracle": { "type": "disabled", "target": "[data-action-id='queue.pause']" } },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "等待 A 已编辑" },
+        { "op": "press", "key": "Enter" },
+        { "op": "expect", "id": "same-position-save", "oracle": { "type": "textEquals", "target": "[data-reorder-item]:last-child .pa-composer-queue__text", "equals": "等待 A 已编辑" } },
+        { "op": "click", "target": "[data-reorder-item]:first-child [data-action-id^='queue.edit.']" },
+        { "op": "type", "target": "[data-pt-agent-composer-input]", "value": "取消编辑" },
+        { "op": "click", "target": "[data-action-id='queue.edit.cancel']" },
+        { "op": "click", "target": "[data-action-id='queue.expand']" },
+        { "op": "expect", "id": "collapsed-queue-rounded", "oracle": { "type": "computedStyle", "target": "[data-pt-composer-queue] .pt-list-body", "prop": "borderTopLeftRadius", "equals": "999px" } },
+        { "op": "expect", "id": "collapsed-no-straight-top-divider", "oracle": { "type": "computedStyle", "target": "[data-pt-composer-queue] .pt-list-footer", "prop": "borderTopWidth", "equals": "0px" } },
+        { "op": "click", "target": "[data-action-id='queue.expand']" }
+      ],
+      "oracles": [
+        { "id": "two-pending-entries", "type": "count", "target": "[data-reorder-item]", "equals": 2 },
+        { "id": "compact-public-list", "type": "count", "target": "[data-pt-composer-queue].pt-list-section[data-inset=true] .pt-reorderable[data-density=compact]", "equals": 1 },
+        { "id": "waiting-footer", "type": "textContains", "target": "[data-pt-composer-queue] .pt-list-footer", "contains": "已暂停 · 2" },
+        { "id": "original-draft-restored", "type": "textEquals", "target": "[data-pt-agent-composer-input]", "equals": "保留原草稿" },
+        { "id": "cancel-preserves-item", "type": "textEquals", "target": "[data-reorder-item]:first-child .pa-composer-queue__text", "equals": "等待 C" },
+        { "id": "shared-grammar", "type": "craftBattery" }
+      ],
+      "finalizers": []
+    },
+    {
+      "id": "ui.prototype.north-star.agent-result-review",
+      "title": "结果正文、文件聚合、折叠、差异与底部操作",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='agent']" },
+        { "op": "click", "target": "[data-action-id='agent.roster.select.agent-assistant']" },
+        { "op": "click", "target": "[data-action-id='agent.topic.select.topic-writing']" },
+        { "op": "expect", "id": "rich-result", "oracle": { "type": "textContains", "target": ".pa-msg__markdown", "contains": "本期决定" } },
+        { "op": "expect", "id": "file-rows", "oracle": { "type": "count", "target": "[data-pt-result-file]", "equals": 3 } },
+        { "op": "click", "target": "[data-action-id='agent.result.collapse.m-short-2']" },
+        { "op": "expect", "id": "collapsed", "oracle": { "type": "count", "target": "[data-pt-result-file]", "equals": 0 } },
+        { "op": "click", "target": "[data-action-id='agent.result.collapse.m-short-2']" },
+        { "op": "click", "target": "[data-pt-result-file='docs/reports/agent-weekly.md'] button" },
+        { "op": "waitFor", "target": "[data-pt-agent-result-review] .pt-code-diff", "scope": "global" },
+        { "op": "expect", "id": "actual-diff", "oracle": { "type": "textContains", "target": "[data-pt-agent-result-review] .pt-code-diff", "contains": "Agent 周报", "scope": "global" } },
+        { "op": "click", "target": "[data-action-id='dialog.close']", "scope": "global" },
+        { "op": "waitFor", "target": "[data-pt-agent-result-review]", "state": "detached", "scope": "global" },
+        { "op": "click", "target": "[data-action-id='agent.result.review.m-short-2']" },
+        { "op": "waitFor", "target": "[data-pt-agent-result-review]", "scope": "global" },
+        { "op": "expect", "id": "all-diffs", "oracle": { "type": "count", "target": "[data-pt-agent-result-review] .pt-code-diff", "equals": 3, "scope": "global" } },
+        { "op": "click", "target": "[data-action-id='dialog.close']", "scope": "global" },
+        { "op": "waitFor", "target": "[data-pt-agent-result-review]", "state": "detached", "scope": "global" },
+        { "op": "click", "target": "[data-action-id='agent.result.up.m-short-2']" },
+        { "op": "expect", "id": "feedback-state", "oracle": { "type": "attr", "target": "[data-action-id='agent.result.up.m-short-2']", "attr": "aria-pressed", "equals": "true" } }
+      ],
+      "oracles": [
+        { "id": "result-actions", "type": "count", "target": "[data-pt-agent-result-actions='m-short-2'] button", "equals": 7 },
+        { "id": "body-without-shadow", "type": "computedStyle", "target": ".pa-msg__bubble--assistant", "prop": "boxShadow", "equals": "none" },
+        { "id": "shared-grammar", "type": "craftBattery" }
+      ],
+      "finalizers": []
+    },
+    {
+      "id": "ui.prototype.north-star.settings-voice-deferred",
+      "title": "语音输入暂缓：AI 设置移除入口，模型仍正常可用",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='ai']" },
+        { "op": "click", "target": "[data-settings-section='models']" }
+      ],
+      "oracles": [
+        { "id": "speech-input-entry-removed", "type": "count", "target": "[data-settings-section='voice']", "equals": 0 },
+        { "id": "speech-input-controls-removed", "type": "count", "target": "[data-voice-provider], [data-voice-language], [data-voice-auto-stop]", "equals": 0 },
+        { "id": "models-remain-active", "type": "attr", "target": "[data-settings-section='models']", "attr": "aria-current", "equals": "page" },
+        { "id": "shared-grammar", "type": "craftBattery" }
+      ],
+      "finalizers": []
+    },
+    {
+      "id": "ui.prototype.north-star.settings-tools",
+      "title": "工具：共享表头与条目，审批状态保留",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='advanced']" },
+        { "op": "click", "target": "[data-settings-section='tools']" }
+      ],
+      "oracles": [
+        { "id": "registry", "type": "count", "target": "[data-tool-id]", "equals": 7 },
+        { "id": "shared-grammar", "type": "craftBattery" }
+      ]
+    },
+    {
+      "id": "ui.prototype.north-star.settings-files",
+      "title": "Desktop 文件：名称、分类、所属群/用户/帖子筛选，上传与删除恢复",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='advanced']" },
+        { "op": "click", "target": "[data-settings-section='files']" }
+      ],
+      "oracles": [
+        { "id": "file-registry", "type": "count", "target": "[data-file-id]", "equals": 3 },
+        { "id": "upload-in-toolbar", "type": "count", "target": ".pt-list-toolbar [data-action-id='files.upload']", "equals": 1 },
+        { "id": "name-search", "type": "count", "target": "[data-files-name-filter]", "equals": 1 },
+        { "id": "classification-and-context", "type": "count", "target": "[data-files-category-filter], [data-files-context-filter]", "equals": 2 },
+        { "id": "admin-filters-retired", "type": "count", "target": "[data-files-bucket-filter], [data-files-mime-filter]", "equals": 0 },
+        { "id": "context-column", "type": "textContains", "target": "[data-files-list] thead", "contains": "所属" },
+        { "id": "shared-grammar", "type": "craftBattery" }
+      ],
+      "finalizers": [
+        { "op": "click", "target": "[data-action-id='files.delete-f1']" },
+        { "op": "clickGlobal", "target": "[data-action-id='files.delete-confirm']" },
+        { "op": "click", "target": "[data-files-include-deleted]" },
+        { "op": "click", "target": "[data-action-id='files.restore-f1']" }
+      ]
+    },
+    {
       "id": "ui.prototype.north-star.settings-account",
       "title": "增量23：账号=身份/公开资料/关系；安静复制钮、标签回车添加、链接增删、黑名单展开与解除",
       "level": "L3_DYNAMIC",
@@ -9504,7 +9823,7 @@
         {
           "id": "two-quiet-copy",
           "type": "count",
-          "target": ".sk-identity-field .pt-icon-button",
+          "target": ".sk-identity-field [data-action-id^='account.copy-']",
           "gte": 2
         },
         {
@@ -9694,6 +10013,20 @@
       ]
     },
     {
+      "id": "ui.prototype.north-star.settings-recovery-card-boundary",
+      "title": "恢复卡片：未生成密钥的禁用按钮保留内部下边距",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='general']" },
+        { "op": "click", "target": "[data-settings-section='privacy']" }
+      ],
+      "oracles": [
+        { "id": "initial-backup-disabled", "type": "attr", "target": "[data-action-id='security.backup-create']", "attr": "aria-disabled", "equals": "true" },
+        { "id": "card-edge-containment", "type": "craftBattery" }
+      ]
+    },
+    {
       "id": "ui.prototype.north-star.settings-privacy-recovery",
       "title": "增量23：隐私与安全=PIN/自动锁定/可见性 + 24 词恢复密钥全链（生成→备份→恢复门槛）",
       "level": "L3_DYNAMIC",
@@ -9737,6 +10070,11 @@
         {
           "op": "wait",
           "ms": 800
+        },
+        {
+          "op": "expect",
+          "id": "generated-backup-card-edge",
+          "oracle": { "type": "craftBattery" }
         },
         {
           "op": "clickGlobal",
@@ -9801,10 +10139,10 @@
           "target": ".sk-settings-section:has(.sk-recovery-state) .pt-alert"
         },
         {
-          "id": "restore-entry-in-section-header",
+          "id": "restore-entry-in-section-toolbar",
           "type": "exists",
           "scope": "global",
-          "target": ".sk-settings-section-extra [data-action-id='security.restore-open']"
+          "target": ".pt-list-toolbar [data-action-id='security.restore-open']"
         }
       ],
       "finalizers": [
@@ -10267,7 +10605,7 @@
         {
           "id": "five-rows-first-page",
           "type": "count",
-          "target": ".sk-device-list .sk-device-row:not(.is-head)",
+          "target": "[data-device-count] tbody tr",
           "equals": 5
         },
         {
@@ -10376,6 +10714,26 @@
       ]
     },
     {
+      "id": "ui.prototype.north-star.settings-federation-leave",
+      "title": "联邦退出：公共确认弹窗，取消保留原列表和已展开详情",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='network']" },
+        { "op": "click", "target": "[data-settings-section='federation']" },
+        { "op": "click", "target": ".sk-federation-list [role='button']:first-child" },
+        { "op": "click", "target": "[data-leave-federation]" },
+        { "op": "clickGlobal", "target": "[data-action-id='federation.leave-cancel']" }
+      ],
+      "oracles": [
+        { "id": "membership-retained", "type": "count", "target": ".sk-federation-list [role='button']", "equals": 3 },
+        { "id": "detail-retained", "type": "exists", "target": ".sk-federation-detail" },
+        { "id": "confirmation-closed", "type": "missing", "scope": "global", "target": "[data-leave-confirm]" },
+        { "id": "shared-grammar", "type": "craftBattery" }
+      ],
+      "finalizers": []
+    },
+    {
       "id": "ui.prototype.north-star.settings-federation",
       "title": "增量23：网络›联邦——3 种子卡可展开、加入新联邦校验后变 4 张",
       "level": "L3_DYNAMIC",
@@ -10419,6 +10777,7 @@
         {
           "op": "type",
           "target": "[data-fed-endpoint]",
+          "scope": "global",
           "value": "https://neigh.example.com"
         },
         {
@@ -10460,7 +10819,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-providers",
-      "title": "增量23：AI›供应商——4 个供应商、选中态、密钥字段、模型行真实存在",
+      "title": "AI›供应商：4 个消费目录、选中态、模型开关；连接凭据由 Dashboard 管理",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10491,7 +10850,7 @@
           "id": "first-active",
           "type": "attr",
           "target": "[data-provider='openai']",
-          "attr": "aria-pressed",
+          "attr": "aria-expanded",
           "equals": "true"
         },
         {
@@ -10501,8 +10860,8 @@
           "gte": 2
         },
         {
-          "id": "api-key-field",
-          "type": "exists",
+          "id": "no-client-api-key-owner",
+          "type": "missing",
           "target": "[aria-label='API Key']"
         }
       ],
@@ -10527,7 +10886,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-models",
-      "title": "增量23：AI›模型——默认模型选择器存在且含已启用模型",
+      "title": "AI›模型：默认选择器具名，菜单只消费已启用对话模型，公共表面不透明",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10553,16 +10912,50 @@
         {
           "op": "wait",
           "ms": 150
+        },
+        {
+          "op": "click",
+          "target": "[role='combobox'][aria-label='默认模型']"
         }
       ],
       "oracles": [
         {
           "id": "default-model-select",
           "type": "exists",
-          "target": "[aria-label='默认模型']"
+          "target": "[role='combobox'][aria-label='默认模型']"
+        },
+        {
+          "id": "enabled-chat-option",
+          "type": "textContains",
+          "scope": "global",
+          "target": "[role='listbox'][aria-label='默认模型']",
+          "contains": "gpt-5.4"
+        },
+        {
+          "id": "embedding-not-a-chat-default",
+          "type": "textNotContains",
+          "scope": "global",
+          "target": "[role='listbox'][aria-label='默认模型']",
+          "contains": "embedding"
+        },
+        {
+          "id": "image-not-a-chat-default",
+          "type": "textNotContains",
+          "scope": "global",
+          "target": "[role='listbox'][aria-label='默认模型']",
+          "contains": "dall-e"
+        },
+        {
+          "id": "shared-menu-paint",
+          "type": "craftBattery",
+          "root": "body"
         }
       ],
       "finalizers": [
+        {
+          "op": "press",
+          "key": "Escape"
+        },
         {
           "op": "clickGlobal",
           "target": "[data-settings-group='general']"
@@ -10571,7 +10964,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-discover",
-      "title": "增量23：AI›发现——3 个扩展包，卸载后出现安装按钮并可还原",
+      "title": "AI›发现：与技能/MCP 共用能力列表排版，搜索留有内边距，安装/卸载可读回",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10618,6 +11011,43 @@
           "id": "uninstalled-becomes-install",
           "type": "exists",
           "target": "[data-package='source-reader'] [data-action-id='discover.source-reader.install']"
+        },
+        {
+          "id": "semantic-icon-track",
+          "type": "count",
+          "target": "[data-package] > svg",
+          "equals": 3
+        },
+        {
+          "id": "kind-is-identity-metadata",
+          "type": "count",
+          "target": "[data-package] .sk-package-name .pt-tag",
+          "equals": 3
+        },
+        {
+          "id": "one-trailing-action-cluster-per-row",
+          "type": "count",
+          "target": "[data-package] .sk-package-actions",
+          "equals": 3
+        },
+        {
+          "id": "search-has-card-inset",
+          "type": "computedStyle",
+          "target": ".pt-list-toolbar:has(.sk-discover-toolbar)",
+          "prop": "paddingTop",
+          "equals": "11px"
+        },
+        {
+          "id": "shared-capability-title-size",
+          "type": "computedStyle",
+          "target": "[data-package='source-reader'] strong",
+          "prop": "fontSize",
+          "equals": "13.5px"
+        },
+        {
+          "id": "discovery-shared-craft",
+          "type": "craftBattery",
+          "root": ".sk-settings"
         }
       ],
       "finalizers": [
@@ -10633,7 +11063,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-memory",
-      "title": "增量23：AI›记忆——启用开关、SQLite/Postgres 切换显示 DSN、双权重滑杆",
+      "title": "AI›个人记忆：使用许可、保留已有记忆、个人管理入口；管理参数不向普通用户暴露",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10670,10 +11100,9 @@
           "equals": "true"
         },
         {
-          "id": "backend-two",
-          "type": "count",
-          "target": "[aria-label='存储后端'] [data-action-id^='segment.']",
-          "equals": 2
+          "id": "no-admin-backend",
+          "type": "missing",
+          "target": "[aria-label='存储后端']"
         },
         {
           "id": "no-dsn-on-sqlite",
@@ -10681,10 +11110,16 @@
           "target": "[aria-label='PostgreSQL DSN']"
         },
         {
-          "id": "two-weights",
-          "type": "count",
-          "target": ".sk-weights input[type='range']",
-          "equals": 2
+          "id": "no-admin-weights",
+          "type": "missing",
+          "target": ".sk-weights input[type='range']"
+        },
+        {
+          "id": "personal-management-runtime-boundary",
+          "type": "attr",
+          "target": "[data-action-id='memory.manage']",
+          "attr": "aria-disabled",
+          "equals": "true"
         }
       ],
       "finalizers": [
@@ -10714,7 +11149,7 @@
         },
         {
           "op": "clickGlobal",
-          "target": "[aria-label='存储后端'] [data-action-id='segment.postgres']"
+          "target": "[data-memory='enabled']"
         },
         {
           "op": "wait",
@@ -10722,7 +11157,7 @@
         },
         {
           "op": "clickGlobal",
-          "target": "[aria-label='存储后端'] [data-action-id='segment.sqlite']"
+          "target": "[data-memory='enabled']"
         },
         {
           "op": "clickGlobal",
@@ -10761,7 +11196,7 @@
         },
         {
           "op": "click",
-          "target": "[data-skill-tabs] .sk-subtab:nth-child(3)"
+          "target": ".sk-skill-tabs [role='tab']:nth-child(3)"
         },
         {
           "op": "wait",
@@ -10780,7 +11215,7 @@
         {
           "id": "three-subtabs",
           "type": "count",
-          "target": "[data-skill-tabs] .sk-subtab",
+          "target": ".sk-skill-tabs [role='tab']",
           "equals": 3
         },
         {
@@ -10790,15 +11225,17 @@
           "target": "[data-skill] [data-action-id$='.install']"
         },
         {
-          "id": "import-disabled-empty",
-          "type": "attr",
+          "id": "import-task-dialog",
+          "type": "exists",
           "scope": "global",
-          "target": "[data-action-id='skill.import-confirm']",
-          "attr": "aria-disabled",
-          "equals": "true"
+          "target": "[role='dialog'] [data-skill-import]"
         }
       ],
       "finalizers": [
+        {
+          "op": "clickGlobal",
+          "target": "[data-action-id='skill.import-cancel']"
+        },
         {
           "op": "clickGlobal",
           "target": "[data-settings-group='general']"
@@ -10807,7 +11244,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-mcp",
-      "title": "增量23：AI›MCP——3 台服务器、添加表单真实增行、启停与删除",
+      "title": "AI›MCP：共享折叠保留草稿、下拉左右轨道、Dialog 创建本地服务器与删除",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10844,17 +11281,42 @@
         },
         {
           "op": "type",
-          "target": "[data-mcp-name]",
-          "value": "github",
+          "target": "[data-mcp-field='name']",
+          "value": "review_server",
           "scope": "global"
         },
         {
+          "op": "expect",
+          "id": "mcp-dialog-craft",
+          "oracle": { "type": "craftBattery", "root": ".pt-dialog:has([data-mcp-form])" }
+        },
+        {
           "op": "type",
-          "target": "[placeholder='npx @pt/mcp-xxx 或 https://…']",
-          "value": "npx -y @modelcontextprotocol/server-github"
+          "target": "[data-mcp-field='command']",
+          "scope": "global",
+          "value": "npx"
+        },
+        { "op": "clickGlobal", "target": ".pt-dialog .pt-collapsible-trigger" },
+        { "op": "type", "scope": "global", "target": "[data-mcp-field='cwd']", "value": "/docs/project space" },
+        { "op": "expect", "id": "mcp-advanced-shared-tracks", "oracle": { "type": "craftBattery", "root": ".pt-dialog:has([data-mcp-form])" } },
+        { "op": "expect", "id": "mcp-no-native-disclosure", "oracle": { "type": "missing", "scope": "global", "target": "[data-mcp-form] details,[data-mcp-form] summary" } },
+        { "op": "clickGlobal", "target": ".pt-dialog .pt-collapsible-trigger" },
+        { "op": "expect", "id": "mcp-collapsed-controls-hidden", "oracle": { "type": "missing", "scope": "global", "target": "[data-mcp-field='cwd']:visible" } },
+        { "op": "clickGlobal", "target": ".pt-dialog .pt-collapsible-trigger" },
+        { "op": "expect", "id": "mcp-reopened-draft-preserved", "oracle": { "type": "attr", "scope": "global", "target": "[data-mcp-field='cwd']", "attr": "value", "equals": "/docs/project space" } },
+        {
+          "op": "clickGlobal",
+          "target": "[data-action-id='mcp.args.add']"
+        },
+        {
+          "op": "type",
+          "scope": "global",
+          "target": "[aria-label='启动参数 1']",
+          "value": "/docs/project space"
         },
         {
           "op": "click",
+          "scope": "global",
           "target": "[data-action-id='mcp.add-confirm']"
         },
         {
@@ -10873,13 +11335,21 @@
         {
           "id": "new-server-row",
           "type": "exists",
-          "target": "[data-mcp='mcp-github']"
+          "scope": "global",
+          "target": "[data-mcp-server-name='review_server']"
+        },
+        {
+          "id": "argv-keeps-spaces",
+          "type": "textContains",
+          "scope": "global",
+          "target": "[data-mcp-server-name='review_server'] code",
+          "contains": "\"/docs/project space\""
         }
       ],
       "finalizers": [
         {
           "op": "clickGlobal",
-          "target": "[data-mcp='mcp-github'] [data-action-id$='.delete']"
+          "target": "[data-mcp-server-name='review_server'] [data-action-id$='.delete']"
         },
         {
           "op": "wait",
@@ -10902,6 +11372,9 @@
         { "op": "wait", "ms": 150 },
 
         { "op": "expect", "id": "two-bots", "oracle": { "type": "count", "scope": "global", "target": "[data-bot]", "equals": 2 } },
+        { "op": "expect", "id": "bots-use-shared-row", "oracle": { "type": "count", "scope": "global", "target": "[data-bot].pt-list-row", "equals": 2 } },
+        { "op": "expect", "id": "bots-no-duplicate-heading", "oracle": { "type": "missing", "scope": "global", "target": ".sk-settings-scroll .pt-list-heading" } },
+        { "op": "expect", "id": "one-toolbar-divider", "oracle": { "type": "computedStyle", "scope": "global", "target": "[data-bot='bot-build']", "prop": "borderTopWidth", "equals": "0px" } },
         { "op": "expect", "id": "build-active", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot='bot-build']", "contains": "运行中" } },
         { "op": "expect", "id": "release-disabled", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot='bot-release']", "contains": "已停用" } },
 
@@ -10941,11 +11414,19 @@
       ],
       "oracles": [
         {
+          "id": "bot-actions-share-baseline",
+          "type": "edgesAlign",
+          "scope": "global",
+          "target": "[data-action-id='bot.bot-build.rotate']",
+          "peer": "[data-action-id='bot.bot-build.revoke']",
+          "edge": "top"
+        },
+        {
           "id": "bot-rows-fluid-at-any-width",
           "type": "widthSweep",
           "from": 700, "to": 2880, "step": 24, "height": 900,
           "noOverflow": [".sk-settings-scroll"],
-          "singleLine": [".sk-bot-row .pt-tag", ".sk-bot-title strong", ".sk-bot-meta code"]
+          "singleLine": [".sk-bot-row .pt-tag", ".sk-bot-title .pt-text", ".sk-bot-meta code"]
         },
         {
           "id": "three-bots-after-create",
@@ -10977,7 +11458,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-lark",
-      "title": "增量23：通道›飞书——开通向导 3 步后变 2 通道；Bots 挂起说明保留",
+      "title": "通道›飞书：具名流程预览，手动扫码/完成后创建示例通道，真实授权仍未接入",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -11004,6 +11485,9 @@
           "op": "wait",
           "ms": 150
         },
+        { "op": "expect", "id": "lark-no-duplicate-heading", "oracle": { "type": "missing", "scope": "global", "target": ".sk-settings-scroll .pt-list-heading" } },
+        { "op": "expect", "id": "lark-use-shared-rows", "oracle": { "type": "count", "scope": "global", "target": "[data-channel-id].pt-list-row", "equals": 1 } },
+        { "op": "expect", "id": "lark-separate-configuration-rows", "oracle": { "type": "count", "scope": "global", "target": "[data-channel-setting].pt-list-row", "equals": 2 } },
         {
           "op": "click",
           "target": "[data-action-id='channel.add-open']"
@@ -11023,23 +11507,76 @@
           "target": "[data-action-id='channel.authorize']"
         },
         {
-          "op": "wait",
-          "ms": 2200
+          "op": "expect",
+          "id": "waiting-needs-explicit-action",
+          "oracle": {
+            "type": "exists",
+            "scope": "global",
+            "target": "[data-qr-phase='waiting']"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "no-automatic-authorization",
+          "oracle": {
+            "type": "count",
+            "scope": "global",
+            "target": "[data-channel-id]",
+            "equals": 1
+          }
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-action-id='channel.qr-simulate']"
+        },
+        {
+          "op": "expect",
+          "id": "scanned-phase",
+          "oracle": {
+            "type": "exists",
+            "scope": "global",
+            "target": "[data-qr-phase='scanned']"
+          }
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-action-id='channel.qr-simulate']"
+        },
+        {
+          "op": "expect",
+          "id": "done-phase",
+          "oracle": {
+            "type": "exists",
+            "scope": "global",
+            "target": "[data-qr-phase='done']"
+          }
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-action-id='channel.qr-simulate']"
         }
       ],
       "oracles": [
         {
+          "id": "channel-switches-share-trailing-edge",
+          "type": "edgesAlign",
+          "scope": "global",
+          "target": "[data-channel-setting='ch-lark-1.delivery'] .pt-switch",
+          "peer": "[data-channel-setting='ch-lark-1.inbound'] .pt-switch",
+          "edge": "right"
+        },
+        {
           "id": "two-after-wizard",
           "type": "count",
           "scope": "global",
-          "target": ".sk-channel-card",
+          "target": "[data-channel-id]",
           "equals": 2
         },
         {
           "id": "new-channel",
           "type": "textContains",
           "scope": "global",
-          "target": ".sk-channel-list",
+          "target": ".sk-settings-scroll",
           "contains": "hezuo"
         },
         {
@@ -11059,127 +11596,40 @@
     },
     {
       "id": "ui.prototype.north-star.settings-data-storage",
-      "title": "增量23：高级›数据与存储——4 条占用条、文件/导出诚实禁用、清缓存反馈、重置两段确认",
+      "title": "高级›数据存储：Desktop 四类用量、期限、清理确认与缓存读回",
       "level": "L3_DYNAMIC",
       "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='advanced']" },
+        { "op": "click", "target": "[data-action-id='storage.clear-cache']" },
+        { "op": "clickGlobal", "target": "[data-action-id='storage.confirm-apply']" },
         {
-          "op": "click",
-          "target": "[data-rail-target='settings']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        },
-        {
-          "op": "click",
-          "target": "[data-settings-group='advanced']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
+          "op": "expect",
+          "id": "cache-cleared-readback",
+          "oracle": {
+            "type": "textContains",
+            "scope": "global",
+            "target": "[data-storage-category='storage.cache']",
+            "contains": "0 MB"
+          }
         }
       ],
       "oracles": [
+        { "id": "four-categories", "type": "count", "target": "[data-storage-category]", "equals": 4 },
         {
-          "id": "four-buckets",
+          "id": "retention-presets",
           "type": "count",
-          "target": ".sk-storage-bar",
+          "target": "[aria-label='消息保留期限'] [data-action-id^='segment.']",
           "equals": 4
-        },
-        {
-          "id": "pending-file-actions",
-          "type": "count",
-          "target": "[data-action-id='storage.manage-files'][aria-disabled='true'], [data-action-id='storage.export'][aria-disabled='true']",
-          "equals": 2
         }
       ],
       "finalizers": [
-        {
-          "op": "click",
-          "target": "[data-action-id='storage.clear-cache']"
-        },
-        {
-          "op": "wait",
-          "ms": 100
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-reset-onboarding]"
-        },
-        {
-          "op": "wait",
-          "ms": 100
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='reset-onboarding-confirm']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-settings-group='general']"
-        }
-      ]
-    },
-    {
-      "id": "ui.prototype.north-star.settings-statistics",
-      "title": "增量23：高级›统计——4 汇总卡、4 周热力图 28 格、3 张榜单",
-      "level": "L3_DYNAMIC",
-      "operations": [
-        {
-          "op": "click",
-          "target": "[data-rail-target='settings']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        },
-        {
-          "op": "click",
-          "target": "[data-settings-group='advanced']"
-        },
-        {
-          "op": "wait",
-          "ms": 100
-        },
-        {
-          "op": "click",
-          "target": "[data-settings-section='statistics']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        }
-      ],
-      "oracles": [
-        {
-          "id": "four-cards",
-          "type": "count",
-          "target": ".sk-stat-card",
-          "equals": 4
-        },
-        {
-          "id": "heatmap-28",
-          "type": "count",
-          "target": ".sk-heatmap i",
-          "equals": 28
-        },
-        {
-          "id": "three-ranks",
-          "type": "count",
-          "target": ".sk-rank-card",
-          "equals": 3
-        }
-      ],
-      "finalizers": [
-        {
-          "op": "clickGlobal",
-          "target": "[data-settings-group='general']"
-        }
+        { "op": "clickGlobal", "target": "[data-settings-group='general']" }
       ]
     },
     {
       "id": "ui.prototype.north-star.settings-logs",
-      "title": "增量23：高级›日志——级别过滤、关键词过滤、8 条示例流",
+      "title": "高级›日志：Desktop 六级独立过滤、暂停、诊断信息与四列表格",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -11202,6 +11652,7 @@
           "op": "click",
           "target": "[data-settings-section='logs']"
         },
+        { "op": "click", "target": "[data-action-id='logs.pause']" },
         {
           "op": "wait",
           "ms": 150
@@ -11209,28 +11660,33 @@
       ],
       "oracles": [
         {
-          "id": "four-filters",
+          "id": "six-filters",
           "type": "count",
-          "target": "[data-log-filters] .sk-log-filter",
-          "equals": 4
+          "target": "[data-log-level]",
+          "equals": 6
         },
         {
-          "id": "eight-rows",
+          "id": "twelve-rows",
           "type": "count",
-          "target": ".sk-log-table .sk-log-line",
-          "equals": 8
+          "target": "[data-log-list] tbody tr",
+          "equals": 12
         },
         {
           "id": "head-columns",
           "type": "textContains",
-          "target": ".sk-log-head",
+          "target": "[data-log-list] thead",
           "contains": "来源"
+        },
+        {
+          "id": "shared-table-tracks",
+          "type": "craftBattery",
+          "root": "[data-log-list]"
         }
       ],
       "finalizers": [
         {
           "op": "clickGlobal",
-          "target": "[data-log-filters] .is-warn"
+          "target": "[data-action-id='logs.only-warnings']"
         },
         {
           "op": "wait",
@@ -11239,8 +11695,8 @@
         {
           "op": "type",
           "scope": "global",
-          "target": ".sk-log-filter-input",
-          "value": "Anthropic"
+          "target": "input[aria-label='过滤日志']",
+          "value": "retry"
         },
         {
           "op": "wait",
@@ -11286,13 +11742,18 @@
         {
           "id": "three-task-rows",
           "type": "count",
-          "target": ".sk-cron-registry-row",
+          "target": "[data-cron-registry] tbody tr",
           "equals": 3
+        },
+        {
+          "id": "shared-table-tracks",
+          "type": "craftBattery",
+          "root": "[data-cron-registry]"
         },
         {
           "id": "no-inline-toggles",
           "type": "count",
-          "target": ".sk-cron-registry .pt-switch",
+          "target": "[data-cron-registry] .pt-switch",
           "equals": 0
         },
         {
@@ -11319,7 +11780,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-command-palette",
-      "title": "增量23：高级›命令面板——打开对话框、过滤到单条、点击后关闭",
+      "title": "高级›命令面板：共用全局浮层、当前目录分组与实际设置路由",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -11357,47 +11818,55 @@
         {
           "op": "type",
           "scope": "global",
-          "target": ".sk-palette-input",
-          "value": "动态"
+          "target": "[data-command-palette] [data-global-search]",
+          "value": "不存在的命令"
         },
         {
           "op": "wait",
           "ms": 200
-        }
-      ],
-      "oracles": [
-        {
-          "id": "palette-open",
-          "type": "exists",
-          "scope": "global",
-          "target": "[data-command-palette]"
         },
         {
-          "id": "filter-one",
-          "type": "count",
+          "op": "expect",
+          "id": "palette-open",
+          "oracle": { "type": "exists", "scope": "global", "target": "[data-command-palette]" }
+        },
+        {
+          "op": "expect",
+          "id": "filter-empty",
+          "oracle": { "type": "exists", "scope": "global", "target": "[data-search-empty]" }
+        },
+        {
+          "op": "type",
           "scope": "global",
-          "target": ".sk-palette-item",
-          "equals": 1
-        }
-      ],
-      "finalizers": [
+          "target": "[data-command-palette] [data-global-search]",
+          "value": "设置"
+        },
         {
           "op": "clickGlobal",
-          "target": "[data-command-id='new-moment']"
+          "target": "[data-search-group='action'] [data-search-result='action']"
         },
         {
           "op": "wait",
           "ms": 150
         },
+        { "op": "waitFor", "scope": "global", "target": "[data-settings-section='account'][aria-current='page']" }
+      ],
+      "oracles": [
         {
-          "op": "clickGlobal",
-          "target": "[data-settings-group='general']"
-        }
-      ]
+          "id": "actual-account-route",
+          "type": "attr",
+          "scope": "global",
+          "target": "[data-settings-section='account']",
+          "attr": "aria-current",
+          "equals": "page"
+        },
+        { "id": "command-dialog-closed", "type": "missing", "scope": "global", "target": "[data-command-palette]" }
+      ],
+      "finalizers": []
     },
     {
       "id": "ui.prototype.north-star.settings-about",
-      "title": "增量23：高级›关于——版本四元信息、能力分组可展开且各含 4 项",
+      "title": "高级›帮助：浏览器事实、现有六个功能与原生重置边界",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -11424,10 +11893,7 @@
           "op": "wait",
           "ms": 150
         },
-        {
-          "op": "click",
-          "target": ".sk-about-group:first-child"
-        },
+        { "op": "click", "target": "[data-action-id='help.reset-open']" },
         {
           "op": "wait",
           "ms": 100
@@ -11438,23 +11904,23 @@
           "id": "version-present",
           "type": "textContains",
           "target": ".sk-settings-scroll",
-          "contains": "v0.9.2-beta"
+          "contains": "未连接 Desktop 版本"
         },
         {
-          "id": "four-groups",
+          "id": "six-functions",
           "type": "count",
-          "target": ".sk-about-group",
-          "equals": 4
+          "target": "[data-action-id^='help.']:not([data-action-id='help.search']):not([data-action-id='help.reset-open'])",
+          "equals": 6
         },
         {
-          "id": "expanded-four-items",
-          "type": "count",
+          "id": "native-reset-unavailable",
+          "type": "disabled",
           "scope": "global",
-          "target": ".sk-about-items span",
-          "equals": 4
+          "target": "[data-action-id='reset-onboarding-confirm']"
         }
       ],
       "finalizers": [
+        { "op": "clickGlobal", "target": "[data-action-id='reset-onboarding-cancel']" },
         {
           "op": "clickGlobal",
           "target": "[data-settings-group='general']"

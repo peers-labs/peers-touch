@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
+import { Button, Collapsible, Text } from '@peers-touch/ui';
 import {
-  Wrench,
   Loader2,
-  ChevronRight,
-  ChevronDown,
   CheckCircle2,
   XCircle,
   AlertTriangle,
@@ -26,10 +24,21 @@ import {
   reconnectAgentToolExecutor,
   resolveToolCallProjection,
   submitAgentToolDecision,
+  continueAgentWithoutTool,
   toolRuntime,
 } from '../../runtimes/toolRuntime';
 import { useTranslation } from 'react-i18next';
 import { ClarificationQuestion } from './ClarificationQuestion';
+import { readToolExecutionFailure } from '../../services/toolExecutionFailure';
+import { TurnArtifactBar } from './TurnArtifactBar';
+import { readToolExecutionProgress } from '../../services/toolExecutionProgress';
+import { readToolResultContents } from '../../services/toolResultContents';
+import { ToolResultContentsView } from './ToolResultContentsView';
+import { WorkspaceToolReadCard } from './WorkspaceToolReadCard';
+import { isWorkspaceSearch, readWorkspaceToolPresentation, workspaceToolSummary } from '../../services/toolWorkspacePresentation';
+import { parseDelegationResults } from '../../store/chat';
+import { usePortalStore } from '../../store/portal';
+import { readToolFileChanges } from '../../services/toolFileChanges';
 
 // LobeHub/antd Tag color values mapped to north-star status tones.
 type ToolTagTone = 'neutral' | 'success' | 'error' | 'warning' | 'processing';
@@ -75,6 +84,31 @@ function ToolGovernanceRow({ label, value }: { label: string; value: string }) {
       <span className="sc-tool-gov-row__value">{value}</span>
     </div>
   );
+}
+
+function ToolGovernanceDisclosure({ question, expiresAtLabel, children }: {
+  question: boolean;
+  expiresAtLabel: string;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation('chat');
+  const [open, setOpen] = useState(false);
+  const triggerProps = {
+    'aria-label': t('chat.message.toolCall.technicalDetails'),
+    'data-pt-agent-tool-governance-toggle': '',
+  };
+  if (!question) return children;
+  return <>
+    {expiresAtLabel && <ToolGovernanceRow
+      label={t('chat.message.toolCall.expiresAt')} value={expiresAtLabel}
+    />}
+    <Collapsible appearance="inline" density="compact" motion="height"
+      keepMounted={false} open={open} onOpenChange={setOpen}
+      title={t('chat.message.toolCall.technicalDetails')}
+      triggerProps={triggerProps}>
+      {children}
+    </Collapsible>
+  </>;
 }
 
 // --- Station builtin tool cards (web_fetch / todo) ---
@@ -366,7 +400,7 @@ function WorkspaceShellCard({ tool }: { tool: ToolCallInfo }) {
       <div className="sc-tool-row sc-tool-subcard__head">
         <TerminalSquare size={13} className="sc-tool-subcard__icon" />
         <span className="sc-tool-subcard__title">
-          {t('chat.message.toolCall.workspace.shell')}
+          {t(isWorkspaceSearch(tool) ? 'chat.message.toolCall.workspace.search' : 'chat.message.toolCall.workspace.shell')}
         </span>
         <code className="sc-tool-code">{[command, ...argList].join(' ')}</code>
         {typeof exitCode === 'number' && (
@@ -433,10 +467,13 @@ function delegationStatusTone(status: DelegationTaskInfo['status']): ToolTagTone
   if (status === 'completed') return 'success';
   if (status === 'failed') return 'error';
   if (status === 'timeout') return 'warning';
+  if (status === 'running') return 'processing';
   return 'neutral';
 }
 
-export function DelegationResultsBlock({ results }: { results: DelegationTaskInfo[] }) {
+export function DelegationResultsBlock({ results, messageId, toolCallId }: {
+  results: DelegationTaskInfo[]; messageId?: string; toolCallId?: string;
+}) {
   const { t } = useTranslation('chat');
 
   return (
@@ -456,6 +493,15 @@ export function DelegationResultsBlock({ results }: { results: DelegationTaskInf
               <ToolTag tone={delegationStatusTone(result.status)}>
                 {t(`chat.message.delegation.status.${result.status}`)}
               </ToolTag>
+              {messageId && toolCallId && <Button actionId={`delegation.open.${toolCallId}.${result.taskId}`}
+                label={t('chat.message.delegation.open')} density="compact" emphasis="quiet"
+                availability={!result.childConversationId ? { kind: 'disabled',
+                  reason: t('chat.message.delegation.unavailable') } : undefined}
+                data-pt-agent-delegation-open={result.taskId}
+                onActivate={(event) => {
+                  event.stopPropagation();
+                  usePortalStore.getState().openDelegatedExecution(messageId, toolCallId, result.taskId);
+                }} />}
             </div>
             {result.childToolset.length > 0 && (
               <div className="sc-tool-delegation__meta">
@@ -486,19 +532,18 @@ export function ToolCallItem({
   messageId,
   turnId,
   onRequestAgain,
+  groupOpen = true,
+  single = false,
+  motionActive = false,
 }: {
   tool: ToolCallInfo;
   messageId?: string;
   turnId?: string;
   onRequestAgain?: () => Promise<void>;
+  groupOpen?: boolean;
+  single?: boolean;
+  motionActive?: boolean;
 }) {
-  // Fenced file/command tools carry auditable change facts (diff, byte
-  // digests, exit code); show them expanded by default once settled.
-  const [expanded, setExpanded] = useState(
-    sourceTool.name === 'local_file_write'
-      || sourceTool.name === 'local_file_edit'
-      || sourceTool.name === 'local_shell_exec',
-  );
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [reconnectingExecutor, setReconnectingExecutor] = useState(false);
   const [requestingAgain, setRequestingAgain] = useState(false);
@@ -508,14 +553,43 @@ export function ToolCallItem({
     () => toolRuntime.getProjection(sourceTool.id),
     () => undefined,
   );
-  const tool = resolveToolCallProjection(sourceTool, projection);
+  const projectedTool = useMemo(
+    () => resolveToolCallProjection(sourceTool, projection),
+    [sourceTool, projection],
+  );
+  // An exiting group owns the whole contraction. Keep its rows in their last
+  // visible form until the group has finished closing.
+  const [lastVisibleTool, setLastVisibleTool] = useState(projectedTool);
+  if (groupOpen && lastVisibleTool !== projectedTool) setLastVisibleTool(projectedTool);
+  const tool = groupOpen ? projectedTool : lastVisibleTool;
+  const failed = isFailedTool(tool);
+  // Open a newly failed receipt once, then retain the user's disclosure choice.
+  const [previousFailed, setPreviousFailed] = useState(failed);
+  const [expanded, setExpanded] = useState(
+    sourceTool.name === 'local_shell_exec'
+      || failed,
+  );
+  if (failed !== previousFailed) {
+    setPreviousFailed(failed);
+    if (failed) setExpanded(true);
+  }
+  const workspacePresentation = readWorkspaceToolPresentation(tool);
+  const workspaceSummary = workspaceToolSummary(tool);
+  const fileChanges = readToolFileChanges(tool);
+  const live = useRef(false);
+  if (motionActive) live.current = true;
+  const running = motionActive && tool.pending && (tool.status === 'pending' || tool.status === 'approved');
+  const resultContents = readToolResultContents(tool.result, tool.name, tool.id);
+  const contentResourceIds = resultContents?.items.flatMap(
+    (item) => item.content.case === 'resource' ? [item.content.value.artifactId] : [],
+  );
   const approvalRequired = tool.status === 'approval_required' && !!tool.approvalId;
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (approvalRequired && tool.name !== 'ask_user') {
+    if (groupOpen && approvalRequired && tool.name !== 'ask_user') {
       cancelRef.current?.focus({ preventScroll: true });
     }
-  }, [approvalRequired, tool.id, tool.name]);
+  }, [approvalRequired, groupOpen, tool.id, tool.name]);
   const executorUnavailable =
     approvalRequired
     && tool.error === 'agent.errors.executorUnavailable';
@@ -540,6 +614,7 @@ export function ToolCallItem({
     || approvalDenied
     || approvalExpired
     || unknownSideEffect;
+  const disclosureLocked = approvalRequired || approvalDenied || approvalExpired || unknownSideEffect;
   const manifest = useAgentCapabilityStore((state) => {
     if (!tool.manifestId || !tool.manifestVersion) return undefined;
     return state.manifests.find(
@@ -573,14 +648,22 @@ export function ToolCallItem({
     || tool.decisionId
     || tool.readinessSnapshotId,
   );
-  const toolErrorMessage = tool.error
+  const executionFailure = readToolExecutionFailure(tool.result, tool.name, tool.id);
+  const toolErrorMessage = executionFailure?.message || (tool.error
     ? (
         tool.error.startsWith('agent.')
           ? t(tool.error, { ns: 'agent' })
           : tool.error
       )
-    : '';
+    : '');
   const status = tool.status || (tool.pending ? 'pending' : 'success');
+  const executionProgress = readToolExecutionProgress(tool.executionProgress, tool.id);
+  const outputProgress = executionProgress
+    ? t('chat.message.toolCall.outputBytes', {
+        stdout: executionProgress.stdoutTotalBytes.toLocaleString(i18n.language),
+        stderr: executionProgress.stderrTotalBytes.toLocaleString(i18n.language),
+      })
+    : '';
   const statusColor = status === 'success' || status === 'approved'
     ? 'success'
     : status === 'error' || status === 'denied'
@@ -593,56 +676,86 @@ export function ToolCallItem({
           ? 'warning'
           : 'processing';
 
-  const delegationResults = tool.delegationResults || [];
+  const delegationResults = tool.name === 'delegate_task' && tool.result
+    ? parseDelegationResults(tool.result) : tool.delegationResults ?? [];
+  const triggerProps = {
+    'data-pt-agent-tool-call-toggle': '',
+    'data-pt-agent-tool-call-group-toggle': single ? '' : undefined,
+    'aria-disabled': disclosureLocked || undefined,
+    title: disclosureLocked ? t(`chat.message.toolCall.status.${status}`) : undefined,
+  };
 
   return (
-    <div
+    <Collapsible
       className="sc-tool-item"
+      density="compact"
+      appearance="inline"
+      motion="height"
+      keepMounted={false}
+      open={visibleExpanded}
+      onOpenChange={setExpanded}
+      triggerProps={triggerProps}
       data-pt-agent-tool-call={tool.id}
       data-pt-agent-tool-turn={turnId}
       data-pt-agent-tool-message={messageId}
-    >
-      <button
-        type="button"
-        className="sc-tool-item__toggle"
-        data-pt-agent-tool-call-toggle
-        aria-expanded={visibleExpanded}
-        onClick={() => setExpanded(!visibleExpanded)}
-      >
-        {visibleExpanded
-          ? <ChevronDown size={12} className="sc-tool-item__chevron" />
-          : <ChevronRight size={12} className="sc-tool-item__chevron" />}
-        {approvalRequired || unknownSideEffect
-          ? <AlertTriangle size={12} className="sc-tool-item__status-icon is-warning" />
-          : denied
-            ? <XCircle size={12} className="sc-tool-item__status-icon is-error" />
-            : tool.pending
-              ? <Loader2 size={12} className="sc-tool-item__status-icon is-spinning is-processing" />
-              : <CheckCircle2 size={12} className="sc-tool-item__status-icon is-success" />}
-        <span className="sc-tool-item__name">{tool.name}</span>
-        <ToolTag tone={tagToneFromStatusColor(statusColor)}>
-          {t(`chat.message.toolCall.status.${status}`)}
-        </ToolTag>
-        {tool.args && !visibleExpanded && (
-          <span className="sc-tool-item__args-ellipsis">
-            {tool.args.length > 60 ? tool.args.slice(0, 60) + '…' : tool.args}
+      title={<span className="sc-tool-item__heading">
+        <Text tone="secondary" shimmer={running} className="sc-tool-item__name">{fileChanges
+          ? t(`chat.message.toolCall.workspace.${tool.name === 'local_file_edit' ? 'edit' : 'write'}`)
+          : tool.name === 'ask_user'
+          ? t('chat.clarification.title')
+          : manifest?.displayMetadata?.name || tool.name}</Text>
+        {fileChanges?.path && <Text tone="muted" truncate className="sc-tool-item__file" title={fileChanges.path}>
+          {fileChanges.path}
+        </Text>}
+        {outputProgress && (
+          <span className="sc-tool-item__args-ellipsis" title={outputProgress}
+            data-pt-agent-tool-output-progress={tool.id}>
+            {outputProgress}
           </span>
         )}
-      </button>
-      {visibleExpanded && (
+        {!fileChanges && (workspaceSummary || tool.args) && !visibleExpanded && (
+          <span className="sc-tool-item__args-ellipsis" title={workspaceSummary}>
+            {(workspaceSummary || tool.args || '').slice(0, 120)}
+            {(workspaceSummary || tool.args || '').length > 120 ? '…' : ''}
+          </span>
+        )}
+        {fileChanges && <span className="sc-tool-item__changes" data-pt-tool-diff-stats={tool.id}>
+          <Text tone="success" transition={live.current ? 'value' : 'none'}>{fileChanges.added === undefined ? '' : `+${fileChanges.added}`}</Text>
+          <Text tone="danger" transition={live.current ? 'value' : 'none'}>{fileChanges.deleted === undefined ? '' : `−${fileChanges.deleted}`}</Text>
+        </span>}
+        <span
+          className={`sc-tool-item__outcome is-${tagToneFromStatusColor(statusColor)}`}
+          role="status"
+          data-pt-agent-tool-receipt={
+            tool.decisionId && !tool.pending && !approvalRequired ? tool.id : undefined
+          }
+          data-pt-agent-tool-receipt-status={tool.status}
+        >
+          {approvalRequired || unknownSideEffect
+            ? <AlertTriangle size={12} aria-hidden="true" />
+            : denied
+              ? <XCircle size={12} aria-hidden="true" />
+              : tool.pending
+                ? <Loader2 size={12} aria-hidden="true" className="is-spinning" />
+                : <CheckCircle2 size={12} aria-hidden="true" />}
+          <span>{t(`chat.message.toolCall.status.${status}`)}</span>
+        </span>
+      </span>}
+    >
         <div className="sc-tool-item__body">
           {tool.name === 'ask_user' && <ClarificationQuestion key={tool.id} tool={tool} />}
           {(tool.name === 'todo_write' || tool.name === 'todo_update') && (
             <TodoToolCard key={tool.id} tool={tool} />
           )}
           {tool.name === 'web_fetch' && <WebFetchToolCard key={tool.id} tool={tool} />}
+          {workspacePresentation && <WorkspaceToolReadCard key={tool.id} tool={tool} presentation={workspacePresentation} />}
           {(tool.name === 'local_file_write' || tool.name === 'local_file_edit') && (
             <WorkspaceFileCard key={tool.id} tool={tool} />
           )}
           {tool.name === 'local_shell_exec' && (
             <WorkspaceShellCard key={tool.id} tool={tool} />
           )}
-          {tool.args && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
+          {tool.args && !workspacePresentation && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
             tool.name !== 'todo_update' && tool.name !== 'web_fetch' &&
             tool.name !== 'local_file_write' && tool.name !== 'local_file_edit' &&
             tool.name !== 'local_shell_exec' && (
@@ -658,6 +771,7 @@ export function ToolCallItem({
             </div>
           )}
           {governanceVisible && (
+            <ToolGovernanceDisclosure question={tool.name === 'ask_user'} expiresAtLabel={expiresAtLabel}>
             <div className="sc-tool-governance" data-pt-agent-tool-governance={tool.id}>
               {tool.manifestId && (
                 <ToolGovernanceRow
@@ -697,7 +811,7 @@ export function ToolCallItem({
                   )}
                 />
               )}
-              {expiresAtLabel && (
+              {expiresAtLabel && tool.name !== 'ask_user' && (
                 <ToolGovernanceRow
                   label={t('chat.message.toolCall.expiresAt')}
                   value={expiresAtLabel}
@@ -722,6 +836,7 @@ export function ToolCallItem({
                 />
               )}
             </div>
+            </ToolGovernanceDisclosure>
           )}
           {tool.approvalActor && (
             <div className="sc-tool-block">
@@ -761,7 +876,7 @@ export function ToolCallItem({
                   event.stopPropagation();
                   setExpanded(true);
                   setSubmittingDecision(true);
-                  void submitAgentToolDecision(tool.id, false)
+                  void continueAgentWithoutTool(tool.id)
                     .catch((error: unknown) => logToolDecisionFailure(tool.id, error))
                     .finally(() => setSubmittingDecision(false));
                 }}
@@ -773,6 +888,9 @@ export function ToolCallItem({
           {toolErrorMessage && (
             <div className="sc-tool-error" data-pt-agent-tool-error={tool.error}>
               {toolErrorMessage}
+              {executionFailure?.recoveryHint && (
+                <div data-pt-agent-tool-recovery-hint>{executionFailure.recoveryHint}</div>
+              )}
             </div>
           )}
           {executorUnavailable && (
@@ -814,9 +932,9 @@ export function ToolCallItem({
             </button>
           )}
           {delegationResults.length > 0 && (
-            <DelegationResultsBlock results={delegationResults} />
+            <DelegationResultsBlock results={delegationResults} messageId={messageId} toolCallId={tool.id} />
           )}
-          {tool.result && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
+          {tool.result && !workspacePresentation && !resultContents && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
             tool.name !== 'todo_update' && tool.name !== 'web_fetch' &&
             tool.name !== 'local_file_write' && tool.name !== 'local_file_edit' &&
             tool.name !== 'local_shell_exec' && (
@@ -825,13 +943,21 @@ export function ToolCallItem({
               <pre className="sc-tool-pre">{tool.result}</pre>
             </div>
           )}
+          {resultContents && turnId && (
+            <ToolResultContentsView contents={resultContents} turnId={turnId} toolCallId={tool.id} />
+          )}
+          <TurnArtifactBar turnId={turnId} toolCallId={tool.id} kind="all" placement="tool" excludeArtifactIds={contentResourceIds} />
         </div>
-      )}
-    </div>
+    </Collapsible>
   );
 }
 
 // --- Collapsed tool calls block ---
+
+function isFailedTool(tool: ToolCallInfo): boolean {
+  return tool.status === 'error' || tool.status === 'cancelled'
+    || tool.status === 'denied' || tool.status === 'expired';
+}
 
 function hasActionableToolState(
   toolCalls: readonly ToolCallInfo[],
@@ -859,11 +985,13 @@ export function ToolCallsBlock({
   messageId,
   turnId,
   onRequestAgain,
+  motionActive = false,
 }: {
   toolCalls: ToolCallInfo[];
   messageId?: string;
   turnId?: string;
   onRequestAgain?: () => Promise<void>;
+  motionActive?: boolean;
 }) {
   const projections = useSyncExternalStore(
     toolRuntime.subscribe,
@@ -879,17 +1007,33 @@ export function ToolCallsBlock({
     toolCall.name === 'local_file_write'
       || toolCall.name === 'local_file_edit'
       || toolCall.name === 'local_shell_exec');
-  const [expanded, setExpanded] = useState(includesWorkspaceTool);
+  const failedIds = projectedToolCalls.filter(isFailedTool).map((tool) => tool.id);
+  const [previousFailedIds, setPreviousFailedIds] = useState(failedIds);
+  const [expanded, setExpanded] = useState(includesWorkspaceTool || failedIds.length > 0);
+  if (failedIds.length !== previousFailedIds.length
+    || failedIds.some((id, index) => id !== previousFailedIds[index])) {
+    setPreviousFailedIds(failedIds);
+    if (failedIds.some((id) => !previousFailedIds.includes(id))) setExpanded(true);
+  }
   const { t } = useTranslation('chat');
   const pendingCount = projectedToolCalls.filter((toolCall) =>
     toolCall.pending).length;
   const doneCount = projectedToolCalls.length - pendingCount;
+  const disclosureLocked = actionableToolState || pendingCount > 0;
   const visibleExpanded =
     expanded || actionableToolState || pendingCount > 0;
 
   const summary = pendingCount > 0
     ? t('chat.message.toolCall.using', { count: toolCalls.length })
     : t('chat.message.toolCall.used', { count: doneCount });
+  const triggerProps = {
+    'data-pt-agent-tool-call-group-toggle': '',
+    'aria-disabled': disclosureLocked || undefined,
+    title: actionableToolState
+      ? t(`chat.message.toolCall.status.${projectedToolCalls.find((tool) => hasActionableToolState([tool]))?.status}`)
+      : disclosureLocked ? summary : undefined,
+  };
+  const singleTool = toolCalls.length === 1 ? toolCalls[0] : undefined;
 
   return (
     <div
@@ -898,23 +1042,30 @@ export function ToolCallsBlock({
       data-pt-agent-tool-call-total={toolCalls.length}
       data-pt-agent-tool-call-pending={pendingCount}
     >
-      <button
-        type="button"
-        className="sc-tool-card__toggle"
-        data-pt-agent-tool-call-group-toggle
-        aria-expanded={visibleExpanded}
-        onClick={() => setExpanded(!visibleExpanded)}
+      {singleTool ? (
+        <ToolCallItem
+          tool={singleTool}
+          messageId={messageId}
+          turnId={turnId}
+          onRequestAgain={onRequestAgain}
+          single
+          motionActive={motionActive}
+        />
+      ) : <Collapsible
+        density="compact"
+        appearance="inline"
+        motion="height"
+        keepMounted={false}
+        open={visibleExpanded}
+        onOpenChange={setExpanded}
+        triggerProps={triggerProps}
+        title={<span className="sc-tool-item__heading">
+          <Text shimmer={motionActive && !actionableToolState && pendingCount > 0}>{summary}</Text>
+          <span className="sc-tool-card__progress-slot" aria-hidden="true">
+            {pendingCount > 0 && <Loader2 size={12} className="sc-tool-card__spinner is-spinning" />}
+          </span>
+        </span>}
       >
-        {visibleExpanded
-          ? <ChevronDown size={13} className="sc-tool-card__chevron" />
-          : <ChevronRight size={13} className="sc-tool-card__chevron" />}
-        <Wrench size={13} className="sc-tool-card__wrench" />
-        <span>{summary}</span>
-        {pendingCount > 0 && (
-          <Loader2 size={12} className="sc-tool-card__spinner is-spinning" />
-        )}
-      </button>
-      {visibleExpanded && (
         <div className="sc-tool-card__items">
           {toolCalls.map((tc) => (
             <ToolCallItem
@@ -923,23 +1074,12 @@ export function ToolCallsBlock({
               messageId={messageId}
               turnId={turnId}
               onRequestAgain={onRequestAgain}
+              groupOpen={visibleExpanded}
+              motionActive={motionActive}
             />
           ))}
         </div>
-      )}
-      {projectedToolCalls.filter((tool) => (
-        tool.decisionId && !tool.pending && tool.status !== 'approval_required'
-      )).map((tool) => (
-        <div
-          key={tool.id}
-          role="status"
-          className="sc-tool-card__receipt"
-          data-pt-agent-tool-receipt={tool.id}
-          data-pt-agent-tool-receipt-status={tool.status}
-        >
-          {tool.name} · {t(`chat.message.toolCall.status.${tool.status}`)}
-        </div>
-      ))}
+      </Collapsible>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 use super::*;
+use reqwest::Method;
 use crate::application::station_runtime::client::{
     StationClient, StationClientError, StationClientErrorKind,
 };

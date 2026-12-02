@@ -4,7 +4,9 @@ import { useMomentsStore } from '../../store/moments';
 import { usePrivateMomentsStore } from '../../store/privateMoments';
 import { resolveFederationStationName, useFederationStore } from '../../store/federation';
 import { actorDisplayName } from '../../store/socialProfileProjection';
-import { reconcileMomentsProjection } from '../../runtimes/momentsRuntime';
+import {
+  observeMomentCommentsAcquisition, reconcileMomentsProjection,
+} from '../../runtimes/momentsRuntime';
 import {
   armCommentRead, clearCommentRead, commentReadFaultStatus, releaseCommentRead,
 } from './commentReadFault';
@@ -74,6 +76,17 @@ function readScopeIdentity(): string {
     session.currentUser?.actorPtid, session.sessionEpoch, session.stationPeerId,
     usePrivateMomentsStore.getState().scope,
   ]);
+}
+
+/** Observe the viewport lease; never start a read or acquire a second lease. */
+export async function originalCommentAcquisition(input: { postId: string }) {
+  const identity = readScopeIdentity();
+  if (!input?.postId?.trim()) throw new Error('moments.acceptance.postIdMissing');
+  const result = await observeMomentCommentsAcquisition(input.postId);
+  if (readScopeIdentity() !== identity) {
+    throw new Error('moments.acceptance.commentReadScopeChanged');
+  }
+  return result;
 }
 
 /** Start the original Runtime read without blocking the subsequent real UI action. */

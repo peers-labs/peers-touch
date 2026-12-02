@@ -360,7 +360,7 @@ import time
 from pathlib import Path
 
 from tooling.acceptance.drivers.native.macos_ax import (
-    AXReadSession, NativeAXActionUnavailable, NativeAXReadUnavailable,
+    AXAttributeNoValue, AXReadSession, NativeAXActionUnavailable, NativeAXReadUnavailable,
 )
 from tooling.acceptance.drivers.native.macos_workspace import frontmost_pid
 
@@ -510,9 +510,11 @@ def copied_text(element, name, *, deadline=None):
             core_foundation.CFRelease(value)
 
 
-def copied_boolean(element, name, *, deadline=None):
-    value = copy_attribute(element, name, deadline=deadline)
+def copied_boolean(element, name, *, deadline=None, required=False):
+    value = copy_attribute(element, name, deadline=deadline, required=required)
     try:
+        if required and core_foundation.CFGetTypeID(value) != core_foundation.CFBooleanGetTypeID():
+            raise NativeAXReadUnavailable(name, 0, True, 0.0)
         return bool(
             value
             and core_foundation.CFGetTypeID(value)
@@ -702,7 +704,17 @@ def read_control(process_id, *, deadline=None, focus_refs=None):
     application = application_services.AXUIElementCreateApplication(process_id)
     focused = windows_value = window = None
     try:
-        focused = copy_attribute(application, "AXFocusedUIElement", deadline=deadline)
+        focus_state = "present"
+        if focus_refs is None:
+            focused = copy_attribute(application, "AXFocusedUIElement", deadline=deadline)
+        else:
+            focus = reads.copy_attribute_or_no_value(
+                application, "AXFocusedUIElement", deadline=deadline,
+            )
+            if isinstance(focus, AXAttributeNoValue):
+                focus_state = "no-value"
+            else:
+                focused = focus
         if focus_refs is None:
             windows_value = copy_attribute(application, "AXWindows", required=True, deadline=deadline)
             windows = array_items(windows_value)
@@ -714,13 +726,18 @@ def read_control(process_id, *, deadline=None, focus_refs=None):
                 finally:
                     if sheets:
                         core_foundation.CFRelease(sheets)
-        window = copy_attribute(application, "AXFocusedWindow", deadline=deadline)
+        window = copy_attribute(
+            application, "AXFocusedWindow", required=focus_state == "no-value",
+            deadline=deadline,
+        )
         if window is None:
             window = copy_attribute(application, "AXMainWindow", deadline=deadline)
         result = {
             "role": copied_text(focused, "AXRole", deadline=deadline) if focused else "",
             "subrole": copied_text(focused, "AXSubrole", deadline=deadline) if focused else "",
         }
+        if focus_refs is not None:
+            result["focusState"] = focus_state
         # Scoped keyboard focus compares actual CF objects and identity flags.
         # Display values and window enumeration do not participate in that
         # proof and must not spend its one-second two-sample deadline.
@@ -731,9 +748,15 @@ def read_control(process_id, *, deadline=None, focus_refs=None):
                 "windowCount": len(windows), "sheetCount": sheet_count,
             })
         result.update({
-            "frontmost": copied_boolean(application, "AXFrontmost", deadline=deadline),
-            "mainWindow": copied_boolean(window, "AXMain", deadline=deadline) if window else False,
-            "focusedWindow": copied_boolean(window, "AXFocused", deadline=deadline) if window else False,
+            "frontmost": copied_boolean(
+                application, "AXFrontmost", deadline=deadline, required=focus_state == "no-value",
+            ),
+            "mainWindow": copied_boolean(
+                window, "AXMain", deadline=deadline, required=focus_state == "no-value",
+            ) if window else False,
+            "focusedWindow": copied_boolean(
+                window, "AXFocused", deadline=deadline, required=focus_state == "no-value",
+            ) if window else False,
             "actualFrontmostPid": frontmost_pid(),
         })
         if focus_refs is not None:
@@ -1275,8 +1298,13 @@ _KEY_CODES = {
     NativeKey.COMMA: 43,
     NativeKey.DELETE: 51,
     NativeKey.ENTER: 36,
+    NativeKey.SPACE: 49,
     NativeKey.TAB: 48,
     NativeKey.ESCAPE: 53,
+    NativeKey.HOME: 115,
+    NativeKey.END: 119,
+    NativeKey.ARROW_UP: 126,
+    NativeKey.ARROW_DOWN: 125,
 }
 _MODIFIER_CODES = {
     NativeModifier.PRIMARY: (55, 0x00100000),

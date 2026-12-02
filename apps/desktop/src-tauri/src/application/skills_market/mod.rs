@@ -1,7 +1,7 @@
 pub(crate) mod managed_package;
 mod trusted_catalog;
 
-use crate::application::skills::{SKILL_DELETE_PATH, SKILL_INSTALL_PATH, SKILL_LIST_PATH};
+use crate::application::skills::{agent_id, SKILL_DELETE_PATH, SKILL_INSTALL_PATH, SKILL_LIST_PATH};
 use crate::application::station_runtime::client::{self as station_client, StationClient};
 use crate::application::{agents, mcp, plugins};
 use crate::contracts::{
@@ -133,6 +133,10 @@ struct MarketInstallRecord {
     market_id: String,
     file_path: String,
     agent_id: String,
+    #[serde(default)]
+    library_scope: i32,
+    #[serde(default)]
+    owner_ptid: String,
     skill_id: String,
     installed_at: String,
     source: String,
@@ -362,15 +366,6 @@ fn station_error(command: &str, err: station_client::StationClientError) -> AppR
     err.into_app_result(format!("{} failed", command))
 }
 
-fn agent_id(input: Option<String>) -> String {
-    input
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("assistant")
-        .to_string()
-}
-
 fn http_client() -> Result<Client, String> {
     Client::builder()
         .timeout(std::time::Duration::from_secs(20))
@@ -481,6 +476,7 @@ fn station_marketplace_skill_trust_level() -> String {
 fn install_skill(
     station_client: &StationClient,
     agent_id: String,
+    library_scope: i32,
     name: String,
     source: String,
     content: String,
@@ -490,6 +486,7 @@ fn install_skill(
     let outcome = match install_skill_at_station(
         station_client,
         agent_id,
+        library_scope,
         name.clone(),
         source,
         content,
@@ -515,6 +512,7 @@ fn install_skill(
 fn install_skill_at_station(
     station_client: &StationClient,
     agent_id: String,
+    library_scope: i32,
     name: String,
     source: String,
     content: String,
@@ -531,6 +529,7 @@ fn install_skill_at_station(
     }
     let req = model::agent::InstallSkillRequest {
         agent_id,
+        library_scope,
         source,
         name: name.clone(),
         content,
@@ -770,11 +769,14 @@ fn installed_record<'a>(
     market_id: &str,
     file_path: &str,
     agent_id: &str,
+    actor_ptid: &str,
 ) -> Option<&'a MarketInstallRecord> {
     store.installed.iter().find(|record| {
         record.market_id == market_id
             && record.file_path == file_path
             && record.agent_id == agent_id
+            && !actor_ptid.is_empty()
+            && record.owner_ptid == actor_ptid
     })
 }
 
@@ -1000,6 +1002,7 @@ pub fn skills_import_url(
     install_skill(
         station_client,
         agent_id(input.agent_id),
+        input.library_scope.unwrap_or_default(),
         name,
         input.address,
         content,
@@ -1040,6 +1043,7 @@ pub fn skills_import_github(
     install_skill(
         station_client,
         agent_id(input.agent_id),
+        input.library_scope.unwrap_or_default(),
         name,
         url,
         content,
@@ -1079,9 +1083,11 @@ pub fn skills_import_zip(
     };
     let resources = managed_package::station_resource_inputs(&package.files);
     let agent = agent_id(input.agent_id);
+    let library_scope = input.library_scope.unwrap_or_default();
     let result = install_skill(
         station_client,
         agent.clone(),
+        library_scope,
         package.name,
         input.file_name,
         package.skill_content.clone(),
@@ -1120,6 +1126,7 @@ pub fn skills_import_zip(
                         None,
                         Some(&model::agent::DeleteSkillRequest {
                             agent_id: agent,
+                            library_scope,
                             skill_id,
                         }),
                     );
@@ -1410,6 +1417,7 @@ pub fn skills_market_remove(input: SkillMarketIdInput) -> AppResult<StubPayload>
 
 pub fn skills_market_sync(
     station_client: &StationClient,
+    actor_ptid: &str,
     input: SkillMarketSyncInput,
     token: &str,
 ) -> AppResult<StubPayload> {
@@ -1520,7 +1528,7 @@ pub fn skills_market_sync(
             market_skill_to_json(
                 &source.id,
                 skill,
-                installed_record(&guard, &source.id, &skill.file_path, "assistant"),
+                installed_record(&guard, &source.id, &skill.file_path, &agent_id(input.agent_id.clone()), actor_ptid),
             )
         })
         .collect::<Vec<_>>();
@@ -1542,7 +1550,7 @@ pub fn skills_market_sync(
     )
 }
 
-pub fn skills_market_list_skills(input: SkillMarketListInput) -> AppResult<StubPayload> {
+pub fn skills_market_list_skills(actor_ptid: &str, input: SkillMarketListInput) -> AppResult<StubPayload> {
     if input.market_id.trim().is_empty() {
         return invalid_argument("market_id is required");
     }
@@ -1578,7 +1586,7 @@ pub fn skills_market_list_skills(input: SkillMarketListInput) -> AppResult<StubP
             market_skill_to_json(
                 &source.id,
                 skill,
-                installed_record(&guard, &source.id, &skill.file_path, "assistant"),
+                installed_record(&guard, &source.id, &skill.file_path, &agent_id(input.agent_id.clone()), actor_ptid),
             )
         })
         .collect::<Vec<_>>();
@@ -1619,6 +1627,7 @@ fn catalog_detail_content(skill: &MarketSkill) -> Result<String, String> {
 fn verify_skill_readback(
     station_client: &StationClient,
     agent_id: &str,
+    library_scope: i32,
     skill_id: &str,
     token: &str,
 ) -> Result<(), AppResult<StubPayload>> {
@@ -1630,6 +1639,7 @@ fn verify_skill_readback(
             None,
             Some(&model::agent::ListSkillsRequest {
                 agent_id: agent_id.to_string(),
+                library_scope,
                 category: String::new(),
             }),
         )
@@ -1660,7 +1670,8 @@ fn record_market_install(record: MarketInstallRecord) -> Result<(), AppResult<St
     guard.installed.retain(|item| {
         !(item.market_id == record.market_id
             && item.file_path == record.file_path
-            && item.agent_id == record.agent_id)
+            && item.agent_id == record.agent_id
+            && item.owner_ptid == record.owner_ptid)
     });
     guard.installed.push(record);
     persist_market_store(&guard).map_err(persist_error)
@@ -1687,7 +1698,7 @@ fn validate_market_install_policy(
     Ok(())
 }
 
-pub fn skills_market_detail(input: SkillMarketDetailInput) -> AppResult<StubPayload> {
+pub fn skills_market_detail(actor_ptid: &str, input: SkillMarketDetailInput) -> AppResult<StubPayload> {
     if input.market_id.trim().is_empty() || input.file_path.trim().is_empty() {
         return invalid_argument("market_id and file_path are required");
     }
@@ -1722,7 +1733,7 @@ pub fn skills_market_detail(input: SkillMarketDetailInput) -> AppResult<StubPayl
     let mut detail = market_skill_to_json(
         &source.id,
         skill,
-        installed_record(&guard, &source.id, &skill.file_path, "assistant"),
+        installed_record(&guard, &source.id, &skill.file_path, &agent_id(input.agent_id.clone()), actor_ptid),
     );
     if let Some(obj) = detail.as_object_mut() {
         obj.insert("content".to_string(), json!(content));
@@ -1820,6 +1831,7 @@ pub fn skills_market_install(
     let outcome = match install_skill_at_station(
         station_client,
         target_agent_id.clone(),
+        input.library_scope.unwrap_or_default(),
         name.clone(),
         source.clone(),
         content,
@@ -1831,7 +1843,7 @@ pub fn skills_market_install(
         Err(result) => return result,
     };
     if let Err(error) =
-        verify_skill_readback(station_client, &target_agent_id, &outcome.skill_id, token)
+        verify_skill_readback(station_client, &target_agent_id, input.library_scope.unwrap_or_default(), &outcome.skill_id, token)
     {
         return error;
     }
@@ -1839,6 +1851,8 @@ pub fn skills_market_install(
         market_id,
         file_path: skill.file_path,
         agent_id: target_agent_id,
+        library_scope: input.library_scope.unwrap_or_default(),
+        owner_ptid: actor_ptid.to_string(),
         skill_id: outcome.skill_id.clone(),
         installed_at: current_millis().to_string(),
         source,
@@ -1872,7 +1886,7 @@ pub fn skills_market_install(
 
 fn install_agent_market_package(
     station_client: &StationClient,
-    _actor_ptid: &str,
+    actor_ptid: &str,
     target_agent_id: String,
     market_id: String,
     catalog_revision: String,
@@ -1944,6 +1958,8 @@ fn install_agent_market_package(
         market_id,
         file_path: skill.file_path,
         agent_id: target_agent_id,
+        library_scope: model::agent::SkillLibraryScope::Unspecified as i32,
+        owner_ptid: actor_ptid.to_string(),
         skill_id: agent.agent_id.clone(),
         installed_at: current_millis().to_string(),
         source,
@@ -2042,6 +2058,8 @@ fn install_mcp_market_package(
         market_id,
         file_path: skill.file_path,
         agent_id: target_agent_id,
+        library_scope: model::agent::SkillLibraryScope::Unspecified as i32,
+        owner_ptid: actor_ptid.to_string(),
         skill_id: name.clone(),
         installed_at: current_millis().to_string(),
         source,
@@ -2109,6 +2127,7 @@ fn verify_agent_absent(
 fn verify_skill_absent(
     station_client: &StationClient,
     agent_id: &str,
+    library_scope: i32,
     skill_id: &str,
     token: &str,
 ) -> Result<(), AppResult<StubPayload>> {
@@ -2120,6 +2139,7 @@ fn verify_skill_absent(
             None,
             Some(&model::agent::ListSkillsRequest {
                 agent_id: agent_id.to_string(),
+                library_scope,
                 category: String::new(),
             }),
         )
@@ -2199,7 +2219,7 @@ pub fn skills_market_uninstall(
                 )
             }
         };
-        installed_record(&guard, &input.market_id, &input.file_path, &target_agent_id).cloned()
+        installed_record(&guard, &input.market_id, &input.file_path, &target_agent_id, actor_ptid).cloned()
     };
     let Some(record) = record else {
         return AppResult::fail(ErrorCode::NotFound, "market package is not installed", None);
@@ -2215,12 +2235,22 @@ pub fn skills_market_uninstall(
             });
 
     if package_type == "agent" {
+        let scope = match station_client.request_json_auth(
+            Method::POST, "/sub-agent/agent/delete/preview", token, None,
+            Some(&json!({"agent_id": record.skill_id})),
+        ) {
+            Ok(value) => value,
+            Err(error) => return error.into_app_result("Failed to preview Agent package removal"),
+        };
+        let scope_hash = scope.get("scope_hash").or_else(|| scope.get("scopeHash"))
+            .and_then(Value::as_str).unwrap_or_default().to_string();
         let result = agents::agents_delete(
             station_client,
             actor_ptid,
             token,
-            AgentIdInput {
+            crate::contracts::AgentDeleteInput {
                 id: record.skill_id.clone(),
+                expected_scope_hash: scope_hash,
             },
         );
         if !result.ok {
@@ -2279,8 +2309,12 @@ pub fn skills_market_uninstall(
     }
     let req = model::agent::DeleteSkillRequest {
         agent_id: record.agent_id.clone(),
+        library_scope: record.library_scope,
         skill_id: record.skill_id.clone(),
     };
+    if input.library_scope.unwrap_or_default() != record.library_scope {
+        return invalid_argument("Skill library scope differs from the installed package");
+    }
     if let Err(err) = station_client
         .request_proto::<model::agent::DeleteSkillRequest, model::agent::DeleteSkillResponse>(
             Method::POST,
@@ -2293,7 +2327,7 @@ pub fn skills_market_uninstall(
         return station_error("skills_market_uninstall", err);
     }
     if let Err(result) =
-        verify_skill_absent(station_client, &record.agent_id, &record.skill_id, token)
+        verify_skill_absent(station_client, &record.agent_id, record.library_scope, &record.skill_id, token)
     {
         return result;
     }
@@ -2322,7 +2356,8 @@ fn remove_market_install_record(
     guard.installed.retain(|item| {
         !(item.market_id == record.market_id
             && item.file_path == record.file_path
-            && item.agent_id == record.agent_id)
+            && item.agent_id == record.agent_id
+            && item.owner_ptid == record.owner_ptid)
     });
     if let Err(error) = persist_market_store(&guard) {
         return Err(persist_error(error));
@@ -2600,6 +2635,8 @@ mod tests {
             market_id: source.id.clone(),
             file_path: skill.file_path.clone(),
             agent_id: "assistant".to_string(),
+            library_scope: model::agent::SkillLibraryScope::AgentPrivate as i32,
+            owner_ptid: "actor-1".to_string(),
             skill_id: "skill-1".to_string(),
             installed_at: "2".to_string(),
             source: skill.source.clone().unwrap_or_default(),
@@ -2626,5 +2663,9 @@ mod tests {
             item.get("installPolicy").and_then(Value::as_str),
             Some(INSTALL_ALLOWED)
         );
+        let installs = MarketStore { sources: vec![], installed: vec![record] };
+        assert!(installed_record(&installs, &source.id, &skill.file_path, "assistant", "actor-1").is_some());
+        assert!(installed_record(&installs, &source.id, &skill.file_path, "assistant", "actor-2").is_none());
+        assert!(installed_record(&installs, &source.id, &skill.file_path, "assistant", "").is_none());
     }
 }

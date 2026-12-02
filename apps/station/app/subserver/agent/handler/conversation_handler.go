@@ -523,11 +523,13 @@ func (h *ConversationHandlers) HandleStreamConversationEvents(ctx context.Contex
 				return false, fmt.Errorf("decode persisted turn event seq=%d: %w", ev.EventSeq, err)
 			}
 			payload["seq"] = ev.EventSeq
+			// Persisted row identity is authoritative even for older payloads.
+			payload["attemptId"] = ev.AttemptID
 			if err := writeSSEEventChecked(resp, ev.EventType, payload); err != nil {
 				return false, err
 			}
 			lastSequence = ev.EventSeq
-			terminal = terminal || isTerminalTurnEvent(ev.EventType)
+			terminal = terminal || (replayFence.IsCurrentEvent(ev) && isTerminalTurnEvent(ev.EventType))
 		}
 		return terminal, nil
 	}
@@ -562,23 +564,13 @@ func (h *ConversationHandlers) HandleStreamConversationEvents(ctx context.Contex
 		}
 		terminal = true
 	}
-	if err := writeSSEEventChecked(resp, "snapshot", map[string]any{
-		"type":            "snapshot",
-		"turnId":          snapshot.TurnID,
-		"conversationId":  snapshot.ConversationID,
-		"agentId":         snapshot.AgentID,
-		"status":          snapshot.Status,
-		"text":            snapshot.Text,
-		"seq":             lastSequence,
-		"terminal_reason": snapshot.TerminalReason,
-		"updated_at":      snapshot.UpdatedAt,
-	}); err != nil {
+	if err := writeTurnEventSnapshot(resp, snapshot, lastSequence); err != nil {
 		return nil
 	}
 	if err := writeSSEEventChecked(resp, "catchup_done", map[string]any{"type": "catchup_done", "seq": lastSequence}); err != nil {
 		return nil
 	}
-	if shouldCloseInitialTurnReplay(terminal, snapshot.Status) {
+	if input.GetReplayOnly() || shouldCloseInitialTurnReplay(terminal, snapshot.Status) {
 		return nil
 	}
 
@@ -610,7 +602,51 @@ func (h *ConversationHandlers) HandleStreamConversationEvents(ctx context.Contex
 		if terminal {
 			return nil
 		}
+		if replayFence != nil {
+			continue
+		}
+		// A stream attached before queue admission has no attempt fence.
+		// Cancellation can settle that Turn without publishing execution
+		// events, so observe its original authoritative snapshot as well.
+		snapshot, err = h.convService.GetTurnEventSnapshotAtFence(
+			ctx,
+			subjectActorID(ctx),
+			input.GetConversationId(),
+			input.GetTurnId(),
+			math.MaxInt64,
+			replayFence,
+		)
+		if err != nil {
+			writeTurnReplayFailure(resp, "snapshot_failed", err)
+			return nil
+		}
+		if isTerminalTurnStatus(snapshot.Status) {
+			if _, err := replay(snapshot.LastSequence); err != nil {
+				writeTurnReplayFailure(resp, "drain_failed", err)
+				return nil
+			}
+			_ = writeTurnEventSnapshot(resp, snapshot, lastSequence)
+			return nil
+		}
 	}
+}
+
+func writeTurnEventSnapshot(resp server.Response, snapshot *service.TurnEventSnapshot, lastSequence int64) error {
+	return writeSSEEventChecked(resp, "snapshot", map[string]any{
+		"type":             "snapshot",
+		"turnId":           snapshot.TurnID,
+		"conversationId":   snapshot.ConversationID,
+		"agentId":          snapshot.AgentID,
+		"attemptId":        snapshot.AttemptID,
+		"sourceAttemptIds": snapshot.SourceAttemptIDs,
+		"firstSequence":    snapshot.FirstSequence,
+		"eventCount":       snapshot.EventCount,
+		"status":           snapshot.Status,
+		"text":             snapshot.Text,
+		"seq":              lastSequence,
+		"terminal_reason":  snapshot.TerminalReason,
+		"updated_at":       snapshot.UpdatedAt,
+	})
 }
 
 func shouldCloseInitialTurnReplay(replayedTerminal bool, snapshotStatus string) bool {
@@ -750,7 +786,7 @@ func messagesToJSON(msgs []*domain.Message) ([]map[string]any, error) {
 				if attachment.GetExpiresAt() != nil && attachment.GetExpiresAt().IsValid() {
 					expiresAt = attachment.GetExpiresAt().AsTime().UTC().Format(time.RFC3339Nano)
 				}
-				attachmentItems = append(attachmentItems, map[string]any{
+				attachmentItem := map[string]any{
 					"attachment_id":         attachment.GetAttachmentId(),
 					"object_ref":            attachment.GetObjectRef(),
 					"mime_type":             attachment.GetMimeType(),
@@ -760,7 +796,17 @@ func messagesToJSON(msgs []*domain.Message) ([]map[string]any, error) {
 					"authorization_scope":   attachment.GetAuthorizationScope(),
 					"expires_at":            expiresAt,
 					"extracted_content_ref": attachment.GetExtractedContentRef(),
-				})
+				}
+				if source := attachment.GetSource(); source != nil {
+					sourceJSON, err := (protojson.MarshalOptions{
+						UseProtoNames: true, EmitUnpopulated: true,
+					}).Marshal(source)
+					if err != nil {
+						return nil, err
+					}
+					attachmentItem["source"] = json.RawMessage(sourceJSON)
+				}
+				attachmentItems = append(attachmentItems, attachmentItem)
 			}
 			item["attachments"] = attachmentItems
 		}

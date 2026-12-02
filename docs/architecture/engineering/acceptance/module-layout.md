@@ -90,7 +90,8 @@ tooling/acceptance/
 │   │   ├── base.py                 # NativeDesktopAdapter contract
 │   │   ├── macos.py                # AppKit/CoreGraphics/Accessibility
 │   │   ├── macos_operator.py       # scope-owned AX equality and private pipes
-│   │   ├── linux_x11.py            # X11 XTest/EWMH
+│   │   ├── linux_x11.py            # X11 XTest/EWMH, MIME clipboard and actor file boundary
+│   │   ├── linux_xdnd.py           # bounded native URI copy transfer and selection cleanup
 │   │   └── windows.py              # Win32 SendInput/UI Automation
 │   └── chrome.py                   # Selenium Chrome driver + CDP command bridge
 ├── transports/
@@ -238,7 +239,9 @@ tooling/acceptance/
 | `drivers/native/runtime.py` | 从同一 prepared Cell 消费 current-source chooser 资格及实际 lease deadline；不根据平台名或 flag 推断 capability |
 | `provisioners/native_desktop_macos.py` | parent 装备当前 binary 并执行真实 chooser qualification，持有一次 scope 到 owned stop 后关闭，投影 descriptor；不重复实现 sampling |
 | `gates/chat/native_file_picker.py` | 共用可见 trigger/native-panel selection；从 staging 到选择结束持有并关闭 scope，异常同样释放；保留原业务/接收端 oracle，不提供 capability 或恢复 focus |
-| `drivers/native/linux_x11.py` | X11 XTest/EWMH adapter |
+| `drivers/native/linux_x11.py` | X11 XTest/EWMH adapter；原文本剪贴板 owner、原始 PNG MIME bytes、原进程 actor 文件边界与独占落点校验 |
+| `images/desktop-linux/remote_control.py` | 校验 Cell/run/container lease 后将同一 Native adapter JSON 从 SSH stdin 转发到 `docker exec -i` stdin；图片字节不进入进程参数，原操作、超时及原始字节校验不变 |
+| `drivers/native/linux_xdnd.py` | 同一 X11 adapter 的有界 Xdnd copy 协议；只向已校验目标的 X client 提供 URI selection，要求接收与完成响应，所有退出释放 source window/selection；不含业务 selector 或断言 |
 | `drivers/native/windows.py` | Win32 SendInput/UI Automation adapter |
 | `transports/ssh.py` | SSH host-key verification、bounded command、run-scoped port forward、cancel 与 teardown |
 | `provisioners/remote_source_identity.py` | 通过 strict-known-host SSH 读取 remote Git commit/workspace/proto identity，并作为显式 provider 注入 Core attestation |
@@ -246,7 +249,7 @@ tooling/acceptance/
 | `drivers/chrome.py` | Selenium Chrome/Chromium headless 驱动，支持 CDP command bridge；Dashboard 消费迁移由 WS5 完成 |
 | `environments/*.yaml` | 把 Gate environment id 映射为 Profile、service、Fixture、credential reference、attestation 和 cleanup contract |
 | `runtime-cells/*.yaml` | 声明 Desktop OS、display、WebView、native adapter、source identity 与 cleanup capability |
-| `images/desktop-linux/` | Linux cell 的 digest-pinned userland 与独立 Xorg desktop lifecycle |
+| `images/desktop-linux/` | Linux cell 的 digest-pinned userland 与独立 Xorg desktop lifecycle；系统 Python 的 PNG 校验依赖由镜像安装，构建时检查实际解码 |
 | `provisioners/*.py` | 执行环境contract、生成runtime manifest并完成cleanup；不得持有或调用business finalizer |
 | `finalizers/registry.py` | **D-19 / Acceptance Infra**：提供domain-neutral registration schema/resolver，验证fixed entrypoint并构造canonical argv；不持有具体业务entry |
 | `fixtures/chat_native_actors.py` | 发现/准备测试账号并产出 role、account reference、canonical PTID，不写入凭据值 |

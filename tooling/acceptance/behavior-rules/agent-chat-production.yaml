@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "agent-first-turn",
+      "features": ["agent-chat-production", "agent-core-chat-loop"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/turn_service*",
+        "apps/station/app/subserver/agent/service/turn_admission*",
+        "apps/station/app/subserver/agent/service/prompt_assembly*",
+        "apps/desktop/src/runtimes/chatRuntime*",
+        "apps/desktop/src/components/composer/**",
+        "model/domain/agent/turn*.proto"
+      ]},
+      "require": ["agent-first-turn-native-e2e", "agent-core-chat-e2e"]
+    },
+    {
+      "id": "agent-workspace-read",
+      "features": ["agent-chat-production", "agent-workspace"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/tools/workspace_file*",
+        "apps/desktop/src-tauri/src/application/desktop_executor_worker/workspace_grants*",
+        "apps/desktop/src-tauri/src/application/agent_turn/artifact_reader*",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/workspace_read*"
+      ]},
+      "require": ["agent-workspace-read-native-e2e", "agent-workspace-e2e"]
+    },
+    {
+      "id": "agent-workspace-artifact",
+      "features": ["agent-chat-production", "agent-workspace"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/tools/workspace_file*",
+        "apps/desktop/src-tauri/src/application/agent_turn/artifact*",
+        "apps/desktop/src/services/artifactDocument*",
+        "apps/desktop/src/components/messages/TurnArtifactBar*",
+        "apps/desktop/src/components/portal/views/ArtifactDetailView*",
+        "apps/desktop/src/store/taskArtifacts*",
+        "apps/station/app/subserver/agent/service/logical_artifact*",
+        "apps/station/app/subserver/agent/service/tool_artifact_source*",
+        "apps/station/app/subserver/agent/service/turn_artifact*",
+        "apps/station/app/subserver/agent/infrastructure/persistence/turn_artifact*",
+        "apps/station/app/subserver/oss/**",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/workspace_artifact*",
+        "tooling/acceptance/gates/agent/workspace_read_journey*"
+      ]},
+      "require": ["agent-workspace-artifact-native-e2e", "agent-workspace-e2e"]
+    },
+    {
+      "id": "agent-workspace-diff",
+      "features": ["agent-chat-production", "agent-workspace"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/tools/workspace_file*",
+        "apps/desktop/src/services/toolWorkspacePresentation*",
+        "packages/ui/web/src/content.tsx",
+        "packages/ui/web/src/styles.css",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/workspace_diff*",
+        "tooling/acceptance/gates/agent/workspace_read_journey*",
+        "tooling/acceptance/gates/agent/workspace_artifact_journey*"
+      ]},
+      "require": ["agent-workspace-diff-native-e2e"]
+    },
+    {
+      "id": "agent-workspace-command",
+      "features": ["agent-chat-production", "agent-workspace"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/tools/shell*",
+        "apps/desktop/src-tauri/src/application/desktop_executor_worker/**",
+        "apps/desktop/src/services/toolExecution*",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/workspace_command*",
+        "tooling/acceptance/gates/agent/workspace_read_journey*",
+        "tooling/acceptance/gates/agent/workspace_artifact_journey*"
+      ]},
+      "require": ["agent-workspace-command-native-e2e", "agent-workspace-e2e"]
+    },
+    {
+      "id": "agent-workspace-order",
+      "features": ["agent-chat-production"],
+      "when": {"paths": [
+        "apps/desktop/src/store/streaming/handler*",
+        "apps/desktop/src/store/streaming/orderedTurnReading*",
+        "apps/desktop/src/components/messages/AssistantMessage*",
+        "apps/desktop/src/components/messages/TurnOrderedReading*",
+        "apps/desktop/src/services/toolResultContents*",
+        "apps/station/app/subserver/agent/service/turn_event*",
+        "model/domain/agent/turn_stream.proto",
+        "tooling/acceptance/gates/agent/workspace_order*",
+        "tooling/acceptance/gates/agent/workspace_read_journey*",
+        "tooling/acceptance/gates/agent/workspace_artifact_journey*"
+      ]},
+      "require": ["agent-workspace-order-native-e2e"]
+    },
+    {
+      "id": "agent-topic-isolation",
+      "features": ["agent-chat-production", "agent-conversation-management"],
+      "when": {"paths": [
+        "apps/desktop/src/runtimes/agentTopicRuntime*",
+        "apps/desktop/src/kernel/identityRuntime*",
+        "apps/desktop/src/store/chat*",
+        "apps/station/app/subserver/agent/service/conversation_service*",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/topic_isolation*"
+      ]},
+      "require": ["agent-topic-isolation-native-e2e"]
+    },
+    {
+      "id": "agent-clarification-restore",
+      "features": ["agent-chat-production"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/clarification*",
+        "apps/station/app/subserver/agent/service/tool_approval*",
+        "apps/station/app/subserver/agent/service/tool_dispatch*",
+        "apps/desktop/src/runtimes/toolRuntime*",
+        "apps/desktop/src/components/messages/ClarificationQuestion*",
+        "model/domain/agent/agent_config.proto",
+        "tooling/acceptance/gates/agent/clarification_restore*",
+        "tooling/acceptance/gates/agent/chat_conversation_scenarios*"
+      ]},
+      "require": ["agent-clarification-restore-native-e2e"]
+    },
+    {
+      "id": "agent-mcp-binding-revocation",
+      "features": ["agent-chat-production", "agent-v2-mcp-lifecycle"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/mcp/**",
+        "apps/station/app/subserver/agent/service/tool_dispatch*",
+        "apps/station/app/subserver/agent/service/capability_authority*",
+        "apps/desktop/src/runtimes/agentCapabilityRuntime*",
+        "model/domain/agent/capability.proto",
+        "tooling/acceptance/gates/agent/mcp_binding*"
+      ]},
+      "require": ["agent-mcp-binding-revocation-native-e2e"]
+    },
+    {
+      "id": "agent-rate-limit-retry",
+      "features": ["agent-chat-production", "agent-provider-credential"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/turn_recovery*",
+        "apps/station/app/subserver/agent/service/receipt_recovery*",
+        "apps/station/app/subserver/agent/service/error_classifier*",
+        "apps/station/app/subserver/agent/service/tool_dispatch*",
+        "apps/station/app/subserver/agent/service/turn_direction*",
+        "apps/desktop/src-tauri/src/application/desktop_executor_worker/**",
+        "apps/desktop/src/runtimes/toolRuntime*",
+        "model/domain/agent/agent_config.proto",
+        "tooling/acceptance/gates/agent/rate_limit_retry*",
+        "tooling/acceptance/gates/agent/receipt_recovery*",
+        "tooling/acceptance/gates/agent/queued_turn_oracle*",
+        "tooling/acceptance/gates/agent/workspace_artifact_journey*",
+        "tooling/acceptance/gates/agent/workspace_read_journey*",
+        "tooling/acceptance/gates/agent/workspace_order_journey*"
+      ]},
+      "require": ["agent-rate-limit-retry-native-development"]
+    },
+    {
+      "id": "agent-queue-edit",
+      "features": ["agent-chat-production", "agent-offline-queue-recovery"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/turn_queue*",
+        "apps/station/app/subserver/agent/infrastructure/persistence/turn_queue*",
+        "apps/desktop/src/store/chat.turnQueue*",
+        "apps/desktop/src/store/chat.ts",
+        "apps/desktop/src/components/composer/**",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/queue_edit*",
+        "tooling/acceptance/gates/agent/queued_turn*"
+      ]},
+      "require": ["agent-queue-edit-native-development"]
+    },
+    {
+      "id": "agent-topic-model-scope",
+      "features": ["agent-chat-production", "agent-provider-credential"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/turn_model_selection*",
+        "apps/station/app/subserver/agent/service/turn_queue*",
+        "apps/station/app/subserver/agent/service/provider*",
+        "apps/desktop/src/store/chat*",
+        "apps/desktop/src/components/composer/**",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/topic_model_scope*"
+      ]},
+      "require": ["agent-topic-model-scope-native-development"]
+    },
+    {
+      "id": "agent-browser-screenshot-scope",
+      "features": ["agent-chat-production"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/browser*",
+        "apps/station/app/subserver/agent/service/turn_artifact*",
+        "apps/station/app/subserver/agent/service/prompt_assembly*",
+        "apps/desktop/src-tauri/src/application/browser/**",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/browser.rs",
+        "apps/desktop/src/services/desktop_api.ts",
+        "apps/desktop/src/services/artifactMedia*",
+        "model/domain/agent/browser_session.proto",
+        "tooling/acceptance/gates/agent/browser_screenshot_scope*"
+      ]},
+      "require": ["agent-browser-screenshot-scope-native-development"]
+    },
+    {
+      "id": "agent-browser-dock-input",
+      "features": ["agent-chat-production"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/browser_session*",
+        "apps/station/app/subserver/agent/infrastructure/persistence/browser_session*",
+        "apps/desktop/src-tauri/src/application/browser/**",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/browser.rs",
+        "apps/desktop/src/services/desktop_api.ts",
+        "apps/desktop/src/components/agent/workbench/browser/**",
+        "model/domain/agent/browser_session.proto",
+        "tooling/acceptance/gates/agent/browser_dock*"
+      ]},
+      "require": ["agent-browser-dock-input-native-development"]
+    },
+    {
+      "id": "agent-skill-zip-scope",
+      "features": ["agent-chat-production", "agent-skill-management"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/skill*",
+        "apps/desktop/src/store/skill*",
+        "apps/desktop/src/store/agentCapabilities*",
+        "apps/desktop/src/services/desktop_api.ts",
+        "apps/desktop/src/services/skill-service.ts",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/skills.rs",
+        "apps/desktop/src/components/SkillsTab*",
+        "apps/desktop/src/components/settings/*Skill*",
+        "apps/desktop/src/components/settings/*skill*",
+        "model/domain/agent/capability.proto",
+        "model/domain/agent/skill.proto",
+        "tooling/acceptance/gates/agent/skill_zip_scope*"
+      ]},
+      "require": ["agent-skill-zip-scope-native-development"]
+    },
+    {
+      "id": "agent-context-compaction",
+      "features": ["agent-chat-production", "agent-core-chat-loop"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/context_window*",
+        "apps/station/app/subserver/agent/service/turn_service*",
+        "apps/station/app/subserver/agent/service/prompt_assembly*",
+        "apps/station/app/subserver/agent/infrastructure/persistence/context_window*",
+        "apps/desktop/src/store/streaming/handler*",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/context_compaction*",
+        "tooling/acceptance/gates/agent/context_window*"
+      ]},
+      "require": ["agent-context-compaction-native-development"]
+    },
+    {
+      "id": "agent-delete-scope",
+      "features": ["agent-chat-production", "agent-core-lifecycle"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/agent_deletion*",
+        "apps/station/app/subserver/agent/service/agent_service*",
+        "apps/station/app/subserver/agent/service/conversation_deletion*",
+        "apps/station/app/subserver/agent/service/external_runtime_reset*",
+        "apps/station/app/subserver/agent/infrastructure/persistence/external_runtime_reset*",
+        "apps/desktop/src/services/desktop_api.ts",
+        "apps/desktop/src/store/agent.ts",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/agents.rs",
+        "apps/desktop/src-tauri/src/application/agents/**",
+        "apps/desktop/src/components/agent/**",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/agent_delete_scope*"
+      ]},
+      "require": ["agent-delete-scope-native-development"]
+    },
+    {
+      "id": "agent-window-close-restore",
+      "features": ["agent-chat-production", "agent-stream-resilience"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/agent_event_stream*",
+        "apps/desktop/src-tauri/src/application/agent_turn/**",
+        "apps/desktop/src/kernel/identityRuntime*",
+        "apps/desktop/src/runtimes/agentTopicRuntime*",
+        "model/domain/agent/turn_stream.proto",
+        "tooling/acceptance/gates/agent/window_close_restore*",
+        "tooling/acceptance/gates/agent/workspace_artifact_journey*",
+        "tooling/acceptance/gates/agent/workspace_read_journey*",
+        "tooling/acceptance/gates/agent/workspace_order_journey*"
+      ]},
+      "require": ["agent-window-close-restore-native-development"]
+    },
+    {
+      "id": "agent-workspace-stop",
+      "features": ["agent-chat-production", "agent-workspace"],
+      "when": {"paths": [
+        "apps/station/app/subserver/agent/service/turn_service*",
+        "apps/desktop/src-tauri/src/application/desktop_executor_worker/**",
+        "apps/desktop/src-tauri/src/application/tools/shell*",
+        "apps/desktop/src/components/messages/AssistantMessage*",
+        "model/domain/agent/agent.proto",
+        "tooling/acceptance/gates/agent/workspace_stop*",
+        "tooling/acceptance/gates/agent/workspace_read_journey*",
+        "tooling/acceptance/gates/agent/workspace_artifact_journey*"
+      ]},
+      "require": ["agent-workspace-stop-native-e2e", "agent-workspace-e2e"]
+    }
+  ]
+}

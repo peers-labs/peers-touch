@@ -3,7 +3,10 @@ import { useAgentStore } from '../store/agent';
 import { useAgentTopicStore } from '../store/agentTopics';
 import { useChatStore } from '../store/chat';
 import { useChatArtifactStore } from '../store/chatArtifacts';
+import { useTaskArtifactStore } from '../store/taskArtifacts';
+import { useWorkspaceFsStore } from '../store/workspaceFs';
 import { useSessionGroupStore } from '../store/sessionGroups';
+import { usePortalStore } from '../store/portal';
 import { log } from '../utils/logger';
 
 const TOPIC_RECONCILE_INTERVAL_MS = 60_000;
@@ -12,7 +15,20 @@ let installed = false;
 let projectionGeneration = 0;
 let reconcileTimer: ReturnType<typeof setInterval> | null = null;
 let unsubscribeAgentSelection: (() => void) | null = null;
+let unsubscribeTopicSelection: (() => void) | null = null;
 const topicReconciles = new Map<string, Promise<void>>();
+
+async function reconcileArtifacts(conversationId: string, generation: number): Promise<void> {
+  await useChatArtifactStore.getState().load(conversationId).catch(() => []);
+  if (generation !== projectionGeneration) return;
+  const versions = useTaskArtifactStore.getState();
+  await versions.loadArtifacts(conversationId).catch(() => []);
+  if (generation !== projectionGeneration) return;
+  const openArtifactId = versions.openArtifactId;
+  if (openArtifactId && versions.openConversationId === conversationId) {
+    await versions.loadDetail(openArtifactId).catch(() => undefined);
+  }
+}
 
 function reconcileTopics(reason: string): Promise<void> {
   const agentState = useAgentStore.getState();
@@ -66,14 +82,14 @@ async function reconcileSelectedAgentTopics(
     if (reason === 'bootstrap') await useChatStore.getState().bootstrapSession();
     await useChatStore.getState().syncMessages();
     await useChatStore.getState().syncTurnQueue(currentSession.key);
-    await useChatArtifactStore.getState().load(currentSession.key).catch(() => []);
+    await reconcileArtifacts(currentSession.key, generation);
     return;
   }
   if (topics[0]) {
     await useChatStore.getState().selectSession(topics[0].key, topics[0]);
     await useChatStore.getState().syncMessages();
     await useChatStore.getState().syncTurnQueue(topics[0].key);
-    await useChatArtifactStore.getState().load(topics[0].key).catch(() => []);
+    await reconcileArtifacts(topics[0].key, generation);
     return;
   }
 
@@ -111,6 +127,9 @@ export const agentTopicRuntime: RuntimeDescriptor = {
       if (selectedId === previousId) return;
       void reconcileTopics('agent-selection');
     });
+    unsubscribeTopicSelection = useChatStore.subscribe((state, previous) => {
+      if (state.currentSessionKey !== previous.currentSessionKey) usePortalStore.getState().close();
+    });
     installTimer();
   },
   teardown() {
@@ -120,8 +139,13 @@ export const agentTopicRuntime: RuntimeDescriptor = {
     clearTimer();
     unsubscribeAgentSelection?.();
     unsubscribeAgentSelection = null;
+    unsubscribeTopicSelection?.();
+    unsubscribeTopicSelection = null;
     useAgentTopicStore.getState().resetProjection();
     useChatArtifactStore.getState().clear();
+    useTaskArtifactStore.getState().reset();
+    useWorkspaceFsStore.getState().reset();
+    usePortalStore.getState().close();
   },
   async bootstrap(actorId) {
     if (!actorId) return;

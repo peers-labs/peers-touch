@@ -144,6 +144,11 @@ fn projection_change_metadata(
     actor_ptid: &str,
 ) -> (MessagingProjectionKind, String, bool) {
     if DeviceInboxPayloadType::try_from(item.payload_type).ok()
+        == Some(DeviceInboxPayloadType::DeviceReceipt)
+    {
+        return (MessagingProjectionKind::Receipt, String::new(), false);
+    }
+    if DeviceInboxPayloadType::try_from(item.payload_type).ok()
         != Some(DeviceInboxPayloadType::ConversationEvent)
     {
         return (MessagingProjectionKind::Conversation, String::new(), false);
@@ -1990,6 +1995,11 @@ impl MessagingEngine {
             drain = drain.with_acknowledged_item_observer(Arc::new(move |item| {
                 let (kind, message_id, message_removed_from_projection) =
                     projection_change_metadata(item, &actor_ptid);
+                tracing::debug!(
+                    target: "search", payload_type = item.payload_type,
+                    projection_kind = kind.as_str_name(), lane_sequence = item.lane_sequence,
+                    "Messaging projection notification"
+                );
                 notifier(MessagingProjectionChange {
                     profile_id: profile_id.clone(),
                     actor_ptid: actor_ptid.clone(),
@@ -5568,6 +5578,26 @@ mod tests {
         assert_eq!(
             projection_change_metadata(&item, "ptid:bob"),
             (MessagingProjectionKind::Conversation, String::new(), false,)
+        );
+    }
+
+    #[test]
+    fn projection_change_metadata_keeps_read_cursors_receipt_only() {
+        let cursor = ActorReadCursor {
+            conversation_id: "conversation-1".to_string(),
+            reader_ptid: "ptid:alice".to_string(),
+            last_read_sequence: 7,
+            updated_at: None,
+        };
+        let item = DurableDeviceInboxItem {
+            conversation_id: cursor.conversation_id.clone(),
+            payload_type: DeviceInboxPayloadType::DeviceReceipt as i32,
+            opaque_payload: cursor.encode_to_vec(),
+            ..Default::default()
+        };
+        assert_eq!(
+            projection_change_metadata(&item, "ptid:alice"),
+            (MessagingProjectionKind::Receipt, String::new(), false)
         );
     }
 

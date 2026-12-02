@@ -19,8 +19,8 @@ the same ID; preferences continue to use `(provider_id, model_id)`. No
 credentials, commands or installation details belong in the ordinary
 consumer projection.
 
-Dashboard uses the AgentBox executor/profile structure described in
-[the adaptation contract](provider-cli-authentication/agentbox-adaptation.md).
+Dashboard uses the executor/profile structure described in
+[the adaptation contract](provider-cli-authentication/cli-executor-adaptation.md).
 DM (Direct Model / HTTP) selects a model connection. CLI selects an installed
 adapter, then a named Provider profile belonging to it. One searchable dropdown
 selects the adapter; selecting a missing automatically installable CLI starts its installation. That dropdown
@@ -173,6 +173,10 @@ visible. Failed authority reads clear the affected projection and expose a
 plain-language retry. Session reset, view replacement and policy withdrawal
 invalidate pending work. Default saves serialize against the last observed
 account revision and cannot be overwritten by an older read.
+An empty Provider/model pair clears that account's default using the same
+observed revision. Revision zero applies only before the account's first write.
+A partial pair is invalid; clearing a deleted or unavailable Provider does not
+require that Provider to remain selectable.
 
 Federation management belongs in Dashboard. Desktop's internal Federation
 runtime may consume topology and identity projections for communication, but

@@ -42,7 +42,8 @@ vi.mock('../kernel/events', () => ({
 import { api, type AgentAttachmentRefInput } from '../services/desktop_api';
 import { useAgentStore } from './agent';
 import { createAgentDraftKey } from './agentDraft';
-import { useChatStore } from './chat';
+import { chatComposerDraftOwner, useChatStore } from './chat';
+import { useSessionStore } from './session';
 
 function makeRef(attachmentId: string, objectRef: string): AgentAttachmentRefInput {
   return {
@@ -72,6 +73,7 @@ describe('TW-D2 durable composer attachments', () => {
 
   afterEach(() => {
     useChatStore.getState().reset();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -138,5 +140,39 @@ describe('TW-D2 durable composer attachments', () => {
     expect(useChatStore.getState().currentSessionKey).not.toBe(oldDraftA);
     expect(deleteSpy).toHaveBeenCalledTimes(1);
     expect(deleteSpy).toHaveBeenCalledWith('oss://a');
+  });
+
+  it('account reset clears only the original projection and restores both text and Station refs', async () => {
+    const saved = new Map<string, string>();
+    const storage: Storage = {
+      get length() { return saved.size; },
+      key: (index) => Array.from(saved.keys())[index] ?? null,
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => { saved.set(key, value); },
+      removeItem: (key) => { saved.delete(key); },
+      clear: () => saved.clear(),
+    };
+    vi.stubGlobal('window', { localStorage: storage });
+    const previousSession = useSessionStore.getState();
+    try {
+      useSessionStore.setState({
+        authenticated: true, currentUser: { actorPtid: 'actor-a' } as never,
+        stationPeerId: 'station-a', sessionEpoch: 101,
+      });
+      await chatComposerDraftOwner.bootstrap();
+      useChatStore.getState().setComposerDraft('conv-1', 'offline unsent');
+      useChatStore.getState().setComposerAttachments('conv-1', [makeRef('att-a', 'oss://a')]);
+      useChatStore.getState().reset();
+      await chatComposerDraftOwner.flush();
+      expect(useChatStore.getState().composerDrafts).toEqual({});
+      expect(deleteSpy).not.toHaveBeenCalled();
+      useSessionStore.setState({ sessionEpoch: 102 });
+      await chatComposerDraftOwner.bootstrap();
+      expect(useChatStore.getState().composerDrafts['conv-1']).toBe('offline unsent');
+      expect(useChatStore.getState().composerAttachments['conv-1']).toEqual([makeRef('att-a', 'oss://a')]);
+    } finally {
+      useChatStore.getState().reset();
+      useSessionStore.setState(previousSession);
+    }
   });
 });

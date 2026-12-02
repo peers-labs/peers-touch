@@ -265,6 +265,7 @@ pub fn agent_skill_list(
 ) -> AppResult<StubPayload> {
     let req = model::agent::ListSkillsRequest {
         agent_id: input.agent_id,
+        library_scope: model::agent::SkillLibraryScope::AgentPrivate as i32,
         category: String::new(),
     };
 

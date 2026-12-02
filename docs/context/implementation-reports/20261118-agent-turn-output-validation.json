@@ -1,0 +1,166 @@
+{
+  "classification": "PROTOTYPE_UI_OBSERVED_PRODUCTION_UNPROVEN",
+  "checks": [
+    "New sample topic appears in the original task list",
+    "Explanation and tool order is preserved, ending in the final answer",
+    "Completed tool heavy details begin unmounted",
+    "ex-read opens its own tool detail",
+    "ex-read closing unmounts the heavy detail",
+    "ex-search opens its own tool detail",
+    "ex-search closing unmounts the heavy detail",
+    "ex-edit opens its own tool detail",
+    "Edit shows the actual before and after diff",
+    "ex-edit closing unmounts the heavy detail",
+    "ex-shell opens its own tool detail",
+    "Shell shows command and exit receipt",
+    "ex-shell closing unmounts the heavy detail",
+    "References disclose the two adopted sources",
+    "Thought disclosure shows a clearly labeled sample summary",
+    "Final Markdown renders headings, list, table, code and bold",
+    "Math and footnotes are enabled rather than left as source syntax",
+    "Twelve finite output examples use one related collection",
+    "Ordered tool facts also feed the grouped file diff",
+    "out-text dispatches to text",
+    "out-text downloads nonempty bytes",
+    "out-markdown dispatches to markdown",
+    "Markdown file is rendered as a document",
+    "out-markdown downloads nonempty bytes",
+    "out-code dispatches to code",
+    "out-code downloads nonempty bytes",
+    "out-json dispatches to data",
+    "out-json downloads nonempty bytes",
+    "JSON remains valid structured data",
+    "out-csv dispatches to data",
+    "out-csv downloads nonempty bytes",
+    "out-diagram dispatches to diagram",
+    "Mermaid output renders an actual diagram",
+    "out-diagram downloads nonempty bytes",
+    "out-html dispatches to html",
+    "HTML uses empty sandbox with a restrictive CSP",
+    "HTML content is visibly readable",
+    "out-html downloads nonempty bytes",
+    "out-pdf dispatches to download",
+    "out-pdf downloads nonempty bytes",
+    "PDF is a valid PDF byte format, not a text rename",
+    "out-binary dispatches to download",
+    "out-binary downloads nonempty bytes",
+    "Binary download preserves NUL bytes",
+    "Photo URL uses the mandated image source and decodes real pixels",
+    "Photo expands through the shared image viewer",
+    "audio plays actual decodable media after a user click",
+    "Closing audio preview unmounts the player",
+    "video plays actual decodable media after a user click",
+    "Closing video preview unmounts the player",
+    "A multilevel directory leaf opens its own document",
+    "out-loading disables download with a concrete reason",
+    "out-loading local refetch restores only the resource",
+    "out-unavailable disables download with a concrete reason",
+    "out-unavailable local refetch restores only the resource",
+    "Resource recovery does not turn a cancelled execution into success",
+    "Failed read explains the exact permission boundary",
+    "Choosing an answer updates the ordered question receipt",
+    "Returning to the original topic keeps its draft",
+    "light 1920px result stays within its reading lane",
+    "light 1024px result stays within its reading lane",
+    "light 760px result stays within its reading lane",
+    "dark 1920px result stays within its reading lane",
+    "dark 1024px result stays within its reading lane",
+    "dark 760px result stays within its reading lane",
+    "Browser has no runtime errors",
+    "Photo output row displays a real thumbnail",
+    "Audio and video rows describe their user actions",
+    "audio cleanup pauses the actual old element and removes its source",
+    "video cleanup pauses the actual old element and removes its source",
+    "Result fork copies the ordered history into an independent topic",
+    "Fork rewrites part and tool identities without losing output references",
+    "Returning from the result fork preserves the source draft",
+    "Reload preserves ordered parts and the unsent source draft"
+  ],
+  "errors": [],
+  "productionStatus": "UNPROVEN_NO_AGENT_KERNEL_IMPLEMENTATION",
+  "sourceIntegrity": {
+    "checked": 59,
+    "unchanged": 55,
+    "expectedBaselineChanges": [
+      "P26",
+      "P28",
+      "P29",
+      "P30"
+    ]
+  },
+  "checksExecuted": [
+    "ui type check",
+    "prototype type check",
+    "peer-only gate",
+    "primitive-layer guard",
+    "portal build"
+  ],
+  "limitations": [
+    "Model consumption and cross-device access not run",
+    "Tool receipts and resource recovery are prototype simulations",
+    "Image preview needs the specified image service; report itself is offline"
+  ],
+  "mediaFixtures": [
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/output-tone.wav",
+      "sha256": "df436c43b36d2d5997a4b6597345fcb895dcab72fe9a239b62d4b0ace8036e38",
+      "bytes": 176478
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/output-signal.webm",
+      "sha256": "8b6be998b79f47838966e8a463edd74e99a15b99008660be1ed4e16afeb0c53c",
+      "bytes": 10895
+    }
+  ],
+  "implementationFiles": [
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/types.ts",
+      "sha256": "1c15b541f1cf18ec165547ccaaa58ef62b788de1f9678d9885cdabaaf2c96011"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/TurnTimeline.tsx",
+      "sha256": "9c9db6b44d57d8c0c0bbfc7d6a8b15c9f86138d760ac492402b8a55f1c3880dd"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+      "sha256": "1f7d6a5241898e30079b8871734426d07cbc497d48e109426dafaf7cc2f9d2cd"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/output-examples.ts",
+      "sha256": "1f46847fef1737343638219f7832edfe4806f6b0bb2887c2fa5bb96012837208"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/MessageBubble.tsx",
+      "sha256": "294dc13683219f340a9555bef8c21e97f801c0923560a9c6c49395aa60e37b9c"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/ResultView.tsx",
+      "sha256": "a1796d3a18230d185f2565c9cc4f64bc3c20ecc776521b792dba2156660639da"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+      "sha256": "3f0d40408409276c12955d81d11cfab50ad4332b7090f3247ceea2b176301a5f"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/useConversations.ts",
+      "sha256": "3a7e4c49bf7cc1980ca5e278f86f223cd338b63a2c2250c1ee3198fbc9ee600a"
+    },
+    {
+      "path": "packages/prototypes/shared/ui-system/agent/conversation/workspace-state.ts",
+      "sha256": "bc8229b06201235aa3d3229fd31d50164bae9a0a55b7729cfbd95a0cc751d613"
+    },
+    {
+      "path": "packages/ui/web/src/media.tsx",
+      "sha256": "22cba873893280bb3d204973b78cada482aa616f02374de99dec1efa991d8230"
+    }
+  ],
+  "report_revision": {
+    "date": "2026-11-23",
+    "report_browser": "PASS_IN_COMBINED_REPORT_CHECK",
+    "report_browser_checks_all_reports": 61,
+    "editorial_consistency_checks_all_reports": 41,
+    "scope": "Report classification, S0-S7 necessity/cost/conditional contracts and CR01-CR05",
+    "production_implementation": "NONE",
+    "product_acceptance": "UNPROVEN"
+  }
+}

@@ -361,6 +361,8 @@ export interface EventPayloadMap {
     conversationId: string;
     agentId: string;
     turnId: string;
+    // A successful explicit retry advances an existing Turn to this attempt.
+    attemptId?: string;
   };
   [EVENT.AGENT_TURN_QUEUE_CANCELLED]: {
     conversationId: string;

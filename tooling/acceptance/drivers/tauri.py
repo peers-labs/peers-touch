@@ -20,6 +20,7 @@ from selenium import webdriver
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
+from selenium.webdriver.remote.command import Command
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException
@@ -41,6 +42,25 @@ EXPECTED_TITLE = "Peers Touch Desktop"
 EXPECTED_URL = "tauri://localhost"
 DEDICATED_APP_BINARY = ".local/acceptance/bin/peers-touch-desktop"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+ElementClick = Callable[[WebDriver, str], None]
+
+
+class _ElementClickWebDriver(WebDriver):
+    """Keep Selenium's element API while delegating clicks to an equipped input owner."""
+
+    def __init__(self, *args: Any, element_click: ElementClick, **kwargs: Any) -> None:
+        self._element_click = element_click
+        super().__init__(*args, **kwargs)
+
+    def execute(self, driver_command: str, params: dict | None = None) -> dict:
+        if driver_command == Command.CLICK_ELEMENT:
+            if not params or not isinstance(params.get("id"), str) or not params["id"]:
+                raise DriverError("Native element click requires an element ID")
+            self._element_click(self, params["id"])
+            return {"value": None}
+        return super().execute(driver_command, params)
 
 
 class RuntimeRelease(Protocol):
@@ -106,12 +126,14 @@ class TauriDriver(DomDriver):
         host: str = "127.0.0.1",
         port: int = DEFAULT_PORT,
         log_path: Path | None = None,
+        element_click: ElementClick | None = None,
     ) -> None:
         if host not in LOOPBACK_HOSTS:
             raise ValueError("Tauri WebDriver endpoint must be loopback")
         self.host = host
         self.port = port
         self.log_path = log_path
+        self._element_click = element_click
         self._driver: WebDriver | None = None
         self._owns_session = True
 
@@ -273,9 +295,12 @@ class TauriDriver(DomDriver):
         return self.driver.title
 
     def _connect_session(self) -> None:
-        self._driver = webdriver.Remote(
+        driver_class = _ElementClickWebDriver if self._element_click else webdriver.Remote
+        click_options = {"element_click": self._element_click} if self._element_click else {}
+        self._driver = driver_class(
             command_executor=_webdriver_url(self.host, self.port),
             options=webdriver.ChromeOptions(),
+            **click_options,
         )
         self._driver.set_script_timeout(SCRIPT_TIMEOUT)
 
@@ -583,6 +608,19 @@ class MakeDesktopLauncher(AppLauncher):
             return False
         return True
 
+    def managed_runtime_log_bytes(self) -> bytes:
+        """Read bounded native logs while the owned runtime profile exists."""
+        if self._runtime_profile_root is None:
+            return b""
+        logs = self._runtime_profile_root / "logs"
+        chunks: list[bytes] = []
+        for name in ("desktop-app-tauri.log", "desktop-app-vite.log"):
+            path = logs / name
+            if path.is_file() and not path.is_symlink():
+                chunks.append(f"\n=== {name} ===\n".encode())
+                chunks.append(path.read_bytes()[-1_000_000:])
+        return b"".join(chunks)
+
     def runtime_binary_path(self) -> Path:
         if self._runtime_pid is None:
             raise DriverError("make Desktop runtime process identity is unavailable")
@@ -825,6 +863,12 @@ class TauriSession(DomDriver):
         self._launcher_started = False
         self._launcher_preserved = False
         self._launched_process_id: int | None = None
+        self._element_click: ElementClick | None = None
+
+    def bind_element_click(self, element_click: ElementClick) -> None:
+        if self._driver is not None or self._launcher_started or self._element_click is not None:
+            raise DriverError("Element input must be bound once before Desktop launch")
+        self._element_click = element_click
 
     @property
     def metadata(self) -> AppLaunchMetadata:
@@ -871,6 +915,7 @@ class TauriSession(DomDriver):
             host=metadata.webdriver_host,
             port=metadata.webdriver_port,
             log_path=metadata.log_path,
+            element_click=self._element_click,
         )
         try:
             return self._driver.start()

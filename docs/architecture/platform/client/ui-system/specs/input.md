@@ -59,6 +59,13 @@ UI Owner 管输入语义与FieldFrame；Form/Domain Owner 管draft、值有效�
 - `FieldFrame appearance="composer"`：单个写作外框，8px 圆角、6px 内距；工具、输入与发送均在其中。子输入使用 `TextArea framing="embedded"`，由父框给唯一焦点边界，发送保留 primary 语义。页面只负责外部位置与槽位布局。聊天输入通过 `--pt-textarea-padding: var(--pt-composer-input-padding)` 使用上12px、左右16px、下8px的文字留白，通过 `--pt-textarea-caret-color: var(--pt-accent)` 使用现有强调色；公共控件消费这些变量，不由页面提高选择器优先级覆盖内边距。
 - `TextArea autoGrow` 默认关闭；开启时由控件测量内容、实际字体和宽度，`minimumRows`/`maximumRows` 定义行限；超过上限仅输入内部滚动。改变行限立即影响空草稿高度。调用者不得写输入高度或复制测量逻辑。comfortable 输入为16px；embedded 输入可点击区域至少44px，自动高度的上下限同时服从控件最小触控高度。字体缩放、最小高度和横竖屏变化重新测量。
 - 已有 Desktop 行高策略通过 `--pt-textarea-min-height` / `--pt-textarea-max-height` 传递边界；embedded 控件消费边界，不能用自身的默认零高度或无限上限覆盖调用方。未绑定边界的其他 embedded 输入保持默认行为。
+- `TextField` / `TextArea framing="inline-edit"`：名称与短说明原位编辑。
+  静止时外框透明，聚焦时用共享圆角边框与焦点环；只改变绘制，不改变
+  既有外框、文字和操作轨。`characterCount` 显示当前长度与 `maxLength`；
+  inline-edit 仅聚焦时显示，计数轨始终保留在右侧，不挤压或移动下方内容。
+  计数通过 `aria-describedby` 关联输入，使用原生 `maxLength` 的长度单位。
+  候选组合输入不逐字符截断，结束后由 Form/Domain 兑现长度边界；不能
+  截出孤立代理字符。默认 field / embedded / search 保留原有绘制与布局。
 
 禁止：placeholder代label、Number用truthiness丢0、逐字符IME校验、密码进日志、PIN六个独立错误ring、readonly被禁用。
 
@@ -256,6 +263,9 @@ UI Owner 管三态；Form/Selection Owner 管集合范围。人员映射：OWNER
 
 - value=checked/unchecked/mixed；默认 unchecked；mixed仅聚合投影。
 - mode=single/group/tree-summary；默认 single。
+- presentation=inline/row；默认 inline。row 由公共 label 承载整行、
+  原生 checkbox 与可收缩内容；`labelClassName` 指向 label，
+  既有 `className` 仍指向 input。
 - commit=draft；默认进入表单草稿，立即设置优先Switch。
 
 禁止：mixed当第三个可提交布尔值、全选越权、Checkbox与链接同一次激活、未勾选条款默认同意。
@@ -570,7 +580,11 @@ Arrow/Enter选择、Escape返回trigger；输入搜索用activedescendant；chip
 
 ### 图形、几何与动效
 
-父FieldFrame唯一ring；value-label-status槽稳定；长值省略有完整阅读；菜单normal。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+field 填满字段轨，ghost 使用所在行分配的宽度；trigger 内部 content 槽填满，
+caption 靠起边、chevron 固定末边，长值收缩省略并保留全文阅读。
+菜单使用不透明 reading 表面（缺省回退 surface），避免底部字段透字。
+页面通过公共属性组合，不覆写 trigger 的内部 CSS。
+轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)。
 
 ### 极端数据与生命周期
 
@@ -1786,6 +1800,14 @@ idle→dragging/reordering→draft order→saving→confirmed/failed；失败回
 ### 自有公共合同形状
 
 items/orderIds/constraints/onDraftReorder/onCommitOrder/onCancel。这是语义字段提案，不是可导入类型；平台属性在 renderer adapter 中定义，不继承或导出第三方 Props。
+
+Web 当前消费合同为 `items/itemKey/itemLabel/renderItem/renderActions/onOrderChange/label/density/disabledReason/labels`。
+`density=comfortable` 默认显示具名上移/下移；显式 `compact` 仅保持拖动柄与消费方动作可见，上移/下移仍可通过 Tab 进入并显示。
+`renderActions` 只承载对象操作，排序的指针、键盘和预览状态由公共组件持有。
+指针只在 handle 上经过移动阈值后抓取，Space/Enter 抓取或提交，方向键预览，Escape 或失焦取消；
+提交完整稳定 ID 排列，取消不回写旧对象。交互期间新增对象保留当前位置，已删除对象不复活。
+零项不渲染行，单项禁用 handle 并提供原因。应用 owner 必须再次校验全量排列，禁止用过滤子集覆盖队列。
+打样入口：`ElementSamples.tsx` 的 ReorderableList 同时展示默认与紧凑模式；Agent 队列复用紧凑模式。
 
 ### 正例、反例与必要证据
 

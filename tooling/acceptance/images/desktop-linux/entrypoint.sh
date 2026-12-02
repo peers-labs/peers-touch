@@ -15,6 +15,7 @@ xorg_pid=""
 dbus_pid=""
 keyring_pid=""
 openbox_pid=""
+settings_pid=""
 vnc_pid=""
 
 mkdir -p "$PT_CELL_RUN_ROOT" "$XDG_RUNTIME_DIR" "$HOME"
@@ -33,8 +34,18 @@ stop_process() {
 }
 
 cleanup() {
+  local exit_status=$?
   trap - EXIT INT TERM
+  if (( exit_status != 0 )); then
+    for log_name in xorg.stdout.log xorg.log openbox.log xsettings.log x11vnc.log; do
+      if [[ -f "$PT_CELL_RUN_ROOT/$log_name" ]]; then
+        printf '\nRuntime-cell startup diagnostic: %s\n' "$log_name" >&2
+        tail -n 100 "$PT_CELL_RUN_ROOT/$log_name" >&2 || true
+      fi
+    done
+  fi
   stop_process "$vnc_pid"
+  stop_process "$settings_pid"
   stop_process "$openbox_pid"
   stop_process "$keyring_pid"
   stop_process "$dbus_pid"
@@ -42,6 +53,11 @@ cleanup() {
   rm -f "$PT_CELL_RUN_ROOT/ready.json"
 }
 trap cleanup EXIT INT TERM
+
+if xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+  printf 'Runtime-cell display %s already belongs to an X server\n' "$DISPLAY" >&2
+  exit 1
+fi
 
 /usr/lib/xorg/Xorg "$DISPLAY" \
   -config /etc/X11/xorg-dummy.conf \
@@ -52,14 +68,15 @@ trap cleanup EXIT INT TERM
 xorg_pid=$!
 
 for _ in $(seq 1 100); do
-  xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break
   kill -0 "$xorg_pid" 2>/dev/null || {
     printf 'Xorg exited before display readiness\n' >&2
     exit 1
   }
+  xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break
   sleep 0.1
 done
 xdpyinfo -display "$DISPLAY" >/dev/null
+kill -0 "$xorg_pid"
 
 dbus_state="$PT_CELL_RUN_ROOT/dbus.state"
 dbus-daemon --session --fork --print-address=1 --print-pid=1 >"$dbus_state"
@@ -95,14 +112,32 @@ secret-tool clear peers-touch runtime-cell
 openbox >"$PT_CELL_RUN_ROOT/openbox.log" 2>&1 &
 openbox_pid=$!
 for _ in $(seq 1 100); do
-  wmctrl -m >/dev/null 2>&1 && break
   kill -0 "$openbox_pid" 2>/dev/null || {
     printf 'Openbox exited before EWMH readiness\n' >&2
     exit 1
   }
+  wmctrl -m >/dev/null 2>&1 && break
   sleep 0.1
 done
 wmctrl -m >/dev/null
+kill -0 "$openbox_pid"
+
+# GTK reads XSETTINGS in this Openbox session. GSettings alone does not
+# publish Gtk/EnableAnimations to the running application.
+printf 'Gtk/EnableAnimations 1\n' >"$PT_CELL_RUN_ROOT/xsettings.conf"
+xsettingsd --config "$PT_CELL_RUN_ROOT/xsettings.conf" \
+  >"$PT_CELL_RUN_ROOT/xsettings.log" 2>&1 &
+settings_pid=$!
+for _ in $(seq 1 100); do
+  kill -0 "$settings_pid" 2>/dev/null || {
+    printf 'XSettings exited before GTK preference readiness\n' >&2
+    exit 1
+  }
+  dump_xsettings 2>/dev/null | grep -q '^Gtk/EnableAnimations 1$' && break
+  sleep 0.1
+done
+dump_xsettings | grep -q '^Gtk/EnableAnimations 1$'
+kill -0 "$settings_pid"
 
 x11vnc \
   -display "$DISPLAY" \
@@ -142,6 +177,7 @@ jq -n \
   --argjson dbusPid "${dbus_pid:-0}" \
   --argjson keyringPid "${keyring_pid:-0}" \
   --argjson openboxPid "$openbox_pid" \
+  --argjson settingsPid "$settings_pid" \
   --argjson vncPid "$vnc_pid" \
   --argjson vncPort "$vnc_port" \
   '{
@@ -154,6 +190,7 @@ jq -n \
       dbus: $dbusPid,
       keyring: $keyringPid,
       windowManager: $openboxPid,
+      settings: $settingsPid,
       observer: $vncPid
     },
     ports: {
@@ -165,6 +202,7 @@ mv "$PT_CELL_RUN_ROOT/ready.json.tmp" "$PT_CELL_RUN_ROOT/ready.json"
 while
   kill -0 "$xorg_pid" 2>/dev/null \
     && kill -0 "$openbox_pid" 2>/dev/null \
+    && kill -0 "$settings_pid" 2>/dev/null \
     && kill -0 "$vnc_pid" 2>/dev/null
 do
   sleep 1

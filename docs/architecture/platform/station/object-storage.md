@@ -9,9 +9,10 @@
 > subsystem: full object lifecycle (delete / patch / restore / TTL /
 > refcount-based blob GC), out-bound federation (mint + rotate +
 > revoke), dashboard admin mutation, observability (healthz / metrics
-> / workers heartbeat). After v3 the OSS interior is frozen — future
-> work composes on top (E2EE, thumbnails, full-text search, one-time
-> external share URLs).
+> workers heartbeat). The v3 resource ownership and read policy remain the
+> composition boundary. Existing byte-reader capabilities, including inclusive
+> ranges, are exposed through this same file endpoint; E2EE, thumbnails,
+> full-text search and external shares compose on that owner.
 >
 > Frontend deferred: the dashboard React tabs (Workers panel + alert
 > lights) and desktop UI (MyFiles page, federated visibility badges)
@@ -337,6 +338,16 @@ directly because caching short-lived signed bytes locally is wasteful.
 
 ### Upload semantics
 
+Multipart uploads retain a valid explicit file-part `Content-Type`, including
+resources whose filename has no corresponding extension. Missing types and
+`application/octet-stream` use the existing extension inference. The service
+checks both the declared type and the detected extension against the MIME
+blocklist before creating a bucket or writing quota, blobs or metadata.
+Executable extensions retain their canonical dangerous MIME even when the
+declared type is benign. Invalid declared types are rejected with HTTP 415.
+CAS replay returns the existing actor-owned metadata unchanged; a different
+declared type cannot overwrite that original row.
+
 1. Validate (`bucket` exists for actor; `visibility` ∈ enum; `chat`
    requires `chat_session_id`; mime not in blocklist; size ≤ cap).
 2. Atomically `bucket.used_bytes += size, object_count++` with quota
@@ -434,6 +445,29 @@ Read (`GET /sub-oss/file`):
 | public | ✅ | ✅ | ✅ | ✅ | ✅ |
 | chat | ❌ subject_required | ✅ | resolver(actor, sess) | resolver(sub, sess) | ✅ admin_view |
 | private | ❌ | ✅ | ❌ not_owner | ❌ unless sub==owner | ✅ admin_view |
+
+The same authorization runs before range or checksum processing. `Range`
+accepts one inclusive byte range, an open-ended range or a suffix. Invalid,
+multipart and unsatisfiable ranges return 416 with `Content-Range: bytes */size`.
+The original backend opens only that range. A successful page returns 206,
+the exact Content-Range and Content-Length, and the original SHA-256 ETag.
+
+`If-Match` binds the read to the selected original checksum; a mismatch returns
+412 before opening bytes. Range and conditional reads stay in the authorized
+Station stream rather than redirecting to a presigned backend. Full
+unconditional downloads retain the existing presigned redirect behavior.
+Neither a range nor a checksum grants access to an otherwise denied object.
+
+Cross-subserver reads use the same `AttachmentReader` implemented by FileService.
+`OpenOwnedFile` resolves the live, unexpired (owner, key) row before opening the
+original backend and verifies full length and checksum at EOF. Consumers must
+reach verified EOF before publishing or linking the object; closing early only
+releases it. `ReadOwnedFile` materializes that same bounded stream for small
+attachments. `ReadOwnedFileRange` opens at most 64 KiB from the original backend
+and rejects a backend that ignores the exact range or changes the full size.
+Tool upload completion hashes this stream without allocating the whole output.
+Immutable tool originals require the actor-private metadata and one unchanged
+Station object binding.
 
 Write paths:
 

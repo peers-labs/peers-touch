@@ -9,7 +9,6 @@ use reqwest::Method;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const DEFAULT_AGENT_ID: &str = "assistant";
 pub(crate) const SKILL_LIST_PATH: &str = "/sub-agent/agent/skill/list";
 const SKILL_GET_PATH: &str = "/sub-agent/agent/skill/get";
 pub(crate) const SKILL_INSTALL_PATH: &str = "/sub-agent/agent/skill/install";
@@ -34,13 +33,21 @@ fn station_error(command: &str, err: station_client::StationClientError) -> AppR
     err.into_app_result(format!("{} failed", command))
 }
 
-fn agent_id(input: Option<String>) -> String {
+pub(crate) fn agent_id(input: Option<String>) -> String {
     input
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .unwrap_or(DEFAULT_AGENT_ID)
+        .unwrap_or_default()
         .to_string()
+}
+
+fn library_scope_query(scope: Option<i32>) -> Result<String, &'static str> {
+    // Typed GET queries are decoded through ProtoJSON as strings. Enum values
+    // must use their generated names; a numeric string is not an enum number.
+    model::agent::SkillLibraryScope::try_from(scope.unwrap_or_default())
+        .map(|value| value.as_str_name().to_string())
+        .map_err(|_| "unknown Skill library scope")
 }
 
 fn timestamp_json(ts: &Option<prost_types::Timestamp>) -> Value {
@@ -83,6 +90,8 @@ fn manifest_list_json(skill: &model::agent::SkillManifest) -> Value {
         "updatedAt": timestamp_json(&skill.updated_at),
         "useCount": 0,
         "agentId": skill.agent_id,
+        "libraryScope": skill.library_scope,
+        "ownerPtid": skill.owner_ptid,
         "resourceCount": skill.resources.len(),
         "resources": skill.resources.iter().map(skill_resource_json).collect::<Vec<_>>()
     })
@@ -272,10 +281,12 @@ fn builtin_json() -> Vec<Value> {
 fn list_station_skills(
     station_client: &StationClient,
     agent_id: String,
+    library_scope: i32,
     token: &str,
 ) -> Result<Vec<model::agent::SkillManifest>, station_client::StationClientError> {
     let req = model::agent::ListSkillsRequest {
         agent_id,
+        library_scope,
         category: String::new(),
     };
     station_client
@@ -298,7 +309,7 @@ pub fn skills_list(
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
     let source = input.source.unwrap_or_else(|| "all".to_string());
-    let skills = match list_station_skills(station_client, agent_id(input.agent_id), token) {
+    let skills = match list_station_skills(station_client, agent_id(input.agent_id), input.library_scope.unwrap_or_default(), token) {
         Ok(items) => items
             .iter()
             .filter(|_| source == "all" || source == "user" || source == "station")
@@ -325,7 +336,7 @@ pub fn skills_search(
         return invalid_argument("q is required");
     }
     let limit = input.limit.unwrap_or(20) as usize;
-    let skills = match list_station_skills(station_client, agent_id(input.agent_id), token) {
+    let skills = match list_station_skills(station_client, agent_id(input.agent_id), input.library_scope.unwrap_or_default(), token) {
         Ok(items) => items
             .iter()
             .filter(|item| {
@@ -353,10 +364,15 @@ pub fn skills_get(
     if id.is_empty() {
         return invalid_argument("id is required");
     }
+    let scope = match library_scope_query(input.library_scope) {
+        Ok(scope) => scope,
+        Err(message) => return invalid_argument(message),
+    };
     let req = model::agent::GetSkillRequest {
         skill_id: id.to_string(),
         file_path: String::new(),
         agent_id: agent_id(input.agent_id),
+        library_scope: input.library_scope.unwrap_or_default(),
     };
     match station_client
         .request_proto::<model::agent::GetSkillRequest, model::agent::GetSkillResponse>(
@@ -366,6 +382,7 @@ pub fn skills_get(
             Some(&[
                 ("skill_id", req.skill_id.clone()),
                 ("agent_id", req.agent_id.clone()),
+                ("library_scope", scope),
             ]),
             None,
         ) {
@@ -415,6 +432,7 @@ pub fn skills_create(
     }
     let req = model::agent::InstallSkillRequest {
         agent_id: agent_id(input.agent_id),
+        library_scope: input.library_scope.unwrap_or_default(),
         source: "desktop".to_string(),
         name: name.to_string(),
         content: input.content,
@@ -457,6 +475,7 @@ pub fn skills_update(
     }
     let req = model::agent::UpdateSkillRequest {
         agent_id: agent_id(input.agent_id),
+        library_scope: input.library_scope.unwrap_or_default(),
         skill_id: id.to_string(),
         name: input.name,
         description: input.description,
@@ -522,6 +541,7 @@ pub fn skills_delete(
     }
     let req = model::agent::DeleteSkillRequest {
         agent_id: agent_id(input.agent_id),
+        library_scope: input.library_scope.unwrap_or_default(),
         skill_id: id.to_string(),
     };
     match station_client
@@ -575,6 +595,7 @@ pub fn skills_toggle(
         None,
         Some(&json!({
             "agent_id": agent_id(input.agent_id),
+            "library_scope": input.library_scope.unwrap_or_default(),
             "skill_id": skill_id,
             "enabled": input.enabled,
         })),
@@ -607,6 +628,8 @@ mod tests {
             updated_at: None,
             enabled: true,
             resources: vec![],
+            library_scope: model::agent::SkillLibraryScope::Personal as i32,
+            owner_ptid: "actor-1".to_string(),
         };
 
         let json = manifest_list_json(&skill);
@@ -623,9 +646,9 @@ mod tests {
     }
 
     #[test]
-    fn skill_agent_id_defaults_to_assistant() {
-        assert_eq!(agent_id(None), "assistant");
-        assert_eq!(agent_id(Some("  ".to_string())), "assistant");
+    fn absent_skill_agent_id_does_not_invent_an_execution_owner() {
+        assert_eq!(agent_id(None), "");
+        assert_eq!(agent_id(Some("  ".to_string())), "");
         assert_eq!(agent_id(Some("agent-1".to_string())), "agent-1");
     }
 
@@ -681,6 +704,8 @@ mod tests {
                     execution_owner: model::agent::ToolExecutionOwner::ClientCapability.into(),
                 },
             ],
+            library_scope: model::agent::SkillLibraryScope::Personal as i32,
+            owner_ptid: "actor-1".to_string(),
         };
         let content = "---\nname: Review\n---\n\nReview the selected code.";
 
@@ -746,7 +771,7 @@ mod tests {
         assert_eq!(flat.len(), 2);
         assert_eq!(
             flat[0].get("kind").and_then(Value::as_str),
-            Some("Reference")
+            Some("REFERENCE")
         );
         assert_eq!(
             flat[1].get("executionOwner").and_then(Value::as_str),
@@ -792,8 +817,13 @@ pub fn skills_versions(
     let limit = input.limit.unwrap_or(20).clamp(1, 100).to_string();
     let offset = input.offset.unwrap_or(0).to_string();
     let agent = agent_id(input.agent_id);
+    let scope = match library_scope_query(input.library_scope) {
+        Ok(scope) => scope,
+        Err(message) => return invalid_argument(message),
+    };
     let query = [
         ("agent_id", agent),
+        ("library_scope", scope),
         ("skill_id", input.id),
         ("limit", limit),
         ("offset", offset),
@@ -817,6 +847,7 @@ pub fn skills_rollback(
     }
     let body = json!({
         "agent_id": agent_id(input.agent_id),
+        "library_scope": input.library_scope.unwrap_or_default(),
         "skill_id": input.id,
         "target_version": input.target_version,
     });

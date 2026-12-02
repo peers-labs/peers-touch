@@ -168,6 +168,19 @@ external_runtime_env_prefix() {
     "$reset_argv"
 }
 
+context_window_env_prefix() {
+  local enabled="${PT_AGENT_CONTEXT_WINDOWS:-}"
+  if [[ -z "$enabled" ]]; then
+    return
+  fi
+  if [[ "$PT_DEPLOY_ROLE" != "station" ]] \
+    || [[ "$enabled" != "true" && "$enabled" != "false" ]]; then
+    echo "[ERROR] Context windows require a Station boolean setting." >&2
+    return 1
+  fi
+  printf 'PT_AGENT_CONTEXT_WINDOWS=%s ' "$enabled"
+}
+
 social_acceptance_env_prefix() {
   local build="${PT_SOCIAL_ACCEPTANCE_BUILD:-0}"
   local run_id="${PT_SOCIAL_ACCEPTANCE_RUN_ID:-}"
@@ -199,7 +212,10 @@ if [[ "$cmd" != "status" && "$cmd" != "logs" ]]; then
   if ! SOCIAL_ACCEPTANCE_ENV_PREFIX="$(social_acceptance_env_prefix)"; then
     exit 1
   fi
-  if [[ -n "$ACCEPTANCE_RUNTIME_ENV_PREFIX$EXTERNAL_RUNTIME_ENV_PREFIX" ]] \
+  if ! CONTEXT_WINDOW_ENV_PREFIX="$(context_window_env_prefix)"; then
+    exit 1
+  fi
+  if [[ -n "$ACCEPTANCE_RUNTIME_ENV_PREFIX$EXTERNAL_RUNTIME_ENV_PREFIX$CONTEXT_WINDOW_ENV_PREFIX" ]] \
     && [[ -z "${PT_DEPLOY_RESTART_CMD:-}" ]]; then
     echo "[ERROR] Runtime variables require a reviewed restart command." >&2
     exit 1
@@ -463,7 +479,7 @@ case "$cmd" in
     echo "[4/5] Restarting $PT_DEPLOY_ROLE ..."
     if [[ -n "${PT_DEPLOY_RESTART_CMD:-}" ]]; then
       CLI_RUNTIME_ENV_PREFIX="$(remote_cli_runtime_env_prefix)"
-      ssh_run "cd \$HOME/$PT_DEPLOY_PATH && ${ACCEPTANCE_RUNTIME_ENV_PREFIX}${EXTERNAL_RUNTIME_ENV_PREFIX}${SOCIAL_ACCEPTANCE_ENV_PREFIX}${CLI_RUNTIME_ENV_PREFIX}${PT_DEPLOY_RESTART_CMD}"
+      ssh_run "cd \$HOME/$PT_DEPLOY_PATH && ${ACCEPTANCE_RUNTIME_ENV_PREFIX}${EXTERNAL_RUNTIME_ENV_PREFIX}${SOCIAL_ACCEPTANCE_ENV_PREFIX}${CLI_RUNTIME_ENV_PREFIX}${CONTEXT_WINDOW_ENV_PREFIX}${PT_DEPLOY_RESTART_CMD}"
     else
       ssh_run "cd \$HOME/$PT_DEPLOY_PATH && systemctl --user restart peers-${PT_DEPLOY_ROLE}"
     fi

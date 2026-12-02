@@ -29,9 +29,19 @@ const (
 )
 
 type TurnAdmissionService struct {
-	db               *gorm.DB
-	now              func() time.Time
-	requestPreflight func(context.Context, string, *model.ExecuteTurnRequest) error
+	db                       *gorm.DB
+	now                      func() time.Time
+	requestPreflight         func(context.Context, string, *model.ExecuteTurnRequest) (*TurnModelSelection, error)
+	queueCapabilityAuthority queuedCapabilityAuthorityResolver
+}
+
+type queuedCapabilityAuthorityResolver interface {
+	CaptureQueuedCapabilityAuthority(*gorm.DB, string, string) ([]byte, error)
+	ResolveQueuedCapabilityAuthority(*gorm.DB, string, string, []byte) (string, error)
+}
+
+func (s *TurnAdmissionService) SetQueueCapabilityAuthority(authority queuedCapabilityAuthorityResolver) {
+	s.queueCapabilityAuthority = authority
 }
 
 type AdmittedTurn struct {
@@ -57,22 +67,8 @@ func NewTurnAdmissionService() *TurnAdmissionService {
 	}
 }
 
-func newTurnAdmissionServiceWithDB(db *gorm.DB) *TurnAdmissionService {
-	return &TurnAdmissionService{
-		db:  db,
-		now: func() time.Time { return time.Now().UTC() },
-		requestPreflight: func(
-			context.Context,
-			string,
-			*model.ExecuteTurnRequest,
-		) error {
-			return nil
-		},
-	}
-}
-
 func (s *TurnAdmissionService) SetRequestPreflight(
-	preflight func(context.Context, string, *model.ExecuteTurnRequest) error,
+	preflight func(context.Context, string, *model.ExecuteTurnRequest) (*TurnModelSelection, error),
 ) {
 	s.requestPreflight = preflight
 }
@@ -131,7 +127,8 @@ func (s *TurnAdmissionService) AdmitNewConversation(
 			nil,
 		)
 	}
-	if err := s.requestPreflight(ctx, actorID, request); err != nil {
+	selection, err := s.requestPreflight(ctx, actorID, request)
+	if err != nil {
 		return nil, false, err
 	}
 
@@ -147,6 +144,9 @@ func (s *TurnAdmissionService) AdmitNewConversation(
 		if replayErr != nil || found {
 			admission = replay
 			return replayErr
+		}
+		if err := validateSelectionAtAdmissionTx(tx, actorID, request, selection); err != nil {
+			return err
 		}
 
 		now := s.now()
@@ -177,14 +177,17 @@ func (s *TurnAdmissionService) AdmitNewConversation(
 
 		key := request.GetClientIdempotencyKey()
 		turn := &persistence.AgentTurn{
-			ID:                   NewTurnID(),
-			ConversationID:       conversation.ID,
-			AgentID:              request.GetAgentId(),
-			ClientIdempotencyKey: &key,
-			AdmissionPayloadHash: payloadHash,
-			UserInput:            stringPointerValue(request.GetUserInput()),
-			Status:               string(domain.TurnStatusRunning),
-			StartedAt:            now,
+			ID:                      NewTurnID(),
+			ConversationID:          conversation.ID,
+			AgentID:                 request.GetAgentId(),
+			ClientIdempotencyKey:    &key,
+			AdmissionPayloadHash:    payloadHash,
+			AdmittedProviderID:      selection.ProviderID,
+			AdmittedModelID:         selection.ModelID,
+			AdmittedSelectionSource: selection.Source,
+			UserInput:               stringPointerValue(request.GetUserInput()),
+			Status:                  string(domain.TurnStatusRunning),
+			StartedAt:               now,
 		}
 		if err := tx.Create(turn).Error; err != nil {
 			return admissionInternal("create admitted Home turn", err)
@@ -232,6 +235,11 @@ func (s *TurnAdmissionService) Admit(
 			nil,
 		)
 	}
+	if request.GetAdmissionIntent() != model.TurnAdmissionIntent_TURN_ADMISSION_INTENT_UNSPECIFIED &&
+		request.GetAdmissionIntent() != model.TurnAdmissionIntent_TURN_ADMISSION_INTENT_QUEUE_ONLY {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			"unsupported turn admission intent", nil)
+	}
 	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
 	if err != nil {
 		return nil, errcode.New(
@@ -278,8 +286,19 @@ func (s *TurnAdmissionService) Admit(
 			nil,
 		)
 	}
-	if err := s.requestPreflight(ctx, actorID, request); err != nil {
+	selection, err := s.requestPreflight(ctx, actorID, request)
+	if err != nil {
 		return nil, err
+	}
+	if err := selection.validate(); err != nil {
+		return nil, err
+	}
+	frozenRequest := proto.Clone(request).(*model.ExecuteTurnRequest)
+	frozenRequest.Provider = &selection.ProviderID
+	frozenRequest.Model = &selection.ModelID
+	frozenPayload, err := proto.MarshalOptions{Deterministic: true}.Marshal(frozenRequest)
+	if err != nil {
+		return nil, admissionInternal("encode frozen turn model selection", err)
 	}
 
 	var admission *model.TurnAdmission
@@ -302,6 +321,9 @@ func (s *TurnAdmissionService) Admit(
 			admission = replay
 			return replayErr
 		}
+		if err := validateSelectionAtAdmissionTx(tx, actorID, request, selection); err != nil {
+			return err
+		}
 
 		var activeCount int64
 		if countErr := tx.Model(&persistence.AgentTurn{}).
@@ -317,8 +339,14 @@ func (s *TurnAdmissionService) Admit(
 			return admissionInternal("count active conversation turns", countErr)
 		}
 
+		var pendingCount int64
+		if countErr := tx.Model(&persistence.TurnQueueEntry{}).
+			Where("conversation_id = ? AND status = ?", conversation.ID, queueStatusPending).
+			Count(&pendingCount).Error; countErr != nil {
+			return admissionInternal("count queued turns", countErr)
+		}
 		nextVersion := conversation.Version + 1
-		if activeCount == 0 {
+		if activeCount == 0 && (request.GetAdmissionIntent() != model.TurnAdmissionIntent_TURN_ADMISSION_INTENT_QUEUE_ONLY || pendingCount == 0) {
 			key := request.GetClientIdempotencyKey()
 			turnID := ""
 			if len(preferredTurnID) > 0 {
@@ -328,14 +356,17 @@ func (s *TurnAdmissionService) Admit(
 				turnID = NewTurnID()
 			}
 			turn := &persistence.AgentTurn{
-				ID:                   turnID,
-				ConversationID:       conversation.ID,
-				AgentID:              request.GetAgentId(),
-				ClientIdempotencyKey: &key,
-				AdmissionPayloadHash: payloadHash,
-				UserInput:            stringPointerValue(request.GetUserInput()),
-				Status:               string(domain.TurnStatusRunning),
-				StartedAt:            now,
+				ID:                      turnID,
+				ConversationID:          conversation.ID,
+				AgentID:                 request.GetAgentId(),
+				ClientIdempotencyKey:    &key,
+				AdmissionPayloadHash:    payloadHash,
+				AdmittedProviderID:      selection.ProviderID,
+				AdmittedModelID:         selection.ModelID,
+				AdmittedSelectionSource: selection.Source,
+				UserInput:               stringPointerValue(request.GetUserInput()),
+				Status:                  string(domain.TurnStatusRunning),
+				StartedAt:               now,
 			}
 			if createErr := tx.Create(turn).Error; createErr != nil {
 				return admissionInternal("create admitted turn", createErr)
@@ -355,12 +386,6 @@ func (s *TurnAdmissionService) Admit(
 			return nil
 		}
 
-		var pendingCount int64
-		if countErr := tx.Model(&persistence.TurnQueueEntry{}).
-			Where("conversation_id = ? AND status = ?", conversation.ID, queueStatusPending).
-			Count(&pendingCount).Error; countErr != nil {
-			return admissionInternal("count queued turns", countErr)
-		}
 		if pendingCount >= int64(turnQueueCapacity) {
 			return errcode.NewQueueFull(conversation.ID, turnQueueCapacity)
 		}
@@ -368,21 +393,17 @@ func (s *TurnAdmissionService) Admit(
 		// dispatch fence accepts the request as an amendment. The empty-queue
 		// condition is enforced inside the attempt so amendments can never
 		// jump a queued Turn.
-		amended, amendErr := amendActiveTurnTx(
-			tx,
-			conversation,
-			request,
-			payloadHash,
-			payload,
-			pendingCount,
-			now,
-		)
-		if amendErr != nil {
-			return amendErr
-		}
-		if amended != nil {
-			admission = amended
-			return nil
+		if request.GetAdmissionIntent() != model.TurnAdmissionIntent_TURN_ADMISSION_INTENT_QUEUE_ONLY {
+			amended, amendErr := amendActiveTurnTx(
+				tx, conversation, frozenRequest, payloadHash, frozenPayload, pendingCount, now,
+			)
+			if amendErr != nil {
+				return amendErr
+			}
+			if amended != nil {
+				admission = amended
+				return nil
+			}
 		}
 		var maxSequence uint64
 		if sequenceErr := tx.Model(&persistence.TurnQueueEntry{}).
@@ -398,15 +419,27 @@ func (s *TurnAdmissionService) Admit(
 		// handshake.
 		queuedTurnID := NewTurnID()
 		queuedKey := request.GetClientIdempotencyKey()
+		var capabilityAuthority []byte
+		if s.queueCapabilityAuthority != nil {
+			capabilityAuthority, err = s.queueCapabilityAuthority.CaptureQueuedCapabilityAuthority(
+				tx, actorID, strings.TrimSpace(request.GetClientCapabilitySessionId()),
+			)
+			if err != nil {
+				return err
+			}
+		}
 		queuedTurn := &persistence.AgentTurn{
-			ID:                   queuedTurnID,
-			ConversationID:       conversation.ID,
-			AgentID:              request.GetAgentId(),
-			ClientIdempotencyKey: &queuedKey,
-			AdmissionPayloadHash: payloadHash,
-			UserInput:            stringPointerValue(request.GetUserInput()),
-			Status:               string(domain.TurnStatusQueued),
-			StartedAt:            now,
+			ID:                      queuedTurnID,
+			ConversationID:          conversation.ID,
+			AgentID:                 request.GetAgentId(),
+			ClientIdempotencyKey:    &queuedKey,
+			AdmissionPayloadHash:    payloadHash,
+			AdmittedProviderID:      selection.ProviderID,
+			AdmittedModelID:         selection.ModelID,
+			AdmittedSelectionSource: selection.Source,
+			UserInput:               stringPointerValue(request.GetUserInput()),
+			Status:                  string(domain.TurnStatusQueued),
+			StartedAt:               now,
 		}
 		if createErr := tx.Create(queuedTurn).Error; createErr != nil {
 			return admissionInternal("enqueue pre-created turn", createErr)
@@ -418,11 +451,13 @@ func (s *TurnAdmissionService) Admit(
 			Ptid:                      actorID,
 			ClientIdempotencyKey:      request.GetClientIdempotencyKey(),
 			AdmissionPayloadHash:      payloadHash,
-			RequestPayload:            payload,
+			RequestPayload:            frozenPayload,
+			Revision:                  1,
 			QueueSequence:             maxSequence + 1,
 			Status:                    queueStatusPending,
 			AdmittedTurnID:            queuedTurnID,
 			ClientCapabilitySessionID: strings.TrimSpace(request.GetClientCapabilitySessionId()),
+			CapabilityAuthority:       capabilityAuthority,
 			CreatedAt:                 now,
 			UpdatedAt:                 now,
 		}
@@ -557,28 +592,29 @@ func (s *TurnAdmissionService) List(
 	if err != nil {
 		return nil, err
 	}
-	var conversation persistence.Conversation
-	if err := db.WithContext(ctx).
-		Where("id = ? AND actor_ptid = ?", strings.TrimSpace(conversationID), strings.TrimSpace(actorID)).
-		First(&conversation).Error; err != nil {
-		return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound, "conversation not found", err)
-	}
-	var records []persistence.TurnQueueEntry
-	if err := db.WithContext(ctx).
-		Where("conversation_id = ? AND status = ?", conversation.ID, queueStatusPending).
-		Order("queue_sequence ASC").
-		Find(&records).Error; err != nil {
-		return nil, admissionInternal("list queued turns", err)
-	}
-	entries := make([]*model.TurnQueueEntry, 0, len(records))
-	for index := range records {
-		entries = append(entries, queueEntryToProto(&records[index], uint32(index+1)))
-	}
-	return &model.ListQueuedTurnsResponse{
-		Entries:             entries,
-		QueueCapacity:       turnQueueCapacity,
-		ConversationVersion: conversation.Version,
-	}, nil
+	var response *model.ListQueuedTurnsResponse
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var conversation persistence.Conversation
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Where("id = ? AND actor_ptid = ?", strings.TrimSpace(conversationID), strings.TrimSpace(actorID)).
+			First(&conversation).Error; err != nil {
+			return errcode.New(errcode.AgentNotFound, http.StatusNotFound, "conversation not found", err)
+		}
+		var records []persistence.TurnQueueEntry
+		if err := tx.Where("conversation_id = ? AND status = ?", conversation.ID, queueStatusPending).
+			Order("queue_sequence ASC").Find(&records).Error; err != nil {
+			return admissionInternal("list queued turns", err)
+		}
+		entries := make([]*model.TurnQueueEntry, 0, len(records))
+		for index := range records {
+			entries = append(entries, queueEntryToProto(&records[index], uint32(index+1)))
+		}
+		response = &model.ListQueuedTurnsResponse{
+			Entries: entries, QueueCapacity: turnQueueCapacity, ConversationVersion: conversation.Version,
+		}
+		return nil
+	})
+	return response, err
 }
 
 func (s *TurnAdmissionService) Cancel(
@@ -652,6 +688,7 @@ func (s *TurnAdmissionService) Cancel(
 			)
 		}
 		entry.Status = queueStatusCancelled
+		entry.Revision++
 		entry.CancelIdempotencyKey = request.GetIdempotencyKey()
 		entry.CancelledAt = &now
 		entry.UpdatedAt = now
@@ -731,21 +768,39 @@ func (s *TurnAdmissionService) AdmitNext(
 		if decodeErr := proto.Unmarshal(entry.RequestPayload, &request); decodeErr != nil {
 			return admissionInternal("decode queued turn request", decodeErr)
 		}
-		if s.requestPreflight == nil {
+		rejected = verifyQueuedModelSelectionTx(tx, actorID, &entry, &request)
+		if rejected == nil && s.queueCapabilityAuthority != nil {
+			var selectedSessionID string
+			selectedSessionID, rejected = s.queueCapabilityAuthority.ResolveQueuedCapabilityAuthority(
+				tx, actorID, entry.ClientCapabilitySessionID, entry.CapabilityAuthority,
+			)
+			if rejected == nil && selectedSessionID != "" {
+				request.ClientCapabilitySessionId = &selectedSessionID
+			}
+		}
+		if rejected == nil && s.requestPreflight == nil {
 			rejected = errcode.New(
 				errcode.AgentInvalidSourceState,
 				http.StatusConflict,
 				"turn admission preflight is unavailable",
 				nil,
 			)
-		} else {
-			rejected = s.requestPreflight(ctx, actorID, &request)
+		} else if rejected == nil {
+			selection, preflightErr := s.requestPreflight(ctx, actorID, &request)
+			rejected = preflightErr
+			if rejected == nil {
+				rejected = selection.validate()
+			}
+			if rejected == nil && (selection.ProviderID != request.GetProvider() || selection.ModelID != request.GetModel()) {
+				rejected = invalidModelSelection("queued model selection changed during reauthorization", nil)
+			}
 		}
 		if rejected != nil {
-			if rejectErr := cancelBoundQueuedTurnTx(tx, &entry, now, "queued turn rejected at admission"); rejectErr != nil {
+			if rejectErr := cancelBoundQueuedTurnTx(tx, &entry, now, "queued turn rejected at admission: "+rejected.Error()); rejectErr != nil {
 				return rejectErr
 			}
 			entry.Status = queueStatusCancelled
+			entry.Revision++
 			entry.CancelledAt = &now
 			entry.UpdatedAt = now
 			if updateErr := tx.Save(&entry).Error; updateErr != nil {
@@ -765,14 +820,17 @@ func (s *TurnAdmissionService) AdmitNext(
 			// time: mint the Turn at admission as before.
 			key := entry.ClientIdempotencyKey
 			turn := &persistence.AgentTurn{
-				ID:                   NewTurnID(),
-				ConversationID:       conversation.ID,
-				AgentID:              entry.AgentID,
-				ClientIdempotencyKey: &key,
-				AdmissionPayloadHash: entry.AdmissionPayloadHash,
-				UserInput:            stringPointerValue(request.GetUserInput()),
-				Status:               string(domain.TurnStatusRunning),
-				StartedAt:            now,
+				ID:                      NewTurnID(),
+				ConversationID:          conversation.ID,
+				AgentID:                 entry.AgentID,
+				ClientIdempotencyKey:    &key,
+				AdmissionPayloadHash:    entry.AdmissionPayloadHash,
+				AdmittedProviderID:      request.GetProvider(),
+				AdmittedModelID:         request.GetModel(),
+				AdmittedSelectionSource: modelSelectionExplicit,
+				UserInput:               stringPointerValue(request.GetUserInput()),
+				Status:                  string(domain.TurnStatusRunning),
+				StartedAt:               now,
 			}
 			if createErr := tx.Create(turn).Error; createErr != nil {
 				return admissionInternal("create legacy dequeued turn", createErr)
@@ -800,6 +858,7 @@ func (s *TurnAdmissionService) AdmitNext(
 			}
 		}
 		entry.Status = queueStatusAdmitted
+		entry.Revision++
 		entry.UpdatedAt = now
 		if updateErr := tx.Save(&entry).Error; updateErr != nil {
 			return admissionInternal("mark queued turn admitted", updateErr)
@@ -1044,7 +1103,7 @@ func cancelBoundQueuedTurnTx(
 		Updates(map[string]interface{}{
 			"status":          string(domain.TurnStatusCancelled),
 			"ended_at":        now,
-			"terminal_reason": reason,
+			"terminal_reason": truncateRunes(reason, 100),
 		})
 	if result.Error != nil {
 		return admissionInternal("cancel bound queued turn", result.Error)
@@ -1129,6 +1188,7 @@ func queueEntryToProto(
 		UpdatedAt:                 timestamppb.New(entry.UpdatedAt),
 		UserInput:                 queuedUserInput(entry.RequestPayload),
 		ClientCapabilitySessionId: entry.ClientCapabilitySessionID,
+		Revision:                  entry.Revision,
 	}
 }
 
@@ -1186,6 +1246,11 @@ func amendActiveTurnTx(
 	}
 
 	key := request.GetClientIdempotencyKey()
+	if candidate.AdmittedProviderID != request.GetProvider() || candidate.AdmittedModelID != request.GetModel() {
+		// An amendment cannot replace the active Turn's admitted model.
+		// Preserve a different selection as its own queued Turn.
+		return nil, nil
+	}
 	var maxSeq uint32
 	if err := tx.Model(&persistence.AgentTurnAmendment{}).
 		Where("turn_id = ?", candidate.ID).

@@ -19,7 +19,10 @@ type BrowserSession struct {
 	// active | closed | unknown
 	Status string `gorm:"not null;type:varchar(20);index"`
 	// agent | human
-	Lease string `gorm:"not null;type:varchar(10);default:'agent'"`
+	Lease            string `gorm:"not null;type:varchar(10);default:'agent'"`
+	LeaseVersion     uint64 `gorm:"not null;default:0"`
+	HandoffRequestID string `gorm:"type:varchar(100);not null;default:'';index"`
+	HandoffJSON      string `gorm:"type:text;not null;default:''"`
 	// JSON-encoded []BrowserTab: tab id, observation generation, url, title.
 	TabsJSON  string `gorm:"column:tabs_json;type:TEXT;not null;default:'[]'"`
 	CreatedAt time.Time

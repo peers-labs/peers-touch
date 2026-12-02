@@ -29,6 +29,7 @@ POLICY_FILES = (
     "docs/architecture/engineering/quality/integration-review.md",
 )
 FACETS = ("callers", "consumers", "registration", "protocol", "persistence", "runtime")
+PHASES = ("checkpoint", "delivery")
 CODE_SUFFIXES = (".py", ".go", ".rs", ".ts", ".tsx", ".js", ".jsx", ".c", ".cpp",
                  ".h", ".java", ".kt", ".swift", ".proto", ".vue", ".svelte",
                  ".mjs", ".cjs", ".mts", ".cts", ".sh", ".bash", ".zsh", ".fish",
@@ -85,9 +86,11 @@ def reference(root: Path, value: dict) -> None:
             "ACCEPTED_CHANGE_REQUIRED", "reference must identify a requirement file")
 
 
-def selected(check: dict) -> bool:
-    return check["classification"] == "required" or (
+def selected(check: dict, phase: str = "delivery") -> bool:
+    mandatory = check["classification"] == "required" or (
         check["classification"] == "conditional" and check["triggered"])
+    return mandatory and not (
+        phase == "checkpoint" and check.get("requiredBefore") == "delivery")
 
 
 def baseline_token(side: str, path: str) -> str:
@@ -115,6 +118,16 @@ def validate_plan(plan: dict, root: Path) -> None:
                 "INVALID_CHECK", f"{check['id']} report format")
         require(check["kind"] in ("structural", "build") or check["format"] != "exit",
                 "ZERO_CASES", "exit code alone cannot prove a test/Journey")
+        require(check.get("requiredBefore", "checkpoint") in PHASES,
+                "INVALID_CHECK", f"{check['id']} requiredBefore")
+        if check.get("requiredBefore") == "delivery":
+            require(check["classification"] == "required"
+                    and check["kind"] == "functional"
+                    and check.get("checkpointDependency") == "committed-source"
+                    and bool(check.get("deferReason", "").strip())
+                    and not check.get("baselineInputs"),
+                    "INVALID_CHECK",
+                    "only a committed-source Journey may follow the local checkpoint")
         require(isinstance(check.get("argv"), list) and bool(check["argv"])
                 and all(isinstance(arg, str) for arg in check["argv"]),
                 "INVALID_CHECK", f"{check['id']} argv")
@@ -238,6 +251,35 @@ def protected_path(plan: dict, path: str, side: str) -> bool:
                and side in entry["differsFrom"] for entry in plan["scope"]["files"])
 
 
+def validate_phase(plan: dict, phase: str) -> None:
+    """A local source checkpoint still needs actual build and behavior checks."""
+    require(phase in PHASES, "INVALID_PHASE", phase)
+    if phase == "delivery":
+        return
+    checks = {check["id"]: check for check in plan["checks"] if selected(check, phase)}
+    require(bool(checks), "CHECKS_REQUIRED", "empty checkpoint selection")
+    entries = {entry["path"]: entry for entry in plan["scope"]["files"]}
+    for outcome in plan["outcomes"]:
+        relevant = [checks[key] for key in outcome["checks"] if key in checks]
+        entry = entries[outcome["path"]]
+        require(bool(relevant), "CHECKPOINT_PROOF_MISSING", outcome["path"])
+        if outcome["path"].endswith(CODE_SUFFIXES) or entry["executable"]:
+            require(any(check["kind"] == "build" for check in relevant)
+                    and any(check["kind"] in ("test", "functional") for check in relevant),
+                    "CHECKPOINT_PROOF_MISSING", outcome["path"])
+        if entry["ui"]:
+            require(any(check["kind"] == "functional" for check in relevant),
+                    "UI_INTERACTION_UNPROVEN", outcome["path"])
+    for bundle in plan["bundles"]:
+        relevant = [checks[key] for key in bundle["checks"] if key in checks]
+        require(any(check["kind"] == "build" for check in relevant)
+                and any(check["kind"] in ("test", "functional") for check in relevant),
+                "CHECKPOINT_PROOF_MISSING", bundle["id"])
+    for decision in plan["standardDecisions"]:
+        require(bool(set(decision["checks"]) & checks.keys()),
+                "STANDARDS_WEAKENED", decision["path"])
+
+
 def case_counts(check: dict, output: str, report_output: str = "") -> dict:
     """Derive case counts from the original runner; never accept caller PASS."""
     fmt = check["format"]
@@ -312,12 +354,13 @@ def assert_materialized(plan: dict, root: Path) -> None:
             "WRONG_CHECK_SOURCE", "run on the candidate tree, not either parent")
 
 
-def run_checks(plan: dict, root: Path, output: Path) -> dict:
+def run_checks(plan: dict, root: Path, output: Path, phase: str = "delivery") -> dict:
     validate_plan(plan, root)
+    validate_phase(plan, phase)
     assert_materialized(plan, root)
     records = []
     for check in plan["checks"]:
-        if not selected(check):
+        if not selected(check, phase):
             continue
         cwd = (root / check.get("cwd", ".")).resolve()
         require(cwd.is_relative_to(root.resolve()), "INVALID_CHECK", "cwd escape")
@@ -370,19 +413,22 @@ def run_checks(plan: dict, root: Path, output: Path) -> dict:
         })
         # Detect a generator/check rewriting sources before recording PASS.
         assert_materialized(plan, root)
-    result = {"planDigest": digest(plan), "records": records}
+    result = {"planDigest": digest(plan), "phase": phase, "records": records}
     output.write_text(json.dumps(result, indent=2) + "\n")
     return result
 
 
-def validate_results(plan: dict, results: dict) -> None:
+def validate_results(plan: dict, results: dict, phase: str = "delivery") -> None:
+    validate_phase(plan, phase)
+    require(results.get("phase", "delivery") == phase,
+            "WRONG_PROOF_PHASE", "checkpoint results cannot authorize delivery")
     require(results.get("planDigest") == digest(plan), "STALE_CHECKS", "manifest changed")
     records = results.get("records", [])
     require(len({record.get("id") for record in records}) == len(records),
             "INVALID_RESULTS", "duplicate check results")
     by_id = {record["id"]: record for record in records}
     for check in plan["checks"]:
-        if not selected(check):
+        if not selected(check, phase):
             continue
         record = by_id.get(check["id"])
         require(record is not None, "REQUIRED_CHECK_MISSING", check["id"])
@@ -408,6 +454,8 @@ def validate_results(plan: dict, results: dict) -> None:
 
 
 def validate_review(plan: dict, review: dict, results: dict) -> None:
+    require(review.get("phase", "delivery") == results.get("phase", "delivery"),
+            "WRONG_PROOF_PHASE", "review must name the actual proof phase")
     require(review.get("planDigest") == digest(plan), "STALE_REVIEW", "manifest changed")
     require(review.get("resultsDigest") == digest(results), "STALE_REVIEW", "original results changed")
     require(bool(review.get("reviewer", "").strip())
@@ -429,8 +477,7 @@ def validate_review(plan: dict, review: dict, results: dict) -> None:
     cases = review.get("counterexamples", [])
     require(bool(cases), "COUNTEREXAMPLE_REQUIRED", "identity alone is insufficient")
     required = {check["id"] for check in plan["checks"]
-                if check["classification"] == "required"
-                or check["classification"] == "conditional" and check["triggered"]}
+                if selected(check, results.get("phase", "delivery"))}
     for case in cases:
         require(bool(case.get("scenario", "").strip())
                 and bool(case.get("whyRejected", "").strip())
@@ -446,7 +493,8 @@ def validate_review(plan: dict, review: dict, results: dict) -> None:
 
 
 def verify_evidence(root: Path, ours: str, theirs: str, candidate: str,
-                    plan_path: Path, results_path: Path, review_path: Path) -> dict:
+                    plan_path: Path, results_path: Path, review_path: Path,
+                    phase: str = "delivery") -> dict:
     for path in (plan_path, results_path, review_path):
         require(not path.resolve().is_relative_to(root.resolve()),
                 "EXTERNAL_EVIDENCE_REQUIRED", str(path))
@@ -454,7 +502,7 @@ def verify_evidence(root: Path, ours: str, theirs: str, candidate: str,
     current(plan, root, ours, theirs, candidate)
     validate_plan(plan, root)
     assert_materialized(plan, root)
-    validate_results(plan, results)
+    validate_results(plan, results, phase)
     validate_review(plan, review, results)
     return plan
 
@@ -469,6 +517,7 @@ def main() -> int:
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--results", type=Path)
     parser.add_argument("--review", type=Path)
+    parser.add_argument("--phase", choices=PHASES, default="delivery")
     args = parser.parse_args()
     try:
         root = Path(git(args.repo_root, "rev-parse", "--show-toplevel"))
@@ -484,8 +533,9 @@ def main() -> int:
             require(args.results is not None, "RESULTS_REQUIRED", "--results")
             require(args.review is not None, "INDEPENDENT_REVIEW_REQUIRED", "--review")
             verify_evidence(root, args.ours, args.theirs, args.candidate,
-                            args.plan, args.results, args.review)
-            print("integration-review: PASS")
+                            args.plan, args.results, args.review, args.phase)
+            print("integration-review: PASS" if args.phase == "delivery"
+                  else "integration-review: CHECKPOINT_PASS (delivery remains unproven)")
             return 0
         plan = load(args.plan)
         current(plan, root, args.ours, args.theirs, args.candidate)
@@ -495,10 +545,11 @@ def main() -> int:
             if path:
                 require(not path.resolve().is_relative_to(root.resolve()),
                         "EXTERNAL_EVIDENCE_REQUIRED", str(path))
-        results = run_checks(plan, root, args.results)
+        results = run_checks(plan, root, args.results, args.phase)
         current(plan, root, args.ours, args.theirs, args.candidate)
-        validate_results(plan, results)
-        print("integration-review: CHECKS_PASSED (semantic review still required)")
+        validate_results(plan, results, args.phase)
+        label = "CHECKS_PASSED" if args.phase == "delivery" else "CHECKPOINT_CHECKS_PASSED"
+        print(f"integration-review: {label} (semantic review still required)")
         return 0
     except (ValueError, KeyError, TypeError, AttributeError, OSError, ET.ParseError) as error:
         print(f"integration-review: BLOCKED: {error}", file=sys.stderr)

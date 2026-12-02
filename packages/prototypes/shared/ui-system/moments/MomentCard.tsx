@@ -18,6 +18,8 @@ import {
   MomentCommentRow, MomentCommentComposer, MomentReactionBar, MomentTrustMeta, TextArea, TextField,
 } from '@peers-touch/ui';
 import { AuthorTrigger } from './AuthorCard';
+import { replayMomentSlots } from './MomentReplayContent';
+import type { SocialProjection } from '../search/search-replay-social.types';
 import {
   REACTION_CATALOG, VIEWER_NAME, reactionLabel,
   type AudienceKind, type Moment, type MomentComment, type Person, type ReactionKind, type TrustReason,
@@ -184,8 +186,9 @@ function CommentItem({ comment, depth = 0, rootId, postId, onAuthor, resolvePers
   );
 }
 
-export interface MomentCardProps extends AuthorTriggerProps {
-  post: Moment;
+export type MomentCardProps = AuthorTriggerProps & ({
+  post: Moment; replay?: never; targetCommentId?: never;
+} | { post?: never; replay: SocialProjection; targetCommentId?: string }) & {
   /** Opens the full profile; reached from the author card, not the chip. */
   onAuthor: (name: string) => void;
   onToggleReaction: (id: string, kind: ReactionKind) => void;
@@ -197,7 +200,7 @@ export interface MomentCardProps extends AuthorTriggerProps {
   onEditPost: (postId: string, text: string) => void;
 }
 
-export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onToggleBlock,
+export function MomentCard({ post, replay, targetCommentId, onAuthor, resolvePerson, onToggleFollow, onToggleBlock,
   onToggleReaction, onComment, onLikeComment,
   onReplyComment, onDeleteComment, onDeletePost, onEditPost }: MomentCardProps) {
   const [commentsOpen, setCommentsOpen] = useState(true);
@@ -208,12 +211,14 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
 
   // Communicative equality: comments have one order — newest first by time.
   // Like counts are expression only and never reorder anyone's voice.
-  const sortedComments = [...post.comments].reverse();
+  const sortedComments = [...(post?.comments ?? [])].reverse();
   const pagedComments = sortedComments.slice(0, commentPage * COMMENT_PAGE);
   const remainingComments = sortedComments.length - pagedComments.length;
-  const ownPost = post.author === VIEWER_NAME;
+  const ownPost = post?.author === VIEWER_NAME;
+  const replaySlots = replay ? replayMomentSlots(replay, targetCommentId) : undefined;
 
   const submitComment = () => {
+    if (!post) return;
     const text = draft.trim();
     if (!text) return;
     onComment(post.id, text);
@@ -224,15 +229,16 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
   };
 
   const runConfirm = () => {
+    if (!post) return;
     if (confirmTarget === 'post') onDeletePost(post.id);
     else if (confirmTarget) onDeleteComment(post.id, confirmTarget.id);
     setConfirmTarget(null);
   };
 
   return (
-    <PeerMomentCard postId={post.id} text={post.text}
+    <PeerMomentCard postId={replay?.post.id ?? post!.id} text={replay?.post.text ?? post!.text}
       copy={{ more: '更多', expand: '展开全文', collapse: '收起' }}
-      author={
+      author={replaySlots?.author ?? (post &&
         <AuthorTrigger name={post.author} person={resolvePerson(post.author)}
           station={post.station}
           onOpenProfile={onAuthor} onToggleFollow={onToggleFollow} onToggleBlock={onToggleBlock}>
@@ -240,8 +246,8 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
             avatar={<Avatar name={post.author} background={post.tone} size={48}
               style={{ borderRadius: 13 }} aria-hidden="true" />} />
         </AuthorTrigger>
-      }
-      menuActions={ownPost ? [
+      )}
+      menuActions={ownPost && post ? [
                 ...(post.audience === 'public' ? [{
                   id: `moment.edit.${post.id}`, label: '编辑正文',
                   leading: <Pencil size={14} />,
@@ -251,8 +257,8 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
                 leading: <Trash2 size={14} />, tone: 'danger',
                 onActivate: () => setConfirmTarget('post'),
       }] : []}
-      trust={<TrustMeta post={post} />}
-      attachments={post.images && post.images.length > 0 && <ImageGrid
+      trust={replaySlots?.trust ?? (post && <TrustMeta post={post} />)}
+      attachments={post?.images && post.images.length > 0 && <ImageGrid
           images={post.images.map((source, index) => ({
             resourceId: source, source, state: 'available', name: `图片 ${index + 1}`,
           }))}
@@ -260,11 +266,11 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
             title: '图片', close: '关闭', previous: '上一张', next: '下一张',
             singleImage: '只有一张图片', openImage: (index, total) => `查看图片 ${index}/${total}`,
           }} />}
-      actions={<ReactionBar post={post} commentsOpen={commentsOpen}
+      actions={replaySlots?.actions ?? (post && <ReactionBar post={post} commentsOpen={commentsOpen}
         onToggleComments={() => setCommentsOpen(value => !value)}
-        onToggleReaction={onToggleReaction} />}
-      commentsOpen={commentsOpen}
-      comments={<>
+        onToggleReaction={onToggleReaction} />)}
+      commentsOpen={replay ? true : commentsOpen}
+      comments={replaySlots?.comments ?? (post && <>
           {post.comments.length > 0 && (
             <>
               <ul className="sk-comment-list">
@@ -295,8 +301,8 @@ export function MomentCard({ post, onAuthor, resolvePerson, onToggleFollow, onTo
               availability={draft.trim() ? { kind: 'enabled' } : { kind: 'disabled', reason: '请输入评论' }}
               onActivate={submitComment} />
           </MomentCommentComposer>
-      </>}
-      dialogs={<>{editDraft !== null && (
+      </>)}
+      dialogs={post && <>{editDraft !== null && (
         <Dialog open title="编辑动态" onDismiss={() => setEditDraft(null)} closeLabel="取消"
           description="仅修改公开正文，保留原动态、附件和受众。编辑后追加签名更新，已取得的副本可能保留旧版本。"
           footer={<>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Text } from '@peers-touch/ui';
 
 const STREAMING_PHRASE_KEYS = [
   'chat.tray.phrase.connecting',
@@ -66,7 +67,7 @@ export function ThinkingIndicator({ runState, startedAt }: ThinkingIndicatorProp
       <span className="sc-thinking-indicator__dot" style={{ animationDelay: '0s' }} />
       <span className="sc-thinking-indicator__dot" style={{ animationDelay: '0.2s' }} />
       <span className="sc-thinking-indicator__dot" style={{ animationDelay: '0.4s' }} />
-      <span className="sc-thinking-indicator__phrase">{phrase}</span>
+      <Text tone="secondary" shimmer={!isReconnecting} className="sc-thinking-indicator__phrase">{phrase}</Text>
       {elapsed && (
         <span className="sc-thinking-indicator__elapsed">{elapsed}</span>
       )}

@@ -94,6 +94,7 @@ function SessionRows({ sessions, selectedId, onSelect, onTogglePin, onToggleMute
                 {c.kind === 'group'
                   ? <GroupAvatarComposite members={c.members ?? []} label={c.name} {...geometry.avatar.catalog} imageUrl={c.avatarImage} />
                   : <Avatar name={c.selfDirect ? VIEWER_NAME : c.name} background={c.tone} {...geometry.avatar.catalog}
+                      source={c.avatarImage}
                       aria-label={c.selfDirect ? t('contacts.savedMessages') : c.name} />}
                 {c.kind === 'person' && !c.selfDirect && (
                   <span className={`sk-presence-dot ${c.online ? 'is-online' : 'is-offline'}`}

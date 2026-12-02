@@ -10,6 +10,7 @@ vi.mock('./desktop_api', () => ({
 }));
 
 import { isTextResourceReadable, skillService } from './skill-service';
+import { SkillLibraryScope } from '../gen/proto/domain/agent/skill_pb';
 
 describe('Skill versioned resource dispatch', () => {
   beforeEach(() => {
@@ -23,6 +24,7 @@ describe('Skill versioned resource dispatch', () => {
 
     const content = await skillService.readVersionedResource({
       agentId: 'agent-1',
+      libraryScope: SkillLibraryScope.PERSONAL,
       skillId: 'skill-1',
       version: 3,
       path: 'references/api.md',
@@ -33,6 +35,7 @@ describe('Skill versioned resource dispatch', () => {
     expect(apiMock.readSkillResource).toHaveBeenCalledWith(
       expect.objectContaining({
         agentId: 'agent-1',
+        libraryScope: SkillLibraryScope.PERSONAL,
         skillId: 'skill-1',
         version: 3,
         path: 'references/api.md',

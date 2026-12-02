@@ -13,7 +13,9 @@ from tooling.acceptance.core import BlockedError
 from tooling.acceptance.core.errors import DriverError
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
 from tooling.acceptance.drivers.native.base import NativeOperatorObservation
-from tooling.acceptance.drivers.native.macos_ax import AXReadSession, NativeAXReadUnavailable
+from tooling.acceptance.drivers.native.macos_ax import (
+    AXAttributeNoValue, AXReadSession, NativeAXReadUnavailable,
+)
 from tooling.acceptance.drivers.native.macos import (
     MacOSNativeDesktopAdapter, _FILE_CHOOSER_SELECTION_PROBE,
     _NATIVE_AX_SUPPORT, _NATIVE_OBSERVATION_BODY, _NATIVE_OBSERVATION_PROBE,
@@ -34,6 +36,7 @@ def shared_reads(ax, cf, clock):
 
     return SimpleNamespace(
         copy_attribute=lambda *a, **kw: invoke("copy_attribute", *a, **kw),
+        copy_attribute_or_no_value=lambda *a, **kw: invoke("copy_attribute_or_no_value", *a, **kw),
         begin_observation=lambda: invoke("begin_observation"),
     )
 
@@ -96,6 +99,7 @@ def control_probe(replies=None, *, started=0.0):
             CFStringGetCString=decode_string,
         ),
         "NativeAXReadUnavailable": NativeAXReadUnavailable,
+        "AXAttributeNoValue": AXAttributeNoValue,
     }
     namespace["reads"] = shared_reads(
         namespace["application_services"], namespace["core_foundation"], clock,
@@ -117,6 +121,81 @@ def control_probe(replies=None, *, started=0.0):
 
 
 class NativeObservationDiagnosticTests(unittest.TestCase):
+    def test_scoped_no_value_retains_exact_state_and_actual_focused_window(self):
+        probe, calls, releases = control_probe({
+            "AXFocusedUIElement": (-25212, 0, 0.0),
+            "AXFocusedWindow": (0, 34, 0.0),
+        })
+        refs = []
+        result = probe["read_control"](41, deadline=1.0, focus_refs=refs)
+        self.assertEqual(result["focusState"], "no-value")
+        self.assertEqual(result["role"], "")
+        self.assertIsNone(refs[0])
+        self.assertEqual(refs[1].value, 34)
+        self.assertTrue(result["focusedWindow"] and result["frontmost"])
+        self.assertEqual([name for name, _, _ in calls], [
+            "AXFocusedUIElement", "AXFocusedWindow", "AXFrontmost", "AXMain", "AXFocused",
+        ])
+        self.assertNotIn(34, releases)
+        probe["core_foundation"].CFRelease(refs[1])
+        self.assertEqual(releases.count(34), 1)
+        self.assertEqual(releases.count(42), 1)
+
+    def test_scoped_absence_rejects_unsupported_errors_null_success_and_late_no_value(self):
+        for status, value, elapsed in (
+            (-25205, 0, 0.0), (-25202, 23, 0.0), (-25204, 0, 0.1),
+            (0, 0, 0.0), (-25212, 23, 0.0), (-25212, 0, 1.0),
+        ):
+            with self.subTest(status=status, value=value, elapsed=elapsed):
+                probe, calls, releases = control_probe({
+                    "AXFocusedUIElement": (status, value, elapsed),
+                })
+                refs = []
+                with self.assertRaises(NativeAXReadUnavailable) as caught:
+                    probe["read_control"](41, deadline=1.0, focus_refs=refs)
+                self.assertEqual(caught.exception.observed["axStatus"], status)
+                self.assertEqual(caught.exception.observed["valuePresent"], bool(value))
+                self.assertFalse(refs)
+                self.assertTrue(all(name == "AXFocusedUIElement" for name, _, _ in calls))
+                self.assertEqual(releases.count(42), 1)
+                if value:
+                    self.assertEqual(releases.count(value), 1)
+
+    def test_scoped_no_value_requires_window_and_readable_boolean_flags_without_main_fallback(self):
+        for attribute in ("AXFocusedWindow", "AXFrontmost", "AXMain", "AXFocused"):
+            for status, value in ((-25212, 0), (-25205, 0), (-25202, 34), (0, 0)):
+                with self.subTest(attribute=attribute, status=status, value=value):
+                    probe, calls, releases = control_probe({
+                        "AXFocusedUIElement": (-25212, 0, 0.0),
+                        "AXFocusedWindow": (0, 34, 0.0),
+                        attribute: (status, value, 0.0),
+                    })
+                    refs = []
+                    with self.assertRaises(NativeAXReadUnavailable) as caught:
+                        probe["read_control"](41, deadline=1.0, focus_refs=refs)
+                    self.assertEqual(caught.exception.observed["axAttribute"], attribute)
+                    self.assertFalse(refs)
+                    self.assertNotIn("AXMainWindow", [name for name, _, _ in calls])
+                    self.assertEqual(releases.count(42), 1)
+
+    def test_scoped_no_value_rejects_non_boolean_identity_flags_and_releases_window(self):
+        for attribute in ("AXFrontmost", "AXMain", "AXFocused"):
+            with self.subTest(attribute=attribute):
+                probe, _, releases = control_probe({
+                    "AXFocusedUIElement": (-25212, 0, 0.0),
+                    "AXFocusedWindow": (0, 34, 0.0),
+                    attribute: (0, 45, 0.0),
+                })
+                probe["core_foundation"].CFGetTypeID = lambda value: 7 if value.value == 45 else 1
+                refs = []
+                with self.assertRaises(NativeAXReadUnavailable) as caught:
+                    probe["read_control"](41, deadline=1.0, focus_refs=refs)
+                self.assertEqual(caught.exception.observed["axAttribute"], attribute)
+                self.assertFalse(refs)
+                self.assertEqual(releases.count(45), 1)
+                self.assertEqual(releases.count(34), 1)
+                self.assertEqual(releases.count(42), 1)
+
     def test_panel_lookup_returns_the_sheet_without_traversing_its_webview_sibling(self) -> None:
         support = ast.Module(body=[
             node for node in ast.parse(_NATIVE_AX_SUPPORT).body

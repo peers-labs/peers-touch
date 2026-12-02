@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
@@ -237,9 +238,25 @@ func (s *TurnService) persistRuntimeAuthority(
 				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
 					"decode conversation runtime binding", err)
 			}
-			snapshot, err = reconcileBoundRuntimeSnapshotTx(tx, config.ActorID, conversation.ID, binding, snapshot)
+			var renewedBinding *model.ConversationRuntimeBinding
+			snapshot, renewedBinding, err = s.reconcileRuntimeAdmissionTx(
+				ctx, tx, config, binding, snapshot, admission.ProviderConnectionFingerprint,
+			)
 			if err != nil {
 				return err
+			}
+			if renewedBinding != nil {
+				encoded, encodeErr := persistence.MarshalConversationRuntimeBinding(renewedBinding)
+				if encodeErr != nil {
+					return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+						"encode renewed runtime binding", encodeErr)
+				}
+				if err := tx.Model(&conversation).Updates(map[string]interface{}{
+					"runtime_binding": encoded, "updated_at": time.Now().UTC(),
+				}).Error; err != nil {
+					return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+						"persist renewed runtime binding", err)
+				}
 			}
 		}
 
@@ -259,8 +276,9 @@ func (s *TurnService) persistRuntimeAuthority(
 			Select("attempts.*").
 			Joins("JOIN agent_turns AS turns ON turns.id = attempts.turn_id").
 			Where(
-				"attempts.id = ? AND turns.conversation_id = ?",
+				"attempts.id = ? AND attempts.turn_id = ? AND turns.conversation_id = ?",
 				config.AttemptID,
+				config.TurnID,
 				conversation.ID,
 			).
 			First(&persistedAttempt).Error; err != nil {
@@ -294,6 +312,7 @@ func (s *TurnService) persistRuntimeAuthority(
 				)
 			}
 			if persistedHash != snapshotHash ||
+				persistedAttempt.ProviderConnectionFingerprint != admission.ProviderConnectionFingerprint ||
 				persistedAttempt.ReadinessSnapshotID != readiness.GetSnapshotId() {
 				return errcode.New(
 					errcode.AgentVersionConflict,
@@ -307,9 +326,10 @@ func (s *TurnService) persistRuntimeAuthority(
 		result := tx.Model(&persistence.TurnAttempt{}).
 			Where("id = ? AND runtime_snapshot IS NULL", config.AttemptID).
 			Updates(map[string]interface{}{
-				"runtime_snapshot":      encodedSnapshot,
-				"runtime_snapshot_hash": snapshotHash,
-				"readiness_snapshot_id": readiness.GetSnapshotId(),
+				"runtime_snapshot":                encodedSnapshot,
+				"runtime_snapshot_hash":           snapshotHash,
+				"provider_connection_fingerprint": admission.ProviderConnectionFingerprint,
+				"readiness_snapshot_id":           readiness.GetSnapshotId(),
 			})
 		if result.Error != nil {
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
@@ -401,6 +421,15 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithMode(
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return err
+	}
+	return s.validatePinnedRuntimeAuthorityWithDB(ctx, db, config, mode)
+}
+
+func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
+	ctx context.Context, db *gorm.DB, config *TurnConfig, mode providerRuntimeAuthorityMode,
+) error {
+	if s.admissionResolver == nil {
+		return invalidToolState("runtime admission authority is unavailable")
 	}
 	var attempt persistence.TurnAttempt
 	query := db.WithContext(ctx).
@@ -518,24 +547,15 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithMode(
 		)
 	}
 	if mode == providerRuntimeAuthorityCommittedToolContinuation {
-		var provider persistence.AgentProvider
-		if err := db.WithContext(ctx).
-			Where(
-				"actor_ptid = ? AND name = ?",
-				config.ActorID,
-				config.Provider,
-			).
-			First(&provider).Error; err != nil {
-			return errcode.New(
-				errcode.AgentInvalidSourceState,
-				http.StatusConflict,
-				"pinned continuation provider authority is unavailable",
-				err,
-			)
+		// Use the same effective owner as admission and dispatch. Keep pinned
+		// capabilities for committed tools, but recheck current access grants.
+		provider, err := s.admissionResolver.providers.ResolveForActor(
+			ctx, config.ActorID, config.Provider, config.Model,
+		)
+		if err != nil {
+			return err
 		}
-		if !provider.Enabled ||
-			fmt.Sprintf("%d", provider.Version) !=
-				pinned.GetProviderConfigVersion() {
+		if fmt.Sprintf("%d", provider.Version) != pinned.GetProviderConfigVersion() {
 			return errcode.New(
 				errcode.AgentVersionConflict,
 				http.StatusConflict,
@@ -757,83 +777,70 @@ func newConversationRuntimeBinding(
 	return binding, nil
 }
 
-// boundRuntimeTupleExistsTx reports whether the actor still has an enabled
+// boundRuntimeTupleExists reports whether the actor still has an enabled
 // provider/model matching the binding identity. A missing tuple means the
 // bound runtime was retired by an operational provider rebuild, which is
 // recoverable through an explicit conversation runtime rebind rather than a
 // permanent config/capability version conflict.
-func boundRuntimeTupleExistsTx(
-	tx *gorm.DB,
+func (s *TurnService) boundRuntimeTupleExists(
+	ctx context.Context,
 	actorPTID string,
 	binding *model.ConversationRuntimeBinding,
 ) (bool, error) {
-	// Catalog tables are auto-migrated in every real deployment. Minimal test
-	// fixtures may omit them; when the catalog cannot be introspected, fail
-	// safe toward the stricter legacy version-conflict instead of overriding
-	// the binding on uncertain evidence.
-	if !tx.Migrator().HasTable(&persistence.AgentProvider{}) ||
-		!tx.Migrator().HasTable(&persistence.AgentModel{}) {
+	providers := NewProviderConfigService()
+	var runtimeModels *RuntimeModelCatalog
+	if s.admissionResolver != nil {
+		providers = s.admissionResolver.providers
+		runtimeModels = s.admissionResolver.runtimeModels
+	}
+	db, err := providers.getDB(ctx)
+	if err != nil {
+		return false, err
+	}
+	// Minimal fixtures cannot prove retirement without the catalog schema.
+	if !db.Migrator().HasTable(&persistence.AgentProvider{}) ||
+		!db.Migrator().HasTable(&persistence.AgentModel{}) {
 		return true, nil
 	}
-	var providerCount int64
-	if err := tx.Model(&persistence.AgentProvider{}).
-		Where("actor_ptid = ? AND name = ? AND enabled = ?",
-			actorPTID, binding.GetProviderId(), true).
-		Count(&providerCount).Error; err != nil {
-		return false, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"check bound runtime provider existence", err)
+	provider, err := providers.ResolveForActor(ctx, actorPTID,
+		binding.GetProviderId(), binding.GetModelId())
+	if err != nil {
+		return runtimeTupleResolutionExists(err)
 	}
-	if providerCount == 0 {
-		return false, nil
+	definition, err := providers.effectiveProviderCatalog(ctx, provider, runtimeModels)
+	if err != nil {
+		return false, err
 	}
-	var modelCount int64
-	if err := tx.Model(&persistence.AgentModel{}).
-		Where("actor_ptid = ? AND provider_id = ? AND model_id = ? AND enabled = ?",
-			actorPTID, binding.GetProviderId(), binding.GetModelId(), true).
-		Count(&modelCount).Error; err != nil {
-		return false, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"check bound runtime model existence", err)
+	if definition == nil {
+		definition = &catalog.CatalogProvider{ID: provider.Name}
 	}
-	return modelCount > 0, nil
+	models, err := NewModelConfigService().ListOwned(ctx, providerOwner(provider), provider.Name)
+	if err != nil {
+		return false, err
+	}
+	if provider.BackendProviderID != "" {
+		models = nil
+	}
+	effective, err := ResolveEffectiveProviderModels(definition, models, parseHiddenModels(provider.HiddenModels))
+	if err != nil {
+		return false, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+			"bound runtime model metadata is invalid", err)
+	}
+	for _, candidate := range effective {
+		if candidate.ID == binding.GetModelId() && candidate.Enabled && candidate.Type == "chat" {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
-func reconcileBoundRuntimeSnapshotTx(
-	tx *gorm.DB,
+func (s *TurnService) reconcileBoundRuntimeSnapshot(
+	ctx context.Context,
 	actorPTID string,
-	conversationID string,
 	binding *model.ConversationRuntimeBinding,
+	boundSnapshot *model.RuntimeSnapshot,
 	candidate *model.RuntimeSnapshot,
 ) (*model.RuntimeSnapshot, error) {
-	boundSnapshot, err := loadBoundRuntimeSnapshotTx(tx, conversationID)
-	if err != nil {
-		return nil, err
-	}
-	boundConfigHash, err := canonicalJSONHash(map[string]interface{}{
-		"agentConfigVersion":    boundSnapshot.GetAgentConfigVersion(),
-		"providerConfigVersion": boundSnapshot.GetProviderConfigVersion(),
-	})
-	if err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"hash persisted runtime config", err)
-	}
-	boundFullCapabilityHash, err := runtimeCapabilitySnapshotHash(boundSnapshot.GetCapabilities())
-	if err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"hash persisted runtime capabilities", err)
-	}
-	if binding.GetRuntimeKind() != boundSnapshot.GetRuntimeKind() ||
-		binding.GetProviderId() != boundSnapshot.GetProviderId() ||
-		binding.GetModelId() != boundSnapshot.GetModelId() ||
-		binding.GetRuntimeProfileId() != boundSnapshot.GetRuntimeProfileId() ||
-		binding.GetConfigSnapshotHash() != boundConfigHash ||
-		binding.GetCapabilitySnapshotHash() != boundFullCapabilityHash {
-		return nil, errcode.New(
-			errcode.AgentInvalidSourceState,
-			http.StatusConflict,
-			"conversation runtime binding does not match its persisted snapshot",
-			nil,
-		)
-	}
 	candidateConfigHash, err := canonicalJSONHash(map[string]interface{}{
 		"agentConfigVersion":    candidate.GetAgentConfigVersion(),
 		"providerConfigVersion": candidate.GetProviderConfigVersion(),
@@ -871,7 +878,7 @@ func reconcileBoundRuntimeSnapshotTx(
 		identityMismatch := binding.GetProviderId() != candidate.GetProviderId() ||
 			binding.GetModelId() != candidate.GetModelId()
 		if identityMismatch && binding.GetRuntimeKind() == model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL {
-			exists, existsErr := boundRuntimeTupleExistsTx(tx, actorPTID, binding)
+			exists, existsErr := s.boundRuntimeTupleExists(ctx, actorPTID, binding)
 			if existsErr != nil {
 				return nil, existsErr
 			}
@@ -892,33 +899,6 @@ func reconcileBoundRuntimeSnapshotTx(
 
 	candidate.Capabilities = proto.Clone(boundSnapshot.GetCapabilities()).(*model.RuntimeCapabilitySnapshot)
 	return candidate, nil
-}
-
-func loadBoundRuntimeSnapshotTx(tx *gorm.DB, conversationID string) (*model.RuntimeSnapshot, error) {
-	var attempt persistence.TurnAttempt
-	if err := tx.Table("agent_turn_attempts AS attempts").
-		Select("attempts.*").
-		Joins("JOIN agent_turns AS turns ON turns.id = attempts.turn_id").
-		Where("turns.conversation_id = ? AND attempts.runtime_snapshot IS NOT NULL", conversationID).
-		Order("attempts.started_at ASC").
-		First(&attempt).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, errcode.New(
-				errcode.AgentInvalidSourceState,
-				http.StatusConflict,
-				"conversation runtime binding has no persisted source snapshot",
-				err,
-			)
-		}
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"load bound runtime snapshot", err)
-	}
-	snapshot, err := persistence.UnmarshalRuntimeSnapshot(attempt.RuntimeSnapshot)
-	if err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"decode bound runtime snapshot", err)
-	}
-	return snapshot, nil
 }
 
 func runtimeSnapshotHash(snapshot *model.RuntimeSnapshot) (string, error) {
@@ -951,7 +931,7 @@ func canonicalJSONHash(value interface{}) (string, error) {
 }
 
 func portableRuntimeSnapshot(snapshot *model.RuntimeSnapshot) map[string]interface{} {
-	return map[string]interface{}{
+	portable := map[string]interface{}{
 		"runtimeKind":           portableRuntimeKind(snapshot.GetRuntimeKind()),
 		"providerId":            snapshot.GetProviderId(),
 		"modelId":               snapshot.GetModelId(),
@@ -964,6 +944,10 @@ func portableRuntimeSnapshot(snapshot *model.RuntimeSnapshot) map[string]interfa
 		"thinkingMode":          snapshot.GetThinkingMode(),
 		"budget":                snapshot.GetBudget(),
 	}
+	if recovery := snapshot.GetToolApprovalRecovery(); recovery != nil {
+		portable["toolApprovalRecovery"] = recovery
+	}
+	return portable
 }
 
 func portableRuntimeCapabilities(

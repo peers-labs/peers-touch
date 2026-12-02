@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ActionIcon, Dropdown, SearchBar, toast } from '@lobehub/ui';
 import type { MenuProps } from '@lobehub/ui';
-import { Modal, Skeleton, theme } from 'antd';
+import { Skeleton, theme } from 'antd';
 import {
   MoreHorizontal,
   Pencil,
@@ -17,6 +17,7 @@ import { PanelToggleDock } from './PanelToggleDock';
 import { openAgentCreateFlow } from '../create';
 import { openAgentChatSession } from '../../../services/openAgentChatSession';
 import { WindowDragRegion } from '../../shell/WindowDragRegion';
+import { AgentDeletionDialog } from './AgentDeletionDialog';
 
 interface AgentRailProps {
   collapsed: boolean;
@@ -34,6 +35,7 @@ export function AgentRail({
   const { t } = useTranslation(['agent', 'common']);
   const { token } = theme.useToken();
   const [search, setSearch] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Agent>();
   const {
     agents,
     selectedAgent,
@@ -83,31 +85,9 @@ export function AgentRail({
 
   const confirmAgentDelete = useCallback(
     (agent: Agent) => {
-      Modal.confirm({
-        title: t('agent.chat.deleteConfirm.title'),
-        content: t('agent.chat.deleteConfirm.content', {
-          name: agent.title || agent.name,
-        }),
-        okText: t('agent.chat.menu.delete'),
-        okButtonProps: {
-          danger: true,
-          'data-pt-agent-delete-confirm': agent.id,
-        },
-        centered: true,
-        onOk: async () => {
-          try {
-            await deleteAgent(agent.id);
-            toast.success(t('agent.chat.toast.agentDeleted', {
-              name: agent.title || agent.name,
-            }));
-          } catch (errorValue) {
-            const message = errorValue instanceof Error ? errorValue.message : String(errorValue);
-            toast.error(message);
-          }
-        },
-      });
+      setDeleteTarget(agent);
     },
-    [deleteAgent, t],
+    [],
   );
 
   const createLocalAgent = useCallback(() => {
@@ -198,6 +178,7 @@ export function AgentRail({
   }
 
   return (
+    <>{deleteTarget && <AgentDeletionDialog agent={deleteTarget} onClose={() => setDeleteTarget(undefined)} onDelete={deleteAgent} />}
     <WindowDragRegion mode="self"><aside
       data-pt-agent-rail="expanded"
       style={{
@@ -318,7 +299,7 @@ export function AgentRail({
         title={t('agent.chat.collapsePanel')}
         onClick={onToggle}
       />
-    </aside></WindowDragRegion>
+    </aside></WindowDragRegion></>
   );
 }
 

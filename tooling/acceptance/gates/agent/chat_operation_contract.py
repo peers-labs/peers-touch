@@ -48,6 +48,12 @@ ADDITIONAL_OPERATIONS = {
     "ask.answer.persisted": ("conversation", "conversation-clarification"),
     "ask.restart-continuation": ("conversation", "conversation-clarification"),
     "layout.drawer.close-focus": ("layout", "workspace-narrow"),
+    "turn.queue-visible": ("conversation", "conversation-send-stop"),
+    "turn.queue-serial-successor": ("conversation", "conversation-send-stop"),
+    "conversation.index.list": ("layout", "workspace-task-index"),
+    "conversation.index.lens": ("layout", "workspace-task-index"),
+    "conversation.index.locate": ("layout", "workspace-task-index"),
+    "conversation.index.bounded": ("layout", "workspace-task-index"),
 }
 
 # The approved management boundary supersedes these Desktop prototype actions.
@@ -62,6 +68,11 @@ RETIRED_PROVIDER_OPERATIONS = {
     "settings.provider-cli.save-toast", "settings.feedback.bottom-right",
     "settings.providers.usable-only.default", "settings.providers.usable-only.persisted",
     "settings.provider.enabled-projection", "settings.model.enabled-projection",
+}
+RETIRED_TURN_OPERATIONS = {
+    # The accepted FIFO lifecycle supersedes the legacy no-queue assertion.
+    # Its replacement proves queue admission, original ownership and completion.
+    "turn.no-queue-panel",
 }
 MANAGEMENT_OPERATIONS = {
     "dashboard.provider.methods": "models-default",
@@ -98,6 +109,7 @@ OPERATION_TARGETS = {
     "turn.stop.topic-error": ("conversation", "conversation-send-stop"),
     "layout.wide-roster-topic-chat": ("layout", "workspace-wide"),
     "layout.compact-rails": ("layout", "workspace-compact"),
+    "motion.reduced": ("layout", "workspace-reduced-motion"),
     "profile.extensions.skill-remove": ("profile", "profile-skill-consumption"),
     "composer.slash": ("commands", "commands-authority"),
     "composer.command.help": ("commands", "commands-authority"),
@@ -158,7 +170,8 @@ def operation_contract() -> list[dict[str, str]]:
             })
     if len(rows) != 136 or len({row["operationId"] for row in rows}) != 136:
         raise ValueError("confirmed prototype must have 136 unique operations")
-    rows = [row for row in rows if row["operationId"] not in RETIRED_PROVIDER_OPERATIONS]
+    rows = [row for row in rows if row["operationId"] not in
+            RETIRED_PROVIDER_OPERATIONS | RETIRED_TURN_OPERATIONS]
     for operation, scenario_id in MANAGEMENT_OPERATIONS.items():
         rows.append({
             "operationId": operation,
@@ -215,8 +228,8 @@ def coverage_report(
     return {
         "artifactKind": "agent-chat-operation-coverage",
         "baselineOperationCount": 136,
-        "retiredOperations": sorted(RETIRED_PROVIDER_OPERATIONS),
-        "activePrototypeOperationCount": 136 - len(RETIRED_PROVIDER_OPERATIONS),
+        "retiredOperations": sorted(RETIRED_PROVIDER_OPERATIONS | RETIRED_TURN_OPERATIONS),
+        "activePrototypeOperationCount": 136 - len(RETIRED_PROVIDER_OPERATIONS | RETIRED_TURN_OPERATIONS),
         "operationCount": len(rows),
         "status": "passed" if not missing else "unproven",
         "missingOperations": missing,

@@ -8,7 +8,7 @@
  */
 import { useState } from 'react';
 import { Smartphone } from 'lucide-react';
-import { Button, Dialog, IconButton, QrCode, Tag } from '@peers-touch/ui';
+import { Button, DataTable, Dialog, IconButton, QrCode, Tag } from '@peers-touch/ui';
 import { locTag, useT, type Locale } from '../../prefs';
 import { SettingsSection } from '../SettingsPrimitives';
 import '../settings.css';
@@ -80,33 +80,26 @@ export function LinkedDevices() {
         <Button actionId="device.link-start" emphasis="secondary" density="compact" leading={<Smartphone size={14} />}
           label={t('account.linkDevice')} onActivate={openDeviceLink} />
       }>
-      <div className="sk-device-list" data-device-count={devices.length}>
-        <div className="sk-device-row is-head">
-          <span>{t('account.deviceModel')}</span>
-          <span>{t('account.deviceJoined')}</span>
-          <span>{t('account.deviceLastUsed')}</span>
-          <span />
-        </div>
-        {visibleDevices.map(device => (
-          <div className="sk-device-row" key={device.id} data-device-id={device.id}>
-            <span className="sk-device-model">
-              <Smartphone size={14} className="sk-device-icon" />
-              <strong>{device.model}</strong>
-              {device.current && <Tag tone="info">{t('account.deviceCurrent')}</Tag>}
-            </span>
-            <span>{formatDate(device.joinedAt, locale)}</span>
-            <span>{formatDateTime(device.lastUsedAt, locale)}</span>
-            <span className="sk-device-op">
-              {!device.current && (
+      <DataTable rows={visibleDevices} rowKey="id" presentation="embedded" responsive="collapse"
+        aria-label={t('station.authorizedDevices')} data-device-count={devices.length}
+        rowAttributes={device => ({ 'data-device-id': device.id, 'aria-label': device.model })}
+        columns={[
+          { id: 'model', label: t('account.deviceModel'), renderCell: device =>
+            <span className="sk-device-model"><Smartphone size={14} className="sk-device-icon" />
+              <strong>{device.model}</strong>{device.current && <Tag tone="info">{t('account.deviceCurrent')}</Tag>}</span>,
+            compactSummary: device => `${t('account.deviceJoined')}：${formatDate(device.joinedAt, locale)} · ${t('account.deviceLastUsed')}：${formatDateTime(device.lastUsedAt, locale)}` },
+          { id: 'joined', label: t('account.deviceJoined'), width: 140, compactHidden: true,
+            value: device => formatDate(device.joinedAt, locale) },
+          { id: 'last', label: t('account.deviceLastUsed'), width: 160, compactHidden: true,
+            value: device => formatDateTime(device.lastUsedAt, locale) },
+          { id: 'actions', label: t('common.actions'), width: 64, align: 'right',
+            renderCell: device => !device.current && (
                 <IconButton iconId="delete" iconSize={14} density="compact" emphasis="quiet"
                   actionId={`device.remove-${device.id}`}
                   label={t('account.deviceRemoveAria', { name: device.model })}
                   onActivate={() => removeDevice(device.id)} />
-              )}
-            </span>
-          </div>
-        ))}
-      </div>
+            ) },
+        ]} />
       {devices.length > DEVICE_PAGE_SIZE && (
         <div className="sk-device-pager" data-device-pager>
           <span>{t('account.deviceCount', { n: devices.length })} · {t('account.devicePage', { page: devicePage, pages: devicePages })}</span>
@@ -124,19 +117,27 @@ export function LinkedDevices() {
       )}
 
       <Dialog open={linkOpen} onDismiss={() => setLinkOpen(false)} title={t('account.linkDialogTitle')} width={400}
+        style={{ height: 460 }} contentStyle={{ flex: 1 }}
         closeLabel={t('common.close')}
         footer={stage === 'complete'
           ? <Button actionId="device.link-done" emphasis="primary" label={t('common.done')} onActivate={() => setLinkOpen(false)} />
           : stage === 'expired'
             ? <Button actionId="device.link-refresh" emphasis="primary" label={t('account.refreshQr')} onActivate={() => setStage('qr')} />
-            : undefined}>
+            : stage === 'qr'
+              ? <Button actionId="device.link-simulate" emphasis="secondary" label={t('account.simulateScan')}
+                  onActivate={() => setStage('approve')} />
+              : stage === 'approve'
+                ? <>
+                  <Button actionId="device.link-deny" emphasis="secondary" label={t('common.deny')} onActivate={() => setStage('expired')} />
+                  <Button actionId="device.link-allow" emphasis="primary" label={t('common.allow')} onActivate={allow} />
+                </>
+                : <Button actionId="device.link-wait" emphasis="quiet" label={t('account.deviceFinishing')}
+                    availability={{ kind: 'disabled', reason: t('account.deviceFinishing') }} />}>
         <div className="sk-device-stage" data-stage={stage}>
           {stage === 'qr' && (
             <>
               <QrCode value="peers-touch://device-link/offer/local-909" label={t('account.qrLabel')} size={220} />
               <p className="sk-device-hint">{t('account.qrHint')}</p>
-              <Button actionId="device.link-simulate" emphasis="quiet" label={t('account.simulateScan')}
-                onActivate={() => setStage('approve')} />
             </>
           )}
           {stage === 'approve' && (
@@ -144,11 +145,6 @@ export function LinkedDevices() {
               <strong>{t('account.deviceRequesting', { model: LINKING_DEVICE_MODEL })}</strong>
               <span className="sk-device-code">47 2096</span>
               <p className="sk-device-hint">{t('account.codeHint')}</p>
-              <div className="sk-device-decide">
-                <Button actionId="device.link-allow" emphasis="primary" label={t('common.allow')} onActivate={allow} />
-                <Button actionId="device.link-deny" emphasis="secondary" label={t('common.deny')}
-                  onActivate={() => setStage('expired')} />
-              </div>
             </>
           )}
           {stage === 'finishing' && <span className="sk-device-status" role="status">{t('account.deviceFinishing')}</span>}

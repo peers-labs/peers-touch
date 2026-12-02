@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import type { IconId } from '@peers-touch/ui-assets';
 import {
-  Empty, Flex, Icon, IconButton, Switch, Tag, Text,
+  Empty, Icon, IconButton, ListRow, ListSection, Switch, Tag, Text,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
 import { EXTENSION_CATALOG } from './profile-data';
@@ -59,62 +59,65 @@ export function ExtensionsSection({ extensions, onChanges }: ExtensionsSectionPr
   };
 
   return (
-    <Flex direction="column" gap={12} className="pa-profile-extensions">
+    <div className="pa-profile-extensions">
       {groups.map(group => {
         const rows = extensions.filter(item => item.kind === group.kind);
         return (
-          <Flex key={group.kind} direction="column" gap={6}
-            className="pa-extension-group" aria-label={group.label}
-            data-pt-extension-group={group.kind}>
-            <Flex direction="row" align="center" gap={8} className="pa-extension-group__head">
-              <Icon iconId={group.iconId} size={15} className="pa-extension-group__icon" />
-              <Text strong>{group.label}</Text>
-              <Tag tone="neutral">{rows.length}</Tag>
-              <span className="pa-wb-spacer" />
-              <IconButton
-                actionId={`profile.extension-add.${group.kind}`}
-                iconId="plus"
-                iconSize={15}
-                label={group.addLabel}
-                emphasis="quiet"
-                density="compact"
-                data-pt-extension-add={group.kind}
-                onActivate={() => setPickerKind(group.kind)}
-              />
-            </Flex>
+          <ListSection key={group.kind}
+            className="pa-extension-group" aria-labelledby={`profile-extensions-${group.kind}-label`}
+            data-pt-extension-group={group.kind}
+            title={(
+              <span className="pa-extension-group__head">
+                <Icon iconId={group.iconId} size={15} className="pa-extension-group__icon" />
+                <Text strong id={`profile-extensions-${group.kind}-label`}>{group.label}</Text>
+                <Tag tone="neutral">{rows.length}</Tag>
+                <span className="pa-wb-spacer" />
+                <IconButton
+                  actionId={`profile.extension-add.${group.kind}`}
+                  iconId="plus"
+                  iconSize={15}
+                  label={group.addLabel}
+                  emphasis="quiet"
+                  density="compact"
+                  data-pt-extension-add={group.kind}
+                  onActivate={() => setPickerKind(group.kind)}
+                />
+              </span>
+            )}
+          >
             {rows.length === 0 ? (
               <Text tone="muted" className="pa-extension-group__empty">{group.emptyLabel}</Text>
             ) : (
-              <Flex direction="column" gap={4}>
-                {rows.map(extension => (
-                  <Flex key={extension.capabilityId} direction="row" align="center" gap={10}
-                    className="pa-extension-row" data-pt-extension={extension.capabilityId}>
-                    <span className="pa-extension-row__text">
-                      <Text strong className="pa-extension-row__name">{extension.name}</Text>
-                      <Text tone="muted" className="pa-extension-row__desc">{extension.description}</Text>
-                    </span>
-                    <Switch
-                      checked={extension.enabled}
-                      label={t('agent.profile.extensions.toggle', { name: extension.name })}
-                      data-pt-extension-switch={extension.capabilityId}
-                      onCheckedChange={checked => toggle(extension.capabilityId, checked)}
-                    />
-                    <IconButton
-                      actionId={`profile.extension-remove.${extension.capabilityId}`}
-                      iconId="delete"
-                      iconSize={14}
-                      label={t('agent.profile.extensions.remove', { name: extension.name })}
-                      emphasis="quiet"
-                      density="compact"
-                      tone="danger"
-                      data-pt-extension-remove={extension.capabilityId}
-                      onActivate={() => remove(extension.capabilityId)}
-                    />
-                  </Flex>
-                ))}
-              </Flex>
+              rows.map(extension => (
+                <ListRow key={extension.capabilityId}
+                  className="pa-extension-row" data-pt-extension={extension.capabilityId}
+                  label={<Text strong className="pa-extension-row__name" title={extension.name}>{extension.name}</Text>}
+                  description={<Text tone="muted" className="pa-extension-row__desc" title={extension.description}>{extension.description}</Text>}
+                  control={(
+                    <>
+                      <Switch
+                        checked={extension.enabled}
+                        aria-label={t('agent.profile.extensions.toggle', { name: extension.name })}
+                        data-pt-extension-switch={extension.capabilityId}
+                        onCheckedChange={checked => toggle(extension.capabilityId, checked)}
+                      />
+                      <IconButton
+                        actionId={`profile.extension-remove.${extension.capabilityId}`}
+                        iconId="delete"
+                        iconSize={14}
+                        label={t('agent.profile.extensions.remove', { name: extension.name })}
+                        emphasis="quiet"
+                        density="compact"
+                        tone="danger"
+                        data-pt-extension-remove={extension.capabilityId}
+                        onActivate={() => remove(extension.capabilityId)}
+                      />
+                    </>
+                  )}
+                />
+              ))
             )}
-          </Flex>
+          </ListSection>
         );
       })}
 
@@ -126,6 +129,6 @@ export function ExtensionsSection({ extensions, onChanges }: ExtensionsSectionPr
           onClose={() => setPickerKind(null)}
         />
       )}
-    </Flex>
+    </div>
   );
 }

@@ -362,7 +362,16 @@ class ExternalRuntimeE2ETest(unittest.TestCase):
             self.assertEqual(failed.returncode, 9)
             self.assertEqual(succeeded.returncode, 0)
             audit = root / "audit" / f"{home.name}.reset"
-            self.assertEqual(audit.read_text().splitlines(), ["failed", "success"])
+            self.assertEqual(
+                audit.read_text().splitlines(),
+                ["attempt", "failed", "attempt", "success"],
+            )
+            reset[-1] = str(root / "runtime-home-absent")
+            absent = subprocess.run(
+                reset, text=True, capture_output=True, env=process_env, check=False,
+            )
+            self.assertEqual(absent.returncode, 7)
+            self.assertIn("resume_unavailable: session_not_found", absent.stdout)
 
     def test_oracle_accepts_complete_lifecycle(self) -> None:
         assertions = evaluate_external_runtime_capture(passing_capture())

@@ -1,10 +1,15 @@
+import { useState } from 'react';
 import {
-  Alert, Button, Collapsible, FileTypeGlyph, Flex, Icon, Markdown, Tag, Text,
+  Alert, Collapsible, FileTypeGlyph, Flex, Icon, IconButton, Markdown, Tag, Text,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs, type Translate } from '../../prefs';
 import { ToolCallView } from './ToolCallView';
+import { ThinkingView } from './ThinkingView';
 import { TurnAttributionView } from './TurnAttributionView';
-import type { ConversationMessage } from './types';
+import { ResultView } from './ResultView';
+import { TurnTimeline } from './TurnTimeline';
+import { OutputCollection } from './OutputCollection';
+import type { ConversationMessage, SourceFeedbackAction } from './types';
 
 /**
  * One conversation row. User and assistant legs share the reading column
@@ -15,21 +20,34 @@ import type { ConversationMessage } from './types';
 export function MessageBubble({
   message,
   onClarificationAnswered,
+  onFork,
+  onRetry, onFeedback, onFollowUp,
+  onOpenLocation,
+  onSourceFeedback,
 }: {
   message: ConversationMessage;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
+  onFork?: () => void;
+  onRetry?: () => void;
+  onFeedback?: (value: 'up' | 'down' | undefined) => void;
+  onFollowUp?: (text: string) => void;
+  onOpenLocation?: (path: string) => void;
+  onSourceFeedback?: SourceFeedbackAction;
 }) {
-  if (message.role === 'user') return <UserBubble message={message} />;
+  if (message.role === 'user') return <UserBubble message={message} onFork={onFork} />;
   if (message.role === 'system') return <SystemNotice message={message} />;
   return (
     <AssistantBubble
       message={message}
       onClarificationAnswered={onClarificationAnswered}
+      onFork={onFork} onRetry={onRetry} onFeedback={onFeedback} onFollowUp={onFollowUp}
+      onOpenLocation={onOpenLocation}
+      onSourceFeedback={onSourceFeedback}
     />
   );
 }
 
-function UserBubble({ message }: { message: ConversationMessage }) {
+function UserBubble({ message, onFork }: { message: ConversationMessage; onFork?: () => void }) {
   const { t } = usePrefsTranslation();
   return (
     <div
@@ -40,6 +58,9 @@ function UserBubble({ message }: { message: ConversationMessage }) {
     >
       <Flex direction="row" align="center" gap={8} className="pa-msg__meta">
         <Text tone="muted" className="pa-msg__time">{message.timestamp}</Text>
+        {onFork && <IconButton actionId={`agent.message.fork.${message.id}`} iconId="git-branch"
+          iconSize={14} emphasis="quiet" density="compact" label={t('agent.wb.branches.fromMessage')}
+          onActivate={onFork} />}
         {message.queuePosition !== undefined && (
           <Tag tone="info" data-pt-agent-turn-queue={message.queuePosition}>
             {t('agent.queue.position', { position: message.queuePosition })}
@@ -80,12 +101,26 @@ function UserBubble({ message }: { message: ConversationMessage }) {
 function AssistantBubble({
   message,
   onClarificationAnswered,
+  onFork, onRetry, onFeedback, onFollowUp,
+  onOpenLocation,
+  onSourceFeedback,
 }: {
   message: ConversationMessage;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
+  onFork?: () => void;
+  onRetry?: () => void;
+  onFeedback?: (value: 'up' | 'down' | undefined) => void;
+  onFollowUp?: (text: string) => void;
+  onOpenLocation?: (path: string) => void;
+  onSourceFeedback?: SourceFeedbackAction;
 }) {
   const { t } = usePrefsTranslation();
   const streaming = message.status === 'streaming';
+  const toolViews = message.tools?.map(tool => <ToolCallView key={tool.id} tool={tool}
+    onClarificationAnswered={onClarificationAnswered} onOpenLocation={onOpenLocation}
+    onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />);
+  const completedTools = message.tools?.length && message.tools.every(tool => tool.status === 'completed');
+  const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <div
       className="pa-msg pa-msg--assistant"
@@ -101,75 +136,49 @@ function AssistantBubble({
       </Flex>
 
       <div className="pa-msg__bubble pa-msg__bubble--assistant">
-        {message.attribution && (
+        {!message.parts && message.attribution && (
           <TurnAttributionView entries={message.attribution} />
         )}
 
-        {message.thinking && (
-          <Collapsible
-            title={(
-              <span className="pa-thinking__summary">
-                <Icon iconId="brain" size={14} />
-                {t('agent.message.thinking')}
-                {!message.thinkingDone && <Tag tone="info">{t('agent.message.thinkingLive')}</Tag>}
-              </span>
-            )}
-          >
-            <Text tone="secondary" className="pa-thinking__body">{message.thinking}</Text>
-          </Collapsible>
+        {!message.parts && message.thinking && (
+          <ThinkingView thinking={message.thinking} done={!!message.thinkingDone} />
         )}
 
-        {message.tools && message.tools.length > 0 && (
+        {!message.parts && message.tools && message.tools.length > 0 && (
           <div className="pa-msg__tools" data-pt-agent-tool-call-group>
-            {message.tools.map((tool) => (
-              <ToolCallView
-                key={tool.id}
-                tool={tool}
-                onClarificationAnswered={onClarificationAnswered}
-              />
-            ))}
+            {message.tools.length === 1 ? toolViews : <Collapsible keepMounted={false} motion="height" density="compact" appearance="inline"
+              open={!completedTools || detailsOpen} onOpenChange={setDetailsOpen}
+              title={t('agent.result.executionDetails', { count: message.tools.length })}
+              triggerProps={{ 'data-pt-result-details': message.id, 'aria-disabled': !completedTools || undefined } as React.ButtonHTMLAttributes<HTMLButtonElement>}>
+              {toolViews}
+            </Collapsible>}
           </div>
         )}
 
-        {message.content && (
+        {message.parts && <TurnTimeline parts={message.parts} onClarificationAnswered={onClarificationAnswered}
+          onOpenLocation={onOpenLocation} onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />}
+
+        {!message.parts && message.content && (
           <Markdown content={message.content} className="pa-msg__markdown" />
         )}
 
-        {streaming && !message.content && (
+        {streaming && !message.content && message.thinkingDone && (
           <Text tone="muted" className="pa-msg__pending">{t('agent.message.streaming')}</Text>
         )}
 
         {message.typedError && (
           <Alert
             tone={message.status === 'cancelled' ? 'warning' : 'danger'}
-            title={message.typedError.errorType}
+            title={t(message.status === 'cancelled' ? 'agent.message.stoppedTitle' : 'agent.message.failedTitle')}
             description={message.typedError.text}
             data-pt-agent-message-error={message.typedError.errorType}
-            action={(
-              <Button
-                actionId={`message.retry.${message.id}`}
-                emphasis="quiet"
-                density="compact"
-                leading={<Icon iconId="rotate-ccw" size={13} />}
-                label={message.typedError.resolutionLabel}
-              />
-            )}
           />
         )}
 
-        {message.followUps && message.followUps.length > 0 && (
-          <Flex direction="row" gap={8} className="pa-msg__followups">
-            {message.followUps.map((followUp) => (
-              <Button
-                key={followUp}
-                actionId={`followup.${message.id}.${followUp}`}
-                emphasis="secondary"
-                density="compact"
-                label={followUp}
-              />
-            ))}
-          </Flex>
-        )}
+        {message.outputs && <OutputCollection outputs={message.outputs} />}
+
+        <ResultView message={message} onFork={onFork} onRetry={onRetry}
+          onFeedback={onFeedback} onFollowUp={onFollowUp} />
       </div>
     </div>
   );

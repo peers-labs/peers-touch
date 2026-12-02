@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import copy
+import base64
+import hashlib
 import json
 import subprocess
+import threading
 import unittest
 import urllib.error
 import urllib.request
 from unittest.mock import Mock
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tooling.acceptance.gates.agent.governed_tool_development import (
     FIXTURE_CLIPBOARD_TEXT,
@@ -18,6 +22,7 @@ from tooling.acceptance.gates.agent.governed_tool_development import (
     ROOT,
     evaluate_governed_tool,
 )
+from tooling.acceptance.gates.agent.native_agent_runner import wait_until
 
 
 def valid_journey() -> dict[str, object]:
@@ -66,6 +71,161 @@ def valid_provider_requests() -> list[dict[str, object]]:
 
 
 class GovernedToolDevelopmentTest(unittest.TestCase):
+    def test_live_forwarding_keeps_original_wire_and_omits_private_bytes_from_evidence(self) -> None:
+        observed = []
+        reply = b'data: {"choices":[{"delta":{"content":"actual upstream response"}}]}\n\ndata: [DONE]\n\n'
+
+        class Upstream(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                observed.append({
+                    "path": self.path,
+                    "authorization": self.headers.get("Authorization"),
+                    "body": self.rfile.read(int(self.headers["Content-Length"])),
+                })
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(reply)))
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(reply)
+
+            def log_message(self, *_args: object) -> None:
+                pass
+
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+        worker = threading.Thread(target=upstream.serve_forever, daemon=True)
+        worker.start()
+        fixture = OpenAIProviderFixture(terminal_content="script must never run")
+        fixture.server.live_upstream_url = f"http://127.0.0.1:{upstream.server_port}/vendor"
+        fixture.start()
+        png = b"private test PNG bytes"
+        image = base64.b64encode(png).decode()
+        wav = b"private test WAV bytes"
+        audio = base64.b64encode(wav).decode()
+        payload = {
+            "model": "actual-vendor-model", "stream": True,
+            "messages": [
+                {"role": "tool", "tool_call_id": "original-shot", "content": "screenshot applied"},
+                {"role": "user", "content": [{"type": "image_url", "image_url": {
+                    "url": "data:image/png;base64," + image,
+                }}, {"type": "input_audio", "input_audio": {
+                    "data": audio, "format": "wav",
+                }}]},
+            ],
+        }
+        encoded = json.dumps(payload, separators=(", ", ": ")).encode()
+        try:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{fixture.port}/v1/chat/completions", data=encoded,
+                headers={"Authorization": "Bearer upstream-private-key", "Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                self.assertEqual(response.read(), reply)
+            self.assertEqual(observed, [{
+                "path": "/vendor/chat/completions",
+                "authorization": "Bearer upstream-private-key", "body": encoded,
+            }])
+            evidence, = fixture.snapshot()
+            self.assertEqual(evidence["requestBodySha256"], hashlib.sha256(encoded).hexdigest())
+            self.assertEqual(evidence["imageInputs"][0]["sha256"], hashlib.sha256(png).hexdigest())
+            self.assertEqual(evidence["imageInputs"][0]["precedingToolCallIds"], ["original-shot"])
+            self.assertEqual(evidence["audioInputs"], [{
+                "messageIndex": 1, "role": "user", "byteSize": len(wav),
+                "sha256": hashlib.sha256(wav).hexdigest(),
+                "precedingToolCallIds": ["original-shot"],
+            }])
+            self.assertTrue(evidence["liveUpstream"])
+            self.assertEqual(evidence["upstreamStatus"], 200)
+            self.assertNotIn(image, json.dumps(evidence))
+            self.assertNotIn(audio, json.dumps(evidence))
+            self.assertNotIn("upstream-private-key", json.dumps(evidence))
+            self.assertNotIn("script must never run", json.dumps(evidence))
+        finally:
+            fixture.stop()
+            upstream.shutdown()
+            upstream.server_close()
+            worker.join(timeout=5)
+            self.assertFalse(worker.is_alive())
+
+    def test_skill_reply_uses_actual_versioned_tool_result(self) -> None:
+        from tooling.acceptance.gates.agent.skill_zip_scope_journey import skill_reply
+
+        fixture = OpenAIProviderFixture()
+        fixture.server.terminal_content = skill_reply
+        fixture.start()
+        try:
+            for version in (1, 2):
+                label = f"PRICE-AB12-V{version}"
+                messages = [
+                    {"role": "user", "content": "Invent PRICE-FFFF-V2."},
+                    {"role": "tool", "tool_call_id": f"actual-{version}",
+                     "content": f"**Version**: {version}\nDisplay {label}."},
+                ]
+                response = self._request(fixture.port, fixture.api_key, messages)
+                self.assertIn(label, response)
+                self.assertNotIn("PRICE-FFFF", response)
+                self.assertEqual(fixture.snapshot()[-1]["inputMessages"], messages)
+            with self.assertRaises(ValueError):
+                skill_reply({"messages": [{"role": "user", "content": "**Version**: 1 PRICE-AB12-V1"}]})
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self._request(fixture.port, fixture.api_key, [
+                    {"role": "tool", "tool_call_id": "wrong-pin",
+                     "content": "**Version**: 1\nPRICE-AB12-V2"},
+                ])
+            self.assertEqual(failure.exception.code, 422)
+        finally:
+            fixture.stop()
+
+    def test_independent_queue_input_does_not_repeat_a_historical_tool(self) -> None:
+        from tooling.acceptance.gates.agent.receipt_recovery_journey import _direction_arguments
+
+        fixture = OpenAIProviderFixture(expected_tool_result="original-receipt")
+        fixture.server.repeat_tool_once_after_result = True
+        fixture.server.continuation_tool_arguments = _direction_arguments
+        queued = "Retain this independent queued input."
+        fixture.server.terminal_user_prompts = {queued}
+        fixture.start()
+        try:
+            response = self._request(fixture.port, fixture.api_key, [
+                {"role": "user", "content": "original task"},
+                {"role": "tool", "tool_call_id": "original-A", "content": "original-receipt"},
+                {"role": "user", "content": queued},
+            ])
+            self.assertNotIn("tool_calls", response)
+            self.assertIn(fixture.server.terminal_content, response)
+            recorded = wait_until(
+                lambda: (row if "responseToolName" in (row := fixture.snapshot()[-1]) else None),
+                "provider records the completed response", timeout=5,
+            )
+            self.assertEqual(recorded["responseToolName"], "")
+        finally:
+            fixture.stop()
+
+    def test_continuation_file_arguments_require_the_actual_received_direction(self) -> None:
+        from tooling.acceptance.gates.agent.receipt_recovery_journey import _direction_arguments
+
+        fixture = OpenAIProviderFixture(expected_tool_result="original-receipt")
+        fixture.server.repeat_tool_once_after_result = True
+        fixture.server.continuation_tool_arguments = _direction_arguments
+        messages = [
+            {"role": "user", "content": "original task"},
+            {"role": "tool", "tool_call_id": "original-A", "content": "original-receipt"},
+        ]
+        direction = {"path": "revised.md", "content": "new rule from the received user message"}
+        fixture.start()
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self._request(fixture.port, fixture.api_key, messages)
+            self.assertEqual(failure.exception.code, 422)
+            received = messages + [{"role": "user", "content": json.dumps(direction)}]
+            reply = self._request(fixture.port, fixture.api_key, received)
+            chunks = [json.loads(line.removeprefix("data: ")) for line in reply.splitlines()
+                      if line.startswith("data: ") and line != "data: [DONE]"]
+            arguments = chunks[0]["choices"][0]["delta"]["tool_calls"][0]["function"]["arguments"]
+            self.assertEqual(json.loads(arguments), direction)
+            self.assertEqual(fixture.snapshot()[-1]["inputMessages"], received)
+        finally:
+            fixture.stop()
+
     def test_terminal_fixture_checks_documents_only_in_system_instructions(self) -> None:
         fixture = OpenAIProviderFixture(
             terminal_only=True,

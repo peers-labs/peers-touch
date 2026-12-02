@@ -1,7 +1,7 @@
 /**
  * AgentRoster — the single persistent left rail.
  *
- * The head holds an expandable search slot and a `+` menu; the body always
+ * The head holds an expandable search slot and a direct `+` action; the body always
  * delegates to AgentListBody. The 230/48 geometry, dock and Drawer embedding
  * live here once. The row overflow menu and delete confirm Dialog are
  * agent-only concerns. There is no separate tasks entity — starting work is
@@ -9,7 +9,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import {
-  AgentAvatar, Button, Dialog, Flex, Icon, IconButton, Menu, TextField,
+  AgentAvatar, Button, Dialog, Flex, Icon, IconButton, TextField,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../prefs';
 import { AgentListBody } from './AgentListBody';
@@ -82,6 +82,7 @@ export function AgentRoster({
             iconSize={15}
             label={t('agent.common.expand')}
             emphasis="quiet"
+            density="compact"
             className="pa-rail__toggle"
             onActivate={onToggle}
           />
@@ -98,7 +99,7 @@ export function AgentRoster({
       aria-label={t('agent.roster.title')}
       data-pt-agent-rail="expanded"
     >
-      <Flex direction="row" align="center" gap={6} className="pa-rail__head" data-rail-search={searchOpen ? 'active' : 'idle'}>
+      <Flex direction="row" align="center" className="pa-rail__head" data-rail-search={searchOpen ? 'active' : 'idle'}>
         {searchOpen ? (
           <>
             <span className="pa-rail__search-field">
@@ -115,7 +116,12 @@ export function AgentRoster({
                 data-pt-rail-search={query}
                 onClear={() => setQuery('')}
                 onValueChange={setQuery}
-                onKeyDown={event => { if (event.key === 'Escape') closeSearch(); }}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    closeSearch();
+                  }
+                }}
               />
             </span>
             <IconButton
@@ -142,25 +148,15 @@ export function AgentRoster({
               density="compact"
               onActivate={() => setSearchOpen(true)}
             />
-            <Menu
-              placement="bottom"
-              label={t('agent.common.menu')}
-              actions={[{
-                id: 'agent.roster.menu-new-agent',
-                label: t('agent.roster.create.title'),
-                iconId: 'plus',
-                onActivate: onCreateAgent,
-              }]}
-            >
-              <IconButton
-                actionId="agent.roster.create-head"
-                iconId="plus"
-                iconSize={16}
-                label={t('agent.roster.create.title')}
-                emphasis="quiet"
-                density="compact"
-              />
-            </Menu>
+            <IconButton
+              actionId="agent.roster.create-head"
+              iconId="plus"
+              iconSize={16}
+              label={t('agent.roster.create.title')}
+              emphasis="quiet"
+              density="compact"
+              onActivate={onCreateAgent}
+            />
           </>
         )}
       </Flex>
@@ -184,6 +180,7 @@ export function AgentRoster({
           iconSize={15}
           label={t('agent.common.collapse')}
           emphasis="quiet"
+          density="compact"
           className="pa-rail__toggle"
           onActivate={onToggle}
         />

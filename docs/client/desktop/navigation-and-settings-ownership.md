@@ -39,10 +39,15 @@ Agents, installed applets, and user preferences cannot inject entries.
 | Home / Project | Internal or retired capability | No primary-rail entry |
 | Notes workspace | Deleted | No |
 | Official Note applet (`peers.note`) | Applet launcher/runtime | `applet:peers.note` only |
-| My Files | Settings > Data > My Files | No |
-| Cron Jobs | Settings > Tools > Cron Jobs | No |
+| My Files | Settings > Advanced > My Files | No |
+| Cron Jobs | Settings > AI > Cron Jobs | No |
 | Channels | Settings > Channels | No |
-| Command Palette | Global overlay plus Settings > Tools entry | No |
+| Command Palette | Global overlay plus Settings > Advanced entry | No |
+
+The group placement follows the existing north-star Settings prototype:
+`429e4188c2` places Cron in AI; `03e8d300d` restores that composition in
+Desktop. Advanced owns storage, logs, tools and the Command Palette. This
+updates the older Tools/Data grouping below without changing utility behavior.
 
 The canonical Command Palette remains globally available through its existing
 shortcut. Settings exposes an explicit action that opens that same overlay; it
@@ -124,10 +129,10 @@ surface, but never global information architecture.
 | Switch Agent work surface | Agent | Secondary selector contains exactly Chat and Atelier; orchestration is Atelier-owned | Exact-source native DOM journey |
 | Discover packages | Settings > AI > Discover | Trusted package catalog controls render without a standalone Marketplace page | Exact-source native journey |
 | Manage Memory | Settings > AI > Memory | Browse, search, persona, events, and configuration remain available in one Settings owner | Exact-source native journey |
-| Manage files | Settings > Data > My Files | Existing list, filters, upload, edit, delete, and restore controls render | Exact-source interactive journey |
-| Manage schedules | Settings > Tools > Cron Jobs | Existing job list and create/refresh controls render; hidden polling stops after leaving | Exact-source interactive journey plus lifecycle test |
+| Manage files | Settings > Advanced > My Files | Existing list, filters, upload, edit, delete, and restore controls render | Exact-source interactive journey |
+| Manage schedules | Settings > AI > Cron Jobs | Existing job list and create/refresh controls render; hidden polling stops after leaving | Exact-source interactive journey plus lifecycle test |
 | Manage channels | Settings > Channels | Full channel management surface renders, not the reduced overview panel | Exact-source interactive journey |
-| Open command palette | Settings > Tools and global shortcut | Both paths open the same canonical overlay | Exact-source interactive journey |
+| Open command palette | Settings > Advanced and global shortcut | Both paths open the same canonical overlay | Exact-source interactive journey |
 | Open old Notes route | Direct hash/deep link | Default page is shown; Note applet is not substituted | Router test and interactive journey |
 | Launch Note applet | Internal Applets runtime | `peers.note` remains registered and launchable without a primary Applets entry | Applet contract gate plus source diff |
 

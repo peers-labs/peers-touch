@@ -22,7 +22,6 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     avatarMode: 'initial',
     avatarValue: 'A',
     status: 'active',
-    defaultModel: 'Seed2.1-Pro',
     topicCount: 100,
     pinned: true,
     systemOwned: true,
@@ -34,7 +33,6 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     avatarMode: 'emoji',
     avatarValue: '🛠️',
     status: 'active',
-    defaultModel: 'Seed2.1-Pro',
     topicCount: 24,
     pinned: true,
   },
@@ -45,7 +43,6 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     avatarMode: 'initial',
     avatarValue: 'R',
     status: 'disabled',
-    defaultModel: 'Seed2.1-Lite',
     topicCount: 7,
   },
   {
@@ -55,7 +52,6 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     avatarMode: 'initial',
     avatarValue: 'V',
     status: 'active',
-    defaultModel: 'Seed2.1-Pro',
     topicCount: 12,
   },
 ];

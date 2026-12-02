@@ -1,0 +1,5 @@
+[Default Applications]
+text/plain=org.xfce.mousepad.desktop
+text/markdown=org.xfce.mousepad.desktop
+text/x-markdown=org.xfce.mousepad.desktop
+text/csv=org.xfce.mousepad.desktop

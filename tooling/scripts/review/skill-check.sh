@@ -212,6 +212,7 @@ for growth in "$fixtures_dir"/growth-*/growth.yml; do
 done
 
 node tooling/skills/pt-code-structure-review/scripts/validate-fixtures.mjs
+python3 tooling/scripts/review/hard_rules_test.py
 node --test tooling/skills/pt-code-structure-review/scripts/structure-signals.test.mjs
 python3 tooling/scripts/review/code_structure_decision_test.py
 python3 tooling/scripts/review/integration_review_test.py

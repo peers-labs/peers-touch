@@ -79,6 +79,7 @@ func TestSkillVersionedResourcesUseImmutableBlobsAndPinnedReads(t *testing.T) {
 
 	registry := NewToolRegistryService(nil, skills)
 	result := registry.Dispatch(ctx, &domain.ToolCallMeta{
+		ActorID: "ptid:person:test",
 		AgentID: "assistant",
 		AuthorizedSkills: map[string]domain.AuthorizedSkillRef{
 			"Resource Skill": {SkillID: created.SkillID, Version: 1},

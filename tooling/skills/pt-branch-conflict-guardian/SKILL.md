@@ -175,6 +175,10 @@ external `--plan`, `--results`, `--review`, `--ours HEAD`,
 The default is verification only; `--execute` requires existing commit
 authorization. Do not replace it with a raw Git commit. Reverse-sync and
 GitHub merge use the same owner's `fanout` and `github-merge` actions.
+When committed source is needed before a Journey can run, use the same
+complete manifest and `--phase checkpoint` only for the local merge commit.
+Keep the deferred Journey required for delivery, then deploy exact source and
+complete the default `delivery` phase before reverse-sync or GitHub merge.
 The exact schema and commands belong to
 `docs/architecture/engineering/quality/integration-review.md`.
 

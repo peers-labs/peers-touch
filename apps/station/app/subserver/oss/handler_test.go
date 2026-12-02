@@ -276,6 +276,12 @@ func (s *stubFileService) GetFileMeta(context.Context, string) (*ossmodel.FileMe
 func (s *stubFileService) ReadOwnedFile(context.Context, string, string, uint64) (*ossmodel.FileMeta, []byte, error) {
 	return nil, nil, nil
 }
+func (s *stubFileService) OpenOwnedFile(context.Context, string, string, uint64) (*ossmodel.FileMeta, io.ReadCloser, error) {
+	return nil, nil, errors.New("unused stub stream")
+}
+func (s *stubFileService) ReadOwnedFileRange(context.Context, string, string, uint64, uint64) (*ossmodel.FileMeta, []byte, error) {
+	return nil, nil, errors.New("unused stub range")
+}
 func (s *stubFileService) PrepareUpload(context.Context, storage.PresignedBackend, service.UploadAttribution, service.PrepareUploadRequest, time.Duration) (service.PrepareUploadResult, error) {
 	return service.PrepareUploadResult{}, nil
 }

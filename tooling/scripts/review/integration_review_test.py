@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import errno
 import json
 import os
 import subprocess
@@ -14,6 +13,8 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from contextlib import ExitStack
+from unittest.mock import patch
 
 from integration_review import (
     IntegrationError, current, digest, prepare, run_checks,
@@ -23,6 +24,10 @@ from merge_scope import git, inventory, source_fence
 from integration_evidence import decode, write_bundle
 
 SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS.parents[2]))
+from tooling.acceptance.tests.synthetic_git import (
+    run_synthetic_git, synthetic_git_environment,
+)
 
 
 REGISTRY = (
@@ -32,19 +37,34 @@ REGISTRY = (
 
 class Repository:
     def __init__(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="pt-integration-fixture-")
-        self.root = Path(self.temp.name) / "repo"
-        self.root.mkdir()
-        subprocess.run(["git", "init", "-q", "--template=", str(self.root)], check=True)
-        self.env = dict(os.environ, GIT_AUTHOR_NAME="Integration Fixture",
-                        GIT_AUTHOR_EMAIL="fixture@example.invalid",
-                        GIT_COMMITTER_NAME="Integration Fixture",
-                        GIT_COMMITTER_EMAIL="fixture@example.invalid",
-                        GIT_INDEX_FILE=str(Path(self.temp.name) / "fixture-index"))
+        self.context = ExitStack()
+        try:
+            # Source readers and Runner children need the same isolation as
+            # fixture writes. Keep it active through terminal directory removal.
+            self.context.enter_context(
+                patch.dict(os.environ, synthetic_git_environment(), clear=True))
+            self.temp = tempfile.TemporaryDirectory(prefix="pt-integration-fixture-")
+            self.context.enter_context(self.temp)
+            self.root = Path(self.temp.name) / "repo"
+            self.root.mkdir()
+            run_synthetic_git(self.root, "init", "-q", "--template=")
+            self.env = dict(os.environ, GIT_AUTHOR_NAME="Integration Fixture",
+                            GIT_AUTHOR_EMAIL="fixture@example.invalid",
+                            GIT_COMMITTER_NAME="Integration Fixture",
+                            GIT_COMMITTER_EMAIL="fixture@example.invalid",
+                            GIT_INDEX_FILE=str(Path(self.temp.name) / "fixture-index"))
+            for key, value in (("core.hooksPath", "/dev/null"),
+                               ("maintenance.auto", "false"), ("gc.auto", "0")):
+                self.command("config", key, value)
+        except BaseException:
+            self.context.close()
+            raise
 
     def command(self, *args: str, text: str = "") -> str:
         return subprocess.check_output(
-            ["git", *args], cwd=self.root, env=self.env, input=text, text=True
+            ["git", "-c", "core.hooksPath=/dev/null",
+             "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
+            cwd=self.root, env=self.env, input=text, text=True, timeout=5
         ).strip()
 
     def commit(self, files: dict[str, str], parents=(), name=None, modes=None) -> str:
@@ -64,20 +84,10 @@ class Repository:
         return commit
 
     def checkout(self, commit: str) -> None:
-        subprocess.run(["git", "checkout", "-q", "--detach", commit],
-                       cwd=self.root, check=True)
+        run_synthetic_git(self.root, "checkout", "-q", "--detach", commit)
 
     def close(self) -> None:
-        # The editor's Git AI observer may append .git/ai after a Git command
-        # returns. Remove that task-owned metadata residue without stopping
-        # the user's observer or ignoring a failed cleanup.
-        for attempt in range(3):
-            try:
-                self.temp.cleanup()
-                return
-            except OSError as error:
-                if error.errno != errno.ENOTEMPTY or attempt == 2:
-                    raise
+        self.context.close()
 
 
 def manifest(repo: Repository, ours: str, theirs: str, candidate: str) -> dict:
@@ -201,6 +211,54 @@ class IntegrationRegressions(unittest.TestCase):
     def assertBlocked(self, code, action, *args):
         with self.assertRaisesRegex(IntegrationError, code):
             action(*args)
+
+    def test_fixture_readers_and_runner_do_not_invoke_operator_hooks_or_trace2(self):
+        with tempfile.TemporaryDirectory(prefix="pt-integration-operator-") as directory:
+            operator = Path(directory)
+            hooks = operator / "hooks"
+            hooks.mkdir()
+            hook_marker = operator / "hook-ran"
+            trace_marker = operator / "trace.jsonl"
+            for name in ("post-checkout", "post-commit"):
+                hook = hooks / name
+                hook.write_text(f"#!/bin/sh\nprintf touched >> '{hook_marker}'\n")
+                hook.chmod(0o755)
+            config = operator / "global.gitconfig"
+            config.write_text(
+                f"[core]\n\thooksPath = {hooks}\n"
+                f"[trace2]\n\teventTarget = {trace_marker}\n")
+            with patch.dict(os.environ, {
+                "GIT_CONFIG_GLOBAL": str(config),
+                "GIT_TRACE2_EVENT": str(trace_marker),
+                "GIT_AI_INTEGRATION_FIXTURE": "operator-observer",
+            }):
+                ambient = dict(os.environ)
+                repo = Repository()
+                try:
+                    original = dict(self.base_files)
+                    base = repo.commit(original, name="base")
+                    ours = repo.commit({**original, "left.py": "left=1\n"},
+                                       (base,), name="ours")
+                    theirs = repo.commit({**original, "right.py": "right=1\n"},
+                                         (base,), name="theirs")
+                    plan = manifest(repo, ours, theirs, "auto")
+                    tip = repo.command(
+                        "commit-tree", plan["source"]["candidateTree"],
+                        "-p", ours, "-p", theirs, text="Isolated integration\n")
+                    repo.checkout(tip)
+                    results = run_checks(
+                        plan, repo.root, Path(repo.temp.name) / "results.json")
+                    validate_results(plan, results)
+                    self.assertEqual(git(repo.root, "rev-parse", "HEAD"), tip)
+                    self.assertNotIn("GIT_AI_INTEGRATION_FIXTURE", os.environ)
+                    self.assertFalse((repo.root / ".git/ai").exists())
+                finally:
+                    repo.close()
+                self.assertFalse(Path(repo.temp.name).exists())
+                self.assertEqual(dict(os.environ), ambient)
+                self.assertFalse(hook_marker.exists())
+                self.assertFalse(trace_marker.exists())
+                self.assertIn(str(hooks), config.read_text())
 
     def test_silent_ui_historical_reversion_is_mandatory_review(self):
         path = "apps/desktop/src/pages/SettingsPage.tsx"
@@ -362,6 +420,75 @@ class IntegrationRegressions(unittest.TestCase):
         validate_results(plan, results)
         validate_review(plan, review_for(plan, results), results)
 
+    def test_local_checkpoint_retains_unexecuted_committed_source_journey(self):
+        ours, theirs, _ = self.pair({"left.py": "left=1\n"}, {"right.py": "right=1\n"})
+        candidate = source_fence(self.repo.root, ours, theirs, "auto")["candidateTree"]
+        tip = self.repo.command("commit-tree", candidate, "-p", ours, "-p", theirs,
+                                text="Integration source checkpoint fixture\n")
+        plan = manifest(self.repo, ours, theirs, tip)
+        native = {
+            "id": "native", "classification": "required", "kind": "functional",
+            "format": "unittest", "rationale": "Remote Journey needs the new committed protocol",
+            "requiredBefore": "delivery", "checkpointDependency": "committed-source",
+            "deferReason": "Remote source transport synchronizes commits, not an unresolved merge index",
+            "cwd": ".", "covers": plan["checks"][0]["covers"],
+            "argv": [sys.executable, "-m", "unittest", "missing_runtime_test"],
+        }
+        plan["checks"].append(native)
+        self.repo.checkout(tip)
+        output = Path(self.repo.temp.name) / "checkpoint.json"
+        results = run_checks(plan, self.repo.root, output, "checkpoint")
+        self.assertEqual(results["phase"], "checkpoint")
+        self.assertNotIn("native", {record["id"] for record in results["records"]})
+        self.assertIn(native, plan["checks"])
+        validate_results(plan, results, "checkpoint")
+        self.assertBlocked("WRONG_PROOF_PHASE", validate_results, plan, results)
+        review = review_for(plan, results)
+        self.assertBlocked("WRONG_PROOF_PHASE", validate_review, plan, review, results)
+        review["phase"] = "checkpoint"
+        validate_review(plan, review, results)
+        delivery = run_checks(plan, self.repo.root,
+                              Path(self.repo.temp.name) / "delivery.json")
+        self.assertIn("native", {record["id"] for record in delivery["records"]})
+        self.assertBlocked("REQUIRED_CHECK_FAILED", validate_results, plan, delivery)
+
+    def test_checkpoint_cannot_defer_unit_build_or_original_baseline(self):
+        ours, theirs, tip = self.pair(right={"peer.py": "value=1\n"})
+        plan = manifest(self.repo, ours, theirs, tip)
+        for kind in ("build", "test"):
+            with self.subTest(kind=kind):
+                check = plan["checks"][0]
+                check.update(kind=kind, requiredBefore="delivery",
+                             checkpointDependency="committed-source",
+                             deferReason="Invalid attempt to omit the local verification")
+                self.assertBlocked("INVALID_CHECK", validate_plan, plan, self.repo.root)
+        check.update(kind="functional", baselineInputs=[{"side": "ours", "path": "peer.py"}])
+        self.assertBlocked("INVALID_CHECK", validate_plan, plan, self.repo.root)
+
+    def test_checkpoint_cannot_leave_affected_code_without_local_behavior(self):
+        ours, theirs, tip = self.pair(right={"peer.py": "value=1\n"})
+        plan = manifest(self.repo, ours, theirs, tip)
+        plan["checks"][0].update(kind="functional", requiredBefore="delivery",
+                                checkpointDependency="committed-source",
+                                deferReason="Runtime needs the new commit")
+        self.repo.checkout(self.repo.command(
+            "commit-tree", plan["source"]["candidateTree"], "-p", ours, "-p", theirs,
+            text="Checkpoint coverage negative fixture\n"))
+        self.assertBlocked("CHECKPOINT_PROOF_MISSING", run_checks, plan, self.repo.root,
+                           Path(self.repo.temp.name) / "results.json", "checkpoint")
+
+    def test_checkpoint_phase_is_rejected_at_external_release_entrypoints(self):
+        for action in ("fanout", "github-merge"):
+            with self.subTest(action=action):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPTS / "integration_gate.py"), action,
+                     "--repo-root", str(self.repo.root), "--theirs", self.base,
+                     "--phase", "checkpoint", "--plan", "/missing-plan",
+                     "--results", "/missing-results", "--review", "/missing-review"],
+                    capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("DELIVERY_PROOF_REQUIRED", result.stderr)
+
     def test_structural_success_cannot_replace_build_and_behavior(self):
         ours, theirs, tip = self.pair(right={"peer.py": "value=1\n"})
         plan = manifest(self.repo, ours, theirs, tip)
@@ -467,6 +594,30 @@ class IntegrationRegressions(unittest.TestCase):
         self.assertEqual(json.loads((output / "results.json").read_text()), results)
         self.assertBlocked("INVALID_EVIDENCE", decode,
                            base64.b64encode(zlib.compress(b"{}")).decode())
+
+    def test_evidence_pack_rejects_checkpoint_before_writing_output(self):
+        output = Path(self.repo.temp.name)
+        inputs = {}
+        for key in ("plan", "results", "review"):
+            inputs[key] = output / f"{key}.json"
+        for key in ("results", "review"):
+            with self.subTest(checkpoint=key):
+                for name, path in inputs.items():
+                    path.write_text(json.dumps({"phase": "checkpoint" if name == key
+                                                else "delivery"}))
+                target = output / f"{key}-dispatch.json"
+                argv = [sys.executable, str(SCRIPTS / "integration_evidence.py"), "pack",
+                        "--pr", "1", "--output", str(target)]
+                for name, path in inputs.items():
+                    argv.extend((f"--{name}", str(path)))
+                result = subprocess.run(argv, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("DELIVERY_PROOF_REQUIRED", result.stderr)
+                self.assertFalse(target.exists())
+                target.write_text("Existing delivery artifact must survive\n")
+                result = subprocess.run(argv, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(target.read_text(), "Existing delivery artifact must survive\n")
 
     def test_real_commit_and_fanout_use_same_final_source_evidence(self):
         ours, theirs, _ = self.pair({"left.py": "left=1\n"}, {"right.py": "right=1\n"})

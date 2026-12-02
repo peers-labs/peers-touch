@@ -493,6 +493,34 @@ describe('isMessageRetryBlocked', () => {
 });
 
 describe('foldToolMessages', () => {
+  it('replaces former attempt failure fields with the successful final leg', () => {
+    const first = msg('failed-assistant', 'assistant', '', {
+      turnId: 'turn-1', terminalStatus: 'failed',
+      error: 'agent.errors.providerRateLimited',
+      typedError: {
+        error: 'rate limit', error_type: 'PROVIDER_RATE_LIMITED',
+        locale_key: 'agent.errors.providerRateLimited', terminal: true,
+        retryable: true, details: {},
+      },
+      errorDetail: 'old attempt', resolution: { type: 'recover', label: 'Retry' },
+      toolCalls: [{ id: 'old-read', name: 'local_file_read' }],
+    });
+    const final = msg('successful-final', 'assistant', 'original code bytes', {
+      turnId: 'turn-1', terminalStatus: 'completed',
+    });
+    const [folded] = foldToolMessages([first, final]);
+    expect(folded).toMatchObject({
+      id: first.id, turnId: 'turn-1', content: final.content,
+      contentMessageId: final.id, terminalStatus: 'completed',
+      error: undefined, typedError: undefined, errorDetail: undefined,
+      resolution: null, budgetNotice: undefined,
+    });
+    expect(folded.toolCalls?.[0].id).toBe('old-read');
+    const [reconciled] = mergeServerMessages([first], [folded]);
+    expect(reconciled.error).toBeUndefined();
+    expect(reconciled.typedError).toBeUndefined();
+  });
+
   it('coalesces all assistant legs of one Turn into a single bubble', () => {
     const messages: ChatMessage[] = [
       msg('user-1', 'user', 'run the task', { turnId: 'turn-1' }),
@@ -610,6 +638,28 @@ describe('foldToolMessages', () => {
     // leg row exists must not terminate the bubble.
     const folded = foldToolMessages([toolLeg]);
     expect(folded[0].terminalStatus).toBeUndefined();
+  });
+
+  it('retains the original unlocalized terminal reason after history readback', () => {
+    const reason = 'READY capability binding is stale or unavailable';
+    const payload = {
+      error: reason,
+      error_type: 'INVALID_SOURCE_STATE',
+      locale_key: '',
+      terminal: true,
+      retryable: false,
+      details: {},
+    };
+    const projected = cachedMessageToChatMessage(cachedRow({
+      status: 'failed',
+      content: 'retained original output',
+      errorJson: JSON.stringify(payload),
+    }));
+    expect(projected.error).toBe(reason);
+    expect(projected.typedError).toEqual(payload);
+    expect(projected.terminalStatus).toBe('failed');
+    expect(projected.resolution).toBeUndefined();
+    expect(projected.content).toBe('retained original output');
   });
 
   it('keeps the bubble non-terminal while a later leg is still streaming', () => {

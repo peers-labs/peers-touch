@@ -3886,6 +3886,27 @@ impl MessagingStore {
         if let Some(message) = message.as_mut() {
             message.attachments = load_visible_message_attachments(&connection, message_id)?;
             message.reactions = load_reactions_for_message(&connection, message_id)?;
+            message.read_by_ptids = load_readers_for_message(
+                &connection,
+                conversation_id,
+                message.event_sequence,
+                &message.sender_ptid,
+            )?;
+            if let Some((_, actor_ptid, pinned_at_unix_ms)) =
+                load_pins_for_conversation(&connection, conversation_id)?
+                    .into_iter()
+                    .find(|(id, _, _)| id == message_id)
+            {
+                message.pinned_by_ptid = Some(actor_ptid);
+                message.pinned_at_unix_ms = Some(pinned_at_unix_ms);
+            }
+            if let Some((required, delivered)) =
+                load_message_delivery_facts(&connection, conversation_id, &[message_id])?
+                    .get(message_id)
+            {
+                message.required_device_count = *required;
+                message.delivered_device_count = *delivered;
+            }
         }
         Ok(message)
     }
@@ -18728,6 +18749,84 @@ mod tests {
             summary.latest_message.unwrap().message_id,
             "message-pending"
         );
+    }
+
+    #[test]
+    fn search_message_anchor_preserves_loaded_thread_metadata_and_scope() {
+        let store = MessagingStore::in_memory().unwrap();
+        let connection = store.connection().unwrap();
+        connection.execute_batch(
+            "INSERT INTO messaging_conversations(
+                conversation_id, authority_station_id, federation_id, kind, name,
+                owner_ptid, membership_epoch, mls_epoch, active, updated_at_unix_ms
+             ) VALUES ('conversation-1', 'station', '', 1, 'Direct', 'ptid:alice', 1, 0, 1, 100);
+             INSERT INTO messaging_conversation_members(conversation_id, ptid, role, active)
+             VALUES ('conversation-1', 'ptid:alice', 1, 1);
+             INSERT INTO read_cursors(conversation_id, actor_ptid, last_read_sequence, updated_at_unix_ms)
+             VALUES ('conversation-1', 'ptid:alice', 2, 200);"
+        ).unwrap();
+        for (id, sequence, root) in [("root", 1, None), ("reply", 2, Some("root"))] {
+            connection.execute(
+                "INSERT INTO messaging_message_projections(
+                    conversation_id, event_id, event_sequence, message_id, sender_ptid,
+                    sender_device_id, plaintext, delivery_state, committed_at_unix_ms,
+                    reply_to_message_id, thread_root_message_id, mentions_json
+                 ) VALUES ('conversation-1', ?1, ?2, ?1, 'ptid:bob', 'bob-device', ?1,
+                           'delivered', 12345, ?3, ?3, '{\"all\":true,\"m\":[]}')",
+                params![id, sequence, root],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO message_pins(conversation_id, message_id, actor_ptid, pinned_at_unix_ms)
+                 VALUES ('conversation-1', ?1, 'ptid:alice', 150)",
+                params![id],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO messaging_local_commands(command_id, conversation_id, command_bytes,
+                    state, created_at_unix_ms) VALUES (?1, 'conversation-1', X'01', 'committed', 100)",
+                params![id],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO messaging_command_attempts(command_id, conversation_id, message_id,
+                    delivery_plan_sha256, required_device_count, state, created_at_unix_ms)
+                 VALUES (?1, 'conversation-1', ?1,
+                    X'0000000000000000000000000000000000000000000000000000000000000000',
+                    2, 'committed', 100)",
+                params![id],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO messaging_message_delivery_devices(conversation_id, message_id,
+                    consumer_ptid, consumer_device_id, delivered_at_unix_ms)
+                 VALUES ('conversation-1', ?1, 'ptid:alice', 'alice-device', 200)",
+                params![id],
+            ).unwrap();
+        }
+        drop(connection);
+
+        let thread = store.thread_message_projections("conversation-1", "root").unwrap();
+        for id in ["root", "reply"] {
+            let loaded = thread.iter().find(|message| message.message_id == id).unwrap();
+            assert_eq!(loaded.read_by_ptids, vec!["ptid:alice"]);
+            assert_eq!(loaded.pinned_by_ptid.as_deref(), Some("ptid:alice"));
+            assert_eq!((loaded.required_device_count, loaded.delivered_device_count), (2, 1));
+            let anchor = store.message_anchor("conversation-1", id, "ptid:alice").unwrap().unwrap();
+            assert_eq!(&anchor, loaded, "Search anchor must retain the complete loaded {id}");
+            assert!(store.message_anchor("conversation-1", id, "ptid:outsider").unwrap().is_none());
+        }
+        let page = store.conversation_message_page("conversation-1", None, 50).unwrap();
+        assert_eq!(page.messages, vec![thread[0].clone()]);
+        for flag in ["hidden_for_actor", "moderated", "retracted"] {
+            let connection = store.connection().unwrap();
+            connection.execute_batch(
+                "UPDATE messaging_message_projections
+                 SET hidden_for_actor = 0, moderated = 0, retracted = 0;"
+            ).unwrap();
+            connection.execute(
+                &format!("UPDATE messaging_message_projections SET {flag} = 1 WHERE message_id = 'reply'"),
+                [],
+            ).unwrap();
+            drop(connection);
+            assert!(store.message_anchor("conversation-1", "reply", "ptid:alice").unwrap().is_none());
+        }
     }
 
     #[test]

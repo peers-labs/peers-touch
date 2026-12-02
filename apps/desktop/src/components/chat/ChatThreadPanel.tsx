@@ -41,10 +41,10 @@ import {
 import { ChatDeleteConfirmOverlay } from './ChatDeleteConfirmOverlay';
 import { ChatMessageContent } from './message/ChatMessageContent';
 import {
+  formatChatMessageTime,
   isOwnMessage,
   isRecalledMessage,
   messageReplyToUlid,
-  messageTimestampDate,
   messageTimestampMs,
   replyPreviewForMessage,
   type ChatMessage,
@@ -62,13 +62,6 @@ const EMPTY_SOCIAL_MESSAGES: SocialMessage[] = [];
  * to fail.
  */
 const FRIEND_RECALL_WINDOW_MS = 4 * 60 * 1000 + 30 * 1000;
-
-function formatThreadTime(message: ChatMessage): string {
-  return messageTimestampDate(message)?.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  }) ?? '';
-}
 
 interface ThreadMessageItemProps {
   activeConversationId: string;
@@ -152,7 +145,7 @@ function ThreadMessageItem({
             <strong className="sc-thread__sender">
               {isOwn ? t('chat.social.thread.you') : senderName}
             </strong>
-            <span className="sc-thread__time">{formatThreadTime(message)}</span>
+            <span className="sc-thread__time">{formatChatMessageTime(message.sentAtMs, 'thread')}</span>
           </span>
           <span className="sc-thread__actions thread-reply-action">
             {!root && onReply && (
@@ -207,7 +200,7 @@ function ThreadMessageItem({
   );
 }
 
-export function ChatThreadPanel({ rootUlid }: { rootUlid?: string } = {}) {
+export function ChatThreadPanel({ rootUlid, inputReady }: { rootUlid?: string; inputReady: boolean }) {
   const { t } = useTranslation('chat');
   const {
     activeTab,
@@ -328,7 +321,7 @@ export function ChatThreadPanel({ rootUlid }: { rootUlid?: string } = {}) {
   const { rootMessage, replies, displayMessages } = threadSurface;
 
   useEffect(() => {
-    if (!scrollToMessageUlid || !displayMessages.some(item => item.ulid === scrollToMessageUlid)) return;
+    if (!inputReady || !scrollToMessageUlid || !displayMessages.some(item => item.ulid === scrollToMessageUlid)) return;
     const element = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('[data-thread-message-id]') ?? [])
       .find(node => node.dataset.threadMessageId === scrollToMessageUlid);
     if (!element) return;
@@ -339,12 +332,13 @@ export function ChatThreadPanel({ rootUlid }: { rootUlid?: string } = {}) {
     viewport.scrollTop += target.top - bounds.top - (viewport.clientHeight - target.height) / 2;
     element.tabIndex = -1;
     element.focus({ preventScroll: true });
+    if (document.activeElement !== element) return;
     setHighlightedAnchor(scrollToMessageUlid);
     // An explicit anchor navigation takes over from tail pinning until the
     // user scrolls back to the tail.
     tailPinnedRef.current = false;
     setScrollToMessageUlid(null);
-  }, [scrollToMessageUlid, displayMessages, setScrollToMessageUlid]);
+  }, [inputReady, scrollToMessageUlid, displayMessages, setScrollToMessageUlid]);
 
   const scrollToThreadTail = useCallback(() => {
     const viewport = scrollRef.current;

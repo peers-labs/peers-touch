@@ -1039,6 +1039,7 @@ func TestDelegatedChildEstablishesPinnedAuthorityBeforeProviderCall(t *testing.T
 		t,
 		"runtime_authority_delegated_child",
 	)
+	parentConfig.ClientCapabilitySessionID = "parent-device-session"
 	childConversationID, err := service.createDelegatedConversation(
 		context.Background(),
 		parentConfig,
@@ -1100,11 +1101,13 @@ func TestDelegatedChildEstablishesPinnedAuthorityBeforeProviderCall(t *testing.T
 	}).Error; err != nil {
 		t.Fatalf("seed delegated attempt: %v", err)
 	}
+	childReadiness := runtimeAuthorityReadiness(childConfig, childAdmission)
+	childReadiness.SelectedClientSessionId = &parentConfig.ClientCapabilitySessionID
 	if err := service.persistRuntimeAuthority(
 		context.Background(),
 		childConfig,
 		childAdmission,
-		runtimeAuthorityReadiness(childConfig, childAdmission),
+		childReadiness,
 		11,
 	); err != nil {
 		t.Fatalf("persist delegated runtime authority: %v", err)
@@ -1377,6 +1380,64 @@ func TestProviderAdapterContinuationUsesPinnedCapabilitiesAfterContraction(t *te
 	}
 	if !capabilities.GetAgentic().GetNativeTools() {
 		t.Fatal("continuation did not preserve pinned provider capabilities")
+	}
+}
+
+func TestPinnedContinuationUsesGrantedStationProvider(t *testing.T) {
+	defer setupTestCatalog()()
+	db := openRuntimeAuthorityDB(t, "pinned_continuation_station_provider")
+	if err := db.AutoMigrate(&persistence.AgentProvider{}, &persistence.AgentModel{}, &persistence.Credential{}); err != nil {
+		t.Fatal(err)
+	}
+	seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
+	config := runtimeAuthorityConfig("turn-1", "attempt-1")
+	config.Provider, config.Model = "test-provider", "test-model"
+
+	ctx := context.Background()
+	providers := NewProviderConfigService()
+	provider, err := providers.Create(ctx, ProviderCreateRequest{
+		Scope: ProviderScopeStation, ProviderID: config.Provider, BaseURL: "http://127.0.0.1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewCredentialConfigService().Set(ctx, CredentialSetRequest{
+		Scope: ProviderScopeStation, ProviderID: provider.Name, APIKey: "station-continuation-fixture-key",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := providers.SetAccess(ctx, provider.Name, 0, []persistence.ProviderAccessGrant{{
+		ActorPTID: config.ActorID, ModelID: config.Model,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	resolver := NewRuntimeAdmissionResolver(providers, NewModelConfigService())
+	admission, err := resolver.Resolve(ctx, config.ActorID, config.Provider, config.Model)
+	if err != nil {
+		t.Fatalf("admit granted shared provider: %v", err)
+	}
+	config.RuntimeBudget = cloneRuntimeBudget(admission.Budget)
+	service := &TurnService{admissionResolver: resolver}
+	if err := service.persistRuntimeAuthority(ctx, config, admission, runtimeAuthorityReadiness(config, admission), 11); err != nil {
+		t.Fatalf("persist shared attempt authority: %v", err)
+	}
+	if err := service.validatePinnedContinuationRuntimeAuthority(ctx, config); err != nil {
+		t.Fatalf("continuation rejected the admitted Station Provider: %v", err)
+	}
+
+	// A revoked Station grant must not fall back to a personal provider
+	// with the same name and revision.
+	seedTestProvider(t, db, config.ActorID, config.Provider, true, `{"api_key":"personal-continuation-fixture-key"}`)
+	if err := db.Model(&persistence.AgentProvider{}).
+		Where("scope = ? AND actor_ptid = ? AND name = ?", ProviderScopeActor, config.ActorID, provider.Name).
+		Update("version", admission.ProviderConfigVersion).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := providers.SetAccess(ctx, provider.Name, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.validatePinnedContinuationRuntimeAuthority(ctx, config); err == nil {
+		t.Fatal("continuation accepted a revoked shared grant or fell back to an equally versioned personal Provider")
 	}
 }
 
@@ -2748,6 +2809,13 @@ func TestCanonicalJSONHashMatchesAcceptanceValidator(t *testing.T) {
 
 func TestResolveAgentDefaultsLoadsThinkingModeWithoutConfigJSON(t *testing.T) {
 	db := openRuntimeAuthorityDB(t, "thinking_mode_defaults")
+	if err := db.AutoMigrate(&persistence.AgentRuntimeDefault{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewRuntimeDefaultService().SetRuntimeDefault(context.Background(),
+		"ptid:person:owner", "account-provider", "account-model", 0); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	if err := db.Create(&persistence.Agent{
 		ID:             "agent-thinking",
@@ -2776,7 +2844,7 @@ func TestResolveAgentDefaultsLoadsThinkingModeWithoutConfigJSON(t *testing.T) {
 	if config.ThinkingMode != domain.ThinkingModeDisabled {
 		t.Fatalf("thinking mode = %q, want disabled", config.ThinkingMode)
 	}
-	if config.Provider != "" || config.Model != "" || config.Effort != "high" {
+	if config.Provider != "account-provider" || config.Model != "account-model" || config.Effort != "high" {
 		t.Fatalf("Agent model settings leaked into Topic routing: %+v", config)
 	}
 }
@@ -2793,8 +2861,9 @@ func TestResolveAgentDefaultsCanonicalDocumentsOwnEmptyAndContent(t *testing.T) 
 		t.Fatalf("seed agent: %v", err)
 	}
 	config := &TurnConfig{
-		AgentID: "agent-documents",
-		ActorID: "ptid:person:owner",
+		AgentID:  "agent-documents",
+		ActorID:  "ptid:person:owner",
+		Provider: "fixture-provider", Model: "fixture-model",
 	}
 	if err := (&TurnService{}).resolveAgentDefaults(context.Background(), config); err != nil {
 		t.Fatalf("resolve typed AgentDefinition: %v", err)
@@ -2810,8 +2879,9 @@ func TestResolveAgentDefaultsCanonicalDocumentsOwnEmptyAndContent(t *testing.T) 
 		t.Fatalf("clear documents: %v", err)
 	}
 	cleared := &TurnConfig{
-		AgentID: config.AgentID,
-		ActorID: "ptid:person:owner",
+		AgentID:  config.AgentID,
+		ActorID:  "ptid:person:owner",
+		Provider: "fixture-provider", Model: "fixture-model",
 	}
 	if err := (&TurnService{}).resolveAgentDefaults(context.Background(), cleared); err != nil {
 		t.Fatalf("resolve cleared AgentDefinition: %v", err)

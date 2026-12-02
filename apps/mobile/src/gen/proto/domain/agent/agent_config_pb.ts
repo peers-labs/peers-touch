@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/agent/agent_config.proto.
  */
 export const file_domain_agent_agent_config: GenFile = /*@__PURE__*/
-  fileDesc("Ch9kb21haW4vYWdlbnQvYWdlbnRfY29uZmlnLnByb3RvEhpwZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MSI5ChBIaWRlTW9kZWxSZXF1ZXN0EhMKC3Byb3ZpZGVyX2lkGAEgASgJEhAKCG1vZGVsX2lkGAIgASgJIh8KEUhpZGVNb2RlbFJlc3BvbnNlEgoKAm9rGAEgASgIIi0KFkdldEhpZGRlbk1vZGVsc1JlcXVlc3QSEwoLcHJvdmlkZXJfaWQYASABKAkiMAoXR2V0SGlkZGVuTW9kZWxzUmVzcG9uc2USFQoNaGlkZGVuX21vZGVscxgBIAMoCSLPAQohU3VibWl0VG9vbEFwcHJvdmFsRGVjaXNpb25SZXF1ZXN0EhMKC2FwcHJvdmFsX2lkGAEgASgJEhQKDHRvb2xfY2FsbF9pZBgCIAEoCRITCgtkZWNpc2lvbl9pZBgDIAEoCRIZChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoBBIQCghhcHByb3ZlZBgFIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBiABKAkSFAoMcGF5bG9hZF9oYXNoGAcgASgJEg4KBmFuc3dlchgIIAEoCSLiAgoiU3VibWl0VG9vbEFwcHJvdmFsRGVjaXNpb25SZXNwb25zZRIQCghhY2NlcHRlZBgBIAEoCBIZChFkZWNpc2lvbl9yZXZpc2lvbhgCIAEoBBITCgthcHByb3ZhbF9pZBgDIAEoCRIUCgx0b29sX2NhbGxfaWQYBCABKAkSEwoLZGVjaXNpb25faWQYBSABKAkSEAoIYXBwcm92ZWQYBiABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAcgASgJEhQKDHBheWxvYWRfaGFzaBgIIAEoCRJNCgplcnJvcl9jb2RlGAkgASgOMjkucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVG9vbEFwcHJvdmFsRGVjaXNpb25FcnJvckNvZGUSPwoNb3V0Y29tZV9lcnJvchgKIAEoCzIoLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkVycm9yUGF5bG9hZCqdAwodVG9vbEFwcHJvdmFsRGVjaXNpb25FcnJvckNvZGUSMQotVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASNAowVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1NUQUxFX1JFVklTSU9OEAESOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0lERU1QT1RFTkNZX0NPTkZMSUNUEAISLQopVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYUElSRUQQAxIvCitUT09MX0FQUFJPVkFMX0RFQ0lTSU9OX0VSUk9SX0NPREVfTk9UX0ZPVU5EEAQSOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYRUNVVE9SX1VOQVZBSUxBQkxFEAUSOwo3VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0NPTk5FQ1RPUl9VTkFWQUlMQUJMRRAGQktaSWdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvYWdlbnQvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_domain_agent_turn_stream]);
+  fileDesc("Ch9kb21haW4vYWdlbnQvYWdlbnRfY29uZmlnLnByb3RvEhpwZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MSI5ChBIaWRlTW9kZWxSZXF1ZXN0EhMKC3Byb3ZpZGVyX2lkGAEgASgJEhAKCG1vZGVsX2lkGAIgASgJIh8KEUhpZGVNb2RlbFJlc3BvbnNlEgoKAm9rGAEgASgIIi0KFkdldEhpZGRlbk1vZGVsc1JlcXVlc3QSEwoLcHJvdmlkZXJfaWQYASABKAkiMAoXR2V0SGlkZGVuTW9kZWxzUmVzcG9uc2USFQoNaGlkZGVuX21vZGVscxgBIAMoCSKZAgohU3VibWl0VG9vbEFwcHJvdmFsRGVjaXNpb25SZXF1ZXN0EhMKC2FwcHJvdmFsX2lkGAEgASgJEhQKDHRvb2xfY2FsbF9pZBgCIAEoCRITCgtkZWNpc2lvbl9pZBgDIAEoCRIZChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoBBIQCghhcHByb3ZlZBgFIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBiABKAkSFAoMcGF5bG9hZF9oYXNoGAcgASgJEg4KBmFuc3dlchgIIAEoCRJICghyZWNvdmVyeRgJIAEoCzI2LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRvb2xBcHByb3ZhbFJlY292ZXJ5SW50ZW50IogBChpUb29sQXBwcm92YWxSZWNvdmVyeUludGVudBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDwoHdHVybl9pZBgCIAEoCRIZChFzb3VyY2VfYXR0ZW1wdF9pZBgDIAEoCRIlCh1leHBlY3RlZF9jb252ZXJzYXRpb25fdmVyc2lvbhgEIAEoBCLHAQojVG9vbEFwcHJvdmFsUmVjb3ZlcnlBY2tub3dsZWRnZW1lbnQSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkSGQoRc291cmNlX2F0dGVtcHRfaWQYAyABKAkSEgoKYXR0ZW1wdF9pZBgEIAEoCRIXCg9jb250aW51YXRpb25faWQYBSABKAkSHAoUY29udmVyc2F0aW9uX3ZlcnNpb24YBiABKAQSEAoIYWdlbnRfaWQYByABKAkitQMKIlN1Ym1pdFRvb2xBcHByb3ZhbERlY2lzaW9uUmVzcG9uc2USEAoIYWNjZXB0ZWQYASABKAgSGQoRZGVjaXNpb25fcmV2aXNpb24YAiABKAQSEwoLYXBwcm92YWxfaWQYAyABKAkSFAoMdG9vbF9jYWxsX2lkGAQgASgJEhMKC2RlY2lzaW9uX2lkGAUgASgJEhAKCGFwcHJvdmVkGAYgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgHIAEoCRIUCgxwYXlsb2FkX2hhc2gYCCABKAkSTQoKZXJyb3JfY29kZRgJIAEoDjI5LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRvb2xBcHByb3ZhbERlY2lzaW9uRXJyb3JDb2RlEj8KDW91dGNvbWVfZXJyb3IYCiABKAsyKC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5FcnJvclBheWxvYWQSUQoIcmVjb3ZlcnkYCyABKAsyPy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ub29sQXBwcm92YWxSZWNvdmVyeUFja25vd2xlZGdlbWVudCqdAwodVG9vbEFwcHJvdmFsRGVjaXNpb25FcnJvckNvZGUSMQotVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASNAowVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1NUQUxFX1JFVklTSU9OEAESOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0lERU1QT1RFTkNZX0NPTkZMSUNUEAISLQopVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYUElSRUQQAxIvCitUT09MX0FQUFJPVkFMX0RFQ0lTSU9OX0VSUk9SX0NPREVfTk9UX0ZPVU5EEAQSOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYRUNVVE9SX1VOQVZBSUxBQkxFEAUSOwo3VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0NPTk5FQ1RPUl9VTkFWQUlMQUJMRRAGQktaSWdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvYWdlbnQvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_domain_agent_turn_stream]);
 
 /**
  * Provider model visibility preferences.
@@ -137,6 +137,13 @@ export type SubmitToolApprovalDecisionRequest = Message<"peers_touch.model.agent
    * @generated from field: string answer = 8;
    */
   answer: string;
+
+  /**
+   * Explicit rejection and continuation admission; absent means ordinary denial.
+   *
+   * @generated from field: peers_touch.model.agent.v1.ToolApprovalRecoveryIntent recovery = 9;
+   */
+  recovery?: ToolApprovalRecoveryIntent | undefined;
 };
 
 /**
@@ -145,6 +152,85 @@ export type SubmitToolApprovalDecisionRequest = Message<"peers_touch.model.agent
  */
 export const SubmitToolApprovalDecisionRequestSchema: GenMessage<SubmitToolApprovalDecisionRequest> = /*@__PURE__*/
   messageDesc(file_domain_agent_agent_config, 4);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.ToolApprovalRecoveryIntent
+ */
+export type ToolApprovalRecoveryIntent = Message<"peers_touch.model.agent.v1.ToolApprovalRecoveryIntent"> & {
+  /**
+   * @generated from field: string conversation_id = 1;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string turn_id = 2;
+   */
+  turnId: string;
+
+  /**
+   * @generated from field: string source_attempt_id = 3;
+   */
+  sourceAttemptId: string;
+
+  /**
+   * @generated from field: uint64 expected_conversation_version = 4;
+   */
+  expectedConversationVersion: bigint;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ToolApprovalRecoveryIntent.
+ * Use `create(ToolApprovalRecoveryIntentSchema)` to create a new message.
+ */
+export const ToolApprovalRecoveryIntentSchema: GenMessage<ToolApprovalRecoveryIntent> = /*@__PURE__*/
+  messageDesc(file_domain_agent_agent_config, 5);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement
+ */
+export type ToolApprovalRecoveryAcknowledgement = Message<"peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement"> & {
+  /**
+   * @generated from field: string conversation_id = 1;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string turn_id = 2;
+   */
+  turnId: string;
+
+  /**
+   * @generated from field: string source_attempt_id = 3;
+   */
+  sourceAttemptId: string;
+
+  /**
+   * @generated from field: string attempt_id = 4;
+   */
+  attemptId: string;
+
+  /**
+   * @generated from field: string continuation_id = 5;
+   */
+  continuationId: string;
+
+  /**
+   * @generated from field: uint64 conversation_version = 6;
+   */
+  conversationVersion: bigint;
+
+  /**
+   * @generated from field: string agent_id = 7;
+   */
+  agentId: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement.
+ * Use `create(ToolApprovalRecoveryAcknowledgementSchema)` to create a new message.
+ */
+export const ToolApprovalRecoveryAcknowledgementSchema: GenMessage<ToolApprovalRecoveryAcknowledgement> = /*@__PURE__*/
+  messageDesc(file_domain_agent_agent_config, 6);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse
@@ -199,6 +285,11 @@ export type SubmitToolApprovalDecisionResponse = Message<"peers_touch.model.agen
    * @generated from field: peers_touch.model.agent.v1.ErrorPayload outcome_error = 10;
    */
   outcomeError?: ErrorPayload | undefined;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement recovery = 11;
+   */
+  recovery?: ToolApprovalRecoveryAcknowledgement | undefined;
 };
 
 /**
@@ -206,7 +297,7 @@ export type SubmitToolApprovalDecisionResponse = Message<"peers_touch.model.agen
  * Use `create(SubmitToolApprovalDecisionResponseSchema)` to create a new message.
  */
 export const SubmitToolApprovalDecisionResponseSchema: GenMessage<SubmitToolApprovalDecisionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_agent_config, 5);
+  messageDesc(file_domain_agent_agent_config, 7);
 
 /**
  * @generated from enum peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode

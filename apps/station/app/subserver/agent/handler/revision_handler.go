@@ -32,6 +32,7 @@ func revisionBase(ctx context.Context, conversationID, idempotencyKey string, ve
 func (h *RevisionHandlers) HandleRetryTurn(ctx context.Context, req *model.RetryTurnRequest) (*model.RetryTurnResponse, error) {
 	input := revisionBase(ctx, req.GetConversationId(), req.GetClientIdempotencyKey(), req.GetExpectedConversationVersion())
 	input.SourceTurnID = req.GetSourceTurnId()
+	input.ClientCapabilitySessionID = req.GetClientCapabilitySessionId()
 	input.RequestedBudgetJSON, _ = json.Marshal(req.GetRequestedBudget())
 	result, err := h.service.RetryTurn(ctx, input)
 	if err != nil {

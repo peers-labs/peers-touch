@@ -1,0 +1,161 @@
+{
+  "at": "2026-11-23T09:39:56.730747+00:00",
+  "source_sha256": "PASS",
+  "source_ranges": "PASS",
+  "all_citations_resolve": "PASS",
+  "matrix_columns_consistent": "PASS",
+  "stages": 13,
+  "nodes": 85,
+  "cited_source_records": 160,
+  "prior_source_records_matched": 111,
+  "all_product_journeys": "UNPROVEN",
+  "report_browser": "PASS",
+  "files": {
+    "reference-analysis.md": "df2084198028b8fd2ab72963e1d781edf054c78f9662be039bff02452e9a4ef7",
+    "cost-review-findings.md": "0c3d23c0914170416d17fdd79b79ae2ddca25f19597cc565faaa76743b446336",
+    "incremental-development-plan.json": "36c52cab4a92b046d629cf92b90f3479e65f9096f69736d40132cbe6cb020d87",
+    "agent-lifecycle-review.md": "da38c1bef2ea0f02af9b8564a243f74feef31112a74fb31b44c4f97df19f84db",
+    "agent-lifecycle-review.html": "e2f595058053ac9dce9b264a3b9ee44b07da5091a997491f37356317a66bd22a",
+    "report-browser-validation.json": "ec9c00352994084a2a1d9d6e0404db22da8d63a6676ee33c883e8a3cbb0f2605",
+    "incremental-development-plan.md": "27b20837a05549a84a850fc3ece5bc619620baeb063825a8b3e822a4fa44ced7",
+    "revision-checks.json": "88d6108b3e6cfbe976ea76b36cd532682f2f46e39c3970bf9551d394670dc196",
+    "increment-control-review-material.json": "c12d4aab49eb100df439ceaebe39e5e64bf59456286f8312957e85cb104f8ba6",
+    "incremental-development-plan.html": "d476c6b73d3c0bb04b4df0a41af645f8700d901816265d6e7a878480967df9f2",
+    "turn-output-detail.md": "7474767a8a6cadfce365b84d91ff8f88a868b9b8361225c544d9ded412397e44",
+    "cost-review.json": "ee7a601035640384c13d2fcef1194887933f929df41667cecef0d678e2e0efe6",
+    "sources.md": "158f34c9eab48ec80557aef238f932c862ea4f5ea99458137347fff68b4414be",
+    "20261118-agent-turn-output-sources.md": "391f41712eb23260941e757db229c5ea3616f27b78f14901c2d2a09e81bc8949",
+    "incremental-development-plan-validation.json": "4adc2a1db835e766ea31746401adba87a87e793b083f287b651c11f798827743",
+    "cross-review.md": "96a23aff528c30337dc5206a09031008cf9a15576961248ed090bb7bf7ee465a",
+    "20261118-agent-turn-output-validation.json": "65ce44108cae90a874ca428e19d8acce26d1cb12d029fb93ec8175003216c236",
+    "increment-control-findings.md": "91b23613c1304b1a812293379093cbd0247fe5f14bfd57c2668c983b74731d0f",
+    "cross-review-resolution.md": "e4aea68e78154a9bbc34f8327edccc1bd76b3fd51b2dffcd8b4fcb5d0dfd9334",
+    "20261118-agent-turn-output-evidence.json": "53a079acc13b01dc7524d6565a2d4b6953b860d0b082a927d4b887df024b6510",
+    "cross-review-checks.json": "b12f6920ffab078280fe3f2cbe82ec81abad44e31f954f34f8a66acbec575aa6",
+    "necessity-cost-review.md": "96946932376998ba5d5675136746728e2bf10bd5c266965c4eee2859642330f7",
+    "turn-output-detail.html": "d7e93f2865d792d5db6fe0e9b8d8ea18d3eca1f7944509b53b262343cf4ad9f0",
+    "evidence.json": "316800d30162419a9cc4ab13708e2d791d80aad477afd54681d43f853c4f5a9c",
+    "experience-fixture/items.csv": "643b93a6cf7fcf567258830baa1551e1b81778a90dbbbc7c3eb8dedf3dfa96e0",
+    "experience-fixture/brief.md": "1dd83833f576f16bd105aca7f71adad758082ca6dfab837fd0db38897376b8d9",
+    "turn-output-assets/report.css": "54682354f918f1158dc575d48332ef65912779676bbe335906431d04d372b5bd",
+    "turn-output-assets/report.js": "86fab9eefcd182d26398ce5d1ffe5d8e9426051e3646cf5729d694b1a9ac70be",
+    "report-evidence/agent-increment-mobile-atomic.png": "c2cc70222d1903e2fdd4903b8626613577bb4a09b8eb0abb0443cb912e4c18a3",
+    "report-evidence/agent-lifecycle-mobile-cost.png": "19263e6dfe8d6c3e57922d8fce7a88e7faaeb7934558874e0d0f3089484c79bd",
+    "report-evidence/agent-increment-desktop.png": "a5238c8d01681ddd0e8bdf2741c6747b9428da93d2a0c72f9e46c9d559546406",
+    "report-evidence/agent-increment-controls.png": "a5238c8d01681ddd0e8bdf2741c6747b9428da93d2a0c72f9e46c9d559546406",
+    "report-evidence/agent-increment-first-delivery.png": "d8541c9ce1d5c967274c3865f6b908492a01883df4e28c6e95e5ce7b0117654b",
+    "report-evidence/agent-lifecycle-cost-overview.png": "b6beab7c90a44d42018ade11123a658720aa82573e09f19ff7e9f96a08675e24",
+    "report-evidence/agent-increment-mobile.png": "a56da670548e2e259ae0845a6b30e40b8697730baebf223180edaa70eae141dd",
+    "assets/report.css": "ab532b54919b9b950470fcb927547834e36ba3c0dec1f2987bbd5aeefdc558f6",
+    "assets/report.js": "8a69a02b09368730828868c4a1649c660401a6628fabf9696614720f294f63d7",
+    "_shared/js/mermaid.min.js": "a43bc1afd446f9c4cc66ac5dd45d02e8d65e26fc5344ec0ef787f88d6ddb6f9e",
+    "_shared/js/echarts.min.js": "e84270bd0cd5bdf60fefc26d00c2a391cb2e81f4d26a7a9ee16185a54773a3cf",
+    "_shared/fonts/DMMono-Regular.ttf": "f98ada968dc3b6b2c08d3f5caaf266977df0bfe0929372b93df5a06cf2ace450",
+    "_shared/fonts/DMMono-OFL.txt": "bfe7842fcb88323e2981e24710c25202677385a8c75fb6a87217b275a0247ae3"
+  },
+  "final_at": "2026-11-23T09:42:55.137825+00:00",
+  "report_browser_checks": 61,
+  "report_visual_inspection": "Desktop, deletion matrix and mobile screenshots inspected; report-only evidence",
+  "source_excerpt_integrity": "PASS",
+  "source_identity_recheck": "PASS",
+  "local_resources_and_download_links": "PASS",
+  "duplicate_ids": "NONE",
+  "production_implementation_this_turn": "NONE",
+  "product_acceptance": "UNPROVEN",
+  "proposed_roadmap": "R0/R1/R2/R4a/R3/R4b/R5/R6/R7/R8/R9; resource foundation precedes vision; not a frozen implementation Plan",
+  "decision_ledger": "PASS_85_SOURCE_BACKED_NODES",
+  "decision_axes": [
+    "comparison",
+    "disposition",
+    "impacts"
+  ],
+  "acceptance_groups": [
+    "inherited",
+    "new",
+    "parity",
+    "fusion"
+  ],
+  "necessity_cost_review": "PASS_85_NODES_33_UNIQUE_PACKAGES_EXPERT_ESTIMATES_NOT_MEASURED",
+  "cost_scenarios": [
+    {
+      "id": "first",
+      "title": "基础可用，含明确要求的插队",
+      "packages": [
+        "W00",
+        "W01",
+        "W02",
+        "W03",
+        "W04",
+        "W05",
+        "W06",
+        "W07",
+        "W08",
+        "W12"
+      ],
+      "effort_person_days": [
+        42.0,
+        75.0
+      ]
+    },
+    {
+      "id": "sustained",
+      "title": "建议持续工作范围",
+      "packages": [
+        "W00",
+        "W01",
+        "W02",
+        "W03",
+        "W04",
+        "W05",
+        "W06",
+        "W07",
+        "W08",
+        "W09",
+        "W12"
+      ],
+      "effort_person_days": [
+        48.0,
+        86.0
+      ]
+    },
+    {
+      "id": "visual",
+      "title": "持续工作加浏览器视觉",
+      "packages": [
+        "W00",
+        "W01",
+        "W02",
+        "W03",
+        "W04",
+        "W05",
+        "W06",
+        "W07",
+        "W08",
+        "W09",
+        "W12",
+        "W10",
+        "W11"
+      ],
+      "effort_person_days": [
+        58.0,
+        104.0
+      ]
+    }
+  ],
+  "scope_review": "Conditional acceptance; advertised existing scope preserved; no frozen implementation plan",
+  "editorial_revision_checks": 41,
+  "cross_review_resolution": "CR01_CR02_CR03_CR04_CR05_DOCUMENT_REVISED_AND_RECHECKED",
+  "incremental_roadmap_proposal": {
+    "status": "REPORT_CHECK_PASS_PRODUCT_OUTCOMES_UNPROVEN",
+    "increments": 24,
+    "audit_nodes_retained": 85,
+    "report_checks": 113,
+    "frozen_plan": false,
+    "production_implementation": "NONE",
+    "path": "incremental-development-plan.html",
+    "candidate_subclauses": 35,
+    "execution_controls": "PROPOSED_NOT_ACTIVE_GATES",
+    "criteria_product_status": "ALL_UNPROVEN",
+    "findings_path": "increment-control-findings.md"
+  }
+}

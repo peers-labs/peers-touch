@@ -237,6 +237,30 @@ class TauriSessionSemanticActionTests(unittest.TestCase):
 
 
 class MakeDesktopLauncherProfileTests(unittest.TestCase):
+    def test_managed_logs_survive_owned_profile_cleanup_without_reading_other_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profile = root / "profile"
+            logs = profile / "logs"
+            logs.mkdir(parents=True)
+            native = b"x" * 1_000_005 + b"registration failed"
+            (logs / "desktop-app-tauri.log").write_bytes(native)
+            (logs / "desktop-app-vite.log").write_bytes(b"renderer ready")
+            (logs / "other-account.log").write_bytes(b"unrelated private log")
+            launcher = MakeDesktopLauncher(
+                worktree=root, port=45123, gateway_port=45124,
+                renderer_port=45125, profile="owned", storage_root=str(root / "storage"),
+            )
+            launcher._runtime_profile_root = profile
+            captured = launcher.managed_runtime_log_bytes()
+            launcher.stop()
+            self.assertFalse(profile.exists())
+            self.assertIn(native[-1_000_000:], captured)
+            self.assertIn(b"renderer ready", captured)
+            self.assertNotIn(b"unrelated private log", captured)
+            self.assertLess(len(captured), 1_000_200)
+            self.assertEqual(launcher.managed_runtime_log_bytes(), b"")
+
     def test_runtime_profile_uses_canonical_devctl_resolution(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
