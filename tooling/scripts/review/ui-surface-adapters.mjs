@@ -2,6 +2,7 @@ import {
   parseSource as parse, reject, resolveImport, sourceChecker, sourceImports, ts, unparen, visit,
 } from './ui-surface-source.mjs';
 const tag = node => node.tagName.getText();
+const styleAudits = new WeakMap();
 
 function verifyChain(root, host) {
   for (let i = 0; i < host.entryChain.length - 1; i++) {
@@ -17,6 +18,7 @@ function verifyChain(root, host) {
 }
 
 function verifyNoStyleInjection(ast, relative, dedicated) {
+  if (styleAudits.get(ast)?.has(dedicated)) return;
   visit(ast, node => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       if (['style', 'script'].includes(tag(node))) reject('UI_SURFACE_LOCAL_STYLE', relative);
@@ -36,6 +38,9 @@ function verifyNoStyleInjection(ast, relative, dedicated) {
       reject('UI_SURFACE_LOCAL_STYLE', relative);
     }
   });
+  const audited = styleAudits.get(ast) ?? new Set();
+  audited.add(dedicated);
+  styleAudits.set(ast, audited);
 }
 
 function hookObject(node, checker, relative, references) {

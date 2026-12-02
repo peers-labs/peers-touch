@@ -8,6 +8,7 @@ export const ts = require('typescript');
 export const unparen = node => ts.isParenthesizedExpression(node) ? unparen(node.expression) : node;
 const sources = new Map();
 const checkers = new WeakMap();
+const sourceDependencies = new WeakMap();
 const sourceLimit = 128;
 
 export function visit(node, action) {
@@ -62,6 +63,8 @@ export function resolveImport(root, from, specifier) {
 }
 
 export function sourceImports(ast, { runtimeOnly = false } = {}) {
+  const previous = sourceDependencies.get(ast)?.get(runtimeOnly);
+  if (previous) return [...previous];
   const imports = [];
   visit(ast, node => {
     if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
@@ -96,6 +99,9 @@ export function sourceImports(ast, { runtimeOnly = false } = {}) {
       imports.push(node.arguments[0].text);
     }
   });
+  const dependencies = sourceDependencies.get(ast) ?? new Map();
+  dependencies.set(runtimeOnly, imports);
+  sourceDependencies.set(ast, dependencies);
   return imports;
 }
 
@@ -118,10 +124,10 @@ export function surfaceSourceFiles(root, surface) {
   function add(relative) {
     if (found.has(relative)) return;
     found.add(relative);
-    const text = fs.readFileSync(containedFile(root, relative), 'utf8');
     const imports = /\.[cm]?[jt]sx?$/.test(relative) ? sourceImports(parseSource(root, relative), { runtimeOnly: true })
-      : relative.endsWith('.css') ? cssImports(text, relative)
+      : relative.endsWith('.css') ? cssImports(fs.readFileSync(containedFile(root, relative), 'utf8'), relative)
         : [];
+    if (!/\.[cm]?[jt]sx?$/.test(relative) && !relative.endsWith('.css')) containedFile(root, relative);
     for (const specifier of imports) {
       const local = relative.endsWith('.css') && !/^(?:[a-z]+:|\/)/i.test(specifier)
         && !specifier.startsWith('.') ? `./${specifier}` : specifier;
@@ -158,11 +164,21 @@ export function containedFile(root, relative) {
 export function filesUnder(root, relative, { extension } = {}) {
   const full = containedFile(root, relative);
   if (fs.statSync(full).isFile()) return !extension || relative.endsWith(extension) ? [relative] : [];
-  return fs.readdirSync(full, { withFileTypes: true }).flatMap(entry => {
-    if (ignored.has(entry.name)) return [];
-    if (entry.isSymbolicLink()) reject('UI_SURFACE_PATH_INVALID', `${relative}/${entry.name}: source symlink`);
-    // The directory was contained and every symlink is rejected before filtering.
-    if (extension && entry.isFile() && !entry.name.endsWith(extension)) return [];
-    return filesUnder(root, `${relative.replace(/\/$/, '')}/${entry.name}`, { extension });
-  }).sort();
+  function collect(directory, current) {
+    if (current !== relative && fs.lstatSync(directory).isSymbolicLink()) {
+      reject('UI_SURFACE_PATH_INVALID', `${current}: source symlink`);
+    }
+    return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+      if (ignored.has(entry.name)) return [];
+      const child = `${current.replace(/\/$/, '')}/${entry.name}`;
+      if (entry.isSymbolicLink()) reject('UI_SURFACE_PATH_INVALID', `${child}: source symlink`);
+      // The root is contained; fresh directory entries reject links at every level.
+      // Consumers still check containment again before reading each source.
+      if (entry.isDirectory()) return collect(path.join(directory, entry.name), child);
+      if (entry.isFile()) return !extension || entry.name.endsWith(extension) ? [child] : [];
+      // Preserve validation for unusual filesystem entries.
+      return filesUnder(root, child, { extension });
+    });
+  }
+  return collect(full, relative).sort();
 }
