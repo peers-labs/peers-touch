@@ -730,11 +730,11 @@ class DeviceSearchGate(NativeTwoClientGate):
         if pending:
             self.replay.finish_action(pending)
 
-    def input_keys(self, value: str, *keys: str, replay_name: str) -> None:
+    def input_action(self, value: str, action: Callable[[], None], *, replay_name: str) -> None:
         pending = self.replay.begin_action(replay_name, {
             "kind": "query", "value": value, "admitted": True,
         })
-        self.field().send_keys(*keys)
+        action()
         self.wait_js(
             f"document.querySelector('.pt-search-field input')?.value === {json.dumps(value)}",
             "Search key input acknowledgement",
@@ -1281,7 +1281,8 @@ class DeviceSearchGate(NativeTwoClientGate):
             and self.query in self.rows()
         ), {"before": before, "after": after})
         # Restore the original query before the unchanged cache assertions.
-        self.input_keys(self.query, Keys.BACKSPACE, replay_name="space_backspace")
+        self.input_action(self.query, lambda: self.press(Keys.BACKSPACE),
+                          replay_name="space_backspace")
 
     def next_search_page(self, before_count: int, after_count: int, timeout: int) -> None:
         self.settled()
@@ -1333,9 +1334,10 @@ class DeviceSearchGate(NativeTwoClientGate):
             sample();
         """)
         try:
-            self.input_keys(self.query + "z", "z", replay_name="continuity_suffix")
-            self.cached("backspace_cache", lambda: self.input_keys(
-                self.query, Keys.BACKSPACE, replay_name="backspace_cache",
+            self.input_action(self.query + "z", lambda: self.field().send_keys("z"),
+                              replay_name="continuity_suffix")
+            self.cached("backspace_cache", lambda: self.input_action(
+                self.query, lambda: self.press(Keys.BACKSPACE), replay_name="backspace_cache",
             ))
         finally:
             frames = self.receiver.execute_script(
