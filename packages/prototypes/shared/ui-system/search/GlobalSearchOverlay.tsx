@@ -48,6 +48,7 @@ import type { OpenOutcome, OpenRequest, ReplayInput, RecordedIntent } from './se
 import { replayIdentity } from './search-replay.types';
 import { sameIntent } from './search-replay';
 import { replayReturnFrame } from './search-replay-return';
+import { approvedObservationFrame } from './search-replay-common';
 
 // ── Public exports ───────────────────────────────────────────────────────
 
@@ -257,7 +258,12 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', mode = 'search', 
   // Translate narrows to STRINGS['zh-CN'] literals. The cast is safe because
   // all composite hardcoded keys (search.*) are mirrored in STRINGS.
   const [replayFrameId, setReplayFrameId] = useState(replay?.initialFrameId);
-  const replayFrame = replay?.frames.find(frame => frame.id === replayFrameId);
+  const replayFrame = useMemo(() => {
+    if (!replay) return undefined;
+    if (!('identity' in replay)) return replay.frames.find(item => item.id === replayFrameId);
+    const frame = replay?.frames.find(item => item.id === replayFrameId);
+    return frame ? approvedObservationFrame(replay, frame) : undefined;
+  }, [replay, replayFrameId]);
   const t = useMemo<CompositeTranslate>(() => {
     const protoT = makeTranslate(locale);
     return (key, options) => replayFrame?.presentation.labels[key] ?? sampleLabels?.[key]

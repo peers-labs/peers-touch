@@ -10,7 +10,7 @@ import {
 import { prepareSocialCommonObjects, socialCommonFingerprint } from './search-replay-social-common';
 import type { SocialProjection } from './search-replay-social.types';
 import { messagingCommonFingerprint, prepareMessagingCommonObjects } from './search-replay-chat-common';
-import { prepareRecordedActions } from './search-replay-actions';
+import { prepareOriginalObservationSuccessors, prepareRecordedActions } from './search-replay-actions';
 import { prepareRecordedFunctions, type CapturedFunctionTarget } from './search-replay-functions';
 import { artifactDigest, ReplayArtifacts } from './search-replay-artifacts';
 import { assembleOriginalReplay } from './search-replay-original';
@@ -26,6 +26,7 @@ export type CommonFixtureContext = {
 const approved = new WeakMap<PrototypeSearchReplay, {
   scope: string; rows: Map<string, string>; objects: Map<string, string>;
   actions: Map<string, CapturedActionInterval>; actionFingerprint: string;
+  observationSuccessors: Map<string, string>;
   originalTrajectory: boolean;
 }>();
 const refKey = (ref: ArtifactRef) => JSON.stringify([
@@ -104,6 +105,21 @@ export function approvedRecordedActions(replay: PrototypeSearchReplay) {
     'ORIGINAL_ACTION_REQUIRED', 'unprepared or changed replay');
   return result.actions;
 }
+/** Keep the original IDs; advance only over byte-verified unchanged observations. */
+export function approvedObservationFrame(replay: PrototypeSearchReplay, frame: CapturedFrame) {
+  if (!replay.originalTrajectory) return frame;
+  const prepared = approved.get(replay);
+  ensure(prepared?.actionFingerprint === JSON.stringify(replay),
+    'ORIGINAL_OBSERVATION_REQUIRED', 'unprepared or changed replay');
+  let current = frame;
+  while (prepared.observationSuccessors.has(current.id)) {
+    const nextId = prepared.observationSuccessors.get(current.id)!;
+    const next = replay.frames.find(item => item.id === nextId);
+    ensure(next && next.revision > current.revision, 'WRONG_ORIGINAL_FRAME', nextId);
+    current = next;
+  }
+  return current;
+}
 export function admitPreparedFunctionTarget(replay: PrototypeSearchReplay, target: CapturedFunctionTarget) {
   ensure(approved.get(replay)?.actionFingerprint === JSON.stringify(replay),
     'ORIGINAL_FUNCTION_REQUIRED', target.rowKey);
@@ -146,7 +162,8 @@ async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts):
     const actions = await prepareRecordedActions(replay, load);
     await prepareRecordedFunctions(replay, load);
     approved.set(replay, { scope: scopeFingerprint(replay), rows: new Map(), objects: new Map(),
-      actions, actionFingerprint: JSON.stringify(replay), originalTrajectory: false });
+      actions, actionFingerprint: JSON.stringify(replay), observationSuccessors: new Map(),
+      originalTrajectory: false });
     ensure(!replay.originalTrajectory, 'ORIGINAL_REQUIRED_TRACE', 'missing pre-write fixture');
     return replay;
   }
@@ -298,7 +315,9 @@ async function prepareWithArtifacts(value: unknown, artifacts: ReplayArtifacts):
     'UNBOUND_COMMON_OBJECT', 'original content mappings');
   const actions = await prepareRecordedActions(replay, load);
   await prepareRecordedFunctions(replay, load);
+  const observationSuccessors = await prepareOriginalObservationSuccessors(replay, artifacts);
   approved.set(replay, { scope: scopeFingerprint(replay), rows: verifiedRows, objects: verifiedObjects,
-    actions, actionFingerprint: JSON.stringify(replay), originalTrajectory: !!replay.originalTrajectory });
+    actions, actionFingerprint: JSON.stringify(replay), observationSuccessors,
+    originalTrajectory: !!replay.originalTrajectory });
   return replay;
 }

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messagingReplayFixture } from './search-replay-chat.fixture';
 import { socialReplayFixture } from './search-replay-social.fixture';
-import { prepareOriginalReplay } from './search-replay-common';
+import { approvedObservationFrame, prepareCommonFixture, prepareOriginalReplay } from './search-replay-common';
 import { admitReplay } from './search-replay';
 import { artifactDigest } from './search-replay-artifacts';
 import { decodeSearchTransport } from './search-replay-transport';
@@ -218,6 +218,60 @@ async function originalFunctionFixture(withQuery = false) {
 
 afterEach(() => vi.unstubAllGlobals());
 describe('original final report and frozen journal assembly', () => {
+  async function adjacentObservations(defect?: 'owner' | 'read' | 'context' | 'environment') {
+    const fixture = await originalFunctionFixture();
+    const original = decodeSearchTransport(JSON.parse(new TextDecoder().decode(
+      await fixture.input.readArtifact(fixture.before.frame.frameRef),
+    )));
+    const owner = decodeSearchTransport(JSON.parse(new TextDecoder().decode(
+      await fixture.input.readArtifact(fixture.before.ownerRef),
+    )));
+    if (defect === 'owner') owner.functionNavigationSequence = 3;
+    if (defect === 'read') owner.readObservation = { responseRead: null, reads: [], rows: [] };
+    const ownerRef = await fixture.input.addArtifact('adjacent-owner.json', owner);
+    original.ownerObservationRef = ownerRef;
+    original.screenshot = 'adjacent.png'; original.dom = 'adjacent.html';
+    if (defect === 'context') original.context = { scrollTop: 1 };
+    if (defect === 'environment') original.environment = { theme: 'light', locale: 'en-US' };
+    const frameRef = await fixture.input.addArtifact('adjacent-frame.json', original);
+    fixture.report.runtime.search.originalReplay.frameCount++;
+    await fixture.mutateJournal(value => value.frames.unshift({
+      name: 'adjacent-observation', frameRef, ownerObservationRef: ownerRef,
+      viewport: { width: 1024, height: 800 },
+    }));
+    return fixture;
+  }
+  it('advances to the adjacent original operation only after complete unchanged observation admission', async () => {
+    const fixture = await adjacentObservations();
+    const replay = admitReplay(await prepareOriginalReplay(fixture.reportRef, fixture.read));
+    if (!('identity' in replay)) throw new Error('native replay required');
+    expect(replay.frames).toHaveLength(2);
+    expect(replay.frames[0].targets).toEqual([]);
+    expect(approvedObservationFrame(replay, replay.frames[0])).toBe(replay.frames[1]);
+    expect(replay.frames[1].targets[0].navigationRef).toEqual(fixture.before.navigationRef);
+    expect(approvedObservationFrame(replay, replay.frames[1])).toBe(replay.frames[1]);
+    replay.frames[1].presentation.model.query = 'changed after admission';
+    expect(() => approvedObservationFrame(replay, replay.frames[0])).toThrow('ORIGINAL_OBSERVATION_REQUIRED');
+  });
+  it.each(['owner', 'read', 'context'] as const)(
+    'does not cross a changed original %s even when the displayed text is identical', async defect => {
+      const fixture = await adjacentObservations(defect);
+      const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
+      expect(replay.frames[0].presentation).toEqual(replay.frames[1].presentation);
+      expect(approvedObservationFrame(replay, replay.frames[0])).toBe(replay.frames[0]);
+    },
+  );
+  it('rejects mixed original environments rather than using an unchanged presentation', async () => {
+    const fixture = await adjacentObservations('environment');
+    await expect(prepareOriginalReplay(fixture.reportRef, fixture.read)).rejects.toThrow('ORIGINAL_ENVIRONMENT_REQUIRED');
+  });
+  it('rejects reordered caller frames instead of certifying them as adjacent original observations', async () => {
+    const fixture = await adjacentObservations();
+    const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);
+    const reordered = structuredClone(replay);
+    reordered.frames.reverse();
+    await expect(prepareCommonFixture(reordered, fixture.read)).rejects.toThrow('WRONG_ORIGINAL_OBSERVATION_ORDER');
+  });
   it('retains the complete fresh Return frame without requiring all its rows to be opened again', async () => {
     const fixture = await originalFixture('private');
     const replay = await prepareOriginalReplay(fixture.reportRef, fixture.read);

@@ -1,8 +1,9 @@
 /** Verify original action artifacts through the existing byte-checked loader. */
 import type {
-  ArtifactRef, CapturedActionInterval, PrototypeSearchReplay,
+  ArtifactRef, CapturedActionInterval, CapturedFrame, PrototypeSearchReplay,
 } from './search-replay.types';
 import { ensure, originalActionSchema } from './search-replay-schema';
+import type { ReplayArtifacts } from './search-replay-artifacts';
 
 type JsonObject = Record<string, unknown>;
 const refKey = (ref: ArtifactRef) => JSON.stringify([
@@ -16,6 +17,49 @@ export function sameJson(a: unknown, b: unknown): boolean {
     && Object.entries(a).every(([key, value]) => Object.hasOwn(b, key)
       && sameJson(value, (b as JsonObject)[key]));
   return a === b;
+}
+
+/** Adjacent captures of one unchanged state are observations, not new actions. */
+export async function prepareOriginalObservationSuccessors(
+  replay: PrototypeSearchReplay, artifacts: ReplayArtifacts,
+) {
+  const successors = new Map<string, string>();
+  if (!replay.originalTrajectory) return successors;
+  const report = await artifacts.load(replay.identity.reportRef, 'report');
+  const runtime = report.runtime as JsonObject | undefined;
+  const search = runtime?.search as JsonObject | undefined;
+  const record = search?.originalReplay as JsonObject | undefined;
+  ensure(record?.journalRef, 'ORIGINAL_FINAL_REPORT_REQUIRED', replay.identity.reportRef.path);
+  const journal = await artifacts.load(record.journalRef as ArtifactRef);
+  ensure(Array.isArray(journal.frames) && journal.frames.length === replay.frames.length
+    && journal.frames.every((entry: JsonObject, index: number) =>
+      entry.name === replay.frames[index].id
+      && sameJson(entry.frameRef, replay.frames[index].nativeObservationRef)),
+  'WRONG_ORIGINAL_OBSERVATION_ORDER', 'original journal frames');
+  let previous: { frame: CapturedFrame; original: JsonObject; owner: JsonObject } | undefined;
+  for (const frame of replay.frames) {
+    const original = await artifacts.load(frame.nativeObservationRef);
+    const ownerRef = original.ownerObservationRef as ArtifactRef;
+    const owner = await artifacts.load(ownerRef);
+    ensure(original.artifactKind === 'search-original-frame'
+      && owner.identity === replay.identity.readIdentity
+      && replay.commonFixture && sameJson(original.inputRef, replay.commonFixture.inputRef)
+      && ['presentation', 'displayedRows', 'context', 'viewport', 'environment']
+        .every(field => Object.hasOwn(original, field)),
+    'WRONG_ORIGINAL_FRAME', frame.id);
+    if (previous && !previous.frame.targets.length
+      && !replay.transitions.some(item => item.fromFrameId === previous!.frame.id)
+      && sameJson(previous.owner, owner)
+      && ['presentation', 'readObservation', 'viewport', 'mode', 'filter', 'continuation']
+        .every(field => sameJson(previous!.frame[field as keyof CapturedFrame],
+          frame[field as keyof CapturedFrame]))
+      && ['inputRef', 'presentation', 'displayedRows', 'context', 'viewport', 'environment']
+        .every(field => sameJson(previous!.original[field], original[field]))) {
+      successors.set(previous.frame.id, frame.id);
+    }
+    previous = { frame, original, owner };
+  }
+  return successors;
 }
 
 export async function prepareRecordedActions(

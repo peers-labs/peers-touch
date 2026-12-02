@@ -272,31 +272,32 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-bb657197d806911fcc004f01",
-        "revision": 63,
-        "request": "真实原始 Social 公开来源也声明 noStore；回放错误地把 noStore 当作私密来源并要求公开评论提供私密回执。按原始公开来源身份修复唯一回放准入，保留全部禁止缓存、新读取、原始回执与私密拒绝规则。",
-        "requestRef": "original-social-no-store:16b652c177fb58be21ae1f216a581f5e63cae784a98bada15e78da5eb1540b5d",
+        "id": "feedback-ca1d370582a96255b9dba581",
+        "revision": 66,
+        "request": "原始 Search 回放在连续动作之间保留了两个完全一致的原始观察，却仅按画面编号匹配，第二步被拒绝。只连接相邻且完整 owner、读取、呈现、视口、环境和返回上下文完全一致的原始观察，保留全部画面与动作身份；真实变化必须拒绝跨越。",
+        "requestRef": "pr193-original-observation-continuity:3312fe050fcd477093d58984ffe5d5faaa09de98",
         "review": {
-          "sourceDigest": "b33eab02fa5c2436f1bd191fd0cee42aa667039b287a1488429dfa01864f7ab6",
-          "evidence": "<runtime-home>/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
-          "target": "Preserve original public Social authority and private parent-title formatting"
+          "sourceDigest": "437e0a0c0f76df6bfdc53315246a8f4b9e2d5c352da412350077ae316aa780d3",
+          "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/search-original-continuity/evidence.md",
+          "target": "只连接原始 journal 中相邻且完整状态不变的观察；保留原始动作、Open、Return 身份与所有画面"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:integration",
-        "request": "Admit the original Social authority and verified parent-title mapping",
-        "evidence": "<runtime-home>/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/20261201-peers-agent/public-parent-admission-evidence.md",
-        "sourceDigest": "b33eab02fa5c2436f1bd191fd0cee42aa667039b287a1488429dfa01864f7ab6",
-        "feedbackId": "feedback-bb657197d806911fcc004f01",
+        "by": "agent:trae-search",
+        "request": "依现行设计哲学放行本轮连续观察修复，继续原 Gate 记录和当前源码验证",
+        "evidence": "/Users/bytedance/.peers-touch/dev/workspaces/8b99621815d8a125/workflow/pr193-search-current/artifacts/integration-review/search-original-continuity/evidence.md",
+        "sourceDigest": "437e0a0c0f76df6bfdc53315246a8f4b9e2d5c352da412350077ae316aa780d3",
+        "feedbackId": "feedback-ca1d370582a96255b9dba581",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/desktop/search-experience-contract.md"
+            "docs/client/desktop/search-experience-contract.md",
+            "docs/knowledge/invariants/search-original-authority-and-source-bound-open.md"
           ],
-          "sourceDigest": "14a88fb4bc323782aca00944bd3d1e6285572b7e49c55dd9dfed2b848771bfb9",
-          "judgment": "Preserve the original public/private controls, rendering, reads and Return. Public no-store authority remains explicitly declared. SecureContent read_document assigns the verified parent-post title to a private comment; the existing replay mapper now mirrors that fact while retaining the comment snippet and exact title/copy digests. All original author, hash, parent, source, actor and freshness checks remain. No fallback, duplicate owner, write, image, capture, navigation, layout or lifecycle is introduced. Current production replay consumed all8 frames/168 original artifacts of the immutable failed bdd Social wrapper. Inherited Native presentation and183 current source tests do not prove new Native delivery; exact committed Native remains required."
+          "sourceDigest": "eed1cc40e66a35cc93a5b67dfef08ff92071052adedcab07e7f2bd8fcaa2da1a",
+          "judgment": "实际 Portal 已通过原始筛选、输入、提交、分页及中文查询前七步，保持共享 UI 与消息密度。连接仅来自冻结 journal 内相邻且完整 owner/read、呈现与环境一致的观察，不能跨过动作或目标，也不借用 Open。原始键盘中间动作缺失仍阻断完整回放，需要由原 Gate 补记录；尚未核销 Native 或 UI-AC。"
         }
       }
     }
