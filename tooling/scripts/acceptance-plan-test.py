@@ -24,6 +24,7 @@ from tooling.acceptance.core import (
     RUN_WORKSPACE_ENV,
     EvidenceStore,
 )
+from tooling.acceptance.tests.synthetic_git import synthetic_git_environment
 SPEC = importlib.util.spec_from_file_location("acceptance_plan", SCRIPT)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError(f"failed to load {SCRIPT}")
@@ -88,7 +89,10 @@ class ChangedPathsTests(unittest.TestCase):
     def test_formal_plan_schedules_closure_without_running_full_candidates(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with (
+            patch.dict(os.environ, synthetic_git_environment(), clear=True),
+            tempfile.TemporaryDirectory() as tmp,
+        ):
             root = Path(tmp)
             subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
             (root / "src").mkdir()
