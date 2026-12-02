@@ -159,6 +159,16 @@ claim; playback reports the unrecorded action rather than borrowing another
 frame's Open. They do not create frame×row coverage obligations or waive an
 original required step, product operation or unresolved owner.
 
+Consecutive original captures may describe one unchanged state with different
+frame IDs. The existing replay preparation owner may link them only in the
+exact frozen journal order, after verifying identical complete owner/read,
+presentation, displayed rows, context, viewport and environment. Preserve both
+frames and their references; stop at a recorded action or target. Playback
+enters the next original observation with its own ID and revision. A changed
+action sequence, read, selection or environment cannot be crossed merely
+because visible text is equal. Missing intermediate actions belong in the
+original Gate's recording, never in fabricated transitions or borrowed Opens.
+
 Original Return uses the same stable native transaction to retain its complete
 presentation, owner/read, environment, viewport, screenshot and DOM. Store this
 as a new frame and bind its owner/frame references to the exact Open UUID and
