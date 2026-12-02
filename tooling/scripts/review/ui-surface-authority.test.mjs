@@ -244,9 +244,11 @@ test('warm CSS audits use the current protected prefixes', t => {
 });
 
 test('warm parsing and CSS audits cannot bypass containment after a file is replaced by a symlink', t => {
-  for (const relative of ['apps/desktop/src/Adapter.tsx', 'apps/mobile/src/safe.css']) {
+  for (const relative of ['apps/desktop/src/Adapter.tsx', 'apps/mobile/src/safe.css',
+    'apps/mobile/src/unrelated.ts']) {
     const f = fixture(t);
     if (relative.endsWith('.css')) f.write(relative, '.app-example { color: red; }');
+    if (relative.endsWith('.ts')) f.write(relative, 'export const unrelated = true;');
     verifySurfaceAuthority(f.root);
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-ui-outside-'));
     t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
@@ -257,6 +259,20 @@ test('warm parsing and CSS audits cannot bypass containment after a file is repl
     fs.symlinkSync(target, original);
     assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_PATH_INVALID/);
   }
+});
+
+test('CSS discovery checks new nested files and directory symlinks after a successful audit', t => {
+  const f = fixture(t);
+  verifySurfaceAuthority(f.root);
+  const relative = 'apps/mobile/src/new/nested/override.css';
+  f.write(relative, '.ptc-example { color: red; }');
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_LOCAL_STYLE/);
+  fs.rmSync(path.join(f.root, 'apps/mobile/src/new'), { recursive: true });
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-ui-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(outside, 'safe.css'), '.app-example { color: red; }');
+  fs.symlinkSync(outside, path.join(f.root, 'apps/mobile/src/new'));
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_PATH_INVALID/);
 });
 
 test('primitive guard recognizes ptc classes alongside pt classes', t => {
