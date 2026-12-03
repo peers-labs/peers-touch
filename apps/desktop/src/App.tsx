@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { FeedbackHost, useOverlayHost } from '@peers-touch/ui';
 import { useAppLifecycle } from './hooks/useAppLifecycle';
 import { useAppRuntime } from './hooks/useAppRuntime';
+import { useReadyView } from './hooks/useReadyView';
 import { useWindowSurface } from './hooks/useWindowSurface';
 import { AppFeedbackContext, useAppFeedback } from './hooks/useAppFeedback';
 import { OnboardingView } from './views/OnboardingView';
-import { ReadyView } from './views/ReadyView';
 import './services/identityHandlers';
 
 const DevOverlayProvider = import.meta.env.DEV
@@ -18,15 +18,16 @@ function App() {
   const overlayHost = useOverlayHost();
   const lifecycle = useAppLifecycle();
   const criticalRuntimeReady = useAppRuntime(lifecycle);
+  const ReadyView = useReadyView(lifecycle.state === 'ready');
 
-  const viewState = lifecycle.state === 'ready' && !criticalRuntimeReady
+  const viewState = lifecycle.state === 'ready' && (!criticalRuntimeReady || !ReadyView)
     ? 'resuming'
     : lifecycle.state;
   const surfaceTransition = useWindowSurface(viewState);
 
   return (
     <AppFeedbackContext.Provider value={feedback}>
-      {surfaceTransition.contentSurface === 'ready' && <ReadyView lifecycle={lifecycle} />}
+      {surfaceTransition.contentSurface === 'ready' && ReadyView && <ReadyView lifecycle={lifecycle} />}
       {surfaceTransition.contentSurface === 'auth' && <OnboardingView lifecycle={lifecycle} />}
       {/* Keep session-bound feedback outside the modal's inert background. */}
       {overlayHost.element && createPortal(
