@@ -76,7 +76,11 @@ function bootSurfacePlugin() {
         const observation = isEvidenceRuntime
           ? `<script>${readFileSync(path.resolve(configDir, '../../tooling/acceptance/gates/desktop/startup_observer.js'), 'utf8')}</script>`
           : ''
-        return html.replace(marker, bootSurfaceHtml('/src/assets/peers-app-icon.png') + observation)
+        // The first painted loading frame must already contain the original Logo.
+        // Carry its bytes in the initial document instead of waiting for a module request.
+        const icon = `data:image/png;base64,${readFileSync(path.resolve(configDir, 'src/assets/peers-app-icon.png')).toString('base64')}`
+        return html.replace('href="/src/assets/peers-app-icon.png"', `href="${icon}"`)
+          .replace(marker, bootSurfaceHtml(icon) + observation)
       },
     },
   }
