@@ -32,6 +32,7 @@ COMMANDS = {
     GATE_ID: COMMAND,
     "acceptance-run-static-gate": (
         "python3 tooling/scripts/acceptance-run-test.py && python3 -m unittest "
+        "tooling.acceptance.tests.test_e2e_preflight "
         "tooling.acceptance.tests.test_input_owner_diagnostics "
         "tooling.acceptance.tests.test_machine_dev_input_owner"
     ),
@@ -112,7 +113,9 @@ def machine_dev_observation(context: dict[str, Any], *, root: Path) -> dict[str,
         raise ValueError("MachineDev input owner does not own this command")
     # The shared owner still rejects product equipment and closes actual tools.
     value = node_source_observation(
-        gate_id, context, root=root, tools=TOOLS, imports=[],
+        gate_id, context, root=root,
+        tools=[*TOOLS, "make"] if gate_id == "acceptance-run-static-gate" else TOOLS,
+        imports=[],
     )
     with InputOwnerTrace(gate_id, context).stage("machine-dev-fixture-inputs"):
         fixtures = fixture_inputs(root)

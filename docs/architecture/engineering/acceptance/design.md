@@ -47,8 +47,9 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
 7. **No silent gap** — 缺少 Acceptance contract、runtime resource、evidence 或责任边界时必须输出结构化 gap 并保持 `UNPROVEN`，不得临场绕过。
 8. **Ephemeral authority stays ephemeral** — process-local capability只通过受控
    child inheritance存在，不进入durable manifest、environment secret、文件或网络。
-9. **Impact is not scheduling** — Registry只产生保守影响投影；正式Execution
-   Plan的当前closure决定本次执行。Evidence latest pointer不得充当工作状态。
+9. **Impact is not scheduling** — Registry 产生保守影响投影；研发流程依据实际
+   改动选择验证模式和本轮 Gate。Plan 是可选声明，不能决定执行授权或自动升级
+   验证模式。Evidence latest pointer 不得充当工作状态。
 10. **Runner-owned explicit scope** — Acceptance runner 在创建 run 前解析明确的
     Gate、Plan、completion 或 full 范围；Gap Detector 直接解析变更、Plan 与 run。
     功能验证仍先于广泛证明，但不由第二套 Session/admission owner 代行。
@@ -58,6 +59,20 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
     增量范围为空时返回跳过，不分配资源或产生 PASS；显式计划和固定 Session
     的空范围仍报错。调用脚本先取计划中自己支持的项，不能默认补齐固定功能菜单。
     全量入口仅用于用户明确要求的全量范围。
+    正式 Plan Version 使用显式 `--closure` 和 `--range`；差异包含提交、暂存、
+    未暂存与未跟踪改动，`--changed-file` 只能核对，不能替换真实差异。
+    Feature owners 已声明的产品路径缺少 Registry 映射时报告
+    `BUSINESS_INJECTION_REQUIRED`。无义务报告 `NOT_APPLICABLE`，不证明完成。
+    共享注册入口与合成 Provisioner 自验映射到框架检查；具体 producer、业务
+    Oracle、Environment 和产品源码保留其业务 Gate。静态合同检查器及其自验
+    由原静态 Gate 验证，不因文件名或领域归属自动拉起原生旅程。
+    同时包含自验与业务实现的改动仍保留业务义务；显式 completion/full 或
+    固定 Session 的义务不随普通增量映射缩减。
+    提交入口把生成的显式 Plan 和这次 CI Runner 输出的原始 ArtifactRef
+    交给 Reporter。最终 Gap Detector 使用同一份 Plan，以及明确提供的
+    完整原始 Run；未提供时使用这次 CI Run。无效或不完整的显式 Run
+    阻止提交，不通过 latest pointer 推断本次输入。Gap 的历史证明核验
+    不替代 Runner 对固定 Session 的当前输入和依赖引用复核。
 11. **Suite lifecycle before Scenario execution** — 共享服务、Actor、客户端、
     设备、存储或登录态的多场景 Task 必须声明 `runtimeReuse`。昂贵资源在
     Task/Suite scope 创建一次，Scenario attach-only，并以真实产品动作和
@@ -160,9 +175,10 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
 └────────┬─────────┘                     │ drift validation
          │                               ▼
          │                 ┌────────────────────────────┐
-         │                 │ Formal Plan / current closure│
+         │                 │ Workflow selection / optional│
+         │                 │ Plan + explicit closure/range│
          │                 └──────────────┬─────────────┘
-         │                                │ scheduled gates
+         │                                │ requested gates
          │                                ▼
          │                 ┌────────────────────────────┐
          │                 │       Gate Execution        │
@@ -543,6 +559,11 @@ Coverage 从所有 Feature 文件取得分母，领域顺序只控制显示；�
 Feature 进入 shared 组，不能任选最后一个领域或删除该责任。
 一次报告只取得一个源码快照、逐唯一 Gate 核验一次，发布前复验源码稳定；
 这种单次投影复用不能跨报告保留输入或证据身份。
+当前 Coverage 报告通过既有 ArtifactSession 发布为外部 Evidence Store 的
+`acceptance-coverage-report` / `report`，不得写回 tracked 源码使刚读取的证据
+失效。报告发布自身是 `NOT_APPLICABLE`，不替代表内各 Gate 的正式证明。
+仓库内 coverage-report.md 是随声明变更人工审查并提交的文档快照；当前证据
+状态以外部报告为准。
 
 Evidence Store 的阻塞锁等待统一使用非阻塞 OS 尝试与有限保护，最大 60 秒；
 显式较短保护和已有执行 owner deadline 优先生效。每个已观察阶段记录实际

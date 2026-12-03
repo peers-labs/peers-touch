@@ -29,6 +29,14 @@ COMMAND = (
     "node --test tooling/scripts/architecture/module-governance.test.mjs'"
 )
 WORKER = Path(__file__).with_name("pnpm_metadata.cjs")
+# module-governance statically loads UI authority, whose TypeScript require
+# resolves from Desktop rather than from the repository root.
+GOVERNANCE_NODE_IMPORTS = [
+    {"origin": "tooling/scripts/architecture/module-governance.mjs", "name": "yaml"},
+    {"origin": "tooling/scripts/review/ui-surface-source.mjs", "name": "postcss"},
+    {"origin": "tooling/scripts/review/ui-surface-styles.mjs", "name": "postcss-selector-parser"},
+    {"origin": "apps/desktop/package.json", "name": "typescript"},
+]
 
 
 def fixture_parent() -> Path:
@@ -184,8 +192,7 @@ def metadata_observation(context: dict[str, Any], *, root: Path) -> dict[str, An
     value = node_source_observation(
         GATE_ID, context, root=root,
         tools=["node", "python3", "sh", "env"],
-        imports=[{"origin": "tooling/scripts/architecture/module-governance.mjs",
-                  "name": "yaml"}],
+        imports=GOVERNANCE_NODE_IMPORTS,
     )
     trace = InputOwnerTrace(GATE_ID, context)
     with trace.stage("pnpm-metadata"):

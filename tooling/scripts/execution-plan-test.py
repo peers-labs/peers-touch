@@ -48,13 +48,13 @@ class ExecutionPlanCliTests(unittest.TestCase):
         if error is not None:
             resolver = patch.object(
                 MODULE,
-                "discover_active_plan",
+                "load_formal_plan" if "--plan" in arguments else "discover_active_plan",
                 side_effect=error,
             )
         else:
             resolver = patch.object(
                 MODULE,
-                "discover_active_plan",
+                "load_formal_plan" if "--plan" in arguments else "discover_active_plan",
                 return_value=plan,
             )
         with (
@@ -66,12 +66,12 @@ class ExecutionPlanCliTests(unittest.TestCase):
             result = MODULE.main()
         return result, stdout.getvalue(), stderr.getvalue()
 
-    def test_allows_standalone_pr_when_mount_is_absent(self) -> None:
+    def test_allows_standalone_inspection_without_a_plan(self) -> None:
         result, stdout, stderr = self.run_cli(
-            ["--require-complete", "--allow-untracked"],
+            ["--allow-untracked"],
             error=MODULE.ExecutionPlanError(
-                MODULE.PLAN_BINDING_REQUIRED,
-                "workspace has no live Plan mount",
+                MODULE.PLAN_INPUT_REQUIRED,
+                "select a Plan explicitly",
             ),
         )
 
@@ -85,19 +85,19 @@ class ExecutionPlanCliTests(unittest.TestCase):
             },
         )
 
-    def test_mount_absence_still_fails_without_explicit_opt_in(self) -> None:
+    def test_absent_plan_fails_without_explicit_opt_in(self) -> None:
         result, _stdout, stderr = self.run_cli(
-            ["--require-complete"],
+            [],
             error=MODULE.ExecutionPlanError(
-                MODULE.PLAN_BINDING_REQUIRED,
-                "workspace has no live Plan mount",
+                MODULE.PLAN_INPUT_REQUIRED,
+                "select a Plan explicitly",
             ),
         )
 
         self.assertEqual(result, 2)
         self.assertEqual(
             json.loads(stderr)["error"]["code"],
-            MODULE.PLAN_BINDING_REQUIRED,
+            MODULE.PLAN_INPUT_REQUIRED,
         )
 
     def test_ci_cannot_use_standalone_mode_without_explicit_plan(self) -> None:
@@ -111,12 +111,12 @@ class ExecutionPlanCliTests(unittest.TestCase):
             MODULE.PLAN_INPUT_REQUIRED,
         )
 
-    def test_mount_identity_failure_cannot_select_standalone_mode(self) -> None:
+    def test_invalid_explicit_plan_cannot_select_standalone_mode(self) -> None:
         result, _stdout, stderr = self.run_cli(
-            ["--require-complete", "--allow-untracked"],
+            ["--plan", "plans/fixture/plan.md", "--allow-untracked"],
             error=MODULE.ExecutionPlanError(
                 MODULE.PLAN_INVALID,
-                "mounted Plan identity is invalid",
+                "explicit Plan is invalid",
             ),
         )
 
@@ -126,21 +126,18 @@ class ExecutionPlanCliTests(unittest.TestCase):
             MODULE.PLAN_INVALID,
         )
 
-    def test_incomplete_tracked_plan_cannot_downgrade_to_standalone(self) -> None:
-        result, _stdout, stderr = self.run_cli(
-            ["--require-complete", "--allow-untracked"],
+    def test_inspection_does_not_infer_completion_from_progress(self) -> None:
+        result, stdout, stderr = self.run_cli(
+            ["--plan", "plans/fixture/plan.md"],
             plan=tracked_plan("in_progress"),
         )
 
-        self.assertEqual(result, 2)
-        self.assertEqual(
-            json.loads(stderr)["error"]["code"],
-            MODULE.PLAN_INVALID,
-        )
+        self.assertEqual(result, 0, stderr)
+        self.assertIs(json.loads(stdout)["tracked"], True)
 
-    def test_reports_tracked_mode_for_complete_mounted_plan(self) -> None:
+    def test_reports_explicit_plan_inspection(self) -> None:
         result, stdout, stderr = self.run_cli(
-            ["--require-complete", "--allow-untracked"],
+            ["--plan", "plans/fixture/plan.md"],
             plan=tracked_plan("done"),
         )
 

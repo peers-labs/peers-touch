@@ -82,12 +82,12 @@ class AcceptanceInfraBoundaryTests(unittest.TestCase):
             decisions,
         )
         self.assertIn(
-            "D-20: Formal Execution Plan Owns Acceptance Scheduling",
+            "D-20: Runner Owns Explicit Acceptance Scope",
             decisions,
         )
         self.assertIn(
             "full execution requires explicit",
-            decisions,
+            decisions.lower(),
         )
         self.assertIn("**Status**: accepted", decisions)
         self.assertIn(

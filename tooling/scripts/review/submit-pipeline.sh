@@ -15,8 +15,10 @@ fi
 usage() {
   cat <<'USAGE'
 Usage: submit-pipeline.sh [--base <base-ref>] [--range <git-range>]
+  [--execution-plan <formal-plan>]
   --integration-plan <external-json> --integration-results <external-json>
-  --integration-review <external-json> [--skip-ci-gates]
+  --integration-review <external-json> [--acceptance-run <original-run-json>]
+  [--skip-ci-gates]
 
 Runs the submit-time review pipeline before creating or updating a PR/MR.
 Default base: origin/master when available, otherwise master.
@@ -29,6 +31,8 @@ skip_ci_gates=0
 integration_plan=""
 integration_results=""
 integration_review=""
+execution_plan="${PT_EXECUTION_PLAN:-}"
+acceptance_run=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -38,6 +42,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --range)
       diff_range="${2:?missing --range value}"
+      shift 2
+      ;;
+    --execution-plan)
+      execution_plan="${2:?missing --execution-plan value}"
+      shift 2
+      ;;
+    --acceptance-run)
+      acceptance_run="${2:?missing --acceptance-run value}"
       shift 2
       ;;
     --skip-ci-gates)
@@ -104,11 +116,13 @@ fi
 
 scope_plan="$(mktemp)"
 plan_resolution="$(mktemp)"
-trap 'rm -f "$scope_plan" "$plan_resolution"' EXIT
-python3 tooling/scripts/execution-plan.py \
-  --require-complete \
-  --allow-untracked \
-  > "$plan_resolution"
+ci_output="$(mktemp)"
+trap 'rm -f "$scope_plan" "$plan_resolution" "$ci_output"' EXIT
+plan_args=(--allow-untracked)
+if [[ -n "$execution_plan" ]]; then
+  plan_args+=(--plan "$execution_plan")
+fi
+python3 tooling/scripts/execution-plan.py "${plan_args[@]}" > "$plan_resolution"
 tracked="$(
   python3 - "$plan_resolution" <<'PY'
 import json
@@ -120,9 +134,10 @@ print("1" if result.get("tracked") is True else "0")
 PY
 )"
 if [[ "$tracked" == "1" ]]; then
+  execution_plan="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["plan"])' "$plan_resolution")"
   python3 tooling/scripts/acceptance-plan.py \
     --root tooling/acceptance \
-    --active-plan \
+    --execution-plan "$execution_plan" --range "$diff_range" \
     --completion \
     --output "$scope_plan" >/dev/null
 else
@@ -150,7 +165,7 @@ echo "mode: $([[ "$tracked" == "1" ]] && echo tracked || echo standalone)"
 echo "acceptance_scope: $([[ "$infra_only" == "1" ]] && echo infra || echo business-or-mixed)"
 
 echo
-echo "== Execution plan completion =="
+echo "== Explicit execution plan inspection =="
 cat "$plan_resolution"
 
 echo
@@ -169,26 +184,60 @@ else
   make acceptance-validate
 fi
 make acceptance-coverage-report
-if [[ "$tracked" == "1" ]]; then
-  python3 tooling/scripts/acceptance-plan.py \
-    --active-plan \
-    --completion
+echo
+echo "== Acceptance CI gates =="
+if python3 - "$scope_plan" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+raise SystemExit(0 if json.loads(Path(sys.argv[1]).read_text())["selected_gates"] else 1)
+PY
+then
+  make acceptance-run-ci PLAN="$scope_plan" EXECUTION_PLAN= ACCEPTANCE_CLOSURE= ACCEPTANCE_POLICY=acceptance |
+    tee "$ci_output"
 else
-  python3 tooling/scripts/acceptance-plan.py \
-    --range "$diff_range"
+  echo "No affected Gates in the generated scope: NOT_APPLICABLE."
+fi
+ci_run="$(python3 - "$ci_output" "$scope_plan" <<'PY'
+import json
+import sys
+from pathlib import Path
+from tooling.acceptance.core import ArtifactRef, EvidenceStore
+
+lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+references = [json.loads(line[5:]) for line in lines if line.startswith("run: ")]
+if not references and not json.loads(Path(sys.argv[2]).read_text())["selected_gates"]:
+    raise SystemExit(0)
+if len(references) != 1:
+    raise SystemExit("submit-pipeline: expected exactly one original Runner artifact")
+reference = ArtifactRef.from_dict(references[0])
+if reference.gate_id != "acceptance-run" or reference.path != "reports/run.json":
+    raise SystemExit("submit-pipeline: unexpected Runner artifact identity")
+store = EvidenceStore.from_environment(repo_root=Path.cwd(), worktree=Path.cwd())
+store.read_json(reference)
+print(store.resolve(reference))
+PY
+)"
+if [[ -n "$ci_run" ]]; then
+  make acceptance-report PLAN="$scope_plan" ACCEPTANCE_RUN="$ci_run"
+else
+  echo "No executable Acceptance obligations; no run report."
 fi
 
 echo
-echo "== Acceptance CI gates =="
-make acceptance-run-ci PLAN="$scope_plan"
-make acceptance-report
-
-echo
 echo "== Acceptance gap detector =="
-python3 tooling/scripts/acceptance-gap-detect.py \
-  --claim "Change range $diff_range is ready for PR review" \
-  --range "$diff_range" \
+gap_args=(
+  --claim "Change range $diff_range is ready for PR review"
+  --range "$diff_range"
   --plan "$scope_plan"
+)
+if [[ -n "$acceptance_run" ]]; then
+  gap_args+=(--run "$acceptance_run")
+elif [[ -n "$ci_run" ]]; then
+  gap_args+=(--run "$ci_run")
+fi
+python3 tooling/scripts/acceptance-gap-detect.py "${gap_args[@]}"
 
 echo
 echo "== Current integration admission =="

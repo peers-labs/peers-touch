@@ -20,7 +20,9 @@ sys.path.insert(0, str(REPO_ROOT))
 from _acceptance_artifacts import explicit_output_path  # noqa: E402
 from tooling.acceptance.core.execution_plan import (  # noqa: E402
     PLAN_DRIFT,
+    PLAN_INPUT_REQUIRED,
     ExecutionPlanError,
+    catalog_baseline,
     changed_paths_for_plan,
     load_formal_plan,
 )
@@ -253,6 +255,7 @@ def plan(
     bindings = finalizer_bindings(root, gates)
     behavior_rules = load_behavior_rules(root)
     selected: dict[str, dict[str, Any]] = {}
+    mapped_paths: set[str] = set()
     impacted_features: set[str] = set()
     matched_rules: list[dict[str, Any]] = []
     catalog_path = gate_catalog_path(root)
@@ -269,6 +272,8 @@ def plan(
         ]
         if not matched_paths:
             continue
+        if rule.get("require"):
+            mapped_paths.update(matched_paths)
         matched_rules.append({"id": rule.get("id"), "paths": matched_paths, "type": "path-rule"})
         impacted_features.update(rule.get("features", []))
         for gate_id in rule.get("require", []):
@@ -310,6 +315,8 @@ def plan(
         ]
         if not matched_paths:
             continue
+        if rule.get("require"):
+            mapped_paths.update(matched_paths)
         matched_rules.append({
             "id": rule.get("id"),
             "paths": matched_paths,
@@ -332,10 +339,23 @@ def plan(
         selected.setdefault(
             gate_id, planned_gate(gate_id, gates[gate_id], bindings.get(gate_id)),
         )
+    unmapped = []
+    for feature_path in sorted((root / "features").glob("*.yaml")):
+        feature = load_json_yaml(feature_path)
+        if feature.get("id") == "acceptance-framework":
+            continue
+        owned = [
+            path for path in paths
+            if path not in mapped_paths
+            and path_matches_any(path, feature.get("owners", []))
+        ]
+        if owned:
+            unmapped.append({"feature": feature["id"], "paths": owned})
     return {
         "changed_paths": paths,
         "matched_rules": matched_rules,
         "impacted_features": sorted(impacted_features),
+        "unmapped_product_paths": unmapped,
         "selected_gates": [selected[gate_id] for gate_id in graph["dispatchGateIds"]],
         "execution_graph": graph,
     }
@@ -355,10 +375,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default="tooling/acceptance")
     parser.add_argument("--output")
-    parser.add_argument("--range", dest="diff_range", default="HEAD")
+    parser.add_argument("--range", dest="diff_range")
     parser.add_argument("--self-check", action="store_true")
     parser.add_argument("--changed-file", action="append", default=[])
     parser.add_argument("--execution-plan")
+    parser.add_argument("--closure", help="select a declared formal closure")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--completion", action="store_true")
     mode.add_argument("--full", action="store_true")
@@ -370,16 +391,34 @@ def main() -> int:
         "completion" if args.completion else "full" if args.full else "closure"
     )
     try:
+        if (args.completion or args.full or args.closure) and not args.execution_plan:
+            raise ExecutionPlanError(
+                PLAN_INPUT_REQUIRED,
+                "completion/full/closure requires an explicit --execution-plan",
+            )
+        if args.closure and (args.completion or args.full):
+            raise ExecutionPlanError(PLAN_INPUT_REQUIRED, "--closure cannot select completion/full")
         if args.execution_plan:
-            formal_plan = load_formal_plan(Path(args.execution_plan))
-        paths = args.changed_file or (
-            changed_paths_for_plan(REPO_ROOT, formal_plan, execution_mode)
+            formal_plan = load_formal_plan(Path(args.execution_plan), closure=args.closure)
+            formal_plan.gate_ids(execution_mode)
+        paths = (
+            changed_paths_for_plan(
+                REPO_ROOT, formal_plan, execution_mode, diff_range=args.diff_range,
+            )
             if formal_plan
-            else changed_paths(args.diff_range)
+            else args.changed_file or changed_paths(args.diff_range or "HEAD")
         )
+        if formal_plan and args.changed_file and set(args.changed_file) != set(paths):
+            raise ExecutionPlanError(
+                PLAN_DRIFT, "--changed-file must exactly match the formal plan's real git changes",
+            )
+        baseline = catalog_baseline(
+            REPO_ROOT,
+            args.diff_range or (formal_plan.initial_head if formal_plan else "HEAD"),
+        ) if gate_catalog_path(root) in paths else None
         catalog_changes = (
-            changed_gate_ids(root, formal_plan.initial_head)
-            if formal_plan and gate_catalog_path(root) in paths
+            changed_gate_ids(root, baseline)
+            if baseline
             else None
         )
         result = plan(
@@ -443,14 +482,15 @@ def main() -> int:
                 "closure": formal_plan.current_closure,
                 "mode": execution_mode,
                 "workspaceId": formal_plan.workspace_id,
+                "range": args.diff_range or f"{formal_plan.initial_head}..HEAD",
             }
     except ExecutionPlanError as error:
         print(f"{error.code}: {error}", file=sys.stderr)
         return 2
     result["range"] = (
-        f"{formal_plan.initial_head}..WORKTREE"
+        result["execution"]["range"]
         if formal_plan
-        else args.diff_range
+        else args.diff_range or "HEAD"
     )
 
     artifact_ref: dict[str, str] | None = None

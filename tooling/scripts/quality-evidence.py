@@ -414,7 +414,7 @@ def evidence_gaps(
         entry = {
             "kind": f"environment-gate:{gate['id']}",
             "impact": f"{gate['id']} requires {gate['environment']} and is unproven by this evidence pass.",
-            "next_evidence": f"Run `{gate['command']}` in the required environment or record an owner-reviewed waiver.",
+            "next_evidence": f"Run `python3 tooling/scripts/acceptance-run.py --gate {gate['id']}` in the required environment or record an owner-reviewed waiver.",
         }
         if ci_mode:
             deferred.append(entry)

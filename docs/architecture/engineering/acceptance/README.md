@@ -47,6 +47,11 @@ Missing business injection remains `UNPROVEN` or
 
 Plans may supply an explicit scope, but are optional. The Runner remains the
 scope and execution authority for direct Gate, completion, and full modes.
+Plan Version callers provide a declared closure and current Git range explicitly.
+Completion/full use the corresponding declared Plan set and the same real range.
+Development self-checks select focused Gates with development policy. Registry
+impact cannot upgrade the workflow mode. Empty obligations are
+`NOT_APPLICABLE`; unmapped declared product owners are `UNPROVEN`.
 
 ## Proof Boundary
 
@@ -75,7 +80,7 @@ templates, validators, and intentional fixtures only.
 - [e2e-execution-hook.md](e2e-execution-hook.md): implementation reuse, fixed E2E
   selection, original-owner enhancement, and manual/Agent preparation.
 - [domain-onboarding.md](domain-onboarding.md): business-domain onboarding.
-- [coverage-report.md](coverage-report.md): current coverage projection and gaps.
+- [coverage-report.md](coverage-report.md): reviewed declaration snapshot; generate the current proof projection with `make acceptance-coverage-report` and read its external `report` artifact.
 - [operation-language-design.md](operation-language-design.md): operation-language
   authority and derived execution.
 

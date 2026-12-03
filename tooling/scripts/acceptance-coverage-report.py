@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import json
+import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -18,7 +20,6 @@ ACCEPTANCE_ROOT = REPO_ROOT / "tooling/acceptance"
 CAPABILITIES_DIR = ACCEPTANCE_ROOT / "capabilities"
 FEATURES_DIR = ACCEPTANCE_ROOT / "features"
 GATES_FILE = ACCEPTANCE_ROOT / "gates.yaml"
-OUTPUT_PATH = REPO_ROOT / "docs/architecture/engineering/acceptance/coverage-report.md"
 DOMAIN_ORDER = ["chat", "mobile", "federation", "applet", "station-dashboard"]
 DOMAIN_DISPLAY = {
     "chat": "Chat", "mobile": "Mobile", "federation": "Federation",
@@ -199,16 +200,18 @@ def generate_report(domain_features: dict, infra_features: list) -> str:
 
 
 def main() -> int:
-    from tooling.acceptance.core import EvidenceError, EvidenceStore, source_identity
+    from tooling.acceptance.core import (
+        RUN_GATE_ENV, ArtifactSession, EvidenceError, EvidenceStore, source_identity,
+    )
     logging.basicConfig(level=logging.INFO)
     try:
+        source = source_identity(REPO_ROOT)
         gates = load_registered_gates()
         bindings = dict(load_finalizer_bindings(ACCEPTANCE_ROOT, gates))
         features = load_features()
         if not features:
             raise ValueError("no Feature declarations")
         # One source snapshot and one assessment per unique Gate per report.
-        source = source_identity(REPO_ROOT)
         store = EvidenceStore.from_environment(repo_root=REPO_ROOT)
         proofs = {
             gate: has_evidence_for_gate(
@@ -224,8 +227,19 @@ def main() -> int:
         )
         if source != source_identity(REPO_ROOT):
             raise ValueError("source changed during coverage assessment")
-        OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        OUTPUT_PATH.write_text(generate_report(domains, infra), encoding="utf-8")
+        gate_id = os.environ.get(RUN_GATE_ENV) or "acceptance-coverage-report"
+        with ArtifactSession(repo_root=REPO_ROOT, gate_id=gate_id, source=source) as session:
+            reference = session.write_bytes(
+                "reports/coverage-report.md", generate_report(domains, infra).encode("utf-8"),
+                media_type="text/markdown", role="report",
+            )
+            if source != source_identity(REPO_ROOT):
+                raise ValueError("source changed during coverage publication")
+            session.complete(
+                status="passed", completion_status="DONE", proof_status="NOT_APPLICABLE",
+                runtime={"observationSource": source},
+            )
+        print(f"coverage report: {json.dumps(reference.to_dict(), sort_keys=True)}")
         return 0
     except (EvidenceError, OSError, TypeError, ValueError) as error:
         logger.error("coverage assessment failed closed: %s", error)

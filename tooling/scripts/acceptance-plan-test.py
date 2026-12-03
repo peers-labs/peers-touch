@@ -24,6 +24,7 @@ from tooling.acceptance.core import (
     RUN_WORKSPACE_ENV,
     EvidenceStore,
 )
+from tooling.acceptance.tests.synthetic_git import synthetic_git_environment
 SPEC = importlib.util.spec_from_file_location("acceptance_plan", SCRIPT)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError(f"failed to load {SCRIPT}")
@@ -76,7 +77,7 @@ class ChangedPathsTests(unittest.TestCase):
             makefile,
         )
         self.assertIn(
-            'acceptance-plan.py --root tooling/acceptance --range "$(ACCEPTANCE_RANGE)"',
+            'acceptance-plan.py --root tooling/acceptance $(ACCEPTANCE_RANGE_ARG)',
             makefile,
         )
         self.assertNotIn("--active-plan", makefile)
@@ -88,8 +89,23 @@ class ChangedPathsTests(unittest.TestCase):
     def test_formal_plan_schedules_closure_without_running_full_candidates(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with (
+            patch.dict(os.environ, synthetic_git_environment(), clear=True),
+            tempfile.TemporaryDirectory() as tmp,
+        ):
             root = Path(tmp)
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+            (root / "src").mkdir()
+            (root / "src/example.py").write_text("original\n")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run([
+                "git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
+                "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+                "commit", "-m", "fixture",
+            ], cwd=root, check=True, capture_output=True)
+            baseline = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True,
+            ).stdout.strip()
             acceptance = root / "acceptance"
             acceptance.mkdir()
             (acceptance / "registry.yaml").write_text(
@@ -124,6 +140,16 @@ class ChangedPathsTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run([
+                "git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
+                "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+                "commit", "-m", "catalog",
+            ], cwd=root, check=True, capture_output=True)
+            baseline = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            (root / ".gitignore").write_text("plan.md\nprojection.json\n.gitignore\n")
             execution_plan = root / "plan.md"
             execution_plan.write_text(
                 f"""# Plan
@@ -131,7 +157,7 @@ class ChangedPathsTests(unittest.TestCase):
 > **Status**: active, approved for execution
 > **Branch**: `feat/example`
 > **Workspace ID**: `{'1' * 16}`
-> **Initial HEAD**: `{'a' * 40}`
+> **Initial HEAD**: `{baseline}`
 
 ## Acceptance Execution
 
@@ -152,85 +178,33 @@ class ChangedPathsTests(unittest.TestCase):
                 encoding="utf-8",
             )
             output = root / "projection.json"
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--root",
-                    str(acceptance),
-                    "--execution-plan",
-                    str(execution_plan),
-                    "--changed-file",
-                    "src/example.py",
-                    "--output",
-                    str(output),
-                ],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-            )
-
-            self.assertEqual(result.returncode, 0, result.stderr)
+            (root / "src/example.py").write_text("changed\n")
+            with patch.object(MODULE, "REPO_ROOT", root), patch.object(
+                sys, "argv", [str(SCRIPT), "--root", str(acceptance),
+                              "--execution-plan", str(execution_plan), "--output", str(output)],
+            ):
+                result_code = MODULE.main()
+            self.assertEqual(result_code, 0)
             projection = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(projection["candidate_gates"], ["cheap-gate", "runtime-gate"])
             self.assertEqual(
-                [gate["id"] for gate in projection["selected_gates"]],
-                ["cheap-gate"],
+                [gate["id"] for gate in projection["selected_gates"]], ["cheap-gate"],
             )
             self.assertEqual(projection["execution"]["mode"], "closure")
 
-            full = subprocess.run(
+    def test_modes_require_explicit_formal_plan(self) -> None:
+        for mode in ("--full", "--completion"):
+            result = subprocess.run(
                 [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--root",
-                    str(acceptance),
-                    "--execution-plan",
-                    str(execution_plan),
-                    "--changed-file",
-                    "src/example.py",
-                    "--full",
-                    "--output",
-                    str(output),
+                    sys.executable, str(SCRIPT), mode,
                 ],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(full.returncode, 0, full.stderr)
-            full_projection = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(
-                [gate["id"] for gate in full_projection["selected_gates"]],
-                ["cheap-gate", "runtime-gate"],
-            )
-            self.assertEqual(full_projection["execution"]["mode"], "full")
 
-            execution_plan.write_text(
-                execution_plan.read_text(encoding="utf-8").replace(
-                    '["cheap-gate", "runtime-gate"]',
-                    '["cheap-gate"]',
-                ),
-                encoding="utf-8",
-            )
-            drift = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--root",
-                    str(acceptance),
-                    "--execution-plan",
-                    str(execution_plan),
-                    "--changed-file",
-                    "src/example.py",
-                    "--output",
-                    str(output),
-                ],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(drift.returncode, 2)
-            self.assertIn("ACCEPTANCE_PLAN_DRIFT", drift.stderr)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("EXECUTION_PLAN_INPUT_REQUIRED", result.stderr)
 
     def test_head_includes_untracked_files(self) -> None:
         responses = [
@@ -431,6 +405,47 @@ class ChangedPathsTests(unittest.TestCase):
 
 
 class BehaviorRuleTests(unittest.TestCase):
+    def test_split_mobile_chat_components_retain_product_mapping(self) -> None:
+        for name in ("MobileChatComposer.tsx", "ChatOverlayHost.tsx"):
+            projection = MODULE.plan(
+                ROOT / "tooling/acceptance", [f"apps/mobile/src/pages/chat/{name}"],
+            )
+            self.assertIn(
+                "mobile-simulator-chat-contacts-e2e",
+                {gate["id"] for gate in projection["selected_gates"]},
+            )
+            self.assertEqual(projection["unmapped_product_paths"], [])
+
+    def test_swift_resource_script_has_only_packaging_scope(self) -> None:
+        projection = MODULE.plan(ROOT / "tooling/acceptance", [
+            "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.mjs",
+        ])
+        self.assertEqual(
+            [gate["id"] for gate in projection["selected_gates"]],
+            ["mobile-swift-resource-packaging-source"],
+        )
+        self.assertEqual(projection["impacted_features"], ["mobile-swift-resource-packaging"])
+        self.assertEqual(projection["unmapped_product_paths"], [])
+        capability = MODULE.load_json_yaml(
+            ROOT / "tooling/acceptance/capabilities/mobile-swift-resource-packaging.yaml",
+        )["capabilities"][0]
+        feature = MODULE.load_json_yaml(
+            ROOT / "tooling/acceptance/features/mobile-swift-resource-packaging.yaml",
+        )
+        self.assertEqual(capability["required_gates"], feature["required_gates"])
+        self.assertEqual(capability["evidence"]["proven_by"], feature["required_gates"])
+        self.assertEqual(capability["features"], [feature["id"]])
+        for path in (
+            "apps/mobile/src-tauri/gen/apple/Sources/peers-touch-mobile/main.mm",
+            "apps/mobile/src-tauri/gen/apple/peers-touch-mobile.xcodeproj/project.pbxproj",
+            "apps/mobile/src-tauri/gen/apple/peers-touch-mobile_iOS/Info.plist",
+        ):
+            projection = MODULE.plan(ROOT / "tooling/acceptance", [path])
+            self.assertIn(
+                "mobile-simulator-platform-e2e",
+                {gate["id"] for gate in projection["selected_gates"]},
+            )
+
     def selected_ids(self, path: str) -> set[str]:
         result = MODULE.plan(ROOT / "tooling" / "acceptance", [path])
         return {gate["id"] for gate in result["selected_gates"]}
@@ -761,6 +776,42 @@ class BehaviorRuleTests(unittest.TestCase):
             selected,
         )
 
+    def test_shared_simulator_self_tests_select_only_framework_obligations(self) -> None:
+        for path in (
+            "tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
+            "tooling/acceptance/provisioners/__init__.py",
+        ):
+            with self.subTest(path=path):
+                projection = MODULE.plan(ROOT / "tooling/acceptance", [path])
+                selected = {gate["id"] for gate in projection["selected_gates"]}
+                self.assertIn("acceptance-runtime-provisioning-self", selected)
+                self.assertTrue(all(
+                    gate.get("environment", "local") == "local"
+                    for gate in projection["selected_gates"]
+                ), selected)
+
+    def test_mobile_shell_checker_selects_static_proof_and_preserves_product_impact(self) -> None:
+        for path in (
+            "apps/mobile/scripts/check-mobile-shell-contracts.py",
+            "apps/mobile/scripts/check_mobile_shell_contracts_test.py",
+            "tooling/acceptance/gates/mobile/contract_static.py",
+        ):
+            with self.subTest(path=path):
+                projection = MODULE.plan(ROOT / "tooling/acceptance", [path])
+                selected = {gate["id"] for gate in projection["selected_gates"]}
+                self.assertTrue({"mobile-contract-static", "mobile-hard-cut-static"} <= selected)
+                self.assertTrue(all(
+                    gate.get("environment", "local") == "local"
+                    for gate in projection["selected_gates"]
+                ), selected)
+                plan = MODULE.plan(ROOT / "tooling/acceptance",
+                    ["tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
+                     path, "tooling/acceptance/provisioners/mobile_simulator.py"],
+                )
+                mixed = {gate["id"] for gate in plan["selected_gates"]}
+                self.assertIn("mobile-simulator-runtime-lifecycle-e2e", mixed)
+                self.assertIn("chat-lifecycle-mixed-client-same-station-e2e", mixed)
+
     def test_mobile_station_runtime_selects_station_lifecycle_proof(self) -> None:
         selected = self.selected_ids(
             "apps/mobile/src/runtimes/stationRuntime.ts"
@@ -769,6 +820,27 @@ class BehaviorRuleTests(unittest.TestCase):
         self.assertIn("mobile-simulator-runtime-lifecycle-e2e", selected)
         self.assertIn("mobile-simulator-station-lifecycle-e2e", selected)
         self.assertNotIn("mobile-native-lifecycle-e2e", selected)
+
+    def test_concrete_simulator_journey_sources_retain_native_proof(self) -> None:
+        expectations = {
+            "simulator_e2e.py": {
+                "mobile-simulator-access-e2e", "mobile-simulator-runtime-lifecycle-e2e",
+                "mobile-simulator-platform-e2e",
+            },
+            "simulator_access_e2e.py": {"mobile-simulator-access-e2e"},
+            "simulator_lifecycle_e2e.py": {"mobile-simulator-runtime-lifecycle-e2e"},
+        }
+        for name, required in expectations.items():
+            with self.subTest(path=name):
+                selected = self.selected_ids(f"tooling/acceptance/gates/mobile/{name}")
+                self.assertTrue(required <= selected, selected)
+                projection = MODULE.plan(ROOT / "tooling/acceptance", [
+                    "tooling/acceptance/tests/test_mobile_simulator_provisioner.py",
+                    f"tooling/acceptance/gates/mobile/{name}",
+                ])
+                self.assertTrue(required <= {
+                    gate["id"] for gate in projection["selected_gates"]
+                })
 
     def test_mobile_service_bindings_select_all_runtime_consumers(self) -> None:
         selected = self.selected_ids(

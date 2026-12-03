@@ -816,32 +816,35 @@ make status
 
 ### Commands
 
-Focused diagnosis:
+Focused development check:
 
 ```bash
-python3 tooling/scripts/acceptance-run.py --gate <gate-id>
+python3 tooling/scripts/acceptance-run.py --execution-policy development --work-item <check-id> --gate <gate-id>
 ```
 
 Current closure:
 
 ```bash
-make acceptance-run
+make acceptance-run EXECUTION_PLAN=<plan.md> ACCEPTANCE_CLOSURE=<closure-id> ACCEPTANCE_RANGE=<base>...HEAD
 ```
 
 Completion:
 
 ```bash
-make acceptance-run-completion
+make acceptance-run-completion EXECUTION_PLAN=<plan.md> ACCEPTANCE_RANGE=<base>...HEAD
 ```
 
 Explicit full/release:
 
 ```bash
-make acceptance-run-full
+make acceptance-run-full EXECUTION_PLAN=<plan.md> ACCEPTANCE_RANGE=<base>...HEAD
 ```
 
-These commands are alternatives. Plain `make acceptance-run` executes only the
-current formal-plan closure. `make acceptance-run-completion` is valid only at
+These commands are alternatives. Without explicit Plan or Gate input, plain
+`make acceptance-run` consumes the current diff projection. A Plan Version
+requires an explicit closure and current Git range; `--changed-file` must match
+real formal changes. Use development policy and focused Gates for self-checks.
+`make acceptance-run-completion` is valid only at
 delivery. `make acceptance-run-full` is valid only after an explicit current
 user request for release or full Acceptance. The tier-specific targets
 `acceptance-run-ci`, `acceptance-run-local-evidence`, and

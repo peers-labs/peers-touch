@@ -6,14 +6,13 @@ import hashlib
 import json
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 
 PLAN_INPUT_REQUIRED = "EXECUTION_PLAN_INPUT_REQUIRED"
 PLAN_INVALID = "EXECUTION_PLAN_INVALID"
-PLAN_COMPLETE = "EXECUTION_PLAN_COMPLETE"
 PLAN_BLOCKED = "EXECUTION_PLAN_BLOCKED"
 PLAN_DRIFT = "ACCEPTANCE_PLAN_DRIFT"
 
@@ -39,7 +38,7 @@ class FormalExecutionPlan:
     status: str
     branch: str
     workspace_id: str
-    initial_head: str
+    initial_head: str | None
     current_task_id: str | None
     current_task_path: str | None
     current_task_write_set: tuple[str, ...] | None
@@ -57,8 +56,8 @@ class FormalExecutionPlan:
                         "execution plan is blocked and has no current task",
                     )
                 raise ExecutionPlanError(
-                    PLAN_COMPLETE,
-                    "execution plan is complete and has no current closure",
+                    PLAN_INPUT_REQUIRED,
+                    "select a declared closure with --closure",
                 )
             values = self.acceptance["closures"][self.current_closure]
         else:
@@ -70,10 +69,6 @@ class FormalExecutionPlan:
         for values in self.acceptance["closures"].values():
             gates.update(values)
         return gates
-
-
-def closure_status_is_complete(status: str) -> bool:
-    return status == "done" or status.startswith("completed")
 
 
 def _git(root: Path, *args: str) -> str:
@@ -250,7 +245,7 @@ def _explicit_plan_inspection(path: Path) -> dict[str, Any]:
     return payload
 
 
-def _load_plan_version(path: Path) -> FormalExecutionPlan:
+def _load_plan_version(path: Path, closure: str | None) -> FormalExecutionPlan:
     payload = _explicit_plan_inspection(path)
     acceptance = payload.get("acceptance")
     if not isinstance(acceptance, dict):
@@ -270,7 +265,6 @@ def _load_plan_version(path: Path) -> FormalExecutionPlan:
         "planId": payload.get("planId"),
         "branch": _git(repository_root, "branch", "--show-current"),
         "workspaceId": workspace_id(repository_root),
-        "initialHead": _git(repository_root, "rev-parse", "HEAD"),
     }
     missing = [field for field, value in required_text.items() if not value]
     if missing:
@@ -293,6 +287,17 @@ def _load_plan_version(path: Path) -> FormalExecutionPlan:
             PLAN_INVALID,
             f"Plan Version status omitted valid source claims: {path}",
         )
+    selected_tasks = [
+        task for task in payload.get("tasks", [])
+        if isinstance(task, dict)
+        and isinstance(task.get("slice"), dict)
+        and task["slice"].get("closureId") == closure
+    ] if closure else []
+    write_set = tuple(sorted({
+        prefix
+        for task in selected_tasks
+        for prefix in task["slice"].get("writeSet", [])
+    })) or None
     return FormalExecutionPlan(
         path=path,
         plan_id=required_text["planId"],
@@ -300,22 +305,25 @@ def _load_plan_version(path: Path) -> FormalExecutionPlan:
         status="explicit",
         branch=required_text["branch"],
         workspace_id=required_text["workspaceId"],
-        initial_head=required_text["initialHead"],
-        current_task_id=None,
-        current_task_path=None,
-        current_task_write_set=None,
-        current_closure=None,
+        initial_head=None,
+        current_task_id=selected_tasks[0]["id"] if len(selected_tasks) == 1 else None,
+        current_task_path=selected_tasks[0]["path"] if len(selected_tasks) == 1 else None,
+        current_task_write_set=write_set,
+        current_closure=closure,
         closure_statuses={closure: "unselected" for closure in closures},
         acceptance=acceptance,
         source_claims=tuple(claim["pathPrefix"] for claim in source_claims),
     )
 
 
-def load_formal_plan(path: Path) -> FormalExecutionPlan:
+def load_formal_plan(path: Path, *, closure: str | None = None) -> FormalExecutionPlan:
     resolved = path.resolve(strict=True)
     text = resolved.read_text(encoding="utf-8")
     if _is_plan_version(text):
-        return _load_plan_version(resolved)
+        plan = _load_plan_version(resolved, closure)
+        if closure is not None and closure not in plan.acceptance["closures"]:
+            raise ExecutionPlanError(PLAN_INVALID, f"unknown closure: {closure}")
+        return plan
     metadata = _metadata(text)
     required = ["Status", "Branch", "Workspace ID", "Initial HEAD"]
     missing = [key for key in required if not metadata.get(key)]
@@ -340,7 +348,7 @@ def load_formal_plan(path: Path) -> FormalExecutionPlan:
         acceptance["closures"],
         resolved,
     )
-    return FormalExecutionPlan(
+    plan = FormalExecutionPlan(
         path=resolved,
         plan_id=None,
         plan_format="legacy",
@@ -355,6 +363,11 @@ def load_formal_plan(path: Path) -> FormalExecutionPlan:
         closure_statuses=statuses,
         acceptance=acceptance,
     )
+    if closure is not None:
+        if closure not in acceptance["closures"]:
+            raise ExecutionPlanError(PLAN_INVALID, f"unknown closure: {closure}")
+        plan = replace(plan, current_closure=closure)
+    return plan
 
 
 def discover_active_plan(
@@ -374,14 +387,25 @@ def changed_paths_for_plan(
     root: Path,
     plan: FormalExecutionPlan,
     execution_mode: str = "closure",
+    *,
+    diff_range: str | None = None,
 ) -> list[str]:
+    if diff_range is None and plan.initial_head is None:
+        raise ExecutionPlanError(
+            PLAN_INPUT_REQUIRED,
+            "Plan Version requires an explicit --range for current source changes",
+        )
     paths = set(
         line
-        for line in _git(root, "diff", "--name-only", f"{plan.initial_head}..HEAD").splitlines()
+        for line in _git(
+            root, "diff", "--name-only",
+            diff_range or f"{plan.initial_head}..HEAD",
+        ).splitlines()
         if line
     )
     for args in (
         ("diff", "--name-only"),
+        ("diff", "--cached", "--name-only"),
         ("ls-files", "--others", "--exclude-standard"),
     ):
         paths.update(line for line in _git(root, *args).splitlines() if line)
@@ -401,3 +425,11 @@ def changed_paths_for_plan(
             )
         }
     return sorted(paths)
+
+
+def catalog_baseline(root: Path, diff_range: str) -> str:
+    """Use the same comparison base as Git's range diff."""
+    if "..." in diff_range:
+        before, after = diff_range.split("...", 1)
+        return _git(root, "merge-base", before or "HEAD", after or "HEAD")
+    return diff_range.split("..", 1)[0] or "HEAD"

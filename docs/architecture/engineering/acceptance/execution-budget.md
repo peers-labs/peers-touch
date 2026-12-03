@@ -5,13 +5,13 @@
 > **Created**: 2026-10-22 | **Updated**: 2026-11-29
 > **Owner**: Acceptance Infra
 
-## 本轮职责
+## 适用范围
 
-目标是研发 Gate 执行架构。MR #150 是固定候选验证负载，
-不以完成 MR 验收为本轮成功标准。用户已授权先审查适用性、落地首版，
-再执行除 Agent 及其配套之外的全量范围；任何首个超标必须暂停后续调度，
-随后原地诊断、修复、记录和自验，再冻结新候选继续循环到可用版本。
-只有归因或影响边界无法可靠判断时才请求用户决定。
+本合同约束已选 Gate 的工作、证明和清理时间，不授予全量执行权。
+普通开发循环只验证实际改动及必要依赖；固定候选或全量任务保持当前请求
+明确选择的义务。全量范围必须来自当前用户请求，历史基准和任务记录不能
+成为新一轮授权。首个超标暂停后续调度，先诊断、修复和自验，再按原范围
+继续；不得把固定全量恢复当作普通增量循环。
 
 业务等待、操作保护、性能目标和整轮资源期限分别拥有自己的合同。
 Catalog timeout 是完整命令的保护上界，不是产品承诺或性能目标。
@@ -286,6 +286,16 @@ owner 来源，不能批量作为未测量的性能目标。operations 绑定实
 当前 Catalog 的 Interactions 3600、Lifecycle Interactions 2400、Contact 600、
 Product Closure 3600 秒保持原样，从实际 command 开始计算。
 准备消耗整轮时间，不扣减命令自身的保护额度。
+
+Infra 的完整自检命令由其 Catalog owner 设置有限保护：
+`acceptance-run-static-gate` 为 60 秒，
+`acceptance-runtime-provisioning-self` 为 240 秒，覆盖各自命令串中的全部测试。
+这些值是资源保护，不是性能目标，也不保证任意负载下完成。
+显式 Plan 或请求 owner 的更早上界仍生效；
+`chat-w11-closure.json` 的独立 180 秒覆盖保持原样。
+取消测试的合成子进程就绪准备使用独立有限窗口，之后才开始运行中命令的
+120ms 工作窗口；实际启动取消仍由 Launcher 的原有启动及后代取消测试验证。
+清理和发布保护、业务观察窗口与原有断言不能随自检命令额度一起放宽。
 
 有效期限取整轮剩余期限、当前 phase 祖先及当前 owner 操作上界的较小值。
 未声明子操作上界时父保护仍生效，granularity 保持 owner-boundary。
@@ -622,7 +632,14 @@ requirements、平台 marker、版本约束及传递 extras；解析器本身也
 外层 Launcher 继续拥有完整进程的取消和固定清理期限。
 Node Owner 可声明额外 Python 包和经审查的原生 shell utilities；系统 Make
 启动器还必须绑定 `xcrun` 实际选中的 developer-tool delegate 及其动态库。
-Boundary 自检声明真实 review shell utilities 与 governance 的 `yaml` import；
+Boundary 自检声明真实 review shell utilities 与 governance 的 Node imports；
+governance 入口及其静态 UI authority 依赖统一记录 YAML、PostCSS、
+selector parser 与从 Desktop package 位置解析的 TypeScript。metadata 与
+workflow Owner 复用这份具体清单；其它 Gate 只声明自身实际加载的包。
+静态 Runner 自检单独记录其实际 Make 调用；Boundary 自检同时记录
+hard-rules 使用的 cat/tr。Git 安装输入还记录当前及临时夹具父目录的
+有效配置、实际模板选择与全部模板字节；模板原路径的内容改变也使旧证明失效。
+相对模板路径或条件配置不能获得该具体 Owner 的复用资格。
 Provisioning 自检声明 Selenium 的完整 Python 依赖及合成构建实际调用的 Make。
 这些自有临时夹具的配方来自同一源码与 Gate；真实设备、Profile 或服务
 输入不能因此得到源码复用资格。完整命令全部通过并完成原清理后才能复用。
@@ -826,6 +843,9 @@ Runner 通过同一脱敏 writer 写入 `input-owner-failure` supporting artifac
 
 - Provisioner registration 使用同一 lazy registry，仅加载选定环境，
   构造策略与 identity 校验仍保留；不在 import 注册时加载 Selenium 或全部平台。
+  同一注册项声明 module、class 与 constructor binding policy；公共导出由该
+  注册表派生。Profile 别名冲突在加载 adapter 前按重叠 role 检查，互不重叠的
+  分配完整传给构造器，不能用整个 map 不相等代替角色冲突。
 - 所选 Domain/Infra 只扫描自己的 Feature source/synthetic path；
   glob 只需要第一个真实匹配，不枚举依赖和构建目录。
 - validator 调用同一规范 Planner 的纯入口，不重复启动解释器。

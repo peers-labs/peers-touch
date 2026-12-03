@@ -39,6 +39,13 @@ def script_command(path: Path, *args: str) -> list[str]:
     return [*prefix, str(path), *args]
 
 
+def prepare_vendor_classifier(root: Path) -> None:
+    relative = Path("tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs")
+    target = root / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(SCRIPT.parents[2] / relative, target)
+
+
 @contextmanager
 def temporary_git_directory() -> Iterator[Path]:
     root = Path(tempfile.mkdtemp())
@@ -509,6 +516,10 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(gaps["blocking"], [])
         self.assertEqual(len(gaps["review"]), 1)
         self.assertEqual(gaps["review"][0]["kind"], "environment-gate:chat-native-e2e")
+        self.assertIn(
+            "acceptance-run.py --gate chat-native-e2e",
+            gaps["review"][0]["next_evidence"],
+        )
 
     def test_only_pipeline_failures_block_review_readiness(self) -> None:
         healthy = {"ok": True}
@@ -677,6 +688,7 @@ class RouteRangeTests(unittest.TestCase):
 
     def test_explicit_range_excludes_untracked_cross_scope_paths(self) -> None:
         with temporary_git_directory() as root:
+            prepare_vendor_classifier(root)
             subprocess.run(
                 ["git", "init"],
                 cwd=root,
@@ -794,6 +806,7 @@ class RouteRangeTests(unittest.TestCase):
 
     def test_hard_rules_reject_force_tracked_ignored_output(self) -> None:
         with temporary_git_directory() as root:
+            prepare_vendor_classifier(root)
             for git_args in (
                 ["init"],
                 ["config", "user.email", "acceptance@test.invalid"],

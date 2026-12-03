@@ -175,6 +175,8 @@ class ProfileLeaseTests(unittest.TestCase):
             "${EXTERNAL_RUNTIME_ENV_PREFIX}"
             "${SOCIAL_ACCEPTANCE_ENV_PREFIX}"
             "${CLI_RUNTIME_ENV_PREFIX}"
+            "${CONTEXT_WINDOW_ENV_PREFIX}"
+            "${STATION_NAME_ENV_PREFIX}"
             "${PT_DEPLOY_RESTART_CMD}",
             deploy_source,
         )

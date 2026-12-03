@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect and validate the formal execution plan bound to this worktree."""
+"""Inspect an explicitly selected formal plan; completion requires current evidence."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from tooling.acceptance.core.execution_plan import (  # noqa: E402
     PLAN_INPUT_REQUIRED,
     PLAN_INVALID,
     ExecutionPlanError,
-    closure_status_is_complete,
     discover_active_plan,
     load_formal_plan,
 )
@@ -28,7 +27,6 @@ def main() -> int:
     parser.add_argument("--plan")
     parser.add_argument("--branch")
     parser.add_argument("--ci", action="store_true")
-    parser.add_argument("--require-complete", action="store_true")
     parser.add_argument("--allow-untracked", action="store_true")
     args = parser.parse_args()
 
@@ -53,20 +51,6 @@ def main() -> int:
                 PLAN_INVALID,
                 "execution Plan must resolve inside the repository",
             ) from error
-        incomplete = {
-            closure: status
-            for closure, status in plan.closure_statuses.items()
-            if not closure_status_is_complete(status)
-        }
-        if args.require_complete and incomplete:
-            raise ExecutionPlanError(
-                PLAN_INVALID,
-                "execution plan is not complete: "
-                + ", ".join(
-                    f"{closure}={status}"
-                    for closure, status in incomplete.items()
-                ),
-            )
     except ExecutionPlanError as error:
         if (
             args.allow_untracked

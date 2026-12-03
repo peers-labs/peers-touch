@@ -30,9 +30,18 @@ class MobileContractStaticGateTest(unittest.TestCase):
         ) as run:
             result = gate.run()
 
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 3)
         self.assertEqual(
             run.call_args_list[0].args[0],
+            [
+                "python3",
+                "-m",
+                "unittest",
+                "apps/mobile/scripts/check_mobile_shell_contracts_test.py",
+            ],
+        )
+        self.assertEqual(
+            run.call_args_list[1].args[0],
             [
                 "pnpm",
                 "--dir",
@@ -42,7 +51,7 @@ class MobileContractStaticGateTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            run.call_args_list[1].args[0],
+            run.call_args_list[2].args[0],
             [
                 "pnpm",
                 "--dir",
