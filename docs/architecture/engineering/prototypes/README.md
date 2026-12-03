@@ -691,8 +691,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:GPT6",
         "request": "群名、简介、个人备注与昵称共享完整读/编辑区；公共TextField/TextArea绘制单一边界与焦点，IconButton绘制编辑动作；简介保留12px内边距。取消不触发随后失焦保存，保留真实权限和原始命令。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.",
-        "sourceDigest": "ec6315ea1dfa366a961bf74f18490099aa5f0e9ef8de6750db2f100c8772776a",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-sidebar-preview/result.json; current Agent roster/Topic search uses the public search field in both themes; Topic rename Escape cancels and Enter saves. Prototype evidence only.",
+        "sourceDigest": "e9f27ffc792f9eda76aaeaab3c34925ab0431589a5a48feed9808730f3cf6f07",
         "feedbackId": "feedback-a4f3b5c705410683ee1445ce",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -701,18 +701,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/chat-layout-contract.md",
             "docs/client/common/ui-identity/components.md"
           ],
-          "sourceDigest": "16968c705f9cb5d99c06693ad69444ca8025b0d4220358feb3f8f2710234176e",
+          "sourceDigest": "4e60abecc3e15f6d7c783cec6e767820a7c723f785e283c7ce10a8863e6077a0",
           "judgment": "已打开宽窄明暗截图；16个真实原型编辑流程均通过，简介四边留12px，公共圆角焦点仅一层，编辑按钮为完整24px以上图标动作，无私有输入框描边。按当前宪章与Chat合同先放行生产接线；Native保存、权限与持久化仍需验证，不代表用户验收。"
         }
       },
       "feedback": {
         "id": "feedback-a4f3b5c705410683ee1445ce",
-        "revision": 7,
+        "revision": 9,
         "request": "群简介按钮与输入框未用统一效果且贴边；全盘检查Chat输入控件。恢复公共FieldFrame和IconButton、共享间距及取消语义。",
         "requestRef": "user:chat-controls-a4d30e06-099d66f8-20261203",
         "review": {
-          "sourceDigest": "ec6315ea1dfa366a961bf74f18490099aa5f0e9ef8de6750db2f100c8772776a",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.",
+          "sourceDigest": "e9f27ffc792f9eda76aaeaab3c34925ab0431589a5a48feed9808730f3cf6f07",
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-sidebar-preview/result.json; current Agent roster/Topic search uses the public search field in both themes; Topic rename Escape cancels and Enter saves. Prototype evidence only.",
           "target": "群名、简介、个人备注与昵称共享完整读/编辑区；公共TextField/TextArea绘制单一边界与焦点，IconButton绘制编辑动作；简介保留12px内边距。取消不触发随后失焦保存，保留真实权限和原始命令。"
         }
       }

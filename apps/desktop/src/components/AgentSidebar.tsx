@@ -6,10 +6,11 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { ActionIcon, Dropdown, Input, SearchBar, toast } from '@lobehub/ui';
+import { ActionIcon, Dropdown, toast } from '@lobehub/ui';
+import { TextField } from '@peers-touch/ui';
 import type { MenuProps } from '@lobehub/ui';
 import { Modal, theme } from 'antd';
-import type { GlobalToken, InputRef } from 'antd';
+import type { GlobalToken } from 'antd';
 import {
   CheckSquare2,
   ChevronRight,
@@ -317,13 +318,17 @@ export function AgentSidebar({
       >
         {searchOpen ? (
           <>
-            <SearchBar
+            <TextField
               autoFocus
-              allowClear
-              size="small"
+              appearance="search"
+              density="compact"
+              leading={<Search size={14} />}
+              clearable
+              onClear={() => setQuery('')}
               value={query}
+              aria-label={t('agent.sidebar.searchTopics')}
               placeholder={t('agent.sidebar.searchTopics')}
-              onChange={(event) => setQuery(event.target.value)}
+              onValueChange={setQuery}
               onKeyDown={(event) => {
                 if (event.key !== 'Escape') return;
                 setQuery('');
@@ -635,7 +640,8 @@ function TopicItem({
   const [hovered, setHovered] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
-  const renameRef = useRef<InputRef>(null);
+  const renameRef = useRef<HTMLInputElement>(null);
+  const renameSettledRef = useRef(false);
   // Live operation owned by this topic's session. The record can hold
   // parallel composite keys, so match on sessionKey rather than the map key.
   const liveOperation = useChatStore((state) =>
@@ -647,11 +653,18 @@ function TopicItem({
   );
 
   const startRename = () => {
+    renameSettledRef.current = false;
     setRenameValue(resolveI18nValue(topic.title));
     setRenaming(true);
-    requestAnimationFrame(() => renameRef.current?.focus({ cursor: 'end' }));
+    requestAnimationFrame(() => {
+      const input = renameRef.current;
+      input?.focus();
+      input?.setSelectionRange(input.value.length, input.value.length);
+    });
   };
   const saveRename = async () => {
+    if (renameSettledRef.current) return;
+    renameSettledRef.current = true;
     const value = renameValue.trim();
     setRenaming(false);
     if (!value || value === resolveI18nValue(topic.title)) return;
@@ -748,16 +761,23 @@ function TopicItem({
         <Hash size={14} color={active ? token.colorText : token.colorTextDescription} />
       )}
       {renaming ? (
-        <Input
+        <TextField
+          data-pt-agent-topic-rename
           ref={renameRef}
-          size="small"
+          density="compact"
+          aria-label={t('agent.sidebar.menu.rename')}
           value={renameValue}
-          onChange={(event) => setRenameValue(event.target.value)}
-          onPressEnter={() => void saveRename()}
+          onValueChange={setRenameValue}
+          onEnter={() => void saveRename()}
           onBlur={() => void saveRename()}
           onKeyDown={(event) => {
             event.stopPropagation();
-            if (event.key === 'Escape') setRenaming(false);
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              renameSettledRef.current = true;
+              setRenaming(false);
+            }
           }}
           onClick={(event) => event.stopPropagation()}
           style={{ flex: 1, minWidth: 0 }}

@@ -280,6 +280,7 @@ export function TopicRail({
         <Flex direction="row" align="center" className="pa-rail__head pa-topics__search-row">
           <span className="pa-rail__search-field">
             <TextField
+              appearance="search"
               density="compact"
               clearable
               autoFocus
@@ -337,7 +338,7 @@ export function TopicRail({
                   renameValue={renameValue}
                   onSelect={onSelect} onToggleSelected={toggleSelected}
                   onStartRename={startRename} setRenameValue={setRenameValue}
-                  onCommitRename={commitRename} onPin={onPin}
+                  onCommitRename={commitRename} onCancelRename={() => setRenamingId(null)} onPin={onPin}
                   onRequestDelete={confirmDelete} />
               )}
               {groups.map(group => (
@@ -354,7 +355,7 @@ export function TopicRail({
                   renameValue={renameValue}
                   onSelect={onSelect} onToggleSelected={toggleSelected}
                   onStartRename={startRename} setRenameValue={setRenameValue}
-                  onCommitRename={commitRename} onPin={onPin}
+                  onCommitRename={commitRename} onCancelRename={() => setRenamingId(null)} onPin={onPin}
                   onRequestDelete={confirmDelete} />
               ))}
             </>
@@ -411,7 +412,7 @@ export function TopicRail({
 function TopicGroup({
   label, topics, collapsed, onToggleGroup, t, selectionMode, selectedIds,
   selectedTopicId, renamingId, renameValue, onSelect, onToggleSelected,
-  onStartRename, setRenameValue, onCommitRename, onPin, onRequestDelete,
+  onStartRename, setRenameValue, onCommitRename, onCancelRename, onPin, onRequestDelete,
 }: {
   label: string;
   topics: readonly TopicRecord[];
@@ -428,6 +429,7 @@ function TopicGroup({
   onStartRename: (topic: TopicRecord) => void;
   setRenameValue: (value: string) => void;
   onCommitRename: () => void;
+  onCancelRename: () => void;
   onPin: (id: string, pinned: boolean) => void;
   onRequestDelete: (ids: readonly string[]) => void;
 }) {
@@ -465,6 +467,7 @@ function TopicGroup({
           onStartRename={() => onStartRename(topic)}
           setRenameValue={setRenameValue}
           onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
           onPin={() => onPin(topic.id, !topic.pinned)}
           onRequestDelete={() => onRequestDelete([topic.id])}
         />
@@ -475,7 +478,7 @@ function TopicGroup({
 
 function TopicRow({
   topic, t, active, selectionMode, selected, renaming, renameValue,
-  onSelect, onToggleSelected, onStartRename, setRenameValue, onCommitRename,
+  onSelect, onToggleSelected, onStartRename, setRenameValue, onCommitRename, onCancelRename,
   onPin, onRequestDelete,
 }: {
   topic: TopicRecord;
@@ -490,6 +493,7 @@ function TopicRow({
   onStartRename: (topic: TopicRecord) => void;
   setRenameValue: (value: string) => void;
   onCommitRename: () => void;
+  onCancelRename: () => void;
   onPin: () => void;
   onRequestDelete: () => void;
 }) {
@@ -539,7 +543,11 @@ function TopicRow({
             onCommitRename();
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') onCommitRename();
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              onCancelRename();
+            }
           }}
           autoFocus
         />

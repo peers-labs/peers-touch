@@ -20,6 +20,9 @@ without host-owned borders, focus rings or input padding. Search navigation and
 document save/cancel use the public button controls. Hidden file pickers and
 voice playback ranges retain their native input types because they do not
 accept editable text. Queue editing reuses the conversation composer.
+The Agent roster search, Topic rail search and inline Topic rename are also
+part of this inventory. Rename settles once: Enter commits, Escape cancels,
+and their following blur cannot submit another command.
 
 > Status: Desktop platform-level contract.
 > Audience: Desktop Chat implementers, reviewers, and AI agents.
