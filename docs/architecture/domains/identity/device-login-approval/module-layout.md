@@ -46,8 +46,8 @@ apps/desktop/src/
 ├── store/loginApproval.ts            # 新增：claimant/approver 双投影
 ├── components/shell/
 │   └── LoginApprovalDialogHost.tsx   # 新增：Shell 全局审批弹窗
-├── pages/login/views/
-│   └── LoginApprovalWaitingView.tsx  # 新增：登录卡等待态（含折叠兜底入口）
+├── pages/login/
+│   └── useLoginSurface.ts           # 映射 claimant 核对码、等待状态与取消操作
 └── components/chat/
     └── MessagingRecoveryGate.tsx     # 删除（恢复入口迁登录面/Settings）
 
@@ -75,7 +75,7 @@ apps/mobile/src/
 | Desktop/Mobile native runtime | 密钥生成与安全存储、持票持久化、PoP 签名、native 通知调度 |
 | `loginApprovalRuntime.ts`（两端） | 投影轮询、终态处理、scope fence；不拥有事务真源 |
 | `LoginApprovalDialogHost` | approver 前台模态；由 runtime 投影驱动，无 mount 轮询 |
-| `LoginApprovalWaitingView/Card` | claimant 等待态、核对码、取消与折叠兜底入口 |
+| 共享 `AuthSurface` | claimant 等待态、运行时核对码与取消 |
 | Access Gate 改造点 | 输出 `DEVICE_APPROVAL_REQUIRED` 并在终态后接受重裁 |
 
 ## 依赖关系

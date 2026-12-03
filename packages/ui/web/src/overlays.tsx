@@ -1,5 +1,5 @@
 import {
-  Children, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
+  Children, Fragment, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode, type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -97,11 +97,12 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
 }
 function OverlayLayer({
   children, open, kind, anchor, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
-  label, labelledBy, describedBy, className = '', style, dismissOutside = true, returnFocus, ...rootAttributes
+  label, labelledBy, describedBy, className = '', style, dismissOutside = true, returnFocus, id: providedId, ...rootAttributes
 }: OverlayLayerProps) {
   const host = useOverlayHost();
   const inputFocus = useInputFocusPolicy();
-  const id = useId();
+  const generatedId = useId();
+  const id = providedId ?? generatedId;
   const root = useRef<HTMLDivElement>(null);
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
@@ -361,7 +362,14 @@ export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Toolti
 ) {
   const [localOpen, setOpen] = useState(false), [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const open = controlled ?? localOpen;
+  const tooltipId = useId();
+  const trigger = isValidElement<HTMLAttributes<HTMLElement>>(children) && children.type !== Fragment
+    ? cloneElement(children, {
+      'aria-describedby': [children.props['aria-describedby'], open ? tooltipId : undefined].filter(Boolean).join(' ') || undefined,
+    })
+    : children;
   return <span {...props}
+    aria-describedby={[props['aria-describedby'], open ? tooltipId : undefined].filter(Boolean).join(' ') || undefined}
     ref={(node) => {
       setAnchor(node);
       if (typeof forwardedRef === 'function') forwardedRef(node);
@@ -374,7 +382,7 @@ export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Toolti
     onBlur={(event) => { onBlur?.(event); setOpen(false); }}
     onClick={onClick}
     onKeyDown={onKeyDown}>
-    {children}<OverlayLayer open={open} kind="tooltip" anchor={anchor} anchorPoint={anchorPoint}
+    {trigger}<OverlayLayer id={tooltipId} open={open} kind="tooltip" anchor={anchor} anchorPoint={anchorPoint}
       placement={placement} className={contentClassName} onDismiss={() => setOpen(false)}>
       {label}
     </OverlayLayer>

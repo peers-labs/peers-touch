@@ -3621,7 +3621,7 @@
         }],
         "implementations": [{
           "ref": "tooling/acceptance/gates/agent/workspace_command_journey.py#run_workspace_command",
-          "purpose": "Run one reviewed command on the real Desktop device and verify revocation and denied path access",
+          "purpose": "Verify real workspace coding, original background lifecycle, fresh exit follow-up, revocation and denied path access",
           "lifetime": "scenario",
           "dependsOn": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace"],
           "invalidatedBy": ["source", "oracle", "action-plan"]
@@ -3638,7 +3638,7 @@
       "environment": "home-station",
       "provisioner": "home-station",
       "tier": "env-evidence",
-      "description": "U05 real allowlisted Desktop workspace command execution and revocation."
+      "description": "U05 real workspace coding with an independent build oracle, background lifecycle, fresh exit follow-up and revocation."
     },
     "agent-workspace-order-native-e2e": {
       "requiredRuntimeCells": ["desktop-linux-native"],

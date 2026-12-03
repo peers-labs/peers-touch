@@ -10,6 +10,58 @@ from tooling.acceptance.gates.agent import workspace_read_journey as journey
 from tooling.acceptance.gates.agent.workspace_read_journey import _delegated_child, _has_file_bytes
 
 
+class NativeCompletedResponseOracleTests(unittest.TestCase):
+    def read_response(self, source, displayed):
+        prompt = "report the actual result"
+        runner = SimpleNamespace(
+            runtime_snapshot=MagicMock(return_value={
+                "operation": {"turnId": "completed-turn", "conversationId": "topic",
+                              "runState": "completed"},
+                "assistant": {"turnId": "completed-turn", "id": "answer"},
+            }),
+            set_input_value=MagicMock(), click_visible=MagicMock(), driver=MagicMock(),
+            visible_element_state=MagicMock(return_value=None),
+            journey_evidence={}, station_readback={}, dom_evidence={}, screenshots={},
+            harness=MagicMock(return_value={"diagnostics": {"replay": {"toolCalls": []}}}),
+            invoke_readback_command=MagicMock(return_value={
+                "entry": {"turn": {"final_response": source}},
+            }),
+            conversation_readback=MagicMock(return_value={"messages": [
+                {"turnId": "completed-turn", "role": "user", "content": prompt},
+                {"turnId": "completed-turn", "role": "assistant", "content": source},
+            ]}),
+        )
+        runner.runtime_snapshot.side_effect = [
+            {"operation": {"turnId": "previous"}},
+            runner.runtime_snapshot.return_value,
+        ]
+
+        def require(condition, reason):
+            if not condition:
+                raise AssertionError(reason)
+
+        def wait(operation, description, **kwargs):
+            value = operation()
+            require(value is not None, description)
+            return value
+
+        with patch.object(journey, "reveal_native_message", return_value={"text": displayed}):
+            return journey._send_and_read(runner, prompt, "coding", wait, require)
+
+    def test_completed_result_matches_actual_setext_heading_rendering(self):
+        source = "stdout ; exit 0\n----------------------------------------------------------------------\nRan 3 tests in 0.001s\n\nOK"
+        result = self.read_response(source, "stdout ; exit 0Ran 3 tests in 0.001sOK")
+        self.assertEqual(result["finalResponse"], source)
+        self.assertEqual(result["nativeResponse"], "stdout ; exit 0Ran 3 tests in 0.001sOK")
+
+    def test_markdown_formatting_cannot_hide_changed_result_text(self):
+        source = "**Ran 3 tests**\n\n`OK`"
+        self.assertEqual(self.read_response(source, "Ran 3 testsOK")["finalResponse"], source)
+        for displayed in ["Ran 2 testsOK", "Ran 3 testsFAILED", "Ran 3 tests", ""]:
+            with self.subTest(displayed=displayed), self.assertRaises(AssertionError):
+                self.read_response(source, displayed)
+
+
 class NativeCodeSourceOracleTests(unittest.TestCase):
     def source(self, text, *, numbered=True, visible=True):
         runner = SimpleNamespace(

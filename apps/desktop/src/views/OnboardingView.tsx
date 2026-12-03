@@ -1,5 +1,5 @@
 import { GlobalLayout } from '../components/GlobalLayout';
-import { LoginPage } from '../pages/LoginPage';
+import { LoginPage } from '../pages/login/LoginPage';
 import type { AppLifecycle } from '../types/navigation';
 
 // The app opens straight onto the login surface. The auth card owns sign-in and

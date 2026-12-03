@@ -51,15 +51,25 @@ def _arguments(call):
 def _shell_schema():
     # Station stores a digest of the exact registered model-facing schema in
     # the operated manifest. The runner attests the live Station source.
-    source = Path(__file__).resolve().parents[4] / (
-        "apps/station/app/subserver/agent/service/tool_registry_service.go"
-    )
-    match = re.search(r'name:\s+"local_shell_exec",\s+description:[^\n]+\n\s+schema:\s+`([^`]+)`',
-                      source.read_text(encoding="utf-8"))
-    if not match:
-        raise ValueError("Cannot locate the registered local_shell_exec schema")
-    schema = match[1]
-    return json.loads(schema), f"inline-sha256:{_sha256(schema.encode())}"
+    source = Path(__file__).resolve().parents[4] / "packages/agent-tool-contracts/catalog.json"
+    catalog = json.loads(source.read_text(encoding="utf-8"))
+    definition, = [item for item in catalog["tools"] if item["name"] == SHELL_TOOL]
+    schema = definition["schema"]
+    encoded = json.dumps(schema, separators=(",", ":"), ensure_ascii=False).encode()
+    return schema, f"inline-sha256:{_sha256(encoded)}"
+
+
+def _matches_shell_command(call, command, args):
+    arguments = _arguments(call)
+    if (not isinstance(arguments, dict) or arguments.get("command") != command
+            or arguments.get("args") != args
+            or set(arguments) - {"command", "args", "timeout_ms"}):
+        return False
+    if "timeout_ms" not in arguments:
+        return True
+    timeout = arguments["timeout_ms"]
+    limits = _shell_schema()[0]["properties"]["timeout_ms"]
+    return type(timeout) is int and limits["minimum"] <= timeout <= limits["maximum"]
 
 
 def _turn_evidence(runner, turn):
@@ -237,7 +247,7 @@ def _execute_proven_recipe(runner, workspace, device_id, wait_until, require):
         call["toolName"] == SHELL_TOOL and call["status"] == SUCCEEDED
         and call["executionOwner"] == DESKTOP_OWNER and call["targetDeviceId"] == device_id
         and bool(call["dispatchCommittedAt"]) and bool(call["sideEffectReceiptId"])
-        and _arguments(call) == {"command": "make", "args": COMMAND},
+        and _matches_shell_command(call, "make", COMMAND),
         "Expected a real device dispatch and side effect receipt for the allowlisted shell",
     )
     result = json.loads(call["result"])
@@ -402,7 +412,7 @@ def _test_revoke(runner, workspace, agent_id, before, wait_until, require):
         require(
             first["status"] == SUCCEEDED and bool(first["sideEffectReceiptId"])
             and first["bindingRevision"] == before["revision"]
-            and _arguments(first) == {"command": "make", "args": COMMAND}
+            and _matches_shell_command(first, "make", COMMAND)
             and len(replay["toolCalls"]) == 1
             and terminal["operation"]["runState"] == "failed"
             and (
@@ -423,7 +433,8 @@ def _test_revoke(runner, workspace, agent_id, before, wait_until, require):
             and not second.get("dispatchCommittedAt") and not second.get("executionClaimId")
             and second["bindingRevision"] == after["revision"]
             and second["status"] in {WAITING_APPROVAL, DENIED}
-            and _arguments(first) == _arguments(second) == {"command": "make", "args": COMMAND},
+            and _matches_shell_command(first, "make", COMMAND)
+            and _matches_shell_command(second, "make", COMMAND),
             "The next dispatch must be blocked under the new policy revision")
     if second["status"] == WAITING_APPROVAL:
         deny = _decision(runner, second, "deny")
@@ -468,7 +479,7 @@ def _test_outside_denial(runner, device_id, wait_until, require):
 
     call = wait_until(pending, "outside fixture call awaits its own approval")
     require(call["toolName"] == SHELL_TOOL
-            and _arguments(call) == {"command": "cat", "args": [fixture_arg]}
+            and _matches_shell_command(call, "cat", [fixture_arg])
             and not call.get("dispatchCommittedAt"), "Only the bounded synthetic case may be approved")
     approve = _decision(runner, call, "approve")
     command = runner.wait_visible_element(
@@ -550,7 +561,7 @@ def _verify_retained_command_log(runner, workspace, device_id, wait_until, requi
         turn["state"] == "completed" and call["toolName"] == SHELL_TOOL
         and call["executionOwner"] == DESKTOP_OWNER and call["targetDeviceId"] == device_id
         and call["status"] == SUCCEEDED and call["sideEffectReceiptId"]
-        and _arguments(call) == {"command": "make", "args": args}
+        and _matches_shell_command(call, "make", args)
         and len(progress) >= 2 and all(row["callId"] == call["toolCallId"] for row in progress),
         "long command lacks the original successful receipt and increasing visible live counters",
     )
@@ -605,11 +616,17 @@ def _verify_retained_command_log(runner, workspace, device_id, wait_until, requi
 
 
 def run_workspace_command(runner, wait_until, require):
+    from tooling.acceptance.gates.agent.workspace_coding_journey import (
+        prepare_workspace_coding, run_workspace_coding,
+    )
     workspace = runner.run_root / "u05-purchase"
     workspace.mkdir()
     (workspace / "items.csv").write_text(INPUTS, encoding="utf-8")
+    prepare_workspace_coding(workspace)
     workspace = _stage_workspace(runner, workspace)
-    device = prepare_artifact_workspace(runner, workspace, wait_until, require, include_command=True)
+    device = prepare_artifact_workspace(
+        runner, workspace, wait_until, require, include_command=True, include_coding=True,
+    )
     agent_id = runner.lifecycle_fixture_ids[-1]
     initial = _get_policy(runner, agent_id)
     require(_shell_binding(initial).get("approvalPolicy") == MANUAL,
@@ -630,7 +647,7 @@ def run_workspace_command(runner, wait_until, require):
     schema, schema_ref = _shell_schema()
     require(manifest["sourceInstanceId"] == SHELL_TOOL and manifest["inputSchemaRef"] == schema_ref
             and manifest["executionOwner"] == DESKTOP_OWNER
-            and "make" in schema["properties"]["command"]["enum"]
+             and schema["properties"]["command"]["type"] == "string"
             and schema["properties"]["args"]["items"]["type"] == "string"
             and facts["manifestId"] == manifest["capabilityId"]
             and facts["manifestVersion"] == manifest["version"]
@@ -640,6 +657,9 @@ def run_workspace_command(runner, wait_until, require):
     facts["inputSchema"] = schema
     runner.journey_evidence["verification"] = facts
     runner.assertions.append({"id": "U05-run", "status": "pass"})
+    runner.step("real_workspace_coding_and_process_lifecycle", lambda: run_workspace_coding(
+        runner, workspace, device["device_id"], wait_until, require,
+    ))
     runner.step("read_original_long_command_log", lambda: _verify_retained_command_log(
         runner, workspace, device["device_id"], wait_until, require,
     ))

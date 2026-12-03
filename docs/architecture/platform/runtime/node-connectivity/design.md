@@ -43,9 +43,9 @@ source; neither an accepted design nor a source check proves runtime delivery.
 | Shared state and fenced domain workers permit multiple nodes | accepted_decision | NCP-D12..NCP-D15 | all cluster Gates |
 | The Profile Station is exported as process `PEERS_STATION_URL` and read only as a Rust-private `discovery_seed`; the renderer has no command to read it | verified_fact | `tooling/devctl/desktop.mjs`; `infrastructure/station_registry.rs` (`discovery_seed`); `interface/tauri_commands/station.rs` | candidate catalog command and renderer consumption |
 | `discovery_seed` additionally extends auth identity-migration origins, an env-only path that bypasses signed discovery | verified_fact | `application/auth/service.rs` (`station_origins.extend(...discovery_seed())`) | removal proof and identity-migration regression coverage |
-| X Config direct-Station suggestions and verify-and-store discovery are implemented but never orchestrated into the login picker | verified_fact | `interface/tauri_commands/x_config.rs` (`x_config_discover_suggestion`); `services/xConfig.ts`; `pages/login/StationSwitcher.tsx` | unified catalog rendering and exact-source Journey |
+| X Config direct-Station suggestions and verify-and-store discovery are implemented but never orchestrated into the login picker | verified_fact | `interface/tauri_commands/x_config.rs` (`x_config_discover_suggestion`); `services/xConfig.ts`; `pages/login/useLoginSurface.ts` | unified catalog rendering and exact-source Journey |
 | Manual `station_add` and X Config discovery share one signed discovery plus `store_verified_routes` trust path | verified_fact | `interface/tauri_commands/station.rs` (`discover_and_store`); `station_discovery.rs` | local-candidate selection proof |
-| The `stationDefault.ts` auto-apply functions have no production caller; only the explicit-choice marker is wired to the switcher | verified_fact | `services/stationDefault.ts`; `stationDefault.test.ts`; `StationSwitcher.tsx` | dead-code removal and first-run picker proof |
+| The `stationDefault.ts` auto-apply functions have no production caller; only the explicit-choice marker is wired to the registry adapter | verified_fact | `services/stationDefault.ts`; `stationDefault.test.ts`; `useStationRegistry.ts` | dead-code removal and first-run picker proof |
 
 Pinned upstream API sources: [resources](https://github.com/libp2p/go-libp2p/blob/v0.45.0/p2p/protocol/circuitv2/relay/resources.go),
 [ACL](https://github.com/libp2p/go-libp2p/blob/v0.45.0/p2p/protocol/circuitv2/relay/acl.go),
@@ -261,7 +261,7 @@ renderer service: stationCandidates.ts (single aggregation owner)|
    - suppress origins already verified in the registry
                                    |
                                    v
-            StationSwitcher (verified section + suggestion section)
+            AuthSurface · Station selection (host supplies catalog)
                                    |
                  user selects a suggestion
                                    v

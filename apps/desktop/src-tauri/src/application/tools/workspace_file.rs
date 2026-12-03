@@ -1,6 +1,6 @@
 use super::ToolError;
 use cap_std::fs::{Dir, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -25,14 +25,18 @@ impl WorkspaceFile {
         if relative.is_empty()
             || relative.contains('\\')
             || relative.split('/').any(|part| matches!(part, "." | ".."))
-            || path.components().any(|part| !matches!(part, Component::Normal(_)))
+            || path
+                .components()
+                .any(|part| !matches!(part, Component::Normal(_)))
             || relative.ends_with('/')
         {
             return Err(ToolError::outside_root(
                 "use a workspace-relative file path without . or .. segments",
             ));
         }
-        let name = path.file_name().and_then(|value| value.to_str())
+        let name = path
+            .file_name()
+            .and_then(|value| value.to_str())
             .ok_or_else(|| ToolError::execution_failed("path must reference a UTF-8 file name"))?
             .to_string();
         let root = Dir::open_ambient_dir(canonical_root, cap_std::ambient_authority())
@@ -52,7 +56,8 @@ impl WorkspaceFile {
                 }
                 Ok(metadata) if !metadata.is_dir() => {
                     return Err(ToolError::execution_failed(format!(
-                        "parent '{}' is a file; choose another directory", prefix.display()
+                        "parent '{}' is a file; choose another directory",
+                        prefix.display()
                     )));
                 }
                 Ok(_) => {}
@@ -70,7 +75,11 @@ impl WorkspaceFile {
             root.open_dir(parent_path)
                 .map_err(|error| io_failure("open parent directory", relative, error))?
         };
-        let file = Self { parent, name, locator: canonical_root.join(path) };
+        let file = Self {
+            parent,
+            name,
+            locator: canonical_root.join(path),
+        };
         file.validate_target()?;
         Ok(file)
     }
@@ -94,21 +103,54 @@ impl WorkspaceFile {
     }
 
     pub(super) fn previous_bytes(&self) -> Result<Option<Vec<u8>>, ToolError> {
+        self.bounded_bytes(8 * 1024 * 1024)
+    }
+
+    pub(super) fn bounded_bytes(&self, maximum: usize) -> Result<Option<Vec<u8>>, ToolError> {
         if !self.validate_target()? {
             return Ok(None);
         }
-        self.parent.read(&self.name)
-            .map(Some)
-            .map_err(|error| io_failure("read existing file", &self.name, error))
+        let file = self
+            .parent
+            .open(&self.name)
+            .map_err(|error| io_failure("open existing file", &self.name, error))?;
+        let mut bytes = Vec::new();
+        file.take(maximum as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| io_failure("read existing file", &self.name, error))?;
+        if bytes.len() > maximum {
+            return Err(ToolError::execution_failed(format!(
+                "file '{}' exceeds the {maximum} byte input limit",
+                self.name
+            )));
+        }
+        Ok(Some(bytes))
+    }
+
+    /// Revalidate every original after the entire patch has been prepared.
+    /// This detects changed bases; replacement remains atomic per file only.
+    pub(super) fn validate_original(&self, expected: Option<&[u8]>) -> Result<(), ToolError> {
+        let current = self.previous_bytes()?;
+        if current.as_deref() != expected {
+            return Err(ToolError::execution_failed(format!(
+                "patch conflict: '{}' changed since preparation",
+                self.locator.display()
+            )));
+        }
+        Ok(())
     }
 
     pub(super) fn replace(&self, bytes: &[u8]) -> Result<(), ToolError> {
         self.validate_target()?;
-        let staging = format!(".pt-write-{}-{}.tmp", std::process::id(),
-            STAGING_SEQUENCE.fetch_add(1, Ordering::Relaxed));
-        let mut staged = self.parent.open_with(
-            &staging, OpenOptions::new().write(true).create_new(true),
-        ).map_err(|error| io_failure("create exclusive staging file", &self.name, error))?;
+        let staging = format!(
+            ".pt-write-{}-{}.tmp",
+            std::process::id(),
+            STAGING_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        );
+        let mut staged = self
+            .parent
+            .open_with(&staging, OpenOptions::new().write(true).create_new(true))
+            .map_err(|error| io_failure("create exclusive staging file", &self.name, error))?;
         let result = (|| {
             staged.write_all(bytes)?;
             staged.sync_all()?;
@@ -134,7 +176,8 @@ mod tests {
 
     fn root() -> PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "pt-workspace-file-{}-{}", std::process::id(),
+            "pt-workspace-file-{}-{}",
+            std::process::id(),
             STAGING_SEQUENCE.fetch_add(1, Ordering::Relaxed),
         ));
         fs::create_dir(&path).unwrap();
@@ -149,7 +192,10 @@ mod tests {
         file.replace(b"hello\n").unwrap();
         assert_eq!(file.previous_bytes().unwrap(), Some(b"hello\n".to_vec()));
         file.replace(b"replacement").unwrap();
-        assert_eq!(fs::read(root.join("new/deep/result.txt")).unwrap(), b"replacement");
+        assert_eq!(
+            fs::read(root.join("new/deep/result.txt")).unwrap(),
+            b"replacement"
+        );
         assert_eq!(fs::read_dir(root.join("new/deep")).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();
     }
@@ -157,11 +203,20 @@ mod tests {
     #[test]
     fn refuses_traversal_absolute_paths_and_file_parents() {
         let root = root();
-        for path in ["../escape", "one/../escape", "one/./escape", "/tmp/escape", "one\\escape", "dir/"] {
+        for path in [
+            "../escape",
+            "one/../escape",
+            "one/./escape",
+            "/tmp/escape",
+            "one\\escape",
+            "dir/",
+        ] {
             assert!(WorkspaceFile::prepare(&root, path, true).is_err(), "{path}");
         }
         fs::write(root.join("parent"), "file").unwrap();
-        let error = WorkspaceFile::prepare(&root, "parent/child", true).err().unwrap();
+        let error = WorkspaceFile::prepare(&root, "parent/child", true)
+            .err()
+            .unwrap();
         assert!(error.message.contains("parent"));
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();
@@ -206,7 +261,10 @@ mod tests {
         symlink(&outside, root.join("parent")).unwrap();
         file.replace(b"scoped bytes").unwrap();
         assert!(!outside.join("file").exists());
-        assert_eq!(fs::read(root.join("original-parent/file")).unwrap(), b"scoped bytes");
+        assert_eq!(
+            fs::read(root.join("original-parent/file")).unwrap(),
+            b"scoped bytes"
+        );
         fs::remove_dir_all(root).unwrap();
         fs::remove_dir_all(outside).unwrap();
     }

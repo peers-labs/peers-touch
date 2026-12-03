@@ -47,6 +47,7 @@ fn to_json(account: &auth_identity::AccountIdentity) -> serde_json::Value {
     let has_session = session_vault::account_has_restorable_session(account);
     json!({
         "id": account.id,
+        "actor_ptid": account.actor_ptid,
         "provider": account.provider,
         "provider_user_id": account.provider_user_id,
         "name": account.name,

@@ -393,7 +393,7 @@ fn validate_package_identity(
     {
         return Err("catalog package identity is invalid".to_string());
     }
-    if !matches!(package.package_type.as_str(), "agent" | "skill" | "mcp") {
+    if !matches!(package.package_type.as_str(), "agent" | "skill" | "mcp" | "plugin") {
         return Err(format!(
             "catalog package {} has unsupported type",
             package.package_id
@@ -429,6 +429,18 @@ fn scan_package(
     artifact: &[u8],
 ) -> Result<(&'static str, &'static str), String> {
     match package.package_type.as_str() {
+        "plugin" => {
+            if package.artifact_encoding != "json-base64" {
+                return Err("Plugin catalog artifacts must use json-base64".into());
+            }
+            let content = std::str::from_utf8(artifact)
+                .map_err(|_| "Plugin catalog artifact must be UTF-8".to_string())?;
+            let manifest = crate::application::plugins::parse_plugin_manifest(content, "catalog")?;
+            if manifest.plugin_id != package.package_id || manifest.version != package.version {
+                return Err("Plugin catalog identity does not match artifact".into());
+            }
+            Ok(("passed", "high"))
+        }
         "agent" => {
             if package.artifact_encoding != "protobuf-base64" {
                 return Err("Agent catalog artifacts must use protobuf-base64".to_string());
@@ -524,8 +536,56 @@ fn validate_relative_path(value: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    pub(crate) fn signed_plugin_catalog() -> (CatalogSourceRegistration, String) {
+        let key = SigningKey::from_bytes(&[19_u8; 32]);
+        let mut source = user_pinned_source();
+        source.public_key_base64 = BASE64_STANDARD.encode(key.verifying_key().as_bytes());
+        let artifact = crate::application::plugins::tests::sample_plugin();
+        let package = CatalogPackage {
+            package_id: "demo".into(), package_type: "plugin".into(), version: "1.0.0".into(),
+            name: "Demo Plugin".into(), description: "Constrained catalog tool".into(),
+            publisher_id: source.publisher_id.clone(), artifact_encoding: "json-base64".into(),
+            artifact_content_base64: BASE64_STANDARD.encode(artifact.as_bytes()),
+            artifact_sha256: format!("sha256:{}", hex::encode(Sha256::digest(artifact.as_bytes()))),
+            license: String::new(), homepage: String::new(), repository: String::new(),
+            keywords: vec![], revoked_at: None, trust_level: String::new(),
+            risk_level: String::new(), scan_verdict: String::new(), install_policy: String::new(),
+        };
+        let snapshot = CatalogSnapshotV1 {
+            schema_version: CATALOG_PAYLOAD_SCHEMA.into(), source_id: source.source_id.clone(),
+            publisher_id: source.publisher_id.clone(), revision: "plugin-fixture".into(),
+            generated_at: "2026-12-01T00:00:00Z".into(), revoked_at: None, packages: vec![package],
+        };
+        let payload = serde_json::to_vec(&snapshot).unwrap();
+        let mut signed = SIGNATURE_DOMAIN.to_vec();
+        signed.extend_from_slice(&payload);
+        let envelope = CatalogEnvelopeV1 {
+            schema_version: CATALOG_ENVELOPE_SCHEMA.into(),
+            payload_base64: BASE64_STANDARD.encode(&payload),
+            signing_key_id: source.signing_key_id.clone(),
+            signature_base64: BASE64_STANDARD.encode(key.sign(&signed).to_bytes()),
+        };
+        (source, serde_json::to_string(&envelope).unwrap())
+    }
+
+    #[test]
+    fn plugin_catalog_verifies_artifact_identity_and_manual_risk() {
+        let (source, envelope) = signed_plugin_catalog();
+        let catalog = verify_catalog(&source, &envelope).unwrap();
+        let package = &catalog.packages[0];
+        assert_eq!(package.package_type, "plugin");
+        assert_eq!(package.install_policy, INSTALL_CONFIRMATION_REQUIRED);
+        assert_eq!(package.risk_level, "high");
+        let artifact = package.artifact_bytes().unwrap();
+        let mut changed = package.clone();
+        changed.version = "2.0.0".into();
+        assert!(scan_package(&changed, &artifact).is_err());
+        assert!(verify_catalog(&source, &envelope.replace("payloadBase64", "payloadBase65")).is_err());
+    }
 
     fn user_pinned_source() -> CatalogSourceRegistration {
         CatalogSourceRegistration {

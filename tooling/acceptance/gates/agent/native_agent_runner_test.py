@@ -285,7 +285,7 @@ class NativeLiveProviderSetupTests(unittest.TestCase):
         return runner
 
     def test_live_workspace_setup_uses_restoring_dashboard_owner(self):
-        for journey in ("workspace-read", "workspace-diff", "workspace-command", "workspace-artifact"):
+        for journey in ("first-turn", "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact"):
             with self.subTest(journey=journey):
                 runner = self.runner(journey)
                 with mock.patch(
@@ -316,6 +316,15 @@ class NativeLiveProviderSetupTests(unittest.TestCase):
             "ark", "fixture-live-credential", runner.provider_base_url,
         )
         runner.dashboard.api.assert_not_called()
+
+    def test_first_turn_without_a_supplied_key_only_grants_the_existing_model(self):
+        runner = self.runner("first-turn")
+        runner.provider_key = ""
+        runner.dashboard = mock.Mock()
+        runner.configure_provider()
+        runner.dashboard.prepare_existing_live_provider.assert_not_called()
+        runner.dashboard.grant_existing_model.assert_called_once_with("ark", "original-model")
+        runner.harness.assert_called_once_with("reconcileChatSuiteModelProjection")
 
     def test_required_provider_journey_retains_its_original_setup(self):
         runner = self.runner("attachment")

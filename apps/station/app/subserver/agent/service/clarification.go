@@ -26,8 +26,8 @@ type clarificationBrowser struct {
 func (r *ToolRegistryService) registerClarificationTool() {
 	r.Register(&domain.ToolDefinition{
 		Name:        clarificationToolName,
-		Description: "Ask the user and wait for their answer. For login or other human browser work, supply browser with the existing session_id and tab_id. The user takes control of that same browser, then explicitly returns it. After return, take a new browser_screenshot before any page action; never request login credentials in the answer.",
-		JSONSchema:  json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":4000},"choices":{"type":"array","maxItems":12,"items":{"type":"string","minLength":1,"maxLength":500}},"browser":{"type":"object","properties":{"session_id":{"type":"string","minLength":1},"tab_id":{"type":"string","minLength":1}},"required":["session_id","tab_id"],"additionalProperties":false}},"required":["prompt"],"additionalProperties":false}`),
+		Description: builtinDescription(clarificationToolName),
+		JSONSchema:  builtinSchema(clarificationToolName),
 		Handler: func(context.Context, *domain.ToolCallMeta, json.RawMessage) (*domain.ToolResult, error) {
 			return nil, invalidToolState("clarification requires a committed ToolBatch answer")
 		},

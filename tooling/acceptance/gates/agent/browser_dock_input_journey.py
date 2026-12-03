@@ -20,7 +20,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from tooling.acceptance.drivers.native.base import MouseAction
 from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
 from tooling.acceptance.gates.agent.browser_dock_fixture import (
-    admit_browser_topic, browser_station_sessions, close_browser_tab, open_browser_tab,
+    admit_browser_topic, browser_station_sessions, close_browser_tab, open_browser_tab, send_browser_topic_turn,
 )
 from tooling.acceptance.gates.agent.clarification_restore_journey import capture_call, choose_fixture_model
 from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney, JourneyError, require, wait_until
@@ -35,7 +35,7 @@ def run_browser_dock_input(runner: AgentNativeJourney) -> None:
     marker = secrets.token_hex(5)
     path = f"/u24-{marker}"
     title = f"U24 Browser {marker}"
-    expected = {"note": f"dock{marker}", "confirmed": True}
+    expected = {"note": "clac", "confirmed": True}
     posts: list[dict[str, Any]] = []
     body = f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>{title}</title>
     <style>
@@ -126,6 +126,21 @@ def cleanup_retained_browser_fixture(runner: AgentNativeJourney) -> None:
     if agent_id and runner.station_agent_absent(agent_id):
         runner.station_readback["retainedBrowserFixtureCleanup"] = {"alreadyAbsent": True, **owned}
         return
+    if agent_id:
+        require(runner.station_agent(agent_id).get("title") == owned["title"],
+                "Retained Browser fixture changed ownership; cleanup refused")
+        preview = runner.invoke_readback_command("agents_delete_preview", {"id": agent_id})
+        if not preview.get("blockers"):
+            # Disposable reset retains Agent definitions but removes their
+            # Turns. The original deletion owner can retire that exact fixture
+            # without requiring diagnostics from an already removed Turn.
+            runner.invoke_readback_command("agents_delete", {
+                "id": agent_id, "expected_scope_hash": preview.get("scopeHash") or preview.get("scope_hash"),
+            })
+            wait_until(lambda: runner.station_agent_absent(agent_id),
+                       "reset retained Browser fixture removed", timeout=15)
+            runner.station_readback["retainedBrowserFixtureCleanup"] = {**owned, "preview": preview}
+            return
     replay = turn_diagnostics(runner, owned)
     require(replay.get("turnId") == owned["turnId"]
             and replay.get("conversationId") == owned["conversationId"]
@@ -225,12 +240,14 @@ def exercise_tab(
     runner: AgentNativeJourney, url: str, title: str, saved: str, expected: dict[str, Any],
     posts: list[dict[str, Any]],
 ) -> tuple[str, str]:
-    agent, topic = admit_browser_topic(runner)
+    agent, topic = admit_browser_topic(runner, draft_only=True)
+    draft = topic
     tab_id = open_browser_tab(runner, url)
 
     def owned_station_row() -> dict[str, Any] | None:
         rows = browser_station_sessions(runner, topic)
-        return next((row for row in rows if row["conversationId"] == topic and any(
+        owner = "" if topic.startswith("draft:") else topic
+        return next((row for row in rows if row["conversationId"] == owner and any(
             tab["tabId"] == tab_id for tab in row.get("tabs", [])
         )), None)
 
@@ -282,14 +299,20 @@ def exercise_tab(
         runner.screenshots["dock-before-input"] = runner.driver.get_screenshot_as_png()
 
         def native_input() -> None:
+            from tooling.acceptance.drivers.native import NativeKey
+
             click_page_control(runner, first, controls[("input", "text")])
             wait_until(lambda: "focusin:note" in runner.invoke_readback_command(
                 "browser_snapshot", readback,
             )["text"], "Dock click focuses the fixture note", timeout=5)
-            keys = ActionChains(runner.driver)
-            for char in expected["note"]:
-                keys.send_keys(char).pause(0.05)
-            keys.perform()
+            runner.driver.execute_script("""
+              window.__PT_BROWSER_NATIVE_KEYS__ = [];
+              document.querySelector('[data-pt-browser-frame]').addEventListener('keydown', event => {
+                window.__PT_BROWSER_NATIVE_KEYS__.push({key: event.key, trusted: event.isTrusted});
+              });
+            """)
+            for key in (NativeKey.C, NativeKey.L, NativeKey.A, NativeKey.C):
+                runner.press_native_key(key)
             wait_until(lambda: any(el["name"] == expected["note"] for el in runner.invoke_readback_command(
                 "browser_snapshot", readback,
             )["elements"]), "native keyboard populates the fixture note", timeout=5)
@@ -300,6 +323,10 @@ def exercise_tab(
             click_page_control(runner, first, controls[("button", "submit")])
             wait_until(lambda: posts, "real test server receives Dock form submission", timeout=12)
             require(posts == [expected], "Page server did not receive exactly the input typed in the Dock")
+            observed = runner.driver.execute_script("return window.__PT_BROWSER_NATIVE_KEYS__;")
+            require("".join(row["key"] for row in observed if row["trusted"]) == expected["note"],
+                    "Browser text was not typed through the native Desktop keyboard")
+            runner.dom_evidence["browserNativeKeys"] = observed
 
         try:
             runner.step("operate_via_native_dock", native_input)
@@ -335,7 +362,32 @@ def exercise_tab(
                 and row_before["lease"] == row_after["lease"]
                 and row_before["lease"] in (1, "BROWSER_CONTROL_LEASE_AGENT"),
                 "Browser control lease behavior changed; inspect the new control contract before classifying it")
+        require(runner.runtime_snapshot().get("currentSessionKey") == draft
+                and row_before["conversationId"] == row_after["conversationId"] == "",
+                "The Browser operated only after a chat had already been created")
+        runner.screenshots["browser-input-before-chat"] = runner.driver.get_screenshot_as_png()
+        turn = runner.step("promote_original_browser_draft_native", lambda: send_browser_topic_turn(
+            runner, "Keep this original browser page when creating the Topic.",
+        ))
+        topic = turn["conversationId"]
+        require(topic and topic != draft and not topic.startswith("draft:"),
+                "The original draft did not become a persisted Topic")
+        promoted = wait_until(owned_station_row, "same Browser session bound to the original new Topic", timeout=15)
+        preserved = runner.invoke_readback_command("browser_snapshot", readback)
+        require(promoted["sessionId"] == session_id
+                and promoted["deviceId"] == row_before["deviceId"]
+                and preserved["tab"]["tabId"] == tab_id
+                and saved in preserved["text"] and posts == [expected],
+                "Creating the Topic replaced the Browser tab or lost the entered form")
+        runner.dom_evidence["browserDraftPromotion"] = {
+            "draft": draft, "conversationId": topic, "sessionId": session_id, "tabId": tab_id,
+        }
+        runner.screenshots["browser-same-tab-after-chat"] = runner.driver.get_screenshot_as_png()
+        runner.assertions.append({"id": "agent.browser.native-input-before-chat", "status": "pass"})
     finally:
+        current = runner.runtime_snapshot().get("currentSessionKey")
+        if isinstance(current, str) and current:
+            topic = current
         close_browser_tab(runner, topic, tab_id)
         if readback:
             closed = runner.step("reject_closed_tab_and_session", lambda: runner.invoke_readback_command(
@@ -494,6 +546,16 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
                 "Use one browser tool per call and refresh snapshot refs if an action changes them.",
                 "same-task human browser handoff")
             runner.click_visible("[data-pt-agent-composer-send]", "ask the real model to wait for human sign in")
+            def admitted() -> dict[str, Any] | None:
+                runtime = runner.runtime_snapshot()
+                current = runtime.get("operation") or {}
+                return current if current.get("turnId") and current["turnId"] != prior_turn \
+                    and runtime["currentSessionKey"] == topic else None
+            turn = wait_until(admitted, "original Browser task is admitted", timeout=15)
+            runner.station_readback["browserHandoffIdentity"] = {
+                "agentId": agent, "conversationId": topic, "turnId": turn["turnId"],
+                "runId": runner.runtime_manifest["runId"], "title": runner.station_agent(agent)["title"],
+            }
             question = runner.wait_visible_element("[data-pt-agent-browser-handoff]",
                 "real model's durable browser handoff", attributes=("data-pt-agent-browser-handoff",), timeout=90)
             request_id = question["attributes"]["data-pt-agent-browser-handoff"]
@@ -636,6 +698,30 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
             ])
     except Exception as error:
         runner.journey_evidence["browserHandoffFirstFailure"] = str(error)
+        runner.station_readback["browserHandoffFailureSnapshot"] = runner.runtime_snapshot()
+        if turn:
+            runner.station_readback["browserHandoffFailureTurn"] = turn_diagnostics(runner, turn)
+        runner.dom_evidence["browserHandoffFailure"] = runner.driver.execute_script("""
+          const selectors = [
+            '[data-pt-agent-browser-handoff]', '[data-pt-agent-message-id]',
+            '[data-pt-agent-ordered-reading]', '[data-pt-agent-tool-call]',
+          ];
+          return {
+            viewport: { width: innerWidth, height: innerHeight },
+            elements: selectors.flatMap(selector => Array.from(document.querySelectorAll(selector)).map(el => {
+              const rect = el.getBoundingClientRect();
+              const style = getComputedStyle(el);
+              return { selector, attributes: Object.fromEntries(Array.from(el.attributes)
+                .filter(attr => attr.name.startsWith('data-pt-')).map(attr => [attr.name, attr.value])),
+                rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+                display: style.display, visibility: style.visibility, opacity: style.opacity };
+            })),
+            scroll: Array.from(document.querySelectorAll('div')).filter(el =>
+              el.scrollHeight > el.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY))
+              .map(el => ({ className: el.className, top: el.scrollTop,
+                height: el.clientHeight, contentHeight: el.scrollHeight })),
+          };
+        """)
         runner.screenshots["handoff-first-failure-before-cleanup"] = runner.driver.get_screenshot_as_png()
         raise
     finally:
@@ -648,8 +734,9 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
         try:
             if tab_id:
                 terminal = (runner.runtime_snapshot().get("operation") or {}).get("status") in {"completed", "failed", "cancelled"}
-                if request_id and not terminal:
+                if turn and not terminal:
                     try:
+                        require(request_id is not None, "No Browser wait is available for an end decision")
                         runner.click_visible('[data-pt-agent-browser-control="end"]', "end only this failed test's pending task")
                         wait_until(lambda: turn is not None and turn_diagnostics(runner, turn).get("status")
                                    in {11, 12, 13, 14},

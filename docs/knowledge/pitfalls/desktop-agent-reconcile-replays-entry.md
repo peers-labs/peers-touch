@@ -3,8 +3,11 @@ kind: pitfall
 title: Agent background reconciliation must not replay page entry
 status: active
 owns:
+  - apps/station/app/subserver/agent/handler/event_stream_handler.go
+  - apps/station/app/subserver/agent/handler/event_stream_handler_test.go
   - apps/desktop/src/runtimes/agentCapabilityRuntime.ts
   - apps/desktop/src/runtimes/agentTopicRuntime.ts
+  - apps/desktop/src/runtimes/chatTurnReading.ts
   - apps/desktop/src/store/agent.ts
   - apps/desktop/src/store/agentTopics.ts
   - apps/desktop/src/store/chat.ts
@@ -25,6 +28,10 @@ An idle Native Agent workbench feels periodically refreshed even though its
 document and page root survive. Topic actions disappear into synchronization
 feedback and current history is repeatedly republished.
 
+A background process can also complete a fresh Turn while the viewport still
+shows its producing Turn. Station has committed the reply, but periodic-only
+Topic discovery leaves it absent until the next timer tick.
+
 ## Root cause
 
 Capability and evaluation timers both reload the Agent roster. Allocating an
@@ -37,6 +44,17 @@ replaces the established Topic action strip.
 Composer feedback also overrode the ready admission state with checking while
 warmup read capabilities for an Agent with no enabled bindings. Missing
 readiness snapshots made each background request toggle the badge color.
+
+The existing Agent event stream carried Turn lifecycle events, but its consumer
+only refreshed capability authority. Queue polling covered visible pending
+operations, so a new background Turn that quickly left FIFO had no immediate
+message-discovery path. Joining an in-flight read without marking invalidation
+could also swallow a completion that occurred after that read's snapshot.
+
+The native POST subscription wrote connection and event frames without flushing
+the existing HTTP response. Its command returned a stream identity, but the
+consumer received no event before the proxy returned 502. A working separate
+GET transport did not prove the POST transport used by Desktop.
 
 ## Mitigation
 
@@ -52,6 +70,32 @@ Checking feedback applies only when admission is unresolved or a save is in
 progress. A ready model-only composer retains its admission state while
 capability discovery runs.
 
+The same bounded native Agent streams publish scoped Topic invalidations for
+Turn lifecycle and connection events. The Topic runtime refreshes its current
+authoritative projection, and the original reading runtime consumes the
+synchronized Turn's original events. An invalidation during a read requires one
+trailing read. Capture Actor, Station and Session epoch values before awaiting;
+Agent selection generations retire A → B → A work. Keep periodic recovery,
+without additional page effects, streams, synthetic messages or admissions.
+
+An accepted Topic model save retains Station's new Conversation version and
+update time. The existing Topic runtime projects that advancing revision into
+the selected chat session synchronously; retry must not wait for a timer or
+reload the whole history to obtain it. Account/reset fences, current Agent/Topic
+ownership, revision ordering and subscription lifetime remain mandatory.
+The Native update boundary omits untouched optional fields so a model-only save
+does not send unrelated title, description, metadata or branch updates.
+
+The reading owner keeps reasoning and other unchanged-row events in the same
+bounded publication buffer as text. Replaying an event burst must retain all
+original sequences without dispatching a React update for each thinking token.
+Changed rows, attempt/lifecycle boundaries and replay fences flush the buffer.
+
+The original POST handler uses the existing checked SSE writer for connection,
+error, replay and live frames, and flushes idle heartbeats. A failed write or
+flush returns immediately and releases the original subscription. Keep the
+same event serialization, native channel and bounded consumer ownership.
+
 ## How to detect a recurrence
 
 Run the Agent native Topic Journey across at least two real reconciliation
@@ -65,3 +109,25 @@ replacing a node or changing its geometry.
 Check `agentTopicRuntime.test.ts`, `agent.test.ts`, `agentTopics.test.ts` and
 `chatMerge.test.ts` for duplicate reads and unchanged projection identity.
 Source checks alone do not prove Native continuity.
+
+The model-save tests require an advancing accepted version before immediate
+Retry and reject older or retired responses without another history read.
+The native Conversation update test inspects the actual transport request:
+absent fields stay absent and explicitly supplied empty values remain in the
+request. Station retains ownership of mutation semantics.
+The reading-owner burst test requires one publication for the full reasoning
+burst, complete original events and the subsequent text/terminal flush.
+The original first-turn native Journey must repair its same Provider, select
+the model and Retry the unchanged failed Turn without reloading the Topic.
+
+The original U05 process-exit follow-up must become visible within its unchanged
+30-second native wait without a user send. Preserve original process output,
+fresh Turn identity and zero user-message creation. The Topic/runtime tests
+require immediate and trailing reads, reject foreign and retired scopes, and
+retain the 60-second dropped-event backstop.
+
+`TestAgentSubscribeFlushesConnectionAndOriginalTurnEvents` must observe the
+connection and original lifecycle frames while the subscription remains open.
+The invalid-request and disconnected-transport tests require flushed errors
+and immediate release. Run these with `go test -race`; a native subscription
+command's successful return is insufficient evidence of event delivery.

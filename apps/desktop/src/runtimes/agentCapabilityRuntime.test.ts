@@ -7,6 +7,7 @@ import {
   resolvePinnedClientCapabilitySessionId,
   selectActiveCapabilitySession,
   selectAuthorityStreamAgentIds,
+  topicInvalidationFromAgentEvent,
 } from './agentCapabilityRuntime';
 
 type CapabilitySession = AgentCapabilitySessionList['sessions'][number];
@@ -141,6 +142,41 @@ describe('authorityEventAgentId', () => {
       event: 'agent.updated',
       data: { payload: { agent_id: 'agent-1' } },
     })).toBe('');
+  });
+});
+
+describe('topicInvalidationFromAgentEvent', () => {
+  const scope = { actorPtid: 'ptid:actor', stationPeerId: 'station-1', sessionEpoch: 1, agentId: 'agent-1' };
+  const original = {
+    streamId: 'stream-1', agentId: scope.agentId, event: 'agent.turn.completed',
+    data: { payload: { turn_id: 'turn-1', conversation_id: 'topic-1' } },
+  };
+
+  it('projects lifecycle and reconnect hints without fabricating an execution or message', () => {
+    expect(topicInvalidationFromAgentEvent(original, scope)).toEqual({
+      ...scope, event: original.event, conversationId: 'topic-1',
+    });
+    expect(topicInvalidationFromAgentEvent({ ...original, event: 'connected', data: {} }, scope))
+      .toEqual({ ...scope, event: 'connected' });
+    for (const event of ['agent.turn.failed', 'agent.turn.cancelled']) {
+      expect(topicInvalidationFromAgentEvent({
+        ...original, event, data: { payload: { turn_id: 'turn-1' } },
+      }, scope)).toEqual({ ...scope, event, conversationId: undefined });
+    }
+  });
+
+  it.each([
+    { agentId: 'other-agent' },
+    { event: 'agent.authority.invalidated' },
+    { data: { payload: [] } },
+    { data: { payload: { conversation_id: 'topic-1' } } },
+    { data: { payload: { turn_id: 'turn-1' } } },
+    { data: { ...original.data, actor_ptid: 'ptid:other' } },
+    { data: { ...original.data, agent_id: 'other-agent' } },
+    { data: { ...original.data, metadata: { agent_id: 'other-agent' } } },
+    { data: { ...original.data, event_type: 'agent.turn.started' } },
+  ])('rejects malformed or foreign notification identity: %j', (override) => {
+    expect(topicInvalidationFromAgentEvent({ ...original, ...override }, scope)).toBeNull();
   });
 });
 

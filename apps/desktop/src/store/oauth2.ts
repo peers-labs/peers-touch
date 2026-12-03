@@ -1,5 +1,5 @@
 import { createDesktopStore } from './createDesktopStore';
-import { api, type OAuth2ProviderSummary, type OAuth2Connection } from '../services/desktop_api';
+import { api, AuthCommandException, type OAuth2ProviderSummary, type OAuth2Connection } from '../services/desktop_api';
 import type { AccessDecision } from '../services/accessGate';
 import { EVENT, eventBus } from '../kernel/events';
 
@@ -9,6 +9,12 @@ const LOOPBACK_POLL_INTERVAL_MS = 1000;
 const delay = (durationMs: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, durationMs));
 
+function loopbackFailure(polled: Awaited<ReturnType<typeof api.oauth2PollLoopback>>): Error {
+  return polled.failure
+    ? new AuthCommandException(polled.failure)
+    : new Error(polled.error || 'oauth authorization failed');
+}
+
 async function waitForAcknowledgement(
   sessionId: string,
   expiresAt: number,
@@ -17,7 +23,7 @@ async function waitForAcknowledgement(
     const polled = await api.oauth2PollLoopback(sessionId);
     if (polled.completed) {
       if (polled.status === 'completed') return;
-      throw new Error(polled.error || 'oauth authorization failed');
+      throw loopbackFailure(polled);
     }
     await delay(LOOPBACK_POLL_INTERVAL_MS);
   }
@@ -207,7 +213,7 @@ export const useOAuth2Store = createDesktopStore<OAuth2Store>('oauth2', (set, ge
               void finish(undefined, polled.access_decision);
               return;
             }
-            const pollError = polled.status === 'completed' ? undefined : (polled.error || 'oauth authorization failed');
+            const pollError = polled.status === 'completed' ? undefined : loopbackFailure(polled);
             if (!pollError) {
               set({
                 completedLoopbackSessionId: session_id,
@@ -215,7 +221,7 @@ export const useOAuth2Store = createDesktopStore<OAuth2Store>('oauth2', (set, ge
                 pendingLoopbackExpiresAt: null,
               });
             }
-            void finish(pollError ? new Error(pollError) : undefined);
+            void finish(pollError);
           }
         } catch (error) {
           set({

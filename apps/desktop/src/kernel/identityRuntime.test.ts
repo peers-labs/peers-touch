@@ -444,7 +444,10 @@ describe('identityRuntime account switch ordering', () => {
 
   it('cleans the old actor projection before activating a PIN-unlocked session', async () => {
     mocks.accountUnlock.mockImplementationOnce(async () => {
-      expect(identityRuntime.getSnapshot().phase.kind).toBe('resolvingSession');
+      expect(identityRuntime.getSnapshot().phase).toEqual({
+        kind: 'pinGate',
+        accountId: 'local-account-new',
+      });
       mocks.order.push('unlock');
       return {
         actor_ptid: 'ptid:person:new',
@@ -484,6 +487,34 @@ describe('identityRuntime account switch ordering', () => {
       kind: 'pinGate',
       accountId: 'local-account-new',
     });
+  });
+
+  it('keeps the PIN surface mounted while Native verification is pending and fails', async () => {
+    let rejectUnlock!: (error: Error) => void;
+    mocks.accountUnlock.mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectUnlock = reject;
+    }));
+    const phases: string[] = [];
+    const unsubscribe = identityRuntime.subscribe(() => {
+      phases.push(identityRuntime.getSnapshot().phase.kind);
+    });
+    try {
+      const pending = identityRuntime.unlockWithPin('local-account-new', '00000000');
+      const rejected = pending.catch(error => error);
+      expect(identityRuntime.getSnapshot().lifecycle.state).toBe('onboarding');
+      expect(identityRuntime.getSnapshot().phase).toEqual({
+        kind: 'pinGate',
+        accountId: 'local-account-new',
+      });
+      rejectUnlock(new Error('incorrect PIN'));
+      expect(await rejected).toEqual(new Error('incorrect PIN'));
+      expect(phases).not.toContain('resolvingSession');
+      expect(identityRuntime.getSnapshot().lifecycle.state).toBe('onboarding');
+      expect(mocks.runIdentityPipeline).not.toHaveBeenCalled();
+      expect(mocks.stationBindingComplete).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('clears the authenticated projection when native detached before failing', async () => {
