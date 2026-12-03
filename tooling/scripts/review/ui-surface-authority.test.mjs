@@ -14,7 +14,7 @@ import {
 import { uiSurfaceAuthorityPlugin } from './ui-surface-vite.mjs';
 import { scan } from './primitive-layer-guard.mjs';
 import { DESIGN_PHILOSOPHY, philosophySourceDigest } from './ui-surface-philosophy.mjs';
-import { parseSource, sourceChecker, sourceImports } from './ui-surface-source.mjs';
+import { cssImports, parseSource, sourceChecker, sourceImports } from './ui-surface-source.mjs';
 
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 const { build, createServer } = await import(pathToFileURL(require.resolve('vite')));
@@ -234,6 +234,21 @@ test('warm source parsing and binding reject same-size edits with unchanged time
   assert.equal(verifySurfaceAuthority(f.root).length, 1);
 });
 
+test('complete surface graphs retain warm ASTs without caching admission', t => {
+  const f = fixture(t);
+  for (let index = 0; index < 140; index++) {
+    f.write(`packages/ui/example/surface/part-${index}.ts`, `export const part = ${index};`);
+  }
+  f.approveSynthetic();
+  verifySurfaceAuthority(f.root);
+  const before = parseSource(f.root, f.surface.production.adapter);
+  verifySurfaceAuthority(f.root);
+  assert.equal(parseSource(f.root, f.surface.production.adapter), before);
+  rewritePreservingMetadata(f, f.surface.production.adapter,
+    f.adapter.replace('<Surface />', '<SurfacE />'));
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_ADAPTER_REIMPLEMENTED/);
+});
+
 test('warm import discovery isolates modes and caller mutations; resolution uses current files', t => {
   const f = fixture(t);
   f.write(f.surface.production.entryChain[0],
@@ -252,6 +267,16 @@ test('warm import discovery isolates modes and caller mutations; resolution uses
   fs.unlinkSync(path.join(f.root, 'apps/desktop/src/Adapter'));
   f.write(f.surface.production.entryChain[0], '// original import removed');
   assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_ENTRY_DISCONNECTED/);
+});
+
+test('warm CSS import discovery reads changed content and isolates caller mutations', () => {
+  const relative = 'surface.css';
+  const before = '@import "./a.css"; .surface { color: red; }';
+  cssImports(before, relative).push('./private.css');
+  assert.deepEqual(cssImports(before, relative), ['./a.css']);
+  assert.deepEqual(cssImports(before.replace('./a.css', './b.css'), relative), ['./b.css']);
+  assert.throws(() => cssImports('.surface {', relative), /Unclosed block/);
+  assert.deepEqual(cssImports(before, relative), ['./a.css']);
 });
 
 test('warm style facts remain bound to current AST and dedicated host role', t => {

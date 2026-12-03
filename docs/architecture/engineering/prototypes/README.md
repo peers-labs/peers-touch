@@ -368,21 +368,21 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-5803ebd789f496935827c9a3",
-        "revision": 38,
+        "revision": 42,
         "request": "用户否决启动动画：必须沿用原有 Logo 并保持其中心位置，查明实际卡住原因；启动与唤醒均须在真实原生路径验证。",
         "requestRef": "desktop-boot-logo-rejection-20261203",
         "review": {
-          "sourceDigest": "5e6c0a32a5c9849a853bf38a3d8690e921b1976ae2b92953d4cba8559bccb835",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-          "target": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。"
+          "sourceDigest": "2f5ecb501774b071e1f4daefdd896c483790f6ec4762f3a6bd3b0307451102ec",
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-authority-cache-tests.log; /tmp/pt-android-authority-cache-tests.log",
+          "target": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。\n启动排查确认完整门禁依赖图读取132份源码，128份AST缓存每次淘汰后重复解析112份。既有内容绑定缓存扩至256，并按当前内容复用CSS import语法结果；仍逐次读取当前源码、核对目录与import解析，不缓存放行结论。42项原始门禁及新增完整依赖图/CSS回归通过，同尺寸同时间戳修改、链接替换与新目录仍被拒绝。Auth共享HTML、Logo、连续旋转与PIN交互均未改动，沿用本轮已打开的完整原型证据；上轮原生仍在30.4秒触发超时，本轮继续原生复验，未升级旧证明。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "根据本轮独立审查修复，复核既有呈现及当前合同后放行。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-        "sourceDigest": "5e6c0a32a5c9849a853bf38a3d8690e921b1976ae2b92953d4cba8559bccb835",
+        "request": "启动排查确认完整门禁依赖图读取132份源码，128份AST缓存每次淘汰后重复解析112份。既有内容绑定缓存扩至256，并按当前内容复用CSS import语法结果；仍逐次读取当前源码、核对目录与import解析，不缓存放行结论。42项原始门禁及新增完整依赖图/CSS回归通过，同尺寸同时间戳修改、链接替换与新目录仍被拒绝。Auth共享HTML、Logo、连续旋转与PIN交互均未改动，沿用本轮已打开的完整原型证据；上轮原生仍在30.4秒触发超时，本轮继续原生复验，未升级旧证明。",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-authority-cache-tests.log; /tmp/pt-android-authority-cache-tests.log",
+        "sourceDigest": "2f5ecb501774b071e1f4daefdd896c483790f6ec4762f3a6bd3b0307451102ec",
         "feedbackId": "feedback-5803ebd789f496935827c9a3",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
@@ -391,7 +391,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/modules/auth/desktop.md"
           ],
           "sourceDigest": "6714859c3b53ea5d83d7fdbd1bf900ebab0bdf7f9322b1d834a4813c9072c6b9",
-          "judgment": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。"
+          "judgment": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。\n启动排查确认完整门禁依赖图读取132份源码，128份AST缓存每次淘汰后重复解析112份。既有内容绑定缓存扩至256，并按当前内容复用CSS import语法结果；仍逐次读取当前源码、核对目录与import解析，不缓存放行结论。42项原始门禁及新增完整依赖图/CSS回归通过，同尺寸同时间戳修改、链接替换与新目录仍被拒绝。Auth共享HTML、Logo、连续旋转与PIN交互均未改动，沿用本轮已打开的完整原型证据；上轮原生仍在30.4秒触发超时，本轮继续原生复验，未升级旧证明。"
         }
       }
     },

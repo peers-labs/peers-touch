@@ -9,7 +9,8 @@ export const unparen = node => ts.isParenthesizedExpression(node) ? unparen(node
 const sources = new Map();
 const checkers = new WeakMap();
 const sourceDependencies = new WeakMap();
-const sourceLimit = 128;
+const sourceLimit = 256;
+const cssDependencies = new Map();
 let readScope;
 
 /** One synchronous audit reads each input once. The next audit reads fresh bytes. */
@@ -126,13 +127,22 @@ export function sourceImports(ast, { runtimeOnly = false } = {}) {
 }
 
 export function cssImports(text, relative) {
+  const previous = cssDependencies.get(relative);
+  if (previous?.text === text) {
+    cssDependencies.delete(relative);
+    cssDependencies.set(relative, previous);
+    return [...previous.imports];
+  }
   const imports = [];
   postcss.parse(text, { from: relative }).walkAtRules(/^import$/i, rule => {
     const match = rule.params.match(/^\s*(?:url\(\s*(?:(["'])(.*?)\1|([^)\s]+))\s*\)|(["'])(.*?)\4)/i);
     if (!match) reject('UI_SURFACE_DYNAMIC_DEPENDENCY', `${relative}: ${rule.params}`);
     imports.push(match[2] ?? match[3] ?? match[5]);
   });
-  return imports;
+  cssDependencies.delete(relative);
+  cssDependencies.set(relative, { text, imports });
+  if (cssDependencies.size > sourceLimit) cssDependencies.delete(cssDependencies.keys().next().value);
+  return [...imports];
 }
 
 /** Follow dedicated local dependencies; package primitives retain their own contract. */
