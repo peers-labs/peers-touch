@@ -18,6 +18,7 @@ const lynxClientPath = require.resolve('@lynx-js/web-core/client.prod.js')
 const lynxStaticSourceDir = path.resolve(path.dirname(lynxClientPath), '..')
 const isEvidenceRuntime =
   process.env.PT_DESKTOP_E2E === 'true'
+  || process.env.VITE_ACCEPTANCE_HARNESS === '1'
   || Boolean(process.env.VITE_RUNTIME_EVIDENCE_HARNESS)
 
 // Dev proxy target: the Profile Station channel wins, then an external
