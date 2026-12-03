@@ -30,6 +30,10 @@ accept editable text. Queue editing reuses the conversation composer.
 The Agent roster search, Topic rail search and inline Topic rename are also
 part of this inventory. Rename settles once: Enter commits, Escape cancels,
 and their following blur cannot submit another command.
+Agent Profile name and introduction use the same public inline-edit fields.
+Their header slots remain 38px and 64px high; long drafts scroll within those
+slots without moving the section tabs. The existing profile store retains
+draft and blur-save ownership.
 
 > Status: Desktop platform-level contract.
 > Audience: Desktop Chat implementers, reviewers, and AI agents.

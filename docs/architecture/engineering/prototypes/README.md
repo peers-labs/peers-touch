@@ -691,8 +691,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:GPT6",
         "request": "同类快捷编辑沿用读态文字槽的宽高、字体、对齐，保留图标、动作槽和相邻元数据；长草稿在槽内滚动，统一公共inline-edit圆角焦点；聊天顶部保持只读。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. Current compact light group-name, dark description and dark Topic screenshots visually reviewed. Production adapters retain existing commands; Native interaction follows this checkpoint and is not claimed by prototype evidence.",
-        "sourceDigest": "0e6623d5b8497525b2b4fa733643660cb2097cf49c54aa58c202fa33ea0be07c",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/profile.json: current public Profile fields retain 38/64px slots and tabs at 1200/760 light/dark. Current compact light group-name, dark description, dark Topic and compact dark Profile screenshots visually reviewed. Production adapters retain existing commands; Native interaction is separate evidence. Legacy Agent Profile is not registered as a complete shared presentation; this admission records the reviewed public primitive repair target and does not claim complete-surface enforcement there.",
+        "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
         "feedbackId": "feedback-95382a9fbe797b0a1a8d59ad",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -701,18 +701,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/chat-layout-contract.md",
             "docs/client/common/ui-identity/components.md"
           ],
-          "sourceDigest": "db11a967f4275f8c0a3e5f23bf9e76423b1a8c77b85d5bcbe1d73db721c14501",
+          "sourceDigest": "5e4aba3147d592c18c6414b674cc14cfcdce17af83098032a9b6fe80aea77754",
           "judgment": "原型实测两态共用文字槽、相邻内容无位移且字体相同。原生持久化命令及权限留在原宿主，不增加顶部入口；公共字段持有焦点样式，页面不画第二套边框。"
         }
       },
       "feedback": {
         "id": "feedback-95382a9fbe797b0a1a8d59ad",
-        "revision": 19,
+        "revision": 21,
         "request": "编辑态挤压下方且风格不符；统一同类快捷编辑的稳定几何、字体与公共焦点效果",
         "requestRef": "user:quick-edit:c42db9a7-97d3-4477-96fd-d9050a227b50",
         "review": {
-          "sourceDigest": "0e6623d5b8497525b2b4fa733643660cb2097cf49c54aa58c202fa33ea0be07c",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. Current compact light group-name, dark description and dark Topic screenshots visually reviewed. Production adapters retain existing commands; Native interaction follows this checkpoint and is not claimed by prototype evidence.",
+          "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/profile.json: current public Profile fields retain 38/64px slots and tabs at 1200/760 light/dark. Current compact light group-name, dark description, dark Topic and compact dark Profile screenshots visually reviewed. Production adapters retain existing commands; Native interaction is separate evidence. Legacy Agent Profile is not registered as a complete shared presentation; this admission records the reviewed public primitive repair target and does not claim complete-surface enforcement there.",
           "target": "同类快捷编辑沿用读态文字槽的宽高、字体、对齐，保留图标、动作槽和相邻元数据；长草稿在槽内滚动，统一公共inline-edit圆角焦点；聊天顶部保持只读。"
         }
       }
