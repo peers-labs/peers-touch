@@ -62,12 +62,14 @@ type ChannelBinding struct {
 	// of the unique identity so the same actor may connect several apps.
 	ProviderAppID string `gorm:"column:provider_app_id;not null;type:varchar(128);uniqueIndex:uq_channel_binding_identity,priority:3"`
 	// Domain is the platform API domain; empty means the provider default.
-	Domain      string `gorm:"column:domain;not null;default:'';type:varchar(128);uniqueIndex:uq_channel_binding_identity,priority:4"`
-	Name        string `gorm:"not null;default:'';type:varchar(255)"`
-	Description string `gorm:"type:text"`
-	Region      string `gorm:"not null;default:'feishu';type:varchar(32)"`
-	AppMode     string `gorm:"column:app_mode;not null;default:'custom';type:varchar(32)"`
-	IsDefault   bool   `gorm:"column:is_default;not null;default:false;index:idx_channel_binding_default"`
+	Domain          string `gorm:"column:domain;not null;default:'';type:varchar(128);uniqueIndex:uq_channel_binding_identity,priority:4"`
+	Name            string `gorm:"not null;default:'';type:varchar(255)"`
+	Description     string `gorm:"type:text"`
+	Region          string `gorm:"not null;default:'feishu';type:varchar(32)"`
+	AppMode         string `gorm:"column:app_mode;not null;default:'custom';type:varchar(32)"`
+	Authentication  int32  `gorm:"not null;default:1"`
+	ServiceIdentity string `gorm:"column:service_identity;not null;default:'';type:varchar(255)"`
+	IsDefault       bool   `gorm:"column:is_default;not null;default:false;index:idx_channel_binding_default"`
 	// Enabled is the desired state; the RuntimeHost reconciles toward it.
 	Enabled bool `gorm:"not null;default:false;index:idx_channel_binding_enabled"`
 	// AgentID is the bound Agent used for turn routing (consumed by fp-04).
@@ -337,6 +339,7 @@ type ChannelProvisioningJob struct {
 	Region              string `gorm:"not null;default:'feishu';type:varchar(32)"`
 	AppName             string `gorm:"column:app_name;not null;type:varchar(255)"`
 	AppDescription      string `gorm:"column:app_description;type:text"`
+	Authentication      int32  `gorm:"not null;default:1"`
 	ProviderAppID       string `gorm:"column:provider_app_id;not null;default:'';type:varchar(128)"`
 	OwnerProviderUserID string `gorm:"column:owner_provider_user_id;not null;default:'';type:varchar(128)"`
 	CredentialSecretID  string `gorm:"column:credential_secret_id;not null;default:'';type:varchar(64)"`

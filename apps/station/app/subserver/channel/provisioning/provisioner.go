@@ -2,9 +2,12 @@ package provisioning
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 )
 
 // botResult is the internal creation result including the secret; only the
@@ -16,6 +19,11 @@ type botResult struct {
 	ownerProviderUserID string
 	online              bool
 }
+
+type AuthenticationError struct{ Err error }
+
+func (e *AuthenticationError) Error() string { return e.Err.Error() }
+func (e *AuthenticationError) Unwrap() error { return e.Err }
 
 func (r botResult) summary(openBase string) *BotSummary {
 	return &BotSummary{
@@ -48,7 +56,7 @@ func createBotWithClient(
 	}
 	establishWS := cfg.wsEstablish
 	if establishWS == nil {
-		establishWS = sdkWSEstablisher(0, cfg.WSBase)
+		establishWS = sdkWSEstablisher(cfg.WSBase)
 	}
 	consoleSleep := cfg.consoleSleep
 	if consoleSleep == nil {
@@ -61,42 +69,67 @@ func createBotWithClient(
 		return nil, err
 	}
 
-	appID, err := dev.findApp(ctx, appName)
-	if err != nil {
-		return nil, err
-	}
+	appID := cfg.ResumeAppID
+	var err error
 	if appID == "" {
 		appID, err = dev.createApp(ctx, appName, appDescription)
 		if err != nil {
 			return nil, err
 		}
 	}
-	secret, err := dev.getAppSecret(ctx, appID)
+	result := &botResult{appID: appID, appName: appName}
+	// Persist the application identity before any fallible configuration step.
+	if cfg.OnIdentity != nil {
+		if err := cfg.OnIdentity(result.summary(cfg.OpenBase)); err != nil {
+			return result, err
+		}
+	}
+	mode, err := larkauth.Normalize(cfg.Authentication)
 	if err != nil {
-		return nil, err
+		return result, err
+	}
+	if mode == larkauth.Secret {
+		result.appSecret, err = dev.getAppSecret(ctx, appID)
+		if err != nil {
+			return result, err
+		}
+	}
+	if mode == larkauth.Assertion {
+		if cfg.ResolveAuthentication == nil {
+			return result, &AuthenticationError{Err: fmt.Errorf("Station's Client Assertion provider is unavailable; configure the service identity and App ID / PSM binding")}
+		}
+		credential, _, authErr := cfg.ResolveAuthentication(ctx, appID, "", mode)
+		if authErr != nil {
+			return result, &AuthenticationError{Err: authErr}
+		}
+		dev.establishWS = func(ctx context.Context, _, _ string) (func(), error) {
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			cleanup, err := larkauth.EstablishWS(ctx, credential, cfg.WSBase)
+			if err != nil {
+				cancel()
+				return nil, &AuthenticationError{Err: fmt.Errorf("Client Assertion could not establish a connection; check the App ID / PSM binding, runtime identity and application configuration")}
+			}
+			return func() { cleanup(); cancel() }, nil
+		}
 	}
 	if err := dev.enableBot(ctx, appID); err != nil {
-		return nil, err
+		return result, err
 	}
 	if err := dev.importScopes(ctx, appID); err != nil {
-		return nil, err
+		return result, err
 	}
-	if err := dev.setLongConnection(ctx, appID, secret); err != nil {
-		return nil, err
+	if err := dev.setLongConnection(ctx, appID, result.appSecret); err != nil {
+		return result, err
 	}
 	if err := dev.subscribePrivateMessage(ctx, appID); err != nil {
-		return nil, err
+		return result, err
 	}
 
 	outcome, ownerProviderUserID, err := dev.publish(ctx, appID)
 	if err != nil {
-		return nil, err
+		return result, err
 	}
-	return &botResult{
-		appID:               appID,
-		appSecret:           secret,
-		appName:             appName,
-		ownerProviderUserID: ownerProviderUserID,
-		online:              outcome == publishOnline,
-	}, nil
+	result.ownerProviderUserID = ownerProviderUserID
+	result.online = outcome == publishOnline
+	return result, nil
 }

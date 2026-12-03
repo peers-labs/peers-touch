@@ -109,29 +109,6 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 	return nil
 }
 
-// findApp returns the app id for an existing app with the given name, or "".
-func (d *developerClient) findApp(ctx context.Context, appName string) (string, error) {
-	resp, err := d.postJSON(ctx, "/app/list", map[string]any{
-		"Count": 100, "Cursor": 0, "OrderBy": 0,
-		"QueryFilter": map[string]any{
-			"searchContent":          appName,
-			"filterAppSceneTypeList": []int{0},
-		},
-	})
-	if err != nil {
-		return "", fmt.Errorf("list apps: %w", err)
-	}
-	if respCode(resp) != 0 {
-		return "", fmt.Errorf("list apps failed: %s", respSummary(resp))
-	}
-	for _, a := range asMapSlice(respData(resp)["apps"]) {
-		if asString(a["name"]) == appName {
-			return asString(a["appID"]), nil
-		}
-	}
-	return "", nil
-}
-
 func (d *developerClient) createApp(
 	ctx context.Context,
 	appName, appDescription string,

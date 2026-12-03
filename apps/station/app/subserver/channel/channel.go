@@ -96,7 +96,9 @@ func (s *channelSubServer) Init(ctx context.Context, opts ...option.Option) erro
 		rds, s.bindingSvc, s.secretService, larkRunner,
 		strings.TrimSpace(os.Getenv("PT_CHANNEL_LARK_AUTH_ROOT")),
 	)
-	s.provisioning = provisioning.NewManager(provisioning.Config{})
+	s.provisioning = provisioning.NewManager(provisioning.Config{
+		ResolveAuthentication: s.bindingSvc.AuthenticationForInput,
+	})
 	s.provisioningSvc = channelservice.NewProvisioningCoordinator(
 		rds, s.provisioning, s.secretService, s.bindingSvc, s.runtimeHost,
 	)

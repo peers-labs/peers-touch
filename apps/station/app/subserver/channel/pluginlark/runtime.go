@@ -22,12 +22,13 @@ import (
 	larkdrive "github.com/larksuite/oapi-sdk-go/v3/service/drive/v1"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
 )
 
 // CredentialFetcher returns in-memory credentials provisioned by the host.
-type CredentialFetcher func(ctx context.Context, bindingID, usage string) (appID, appSecret string, err error)
+type CredentialFetcher func(ctx context.Context, bindingID, usage string) (*model.CredentialResponse, error)
 
 // InboundCaller submits one normalized event to the host and returns its
 // admission decision.
@@ -125,12 +126,36 @@ func (r *Runtime) StartBinding(ctx context.Context, req *model.BindingStartReque
 	if strings.TrimSpace(req.GetProviderAppId()) == "" {
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeInvalidParams, Message: "provider_app_id required"}
 	}
-	fetchedAppID, appSecret, err := r.fetchCredential(ctx, req.GetBindingId(), "ws")
+	credential, err := r.fetchCredential(ctx, req.GetBindingId(), "ws")
 	if err != nil {
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential unavailable"}
 	}
-	if fetchedAppID != "" && fetchedAppID != req.GetProviderAppId() {
+	if credential == nil || credential.GetAppId() != req.GetProviderAppId() {
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential app id mismatch"}
+	}
+	mode, err := larkauth.Normalize(credential.GetAuthentication())
+	if err != nil {
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "unsupported application authentication"}
+	}
+	auth := larkauth.Credential{AppID: credential.GetAppId(), AppSecret: credential.GetAppSecret(), Mode: mode}
+	if mode == larkauth.Assertion {
+		auth.AppSecret = ""
+		auth.Provider = larkauth.TokenProviderFunc(func(ctx context.Context, _ string) (*larkcore.Token, error) {
+			// Fetch afresh on every SDK authentication attempt; do not retain
+			// the assertion from Start across reconnects or token refresh.
+			next, err := r.fetchCredential(ctx, req.GetBindingId(), "api")
+			if err != nil {
+				return nil, err
+			}
+			if next == nil || next.GetAppId() != auth.AppID || next.GetAuthentication() != larkauth.Assertion || next.GetClientAssertion() == "" {
+				return nil, fmt.Errorf("binding application authentication changed")
+			}
+			token := &larkcore.Token{Value: next.GetClientAssertion()}
+			if next.GetTargetService() != "" {
+				token.TargetInfo = &larkcore.TargetInfo{TargetService: next.GetTargetService(), TargetPrefix: next.GetTargetPrefix()}
+			}
+			return token, nil
+		})
 	}
 	cfg := bindingConfig{
 		bindingID: req.GetBindingId(),
@@ -148,11 +173,7 @@ func (r *Runtime) StartBinding(ctx context.Context, req *model.BindingStartReque
 	}
 
 	bindingCtx, cancel := context.WithCancel(context.Background())
-	options := make([]lark.ClientOptionFunc, 0, 1)
-	if cfg.domain != "" {
-		options = append(options, lark.WithOpenBaseUrl(cfg.domain))
-	}
-	client := lark.NewClient(cfg.appID, appSecret, options...)
+	client := auth.Client(cfg.domain)
 	br := &bindingRuntime{
 		cfg:    cfg,
 		client: client,
@@ -220,12 +241,11 @@ func (r *Runtime) StartBinding(ctx context.Context, req *model.BindingStartReque
 		})
 
 	ws := newWSClient(WSConfig{
-		AppID:     cfg.appID,
-		AppSecret: appSecret,
-		BaseURL:   cfg.domain,
-		OnEvent: func(handlerCtx context.Context, payload []byte) (any, error) {
-			return dispatcher.Do(handlerCtx, payload)
-		},
+		AppID:      cfg.appID,
+		AppSecret:  auth.AppSecret,
+		Provider:   auth.Provider,
+		BaseURL:    cfg.domain,
+		Dispatcher: dispatcher,
 		OnState: func(state ConnectionState, reason string) {
 			if r.reportStatus == nil {
 				return

@@ -23,15 +23,17 @@ func (h *BindingHandlers) HandleValidateApp(
 	ctx context.Context,
 	req *model.ValidateChannelAppRequest,
 ) (*model.ValidateChannelAppResponse, error) {
-	result := pluginlark.ValidateApplication(
-		ctx, req.GetProviderAppId(), req.GetAppSecret(),
-		req.GetDomain(), req.GetRegion(),
-	)
+	credential, identity, err := h.bindings.AuthenticationForInput(ctx, req.GetProviderAppId(), req.GetAppSecret(), req.GetAuthentication())
+	if err != nil {
+		return &model.ValidateChannelAppResponse{ErrorMessage: err.Error()}, nil
+	}
+	result := pluginlark.ValidateApplication(ctx, credential, req.GetDomain(), req.GetRegion())
 	response := &model.ValidateChannelAppResponse{
 		Valid: result.Valid, AppName: result.AppName,
 		BotOpenId: result.BotOpenID, TenantKey: result.TenantKey,
 		ConsoleUrl: result.ConsoleURL, ErrorMessage: result.ErrorMessage,
-		Checks: make([]*model.ChannelCapabilityCheck, 0, len(result.Checks)),
+		ServiceIdentity: identity,
+		Checks:          make([]*model.ChannelCapabilityCheck, 0, len(result.Checks)),
 	}
 	for _, check := range result.Checks {
 		response.Checks = append(response.Checks, &model.ChannelCapabilityCheck{
@@ -63,19 +65,30 @@ func actorPTID(ctx context.Context) string {
 // HandleCreate seals the credential, creates the binding, and starts it when
 // enabled.
 func (h *BindingHandlers) HandleCreate(ctx context.Context, req *model.CreateChannelBindingRequest) (*model.CreateChannelBindingResponse, error) {
+	check, err := h.HandleValidateApp(ctx, &model.ValidateChannelAppRequest{
+		ProviderAppId: req.GetProviderAppId(), AppSecret: req.GetAppSecret(),
+		Authentication: req.GetAuthentication(), Domain: req.GetDomain(), Region: req.GetRegion(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !check.Valid {
+		return nil, fmt.Errorf("%w: %s", channelsvc.ErrInvalidBinding, check.ErrorMessage)
+	}
 	view, err := h.bindings.Create(ctx, channelsvc.CreateBindingInput{
-		ActorPTID:     actorPTID(ctx),
-		PluginID:      req.GetPluginId(),
-		ProviderKind:  req.GetProviderKind(),
-		ProviderAppID: req.GetProviderAppId(),
-		Domain:        req.GetDomain(),
-		AgentID:       req.GetAgentId(),
-		Enabled:       req.GetEnabled(),
-		AppSecret:     req.GetAppSecret(),
-		Name:          req.GetName(),
-		Description:   req.GetDescription(),
-		Region:        req.GetRegion(),
-		AppMode:       req.GetAppMode(),
+		ActorPTID:      actorPTID(ctx),
+		PluginID:       req.GetPluginId(),
+		ProviderKind:   req.GetProviderKind(),
+		ProviderAppID:  req.GetProviderAppId(),
+		Domain:         req.GetDomain(),
+		AgentID:        req.GetAgentId(),
+		Enabled:        req.GetEnabled(),
+		AppSecret:      req.GetAppSecret(),
+		Authentication: req.GetAuthentication(),
+		Name:           req.GetName(),
+		Description:    req.GetDescription(),
+		Region:         req.GetRegion(),
+		AppMode:        req.GetAppMode(),
 	})
 	if err != nil {
 		return nil, err
@@ -112,6 +125,53 @@ func (h *BindingHandlers) HandleUpdate(ctx context.Context, req *model.UpdateCha
 	in.ThreadIsolation = req.ThreadIsolation
 	in.OutputMode = req.OutputMode
 	in.AccessMode = req.AccessMode
+	in.Authentication = req.Authentication
+	in.ProviderAppID = req.ProviderAppId
+	in.Domain = req.Domain
+	in.Region = req.Region
+	if in.Authentication != nil || in.ProviderAppID != nil || in.AppSecret != nil || in.Domain != nil || in.Region != nil {
+		record, err := h.bindings.GetRecord(ctx, req.GetBindingId())
+		if err != nil {
+			return nil, err
+		}
+		// Load through the actor-scoped projection before reading credentials.
+		if _, err := h.bindings.Get(ctx, actorPTID(ctx), record.ID); err != nil {
+			return nil, err
+		}
+		appID, domain, region, mode := record.ProviderAppID, record.Domain, record.Region, model.ChannelAppAuthentication(record.Authentication)
+		if in.ProviderAppID != nil {
+			appID = *in.ProviderAppID
+		}
+		if in.Domain != nil {
+			domain = *in.Domain
+		}
+		if in.Region != nil {
+			region = *in.Region
+		}
+		if in.Authentication != nil {
+			mode = *in.Authentication
+		}
+		secret := ""
+		if in.AppSecret != nil {
+			secret = *in.AppSecret
+		}
+		if in.AppSecret == nil && in.Authentication == nil && appID == record.ProviderAppID {
+			old, err := h.bindings.CredentialForBinding(ctx, record.ID)
+			if err != nil {
+				return nil, err
+			}
+			secret = old.AppSecret
+		}
+		check, err := h.HandleValidateApp(ctx, &model.ValidateChannelAppRequest{
+			ProviderAppId: appID, AppSecret: secret, Authentication: mode, Domain: domain, Region: region,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if !check.Valid {
+			return nil, fmt.Errorf("%w: %s", channelsvc.ErrInvalidBinding, check.ErrorMessage)
+		}
+	}
 	view, rotated, err := h.bindings.Update(ctx, actorPTID(ctx), req.GetBindingId(), in)
 	if err != nil {
 		return nil, err
@@ -222,6 +282,8 @@ func bindingViewToProto(v channelsvc.BindingView) *model.ChannelBindingInfo {
 		Description:               v.Description,
 		Region:                    v.Region,
 		AppMode:                   v.AppMode,
+		Authentication:            v.Authentication,
+		ServiceIdentity:           v.ServiceIdentity,
 		IsDefault:                 v.IsDefault,
 		AgentId:                   v.AgentID,
 		Enabled:                   v.Enabled,

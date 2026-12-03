@@ -2,6 +2,7 @@ package provisioning
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -52,8 +53,39 @@ func NewManager(cfg Config) *Manager {
 func (m *Manager) Start(
 	ctx context.Context,
 	appName, appDescription, region string,
+	options ...StartOptions,
 ) (*QRStart, error) {
 	cfg := configForRegion(m.cfg, region)
+	var option StartOptions
+	if len(options) > 0 {
+		option = options[0]
+	}
+	cfg.Authentication, cfg.ResumeAppID, cfg.OnIdentity = option.Authentication, option.AppID, option.OnIdentity
+	if option.PreviousSessionID != "" {
+		m.mu.Lock()
+		previous := m.sessions[option.PreviousSessionID]
+		m.mu.Unlock()
+		if previous != nil {
+			previous.mu.Lock()
+			if previous.completed && !previous.cancelled {
+				previous.completed, previous.processing, previous.err = false, true, ""
+				previous.cfg = cfg
+				previous.expiresAt = time.Now().Add(qrSessionTTL)
+				previous.timer.Reset(qrSessionTTL)
+				workCtx, cancel := context.WithCancel(context.Background())
+				previous.workCancel()
+				previous.workCancel = cancel
+				previous.mu.Unlock()
+				go m.completeProvisioning(workCtx, option.PreviousSessionID, previous)
+				return &QRStart{SessionID: option.PreviousSessionID, ExpiresIn: qrSessionTTL}, nil
+			}
+			if previous.processing {
+				previous.mu.Unlock()
+				return &QRStart{SessionID: option.PreviousSessionID, ExpiresIn: qrSessionTTL}, nil
+			}
+			previous.mu.Unlock()
+		}
+	}
 	httpc := newHTTPClient()
 	lc := &loginClient{base: cfg.WWWBase, client: httpc}
 	token, flowKey, err := lc.initQR(ctx)
@@ -115,8 +147,12 @@ func (m *Manager) Poll(ctx context.Context, sessionID string) *PollResult {
 		return result
 	}
 	if sess.processing {
+		var bot *BotSummary
+		if sess.bot != nil {
+			bot = sess.bot.summary(sess.cfg.OpenBase)
+		}
 		sess.mu.Unlock()
-		return &PollResult{Status: StatusProcessing}
+		return &PollResult{Status: StatusProcessing, Bot: bot}
 	}
 	if sess.polling {
 		status := sess.status
@@ -181,25 +217,23 @@ func (m *Manager) completeProvisioning(
 		m.completeProvisioningResult(sessionID, sess, nil, err)
 		return
 	}
-	var bot *botResult
-	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
-		bot, lastErr = createBotWithClient(
-			ctx,
-			sess.cfg,
-			sess.login.client,
-			sess.appName,
-			sess.appDescription,
-		)
-		if lastErr == nil {
-			break
+	cfg := sess.cfg
+	persistIdentity := cfg.OnIdentity
+	cfg.OnIdentity = func(summary *BotSummary) error {
+		sess.mu.Lock()
+		if sess.cancelled {
+			sess.mu.Unlock()
+			return context.Canceled
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(time.Duration(attempt+1) * 2 * time.Second):
+		sess.cfg.ResumeAppID = summary.AppID
+		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName}
+		sess.mu.Unlock()
+		if persistIdentity != nil {
+			return persistIdentity(summary)
 		}
+		return nil
 	}
+	bot, lastErr := createBotWithClient(ctx, cfg, sess.login.client, sess.appName, sess.appDescription)
 	m.completeProvisioningResult(sessionID, sess, bot, lastErr)
 }
 
@@ -227,7 +261,12 @@ func (m *Manager) completeProvisioningResult(
 		sess.timer.Reset(completedSessionTTL)
 	}
 	if resultErr != nil {
+		sess.bot = bot
 		sess.status = StatusError
+		var authErr *AuthenticationError
+		if errors.As(resultErr, &authErr) {
+			sess.status = StatusIdentityRequired
+		}
 		sess.err = resultErr.Error()
 		return
 	}
@@ -241,7 +280,11 @@ func (m *Manager) completeProvisioningResult(
 
 func (m *Manager) terminalResult(sess *setupSession) *PollResult {
 	if sess.err != "" {
-		return &PollResult{Status: StatusError, Error: sess.err}
+		var bot *BotSummary
+		if sess.bot != nil {
+			bot = sess.bot.summary(sess.cfg.OpenBase)
+		}
+		return &PollResult{Status: sess.status, Error: sess.err, Bot: bot}
 	}
 	if sess.bot == nil {
 		return &PollResult{Status: StatusProcessing}
@@ -252,7 +295,7 @@ func (m *Manager) terminalResult(sess *setupSession) *PollResult {
 			Status:     StatusReviewRequired,
 			Bot:        summary,
 			ConsoleURL: summary.ConsoleURL,
-			Error:      "release requires tenant administrator approval; approve in the console then bind with app credentials",
+			Error:      "release requires tenant administrator approval; approve in the console, then retry this setup",
 		}
 	}
 	return &PollResult{Status: StatusSuccess, Bot: summary, ConsoleURL: summary.ConsoleURL}

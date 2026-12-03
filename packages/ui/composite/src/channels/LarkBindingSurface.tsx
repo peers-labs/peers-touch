@@ -1,0 +1,122 @@
+import { Button, Dialog, Field, Icon, PasswordField, QrCode, Segmented, Select, Spin, TextField } from '@peers-touch/ui';
+import { larkBindingCopy } from './lark-binding.copy';
+import type { LarkBindingAction, LarkBindingSurfaceProps } from './lark-binding.types';
+import './lark-binding.css';
+
+/** Complete presentation; hosts own jobs, credentials, validation and external navigation. */
+export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBindingSurfaceProps) {
+  const t = larkBindingCopy[locale];
+  const replacing = m.purpose === 'replace';
+  const form = m.phase === 'form';
+  const scanning = m.phase === 'wait_scan';
+  const ready = m.phase === 'ready';
+  const stagePhase = m.phase === 'form' ? 'wait_scan' : m.phase;
+  const assertion = m.draft.authentication === 'client_assertion';
+  const required = m.mode === 'managed'
+    ? !m.draft.name.trim() ? t.nameRequired : undefined
+    : !m.draft.appId.trim() ? t.appIdRequired
+      : !assertion && !m.draft.appSecret ? t.credentialsRequired : undefined;
+  const pending = m.busy ? { kind: 'disabled' as const, reason: t.busy } : undefined;
+  const action = (id: LarkBindingAction, label: string, primary = false, reason?: string) => (
+    <Button actionId={`lark-binding.${id}`} density="normal"
+      emphasis={primary ? 'primary' : 'quiet'}
+      execution={primary && m.busy ? 'pending' : 'idle'}
+      availability={id === 'close' ? undefined : pending ?? (reason ? { kind: 'disabled', reason } : undefined)}
+      onActivate={() => i.onAction(id)}>{label}</Button>
+  );
+  const recovery = ['failed', 'wait_admin', 'wait_identity', 'expired', 'reauth_required', 'cancelled'].includes(m.phase);
+  return (
+    <Dialog open={m.open} title={replacing ? t.replaceTitle : t.title} width={480} closeLabel={t.cancel}
+      className="ptc-lark-binding-dialog" onDismiss={() => i.onAction('close')}
+      contentStyle={{ flex: 1, scrollbarGutter: 'stable' }}
+      description={form ? <div className="ptc-lark-binding-tab-band">
+        {m.preview && <p className="ptc-lark-binding-preview">{t.preview}</p>}
+        {replacing ? <p className="ptc-lark-binding-help">{t.replaceHelp}</p>
+          : <Segmented label={t.method} fullWidth value={m.mode}
+          options={[{ value: 'managed', label: t.managed, availability: pending },
+            { value: 'existing', label: t.existing, availability: pending }]}
+          onValueChange={i.onMode} />}
+      </div> : undefined}
+      footer={<div className="ptc-lark-binding-actions">
+        <div>{!form && action('back', t.back)}</div>
+        <div className="ptc-lark-binding-action-end">
+          {action('close', t.cancel)}
+          {form ? action(m.mode === 'managed' ? 'begin' : m.validation?.valid ? 'connect' : 'check',
+            m.mode === 'managed' ? t.next : m.validation?.valid ? replacing ? t.replace : t.connect : t.check, true, required)
+            : ready ? action('connect', t.connect, true)
+            : recovery ? action('retry', m.phase === 'expired' ? t.refresh
+              : m.phase === 'reauth_required' ? t.reauthorize : t.retry, true)
+            : m.preview ? action('preview-advance', t.previewAdvance, true) : null}
+        </div>
+      </div>}>
+      <section className="ptc-lark-binding" data-ui-surface="lark-binding" data-phase={m.phase}
+        data-mode={m.mode} data-authentication={m.draft.authentication}>
+        {m.preview && !form && <p className="ptc-lark-binding-preview">{t.preview}</p>}
+        {form ? <>
+          <div className="ptc-lark-binding-fields">
+            {m.mode === 'managed' && <Field label={t.name} required>
+              <TextField autoFocus aria-label={t.name} value={m.draft.name}
+                placeholder={t.namePlaceholder} disabled={m.busy}
+                onValueChange={value => i.onField('name', value)} />
+            </Field>}
+            <Field label={t.platform}>
+              <Select label={t.platform} value={m.draft.platform} disabled={m.busy}
+                options={[{ value: 'feishu', label: t.feishu }, { value: 'lark', label: t.lark }]}
+                onValueChange={value => { if (value === 'feishu' || value === 'lark') i.onField('platform', value); }} />
+            </Field>
+            {m.mode === 'existing' && <Field label={t.appId} required>
+              <TextField autoFocus aria-label={t.appId} value={m.draft.appId}
+                placeholder={t.appIdPlaceholder} autoComplete="off" spellCheck={false} disabled={m.busy}
+                onValueChange={value => i.onField('appId', value)} />
+            </Field>}
+            <Field label={t.auth} description={assertion ? t.assertionHelp : t.secretHelp}>
+              <Select label={t.auth} value={m.draft.authentication} disabled={m.busy}
+                options={[{ value: 'app_secret', label: t.secret }, { value: 'client_assertion', label: t.assertion }]}
+                onValueChange={value => { if (value === 'app_secret' || value === 'client_assertion') i.onField('authentication', value); }} />
+            </Field>
+            {m.mode === 'existing' && !assertion && <Field label={t.appSecret} required>
+              <PasswordField aria-label={t.appSecret} value={m.draft.appSecret} disabled={m.busy}
+                autoComplete="off" revealLabels={{ show: t.show, hide: t.hide }}
+                onValueChange={value => i.onField('appSecret', value)} />
+            </Field>}
+            {assertion && <div className="ptc-lark-binding-service">
+              <span>{t.service}</span>
+              <strong>{m.serviceIdentity?.name ?? t.serviceMissing}</strong>
+              <p>{t.serviceHelp}</p>
+              {action('identity-help', t.requirements)}
+            </div>}
+          </div>
+          {m.mode === 'managed' && <p className="ptc-lark-binding-help">{t.managedHelp}</p>}
+          {m.validation && <div className="ptc-lark-binding-notice" role="status">
+            <Icon iconId={m.validation.valid ? 'check' : 'warning'} size={16} />
+            <div><strong>{m.validation.valid ? t.checked : t.repair}</strong><p>{m.validation.detail}</p></div>
+          </div>}
+        </> : <div className="ptc-lark-binding-stage">
+          <div className="ptc-lark-binding-stage-symbol">
+            {scanning && m.qrValue ? <QrCode value={m.qrValue} size={192} label={t.wait_scan} />
+              : ['provisioning', 'wait_admin'].includes(m.phase) ? <Spin size="normal" />
+              : <Icon iconId={ready ? 'check' : m.phase === 'wait_identity' ? 'shield-check' : 'warning'} size={28} />}
+          </div>
+          <div className="ptc-lark-binding-stage-copy" aria-live="polite">
+            <h3>{t[stagePhase]}</h3>
+            <p>{t[`${stagePhase}Help`]}</p>
+            {scanning && m.expiresLabel && <small>{m.expiresLabel}</small>}
+          </div>
+          {m.appIdentity && <div className="ptc-lark-binding-identity">
+            <strong title={m.appIdentity.name}>{m.appIdentity.name}</strong>
+            <code>{m.appIdentity.appId}</code>
+          </div>}
+          {m.steps?.length ? <ol className="ptc-lark-binding-progress" aria-label={t.check}>
+            {m.steps.map(step => <li key={step.id} data-state={step.state}>
+              <span>{step.state === 'active' ? <Spin size="small" />
+                : <Icon iconId={step.state === 'complete' ? 'check' : step.state === 'failed' ? 'warning' : 'clock'} size={14} />}</span>
+              <span>{step.label}</span>
+            </li>)}
+          </ol> : null}
+          {m.consoleUrl && action('console', t.console)}
+        </div>}
+        {m.error && <p className="ptc-lark-binding-error" role="alert">{m.error}</p>}
+      </section>
+    </Dialog>
+  );
+}

@@ -1,0 +1,48 @@
+---
+kind: invariant
+title: Lark application authentication follows one binding and credential lifecycle
+status: active
+owns:
+  - model/domain/channel/channel.proto
+  - apps/station/app/subserver/channel/larkauth/
+  - apps/station/app/subserver/channel/service/binding.go
+  - apps/station/app/subserver/channel/service/provisioning.go
+  - apps/station/app/subserver/channel/service/runtime.go
+  - apps/station/app/subserver/channel/pluginlark/
+  - apps/station/app/subserver/channel/provisioning/
+  - apps/station/lark-tsp-provider/
+  - apps/desktop/src/components/settings/channels/useLarkBinding.ts
+related:
+  - docs/architecture/domains/agent/lark/experience-contract.md
+  - docs/architecture/domains/agent/lark/product-state-model.md
+  - docs/architecture/domains/agent/lark/acceptance-matrix.md
+detected: 2026-12-03
+owner: Agent / Channel
+---
+
+# Lark 应用认证
+
+认证方式、运行身份引用、开通重试和替换语义由
+[交互合同](../../architecture/domains/agent/lark/experience-contract.md#双认证运行合同)
+与[产品状态](../../architecture/domains/agent/lark/product-state-model.md)定义。
+改动任何凭据使用方时，必须沿同一绑定核对校验、持久化、API、长连接和恢复；
+只改表单或校验接口不能完成认证接入。
+
+本次修复发现两个容易丢失的边界：更新凭据后数据库写入失败，会破坏原连接；
+应用创建成功后的配置失败，若未保存 App ID，重试会再创建应用。
+替换须先写独立的新凭据，再更新绑定引用，失败删除新凭据并保留旧引用。
+创建取得 App ID 后即交给持久任务；后续重试使用该身份。
+
+## 核验
+
+- `service/binding_authentication_test.go` 覆盖失败替换、认证切换、服务身份变化、
+  服务重启和旧凭据清理。失败替换后读回原 App ID、Secret 和业务配置。
+- `provisioning/provisioning_test.go` 的 `TestManagerRetryRetainsCreatedApplication`
+  核对重复检查只创建一次应用；取消场景核对不再继续配置。
+- `larkauth/authentication_test.go` 检查官方 SDK 的 API 与 WebSocket 认证，
+  包含代理目标信息、短期断言重新获取和 Secret 不随 Assertion 请求发送。
+- `useLarkBinding.test.tsx` 检查修改后的 App ID 真正提交、旧校验失效、
+  审批后重试同一任务和重复保存只提交一次。
+
+这些测试不构成真实飞书证据。外部应用、运行身份和消息接收端仍按
+[验收合同](../../architecture/domains/agent/lark/acceptance-matrix.md)独立取证。

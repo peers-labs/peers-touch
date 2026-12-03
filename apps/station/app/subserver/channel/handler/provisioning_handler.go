@@ -28,6 +28,7 @@ func (h *ProvisioningHandlers) HandleStart(
 	start, jobID, err := h.coordinator.Start(
 		ctx, actorPTID(ctx), req.GetAppName(),
 		req.GetAppDescription(), req.GetRegion(),
+		req.GetAuthentication(), req.GetJobId(),
 	)
 	if err != nil {
 		return nil, err

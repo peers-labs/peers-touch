@@ -22,9 +22,10 @@ type fakeFeishu struct {
 	pollStep int
 	review   bool // approval flow requires an independent approver
 
-	versionCreated bool
-	committed      bool
-	scopeAllDown   bool
+	versionCreated    bool
+	committed         bool
+	scopeAllDown      bool
+	secretUnavailable bool
 
 	paths        []string
 	csrfOnPost   bool
@@ -114,6 +115,13 @@ func (f *fakeFeishu) handler() http.Handler {
 			}
 			write(`{"code":0,"data":{"ClientID":"cli_test"}}`)
 		case p == "/developers/v1/secret/cli_test":
+			f.mu.Lock()
+			unavailable := f.secretUnavailable
+			f.mu.Unlock()
+			if unavailable {
+				write(`{"code":403,"msg":"credential unavailable"}`)
+				return
+			}
 			write(`{"code":0,"data":{"secret":"sec_test"}}`)
 		case p == "/developers/v1/robot/switch/cli_test",
 			p == "/developers/v1/developer_panel/menu_ability",
@@ -296,7 +304,6 @@ func TestManager_HappyPath(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"/developers/v1/app/list",
 		"/developers/v1/app/create",
 		"/developers/v1/secret/cli_test",
 		"/developers/v1/scope/all/cli_test",
@@ -333,6 +340,50 @@ func TestManager_HappyPath(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("scope submit missing live id %s: %v", want, appIDs)
 		}
+	}
+}
+
+func TestManagerRetryRetainsCreatedApplication(t *testing.T) {
+	fake := &fakeFeishu{secretUnavailable: true}
+	manager, _ := newTestManager(t, fake)
+	ctx := context.Background()
+	identity := make(chan *BotSummary, 2)
+	start, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		OnIdentity: func(bot *BotSummary) error { identity <- bot; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	failed := waitForProvisioningResult(t, manager, start.SessionID)
+	if failed.Status != StatusError || failed.Bot == nil || failed.Bot.AppID != "cli_test" {
+		t.Fatalf("failure discarded created identity: %+v", failed)
+	}
+	select {
+	case bot := <-identity:
+		if bot.AppID != "cli_test" {
+			t.Fatal("wrong persisted identity")
+		}
+	default:
+		t.Fatal("identity was not exposed before credential failure")
+	}
+	fake.mu.Lock()
+	fake.secretUnavailable = false
+	fake.mu.Unlock()
+	resumed, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		AppID: failed.Bot.AppID, PreviousSessionID: start.SessionID,
+	})
+	if err != nil || resumed.SessionID != start.SessionID || resumed.QRPayload != "" {
+		t.Fatalf("resume must reuse authenticated session: %+v, %v", resumed, err)
+	}
+	ready := waitForProvisioningResult(t, manager, start.SessionID)
+	if ready.Status != StatusSuccess {
+		t.Fatalf("resume: %+v", ready)
+	}
+	if fake.count("/developers/v1/app/create") != 1 {
+		t.Fatal("retry created another app")
 	}
 }
 

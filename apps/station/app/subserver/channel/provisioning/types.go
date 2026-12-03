@@ -9,15 +9,18 @@
 // is a deliberately small port of the reference product's websimulate flow,
 // reduced to private-chat text messaging.
 //
-// The app secret returned by the console is held only in memory for the
-// short setup session. It is never persisted here: the caller (channel
-// subserver) seals it into the fp-00 vault only when the user confirms and
-// enables the binding in Desktop.
+// The selected authentication is retained with the durable setup job.
+// App Secret stays in this short session until the coordinator seals it in
+// the existing vault. Client Assertion uses Station's runtime identity and
+// never persists a short-lived token.
 package provisioning
 
 import (
 	"context"
 	"time"
+
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 )
 
 const (
@@ -41,7 +44,11 @@ type Config struct {
 	OpenBase string // developer console host
 	WSBase   string // public OpenAPI host used by the temporary long connection
 	// AppName is the created application name when the caller omits one.
-	DefaultAppName string
+	DefaultAppName        string
+	Authentication        model.ChannelAppAuthentication
+	ResumeAppID           string
+	OnIdentity            func(*BotSummary) error
+	ResolveAuthentication func(context.Context, string, string, model.ChannelAppAuthentication) (larkauth.Credential, string, error)
 
 	// wsEstablish opens the short-lived long connection required while the
 	// console switches the app to WebSocket callback mode. Defaults to the
@@ -56,14 +63,15 @@ type Config struct {
 type PollStatus string
 
 const (
-	StatusPending        PollStatus = "pending"         // QR shown, waiting for scan
-	StatusScanned        PollStatus = "scanned"         // scanned on phone, awaiting confirm
-	StatusProcessing     PollStatus = "processing"      // creating the app
-	StatusSuccess        PollStatus = "success"         // app created and online; ready to confirm
-	StatusReviewRequired PollStatus = "review_required" // created but tenant admin must approve the release
-	StatusError          PollStatus = "error"
-	StatusExpired        PollStatus = "expired"
-	StatusNotFound       PollStatus = "not_found"
+	StatusPending          PollStatus = "pending"         // QR shown, waiting for scan
+	StatusScanned          PollStatus = "scanned"         // scanned on phone, awaiting confirm
+	StatusProcessing       PollStatus = "processing"      // creating the app
+	StatusSuccess          PollStatus = "success"         // app created and online; ready to confirm
+	StatusReviewRequired   PollStatus = "review_required" // created but tenant admin must approve the release
+	StatusIdentityRequired PollStatus = "identity_required"
+	StatusError            PollStatus = "error"
+	StatusExpired          PollStatus = "expired"
+	StatusNotFound         PollStatus = "not_found"
 )
 
 // QRStart is returned when a setup session begins.
@@ -73,6 +81,13 @@ type QRStart struct {
 	// client: {"qrlogin":{"token":"..."}}.
 	QRPayload string
 	ExpiresIn time.Duration
+}
+
+type StartOptions struct {
+	Authentication    model.ChannelAppAuthentication
+	AppID             string
+	PreviousSessionID string
+	OnIdentity        func(*BotSummary) error
 }
 
 // BotSummary is the non-secret projection of a created app.

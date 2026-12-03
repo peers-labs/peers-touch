@@ -260,6 +260,68 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
   "schemaVersion": 1,
   "surfaces": [
     {
+      "id": "desktop-lark-binding",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/lark/experience-contract.md",
+      "component": "LarkBindingSurface",
+      "package": "@peers-touch/ui-composite/channels",
+      "exportFile": "packages/ui/composite/src/channels/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/channels/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx",
+        "symbol": "LarkBindingPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/channels/ChannelProvisioningPanel.tsx",
+        "symbol": "ChannelProvisioningPanel",
+        "entryChain": [
+          "apps/desktop/src/components/settings/channels/LarkChannelsSettings.tsx",
+          "apps/desktop/src/components/settings/channels/ChannelManagementPanels.tsx",
+          "apps/desktop/src/components/settings/channels/ChannelProvisioningPanel.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-lark-binding"
+      ],
+      "feedback": {
+        "id": "feedback-a31def68a4590f33f84bdce0",
+        "revision": 9,
+        "request": "Use the accepted symmetric dialog for existing app replacement, supporting both authentication methods and an explicit check-again action after administrator approval.",
+        "requestRef": "user:lark-dual-auth-replacement-20261203",
+        "review": {
+          "sourceDigest": "994a4a24571f4aa020d95f0f6f9970e1b5c33d484bc1e23a86d04ddc52185fcc",
+          "evidence": "/tmp/pt-lark-replacement-preview/result.json: light/dark replacement updates one app, invalidates changed fields, clears Secret; wait_admin exposes retry and retains app identity. All three screenshots inspected. /tmp/pt-lark-replacement-surface.log: 13 checks PASS. Shared TypeScript PASS.",
+          "target": "Use the same bounded dialog for checked existing-app replacement and same-app administrator retry."
+        }
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "Continue the authorized symmetric dual-authentication integration.",
+        "evidence": "/tmp/pt-lark-replacement-preview/result.json: light/dark replacement updates one app, invalidates changed fields, clears Secret; wait_admin exposes retry and retains app identity. All three screenshots inspected. /tmp/pt-lark-replacement-surface.log: 13 checks PASS. Shared TypeScript PASS.",
+        "sourceDigest": "994a4a24571f4aa020d95f0f6f9970e1b5c33d484bc1e23a86d04ddc52185fcc",
+        "feedbackId": "feedback-a31def68a4590f33f84bdce0",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/lark/experience-contract.md",
+            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+          ],
+          "sourceDigest": "26906c37d92bc828b0b78e0b721affa5617324f48ad1843c18cdbbcb8047dd76",
+          "judgment": "The existing-app replacement uses the same bounded 480x640 shared Dialog, Field and footer, with one app identity and one validated save action. Inputs, confirmation and missing identity instructions were inspected in light and dark screenshots. The administrator state retains the app and exposes a concrete check-again action instead of claiming automatic continuation. Both paths remain in the same binding lifecycle. The previous measured tab geometry remains structurally unchanged; only the replacement description and approval recovery action were added. Browser interactions and 13 renderer checks pass. This admits production wiring, not real Lark authentication."
+        }
+      }
+    },
+    {
       "id": "desktop-auth",
       "prototypeId": "desktop-shell",
       "contract": "docs/client/common/ui-identity/modules/auth/desktop.md",

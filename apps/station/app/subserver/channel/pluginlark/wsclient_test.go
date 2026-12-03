@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	larkevent "github.com/larksuite/oapi-sdk-go/v3/event"
+	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher"
 	larkws "github.com/larksuite/oapi-sdk-go/v3/ws"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark"
@@ -18,14 +20,21 @@ import (
 
 // newWSClient uses the package constructor through the exported test hook.
 // The package exposes a thin test constructor to avoid duplicating config.
-func runClient(t *testing.T, baseURL string, onEvent pluginlark.EventHandler, onState pluginlark.StateObserver) (stop func()) {
+func runClient(t *testing.T, baseURL string, onEvent func(context.Context, []byte) (any, error), onState pluginlark.StateObserver) (stop func()) {
 	t.Helper()
+	handler := dispatcher.NewEventDispatcher("", "")
+	if onEvent != nil {
+		handler.OnCustomizedEvent("audit.test", func(ctx context.Context, event *larkevent.EventReq) error {
+			_, err := onEvent(ctx, event.Body)
+			return err
+		})
+	}
 	client := pluginlark.NewWSClientForTest(pluginlark.WSConfigForTest{
-		AppID:     "cli_test",
-		AppSecret: "secret",
-		BaseURL:   baseURL,
-		OnEvent:   onEvent,
-		OnState:   onState,
+		AppID:      "cli_test",
+		AppSecret:  "secret",
+		BaseURL:    baseURL,
+		Dispatcher: handler,
+		OnState:    onState,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -67,7 +76,7 @@ func eventFrame(t *testing.T, payload []byte) []byte {
 }
 
 func TestWSClientConnectAndAck200(t *testing.T) {
-	payload := []byte(`{"hello":"event"}`)
+	payload := []byte(`{"schema":"2.0","header":{"event_type":"audit.test"},"event":{"hello":"event"}}`)
 	srv := newFakeLarkServer(t, eventFrame(t, payload))
 
 	var got []byte
@@ -97,7 +106,7 @@ func TestWSClientConnectAndAck200(t *testing.T) {
 }
 
 func TestWSClientAck500OnHandlerError(t *testing.T) {
-	srv := newFakeLarkServer(t, eventFrame(t, []byte(`{"x":1}`)))
+	srv := newFakeLarkServer(t, eventFrame(t, []byte(`{"schema":"2.0","header":{"event_type":"audit.test"},"event":{"x":1}}`)))
 	stop := runClient(t, srv.baseURL(),
 		func(_ context.Context, _ []byte) (any, error) { return nil, fmt.Errorf("not admitted") }, nil)
 	defer stop()

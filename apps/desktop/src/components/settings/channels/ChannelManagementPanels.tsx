@@ -39,6 +39,7 @@ import type {
   ChannelRouteDraft,
 } from './channelDrafts';
 import { channelAgentLabel } from './channelLabels';
+import { ChannelProvisioningPanel } from './ChannelProvisioningPanel';
 import { boundTopicAgentIds, formatTopicDate } from './channelTopics';
 import {
   DEFAULT_LARK_REQUESTER_DOMAINS,
@@ -1491,117 +1492,6 @@ function TopicsPanel({
   );
 }
 
-function AppPanel({
-  binding,
-  onBack,
-}: {
-  binding: ChannelBindingInfo;
-  onBack: () => void;
-}) {
-  const { t } = useTranslation('channels');
-  const [appId, setAppId] = useState(binding.providerAppId);
-  const [secret, setSecret] = useState('');
-  const [validation, setValidation] = useState<Awaited<ReturnType<typeof channelActions.validateApp>> | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const domain = binding.region === 'lark'
-    ? 'https://open.larksuite.com'
-    : 'https://open.feishu.cn';
-  return (
-    <section className="pt-channel-panel">
-      <PanelHeader
-        title={t('channels.v2.app.title')}
-        description={t('channels.v2.app.description')}
-        onBack={onBack}
-      />
-      <div className="pt-channel-focused-form">
-        <label>
-          <span>{t('channels.config.lark.appId.label')}</span>
-          <TextField
-            aria-label={t('channels.config.lark.appId.label')}
-            value={appId}
-            onValueChange={setAppId}
-          />
-        </label>
-        <label>
-          <span>{t('channels.config.lark.appSecret.label')}</span>
-          <TextField
-            type="password"
-            aria-label={t('channels.config.lark.appSecret.label')}
-            value={secret}
-            onValueChange={setSecret}
-          />
-        </label>
-        {validation ? (
-          <div className={`pt-channel-validation${validation.valid ? ' is-ready' : ' is-warning'}`}>
-            {validation.valid ? <Check size={18} /> : <CircleAlert size={18} />}
-            <div>
-              <b>{validation.valid
-                ? t('channels.v2.custom.ready')
-                : t('channels.v2.custom.needsRepair')}</b>
-              {validation.checks.map((check) => (
-                <small key={check.capability}>{check.capability} · {check.status}</small>
-              ))}
-            </div>
-          </div>
-        ) : null}
-        {error ? <p className="pt-channel-error" role="alert">{error}</p> : null}
-        <div className="pt-channel-actions">
-          <Button
-            actionId="channel-app-check"
-            density="compact"
-            execution={busy ? 'pending' : 'idle'}
-            label={t('channels.v2.custom.check')}
-            onActivate={async () => {
-              setBusy(true);
-              setError('');
-              try {
-                setValidation(await channelActions.validateApp({
-                  providerKind: 'lark',
-                  providerAppId: appId.trim(),
-                  appSecret: secret,
-                  domain,
-                  region: binding.region,
-                }));
-              } catch (validationError) {
-                setError(validationError instanceof Error
-                  ? validationError.message
-                  : String(validationError));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
-          <Button
-            actionId="channel-app-rotate"
-            emphasis="primary"
-            density="compact"
-            label={t('channels.v2.app.rotate')}
-            availability={!validation?.valid
-              ? { kind: 'disabled', reason: t('channels.v2.app.rotate') }
-              : undefined}
-            onActivate={async () => {
-              await channelActions.updateBinding(binding.bindingId, { appSecret: secret });
-              setSecret('');
-              setValidation(null);
-              onBack();
-            }}
-          />
-        </div>
-        {validation?.consoleUrl ? (
-          <Button
-            actionId="channel-app-console"
-            density="compact"
-            leading={<ExternalLink size={15} />}
-            label={t('channels.v2.provision.openConsole')}
-            onActivate={() => api.openExternalUrl(validation.consoleUrl)}
-          />
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
 function SettingsPanel({
   binding,
   onBack,
@@ -1726,6 +1616,7 @@ export function ChannelManagementPanels({
   }
   if (panel === 'health') return <HealthPanel binding={binding} detail={detail} onBack={onBack} />;
   if (panel === 'activity') return <ActivityPanel binding={binding} detail={detail} onBack={onBack} />;
-  if (panel === 'app') return <AppPanel binding={binding} onBack={onBack} />;
+  if (panel === 'app') return <ChannelProvisioningPanel key={binding.bindingId}
+    binding={binding} onBack={onBack} onConnected={onBack} />;
   return <SettingsPanel binding={binding} onBack={onBack} />;
 }
