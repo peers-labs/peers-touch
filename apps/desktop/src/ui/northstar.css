@@ -374,18 +374,6 @@
   color: var(--pt-text);
   font-weight: 600;
 }
-.sc-settings__scroll {
-  flex: 1;
-  min-width: 0;
-  overflow: auto;
-  /* The document owns breathing room once. White groups sit on paper, while
-     the section rail keeps its separate directory material. */
-  background: var(--pt-reading);
-  padding: 18px var(--pt-settings-edge-gutter) 48px 28px;
-  scrollbar-gutter: stable;
-  container-type: inline-size;
-  container-name: settings-content;
-}
 /* ─────────────────────────────────────────────────────────────────────────
  * Shared settings layout primitives (SettingsLayout.tsx): grouped cards on
  * the paper floor, plain-text titles, and quiet inset item wells.
@@ -566,12 +554,6 @@
     flex-wrap: wrap;
   }
 }
-@media (max-width: 900px) {
-  .sc-settings__scroll {
-    padding: 18px 16px 36px;
-  }
-}
-
 /* ── Ported north-star providers grammar (prototype settings.css) ── */
 .sk-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

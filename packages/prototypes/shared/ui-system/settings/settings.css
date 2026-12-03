@@ -76,14 +76,6 @@
   display: flex; flex-direction: column; gap: 2px;
 }
 
-.sk-settings-scroll {
-  flex: 1; min-width: 0; overflow: auto;
-  padding: 0 20px 28px;
-  container-type: inline-size;
-  container-name: settings-prototype-content;
-}
-.sk-settings-scroll > * { max-width: 880px; }
-
 /* Section = a titled CARD (Trae grouping): title sits above an elevated
    white card, sections separate by whitespace — never a full-bleed hairline
    across the document. */
@@ -277,7 +269,6 @@
   .sk-recovery-phrase ol { grid-template-columns: repeat(2, 1fr); }
   .sk-identity-joined { margin-left: 0; }
   .sk-settings-subbar { padding: 8px 12px 10px; }
-  .sk-settings-scroll { padding: 0 12px 20px; }
   .sk-settings-nav { width: 128px; padding: 6px 6px 14px; }
 }
 

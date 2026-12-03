@@ -14,6 +14,10 @@ const coverCss = readFileSync(
   new URL('../../../../../packages/ui/composite/src/profile/profile-cover.css', import.meta.url),
   'utf8',
 );
+const settingsScrollCss = readFileSync(
+  new URL('../../../../../packages/ui/composite/src/settings/settings-scroll.css', import.meta.url),
+  'utf8',
+);
 const chatCss = readFileSync(
   new URL('../../ui/chat.css', import.meta.url),
   'utf8',
@@ -143,11 +147,12 @@ describe('pt custom-property references resolve to emitted tokens', () => {
       /\.sc-settings\s*\{[^}]*--pt-settings-edge-gutter:\s*28px[^}]*\}/,
     );
     expect(tokenBlock).not.toBeNull();
-    const scroll = rule(northstarCss, '.sc-settings__scroll');
+    const scroll = rule(settingsScrollCss, '.ptc-settings-scroll');
     expect(scroll).toContain(
-      'padding: 18px var(--pt-settings-edge-gutter) 48px 28px',
+      'padding: 18px var(--pt-settings-edge-gutter, 28px) 48px 28px',
     );
     expect(scroll).toContain('scrollbar-gutter: stable');
+    expect(settingsScrollCss).toContain('padding: 18px 16px 48px');
     // The provider detail now flows inside the same single column, so it adds
     // no horizontal inset of its own — the outer pane owns the edge gutter.
     expect(
@@ -171,7 +176,7 @@ describe('pt custom-property references resolve to emitted tokens', () => {
     // alone let the surface grow past the viewport and get clipped with no
     // scrollable overflow. height:100% pins it to the host's definite height.
     expect(rule(northstarCss, '.sc-settings')).toContain('height: 100%');
-    expect(rule(northstarCss, '.sc-settings__scroll')).toContain('overflow: auto');
+    expect(rule(settingsScrollCss, '.ptc-settings-scroll')).toContain('overflow: auto');
   });
 
   it('sizes L2 sidebar items to the prototype 7px 10px inset instead of the 28px compact default', () => {

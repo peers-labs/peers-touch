@@ -90,6 +90,16 @@ must not create a second palette implementation.
   drawers. Persisted server state is unchanged.
 - Loading, empty, error, and mutation feedback remain owned by each utility.
 
+Settings content uses the shared `SettingsScrollSurface` as its only document
+scroll owner in both the prototype and Desktop. It reserves 48px below the
+content at every window width; narrower windows reduce horizontal insets only.
+Section frames contribute their natural content height, so long pages retain
+that bottom gap when scrolled to the end. Short pages keep the same inset
+without stretching their cards. The shell and sidebar keep their dimensions
+when switching sections; section mount/cache policy remains in `SectionHost`.
+Verify the gap from the last content block to the scroll viewport at its end,
+alongside a short page and a long page at wide and narrow window sizes.
+
 ## 5. Decisions
 
 ### DPNC-D01: Utility freshness is visibility-scoped

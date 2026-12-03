@@ -54,6 +54,39 @@ def observe_profile_cover(session: Any) -> dict[str, Any]:
     return data
 
 
+SETTINGS_BOTTOM_MEASURE = """
+const scroll=document.querySelector('.ptc-settings-scroll');
+const host=scroll?.querySelector(`[data-pt-section-host="${arguments[0]}"]`);
+if (!scroll || !host || !host.getClientRects().length) return null;
+scroll.scrollTop=scroll.scrollHeight;
+const rect=scroll.getBoundingClientRect();
+const blocks=[...host.children].filter(el=>el.getClientRects().length);
+if (!blocks.length) return null;
+const bottom=Math.max(...blocks.map(el=>el.getBoundingClientRect().bottom));
+return {section:arguments[0],viewport:rect.toJSON(),
+  bottomGap:rect.top+scroll.clientHeight-bottom,
+  paddingBottom:parseFloat(getComputedStyle(scroll).paddingBottom),
+  scrollTop:scroll.scrollTop,scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,
+  atEnd:Math.abs(scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop)<=1,
+  horizontalOverflow:scroll.scrollWidth>scroll.clientWidth+1,
+  documentVisible:!document.hidden,windowFocused:document.hasFocus()};
+"""
+
+
+def observe_settings_bottom(session: Any, section: str) -> dict[str, Any]:
+    """Measure the real content end without replaying unrelated Settings actions."""
+    _settle(session, section)
+    data = session.execute_script(SETTINGS_BOTTOM_MEASURE, section)
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Settings section is not rendered: {section}")
+    if (not data["atEnd"] or data["horizontalOverflow"]
+            or data["paddingBottom"] != 48 or data["bottomGap"] < 47):
+        raise RuntimeError(f"Settings bottom inset is lost: {data}")
+    if data["scrollTop"] > 0 and abs(data["bottomGap"] - 48) > 1:
+        raise RuntimeError(f"Scrollable Settings page has an unequal bottom gap: {data}")
+    return data
+
+
 OVERLAY_CASES = (
     ("general", "general", "security-set-pin"),
     ("ai", "discover", "marketplace-add-source"),

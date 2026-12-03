@@ -44,6 +44,7 @@ import { DataStorageSection } from './sections/StorageSection';
 import { FilesSection } from './sections/FilesSection';
 import { LogsSection } from './sections/LogsSection';
 import { HelpSection } from './sections/HelpSection';
+import { SettingsScrollPrototype } from './SettingsScrollPrototype';
 import './settings.css';
 
 export type SettingsGroup = 'general' | 'network' | 'ai' | 'channels' | 'advanced';
@@ -286,14 +287,14 @@ export function SettingsFeature({ navigation, cancelledOpenId, onAnchorReady, on
         {/* No article-style page heading: the active item in the section rail
             already identifies the surface; content opens straight into its
             grouped cards. */}
-        <div className="sk-settings-scroll" ref={targetRef} tabIndex={-1}
+        <SettingsScrollPrototype ref={targetRef} tabIndex={-1}
           data-search-settings-target={`${group}:${activeSection.key}`}>
           {/* The candidate content stays alive across global/group navigation. */}
           {aiContent && <div hidden={!customSection}>
             {aiContent.renderSection(customSection ?? aiContent.supportedSections[0])}
           </div>}
           {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, onCommand)}
-        </div>
+        </SettingsScrollPrototype>
       </div>
     </div>
   );
