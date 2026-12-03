@@ -619,6 +619,14 @@ opportunity. `ReadyView` continues to own `firstPaint`; loading visibility never
 decides identity or runtime readiness. See Auth Desktop §2.1 for geometry,
 motion and size-memory invariants.
 
+The pre-bundle document and Auth prototype use the same `bootSurfaceHtml`
+presentation with the original app icon. The Logo itself stays at the content
+center; the loading indicator sits below it without moving that center.
+`loadingSurface` owns cover/release state. Wake recovery reads that state and
+observes release attributes instead of requiring the retained HTML node to
+disappear. Installing recovery starts a new first-paint observation from the
+current document.
+
 Initial module loading is owned by this boot pipeline. Native resume recovery
 must wait until the renderer has registered its wake listener and acknowledged
 through `desktop_wake_ack`. Before the shell has painted once, resume confirms

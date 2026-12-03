@@ -9,6 +9,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 import { projectedBuildSourceCommit } from './buildSourceIdentity'
+import { bootSurfaceHtml } from '../../packages/ui/composite/src/auth/bootSurface'
 import { uiSurfaceAuthorityPlugin } from '../../tooling/scripts/review/ui-surface-vite.mjs'
 
 const configDir = path.dirname(fileURLToPath(import.meta.url))
@@ -62,11 +63,27 @@ function appletDistPlugin() {
   }
 }
 
+function bootSurfacePlugin() {
+  const marker = '<!-- pt-boot-surface -->'
+  return {
+    name: 'peers-touch-boot-surface',
+    transformIndexHtml: {
+      order: 'pre' as const,
+      handler(html: string) {
+        if (html.split(marker).length !== 2) {
+          throw new Error('Desktop document must contain one shared boot surface marker')
+        }
+        return html.replace(marker, bootSurfaceHtml('/src/assets/peers-app-icon.png'))
+      },
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 const worktreeInfo = getWorktreeInfo()
 
 export default defineConfig(({ command }) => ({
-  plugins: [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..')), react(), wasm(), appletDistPlugin()],
+  plugins: [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..')), bootSurfacePlugin(), react(), wasm(), appletDistPlugin()],
   base: './',
   define: {
     __PT_DEV_WORKTREE__: JSON.stringify(worktreeInfo.worktreeName),

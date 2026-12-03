@@ -6,6 +6,7 @@ owns:
   - apps/desktop/src-tauri/src/application/wake_watchdog.rs
   - apps/desktop/src/kernel/wakeRecovery.ts
   - apps/desktop/src/kernel/wakeRecovery.test.ts
+  - apps/desktop/src/kernel/loadingSurface.ts
 related:
   - docs/client/desktop/runtime-projections.md
 detected: 2026-11-23
@@ -26,6 +27,13 @@ The boot and resume boundary is defined in
 The existing wake acknowledgement now also confirms listener registration.
 Native recovery starts only after that confirmation; frontend resume events
 acknowledge liveness but do not reload a shell that has never painted.
+
+The loading node is now retained to preserve its animation phase. Its owner
+releases it through `data-hidden`; wake recovery must read that release state
+and observe attribute changes. Requiring node removal would leave first paint
+undetected and prevent recovery after later lost content. Each installation
+initializes first-paint observation from the current document so an earlier
+installation cannot authorize recovery during a fresh cold boot.
 
 ## How to detect a recurrence
 

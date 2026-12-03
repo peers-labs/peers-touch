@@ -58,11 +58,18 @@ window with empty space. Geometry is owned by the native shell
   teardown completes, then selects the compact account gate.
 - The HTML loading surface remains the same DOM instance from bundle loading
   through identity checks, native motion and the destination's first paint.
-  Its centered wordmark and ring keep their positions and animation phase.
+  Its original **96×96 app icon** stays at the exact content center on both
+  axes. Preserve the white tile and transparent rounded corners; literal text
+  cannot substitute for the logo. The small loading ring sits below the icon
+  without contributing to its centering and retains its animation phase.
   The destination mounts under it only after native geometry and chrome settle;
   then loading fades out. Later surface transitions reuse the same instance.
   Native failure displays an actionable retry rather than confirming a surface
   that has not settled. Bundle failure and Share retain their own recovery paths.
+  The pre-bundle document and Auth prototype consume
+  `packages/ui/composite/src/auth/bootSurface.ts`; no second loading layout
+  exists in the host. Renderer recovery observes release of this persistent
+  surface, rather than waiting for its removal.
 - The hard window floor stays 320×440; persisted geometry below it or outside a
   sane maximum is discarded in favor of the default.
 - Acceptance builds use the same Auth/Ready sizing owner. Closed window slots

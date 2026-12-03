@@ -56,7 +56,12 @@ export function readSurfaceLedger(root = sourceRoot, { optional = false, text } 
       containedFile(root, relative);
     }
     for (const [role, host] of Object.entries({ prototype: surface.prototype, production: surface.production })) {
-      exactKeys(host, ['adapter', 'symbol', 'entryChain', 'allowedSlotTags'], `${role} host`);
+      exactKeys(host, ['adapter', 'symbol', 'entryChain', 'allowedSlotTags',
+        ...(Object.hasOwn(host, 'resources') ? ['resources'] : [])], `${role} host`);
+      if (host.resources !== undefined) {
+        if (!Array.isArray(host.resources)) reject('UI_SURFACE_LEDGER_INVALID', `${role} resources`);
+        for (const relative of host.resources) containedFile(root, relative);
+      }
       if (!Array.isArray(host.entryChain) || host.entryChain.length < 2
         || host.entryChain.at(-1) !== host.adapter || !Array.isArray(host.allowedSlotTags)) {
         reject('UI_SURFACE_LEDGER_INVALID', `${surface.id} ${role} chain`);
@@ -142,6 +147,7 @@ export function surfaceContext(root, targets, { optional = false } = {}) {
       ['production-adapter', [surface.production.adapter]],
       ['prototype-entry', surface.prototype.entryChain.slice(0, -1)],
       ['production-entry', surface.production.entryChain.slice(0, -1)],
+      ['production-resource', surface.production.resources ?? []],
     ].filter(([, paths]) => paths.some(relative => targets.some(target =>
       target === relative || target.startsWith(relative.endsWith('/') ? relative : `${relative}/`)
       || relative.startsWith(target.endsWith('/') ? target : `${target}/`))));

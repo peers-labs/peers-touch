@@ -139,7 +139,7 @@ export function cssImports(text, relative) {
 export function surfaceSourceFiles(root, surface) {
   const seeds = surface.presentationRoots.flatMap(relative => filesUnder(root, relative))
     .filter(relative => !/\.(test|spec)\.[^.]+$/.test(relative))
-    .concat(surface.prototype.adapter);
+    .concat(surface.prototype.adapter, surface.prototype.resources ?? [], surface.production.resources ?? []);
   const found = new Set();
   function add(relative) {
     if (found.has(relative)) return;

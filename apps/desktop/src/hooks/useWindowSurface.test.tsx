@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { bootSurfaceHtml } from '../../../../packages/ui/composite/src/auth/bootSurface';
 import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -45,10 +44,8 @@ beforeEach(() => {
     frames.set(++sequence, callback); return sequence;
   });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
-  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
-  const documentSource = new DOMParser().parseFromString(html, 'text/html');
   document.body.innerHTML = '<div id="root"></div>';
-  document.body.append(documentSource.getElementById('pt-boot-fallback')!);
+  document.body.insertAdjacentHTML('beforeend', bootSurfaceHtml('/src/assets/peers-app-icon.png'));
   window.__PT_BOOT_ERROR__ = vi.fn();
   root = createRoot(document.getElementById('root')!);
 });

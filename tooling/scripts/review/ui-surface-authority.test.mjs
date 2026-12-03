@@ -97,6 +97,19 @@ test('pre-edit maps production/shared/prototype paths and binds current confirma
   assert.equal(surfaceContext(f.root, [f.surface.production.adapter])[0].productionAdmitted, false);
 });
 
+test('initial document resources are mapped and invalidate admission on change', t => {
+  const f = fixture(t);
+  f.write('apps/desktop/index.html', '<!-- shared startup surface -->');
+  f.surface.production.resources = ['apps/desktop/index.html'];
+  f.approveSynthetic();
+  const [context] = surfaceContext(f.root, ['apps/desktop/index.html']);
+  assert.ok(context.roles.includes('production-resource'));
+  assert.equal(context.productionAdmitted, true);
+  f.write('apps/desktop/index.html', '<!-- different startup wiring -->');
+  assert.equal(surfaceContext(f.root, ['apps/desktop/index.html'])[0].productionAdmitted, false);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
+});
+
 test('real production Vite build accepts the confirmed shared surface', async t => {
   const f = fixture(t);
   assert.equal(verifySurfaceAuthority(f.root).length, 1);

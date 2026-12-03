@@ -4,6 +4,12 @@ function surface(): HTMLElement | null {
   return document.getElementById('pt-boot-fallback');
 }
 
+/** Release is a lifecycle state; the animation node remains in the document. */
+export function loadingIsReleased(): boolean {
+  const element = surface();
+  return !element || element.hasAttribute('data-hidden');
+}
+
 export function coverLoading(): void {
   const element = surface();
   if (!element) return;

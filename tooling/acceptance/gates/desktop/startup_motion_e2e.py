@@ -30,15 +30,23 @@ DOM_OBSERVER = """
 window.__PT_WINDOW_OBSERVATIONS__ = [];
 const node = document.querySelector('#pt-boot-fallback');
 const ring = document.querySelector('#pt-boot-ring');
+const logo = document.querySelector('#pt-boot-logo');
 const sample = () => {
   const veil = document.querySelector('#pt-boot-fallback');
   const r = ring?.getBoundingClientRect();
+  const l = logo?.getBoundingClientRect();
   window.__PT_WINDOW_OBSERVATIONS__.push({
     t:performance.now(), width:innerWidth, height:innerHeight,
     opacity:veil ? Number(getComputedStyle(veil).opacity) : null,
     sameNode:veil === node, sameRing:document.querySelector('#pt-boot-ring') === ring,
     ringTime:ring?.getAnimations()[0]?.currentTime,
     ringCenter:r ? [r.x+r.width/2,r.y+r.height/2] : null,
+    ringSize:ring ? [ring.offsetWidth,ring.offsetHeight] : null,
+    sameLogo:document.querySelector('#pt-boot-logo') === logo,
+    logoLoaded:!!logo?.complete && logo?.naturalWidth > 0,
+    logoCenter:l ? [l.x+l.width/2,l.y+l.height/2] : null,
+    logoSize:l ? [l.width,l.height] : null,
+    wordmark:!!document.querySelector('#pt-boot-wordmark'),
     view:document.querySelector('[data-ui-surface="auth"]')?.dataset.view || null,
     ready:!!document.querySelector('[data-action-id="primary-nav.settings"]')
   });
@@ -206,6 +214,7 @@ class StartupMotionGate(AcceptanceGate):
             frames.phase = "login-expand"
             session.execute_script(DOM_OBSERVER)
             session.semantic_click(session.find_element('[data-action-id="auth.skip-pin"]'))
+            self.save_screenshot(session, "login-loading")
             wait_surface(session, READY)
             record_motion(session, "login-expand")
             dom = session.execute_script("return window.__PT_WINDOW_OBSERVATIONS__")
@@ -215,6 +224,13 @@ class StartupMotionGate(AcceptanceGate):
                                   bool(moving) and all(r["opacity"] == 1 for r in moving))
             self.assert_condition("loading_node_and_ring_remain",
                                   all(r["sameNode"] and r["sameRing"] for r in dom))
+            self.assert_condition("original_logo_remains_loaded_and_centered", bool(dom) and all(
+                r["sameLogo"] and r["logoLoaded"] and not r["wordmark"]
+                and r["logoSize"] == [96, 96] and r["logoCenter"]
+                and abs(r["logoCenter"][0] - r["width"]/2) <= 0.5
+                and abs(r["logoCenter"][1] - r["height"]/2) <= 0.5
+                for r in dom
+            ))
             times = [r["ringTime"] for r in dom if isinstance(r["ringTime"], (int, float))]
             self.assert_condition("loading_ring_phase_is_continuous",
                                   len(times) > 2 and max(times) > min(times)
@@ -222,6 +238,8 @@ class StartupMotionGate(AcceptanceGate):
             offsets = [r["ringCenter"][1] - r["height"]/2 for r in dom if r["ringCenter"]]
             self.assert_condition("loading_layout_stays_centered",
                                   bool(offsets) and max(offsets)-min(offsets) <= 0.5
+                                  and all(r["ringSize"] == [20, 20] for r in dom)
+                                  and all(abs(offset - 74) <= 0.5 for offset in offsets)
                                   and all(abs(r["ringCenter"][0] - r["width"]/2) <= 0.5
                                           for r in dom if r["ringCenter"]))
             self.save_screenshot(session, "ready")

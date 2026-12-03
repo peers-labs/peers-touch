@@ -213,6 +213,10 @@ import 列表及样式语法检查可以复用；检查结果绑定实际内容�
 不能复用整次放行结论。目录遍历从已检查的根开始，逐层读取并拒绝符号链接，
 读取源码时再次检查路径；新增目录、替换链接及同尺寸同时间戳修改仍须被发现。
 
+宿主的 `resources` 可登记初始 HTML、构建接线等不经过 React adapter 的输入。
+这些文件进入同一源码摘要和改动映射；其中的呈现仍由 `packages/ui/` 提供。
+启动画面在 Auth 原型中直接渲染共享 HTML，不能用登录页截图代替启动证据。
+
 命令由现有 dev 入口提供，全部操作本页同一代码块，不建立 UI Task 或状态库：
 
 ```bash
@@ -287,7 +291,12 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "apps/desktop/src/views/OnboardingView.tsx",
           "apps/desktop/src/pages/login/LoginPage.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": [
+          "apps/desktop/index.html",
+          "apps/desktop/vite.config.ts",
+          "apps/desktop/src/assets/peers-app-icon.png"
+        ]
       },
       "protectedClasses": [
         "ptc-auth-",
@@ -295,31 +304,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-d5f1e680ccc253170ae2a26b",
-        "revision": 29,
-        "request": "修复 Desktop 启动和有效会话恢复时的窗口跳动；检查期间保留当前外框，使用固定中心的临界阻尼运动，保留同一个加载实例和用户尺寸记忆。",
-        "requestRef": "desktop-startup-center-20261203",
+        "id": "feedback-5803ebd789f496935827c9a3",
+        "revision": 34,
+        "request": "用户否决启动动画：必须沿用原有 Logo 并保持其中心位置，查明实际卡住原因；启动与唤醒均须在真实原生路径验证。",
+        "requestRef": "desktop-boot-logo-rejection-20261203",
         "review": {
-          "sourceDigest": "57a1406126958130290ad5bdc60acad1fdc88e822ed5f45b075b02615200b519",
-          "evidence": "/tmp/pt-auth-agent-prototype/accounts-light.png",
-          "target": "保持已确认 Auth 布局与 PIN 选择；只由原生窗口 owner 实施固定重心弹簧，启动检查和登出复用一层 Loading。"
+          "sourceDigest": "8c16994a673924165f4fed27099a1a4b7c49b2e61acc445b80f43d3e1de0ff3a",
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json；light/dark/narrow/reduced.png 均已打开检查。",
+          "target": "原有 96×96 Logo 在窗口内容正中心；独立下方圆环连续；共享初始 HTML 与原型；持久遮罩按释放状态接入既有恢复。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "沿用用户“可以，不要打补丁”的固定中心启动方案；复核后保留既有 PIN 设置/重连/跳过交互，更新合同的一处阶段误分类。",
-        "evidence": "/tmp/pt-auth-agent-prototype/accounts-light.png；useLoginController.ts 的 continueAfterFreshAuth 与 completeLogin 调用链。",
-        "sourceDigest": "57a1406126958130290ad5bdc60acad1fdc88e822ed5f45b075b02615200b519",
-        "feedbackId": "feedback-d5f1e680ccc253170ae2a26b",
+        "request": "依据用户的 Logo 居中反馈和现行设计哲学，放行本轮生产接线与原生复验。",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json",
+        "sourceDigest": "8c16994a673924165f4fed27099a1a4b7c49b2e61acc445b80f43d3e1de0ff3a",
+        "feedbackId": "feedback-5803ebd789f496935827c9a3",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/auth/desktop.md"
           ],
-          "sourceDigest": "f9319cbcfeffc168f5ed83f4b237461780bf7661d0a186cf7d1c33672d17e316",
-          "judgment": "现有共享 AuthSurface 布局、Logo、控件和 PIN 选择均沿用。启动检查保持当前外框；原生 owner 在固定中心作临界阻尼运动，同一 HTML Loading 延续到目的页绘制。authenticatedPendingCompletion 必须留在原有 AuthSurface，保全 PIN set/relink/skip 后的完成动作。此次只纠正宿主投影与合同，符合现行宪章的流程连续性、唯一 owner、减法和低学习成本要求；不把静态或算法检查计作原生产品证明。"
+          "sourceDigest": "61e07c16071d11e82f7198092aa045b859f7c83dc0816c726a25ef71348af405",
+          "judgment": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。"
         }
       }
     },
@@ -359,7 +368,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-18fc6d4c3948ea9cc1c92e5c",
-        "revision": 11,
+        "revision": 13,
         "request": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。",
         "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
         "review": {
@@ -371,7 +380,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "依据当前设计哲学、截图和实际交互放行 Thread 的同源呈现，继续原生验证。",
+        "request": "复核本轮启动品牌规则对未改动消费面的影响，保留原有准入范围。",
         "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
         "sourceDigest": "fba37a73e4145872ff589712ba2d6a04b3d3f55f7a5197a79efbbe8b7eac5386",
         "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
@@ -381,8 +390,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。"
+          "sourceDigest": "b3155a61fabe8c249f237c1e6673ab74951606112a3830339f1ea226414c7d1a",
+          "judgment": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。"
         }
       }
     },
@@ -429,7 +438,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "pr194-merge-20261202-desktop-global-search",
-        "revision": 99,
+        "revision": 101,
         "request": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。",
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
@@ -441,7 +450,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
+        "request": "复核本轮启动品牌规则对未改动消费面的影响，保留原有准入范围。",
         "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
         "sourceDigest": "7e66ef15965114ba498feee20b8419b972323134289994cada7e15f011b65960",
         "feedbackId": "pr194-merge-20261202-desktop-global-search",
@@ -451,8 +460,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "4ce9c58426730916a69ed631863220456f8c9e0693ced7cc8f13cf04974bb92e",
-          "judgment": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。"
+          "sourceDigest": "d1a2963655b57480847ce6870be27fe77d005b58ba44980860d5749ef95d50aa",
+          "judgment": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。"
         }
       }
     },
@@ -490,7 +499,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
+        "request": "复核本轮启动品牌规则对未改动消费面的影响，保留原有准入范围。",
         "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
         "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
         "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
@@ -500,13 +509,13 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md"
           ],
-          "sourceDigest": "20482327df6a06a89dce4c7ca6517b9aa873322c229e3a20a4f07f5c3c8dc672",
-          "judgment": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。"
+          "sourceDigest": "927f6ba47bdf36f2298d14d2ffda401a6b8a53bb027d97a034d278afb8e8aaca",
+          "judgment": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。"
         }
       },
       "feedback": {
         "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
-        "revision": 10,
+        "revision": 12,
         "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
@@ -551,7 +560,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-c28a0e3e3f2d1f87d7cb5458",
-        "revision": 21,
+        "revision": 23,
         "request": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。",
         "requestRef": "native-6a8b6da-escape-arrow-reopen",
         "review": {
@@ -562,7 +571,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       },
       "confirmation": {
         "by": "agent:gpt-6",
-        "request": "Preserve the inherited consumer after integrating the auth-owned shared primitive change.",
+        "request": "复核本轮启动品牌规则对未改动消费面的影响，保留原有准入范围。",
         "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
         "sourceDigest": "bfc028e93108387d19256f8677f8663d4966a770de1ce4be47d94c854fb53c5e",
         "feedbackId": "feedback-c28a0e3e3f2d1f87d7cb5458",
@@ -572,8 +581,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance."
+          "sourceDigest": "b3155a61fabe8c249f237c1e6673ab74951606112a3830339f1ea226414c7d1a",
+          "judgment": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。"
         }
       }
     },
@@ -620,7 +629,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-9f530c8630edd3e970c030f8",
-        "revision": 20,
+        "revision": 22,
         "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
         "requestRef": "native-e2ba-browser-handoff-below-viewport",
         "review": {
@@ -631,7 +640,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       },
       "confirmation": {
         "by": "agent:gpt-6",
-        "request": "Preserve the inherited consumer after integrating the auth-owned shared primitive change.",
+        "request": "复核本轮启动品牌规则对未改动消费面的影响，保留原有准入范围。",
         "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
         "sourceDigest": "2238e6124c36f155265888673bf1dbf4e901b3e767e2f05f428f58642e879351",
         "feedbackId": "feedback-9f530c8630edd3e970c030f8",
@@ -641,8 +650,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility."
+          "sourceDigest": "b3155a61fabe8c249f237c1e6673ab74951606112a3830339f1ea226414c7d1a",
+          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。"
         }
       }
     },
@@ -681,7 +690,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-6fb26c5e2fee13662b277d44",
-        "revision": 17,
+        "revision": 19,
         "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。",
         "requestRef": "user-20261202-slash",
         "review": {
@@ -692,7 +701,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       },
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
+        "request": "复核本轮启动品牌规则对未改动消费面的影响，保留原有准入范围。",
         "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
         "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
         "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
@@ -702,8 +711,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。"
+          "sourceDigest": "b3155a61fabe8c249f237c1e6673ab74951606112a3830339f1ea226414c7d1a",
+          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。"
         }
       }
     }
