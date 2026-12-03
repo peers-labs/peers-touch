@@ -267,6 +267,69 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
   "schemaVersion": 1,
   "surfaces": [
     {
+      "id": "desktop-profile-cover",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
+      "component": "ProfileCoverSurface",
+      "package": "@peers-touch/ui-composite/profile",
+      "exportFile": "packages/ui/composite/src/profile/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/profile/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/ProfileCoverPrototype.tsx",
+        "symbol": "ProfileCoverPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/AccountSection.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/ProfileCoverPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/HeaderCoverPresentation.tsx",
+        "symbol": "HeaderCoverPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/settings/AccountTab.tsx",
+          "apps/desktop/src/components/settings/HeaderCoverPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-profile-cover",
+        "sc-account-banner",
+        "sk-banner"
+      ],
+      "feedback": {
+        "id": "feedback-b5adbd690eb298402faeeda6",
+        "revision": 3,
+        "request": "身份封面顶部边角贴到卡片顶边；未上传虚线与上传完成图片边界不重合。统一空态、上传中、完成态的12px内边距和圆角。",
+        "requestRef": "user:android-profile-cover-insets-20261203",
+        "review": {
+          "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; actual wide/narrow light/dark empty/uploading/uploaded screenshots opened; four cases measure equal 12px insets and identical media bounds. Prototype evidence only.",
+          "target": "封面120px外区内四边均留12px；空态虚线、上传预览、最终图片共用同一圆角与裁切区域。保留头像重叠及内部编辑动作；真实上传、保存和恢复仍由AccountTab与Native Journey验证。"
+        }
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "封面120px外区内四边均留12px；空态虚线、上传预览、最终图片共用同一圆角与裁切区域。保留头像重叠及内部编辑动作；真实上传、保存和恢复仍由AccountTab与Native Journey验证。",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; actual wide/narrow light/dark empty/uploading/uploaded screenshots opened; four cases measure equal 12px insets and identical media bounds. Prototype evidence only.",
+        "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
+        "feedbackId": "feedback-b5adbd690eb298402faeeda6",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
+            "docs/client/common/ui-identity/layout.md"
+          ],
+          "sourceDigest": "2297703c701172d3ff574b2e467ca9ee10167b600b0dfbd4cad9b34d79179844",
+          "judgment": "按宪章§2.7和Settings合同，媒体状态不改变边界；真实渲染四种组合中外区120px，四边12px，三态坐标与尺寸相同。已查看截图，圆角和顶部留白一致，未增加装饰边框；这次Agent放行不代表用户验收或Native上传通过。"
+        }
+      }
+    },
+    {
       "id": "desktop-lark-binding",
       "prototypeId": "ui-system",
       "contract": "docs/architecture/domains/agent/lark/experience-contract.md",
@@ -300,20 +363,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-dde3d80b3635a09d848f86a1",
-        "revision": 29,
+        "revision": 31,
         "request": "用户要求二维码浮层与母弹窗底边对齐，小窗口完整可用；真实扫码仍失败，启动与扫码修复统一落在 peers-android。",
         "requestRef": "user:android-qr-parent-bottom-20261203",
         "review": {
           "sourceDigest": "cc866d8fb67b54cd9ef99a59a088d2a4ef5d7f934fec1d477a8574c69906666c",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-          "target": "母 Dialog 右侧的二维码浮层共底边，四个视口差不超过1px。320×440内二维码完整，无横向溢出；尺寸和滚动保持定位。Escape只关闭扫码展示，键盘重开沿用同一码并恢复按钮焦点；手机确认后旧码隐藏，账号就绪后收起。公共原语分开定位锚点与触发按钮，共享呈现为唯一owner。原表单和同级阶段尺寸合同保留；本轮不重新证明原有无改动应用Tab/认证项，也不将原型推进当作真实扫码、开通、认证或消息投递。"
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "母 Dialog 右侧的二维码浮层共底边，四个视口差不超过1px。320×440内二维码完整，无横向溢出；尺寸和滚动保持定位。Escape只关闭扫码展示，键盘重开沿用同一码并恢复按钮焦点；手机确认后旧码隐藏，账号就绪后收起。公共原语分开定位锚点与触发按钮，共享呈现为唯一owner。原表单和同级阶段尺寸合同保留；本轮不重新证明原有无改动应用Tab/认证项，也不将原型推进当作真实扫码、开通、认证或消息投递。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "依据本轮共底边反馈放行共享定位修复，在Android继续真实启动与扫码验证。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
+        "request": "本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
         "sourceDigest": "cc866d8fb67b54cd9ef99a59a088d2a4ef5d7f934fec1d477a8574c69906666c",
         "feedbackId": "feedback-dde3d80b3635a09d848f86a1",
         "prototypeId": "ui-system",
@@ -324,8 +387,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/specs/overlay.md",
             "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
           ],
-          "sourceDigest": "312dd193e1761e90a6afa33d35576820e65fd6db2090e9f3e2326456dace9eff",
-          "judgment": "母 Dialog 右侧的二维码浮层共底边，四个视口差不超过1px。320×440内二维码完整，无横向溢出；尺寸和滚动保持定位。Escape只关闭扫码展示，键盘重开沿用同一码并恢复按钮焦点；手机确认后旧码隐藏，账号就绪后收起。公共原语分开定位锚点与触发按钮，共享呈现为唯一owner。原表单和同级阶段尺寸合同保留；本轮不重新证明原有无改动应用Tab/认证项，也不将原型推进当作真实扫码、开通、认证或消息投递。"
+          "sourceDigest": "0dabe6c473986c8f0dae913dabb6944b93e7de9a9d65233f4d658f3422d308d3",
+          "judgment": "母 Dialog 右侧的二维码浮层共底边，四个视口差不超过1px。320×440内二维码完整，无横向溢出；尺寸和滚动保持定位。Escape只关闭扫码展示，键盘重开沿用同一码并恢复按钮焦点；手机确认后旧码隐藏，账号就绪后收起。公共原语分开定位锚点与触发按钮，共享呈现为唯一owner。原表单和同级阶段尺寸合同保留；本轮不重新证明原有无改动应用Tab/认证项，也不将原型推进当作真实扫码、开通、认证或消息投递。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     },
@@ -369,20 +432,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-5803ebd789f496935827c9a3",
-        "revision": 50,
+        "revision": 52,
         "request": "用户否决启动动画：必须沿用原有 Logo 并保持其中心位置，查明实际卡住原因；启动与唤醒均须在真实原生路径验证。",
         "requestRef": "desktop-boot-logo-rejection-20261203",
         "review": {
           "sourceDigest": "efd09149b6f6ab0a5b8b7e7cadfd2ca5dba8e01fcb4b393bb61969fd7ca0182e",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-authority-cache-tests.log; /tmp/pt-android-authority-cache-tests.log; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/first-logo-document/result.json; /tmp/pt-android-first-logo-document.log; /tmp/pt-android-integration/v9/scoped-hash-tests.log; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json",
-          "target": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。\n启动排查确认完整门禁依赖图读取132份源码，128份AST缓存每次淘汰后重复解析112份。既有内容绑定缓存扩至256，并按当前内容复用CSS import语法结果；仍逐次读取当前源码、核对目录与import解析，不缓存放行结论。42项原始门禁及新增完整依赖图/CSS回归通过，同尺寸同时间戳修改、链接替换与新目录仍被拒绝。Auth共享HTML、Logo、连续旋转与PIN交互均未改动，沿用本轮已打开的完整原型证据；上轮原生仍在30.4秒触发超时，本轮继续原生复验，未升级旧证明。\n原生冷恢复已通过登录、PIN决策、扩展中心和记忆尺寸；首帧观测发现76ms时原Logo尚未加载，后续1833帧正常。现由既有Vite接线将同一PNG原始字节直接放入初始HTML和preload，仍调用唯一共享bootSurfaceHtml；不改尺寸、位置、节点或动画。当前Vite配置真实产出的文档在360×640、1100×760亮色及320×440暗色的全部首帧中，原图已加载、96×96且两轴居中。已打开两张截图；PNG字节逐字节相同。完整源码门禁、30秒watchdog、原生输入和被动焦点观察均未改动。此证据仅证明初始呈现，冷恢复、重载、重定位、减少动态与退出仍须按原始原生Journey取证。\n本轮仅消除完整同步门禁内重复的内容摘要计算：呈现源码与哲学文档共用现有单次读取作用域，同一文件只读取和计算一次，成功或失败后全部释放，下一请求重新读取当前字节。没有缓存放行结论，没有并行线程、监听通知代替字节检查、缩小范围或延长期限。共享HTML、Logo、动画、登录和窗口代码未改，沿用本轮已打开的原型证据。43项原始及新增门禁回归通过；新增用同尺寸同时间戳哲学修改检查成功后、失败后和恢复后的重读。此处只放行源码性能修复，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。"
+          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-authority-cache-tests.log; /tmp/pt-android-authority-cache-tests.log; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/first-logo-document/result.json; /tmp/pt-android-first-logo-document.log; /tmp/pt-android-integration/v9/scoped-hash-tests.log; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。\n启动排查确认完整门禁依赖图读取132份源码，128份AST缓存每次淘汰后重复解析112份。既有内容绑定缓存扩至256，并按当前内容复用CSS import语法结果；仍逐次读取当前源码、核对目录与import解析，不缓存放行结论。42项原始门禁及新增完整依赖图/CSS回归通过，同尺寸同时间戳修改、链接替换与新目录仍被拒绝。Auth共享HTML、Logo、连续旋转与PIN交互均未改动，沿用本轮已打开的完整原型证据；上轮原生仍在30.4秒触发超时，本轮继续原生复验，未升级旧证明。\n原生冷恢复已通过登录、PIN决策、扩展中心和记忆尺寸；首帧观测发现76ms时原Logo尚未加载，后续1833帧正常。现由既有Vite接线将同一PNG原始字节直接放入初始HTML和preload，仍调用唯一共享bootSurfaceHtml；不改尺寸、位置、节点或动画。当前Vite配置真实产出的文档在360×640、1100×760亮色及320×440暗色的全部首帧中，原图已加载、96×96且两轴居中。已打开两张截图；PNG字节逐字节相同。完整源码门禁、30秒watchdog、原生输入和被动焦点观察均未改动。此证据仅证明初始呈现，冷恢复、重载、重定位、减少动态与退出仍须按原始原生Journey取证。\n本轮仅消除完整同步门禁内重复的内容摘要计算：呈现源码与哲学文档共用现有单次读取作用域，同一文件只读取和计算一次，成功或失败后全部释放，下一请求重新读取当前字节。没有缓存放行结论，没有并行线程、监听通知代替字节检查、缩小范围或延长期限。共享HTML、Logo、动画、登录和窗口代码未改，沿用本轮已打开的原型证据。43项原始及新增门禁回归通过；新增用同尺寸同时间戳哲学修改检查成功后、失败后和恢复后的重读。此处只放行源码性能修复，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-authority-cache-tests.log; /tmp/pt-android-authority-cache-tests.log; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/first-logo-document/result.json; /tmp/pt-android-first-logo-document.log; /tmp/pt-android-integration/v9/scoped-hash-tests.log; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json",
+        "request": "本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/boot-preview/result.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-authority-cache-tests.log; /tmp/pt-android-authority-cache-tests.log; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/first-logo-document/result.json; /tmp/pt-android-first-logo-document.log; /tmp/pt-android-integration/v9/scoped-hash-tests.log; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json; /tmp/pt-android-integration/v9/module-default-cache/browser.json; /tmp/pt-android-integration/v9/module-lazy-ready/browser.json; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
         "sourceDigest": "efd09149b6f6ab0a5b8b7e7cadfd2ca5dba8e01fcb4b393bb61969fd7ca0182e",
         "feedbackId": "feedback-5803ebd789f496935827c9a3",
         "prototypeId": "desktop-shell",
@@ -391,8 +454,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/auth/desktop.md"
           ],
-          "sourceDigest": "6714859c3b53ea5d83d7fdbd1bf900ebab0bdf7f9322b1d834a4813c9072c6b9",
-          "judgment": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。\n启动排查确认完整门禁依赖图读取132份源码，128份AST缓存每次淘汰后重复解析112份。既有内容绑定缓存扩至256，并按当前内容复用CSS import语法结果；仍逐次读取当前源码、核对目录与import解析，不缓存放行结论。42项原始门禁及新增完整依赖图/CSS回归通过，同尺寸同时间戳修改、链接替换与新目录仍被拒绝。Auth共享HTML、Logo、连续旋转与PIN交互均未改动，沿用本轮已打开的完整原型证据；上轮原生仍在30.4秒触发超时，本轮继续原生复验，未升级旧证明。\n原生冷恢复已通过登录、PIN决策、扩展中心和记忆尺寸；首帧观测发现76ms时原Logo尚未加载，后续1833帧正常。现由既有Vite接线将同一PNG原始字节直接放入初始HTML和preload，仍调用唯一共享bootSurfaceHtml；不改尺寸、位置、节点或动画。当前Vite配置真实产出的文档在360×640、1100×760亮色及320×440暗色的全部首帧中，原图已加载、96×96且两轴居中。已打开两张截图；PNG字节逐字节相同。完整源码门禁、30秒watchdog、原生输入和被动焦点观察均未改动。此证据仅证明初始呈现，冷恢复、重载、重定位、减少动态与退出仍须按原始原生Journey取证。\n本轮仅消除完整同步门禁内重复的内容摘要计算：呈现源码与哲学文档共用现有单次读取作用域，同一文件只读取和计算一次，成功或失败后全部释放，下一请求重新读取当前字节。没有缓存放行结论，没有并行线程、监听通知代替字节检查、缩小范围或延长期限。共享HTML、Logo、动画、登录和窗口代码未改，沿用本轮已打开的原型证据。43项原始及新增门禁回归通过；新增用同尺寸同时间戳哲学修改检查成功后、失败后和恢复后的重读。此处只放行源码性能修复，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。"
+          "sourceDigest": "199c31ea92c274a279ed09587100566a0cc199daf3abdfb78fa923593cec313c",
+          "judgment": "真实渲染显示原有白色圆角 Logo，96×96，360×640 与320×440两轴中心误差0。亮暗主题保持原图；圆环实测20×20，连续相位不重置；减少动态效果时无旋转。启动呈现是共享 HTML，原型只供应资产与主题，不复制布局，不代表身份和原生生命周期已通过。先修正既有遮罩释放和唤醒兼容性，再完成真实 make Desktop Journey。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n独立审查补齐当前合同已有的卡住恢复：原生命令五秒无结果显示原有失败重试，仍保留同一遮罩，不暴露未确认界面；重试忽略旧结果。Logo布局没有改变，沿用已检查的原型图片；真实恢复的早期DOM观察与原生Journey随后单独取证。\n启动排查确认完整门禁依赖图读取132份源码，128份AST缓存每次淘汰后重复解析112份。既有内容绑定缓存扩至256，并按当前内容复用CSS import语法结果；仍逐次读取当前源码、核对目录与import解析，不缓存放行结论。42项原始门禁及新增完整依赖图/CSS回归通过，同尺寸同时间戳修改、链接替换与新目录仍被拒绝。Auth共享HTML、Logo、连续旋转与PIN交互均未改动，沿用本轮已打开的完整原型证据；上轮原生仍在30.4秒触发超时，本轮继续原生复验，未升级旧证明。\n原生冷恢复已通过登录、PIN决策、扩展中心和记忆尺寸；首帧观测发现76ms时原Logo尚未加载，后续1833帧正常。现由既有Vite接线将同一PNG原始字节直接放入初始HTML和preload，仍调用唯一共享bootSurfaceHtml；不改尺寸、位置、节点或动画。当前Vite配置真实产出的文档在360×640、1100×760亮色及320×440暗色的全部首帧中，原图已加载、96×96且两轴居中。已打开两张截图；PNG字节逐字节相同。完整源码门禁、30秒watchdog、原生输入和被动焦点观察均未改动。此证据仅证明初始呈现，冷恢复、重载、重定位、减少动态与退出仍须按原始原生Journey取证。\n本轮仅消除完整同步门禁内重复的内容摘要计算：呈现源码与哲学文档共用现有单次读取作用域，同一文件只读取和计算一次，成功或失败后全部释放，下一请求重新读取当前字节。没有缓存放行结论，没有并行线程、监听通知代替字节检查、缩小范围或延长期限。共享HTML、Logo、动画、登录和窗口代码未改，沿用本轮已打开的原型证据。43项原始及新增门禁回归通过；新增用同尺寸同时间戳哲学修改检查成功后、失败后和恢复后的重读。此处只放行源码性能修复，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。\n本轮修复实测的启动加载归属：App 静态引入 ReadyView 导致登录前拉取整个登录后树。现有完整同步门禁和默认缓存下原始 React 挂载27.303秒；仅诊断性延后 ReadyView 后16.37秒。撤回无实际收益的摘要计算实验，完整同步门禁保持原样。由 App 的启动 hook 在身份进入 ready 后加载唯一 ReadyView；代码未就绪时向现有 useWindowSurface 投影 resuming，不提前选择原生窗口或释放原始HTML。失败和30秒模块加载期限使用原有错误/重试表面，退出身份或超时的旧结果不得进入新表面。Logo、动画、布局、身份状态机、运行时、PageHost 与页面 alive 策略不变。沿用本轮已打开的原型证据，真实启动及扫码仍待当前源码复验。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     },
@@ -432,21 +495,21 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-18fc6d4c3948ea9cc1c92e5c",
-        "revision": 15,
+        "revision": 17,
         "request": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。",
         "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
         "review": {
-          "sourceDigest": "fba37a73e4145872ff589712ba2d6a04b3d3f55f7a5197a79efbbe8b7eac5386",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-          "target": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "454931b382c8e8a8637be57f1656cdd227a3aed44401b9e545f338aa85139a32",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "复核扫码共底边规则对未改动消费面的影响。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-        "sourceDigest": "fba37a73e4145872ff589712ba2d6a04b3d3f55f7a5197a79efbbe8b7eac5386",
+        "request": "本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+        "sourceDigest": "454931b382c8e8a8637be57f1656cdd227a3aed44401b9e545f338aa85139a32",
         "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -454,8 +517,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "242cbafbdcc753cad4aa36d4d03bba25819a2dd2c0093a705a06d5bf798e0705",
-          "judgment": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "8a747db8c4ff0357432ddda546c11450b7972c873e9a5d32d3a7d9235e9a0d6e",
+          "judgment": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     },
@@ -502,21 +565,21 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "pr194-merge-20261202-desktop-global-search",
-        "revision": 103,
+        "revision": 105,
         "request": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。",
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
-          "sourceDigest": "5333a2dffd1bb556248474aeaa47eef63b79e76d161a500880ce23e7e6e538cb",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-          "target": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。Search引用的Lark共享依赖已按本轮四视口真实原型重验；Search自身源码和动作未改动。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "d2b52342e7cbc200dd067c7649f885220ef7efe31c4dfe72c397fb6f705c25fc",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。Search引用的Lark共享依赖已按本轮四视口真实原型重验；Search自身源码和动作未改动。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "复核扫码共底边规则对未改动消费面的影响。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-        "sourceDigest": "5333a2dffd1bb556248474aeaa47eef63b79e76d161a500880ce23e7e6e538cb",
+        "request": "本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+        "sourceDigest": "d2b52342e7cbc200dd067c7649f885220ef7efe31c4dfe72c397fb6f705c25fc",
         "feedbackId": "pr194-merge-20261202-desktop-global-search",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -524,8 +587,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "9229755608363ade906b5601d746c8209feb7a48072a4f2a1e09d6bb47a11619",
-          "judgment": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。Search引用的Lark共享依赖已按本轮四视口真实原型重验；Search自身源码和动作未改动。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "680dfddf3bd0760802356dc23b7433dfc1a6b99737e76b6985ceda4a812142dc",
+          "judgment": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。Search引用的Lark共享依赖已按本轮四视口真实原型重验；Search自身源码和动作未改动。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     },
@@ -563,8 +626,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "复核扫码共底边规则对未改动消费面的影响。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
+        "request": "本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
         "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
         "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
         "prototypeId": "ui-system",
@@ -573,19 +636,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md"
           ],
-          "sourceDigest": "ed55555d7345ab7dcb3eef86f16931aa72319cd9e9eff1de91976127075c561c",
-          "judgment": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "2eda4a4d4b71a20c2f1be17d20a67577f514ae973e3be171278f0a655cd01309",
+          "judgment": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "feedback": {
         "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
-        "revision": 14,
+        "revision": 16,
         "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
           "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-          "target": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     },
@@ -624,19 +687,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-c28a0e3e3f2d1f87d7cb5458",
-        "revision": 25,
+        "revision": 27,
         "request": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。",
         "requestRef": "native-6a8b6da-escape-arrow-reopen",
         "review": {
           "sourceDigest": "55fdf0cc78ceadf70a5e13c5c81e2b769d70044fa65feedf58b792a99ffe2825",
-          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-request-index-preview.log",
-          "target": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。原语overlays.tsx的完整文件摘要变化；RequestIndex未传positionAnchor，默认触发按钮定位、hover/关闭/焦点逻辑不变。当前真实浏览器已复验hover、34px行高、Escape收起、ArrowDown重开和Enter定位。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。原语overlays.tsx的完整文件摘要变化；RequestIndex未传positionAnchor，默认触发按钮定位、hover/关闭/焦点逻辑不变。当前真实浏览器已复验hover、34px行高、Escape收起、ArrowDown重开和Enter定位。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "confirmation": {
         "by": "agent:gpt-6",
-        "request": "复核扫码共底边规则对未改动消费面的影响。",
-        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
+        "request": "本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
         "sourceDigest": "55fdf0cc78ceadf70a5e13c5c81e2b769d70044fa65feedf58b792a99ffe2825",
         "feedbackId": "feedback-c28a0e3e3f2d1f87d7cb5458",
         "prototypeId": "ui-system",
@@ -645,8 +708,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "242cbafbdcc753cad4aa36d4d03bba25819a2dd2c0093a705a06d5bf798e0705",
-          "judgment": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。原语overlays.tsx的完整文件摘要变化；RequestIndex未传positionAnchor，默认触发按钮定位、hover/关闭/焦点逻辑不变。当前真实浏览器已复验hover、34px行高、Escape收起、ArrowDown重开和Enter定位。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "8a747db8c4ff0357432ddda546c11450b7972c873e9a5d32d3a7d9235e9a0d6e",
+          "judgment": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。原语overlays.tsx的完整文件摘要变化；RequestIndex未传positionAnchor，默认触发按钮定位、hover/关闭/焦点逻辑不变。当前真实浏览器已复验hover、34px行高、Escape收起、ArrowDown重开和Enter定位。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     },
@@ -693,20 +756,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-9f530c8630edd3e970c030f8",
-        "revision": 24,
+        "revision": 26,
         "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
         "requestRef": "native-e2ba-browser-handoff-below-viewport",
         "review": {
-          "sourceDigest": "2238e6124c36f155265888673bf1dbf4e901b3e767e2f05f428f58642e879351",
-          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-request-index-preview.log",
-          "target": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "bc69a861185943850ec83244cd41e8edcfd5f7d6633a143fcf7c1152e69e2467",
+          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "confirmation": {
         "by": "agent:gpt-6",
-        "request": "复核扫码共底边规则对未改动消费面的影响。",
-        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
-        "sourceDigest": "2238e6124c36f155265888673bf1dbf4e901b3e767e2f05f428f58642e879351",
+        "request": "本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+        "sourceDigest": "bc69a861185943850ec83244cd41e8edcfd5f7d6633a143fcf7c1152e69e2467",
         "feedbackId": "feedback-9f530c8630edd3e970c030f8",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -714,8 +777,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "242cbafbdcc753cad4aa36d4d03bba25819a2dd2c0093a705a06d5bf798e0705",
-          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "8a747db8c4ff0357432ddda546c11450b7972c873e9a5d32d3a7d9235e9a0d6e",
+          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     },
@@ -754,19 +817,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-6fb26c5e2fee13662b277d44",
-        "revision": 21,
+        "revision": 23,
         "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。",
         "requestRef": "user-20261202-slash",
         "review": {
           "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; /tmp/pt-android-request-index-preview.log",
-          "target": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
+          "target": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       },
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "复核扫码共底边规则对未改动消费面的影响。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.",
+        "request": "本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json",
         "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
         "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
         "prototypeId": "ui-system",
@@ -775,8 +838,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "242cbafbdcc753cad4aa36d4d03bba25819a2dd2c0093a705a06d5bf798e0705",
-          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。"
+          "sourceDigest": "8a747db8c4ff0357432ddda546c11450b7972c873e9a5d32d3a7d9235e9a0d6e",
+          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。"
         }
       }
     }

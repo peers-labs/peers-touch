@@ -22,6 +22,38 @@ SETTINGS_CATALOG = {
     "advanced": ("storage", "oss", "logs", "tools", "command-menu", "applets", "help"),
 }
 
+PROFILE_COVER_MEASURE = """
+const el = document.querySelector('.ptc-profile-cover');
+if (!el) return null;
+const rect = e => { const r=e.getBoundingClientRect();
+  return {x:r.x,y:r.y,width:r.width,height:r.height}; };
+const frame = el.querySelector('.ptc-profile-cover-frame');
+const media = frame?.querySelector('[data-empty-profile-cover]') || frame?.querySelector('img:last-of-type');
+if (!frame || !media) return null;
+const outer=rect(el), inner=rect(frame);
+return {outer,inner,media:rect(media),radius:getComputedStyle(frame).borderRadius,
+  gaps:[inner.x-outer.x,inner.y-outer.y,outer.width-inner.width-(inner.x-outer.x),
+    outer.height-inner.height-(inner.y-outer.y)],
+  uploading:el.dataset.uploading==='true',empty:!!frame.querySelector('[data-empty-profile-cover]'),
+  horizontalOverflow:document.querySelector('.sc-settings__scroll')?.scrollWidth >
+    document.querySelector('.sc-settings__scroll')?.clientWidth+1};
+"""
+
+
+def observe_profile_cover(session: Any) -> dict[str, Any]:
+    """Measure only the current Account cover; the caller owns file actions."""
+    data = session.execute_script(PROFILE_COVER_MEASURE)
+    if not isinstance(data, dict):
+        raise RuntimeError("Account cover frame is not rendered")
+    if data["horizontalOverflow"] or any(abs(value - 12) > 1 for value in data["gaps"]):
+        raise RuntimeError(f"Account cover has unequal insets: {data}")
+    if any(abs(data["inner"][key] - data["media"][key]) > 1 for key in ("x", "y", "width", "height")):
+        raise RuntimeError(f"Account cover image does not align with its frame: {data}")
+    if data["radius"] == "0px":
+        raise RuntimeError("Account cover lost its shared corner radius")
+    return data
+
+
 OVERLAY_CASES = (
     ("general", "general", "security-set-pin"),
     ("ai", "discover", "marketplace-add-source"),

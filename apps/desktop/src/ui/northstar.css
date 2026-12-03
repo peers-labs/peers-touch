@@ -628,40 +628,11 @@
 }
 
 /* ── Ported north-star account identity grammar ── */
-/* Specificity (0,3,0) matches the generic .sc-settings-card > *:not(...)
-   margin-block rule above; appearing later lets this win so the cover banner
-   stays flush to the card's top edge instead of inheriting an 8px white strip. */
+/* Identity owns card placement; the shared cover owns its inset frame. */
 .sc-settings .sc-settings-card > .sk-identity {
   margin: 0 -8px;
   border-radius: 12px 12px 0 0;
   overflow: hidden;
-}
-.sk-banner {
-  position: relative;
-  height: 120px;
-  overflow: hidden;
-}
-.sk-banner img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.sk-banner-action {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity .24s var(--sk-set-ease), transform .24s var(--sk-set-ease);
-}
-.sk-banner:hover .sk-banner-action,
-.sk-banner:focus-within .sk-banner-action {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
 }
 .sk-identity-card {
   padding: 0 8px 8px;
@@ -699,7 +670,6 @@
   transform: none;
 }
 @media (hover: none) {
-  .sk-banner-action,
   .sk-identity-avatar-action {
     opacity: 1;
     pointer-events: auto;
@@ -841,30 +811,6 @@
   }
 }
 
-/* Real Tauri upload surfaces adopt the prototype identity geometry. The
-   banner bleeds to the card's top corners; the avatar overlaps its edge. */
-.sk-banner .sc-account-banner {
-  height: 120px;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.sk-banner .sc-account-banner__surface,
-.sk-banner .sc-account-banner__image {
-  border-radius: 0 !important;
-}
-/* Keep editing discoverable inside the empty cover frame without hover. */
-.sk-banner[data-has-image='false'] .sc-account-banner__action {
-  right: 20px;
-  bottom: 20px;
-  background: var(--pt-subtle);
-  color: var(--pt-text);
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-}
 .sk-identity-avatar .sc-account-avatar {
   border-radius: 22px;
 }
@@ -1456,57 +1402,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-.sc-account-banner {
-  position: relative;
-  width: 100%;
-  height: 120px;
-  overflow: hidden;
-  border: 1px solid var(--pt-border);
-  border-radius: 12px;
-}
-.sc-account-banner__surface {
-  position: absolute;
-  inset: 0;
-}
-.sc-account-banner__image {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-/* Banner corner edit tile (.sk-banner-action parity): bottom-right,
-   hidden at rest and warmed in on hover/focus. */
-.sc-account-banner__action {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--pt-radius-md);
-  background: color-mix(in srgb, #000 34%, transparent);
-  color: #fff;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity 0.24s cubic-bezier(.22, 1, .36, 1),
-    transform 0.24s cubic-bezier(.22, 1, .36, 1),
-    background 0.12s ease;
-}
-.sc-account-banner__action:hover { background: color-mix(in srgb, #000 48%, transparent); }
-.sc-account-banner:hover .sc-account-banner__action,
-.sc-account-banner:focus-within .sc-account-banner__action,
-.sc-account-banner[data-uploading='true'] .sc-account-banner__action {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-}
-@media (hover: none) {
-  .sc-account-banner__action { opacity: 1; pointer-events: auto; transform: none; }
 }
 /* Auto-save indicator: quiet right-aligned footnote above the sections. */
 .sc-account__saving {

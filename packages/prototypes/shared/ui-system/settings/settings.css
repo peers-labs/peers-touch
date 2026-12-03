@@ -124,33 +124,11 @@
 .sk-settings-empty .pt-empty { padding: 28px 24px; }
 
 /* ── Account ─────────────────────────────────────────────── */
-/* Identity is one tile: the banner bleeds to the card's top corners and the
-   avatar overlaps its lower edge with a card-colored separation ring. */
+/* Identity is one tile; its shared cover owns the inset image frame. */
 .sk-identity {
   margin: 0 -14px;
   border-radius: 12px 12px 0 0;
   overflow: hidden;
-}
-.sk-banner {
-  position: relative; height: 120px; overflow: hidden;
-  /* Flat neutral ink wash; hue never enters the container. */
-  background: linear-gradient(120deg, color-mix(in srgb, var(--sk-primary) 14%, transparent),
-    color-mix(in srgb, var(--sk-primary) 4%, transparent));
-}
-.sk-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* Edit affordance is a hover invitation, not permanent chrome: the identity
-   is not "always being edited". Resting state hides it (and its hit area);
-   hovering the banner — or keyboard focus — warms it in softly. */
-.sk-banner-action {
-  position: absolute; right: 12px; bottom: 12px;
-  opacity: 0; pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity .24s cubic-bezier(.22, 1, .36, 1),
-    transform .24s cubic-bezier(.22, 1, .36, 1);
-}
-.sk-banner:hover .sk-banner-action,
-.sk-banner:focus-within .sk-banner-action {
-  opacity: 1; pointer-events: auto; transform: none;
 }
 .sk-identity-card { padding: 0 18px 16px; background: transparent; }
 .sk-identity-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
@@ -174,7 +152,6 @@
 }
 /* Touch has no hover: the edit affordance stays quietly reachable. */
 @media (hover: none) {
-  .sk-banner-action,
   .sk-identity-avatar-action {
     opacity: 1; pointer-events: auto; transform: none;
   }

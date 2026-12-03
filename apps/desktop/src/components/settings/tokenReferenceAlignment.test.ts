@@ -10,6 +10,10 @@ const northstarCss = readFileSync(
   new URL('../../ui/northstar.css', import.meta.url),
   'utf8',
 );
+const coverCss = readFileSync(
+  new URL('../../../../../packages/ui/composite/src/profile/profile-cover.css', import.meta.url),
+  'utf8',
+);
 const chatCss = readFileSync(
   new URL('../../ui/chat.css', import.meta.url),
   'utf8',
@@ -104,12 +108,12 @@ describe('pt custom-property references resolve to emitted tokens', () => {
     expect(avatarActionRule).toContain('color: #fff');
     expect(avatarActionRule).toContain('right: 6px');
     expect(avatarActionRule).toContain('bottom: 6px');
-    const bannerActionRule = rule(northstarCss, '.sc-account-banner__action');
+    const bannerActionRule = rule(coverCss, '.ptc-profile-cover-action');
     expect(bannerActionRule).toContain('background: color-mix(in srgb, #000 34%, transparent)');
     expect(bannerActionRule).toContain('color: #fff');
-    expect(bannerActionRule).toContain('right: 12px');
-    expect(bannerActionRule).toContain('bottom: 12px');
-    const whiteDeclarations = northstarCss.match(/color:\s*#fff\b/g) ?? [];
+    expect(bannerActionRule).toContain('right: 8px');
+    expect(bannerActionRule).toContain('bottom: 8px');
+    const whiteDeclarations = (northstarCss + coverCss).match(/color:\s*#fff\b/g) ?? [];
     expect(whiteDeclarations).toHaveLength(2);
   });
 

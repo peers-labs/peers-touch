@@ -9814,6 +9814,27 @@
           "equals": "120px"
         },
         {
+          "id": "identity-cover-equal-insets",
+          "type": "computedStyle",
+          "target": ".ptc-profile-cover-frame",
+          "prop": "inset",
+          "equals": "12px"
+        },
+        {
+          "id": "identity-cover-clips-all-image-states",
+          "type": "computedStyle",
+          "target": ".ptc-profile-cover-frame",
+          "prop": "overflow",
+          "equals": "hidden"
+        },
+        {
+          "id": "identity-empty-cover-uses-owner-frame",
+          "type": "computedStyle",
+          "target": ".ptc-profile-cover-frame [data-empty-profile-cover]",
+          "prop": "inset",
+          "equals": "0px"
+        },
+        {
           "id": "identity-change-markers-rounded-square",
           "type": "roundedSquareAll",
           "target": ".sk-identity [data-icon-only=true] .pt-file-button"
@@ -9877,7 +9898,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-identity-edit-on-hover",
-      "title": "身份编辑（铅笔）图标静息隐藏、不截获点击；hover 头图/头像或键盘聚焦才柔和显现",
+      "title": "空封面可直接编辑；已有封面和头像在hover或键盘聚焦时显示铅笔",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -9890,12 +9911,12 @@
         },
         {
           "op": "expect",
-          "id": "banner-edit-hidden-at-rest",
+          "id": "empty-banner-edit-reachable-at-rest",
           "oracle": {
             "type": "computedStyle",
             "target": ".sk-banner-action",
             "prop": "opacity",
-            "equals": "0"
+            "equals": "1"
           }
         },
         {
