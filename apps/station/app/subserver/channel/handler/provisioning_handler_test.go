@@ -29,13 +29,15 @@ func (testKEK) KEK() ([]byte, string, error) {
 }
 
 type fakeProvisioningManager struct {
-	start      *provisioning.QRStart
-	startErr   error
-	poll       *provisioning.PollResult
-	credential *provisioning.Credential
-	committed  bool
-	startCalls int
-	pollCalls  int
+	start         *provisioning.QRStart
+	startErr      error
+	poll          *provisioning.PollResult
+	credential    *provisioning.Credential
+	committed     bool
+	startCalls    int
+	pollCalls     int
+	continueCalls int
+	onPoll        func()
 }
 
 func (f *fakeProvisioningManager) Start(
@@ -51,7 +53,80 @@ func (f *fakeProvisioningManager) Start(
 
 func (f *fakeProvisioningManager) Poll(_ context.Context, _ string) *provisioning.PollResult {
 	f.pollCalls++
+	if f.onPoll != nil {
+		f.onPoll()
+	}
 	return f.poll
+}
+
+func (f *fakeProvisioningManager) Continue(_ context.Context, _, _, _ string) error {
+	f.continueCalls++
+	return nil
+}
+
+func TestProvisioningContinueRequiresActorAndCurrentSession(t *testing.T) {
+	manager := &fakeProvisioningManager{
+		start: &provisioning.QRStart{SessionID: "account-session"},
+		poll: &provisioning.PollResult{Status: provisioning.StatusAccountReady,
+			AccountSnapshot: provisioning.AccountSnapshot{Account: &provisioning.Account{Name: "Developer"}}},
+	}
+	h, _ := newConfirmFixture(t, manager)
+	start, err := h.HandleStart(actorCtx(), &model.StartChannelProvisioningRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := &model.ContinueChannelProvisioningRequest{JobId: start.JobId, SessionId: start.SessionId, AppName: "App"}
+	if _, err := h.HandleContinue(actorCtx(), request); err == nil {
+		t.Fatal("continued before account readiness")
+	}
+	if _, err := h.HandlePoll(actorCtx(), &model.PollChannelProvisioningRequest{JobId: start.JobId, SessionId: start.SessionId}); err != nil {
+		t.Fatal(err)
+	}
+	otherActor := coreauth.WithSubject(context.Background(), &coreauth.Subject{ID: "ptid-other"})
+	if _, err := h.HandleContinue(otherActor, request); err == nil {
+		t.Fatal("another actor continued the job")
+	}
+	request.SessionId = "old-session"
+	if _, err := h.HandleContinue(actorCtx(), request); err == nil {
+		t.Fatal("old session continued the job")
+	}
+	request.SessionId = start.SessionId
+	if _, err := h.HandleContinue(actorCtx(), request); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.HandleContinue(actorCtx(), request); err == nil {
+		t.Fatal("accepted duplicate continue")
+	}
+	if manager.continueCalls != 1 {
+		t.Fatalf("continuation side effect count = %d", manager.continueCalls)
+	}
+}
+
+func TestProvisioningPollCannotRollbackStartedAppCheck(t *testing.T) {
+	manager := &fakeProvisioningManager{
+		start: &provisioning.QRStart{SessionID: "account-session"},
+		poll:  &provisioning.PollResult{Status: provisioning.StatusAccountReady},
+	}
+	h, _ := newConfirmFixture(t, manager)
+	start, err := h.HandleStart(actorCtx(), &model.StartChannelProvisioningRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll := &model.PollChannelProvisioningRequest{JobId: start.JobId, SessionId: start.SessionId}
+	if _, err := h.HandlePoll(actorCtx(), poll); err != nil {
+		t.Fatal(err)
+	}
+	manager.onPoll = func() {
+		if _, err := h.HandleContinue(actorCtx(), &model.ContinueChannelProvisioningRequest{
+			JobId: start.JobId, SessionId: start.SessionId, AppName: "App",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view, err := h.HandlePoll(actorCtx(), poll)
+	if err != nil || view.Status != "provisioning" {
+		t.Fatalf("stale account snapshot rolled back the check: %+v, %v", view, err)
+	}
 }
 
 func (f *fakeProvisioningManager) SnapshotCredential(_ string) (provisioning.Credential, *provisioning.BotSummary, bool) {

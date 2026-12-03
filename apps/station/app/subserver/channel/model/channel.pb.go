@@ -6751,15 +6751,20 @@ func (x *PollChannelProvisioningRequest) GetJobId() string {
 }
 
 type PollChannelProvisioningResponse struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Status         string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Bot            *ProvisionedBotInfo    `protobuf:"bytes,2,opt,name=bot,proto3" json:"bot,omitempty"`
-	ConsoleUrl     string                 `protobuf:"bytes,3,opt,name=console_url,json=consoleUrl,proto3" json:"console_url,omitempty"`
-	ErrorMessage   string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
-	Steps          []*ProvisioningStep    `protobuf:"bytes,5,rep,name=steps,proto3" json:"steps,omitempty"`
-	RecoveryAction string                 `protobuf:"bytes,6,opt,name=recovery_action,json=recoveryAction,proto3" json:"recovery_action,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                      protoimpl.MessageState     `protogen:"open.v1"`
+	Status                     string                     `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Bot                        *ProvisionedBotInfo        `protobuf:"bytes,2,opt,name=bot,proto3" json:"bot,omitempty"`
+	ConsoleUrl                 string                     `protobuf:"bytes,3,opt,name=console_url,json=consoleUrl,proto3" json:"console_url,omitempty"`
+	ErrorMessage               string                     `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	Steps                      []*ProvisioningStep        `protobuf:"bytes,5,rep,name=steps,proto3" json:"steps,omitempty"`
+	RecoveryAction             string                     `protobuf:"bytes,6,opt,name=recovery_action,json=recoveryAction,proto3" json:"recovery_action,omitempty"`
+	Account                    *ProvisioningAccount       `protobuf:"bytes,7,opt,name=account,proto3" json:"account,omitempty"`
+	Applications               []*ProvisioningApplication `protobuf:"bytes,8,rep,name=applications,proto3" json:"applications,omitempty"`
+	TenantAssertionEnabled     bool                       `protobuf:"varint,9,opt,name=tenant_assertion_enabled,json=tenantAssertionEnabled,proto3" json:"tenant_assertion_enabled,omitempty"`
+	Authentication             ChannelAppAuthentication   `protobuf:"varint,10,opt,name=authentication,proto3,enum=peers_touch.model.channel.v1.ChannelAppAuthentication" json:"authentication,omitempty"`
+	StationAssertionConfigured bool                       `protobuf:"varint,11,opt,name=station_assertion_configured,json=stationAssertionConfigured,proto3" json:"station_assertion_configured,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *PollChannelProvisioningResponse) Reset() {
@@ -6834,6 +6839,267 @@ func (x *PollChannelProvisioningResponse) GetRecoveryAction() string {
 	return ""
 }
 
+func (x *PollChannelProvisioningResponse) GetAccount() *ProvisioningAccount {
+	if x != nil {
+		return x.Account
+	}
+	return nil
+}
+
+func (x *PollChannelProvisioningResponse) GetApplications() []*ProvisioningApplication {
+	if x != nil {
+		return x.Applications
+	}
+	return nil
+}
+
+func (x *PollChannelProvisioningResponse) GetTenantAssertionEnabled() bool {
+	if x != nil {
+		return x.TenantAssertionEnabled
+	}
+	return false
+}
+
+func (x *PollChannelProvisioningResponse) GetAuthentication() ChannelAppAuthentication {
+	if x != nil {
+		return x.Authentication
+	}
+	return ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_UNSPECIFIED
+}
+
+func (x *PollChannelProvisioningResponse) GetStationAssertionConfigured() bool {
+	if x != nil {
+		return x.StationAssertionConfigured
+	}
+	return false
+}
+
+type ProvisioningAccount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	TenantId      string                 `protobuf:"bytes,3,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	TenantName    string                 `protobuf:"bytes,4,opt,name=tenant_name,json=tenantName,proto3" json:"tenant_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProvisioningAccount) Reset() {
+	*x = ProvisioningAccount{}
+	mi := &file_domain_channel_channel_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProvisioningAccount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProvisioningAccount) ProtoMessage() {}
+
+func (x *ProvisioningAccount) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_channel_channel_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProvisioningAccount.ProtoReflect.Descriptor instead.
+func (*ProvisioningAccount) Descriptor() ([]byte, []int) {
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *ProvisioningAccount) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ProvisioningAccount) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ProvisioningAccount) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *ProvisioningAccount) GetTenantName() string {
+	if x != nil {
+		return x.TenantName
+	}
+	return ""
+}
+
+type ProvisioningApplication struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProvisioningApplication) Reset() {
+	*x = ProvisioningApplication{}
+	mi := &file_domain_channel_channel_proto_msgTypes[94]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProvisioningApplication) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProvisioningApplication) ProtoMessage() {}
+
+func (x *ProvisioningApplication) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_channel_channel_proto_msgTypes[94]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProvisioningApplication.ProtoReflect.Descriptor instead.
+func (*ProvisioningApplication) Descriptor() ([]byte, []int) {
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{94}
+}
+
+func (x *ProvisioningApplication) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ProvisioningApplication) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// Empty app_id explicitly creates a new app; otherwise inspect an app the
+// authenticated developer account can manage, without changing its setup.
+type ContinueChannelProvisioningRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	JobId         string                 `protobuf:"bytes,2,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	AppId         string                 `protobuf:"bytes,3,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	AppName       string                 `protobuf:"bytes,4,opt,name=app_name,json=appName,proto3" json:"app_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContinueChannelProvisioningRequest) Reset() {
+	*x = ContinueChannelProvisioningRequest{}
+	mi := &file_domain_channel_channel_proto_msgTypes[95]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContinueChannelProvisioningRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContinueChannelProvisioningRequest) ProtoMessage() {}
+
+func (x *ContinueChannelProvisioningRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_channel_channel_proto_msgTypes[95]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContinueChannelProvisioningRequest.ProtoReflect.Descriptor instead.
+func (*ContinueChannelProvisioningRequest) Descriptor() ([]byte, []int) {
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{95}
+}
+
+func (x *ContinueChannelProvisioningRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ContinueChannelProvisioningRequest) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *ContinueChannelProvisioningRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ContinueChannelProvisioningRequest) GetAppName() string {
+	if x != nil {
+		return x.AppName
+	}
+	return ""
+}
+
+type ContinueChannelProvisioningResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContinueChannelProvisioningResponse) Reset() {
+	*x = ContinueChannelProvisioningResponse{}
+	mi := &file_domain_channel_channel_proto_msgTypes[96]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContinueChannelProvisioningResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContinueChannelProvisioningResponse) ProtoMessage() {}
+
+func (x *ContinueChannelProvisioningResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_channel_channel_proto_msgTypes[96]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContinueChannelProvisioningResponse.ProtoReflect.Descriptor instead.
+func (*ContinueChannelProvisioningResponse) Descriptor() ([]byte, []int) {
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{96}
+}
+
 type ConfirmChannelProvisioningRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -6850,7 +7116,7 @@ type ConfirmChannelProvisioningRequest struct {
 
 func (x *ConfirmChannelProvisioningRequest) Reset() {
 	*x = ConfirmChannelProvisioningRequest{}
-	mi := &file_domain_channel_channel_proto_msgTypes[93]
+	mi := &file_domain_channel_channel_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6862,7 +7128,7 @@ func (x *ConfirmChannelProvisioningRequest) String() string {
 func (*ConfirmChannelProvisioningRequest) ProtoMessage() {}
 
 func (x *ConfirmChannelProvisioningRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_channel_channel_proto_msgTypes[93]
+	mi := &file_domain_channel_channel_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6875,7 +7141,7 @@ func (x *ConfirmChannelProvisioningRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ConfirmChannelProvisioningRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmChannelProvisioningRequest) Descriptor() ([]byte, []int) {
-	return file_domain_channel_channel_proto_rawDescGZIP(), []int{93}
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ConfirmChannelProvisioningRequest) GetSessionId() string {
@@ -6944,7 +7210,7 @@ type ConfirmChannelProvisioningResponse struct {
 
 func (x *ConfirmChannelProvisioningResponse) Reset() {
 	*x = ConfirmChannelProvisioningResponse{}
-	mi := &file_domain_channel_channel_proto_msgTypes[94]
+	mi := &file_domain_channel_channel_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6956,7 +7222,7 @@ func (x *ConfirmChannelProvisioningResponse) String() string {
 func (*ConfirmChannelProvisioningResponse) ProtoMessage() {}
 
 func (x *ConfirmChannelProvisioningResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_channel_channel_proto_msgTypes[94]
+	mi := &file_domain_channel_channel_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6969,7 +7235,7 @@ func (x *ConfirmChannelProvisioningResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ConfirmChannelProvisioningResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmChannelProvisioningResponse) Descriptor() ([]byte, []int) {
-	return file_domain_channel_channel_proto_rawDescGZIP(), []int{94}
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ConfirmChannelProvisioningResponse) GetBinding() *ChannelBindingInfo {
@@ -6996,7 +7262,7 @@ type CancelChannelProvisioningRequest struct {
 
 func (x *CancelChannelProvisioningRequest) Reset() {
 	*x = CancelChannelProvisioningRequest{}
-	mi := &file_domain_channel_channel_proto_msgTypes[95]
+	mi := &file_domain_channel_channel_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7008,7 +7274,7 @@ func (x *CancelChannelProvisioningRequest) String() string {
 func (*CancelChannelProvisioningRequest) ProtoMessage() {}
 
 func (x *CancelChannelProvisioningRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_channel_channel_proto_msgTypes[95]
+	mi := &file_domain_channel_channel_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7021,7 +7287,7 @@ func (x *CancelChannelProvisioningRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelChannelProvisioningRequest.ProtoReflect.Descriptor instead.
 func (*CancelChannelProvisioningRequest) Descriptor() ([]byte, []int) {
-	return file_domain_channel_channel_proto_rawDescGZIP(), []int{95}
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *CancelChannelProvisioningRequest) GetSessionId() string {
@@ -7046,7 +7312,7 @@ type CancelChannelProvisioningResponse struct {
 
 func (x *CancelChannelProvisioningResponse) Reset() {
 	*x = CancelChannelProvisioningResponse{}
-	mi := &file_domain_channel_channel_proto_msgTypes[96]
+	mi := &file_domain_channel_channel_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7058,7 +7324,7 @@ func (x *CancelChannelProvisioningResponse) String() string {
 func (*CancelChannelProvisioningResponse) ProtoMessage() {}
 
 func (x *CancelChannelProvisioningResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_channel_channel_proto_msgTypes[96]
+	mi := &file_domain_channel_channel_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7071,7 +7337,7 @@ func (x *CancelChannelProvisioningResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CancelChannelProvisioningResponse.ProtoReflect.Descriptor instead.
 func (*CancelChannelProvisioningResponse) Descriptor() ([]byte, []int) {
-	return file_domain_channel_channel_proto_rawDescGZIP(), []int{96}
+	return file_domain_channel_channel_proto_rawDescGZIP(), []int{100}
 }
 
 var File_domain_channel_channel_proto protoreflect.FileDescriptor
@@ -7676,7 +7942,7 @@ const file_domain_channel_channel_proto_rawDesc = "" +
 	"\x1ePollChannelProvisioningRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x15\n" +
-	"\x06job_id\x18\x02 \x01(\tR\x05jobId\"\xb2\x02\n" +
+	"\x06job_id\x18\x02 \x01(\tR\x05jobId\"\xb6\x05\n" +
 	"\x1fPollChannelProvisioningResponse\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12B\n" +
 	"\x03bot\x18\x02 \x01(\v20.peers_touch.model.channel.v1.ProvisionedBotInfoR\x03bot\x12\x1f\n" +
@@ -7684,7 +7950,29 @@ const file_domain_channel_channel_proto_rawDesc = "" +
 	"consoleUrl\x12#\n" +
 	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\x12D\n" +
 	"\x05steps\x18\x05 \x03(\v2..peers_touch.model.channel.v1.ProvisioningStepR\x05steps\x12'\n" +
-	"\x0frecovery_action\x18\x06 \x01(\tR\x0erecoveryAction\"\xfc\x01\n" +
+	"\x0frecovery_action\x18\x06 \x01(\tR\x0erecoveryAction\x12K\n" +
+	"\aaccount\x18\a \x01(\v21.peers_touch.model.channel.v1.ProvisioningAccountR\aaccount\x12Y\n" +
+	"\fapplications\x18\b \x03(\v25.peers_touch.model.channel.v1.ProvisioningApplicationR\fapplications\x128\n" +
+	"\x18tenant_assertion_enabled\x18\t \x01(\bR\x16tenantAssertionEnabled\x12^\n" +
+	"\x0eauthentication\x18\n" +
+	" \x01(\x0e26.peers_touch.model.channel.v1.ChannelAppAuthenticationR\x0eauthentication\x12@\n" +
+	"\x1cstation_assertion_configured\x18\v \x01(\bR\x1astationAssertionConfigured\"\x80\x01\n" +
+	"\x13ProvisioningAccount\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
+	"\ttenant_id\x18\x03 \x01(\tR\btenantId\x12\x1f\n" +
+	"\vtenant_name\x18\x04 \x01(\tR\n" +
+	"tenantName\"D\n" +
+	"\x17ProvisioningApplication\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x8c\x01\n" +
+	"\"ContinueChannelProvisioningRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x15\n" +
+	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x12\x15\n" +
+	"\x06app_id\x18\x03 \x01(\tR\x05appId\x12\x19\n" +
+	"\bapp_name\x18\x04 \x01(\tR\aappName\"%\n" +
+	"#ContinueChannelProvisioningResponse\"\xfc\x01\n" +
 	"!ConfirmChannelProvisioningRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x15\n" +
@@ -7757,7 +8045,7 @@ func file_domain_channel_channel_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_channel_channel_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_domain_channel_channel_proto_msgTypes = make([]protoimpl.MessageInfo, 98)
+var file_domain_channel_channel_proto_msgTypes = make([]protoimpl.MessageInfo, 102)
 var file_domain_channel_channel_proto_goTypes = []any{
 	(InboundAckState)(0),                                 // 0: peers_touch.model.channel.v1.InboundAckState
 	(DeliveryKind)(0),                                    // 1: peers_touch.model.channel.v1.DeliveryKind
@@ -7858,14 +8146,18 @@ var file_domain_channel_channel_proto_goTypes = []any{
 	(*ProvisioningStep)(nil),                             // 96: peers_touch.model.channel.v1.ProvisioningStep
 	(*PollChannelProvisioningRequest)(nil),               // 97: peers_touch.model.channel.v1.PollChannelProvisioningRequest
 	(*PollChannelProvisioningResponse)(nil),              // 98: peers_touch.model.channel.v1.PollChannelProvisioningResponse
-	(*ConfirmChannelProvisioningRequest)(nil),            // 99: peers_touch.model.channel.v1.ConfirmChannelProvisioningRequest
-	(*ConfirmChannelProvisioningResponse)(nil),           // 100: peers_touch.model.channel.v1.ConfirmChannelProvisioningResponse
-	(*CancelChannelProvisioningRequest)(nil),             // 101: peers_touch.model.channel.v1.CancelChannelProvisioningRequest
-	(*CancelChannelProvisioningResponse)(nil),            // 102: peers_touch.model.channel.v1.CancelChannelProvisioningResponse
-	nil, // 103: peers_touch.model.channel.v1.NormalizedInboundEvent.MetadataEntry
+	(*ProvisioningAccount)(nil),                          // 99: peers_touch.model.channel.v1.ProvisioningAccount
+	(*ProvisioningApplication)(nil),                      // 100: peers_touch.model.channel.v1.ProvisioningApplication
+	(*ContinueChannelProvisioningRequest)(nil),           // 101: peers_touch.model.channel.v1.ContinueChannelProvisioningRequest
+	(*ContinueChannelProvisioningResponse)(nil),          // 102: peers_touch.model.channel.v1.ContinueChannelProvisioningResponse
+	(*ConfirmChannelProvisioningRequest)(nil),            // 103: peers_touch.model.channel.v1.ConfirmChannelProvisioningRequest
+	(*ConfirmChannelProvisioningResponse)(nil),           // 104: peers_touch.model.channel.v1.ConfirmChannelProvisioningResponse
+	(*CancelChannelProvisioningRequest)(nil),             // 105: peers_touch.model.channel.v1.CancelChannelProvisioningRequest
+	(*CancelChannelProvisioningResponse)(nil),            // 106: peers_touch.model.channel.v1.CancelChannelProvisioningResponse
+	nil, // 107: peers_touch.model.channel.v1.NormalizedInboundEvent.MetadataEntry
 }
 var file_domain_channel_channel_proto_depIdxs = []int32{
-	103, // 0: peers_touch.model.channel.v1.NormalizedInboundEvent.metadata:type_name -> peers_touch.model.channel.v1.NormalizedInboundEvent.MetadataEntry
+	107, // 0: peers_touch.model.channel.v1.NormalizedInboundEvent.metadata:type_name -> peers_touch.model.channel.v1.NormalizedInboundEvent.MetadataEntry
 	7,   // 1: peers_touch.model.channel.v1.NormalizedInboundEvent.resources:type_name -> peers_touch.model.channel.v1.ChannelResourceRef
 	6,   // 2: peers_touch.model.channel.v1.NormalizedInboundEvent.mentions:type_name -> peers_touch.model.channel.v1.ChannelMention
 	0,   // 3: peers_touch.model.channel.v1.InboundAck.state:type_name -> peers_touch.model.channel.v1.InboundAckState
@@ -7901,12 +8193,15 @@ var file_domain_channel_channel_proto_depIdxs = []int32{
 	4,   // 33: peers_touch.model.channel.v1.StartChannelProvisioningRequest.authentication:type_name -> peers_touch.model.channel.v1.ChannelAppAuthentication
 	95,  // 34: peers_touch.model.channel.v1.PollChannelProvisioningResponse.bot:type_name -> peers_touch.model.channel.v1.ProvisionedBotInfo
 	96,  // 35: peers_touch.model.channel.v1.PollChannelProvisioningResponse.steps:type_name -> peers_touch.model.channel.v1.ProvisioningStep
-	35,  // 36: peers_touch.model.channel.v1.ConfirmChannelProvisioningResponse.binding:type_name -> peers_touch.model.channel.v1.ChannelBindingInfo
-	37,  // [37:37] is the sub-list for method output_type
-	37,  // [37:37] is the sub-list for method input_type
-	37,  // [37:37] is the sub-list for extension type_name
-	37,  // [37:37] is the sub-list for extension extendee
-	0,   // [0:37] is the sub-list for field type_name
+	99,  // 36: peers_touch.model.channel.v1.PollChannelProvisioningResponse.account:type_name -> peers_touch.model.channel.v1.ProvisioningAccount
+	100, // 37: peers_touch.model.channel.v1.PollChannelProvisioningResponse.applications:type_name -> peers_touch.model.channel.v1.ProvisioningApplication
+	4,   // 38: peers_touch.model.channel.v1.PollChannelProvisioningResponse.authentication:type_name -> peers_touch.model.channel.v1.ChannelAppAuthentication
+	35,  // 39: peers_touch.model.channel.v1.ConfirmChannelProvisioningResponse.binding:type_name -> peers_touch.model.channel.v1.ChannelBindingInfo
+	40,  // [40:40] is the sub-list for method output_type
+	40,  // [40:40] is the sub-list for method input_type
+	40,  // [40:40] is the sub-list for extension type_name
+	40,  // [40:40] is the sub-list for extension extendee
+	0,   // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_domain_channel_channel_proto_init() }
@@ -7921,7 +8216,7 @@ func file_domain_channel_channel_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_channel_channel_proto_rawDesc), len(file_domain_channel_channel_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   98,
+			NumMessages:   102,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

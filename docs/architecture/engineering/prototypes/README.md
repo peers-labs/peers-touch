@@ -292,23 +292,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-lark-binding"
       ],
       "feedback": {
-        "id": "feedback-a31def68a4590f33f84bdce0",
-        "revision": 9,
-        "request": "Use the accepted symmetric dialog for existing app replacement, supporting both authentication methods and an explicit check-again action after administrator approval.",
-        "requestRef": "user:lark-dual-auth-replacement-20261203",
+        "id": "feedback-0c415fcf12758772c0ebe266",
+        "revision": 15,
+        "request": "Ordinary users must not supply PSM, TSP region or runtime parameters. Add account login before app selection/creation and automatically check the app authentication against Station-owned deployment capabilities; preserve direct App ID and Secret connection.",
+        "requestRef": "user:lark-account-first-20261203",
         "review": {
-          "sourceDigest": "994a4a24571f4aa020d95f0f6f9970e1b5c33d484bc1e23a86d04ddc52185fcc",
-          "evidence": "/tmp/pt-lark-replacement-preview/result.json: light/dark replacement updates one app, invalidates changed fields, clears Secret; wait_admin exposes retry and retains app identity. All three screenshots inspected. /tmp/pt-lark-replacement-surface.log: 13 checks PASS. Shared TypeScript PASS.",
-          "target": "Use the same bounded dialog for checked existing-app replacement and same-app administrator retry."
+          "sourceDigest": "532211880a957493c6169c52313c68e1bd9e1311c452dc17d4f002fb130473f5",
+          "evidence": "/tmp/pt-lark-account-preview/result.json and /tmp/pt-lark-account-original-journey: real prototype clicks cover login, account, app selection, direct entry, retained draft, precreation configuration rejection and retained existing-app recovery; original Lark scenario OBSERVED; light/dark frames have 0px tab drift. Screenshots inspected.",
+          "target": "Account login before app selection and policy checks; precreation Station setup feedback and fixed Dialog geometry."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "Continue the authorized symmetric dual-authentication integration.",
-        "evidence": "/tmp/pt-lark-replacement-preview/result.json: light/dark replacement updates one app, invalidates changed fields, clears Secret; wait_admin exposes retry and retains app identity. All three screenshots inspected. /tmp/pt-lark-replacement-surface.log: 13 checks PASS. Shared TypeScript PASS.",
-        "sourceDigest": "994a4a24571f4aa020d95f0f6f9970e1b5c33d484bc1e23a86d04ddc52185fcc",
-        "feedbackId": "feedback-a31def68a4590f33f84bdce0",
+        "request": "Implement the user-requested account-first Lark flow.",
+        "evidence": "/tmp/pt-lark-account-preview/result.json and /tmp/pt-lark-account-original-journey: real prototype clicks cover login, account, app selection, direct entry, retained draft, precreation configuration rejection and retained existing-app recovery; original Lark scenario OBSERVED; light/dark frames have 0px tab drift. Screenshots inspected.",
+        "sourceDigest": "532211880a957493c6169c52313c68e1bd9e1311c452dc17d4f002fb130473f5",
+        "feedbackId": "feedback-0c415fcf12758772c0ebe266",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -316,8 +316,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/lark/experience-contract.md",
             "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
           ],
-          "sourceDigest": "26906c37d92bc828b0b78e0b721affa5617324f48ad1843c18cdbbcb8047dd76",
-          "judgment": "The existing-app replacement uses the same bounded 480x640 shared Dialog, Field and footer, with one app identity and one validated save action. Inputs, confirmation and missing identity instructions were inspected in light and dark screenshots. The administrator state retains the app and exposes a concrete check-again action instead of claiming automatic continuation. Both paths remain in the same binding lifecycle. The previous measured tab geometry remains structurally unchanged; only the replacement description and approval recovery action were added. Browser interactions and 13 renderer checks pass. This admits production wiring, not real Lark authentication."
+          "sourceDigest": "e2e77098a5817221ae83a2905e74385156f75f9c804bcf75b6e07f590838b0c2",
+          "judgment": "The shared 480x640 Dialog preserves header, tab band and footer geometry across app sources: 23 measured frames show 0px drift in light and dark at two widths. Account identity appears once and the app picker uses the shared Select. Login has one primary action and a secondary direct-credential entry; phone confirmation and account loading are separate states. Ordinary users do not choose service deployment parameters. The administrator state retains the app and exposes concrete recovery. Real prototype clicks and screenshots verify draft preservation, app selection and disabled confirmation before readiness. This admits production integration; it does not prove external authentication or native execution."
         }
       }
     },
@@ -490,21 +490,21 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-a8776fa552b04265ffa0539d",
-        "revision": 102,
+        "revision": 104,
         "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
         "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-global-search",
         "review": {
-          "sourceDigest": "7e9cad52dd62784c3e9412c9fc05f2230253c1419e909ecc3c26872718628f62",
-          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: [\"packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx\",\"packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx\",\"packages/prototypes/shared/ui-system/settings/settings.css\"]. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
-          "target": "Search already has state-independent viewport-bounded height and fixed input/filter rails. Current category switching records zero drift in six frames; its screenshot was inspected. The only changed dependency inputs are the Lark settings prototype and its removed private wizard styles. Search presentation and its interaction owners are unchanged."
+          "sourceDigest": "5333a2dffd1bb556248474aeaa47eef63b79e76d161a500880ce23e7e6e538cb",
+          "evidence": "/tmp/pt-lark-account-search/result.json; search-current.png inspected. Changed imported inputs: [\"packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx\"].",
+          "target": "Search presentation and its interaction owners are unchanged. Its prototype entry imports the Lark settings adapter, whose account flow changed. A current Search category switch retains panel, input and filter geometry at 0px drift, and the screenshot preserves the compact result layout. Only this dependency binding is refreshed; no Search feature work or native proof is claimed."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
-        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: [\"packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx\",\"packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx\",\"packages/prototypes/shared/ui-system/settings/settings.css\"]. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
-        "sourceDigest": "7e9cad52dd62784c3e9412c9fc05f2230253c1419e909ecc3c26872718628f62",
+        "request": "Refresh the unchanged Search entry dependency after the Lark account update.",
+        "evidence": "/tmp/pt-lark-account-search/result.json; search-current.png inspected. Changed imported inputs: [\"packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx\"].",
+        "sourceDigest": "5333a2dffd1bb556248474aeaa47eef63b79e76d161a500880ce23e7e6e538cb",
         "feedbackId": "feedback-a8776fa552b04265ffa0539d",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -513,7 +513,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/search-experience-contract.md"
           ],
           "sourceDigest": "bdd1122fdaac5729243ed77249d5c82091d4c8be29c01236357abf9cbffff23d",
-          "judgment": "Search already has state-independent viewport-bounded height and fixed input/filter rails. Current category switching records zero drift in six frames; its screenshot was inspected. The only changed dependency inputs are the Lark settings prototype and its removed private wizard styles. Search presentation and its interaction owners are unchanged."
+          "judgment": "Search presentation and its interaction owners are unchanged. Its prototype entry imports the Lark settings adapter, whose account flow changed. A current Search category switch retains panel, input and filter geometry at 0px drift, and the screenshot preserves the compact result layout. Only this dependency binding is refreshed; no Search feature work or native proof is claimed."
         }
       }
     },

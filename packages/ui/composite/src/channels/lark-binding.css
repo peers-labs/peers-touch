@@ -31,3 +31,7 @@
 .ptc-lark-binding-notice > svg { flex-shrink: 0; margin-top: 3px; }
 .ptc-lark-binding-notice p { margin: 4px 0 0; color: var(--pt-secondary); }
 .ptc-lark-binding-error { margin: 16px 0 0; overflow-wrap: anywhere; }
+.ptc-lark-binding-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.ptc-lark-binding-account > div { display: flex; flex-direction: column; min-width: 0; }
+.ptc-lark-binding-account strong, .ptc-lark-binding-account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptc-lark-binding-account span { color: var(--pt-secondary); font-size: 12px; }

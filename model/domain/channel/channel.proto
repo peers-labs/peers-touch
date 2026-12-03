@@ -698,7 +698,7 @@ message ExportChannelDiagnosticsResponse {
 }
 
 // ---------------------------------------------------------------------------
-// QR scan-to-create provisioning
+// Account login, explicit app selection/setup, then binding confirmation.
 // ---------------------------------------------------------------------------
 
 message StartChannelProvisioningRequest {
@@ -745,7 +745,35 @@ message PollChannelProvisioningResponse {
   string error_message = 4;
   repeated ProvisioningStep steps = 5;
   string recovery_action = 6;
+  ProvisioningAccount account = 7;
+  repeated ProvisioningApplication applications = 8;
+  bool tenant_assertion_enabled = 9;
+  ChannelAppAuthentication authentication = 10;
+  bool station_assertion_configured = 11;
 }
+
+message ProvisioningAccount {
+  string user_id = 1;
+  string name = 2;
+  string tenant_id = 3;
+  string tenant_name = 4;
+}
+
+message ProvisioningApplication {
+  string app_id = 1;
+  string name = 2;
+}
+
+// Empty app_id explicitly creates a new app; otherwise inspect an app the
+// authenticated developer account can manage, without changing its setup.
+message ContinueChannelProvisioningRequest {
+  string session_id = 1;
+  string job_id = 2;
+  string app_id = 3;
+  string app_name = 4;
+}
+
+message ContinueChannelProvisioningResponse {}
 
 message ConfirmChannelProvisioningRequest {
   string session_id = 1;

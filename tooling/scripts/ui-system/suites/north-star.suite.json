@@ -11463,7 +11463,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-lark",
-      "title": "通道›飞书：等宽 Tab 与稳定外框，双认证字段和扫码后状态；真实认证仍未接入",
+      "title": "通道›飞书：账号登录先于应用选择，等宽 Tab 与稳定外框；真实认证另行取证",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -11501,6 +11501,15 @@
           "op": "wait",
           "ms": 150
         },
+        { "op": "expect", "id": "lark-account-login-before-app", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding input[aria-label='应用名称']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.begin']" },
+        { "op": "expect", "id": "lark-login-qr", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='wait_scan']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-phone-confirmation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='phone_confirm']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-reading-account", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_loading']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-account-ready-before-creation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_ready']" } },
         {
           "op": "expect",
           "id": "lark-tabs-equal",
@@ -11527,12 +11536,8 @@
             "sampleFrames": true,
             "steps": [
               ".ptc-lark-binding-dialog [data-action-id='segment.existing']",
-              ".ptc-lark-binding [role='combobox'][aria-label='认证方式']",
-              "[role='option']:has-text('Client Assertion')",
               ".ptc-lark-binding-dialog [data-action-id='segment.managed']",
               ".ptc-lark-binding-dialog [data-action-id='segment.existing']",
-              ".ptc-lark-binding [role='combobox'][aria-label='认证方式']",
-              "[role='option']:has-text('App Secret')",
               ".ptc-lark-binding-dialog [data-action-id='segment.managed']"
             ]
           }
@@ -11545,7 +11550,7 @@
         },
         {
           "op": "clickGlobal",
-          "target": "[data-action-id='lark-binding.begin']"
+          "target": "[data-action-id='lark-binding.continue']"
         },
         {
           "op": "expect",
@@ -11553,7 +11558,7 @@
           "oracle": {
             "type": "exists",
             "scope": "global",
-            "target": "[data-ui-surface='lark-binding'][data-phase='wait_scan']"
+            "target": "[data-ui-surface='lark-binding'][data-phase='provisioning']"
           }
         },
         {
@@ -11565,10 +11570,6 @@
             "target": "[data-channel-id]",
             "equals": 1
           }
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='lark-binding.preview-advance']"
         },
         {
           "op": "expect",

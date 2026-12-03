@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type developerClient struct {
 	apiRoot  string
 	httpc    *http.Client
 	csrf     string
+	account  *Account
 
 	sleep func(time.Duration)
 	// establishWS opens a live long-connection so the console accepts
@@ -83,17 +85,9 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 		return fmt.Errorf("fetch CSRF page: %w", err)
 	}
 	defer resp.Body.Close()
-	raw := make([]byte, 0, 1<<20)
-	buf := make([]byte, 64<<10)
-	for {
-		n, rerr := resp.Body.Read(buf)
-		raw = append(raw, buf[:n]...)
-		if len(raw) > 4<<20 {
-			break
-		}
-		if rerr != nil {
-			break
-		}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("read developer console: %w", err)
 	}
 	const marker = `window.csrfToken="`
 	pos := strings.Index(string(raw), marker)
@@ -106,6 +100,7 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 		return fmt.Errorf("CSRF token end not found")
 	}
 	d.csrf = rest[:end]
+	d.account, _ = parseConsoleAccount(string(raw))
 	return nil
 }
 

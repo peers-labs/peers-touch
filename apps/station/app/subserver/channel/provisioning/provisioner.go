@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark"
 )
 
 // botResult is the internal creation result including the secret; only the
@@ -18,6 +20,7 @@ type botResult struct {
 	appName             string
 	ownerProviderUserID string
 	online              bool
+	authentication      model.ChannelAppAuthentication
 }
 
 type AuthenticationError struct{ Err error }
@@ -32,6 +35,7 @@ func (r botResult) summary(openBase string) *BotSummary {
 		ConsoleURL:          strings.TrimRight(openBase, "/") + "/app/" + r.appID,
 		OwnerProviderUserID: r.ownerProviderUserID,
 		PublishedOnline:     r.online,
+		Authentication:      r.authentication,
 	}
 }
 
@@ -88,20 +92,38 @@ func createBotWithClient(
 	if err != nil {
 		return result, err
 	}
+	if cfg.AutoAuthentication {
+		onlyAssertion, policyErr := dev.assertionOnly(ctx, appID)
+		if policyErr != nil {
+			return result, policyErr
+		}
+		mode = larkauth.Secret
+		if onlyAssertion {
+			mode = larkauth.Assertion
+		}
+	}
+	result.authentication = mode
+	if cfg.OnIdentity != nil {
+		if err := cfg.OnIdentity(result.summary(cfg.OpenBase)); err != nil {
+			return result, err
+		}
+	}
 	if mode == larkauth.Secret {
 		result.appSecret, err = dev.getAppSecret(ctx, appID)
 		if err != nil {
 			return result, err
 		}
 	}
+	credential := larkauth.Credential{AppID: appID, AppSecret: result.appSecret, Mode: mode}
 	if mode == larkauth.Assertion {
 		if cfg.ResolveAuthentication == nil {
 			return result, &AuthenticationError{Err: fmt.Errorf("Station's Client Assertion provider is unavailable; configure the service identity and App ID / PSM binding")}
 		}
-		credential, _, authErr := cfg.ResolveAuthentication(ctx, appID, "", mode)
+		resolved, _, authErr := cfg.ResolveAuthentication(ctx, appID, "", mode)
 		if authErr != nil {
 			return result, &AuthenticationError{Err: authErr}
 		}
+		credential = resolved
 		dev.establishWS = func(ctx context.Context, _, _ string) (func(), error) {
 			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			cleanup, err := larkauth.EstablishWS(ctx, credential, cfg.WSBase)
@@ -111,6 +133,14 @@ func createBotWithClient(
 			}
 			return func() { cleanup(); cancel() }, nil
 		}
+	}
+	if cfg.ExistingApp {
+		check := pluginlark.ValidateApplication(ctx, credential, cfg.WSBase, "")
+		if !check.Valid {
+			return result, fmt.Errorf("existing application needs configuration in its console: %s", check.ErrorMessage)
+		}
+		result.online = true
+		return result, nil
 	}
 	if err := dev.enableBot(ctx, appID); err != nil {
 		return result, err

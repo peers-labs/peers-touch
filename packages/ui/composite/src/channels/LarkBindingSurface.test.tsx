@@ -8,7 +8,7 @@ import type { LarkBindingModel, LarkBindingPhase } from './lark-binding.types';
 let root: Root;
 let container: HTMLDivElement;
 const initial: LarkBindingModel = {
-  open: true, mode: 'existing', phase: 'form',
+  open: true, mode: 'existing', phase: 'form', entry: 'direct',
   draft: { name: '', platform: 'feishu', appId: '', appSecret: '', authentication: 'app_secret' },
 };
 const onAction = vi.fn();
@@ -33,6 +33,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Lark binding authentication and recovery', () => {
+  it('starts with account login and waits for explicit app selection', () => {
+    render({ ...initial, entry: 'account' });
+    expect(document.querySelector('input[aria-label="App ID"]')).toBeNull();
+    expect(document.querySelector('[data-action-id="lark-binding.begin"]')).not.toBeNull();
+    render({ ...initial, entry: 'account', phase: 'account_ready',
+      account: { name: 'Test account', tenantName: 'Test tenant' },
+      applications: [{ appId: 'cli_app', name: 'App' }], draft: { ...initial.draft, appId: 'cli_app' } });
+    expect(document.querySelector('input[aria-label="App Secret"]')).toBeNull();
+    expect(document.querySelector('[data-action-id="lark-binding.continue"]')?.getAttribute('aria-disabled')).not.toBe('true');
+    expect(document.querySelector('.ptc-lark-binding-account')?.textContent).toContain('Test tenant');
+  });
   it('requires the selected credentials and keeps confirmation behind validation', () => {
     render(initial);
     const check = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('检查应用'));

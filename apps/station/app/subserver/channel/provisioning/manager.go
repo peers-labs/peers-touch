@@ -39,6 +39,7 @@ type setupSession struct {
 	expiresAt  time.Time
 	timer      *time.Timer
 	workCancel context.CancelFunc
+	account    AccountSnapshot
 }
 
 // NewManager builds a provisioning manager for the given endpoint config.
@@ -61,14 +62,16 @@ func (m *Manager) Start(
 		option = options[0]
 	}
 	cfg.Authentication, cfg.ResumeAppID, cfg.OnIdentity = option.Authentication, option.AppID, option.OnIdentity
+	cfg.ExistingApp, cfg.AutoAuthentication = option.ExistingApp, option.AppID == ""
 	if option.PreviousSessionID != "" {
 		m.mu.Lock()
 		previous := m.sessions[option.PreviousSessionID]
 		m.mu.Unlock()
 		if previous != nil {
 			previous.mu.Lock()
-			if previous.completed && !previous.cancelled {
+			if previous.completed && !previous.cancelled && previous.account.Account != nil && cfg.ResumeAppID != "" {
 				previous.completed, previous.processing, previous.err = false, true, ""
+				previous.status = StatusProcessing
 				previous.cfg = cfg
 				previous.expiresAt = time.Now().Add(qrSessionTTL)
 				previous.timer.Reset(qrSessionTTL)
@@ -107,11 +110,17 @@ func (m *Manager) Start(
 	}
 	sess.timer = time.AfterFunc(qrSessionTTL, func() {
 		m.mu.Lock()
-		if cur, ok := m.sessions[sid]; ok && cur == sess && time.Now().After(cur.expiresAt) {
-			cur.workCancel()
-			delete(m.sessions, sid)
-		}
+		cur := m.sessions[sid]
 		m.mu.Unlock()
+		if cur != sess {
+			return
+		}
+		cur.mu.Lock()
+		defer cur.mu.Unlock()
+		if time.Now().After(cur.expiresAt) {
+			cur.cancelled = true
+			m.deleteSession(sid, cur)
+		}
 	})
 	m.mu.Lock()
 	m.sessions[sid] = sess
@@ -146,13 +155,19 @@ func (m *Manager) Poll(ctx context.Context, sessionID string) *PollResult {
 		sess.mu.Unlock()
 		return result
 	}
+	if sess.status == StatusAccountReady {
+		result := &PollResult{Status: StatusAccountReady, AccountSnapshot: sess.account}
+		sess.mu.Unlock()
+		return result
+	}
 	if sess.processing {
 		var bot *BotSummary
 		if sess.bot != nil {
 			bot = sess.bot.summary(sess.cfg.OpenBase)
 		}
+		status := sess.status
 		sess.mu.Unlock()
-		return &PollResult{Status: StatusProcessing, Bot: bot}
+		return &PollResult{Status: status, Bot: bot}
 	}
 	if sess.polling {
 		status := sess.status
@@ -194,14 +209,100 @@ func (m *Manager) Poll(ctx context.Context, sessionID string) *PollResult {
 	}
 
 	sess.processing = true
-	sess.status = StatusProcessing
+	sess.status = StatusAccountLoading
 	workCtx, workCancel := context.WithCancel(context.Background())
 	previousCancel := sess.workCancel
 	sess.workCancel = workCancel
 	sess.mu.Unlock()
 	previousCancel()
+	go m.loadAccount(workCtx, sessionID, sess)
+	return &PollResult{Status: StatusAccountLoading}
+}
+
+func (m *Manager) loadAccount(ctx context.Context, sessionID string, sess *setupSession) {
+	if err := syncSessionCookies(sess.login.client, sess.cfg.WWWBase, sess.cfg.OpenBase); err != nil {
+		m.completeProvisioningResult(sessionID, sess, nil, err)
+		return
+	}
+	dev := newDeveloperClient(sess.cfg.OpenBase, sess.login.client)
+	account, err := dev.accountSnapshot(ctx)
+	if err != nil {
+		m.completeProvisioningResult(sessionID, sess, nil, err)
+		return
+	}
+	account.StationAssertionConfigured = sess.cfg.CheckServiceIdentity != nil && sess.cfg.CheckServiceIdentity() == nil
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	if sess.cancelled {
+		return
+	}
+	sess.account, sess.processing, sess.status = account, false, StatusAccountReady
+	sess.expiresAt = time.Now().Add(15 * time.Minute)
+	sess.timer.Reset(15 * time.Minute)
+}
+
+// Continue is the only action that may create an application after login.
+// An existing app is selected by ID from this account, never by its name.
+func (m *Manager) Continue(ctx context.Context, sessionID, appID, appName string) error {
+	m.mu.Lock()
+	sess := m.sessions[sessionID]
+	m.mu.Unlock()
+	if sess == nil {
+		return fmt.Errorf("login session ended; sign in again")
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	if sess.cancelled || time.Now().After(sess.expiresAt) {
+		return fmt.Errorf("login session ended; sign in again")
+	}
+	if sess.processing && sess.status == StatusProcessing {
+		return nil
+	}
+	if sess.status != StatusAccountReady {
+		return fmt.Errorf("sign in before selecting or creating an application")
+	}
+	appID, appName = strings.TrimSpace(appID), strings.TrimSpace(appName)
+	if sess.cfg.ResumeAppID != "" {
+		if appID != "" && appID != sess.cfg.ResumeAppID {
+			return fmt.Errorf("retry must use the retained application")
+		}
+		appID = sess.cfg.ResumeAppID
+	}
+	if appID != "" {
+		found := false
+		for _, app := range sess.account.Applications {
+			if app.AppID == appID {
+				found, appName = true, app.Name
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("this account cannot manage the selected application")
+		}
+		if sess.cfg.ResumeAppID == "" {
+			sess.cfg.ExistingApp = true
+		}
+	} else if appName == "" {
+		return fmt.Errorf("enter an application name")
+	}
+	if appID == "" && sess.account.TenantAssertionEnabled {
+		if sess.cfg.CheckServiceIdentity == nil {
+			return fmt.Errorf("Station has not enabled keyless app connection; ask its administrator to configure the service identity before creating an app")
+		}
+		if err := sess.cfg.CheckServiceIdentity(); err != nil {
+			return err
+		}
+	}
+	sess.cfg.ResumeAppID = appID
+	if appName != "" {
+		sess.appName = appName
+	}
+	sess.processing, sess.status, sess.err = true, StatusProcessing, ""
+	workCtx, cancel := context.WithCancel(context.Background())
+	sess.workCancel()
+	sess.workCancel = cancel
 	go m.completeProvisioning(workCtx, sessionID, sess)
-	return &PollResult{Status: StatusProcessing}
+	return nil
 }
 
 func (m *Manager) completeProvisioning(
@@ -226,7 +327,10 @@ func (m *Manager) completeProvisioning(
 			return context.Canceled
 		}
 		sess.cfg.ResumeAppID = summary.AppID
-		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName}
+		if summary.Authentication != 0 {
+			sess.cfg.Authentication = summary.Authentication
+		}
+		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName, authentication: summary.Authentication}
 		sess.mu.Unlock()
 		if persistIdentity != nil {
 			return persistIdentity(summary)

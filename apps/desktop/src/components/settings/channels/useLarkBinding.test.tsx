@@ -11,6 +11,7 @@ import { useLarkBinding, type LarkBindingHost } from './useLarkBinding';
 vi.mock('../../../services/channelActions', () => ({ channelActions: {
   validateApp: vi.fn(), updateBinding: vi.fn(), createBinding: vi.fn(),
   startProvisioning: vi.fn(), pollProvisioning: vi.fn(), cancelProvisioning: vi.fn(),
+  continueProvisioning: vi.fn(),
 } }));
 vi.mock('../../../services/desktop_api', () => ({ api: { openExternalUrl: vi.fn() } }));
 
@@ -55,6 +56,37 @@ afterEach(() => {
 });
 
 describe('Lark binding host actions', () => {
+  it('stops at account ready and starts an app check only after explicit selection', async () => {
+    vi.useFakeTimers();
+    vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+      sessionId: 'login-session', jobId: 'login-job', qrPayload: 'scan',
+    }));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'account_ready', account: { name: 'Account A', tenantName: 'Enterprise' },
+      applications: [{ appId: 'cli_existing', name: 'Existing app' }],
+    }));
+    vi.mocked(channelActions.continueProvisioning).mockResolvedValue({} as never);
+    render({ draft: { name: '', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected });
+    await action('begin');
+    expect(current.model.phase).toBe('account_ready');
+    expect(current.model.account?.name).toBe('Account A');
+    expect(channelActions.continueProvisioning).not.toHaveBeenCalled();
+    const count = vi.mocked(channelActions.pollProvisioning).mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800); });
+    expect(channelActions.pollProvisioning).toHaveBeenCalledTimes(count);
+    act(() => current.intents.onMode('existing'));
+    field('appId', 'cli_existing');
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, { status: 'provisioning' }));
+    await action('continue');
+    expect(channelActions.continueProvisioning).toHaveBeenCalledWith({
+      sessionId: 'login-session', jobId: 'login-job', appId: 'cli_existing', appName: '',
+    });
+    await action('change-account');
+    expect(current.model.account).toBeUndefined();
+    expect(current.model.draft.appId).toBe('');
+    expect(channelActions.cancelProvisioning).toHaveBeenCalledWith('login-session', 'login-job');
+  });
   it('validates and replaces the entered app, platform and authentication on the same binding', async () => {
     render({ binding, onBack: vi.fn(), onConnected: connected });
     expect(current.model.mode).toBe('existing');

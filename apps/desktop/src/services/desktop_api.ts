@@ -8138,6 +8138,16 @@ export const api = {
       create(ChannelModel.ConfirmChannelProvisioningRequestSchema, input),
     ),
 
+  continueChannelProvisioning: (input: {
+    sessionId: string; jobId: string; appId: string; appName: string;
+  }): Promise<ChannelModel.ContinueChannelProvisioningResponse> =>
+    invokeRustProtoRequest(
+      'channels_continue_provisioning',
+      ChannelModel.ContinueChannelProvisioningRequestSchema,
+      ChannelModel.ContinueChannelProvisioningResponseSchema,
+      create(ChannelModel.ContinueChannelProvisioningRequestSchema, input),
+    ),
+
   cancelChannelProvisioning: (
     sessionId: string,
     jobId: string,

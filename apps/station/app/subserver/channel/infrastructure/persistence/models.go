@@ -339,6 +339,7 @@ type ChannelProvisioningJob struct {
 	Region              string `gorm:"not null;default:'feishu';type:varchar(32)"`
 	AppName             string `gorm:"column:app_name;not null;type:varchar(255)"`
 	AppDescription      string `gorm:"column:app_description;type:text"`
+	AppMode             string `gorm:"column:app_mode;not null;default:'managed';type:varchar(32)"`
 	Authentication      int32  `gorm:"not null;default:1"`
 	ProviderAppID       string `gorm:"column:provider_app_id;not null;default:'';type:varchar(128)"`
 	OwnerProviderUserID string `gorm:"column:owner_provider_user_id;not null;default:'';type:varchar(128)"`

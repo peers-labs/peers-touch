@@ -32,6 +32,10 @@ owner: Agent / Channel
 应用创建成功后的配置失败，若未保存 App ID，重试会再创建应用。
 替换须先写独立的新凭据，再更新绑定引用，失败删除新凭据并保留旧引用。
 创建取得 App ID 后即交给持久任务；后续重试使用该身份。
+扫码确认只建立开发者会话并读取账号，停在 `account_ready`。明确继续后才创建应用；
+已有 App ID 必须属于该账号可管理的应用，检查不改其配置或发布版本。
+企业的新建应用需要无密钥认证时，先检查 Station 部署配置，再创建应用并检查具体绑定。
+首次认证选择持久化后，重试不能静默切换方式。
 
 ## 核验
 
@@ -39,6 +43,8 @@ owner: Agent / Channel
   服务重启和旧凭据清理。失败替换后读回原 App ID、Secret 和业务配置。
 - `provisioning/provisioning_test.go` 的 `TestManagerRetryRetainsCreatedApplication`
   核对重复检查只创建一次应用；取消场景核对不再继续配置。
+- `provisioning/account_test.go` 覆盖登录无写入、跨账号选择拒绝、无密钥不获取
+  Secret、部署配置缺失不创建，以及已有应用不改配置。
 - `larkauth/authentication_test.go` 检查官方 SDK 的 API 与 WebSocket 认证，
   包含代理目标信息、短期断言重新获取和 Secret 不随 Assertion 请求发送。
 - `useLarkBinding.test.tsx` 检查修改后的 App ID 真正提交、旧校验失效、

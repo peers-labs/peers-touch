@@ -22,9 +22,10 @@ export type LarkBindingHost = {
   onDraftChange: (draft: ChannelCreationDraft) => void;
 });
 
-const stopped = new Set(['ready', 'committed', 'failed', 'cancelled', 'expired', 'reauth_required', 'wait_identity', 'wait_admin']);
+const stopped = new Set(['account_ready', 'ready', 'committed', 'failed', 'cancelled', 'expired', 'reauth_required', 'wait_identity', 'wait_admin']);
 const phases: Record<string, LarkBindingPhase> = {
-  wait_scan: 'wait_scan', phone_confirm: 'provisioning', provisioning: 'provisioning',
+  wait_scan: 'wait_scan', phone_confirm: 'phone_confirm', account_loading: 'account_loading',
+  account_ready: 'account_ready', provisioning: 'provisioning',
   wait_admin: 'wait_admin', wait_identity: 'wait_identity', reauth_required: 'reauth_required',
   ready: 'ready', committed: 'ready', failed: 'failed', cancelled: 'cancelled', expired: 'expired',
 };
@@ -37,6 +38,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 /** Transient Dialog session. Station owns the durable job; closing cancels it. */
 export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfaceProps, 'model' | 'intents'> {
   const [mode, setMode] = useState<LarkAppMode>(host.binding ? 'existing' : 'managed');
+  const [entry, setEntry] = useState<'account' | 'direct'>(host.binding ? 'direct' : 'account');
   const [draft, setDraft] = useState<LarkBindingDraft>({
     name: host.binding?.name ?? host.draft?.name ?? '',
     platform: (host.binding?.region ?? host.draft?.region) === 'lark' ? 'lark' : 'feishu',
@@ -46,6 +48,7 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
   });
   const [start, setStart] = useState<ChannelProvisioningStart | null>(null);
   const [snapshot, setSnapshot] = useState<ChannelProvisioningSnapshot | null>(null);
+  const [accountSnapshot, setAccountSnapshot] = useState<ChannelProvisioningSnapshot | null>(null);
   const [validation, setValidation] = useState<ChannelAppValidation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,6 +75,7 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
         const next = await channelActions.pollProvisioning(start.sessionId, start.jobId);
         if (!cancelled && session.current.open) {
           setSnapshot(next);
+          if (next.account) setAccountSnapshot(next);
           setError(next.errorMessage || '');
         }
       } catch (cause) {
@@ -103,6 +107,7 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     session.current.start = null;
     setStart(null);
     setSnapshot(null);
+    setAccountSnapshot(null);
   };
   const begin = async (resume: boolean) => {
     if (host.binding) return;
@@ -118,6 +123,17 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     session.current.start = next;
     setStart(next);
     setSnapshot(null);
+  };
+  const continueSetup = async () => {
+    if (!start || snapshot?.status !== 'account_ready') return;
+    const revision = session.current.revision;
+    await channelActions.continueProvisioning({
+      sessionId: start.sessionId, jobId: start.jobId,
+      appId: mode === 'existing' ? draft.appId : '', appName: draft.name.trim(),
+    });
+    if (session.current.open && revision === session.current.revision) {
+      setSnapshot({ ...snapshot, status: 'provisioning', errorMessage: '' });
+    }
   };
   const check = async () => {
     const revision = session.current.revision;
@@ -137,7 +153,7 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     if (start) {
       const result = await channelActions.confirmProvisioning({
         sessionId: start.sessionId, jobId: start.jobId, pluginId: 'lark', providerKind: 'lark',
-        domain: domainFor(draft.platform), agentId: '', enabled: true, name: draft.name.trim(),
+        domain: domainFor(draft.platform), agentId: '', enabled: true, name: snapshot?.bot?.appName || draft.name.trim(),
       });
       bindingId = result.binding?.bindingId;
     } else if (validation?.valid && host.binding) {
@@ -176,9 +192,15 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
       void perform(async () => {
         if (action === 'begin') await begin(false);
         else if (action === 'retry') await begin(true);
+        else if (action === 'continue') await continueSetup();
         else if (action === 'check') await check();
         else if (action === 'connect') await connect();
-        else if (action === 'back') await cancel();
+        else if (action === 'direct') { setEntry('direct'); setMode('existing'); }
+        else if (action === 'back' || action === 'change-account') {
+          await cancel();
+          setEntry('account'); setMode('managed'); setValidation(null);
+          setDraft(current => ({ ...current, appId: '', appSecret: '' }));
+        }
       });
     }
   };
@@ -193,9 +215,13 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     if (!host.binding && field === 'platform') host.onDraftChange({ ...host.draft, region: value as ChannelCreationDraft['region'] });
   };
   const model: LarkBindingModel = {
-    open: true, purpose: host.binding ? 'replace' : 'create', mode, draft, busy, error,
+    open: true, purpose: host.binding ? 'replace' : 'create', mode, entry, draft, busy, error,
     phase: start ? phases[snapshot?.status ?? 'wait_scan'] ?? 'provisioning' : 'form',
     qrValue: start?.qrPayload, consoleUrl: snapshot?.consoleUrl,
+    account: accountSnapshot?.account ? { name: accountSnapshot.account.name, tenantName: accountSnapshot.account.tenantName } : undefined,
+    applications: accountSnapshot?.applications.map(app => ({ appId: app.appId, name: app.name })),
+    assertionEnabled: accountSnapshot?.tenantAssertionEnabled,
+    stationAssertionConfigured: accountSnapshot?.stationAssertionConfigured,
     appIdentity: snapshot?.bot ? { appId: snapshot.bot.appId, name: snapshot.bot.appName } : undefined,
     serviceIdentity: validation?.serviceIdentity
       ? { name: validation.serviceIdentity, ready: validation.valid } : undefined,

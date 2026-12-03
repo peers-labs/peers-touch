@@ -26,6 +26,7 @@ type fakeFeishu struct {
 	committed         bool
 	scopeAllDown      bool
 	secretUnavailable bool
+	assertionOnly     bool
 
 	paths        []string
 	csrfOnPost   bool
@@ -81,7 +82,7 @@ func (f *fakeFeishu) handler() http.Handler {
 	})
 
 	mux.HandleFunc("/app", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `<html><script>window.csrfToken="csrf-123";</script></html>`)
+		_, _ = io.WriteString(w, `<html><script>window.csrfToken="csrf-123";window.user = {"id":"dev-1","displayName":"Developer","tenantId":"tenant-1","tenantName":"Enterprise"};</script></html>`)
 	})
 
 	mux.HandleFunc("/developers/v1/", func(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +99,16 @@ func (f *fakeFeishu) handler() http.Handler {
 		p := r.URL.Path
 		switch {
 		case p == "/developers/v1/app/list":
-			write(`{"code":0,"data":{"apps":[]}}`)
+			write(`{"code":0,"data":{"apps":[{"appID":"cli_test","name":"Existing app","role":4,"appSceneType":0}],"totalCount":1}}`)
+		case p == "/developers/v1/tenant_app/auth_info/get":
+			f.mu.Lock()
+			only := f.assertionOnly
+			f.mu.Unlock()
+			if only {
+				write(`{"code":0,"data":{"TenantClientAssertionEnabled":true,"AppAuthMethods":["private_key_jwt"]}}`)
+			} else {
+				write(`{"code":0,"data":{"TenantClientAssertionEnabled":false,"AppAuthMethods":["fixture-secret-method"]}}`)
+			}
 		case p == "/developers/v1/app/create":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -203,10 +213,11 @@ func newTestManager(t *testing.T, fake *fakeFeishu) (*Manager, *httptest.Server)
 	wsOpened := 0
 	wsClosed := 0
 	cfg := Config{
-		WWWBase:        server.URL,
-		OpenBase:       server.URL,
-		DefaultAppName: "Peers Assistant",
-		consoleSleep:   func(time.Duration) {},
+		WWWBase:              server.URL,
+		OpenBase:             server.URL,
+		DefaultAppName:       "Peers Assistant",
+		consoleSleep:         func(time.Duration) {},
+		CheckServiceIdentity: func() error { return nil },
 		wsEstablish: func(ctx context.Context, appID, appSecret string) (func(), error) {
 			wsOpened++
 			return func() { wsClosed++ }, nil
@@ -214,9 +225,6 @@ func newTestManager(t *testing.T, fake *fakeFeishu) (*Manager, *httptest.Server)
 	}
 	m := NewManager(cfg)
 	t.Cleanup(func() {
-		if wsOpened == 0 && fake.createGate == nil {
-			t.Errorf("ephemeral long connection never established")
-		}
 		if wsClosed != wsOpened {
 			t.Errorf("ws cleanup not invoked: opened=%d closed=%d", wsOpened, wsClosed)
 		}
@@ -233,7 +241,13 @@ func waitForProvisioningResult(
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		result := manager.Poll(context.Background(), sessionID)
-		if result.Status != StatusProcessing {
+		if result.Status == StatusAccountReady {
+			if err := manager.Continue(context.Background(), sessionID, "", "Peers Assistant"); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if result.Status != StatusProcessing && result.Status != StatusAccountLoading {
 			return result
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -272,8 +286,8 @@ func TestManager_HappyPath(t *testing.T) {
 		t.Fatalf("poll 2 = %s (%s), want scanned", scanned.Status, scanned.Error)
 	}
 	processing := m.Poll(ctx, start.SessionID)
-	if processing.Status != StatusProcessing {
-		t.Fatalf("poll 3 = %s (%s), want processing", processing.Status, processing.Error)
+	if processing.Status != StatusAccountLoading {
+		t.Fatalf("poll 3 = %s (%s), want account loading", processing.Status, processing.Error)
 	}
 	done := waitForProvisioningResult(t, m, start.SessionID)
 	if done.Status != StatusSuccess {
@@ -402,8 +416,8 @@ func TestManager_ReviewRequired(t *testing.T) {
 	if res := m.Poll(ctx, start.SessionID); res.Status != StatusScanned {
 		t.Fatalf("poll 2 = %s, want scanned", res.Status)
 	}
-	if res := m.Poll(ctx, start.SessionID); res.Status != StatusProcessing {
-		t.Fatalf("poll 3 = %s (%s), want processing", res.Status, res.Error)
+	if res := m.Poll(ctx, start.SessionID); res.Status != StatusAccountLoading {
+		t.Fatalf("poll 3 = %s (%s), want account loading", res.Status, res.Error)
 	}
 	res := waitForProvisioningResult(t, m, start.SessionID)
 	if res.Status != StatusReviewRequired {
@@ -437,8 +451,16 @@ func TestManager_PollDoesNotBlockAndCancelStopsProvisioning(t *testing.T) {
 		t.Fatalf("second poll = %s", result.Status)
 	}
 	startedAt := time.Now()
-	if result := manager.Poll(context.Background(), start.SessionID); result.Status != StatusProcessing {
+	if result := manager.Poll(context.Background(), start.SessionID); result.Status != StatusAccountLoading {
 		t.Fatalf("third poll = %s", result.Status)
+	}
+	waitForAccount(t, manager, start.SessionID)
+	if err := manager.Continue(context.Background(), start.SessionID, "", "Peers Assistant"); err != nil {
+		t.Fatal(err)
+	}
+	startedAt = time.Now()
+	if result := manager.Poll(context.Background(), start.SessionID); result.Status != StatusProcessing {
+		t.Fatalf("processing poll = %s", result.Status)
 	}
 	if elapsed := time.Since(startedAt); elapsed > 100*time.Millisecond {
 		t.Fatalf("processing snapshot blocked for %s", elapsed)

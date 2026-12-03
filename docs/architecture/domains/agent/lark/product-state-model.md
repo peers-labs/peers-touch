@@ -1,7 +1,7 @@
 # 飞书助手 — 产品状态
 
 > **Status**: draft
-> **Version**: v1.4
+> **Version**: v1.5
 > **Created**: 2026-10-18 · **Updated**: 2026-12-03
 > **Owner**: Agent / Channel
 
@@ -31,6 +31,19 @@
 应用认证配置由 Station 持久化：Secret 引用加密凭据，Assertion 引用已配置的
 运行身份。客户端只持有本次输入和检查投影，不生成、不持久化断言。
 
+需要账号权限的前置流程为
+`login required → waiting for scan → account ready → app selected / created → authentication checked`。
+账号与可管理应用来自本次开发者后台会话，服务认证能力来自 Station；二者
+分别持有自己的事实。账号登录失败保留本轮输入并允许重新登录，切换账号使
+原应用选择和检查失效。服务身份未部署与具体 App ID 尚未绑定分别呈现管理员
+动作，普通用户不填写 PSM、TSP 区域或运行环境。已有 App ID／Secret 的直接
+连接仍使用原检查与确认流程。
+`account_ready` 停止轮询并等待明确的应用选择；登录和手机确认都不会创建应用。
+继续接口只接受本次账号可管理的 App ID，空 App ID 表示创建新应用。
+创建前先检查无密钥企业所需的 Station 部署配置，取得 App ID 后再检查具体绑定。
+已有应用只验证，不改权限和发布状态。继续请求与轮询结果按任务状态更新，
+旧轮询不能覆盖已经开始的应用检查；重新登录后的旧 Session ID 不能继续写任务。
+
 开通任务取得 App ID 后即持久化。后续状态为
 `provisioning → wait_admin / wait_identity / reauth_required / ready / failed`。
 `wait_admin` 保留审批进度，`wait_identity` 保留应用并等待管理员完成服务绑定；
@@ -38,6 +51,8 @@
 `reauth_required` 重新扫码后继续同一应用。`expired` 只刷新本次二维码；
 `cancelled` 停止后续动作。成功确认之前不能新增连接，重试不能再次创建同一应用。
 二维码只属于 `wait_scan`，离开该状态后不再展示。
+返回或切换账号会取消本次登录会话，清空应用选择和检查结果，保留应用名称草稿；
+更换账号不影响已保存的连接或个人 OAuth。
 
 默认约束：非空集合恰有一个 `isDefault`。显式更换默认是集合级原子更新；
 删除默认连接时，从剩余启用连接优先选出下一默认，若均暂停则选择首项。

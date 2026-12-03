@@ -14,6 +14,13 @@ import (
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
 )
 
+// CheckStationIdentityConfiguration checks deployment settings and executable
+// presence only. It does not obtain a token or check a concrete app's binding.
+func CheckStationIdentityConfiguration() error {
+	_, _, err := NewStationProvider()(context.Background(), "")
+	return err
+}
+
 // NewStationProvider resolves the optional official TSP adapter on demand.
 // Secret installations do not load the private SDK or need a runtime identity.
 // The adapter is a child command of this request, not an independently running

@@ -7,15 +7,18 @@ import './lark-binding.css';
 export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBindingSurfaceProps) {
   const t = larkBindingCopy[locale];
   const replacing = m.purpose === 'replace';
-  const form = m.phase === 'form';
+  const accountReady = m.phase === 'account_ready';
+  const direct = m.entry === 'direct' || replacing;
+  const entry = m.phase === 'form' && !direct;
+  const form = m.phase === 'form' || accountReady;
   const scanning = m.phase === 'wait_scan';
   const ready = m.phase === 'ready';
   const stagePhase = m.phase === 'form' ? 'wait_scan' : m.phase;
   const assertion = m.draft.authentication === 'client_assertion';
-  const required = m.mode === 'managed'
+  const required = entry ? undefined : m.mode === 'managed'
     ? !m.draft.name.trim() ? t.nameRequired : undefined
     : !m.draft.appId.trim() ? t.appIdRequired
-      : !assertion && !m.draft.appSecret ? t.credentialsRequired : undefined;
+      : direct && !assertion && !m.draft.appSecret ? t.credentialsRequired : undefined;
   const pending = m.busy ? { kind: 'disabled' as const, reason: t.busy } : undefined;
   const action = (id: LarkBindingAction, label: string, primary = false, reason?: string) => (
     <Button actionId={`lark-binding.${id}`} density="normal"
@@ -32,17 +35,18 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
       description={form ? <div className="ptc-lark-binding-tab-band">
         {m.preview && <p className="ptc-lark-binding-preview">{t.preview}</p>}
         {replacing ? <p className="ptc-lark-binding-help">{t.replaceHelp}</p>
-          : <Segmented label={t.method} fullWidth value={m.mode}
+          : accountReady ? <Segmented label={t.method} fullWidth value={m.mode}
           options={[{ value: 'managed', label: t.managed, availability: pending },
             { value: 'existing', label: t.existing, availability: pending }]}
-          onValueChange={i.onMode} />}
+          onValueChange={i.onMode} /> : undefined}
       </div> : undefined}
       footer={<div className="ptc-lark-binding-actions">
-        <div>{!form && action('back', t.back)}</div>
+        <div>{(!entry && !replacing) && action('back', t.back)}</div>
         <div className="ptc-lark-binding-action-end">
           {action('close', t.cancel)}
-          {form ? action(m.mode === 'managed' ? 'begin' : m.validation?.valid ? 'connect' : 'check',
-            m.mode === 'managed' ? t.next : m.validation?.valid ? replacing ? t.replace : t.connect : t.check, true, required)
+          {form ? action(entry ? 'begin' : accountReady ? 'continue' : m.validation?.valid ? 'connect' : 'check',
+            entry ? t.next : accountReady ? m.mode === 'managed' ? t.continue : t.check
+              : m.validation?.valid ? replacing ? t.replace : t.connect : t.check, true, required)
             : ready ? action('connect', t.connect, true)
             : recovery ? action('retry', m.phase === 'expired' ? t.refresh
               : m.phase === 'reauth_required' ? t.reauthorize : t.retry, true)
@@ -53,40 +57,52 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
         data-mode={m.mode} data-authentication={m.draft.authentication}>
         {m.preview && !form && <p className="ptc-lark-binding-preview">{t.preview}</p>}
         {form ? <>
+          {accountReady && m.account && <div className="ptc-lark-binding-account">
+            <div><strong>{m.account.name}</strong><span>{m.account.tenantName}</span></div>
+            {action('change-account', t.changeAccount)}
+          </div>}
           <div className="ptc-lark-binding-fields">
-            {m.mode === 'managed' && <Field label={t.name} required>
+            {!entry && m.mode === 'managed' && <Field label={t.name} required>
               <TextField autoFocus aria-label={t.name} value={m.draft.name}
                 placeholder={t.namePlaceholder} disabled={m.busy}
                 onValueChange={value => i.onField('name', value)} />
             </Field>}
-            <Field label={t.platform}>
+            {!accountReady && <Field label={t.platform}>
               <Select label={t.platform} value={m.draft.platform} disabled={m.busy}
                 options={[{ value: 'feishu', label: t.feishu }, { value: 'lark', label: t.lark }]}
                 onValueChange={value => { if (value === 'feishu' || value === 'lark') i.onField('platform', value); }} />
-            </Field>
-            {m.mode === 'existing' && <Field label={t.appId} required>
-              <TextField autoFocus aria-label={t.appId} value={m.draft.appId}
-                placeholder={t.appIdPlaceholder} autoComplete="off" spellCheck={false} disabled={m.busy}
-                onValueChange={value => i.onField('appId', value)} />
             </Field>}
-            <Field label={t.auth} description={assertion ? t.assertionHelp : t.secretHelp}>
+            {!entry && m.mode === 'existing' && <Field label={accountReady ? t.chooseApp : t.appId} required>
+              {accountReady ? <Select label={t.chooseApp} value={m.draft.appId} disabled={m.busy}
+                options={[{ value: '', label: t.chooseApp }, ...(m.applications ?? []).map(app => ({ value: app.appId, label: app.name }))]}
+                onValueChange={value => { if (typeof value === 'string') i.onField('appId', value); }} />
+                : <TextField autoFocus aria-label={t.appId} value={m.draft.appId}
+                placeholder={t.appIdPlaceholder} autoComplete="off" spellCheck={false} disabled={m.busy}
+                onValueChange={value => i.onField('appId', value)} />}
+            </Field>}
+            {direct && <Field label={t.auth} description={assertion ? t.assertionHelp : t.secretHelp}>
               <Select label={t.auth} value={m.draft.authentication} disabled={m.busy}
                 options={[{ value: 'app_secret', label: t.secret }, { value: 'client_assertion', label: t.assertion }]}
                 onValueChange={value => { if (value === 'app_secret' || value === 'client_assertion') i.onField('authentication', value); }} />
-            </Field>
-            {m.mode === 'existing' && !assertion && <Field label={t.appSecret} required>
+            </Field>}
+            {direct && !assertion && <Field label={t.appSecret} required>
               <PasswordField aria-label={t.appSecret} value={m.draft.appSecret} disabled={m.busy}
                 autoComplete="off" revealLabels={{ show: t.show, hide: t.hide }}
                 onValueChange={value => i.onField('appSecret', value)} />
             </Field>}
-            {assertion && <div className="ptc-lark-binding-service">
+            {direct && assertion && <div className="ptc-lark-binding-service">
               <span>{t.service}</span>
               <strong>{m.serviceIdentity?.name ?? t.serviceMissing}</strong>
               <p>{t.serviceHelp}</p>
               {action('identity-help', t.requirements)}
             </div>}
           </div>
-          {m.mode === 'managed' && <p className="ptc-lark-binding-help">{t.managedHelp}</p>}
+          {entry && <><p className="ptc-lark-binding-help">{t.loginHelp}</p>{action('direct', t.direct)}</>}
+          {accountReady && <p className="ptc-lark-binding-help">
+            {m.mode === 'existing' && !m.applications?.length ? t.noApps
+              : m.mode === 'managed' && m.assertionEnabled && !m.stationAssertionConfigured ? t.setupByAdmin : t.autoAuth}
+          </p>}
+          {accountReady && m.mode === 'managed' && m.assertionEnabled && !m.stationAssertionConfigured && action('identity-help', t.requirements)}
           {m.validation && <div className="ptc-lark-binding-notice" role="status">
             <Icon iconId={m.validation.valid ? 'check' : 'warning'} size={16} />
             <div><strong>{m.validation.valid ? t.checked : t.repair}</strong><p>{m.validation.detail}</p></div>
@@ -94,7 +110,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
         </> : <div className="ptc-lark-binding-stage">
           <div className="ptc-lark-binding-stage-symbol">
             {scanning && m.qrValue ? <QrCode value={m.qrValue} size={192} label={t.wait_scan} />
-              : ['provisioning', 'wait_admin'].includes(m.phase) ? <Spin size="normal" />
+              : ['provisioning', 'account_loading', 'phone_confirm', 'wait_admin'].includes(m.phase) ? <Spin size="normal" />
               : <Icon iconId={ready ? 'check' : m.phase === 'wait_identity' ? 'shield-check' : 'warning'} size={28} />}
           </div>
           <div className="ptc-lark-binding-stage-copy" aria-live="polite">
