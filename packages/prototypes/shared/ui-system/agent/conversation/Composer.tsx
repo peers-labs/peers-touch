@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Alert, Button, Flex, Icon, IconButton, Menu, Popover, Tag, Text, TextArea, TextField, Toggle } from '@peers-touch/ui';
+import { Alert, Button, Flex, Icon, IconButton, Menu, Popover, Tag, Text, TextArea, TextField, Toggle, useCommandSuggestions } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
 import { chatModels, resolveModel, type AiCatalog } from '../../ai-catalog';
 import enChat from '../../../../../locales/en/chat.json';
@@ -11,6 +11,7 @@ import { ComposerMenu } from './ComposerMenu';
 import { ChoiceLabel, ChoiceMark } from './ComposerChoice';
 import type { ComposerDraft } from './composer-state';
 import type { AttachmentView } from './types';
+import { CommandSuggestions } from './CommandSuggestions';
 
 export type { ComposerDraft } from './composer-state';
 interface ComposerProps {
@@ -32,7 +33,6 @@ interface ComposerProps {
 export function Composer({ draft, catalog, streaming, paused, editingPosition, onCancelEdit, extensions, artifacts, onDraftChange, onSend, onStop, composerRef }: ComposerProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
-  const [slashOpen, setSlashOpen] = useState(false);
   const [modelQuery, setModelQuery] = useState('');
   const localInputRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = composerRef ?? localInputRef;
@@ -72,14 +72,16 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
     });
     window.requestAnimationFrame(() => inputRef.current?.focus());
   };
-  const submit = () => { if (draft.text.trim() && !selection.unavailable) { onSend(); setSlashOpen(false); } };
+  const submit = () => { if (draft.text.trim() && !selection.unavailable) onSend(); };
   const sendAvailability = recovery ? { kind: 'disabled' as const, reason: recovery }
     : draft.text.trim() ? undefined : { kind: 'disabled' as const, reason: t('agent.composer.empty') };
   const selectCommand = (command: string) => {
     onDraftChange({ text: [draft.text, command].filter(Boolean).join('\n') });
-    setSlashOpen(false);
     window.requestAnimationFrame(() => inputRef.current?.focus());
   };
+  const suggestions = useCommandSuggestions(draft.text, SLASH_COMMANDS.map(command => ({
+    id: command.id, token: command.label.replace(/^\//, ''), description: command.hint,
+  })), command => onDraftChange({ text: `/${command.token} ` }));
   return (
     <div className="pa-composer" data-pt-agent-composer data-queue-editing={editingPosition !== undefined || undefined}>
       {recovery && <Alert tone="danger" variant="inline" role="status"
@@ -108,26 +110,16 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
         </div>
       )}
       <div className="pa-composer__input">
-        <Popover open={slashOpen} onOpenChange={open => setSlashOpen(open && draft.text.startsWith('/'))}
-          label={t('agent.composer.slash')} placement="top" content={(
-            <div className="pa-pop-panel">
-              {SLASH_COMMANDS.map(command => (
-                <Button key={command.id} actionId={`slash.${command.id}`} emphasis="quiet"
-                  fullWidth contentAlign="start" onActivate={() => {
-                    onDraftChange({ text: command.label }); setSlashOpen(false);
-                  }}><ChoiceLabel label={command.label} description={command.hint} /></Button>
-              ))}
-            </div>
-          )}>
+        <CommandSuggestions items={suggestions.items} activeIndex={suggestions.activeIndex}
+          label={t('agent.composer.slash')} onSelect={suggestions.select} />
         <TextArea ref={inputRef} autoFocus value={draft.text} minimumRows={3} maximumRows={8} framing="embedded"
           aria-label={t('agent.composer.placeholder')} placeholder={t('agent.composer.placeholder')}
-          data-pt-agent-composer-input onValueChange={text => {
-            onDraftChange({ text }); setSlashOpen(text.startsWith('/'));
-          }} onEnter={event => {
+          data-pt-agent-composer-input onValueChange={text => onDraftChange({ text })}
+          onKeyDown={suggestions.onKeyDown} onEnter={event => {
+            if (event.defaultPrevented) return;
             if (event.shiftKey) return;
             event.preventDefault(); submit();
           }} />
-        </Popover>
       </div>
       <Flex direction="row" align="center" className="pa-composer__footer">
         <Flex direction="row" align="center" gap={2} className="pa-composer__tools">

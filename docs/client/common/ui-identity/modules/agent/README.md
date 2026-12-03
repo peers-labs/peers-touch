@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-29
+updated: 2026-12-03
 review-cadence: semiannual
-next-review: 2027-05-29
+next-review: 2027-06-03
 ---
 
 # Agent UI Identity
@@ -162,6 +162,20 @@ Desktop Shell
   reasoning renders only after the user explicitly expands it, and the
   chevron rotates to signal state. Narrow containers keep the live line at
   one row height rather than wrapping into a tall block.
+- Conversation navigation groups submitted requests into one compact vertical
+  track beside the reading column. Dots remain close together; a short history
+  does not stretch them across the available height. Hovering or focusing that
+  same track opens the request list, and selecting a row locates its original
+  message. Escape closes the list; a navigation key reopens it while focus
+  remains on the track. The list uses single-line request summaries with ellipsis. There is
+  no separate list button or per-message navigation control.
+- The composer has no slash toolbar button. `/` remains ordinary draft text,
+  including when it is the entire message. Suggestions require a non-empty
+  prefix matching an available command at the cursor; unknown commands,
+  paths, prose and composed text retain their original bytes. Opening
+  suggestions never deletes `/`, moves focus away from typing, or selects a
+  capability. Tools and skills are shown only for an explicit command in that
+  category. Dismissal preserves the draft and does not reopen until it changes.
 - The pending queue is a stack of independent bordered single-line cards, not
   a grey panel with repeated text. Each card shows one waiting glyph, the
   message summary on a single ellipsis line, and hover/focus-revealed edit,
@@ -202,12 +216,31 @@ Desktop Shell
   button. Enter commits the address; hostnames navigate and
   ordinary text searches. Per-tab address drafts, history and current selection
   survive workbench tool switches and folding. Closing the last page leaves a
-  blank tab, and a closed tab can be reopened with its history through
-  Ctrl/Cmd+Shift+T. The tab-strip `+` is the only visible new-page entry;
+  blank tab, and Ctrl/Cmd+Shift+T reopens the latest closed page at its URL.
+  Live history comes from the browser host; reopening a closed page does not
+  promise restored form state or credentials. The tab-strip `+` is the only visible new-page entry;
   the omnibox track has no three-dot menu.
   Ctrl/Cmd+L/T/W/R, Ctrl/Cmd+Shift+T, Ctrl+Tab and Alt+Left/Right operate only
   while focus belongs to this browser surface. The prototype displays no
   fabricated webpage or verified-host claim; live CDP rendering remains unproven.
+  Blank tabs have an empty address value and a translated address/search hint,
+  never a prefilled scheme. Browser use is a task action and does not require
+  sending an unrelated chat message first. A page opened from a draft retains
+  that exact draft association on the device; Station records the owning actor
+  and device without storing a local draft key as a conversation ID. When Chat
+  promotes that draft, the same browser session binds to the owned conversation.
+  Actor, device and existing conversation ownership cannot transfer during binding.
+- Thread reading uses a quiet left margin of thin horizontal ticks distributed
+  over the available reading height. The current request has a longer ink tick.
+  Hover or keyboard selection reveals one preview: a single truncated question,
+  at most three lines of the original assistant text, and the request time.
+  Clicking or Enter locates that request without moving input focus. Arrow keys,
+  Home/End and PageUp/PageDown select previews; Escape dismisses them.
+  The shared overlay keeps the preview inside the reading surface in narrow windows.
+  The main conversation retains its separate compact grouped request index.
+  Thread navigation adds no list button, permanent card or duplicate request list.
+  New Thread views begin at the tail; manual reading or navigation disables
+  automatic following until the user scrolls back to the tail.
 - A production task requesting human browser work shows its original waiting
   question with Take browser control and Return to Agent. The same Dock renders
   the original page; login input belongs to that page. The task ToolCall runtime
@@ -288,7 +321,7 @@ Desktop Shell
   trailing slot at the row's right edge. Mixed-length labels, filtering and
   narrow layouts cannot move this shared action axis.
 - Conversation Search matches message text and attached content labels within the current Topic, provides previous/next navigation, scrolls the active match into view, and restores focus to its right-aligned trigger on close. Agent/Skill AI shortcuts do not occupy the header.
-- Conversation task navigation derives one destination from each submitted user message, in original conversation order. A quiet left-side tick rail enlarges nearby ticks under the pointer and previews the original prompt with its reply summary. The list opens through a visible keyboard-reachable control, keeps long titles inside bounded rows, and virtualizes long histories. Selecting a destination reveals and briefly highlights the real message; repeated selection works. Search and task navigation share the message list's measured jump owner. Tool events do not become tasks, streaming never pulls a reader away from a selected earlier message, and Topic changes discard the previous index's hover, selection, timers and measurements.
+- Conversation task navigation derives one destination from each submitted user message, in original conversation order. The compact left-side request track opens its single-line list on hover or keyboard focus and virtualizes long histories. Selecting a destination reveals and briefly highlights the real message; repeated selection works. Search and task navigation share the message list's measured jump owner. Tool events do not become tasks, streaming never pulls a reader away from a selected earlier message, and Topic changes discard the previous index's hover, selection, timers and measurements.
 - A large capability catalog is a lazy picker, not Profile content. It must provide search and bounded/incremental results; 100 available skills must not mount or display as 100 Profile rows.
 
 Canonical widths:

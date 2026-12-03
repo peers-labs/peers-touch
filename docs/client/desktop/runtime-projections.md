@@ -1,5 +1,51 @@
 # Desktop Runtime Projections
 
+The existing Agent stream adapter transports domain events for the bounded
+Agent stream set owned by `agent-capability`, with the selected Agent first.
+The Station POST subscription flushes its connection frame, each replayed or
+live original event and idle heartbeats through the existing HTTP response
+owner. Write or flush failure closes that subscription; a successful subscription
+command alone does not prove that the native listener received an event.
+Its callbacks are fenced by Actor, Station, Session epoch and runtime generation.
+Turn started/completed/failed/cancelled events and stream connection emit only a
+typed Topic invalidation. `agent-topic` owns the ensuing authoritative Topic,
+message, queue and artifact reads for the current selection. It retains one
+flight per Agent/generation; an invalidation during that flight requires one
+trailing read. Selection and Session changes retire pending reads. Reconciliation
+never creates a user message, admits execution or uses notification text as an
+answer. The existing `chatRuntime` reading owner discovers synchronized Turn
+identities and reads their original ordered events. Periodic reconciliation
+remains the dropped-event backstop; components do not acquire another stream.
+
+The original reading owner retains every event and sequence while publishing
+text and unchanged-row events within one paint budget. Thinking and progress
+bursts cannot invalidate the reading tree for each event. Changed reading rows,
+attempt/lifecycle boundaries and replay fences flush the preceding buffer.
+
+The background-process follow-up interaction contract is:
+
+```yaml
+surface: desktop.agent.chat
+scenario: original background process exits after its producing Turn
+given:
+  - current Topic has the original command receipt and an authenticated Session
+when:
+  - Station admits and completes the original process-exit follow-up Turn
+then:
+  - the current Topic discovers the new reply through lifecycle invalidation
+  - original ordered reading displays its original output without a user send
+  - completion during an older read triggers one trailing authoritative read
+visual_invariants:
+  - established Topic actions, composer draft and reading surface remain mounted
+forbidden:
+  - waiting for the periodic timer as the only discovery path
+  - creating a synthetic user message, reply, admission or execution status
+  - committing another Actor, Station, Session or retired selection callback
+evidence:
+  - agentTopicRuntime and agentCapabilityRuntime regression tests
+  - original U05 fresh exit reply assertions and native screenshots
+```
+
 The original Portal Store owns child-execution inspection. Opening a parent
 delegation updates the visible view before its authorized child read. It checks
 the original parent ToolCall, real child Conversation parent, page owner and
@@ -73,8 +119,14 @@ Topic model selection renders the original complete override or the exact
 account default, preserving inheritance and unavailable selections. Catalog
 suggestions cannot replace either choice. The original Turn Admission owner
 freezes the effective tuple; later account/Topic changes affect later Turns.
-`agentTopics` model mutations retain their Conversation CAS and account/reset
-fence. The chat Store clears accepted composer content only at its submitted
+`agentTopics` model mutations retain the accepted Conversation version, update
+time and complete override under their account/reset fence. The existing Topic
+runtime immediately projects an advancing selected Topic revision into the chat
+Store without reloading history. Older revisions, foreign selections and retired
+subscriptions cannot overwrite the accepted command version. Native Conversation
+updates omit untouched fields and retain explicitly supplied empty values in
+the request. Station owns their mutation semantics.
+The chat Store clears accepted composer content only at its submitted
 Topic and draft revision; newly selected Topics, later edits and new attachment
 references survive. Draft promotion carries the revision with the original
 text/references, and old session/reset callbacks cannot update the new scope.
@@ -215,7 +267,7 @@ Inside `desktop-web`, long-lived runtimes own projection freshness:
 | `socialRealtime` | Friendship, contact, profile, presence, and Social notification projections |
 | `momentsRuntime` | Moments HOME / Public / Circles projection bootstrap, periodic reconciliation, and actor-scoped reset; Page merges acquired HOME/Public windows into one timeline |
 | `agent-capability` | Provider, model, Agent, applet, MCP, Skill, Tool, and versioned Commands & Skills snapshot bootstrap |
-| `agent-topic` | Selected Agent topic/message bootstrap, historical Turn attribution readback, Agent-switch refresh, and periodic reconciliation |
+| `agent-topic` | Selected Agent topic/message bootstrap, lifecycle invalidation, historical Turn attribution readback, Agent-switch refresh, and periodic reconciliation |
 | `agent-tool` | Station-authored ToolCall proposal, approval-decision, and result projections; user decision-intent submission through Desktop Rust |
 | `home` | Station-authored Home projection bootstrap, actor-scoped reset, exact recent-conversation handoff, and periodic reconciliation |
 | `evaluation` | Station-authored benchmark, dataset, case, run, result, metrics, and recovery projection; actor-scoped reset, event consumption, and periodic reconciliation |

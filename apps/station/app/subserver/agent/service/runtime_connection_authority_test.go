@@ -272,6 +272,43 @@ func TestRuntimeConnectionFingerprintUsesActualResolver(t *testing.T) {
 	}
 }
 
+func TestCredentialRepairAfterRejectedRuntimeAdmission(t *testing.T) {
+	db := openRuntimeAuthorityDB(t, "connection-repair-after-rejected-admission")
+	if err := db.AutoMigrate(&persistence.ToolCall{}); err != nil {
+		t.Fatal(err)
+	}
+	seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
+	service := &TurnService{}
+	first := runtimeAuthorityAdmission("provider-1", "model-1", 1)
+	first.ProviderConnectionFingerprint = "same-owned-connection"
+	persistConnectionTestAdmission(t, service, runtimeAuthorityConfig("turn-1", "attempt-1"), first)
+	if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", "attempt-1").
+		Update("status", "failed").Error; err != nil {
+		t.Fatal(err)
+	}
+	original := readConnectionTestAttempt(t, db, "attempt-1")
+	for index, status := range []string{"failed", "running"} {
+		if err := db.Create(&persistence.TurnAttempt{
+			ID: fmt.Sprintf("attempt-%d", index+2), TurnID: "turn-1",
+			AttemptIndex: uint32(index + 2), Status: status, StartedAt: time.Now().UTC(),
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := runtimeAuthorityAdmission("provider-1", "model-1", 3)
+	next.ProviderConfigVersion = "8"
+	next.ProviderConnectionFingerprint = first.ProviderConnectionFingerprint
+	config := runtimeAuthorityConfig("turn-1", "attempt-3")
+	config.ExistingTurnID = "turn-1"
+	persistConnectionTestAdmission(t, service, config, next)
+	preserved := readConnectionTestAttempt(t, db, "attempt-1")
+	if !bytes.Equal(preserved.RuntimeSnapshot, original.RuntimeSnapshot) ||
+		preserved.RuntimeSnapshotHash != original.RuntimeSnapshotHash ||
+		len(readConnectionTestAttempt(t, db, "attempt-2").RuntimeSnapshot) != 0 {
+		t.Fatal("retry rewrote the original or invented authority for the rejected attempt")
+	}
+}
+
 func TestBoundRuntimeTupleUsesEffectiveSharedOwnerAndGrant(t *testing.T) {
 	defer setupTestCatalog()()
 	db := openAdmissionTestDB(t, "connection-shared-owner")

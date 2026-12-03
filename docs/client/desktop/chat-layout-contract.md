@@ -101,6 +101,7 @@ Boundary rules:
 Desktop may use virtualized message lists, but virtualization must preserve the cross-client scroll contract:
 
 - Loading older messages MUST preserve the visible anchor.
+- A newly mounted Topic starts following its tail. Unmeasured row estimates MUST not detach that state; an actual reader scroll or explicit message navigation takes over.
 - New message auto-scroll only applies when the user is at bottom.
 - Hover bars and context menus MUST remain anchored to the rendered message while virtualization updates.
 - If the selected message unmounts due to virtualization, any attached floating action surface MUST close or re-anchor safely.

@@ -18,6 +18,7 @@ const currentSession = vi.hoisted(() => ({
   message_count: 1,
   created_at: '2026-08-28T00:00:00.000Z',
   updated_at: '2026-08-28T00:00:00.000Z',
+  version: 4,
 }));
 
 const firstTopic = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ const firstTopic = vi.hoisted(() => ({
   message_count: 0,
   created_at: '2026-08-27T00:00:00.000Z',
   updated_at: '2026-08-27T00:00:00.000Z',
+  version: 4,
   titleState: 'manual' as const,
 }));
 
@@ -39,7 +41,23 @@ const syncTurnQueue = vi.hoisted(() => vi.fn());
 const selectSession = vi.hoisted(() => vi.fn());
 const ensureDraftTopic = vi.hoisted(() => vi.fn());
 const subscribe = vi.hoisted(() => vi.fn());
+const subscribeTopics = vi.hoisted(() => vi.fn((
+  _listener: (
+    state: { topicsByAgentId: Record<string, typeof firstTopic[]> },
+    previous: { topicsByAgentId: Record<string, typeof firstTopic[]> },
+  ) => void,
+) => vi.fn()));
+const subscribeChat = vi.hoisted(() => vi.fn((
+  _listener: (state: { currentSessionKey: string }, previous: { currentSessionKey: string }) => void,
+) => vi.fn()));
+const chatSelection = vi.hoisted(() => ({ key: 'current-session' }));
 const closePortal = vi.hoisted(() => vi.fn());
+const sessionState = vi.hoisted(() => ({
+  currentUser: { actorPtid: 'ptid:actor' },
+  stationPeerId: 'station-1',
+  sessionEpoch: 1,
+}));
+vi.mock('../store/session', () => ({ useSessionStore: { getState: () => sessionState } }));
 vi.mock('../store/portal', () => ({ usePortalStore: { getState: () => ({ close: closePortal }) } }));
 const artifacts = vi.hoisted(() => ({
   openArtifactId: null as string | null,
@@ -65,6 +83,7 @@ vi.mock('../store/agent', () => ({
 
 vi.mock('../store/agentTopics', () => ({
   useAgentTopicStore: {
+    subscribe: subscribeTopics,
     getState: () => ({
       loadTopicsForAgent,
       ensureDraftTopic,
@@ -76,10 +95,10 @@ vi.mock('../store/agentTopics', () => ({
 
 vi.mock('../store/chat', () => ({
   useChatStore: {
-    subscribe: vi.fn(() => vi.fn()),
+    subscribe: subscribeChat,
     getState: () => ({
       sessions: [currentSession],
-      currentSessionKey: currentSession.key,
+      currentSessionKey: chatSelection.key,
       mergeSessions,
       bootstrapSession,
       syncMessages,
@@ -99,17 +118,38 @@ vi.mock('../store/sessionGroups', () => ({
 vi.mock('../utils/logger', () => ({
   log: {
     info: vi.fn(),
+    warn: vi.fn(),
   },
 }));
 
 import { agentTopicRuntime } from './agentTopicRuntime';
+import { eventBus } from '../kernel/events/bus';
+import { EVENT } from '../kernel/events/catalog';
+
+function invalidateTopic(overrides = {}) {
+  eventBus.publish(EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED, {
+    actorPtid: sessionState.currentUser.actorPtid,
+    stationPeerId: sessionState.stationPeerId,
+    sessionEpoch: sessionState.sessionEpoch,
+    agentId: selectedAgent.id,
+    event: 'agent.turn.completed',
+    conversationId: currentSession.key,
+    ...overrides,
+  });
+}
 
 describe('agentTopicRuntime', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('window', new EventTarget());
     agentState.agents = [selectedAgent];
     agentState.selectedAgent = selectedAgent.name;
-    loadTopicsForAgent.mockResolvedValue([firstTopic]);
+    sessionState.sessionEpoch = 1;
+    sessionState.currentUser.actorPtid = 'ptid:actor';
+    sessionState.stationPeerId = 'station-1';
+    currentSession.version = 4;
+    chatSelection.key = currentSession.key;
+    loadTopicsForAgent.mockReset().mockResolvedValue([firstTopic]);
     bootstrapSession.mockResolvedValue(undefined);
     syncMessages.mockResolvedValue(undefined);
     syncTurnQueue.mockResolvedValue(undefined);
@@ -123,6 +163,7 @@ describe('agentTopicRuntime', () => {
 
   afterEach(() => {
     agentTopicRuntime.teardown?.();
+    vi.unstubAllGlobals();
   });
 
   it('preserves and synchronizes the current canonical Agent session during reconcile', async () => {
@@ -184,6 +225,61 @@ describe('agentTopicRuntime', () => {
     expect(loadTopicsForAgent).not.toHaveBeenCalled();
   });
 
+  function publishRevision(overrides = {}) {
+    const previous = { ...firstTopic, ...currentSession, titleState: 'manual' as const };
+    const next = { ...previous, version: 5, ...overrides };
+    subscribeTopics.mock.calls[subscribeTopics.mock.calls.length - 1][0](
+      { topicsByAgentId: { [selectedAgent.id]: [next] } },
+      { topicsByAgentId: { [selectedAgent.id]: [previous] } },
+    );
+    return next;
+  }
+
+  it('immediately projects an accepted model revision without replaying history', () => {
+    agentTopicRuntime.install?.();
+    const next = publishRevision();
+    expect(mergeSessions).toHaveBeenCalledWith([next]);
+    expect(loadTopicsForAgent).not.toHaveBeenCalled();
+    expect(syncMessages).not.toHaveBeenCalled();
+    expect(bootstrapSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { version: 4 },
+    { version: 3 },
+    { agent_name: 'foreign-agent' },
+    { key: 'other-topic' },
+  ])('ignores nonadvancing or foreign Topic revisions: %j', (overrides) => {
+    agentTopicRuntime.install?.();
+    publishRevision(overrides);
+    expect(mergeSessions).not.toHaveBeenCalled();
+  });
+
+  it('retains a more recent chat revision and ignores retired subscriptions', () => {
+    agentTopicRuntime.install?.();
+    currentSession.version = 6;
+    publishRevision({ version: 5 });
+    expect(mergeSessions).not.toHaveBeenCalled();
+    const retired = subscribeTopics.mock.calls[0][0];
+    agentTopicRuntime.teardown?.();
+    agentTopicRuntime.install?.();
+    retired(
+      { topicsByAgentId: { [selectedAgent.id]: [{ ...firstTopic, ...currentSession, version: 7 }] } },
+      { topicsByAgentId: { [selectedAgent.id]: [{ ...firstTopic, ...currentSession }] } },
+    );
+    expect(mergeSessions).not.toHaveBeenCalled();
+  });
+
+  it('supports authentication after install while refusing unauthenticated revisions', () => {
+    sessionState.currentUser.actorPtid = '';
+    agentTopicRuntime.install?.();
+    publishRevision();
+    expect(mergeSessions).not.toHaveBeenCalled();
+    sessionState.currentUser.actorPtid = 'ptid:actor';
+    publishRevision();
+    expect(mergeSessions).toHaveBeenCalledOnce();
+  });
+
   it('discards a pending topic read after runtime teardown', async () => {
     let accept!: (topics: typeof firstTopic[]) => void;
     loadTopicsForAgent.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
@@ -200,6 +296,101 @@ describe('agentTopicRuntime', () => {
     loadTopicsForAgent.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
     const pending = agentTopicRuntime.reconcile?.('periodic');
     agentState.selectedAgent = 'another Agent';
+    accept([firstTopic]);
+    await pending;
+    expect(mergeSessions).not.toHaveBeenCalled();
+    expect(syncMessages).not.toHaveBeenCalled();
+  });
+
+  it('discovers a background reply immediately without a user operation or timer tick', async () => {
+    agentTopicRuntime.install?.();
+    invalidateTopic();
+    await vi.waitFor(() => expect(syncMessages).toHaveBeenCalledOnce());
+    expect(loadTopicsForAgent).toHaveBeenCalledWith(selectedAgent.id, 'turn-event');
+    expect(bootstrapSession).not.toHaveBeenCalled();
+    expect(selectSession).not.toHaveBeenCalled();
+  });
+
+  it('performs a trailing read when completion arrives during a previous history read', async () => {
+    agentTopicRuntime.install?.();
+    let accept!: (topics: typeof firstTopic[]) => void;
+    loadTopicsForAgent.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
+    invalidateTopic({ event: 'agent.turn.started' });
+    invalidateTopic();
+    invalidateTopic();
+    accept([firstTopic]);
+    await vi.waitFor(() => expect(syncMessages).toHaveBeenCalledTimes(2));
+    expect(loadTopicsForAgent).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { actorPtid: 'ptid:other' },
+    { stationPeerId: 'other-station' },
+    { sessionEpoch: 0 },
+    { agentId: 'other-agent' },
+    { conversationId: 'other-topic' },
+  ])('ignores invalidation outside the current projection: %j', (other) => {
+    agentTopicRuntime.install?.();
+    invalidateTopic(other);
+    expect(loadTopicsForAgent).not.toHaveBeenCalled();
+  });
+
+  it('ignores retired callbacks after teardown and retains periodic missed-event recovery', async () => {
+    vi.useFakeTimers();
+    try {
+      agentTopicRuntime.install?.();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(syncMessages).toHaveBeenCalledOnce();
+      agentTopicRuntime.teardown?.();
+      invalidateTopic();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(syncMessages).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('discards a pending notification read after replacing the authenticated session', async () => {
+    agentTopicRuntime.install?.();
+    let accept!: (topics: typeof firstTopic[]) => void;
+    loadTopicsForAgent.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
+    invalidateTopic();
+    sessionState.sessionEpoch += 1;
+    accept([firstTopic]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mergeSessions).not.toHaveBeenCalled();
+    expect(syncMessages).not.toHaveBeenCalled();
+  });
+
+  it('does not resume the original Agent read after selecting away and back', async () => {
+    agentTopicRuntime.install?.();
+    let accept!: (topics: typeof firstTopic[]) => void;
+    loadTopicsForAgent.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
+    const pending = agentTopicRuntime.reconcile?.('periodic');
+    const listener = subscribe.mock.calls[0][0];
+    const original = { ...agentState };
+    agentState.selectedAgent = 'other';
+    listener(agentState, original);
+    const away = { ...agentState };
+    agentState.selectedAgent = selectedAgent.name;
+    listener(agentState, away);
+    await vi.waitFor(() => expect(syncMessages).toHaveBeenCalledOnce());
+    accept([firstTopic]);
+    await pending;
+    expect(syncMessages).toHaveBeenCalledOnce();
+  });
+
+  it('discards the original Topic read after switching away and back to the same key', async () => {
+    agentTopicRuntime.install?.();
+    let accept!: (topics: typeof firstTopic[]) => void;
+    loadTopicsForAgent.mockReturnValueOnce(new Promise((resolve) => { accept = resolve; }));
+    const pending = agentTopicRuntime.reconcile?.('periodic');
+    const listener = subscribeChat.mock.calls[0][0];
+    chatSelection.key = 'other-topic';
+    listener({ currentSessionKey: chatSelection.key }, { currentSessionKey: currentSession.key });
+    chatSelection.key = currentSession.key;
+    listener({ currentSessionKey: chatSelection.key }, { currentSessionKey: 'other-topic' });
     accept([firstTopic]);
     await pending;
     expect(mergeSessions).not.toHaveBeenCalled();

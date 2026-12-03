@@ -11,7 +11,7 @@ use super::station_transport::{
 };
 use super::workspace_choices;
 use super::workspace_grants;
-use crate::application::oauth2;
+use crate::application::{oauth2, tools};
 use crate::application::station_runtime::client::{StationClient, StationRequestScope};
 use crate::domain::identity::ActiveSession;
 use crate::model::agent::{
@@ -655,6 +655,7 @@ struct ActiveWorker {
     paused: bool,
     connector_projection_epoch: u64,
     mcp_projection_epoch: u64,
+    plugin_projection_epoch: u64,
     execution: Option<WorkerExecution>,
     lease_gate: Arc<Mutex<()>>,
     live_revision: Arc<AtomicU64>,
@@ -723,6 +724,8 @@ impl Drop for ActiveWorker {
                 tracing::error!("owned capability execution panicked during shutdown");
             }
         }
+        crate::application::terminal::background::shutdown(
+            &self.context.actor_ptid, &self.lease.capability_session_id);
     }
 }
 
@@ -735,6 +738,7 @@ impl ActiveWorker {
     ) -> Result<Self, String> {
         let connector_projection_epoch = oauth2::connector_projection_epoch();
         let mcp_projection_epoch = crate::application::mcp::mcp_projection_epoch();
+        let plugin_projection_epoch = crate::application::plugins::projection_epoch();
         let contracts = local_contracts(surface, &context.actor_ptid)?;
         let (executor, ledger, resources) = if !contracts.is_empty() {
             let resources = ResourceRegistry::open(&context.actor_ptid, &context.device_id)?;
@@ -810,6 +814,7 @@ impl ActiveWorker {
             paused: false,
             connector_projection_epoch,
             mcp_projection_epoch,
+            plugin_projection_epoch,
         })
     }
 
@@ -905,6 +910,8 @@ impl ActiveWorker {
             1,
             self.execution.as_ref().map(|execution| vec![execution.state()]).unwrap_or_default(),
         )?;
+        crate::application::terminal::background::apply_controls(
+            &self.context.actor_ptid, &response.process_controls)?;
         if let Some(execution) = self.execution.as_ref() {
             for control in response.execution_controls {
                 let Some(state) = control.execution else {
@@ -1698,7 +1705,10 @@ fn reconcile_workers(
         let mcp_projection_changed = workers.get(&account_id).is_some_and(|worker| {
             worker.mcp_projection_epoch != crate::application::mcp::mcp_projection_epoch()
         });
-        if identity_changed || connector_projection_changed || mcp_projection_changed {
+        let plugin_projection_changed = workers.get(&account_id).is_some_and(|worker| {
+            worker.plugin_projection_epoch != crate::application::plugins::projection_epoch()
+        });
+        if identity_changed || connector_projection_changed || mcp_projection_changed || plugin_projection_changed {
             discard_worker(
                 workers,
                 &account_id,
@@ -1890,6 +1900,9 @@ fn advertisement(
                     max_result_bytes: contract.max_result_bytes as u64,
                     allowed_resource_kinds: resource_kinds(&contract.capability_id),
                 }),
+                plugin_definition_json: crate::application::plugins::capabilities(&context.actor_ptid)
+                    .unwrap_or_default().into_iter().find(|item| item.capability_id == contract.capability_id
+                        && item.version == contract.schema_version).map(|item| item.definition).unwrap_or_default(),
             })
             .collect(),
         surface,
@@ -1918,7 +1931,7 @@ fn advertisement_from_capabilities(
 
 fn permission_kind_for_capability(capability_id: &str) -> CapabilityPermissionKind {
     match capability_id {
-        "filesystem.read" | "filesystem.list" | "filesystem.write" | "filesystem.edit"
+        "filesystem.read" | "filesystem.list" | "filesystem.write" | "filesystem.edit" | "filesystem.glob" | "filesystem.search" | "filesystem.patch"
         | "shell.execute" | "shell.allowlist" => CapabilityPermissionKind::Filesystem,
         "clipboard.read" | "clipboard.write" => CapabilityPermissionKind::Clipboard,
         _ => CapabilityPermissionKind::Unspecified,
@@ -1931,28 +1944,43 @@ fn local_contracts(
 ) -> Result<Vec<CapabilityContract>, String> {
     let mut contracts = Vec::new();
     if surface == ClientSurface::Desktop {
+        contracts.extend(crate::application::plugins::capabilities(actor_ptid)?
+            .into_iter().map(|item| CapabilityContract {
+                capability_id: item.capability_id, schema_version: item.version,
+                max_argument_bytes: MAX_ARGUMENT_BYTES,
+                max_result_bytes: MAX_RESULT_BYTES as usize, supports_external_idempotency: false,
+            }));
         contracts.extend(
             [
                 "filesystem.read",
                 "filesystem.list",
                 "filesystem.write",
                 "filesystem.edit",
+                "filesystem.glob",
+                "filesystem.search",
+                "filesystem.patch",
                 "clipboard.read",
                 "clipboard.write",
                 "shell.execute",
                 "shell.allowlist",
-                "skill.resource.read",
             ]
             .into_iter()
             .map(|capability_id| CapabilityContract {
                 capability_id: capability_id.to_string(),
-                schema_version: "1".to_string(),
+                schema_version: tools::builtin_capability_version(capability_id)
+                    .expect("compiled builtin capability version"),
                 max_argument_bytes: MAX_ARGUMENT_BYTES,
                 max_result_bytes: MAX_RESULT_BYTES as usize,
                 supports_external_idempotency: cfg!(feature = "acceptance-webdriver")
                     && capability_id == "clipboard.read",
             }),
         );
+        // Versioned managed Skill resources retain their original owner.
+        contracts.push(CapabilityContract {
+            capability_id: "skill.resource.read".into(), schema_version: "1".into(),
+            max_argument_bytes: MAX_ARGUMENT_BYTES,
+            max_result_bytes: MAX_RESULT_BYTES as usize, supports_external_idempotency: false,
+        });
         contracts.extend(
             crate::application::mcp::mcp_client_capability_contracts(actor_ptid)?
                 .into_iter()
@@ -2000,7 +2028,7 @@ fn local_contracts(
 
 fn resource_kinds(capability_id: &str) -> Vec<String> {
     match capability_id {
-        "filesystem.read" | "filesystem.list" | "filesystem.write" | "filesystem.edit"
+        "filesystem.read" | "filesystem.list" | "filesystem.write" | "filesystem.edit" | "filesystem.glob" | "filesystem.search" | "filesystem.patch"
         | "shell.execute" | "shell.allowlist" => vec!["workspace".to_string()],
         _ => Vec::new(),
     }
@@ -2237,6 +2265,7 @@ mod tests {
             paused: false,
             connector_projection_epoch: 1,
             mcp_projection_epoch: 1,
+            plugin_projection_epoch: 1,
             execution: None,
             lease_gate: Arc::new(Mutex::new(())),
             live_revision: Arc::new(AtomicU64::new(0)),
@@ -2413,6 +2442,9 @@ mod tests {
             "filesystem.list",
             "filesystem.write",
             "filesystem.edit",
+            "filesystem.glob",
+            "filesystem.search",
+            "filesystem.patch",
             "clipboard.read",
             "clipboard.write",
             "shell.execute",
@@ -2431,7 +2463,7 @@ mod tests {
         } else {
             0
         };
-        assert_eq!(contracts.len(), 9 + browser_contracts);
+        assert_eq!(contracts.len(), 12 + browser_contracts);
     }
 
     #[test]

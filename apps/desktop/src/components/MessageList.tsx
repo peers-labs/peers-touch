@@ -152,7 +152,10 @@ export function MessageList({
     if (!element) return;
     const initial = scrollBounds(element);
     readingScroll.current = {
-      ...initial, following: initial.end - initial.top <= 1, clampedTop: null,
+      // A newly mounted Topic starts at its tail. Unmeasured row estimates
+      // describe layout, not a reader gesture; navigation and scrolling below
+      // are the only ways to detach the established reading position.
+      ...initial, following: true, clampedTop: null,
     };
     const observe = () => {
       const previous = readingScroll.current;

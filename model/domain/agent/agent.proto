@@ -3,6 +3,7 @@ syntax = "proto3";
 package peers_touch.model.agent.v1;
 
 import "google/protobuf/timestamp.proto";
+import "domain/agent/terminal_session.proto";
 
 option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
 
@@ -840,6 +841,7 @@ message ExecuteTurnRequest {
   repeated AgentAttachmentRef attachments = 23;
   RuntimeBudget requested_budget = 24;
   TurnAdmissionIntent admission_intent = 25;
+  TerminalProcessSource process_source = 26;
 }
 
 message ExecuteTurnResponse {
@@ -1535,6 +1537,9 @@ message ClientCapability {
   CapabilityPermissionState permission = 3;
   CapabilityConstraints constraints = 4;
   CapabilityPermissionKind permission_kind = 5;
+  // Public definition of a machine-installed plugin adapter. Covered by the
+  // original device command signature; never a grant or an approval.
+  bytes plugin_definition_json = 6;
 }
 
 message ClientCapabilityLease {
@@ -1805,6 +1810,8 @@ message PullClientCapabilityRequestsRequest {
   // Observed execution facts from this worker, signed with the original pull.
   // They do not renew or replace the dispatch envelope's authority.
   repeated ClientCapabilityExecutionState executions = 6;
+  // Original TerminalSession resource observations; covered by command_proof.
+  repeated TerminalProcessObservation process_observations = 7;
 }
 
 message ClientCapabilityExecutionState {
@@ -1828,6 +1835,7 @@ message PullClientCapabilityRequestsResponse {
   uint64 last_sequence = 2;
   ClientCapabilityCommandErrorCode error_code = 3;
   repeated ClientCapabilityExecutionControl execution_controls = 4;
+  repeated TerminalProcessControl process_controls = 5;
 }
 
 // Declares the opaque workspace resource grants the local capability worker

@@ -167,6 +167,8 @@ CLI_PROVIDER_PROFILE = "two"
 MINIMUM_USABLE_CHAT_PROFILE = "two"
 WAIT_TICK = threading.Event()
 DEFAULT_TIMEOUT = float(os.environ.get("PT_AGENT_NATIVE_STEP_TIMEOUT_SECONDS", "120"))
+# Match StationTransportPolicy::TurnExecution's 300 s budget and 5 s response margin.
+LIVE_TURN_TIMEOUT = 305.0
 
 
 # #region debug-point A-D:c08-station-latency
@@ -568,6 +570,7 @@ class AgentNativeJourney:
         self.lifecycle_fixture_ids: list[str] = []
         self.cli_provider_fixture: dict[str, str] | None = None
         self.first_turn_provider_fixture: str | None = None
+        self.thread_reading_fixture: Any = None
         self.chat_provider_fixture_ids: list[str] = []
         self.chat_skill_fixture_ids: list[dict[str, str]] = []
         self.chat_mcp_fixture_names: list[str] = []
@@ -1125,16 +1128,17 @@ class AgentNativeJourney:
 
     def configure_provider(self) -> None:
         if not self.provider_configuration_required and self.journey in {
-            "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact",
+            "first-turn", "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact",
         }:
             from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
 
             if getattr(self, "dashboard", None) is None:
                 self.dashboard = ChatDashboardSession(self)
                 self.dashboard.start()
-            self.dashboard.prepare_existing_live_provider(
-                self.provider_id, self.provider_key, self.provider_base_url,
-            )
+            if self.provider_key:
+                self.dashboard.prepare_existing_live_provider(
+                    self.provider_id, self.provider_key, self.provider_base_url,
+                )
             self.dashboard.grant_existing_model(self.provider_id, self.model_id)
             projection = self.harness("reconcileChatSuiteModelProjection")
             model = {"providerId": self.provider_id, "modelId": self.model_id, "enabled": True}
@@ -1654,6 +1658,32 @@ class AgentNativeJourney:
             modifiers=modifiers,
             private_source=True,
         )
+
+    def replace_native_input(self, selector: str, text: str) -> dict[str, Any]:
+        """Paste through the isolated OS clipboard into the actual focused field."""
+        require(self.runtime_binding is not None, "Native input needs the bound Desktop")
+        adapter = self.runtime_binding.native_adapter
+        adapter.require_exclusive_input("paste into the native Desktop field")
+        self.click_visible(selector, "focus the native input")
+        previous = adapter.read_clipboard()
+        try:
+            self.press_native_key(NativeKey.A, modifiers=(NativeModifier.PRIMARY,))
+            self.press_native_key(NativeKey.DELETE)
+            if text:
+                adapter.write_clipboard(text.encode("utf-8"))
+                self.press_native_key(NativeKey.V, modifiers=(NativeModifier.PRIMARY,))
+
+            def entered() -> dict[str, Any] | None:
+                value = self.driver.execute_script("""
+                  const field = document.querySelector(arguments[0]);
+                  return field && document.activeElement === field
+                    && field.value === arguments[1] ? {value: field.value, focused: true} : null;
+                """, selector, text)
+                return value
+
+            return wait_until(entered, "native field contains the pasted input", timeout=10)
+        finally:
+            adapter.write_clipboard(previous)
 
     def click_agent_action(self, agent_id: str, action: str) -> None:
         self.filter_agent_rail(agent_id)
@@ -3007,6 +3037,11 @@ class AgentNativeJourney:
         """Use the existing native composer with a configured live model."""
         self.step("login", self.login)
         self.step("navigate_existing_agent", self.navigate_and_configure)
+        self.step("prepare_existing_live_model_access", self.configure_provider)
+        self.station_readback["ownedConnectionPolicy"] = self.step(
+            "prepare_owned_connection_recovery_policy",
+            self.dashboard.prepare_personal_provider_policy,
+        )
         self.step(
             "start_new_topic_native",
             lambda: self.click_visible(
@@ -3025,17 +3060,19 @@ class AgentNativeJourney:
                 "configured live text model",
             ),
         )
-        prompt = "请回复本轮目标：发出真实第一轮，并在退出重进后找到同一话题。"
-        self.step(
-            "enter_first_turn",
-            lambda: self.set_input_value(
-                "[data-pt-agent-composer-input]", prompt, "first turn input",
-            ),
-        )
+        prompt = "/"
+        self.step("type_literal_slash_and_matching_prefix", self.run_first_turn_slash_input)
         self.step(
             "send_first_turn_native",
             lambda: self.click_visible("[data-pt-agent-composer-send]", "Send"),
         )
+        def submitted() -> dict[str, Any] | None:
+            snapshot = self.runtime_snapshot()
+            self.dom_evidence["firstTurnSubmission"] = snapshot
+            return snapshot if snapshot.get("messageCount", 0) > 0 and snapshot.get("operation") else None
+
+        self.step("observe_first_turn_submission",
+                  lambda: wait_until(submitted, "first input admitted by native Composer", timeout=15))
 
         def completed() -> dict[str, Any] | None:
             snapshot = self.runtime_snapshot()
@@ -3058,17 +3095,12 @@ class AgentNativeJourney:
 
         snapshot = self.step(
             "receive_live_model_response",
-            lambda: wait_until(completed, "completed real model response"),
+            lambda: wait_until(completed, "completed real model response", timeout=LIVE_TURN_TIMEOUT),
         )
         conversation_id = str(snapshot["operation"]["conversationId"])
         turn_id = str(snapshot["operation"]["turnId"])
         assistant = snapshot["assistant"]
-        selector = f'[data-pt-agent-message-id="{assistant["id"]}"]'
-        self.dom_evidence["firstTurn"] = self.step(
-            "response_visible_native",
-            lambda: self.wait_visible_element(selector, "real model response"),
-        )
-        self.screenshots["first-turn"] = self.driver.get_screenshot_as_png()
+        self.journey_evidence["firstResponseObserved"] = snapshot
         readback = self.step(
             "read_same_turn_from_station",
             lambda: self.conversation_readback(conversation_id),
@@ -3086,6 +3118,11 @@ class AgentNativeJourney:
         persisted_message_id = assistants[0]["messageId"]
         selector = f'[data-pt-agent-message-id="{persisted_message_id}"]'
         self.station_readback["firstTurn"] = readback
+        self.dom_evidence["firstTurn"] = self.step(
+            "response_visible_native",
+            lambda: self.wait_visible_element(selector, "persisted real model response"),
+        )
+        self.screenshots["first-turn"] = self.driver.get_screenshot_as_png()
         self.station_readback["turnTrace"] = self.step(
             "read_actual_provider_turn_trace",
             lambda: self.invoke_readback_command(
@@ -3102,8 +3139,8 @@ class AgentNativeJourney:
             and trace_turn.get("user_input") == prompt
             and trace_turn.get("final_response") == assistant["content"]
             and trace.get("turn_id") == turn_id
-            and any(call.get("provider") == self.provider_id
-                    and call.get("model") == self.model_id for call in calls),
+            and bool(calls)
+            and all(call.get("provider") == self.provider_id and call.get("model") for call in calls),
             "first Turn trace does not bind the input, configured model and response",
         )
         attempt_evidence = self.harness("getFoundationTurnEvidence", {
@@ -3113,6 +3150,12 @@ class AgentNativeJourney:
         attempts = attempt_evidence["diagnostics"]["replay"]["attempts"]
         require(len(attempts) == 1 and bool(attempts[0].get("attemptId")),
                 "first Turn must expose exactly one durable attempt")
+        attempt = attempts[0]
+        requested = attempt.get("runtimeSnapshot") or {}
+        require(attempt.get("turnId") == turn_id
+                and requested.get("providerId") == self.provider_id
+                and requested.get("modelId") == self.model_id,
+                "first Turn did not request the configured Provider/model pair")
         self.journey_evidence["firstTurn"] = {
             "prompt": prompt,
             "providerId": self.provider_id,
@@ -3131,6 +3174,10 @@ class AgentNativeJourney:
             "agent.core-chat.persisted-response",
         ):
             self.assertions.append({"id": assertion_id, "status": "pass"})
+        self.step("navigate_grouped_requests_native",
+                  lambda: self.run_first_turn_request_index(conversation_id, users[0]["messageId"]))
+        self.step("read_thread_native",
+                  lambda: self.run_first_turn_thread_reading(conversation_id, persisted_message_id))
         self.step("refresh_native_webview", self.refresh_first_turn_native)
         self.step(
             "reenter_agent",
@@ -3173,6 +3220,260 @@ class AgentNativeJourney:
         ):
             self.assertions.append({"id": assertion_id, "status": "pass"})
         self.run_first_turn_credential_recovery()
+
+    def run_first_turn_slash_input(self) -> None:
+        selector = "[data-pt-agent-composer-input]"
+        self.replace_native_input(selector, "")
+        self.driver.execute_script("""
+          const field = document.querySelector(arguments[0]);
+          window.__PT_SLASH_INPUT_OBSERVATIONS__ = [];
+          field.addEventListener('input', event => {
+            window.__PT_SLASH_INPUT_OBSERVATIONS__.push({value: field.value, trusted: event.isTrusted});
+          });
+        """, selector)
+
+        def observe(text: str, *, suggestions: bool = False) -> dict[str, Any]:
+            def current() -> dict[str, Any] | None:
+                result = self.driver.execute_script("""
+                  const field = document.querySelector(arguments[0]);
+                  const palette = document.querySelector('[data-pt-agent-command-palette]');
+                  return {value: field?.value, focused: document.activeElement === field,
+                    commands: [...(palette?.querySelectorAll('[data-command-id]') || [])]
+                      .map(item => item.dataset.commandId),
+                    trustedInputs: window.__PT_SLASH_INPUT_OBSERVATIONS__};
+                """, selector)
+                if result["value"] != text or not result["focused"]:
+                    return None
+                return result if bool(result["commands"]) == suggestions else None
+            return wait_until(current, f"native slash input {text!r}", timeout=10)
+
+        self.press_native_key(NativeKey.SLASH)
+        self.dom_evidence["literalSlash"] = observe("/")
+        require(not self.driver.execute_script(
+            "return Boolean(document.querySelector('[data-pt-agent-composer-slash]'));"),
+            "The composer still has a separate slash button")
+        for _ in range(6):
+            self.press_native_key(NativeKey.A)
+        self.dom_evidence["unknownSlash"] = observe("/aaaaaa")
+        self.replace_native_input(selector, "")
+        for key in (NativeKey.SLASH, NativeKey.C, NativeKey.L):
+            self.press_native_key(key)
+        matched = observe("/cl", suggestions=True)
+        require(matched["commands"] == ["clear"], "The prefix opened unrelated skill/tool mappings")
+        self.dom_evidence["matchedSlash"] = matched
+        self.screenshots["slash-prefix-native"] = self.driver.get_screenshot_as_png()
+        self.press_native_key(NativeKey.ESCAPE)
+        self.dom_evidence["dismissedSlash"] = observe("/cl")
+        self.replace_native_input(selector, "")
+        self.press_native_key(NativeKey.SLASH)
+        final = observe("/")
+        require(any(row["trusted"] and row["value"] == "/" for row in final["trustedInputs"]),
+                "The literal slash was not entered by the native keyboard")
+        self.screenshots["literal-slash-native"] = self.driver.get_screenshot_as_png()
+        self.assertions.append({"id": "agent.composer.literal-slash-native", "status": "pass"})
+
+    def run_first_turn_request_index(self, conversation_id: str, first_message_id: str) -> None:
+        from selenium.webdriver.common.by import By
+        from tooling.acceptance.drivers.native.base import MouseAction
+        from tooling.acceptance.drivers.native.element_click import NativeElementClick
+
+        for prompt in ("First follow-up: reply briefly.", "Second follow-up: reply briefly."):
+            prior = (self.runtime_snapshot().get("operation") or {}).get("turnId")
+            self.replace_native_input("[data-pt-agent-composer-input]", prompt)
+            self.click_visible("[data-pt-agent-composer-send]", "send another real request")
+
+            def completed() -> dict[str, Any] | None:
+                state = self.runtime_snapshot()
+                operation = state.get("operation") or {}
+                assistant = state.get("assistant") or {}
+                if operation.get("turnId") == prior:
+                    return None
+                require(operation.get("runState") not in {"failed", "cancelled"},
+                        f"native follow-up failed: {assistant.get('error') or operation}")
+                return state if operation.get("runState") == "completed" and assistant.get("content") else None
+
+            wait_until(completed, "completed real follow-up", timeout=LIVE_TURN_TIMEOUT)
+        history = self.conversation_readback(conversation_id)
+        users = [row for row in history.get("messages", []) if row.get("role") == "user"]
+        require(len(users) == 3 and users[0]["messageId"] == first_message_id,
+                "The grouped rail needs exactly the three admitted original requests")
+        self.wait_visible_element('[data-pt-conversation-index][data-count="3"]', "grouped request rail")
+        self.dom_evidence["groupedRequestRail"] = self.driver.execute_script("""
+          const nav = document.querySelector('[data-pt-conversation-index]');
+          const rail = nav.querySelector('[role="slider"]');
+          const box = rail.getBoundingClientRect();
+          return {count: Number(nav.dataset.count), width: box.width, height: box.height,
+            separateButtons: nav.querySelectorAll('button').length,
+            ticks: rail.querySelectorAll('.pt-conversation-index-tick').length};
+        """)
+        rail = self.dom_evidence["groupedRequestRail"]
+        require(rail["width"] <= 28 and rail["height"] <= 72
+                and rail["ticks"] == 3 and rail["separateButtons"] == 0,
+                "Request navigation is not one compact grouped rail")
+        adapter = self.runtime_binding.native_adapter
+        element = self.driver.find_element(By.CSS_SELECTOR, '[data-pt-conversation-index] [role="slider"]')
+        point = NativeElementClick(adapter, lambda: self.tauri_driver.process_id).target_point(
+            self.driver, element.id,
+        )
+        adapter.post_mouse((MouseAction.MOVE,), point)
+        self.wait_visible_element(f'[data-pt-conversation-index-item="{first_message_id}"]',
+                                  "request list opened by native hover")
+        def settled_list() -> dict[str, Any] | None:
+            result = self.driver.execute_script("""
+              const popup = document.querySelector('.pt-conversation-index-popover');
+              if (!popup) return null;
+              const style = getComputedStyle(popup);
+              const rows = [...popup.querySelectorAll('[data-pt-conversation-index-item]')];
+              return {opacity: Number(style.opacity),
+                animating: popup.getAnimations({subtree: true}).some(animation =>
+                  animation.playState === 'running' || animation.playState === 'pending'),
+                rows: rows.map(item => {
+                  const box = item.getBoundingClientRect();
+                  const x = box.left + box.width / 2, y = box.top + box.height / 2;
+                  return {id: item.dataset.ptConversationIndexItem,
+                    height: box.height, text: item.innerText,
+                    whiteSpace: getComputedStyle(item.querySelector('span')).whiteSpace,
+                    hit: x >= 0 && x < innerWidth && y >= 0 && y < innerHeight
+                      && item.contains(document.elementFromPoint(x, y))};
+                })};
+            """)
+            if (not result or result["opacity"] < 0.99 or result["animating"]
+                    or len(result["rows"]) != 3
+                    or not all(row["hit"] for row in result["rows"])):
+                return None
+            return result
+
+        settled = wait_until(settled_list, "settled visible request list", timeout=10)
+        self.dom_evidence["groupedRequestPopup"] = settled
+        rows = settled["rows"]
+        require([row["id"] for row in rows] == [row["messageId"] for row in users]
+                and all(row["height"] <= 34 and row["whiteSpace"] == "nowrap" for row in rows),
+                "The revealed list does not group original requests into compact single lines")
+        self.dom_evidence["groupedRequestRows"] = rows
+        self.screenshots["grouped-requests-native"] = self.driver.get_screenshot_as_png()
+        adapter.post_mouse((MouseAction.MOVE,), (point[0] - 100, point[1]))
+        self.press_native_key(NativeKey.ESCAPE,
+                              selector='[data-pt-conversation-index] [role="slider"]')
+        # Focus the verified rail without pointer activation, then deliver a
+        # native key. Its focus handler must reveal the same list.
+        self.press_native_key(NativeKey.ARROW_DOWN,
+                              selector='[data-pt-conversation-index] [role="slider"]')
+        self.dom_evidence["groupedRequestKeyboardPopup"] = wait_until(
+            settled_list, "request list revealed through native keyboard focus", timeout=10,
+        )
+        self.screenshots["grouped-requests-keyboard-native"] = self.driver.get_screenshot_as_png()
+        self.click_visible(f'[data-pt-conversation-index-item="{first_message_id}"]',
+                           "navigate to the original first request")
+        self.wait_visible_element(
+            f'[data-pt-agent-locator-target] [data-pt-agent-message-id="{first_message_id}"]',
+            "original request located from the grouped list",
+        )
+        self.screenshots["grouped-request-located"] = self.driver.get_screenshot_as_png()
+        self.assertions.append({"id": "agent.requests.grouped-native-navigation", "status": "pass"})
+
+    def run_first_turn_thread_reading(self, conversation_id: str, source_id: str) -> None:
+        from selenium.webdriver.common.by import By
+        from tooling.acceptance.drivers.native.base import MouseAction
+        from tooling.acceptance.drivers.native.element_click import NativeElementClick
+        from tooling.acceptance.gates.agent.thread_reading_fixture import ThreadReadingFixture
+
+        source = f'[data-pt-agent-message-id="{source_id}"]'
+
+        def open_thread() -> None:
+            self.click_visible(f"{source} [data-pt-message-actions-more]", "original message menu")
+            self.click_visible('[role="menuitem"][data-action-id="thread"]', "original Thread action")
+            self.wait_visible_element("[data-pt-agent-thread]", "native Thread reader")
+
+        open_thread()
+        self.wait_visible_element(".ptc-agent-thread-empty", "durable empty Thread")
+        require(not self.driver.execute_script(
+            "return Boolean(document.querySelector('[data-pt-agent-thread-request]'));"),
+            "Empty Thread incorrectly exposes main-conversation request ticks")
+        self.screenshots["thread-empty-native"] = self.driver.get_screenshot_as_png()
+        threads = self.invoke_readback_command(
+            "agent_thread_list", {"conversation_id": conversation_id},
+        )["threads"]
+        matching = [row for row in threads if row["source_message_id"] == source_id]
+        require(len(matching) == 1, "Thread action did not create one durable source-bound Thread")
+        thread_id = matching[0]["thread_id"]
+        self.thread_reading_fixture = ThreadReadingFixture(
+            self, conversation_id, thread_id, source_id,
+        )
+        samples = self.thread_reading_fixture.prepare()
+        self.click_visible("[data-pt-agent-portal-close]", "close empty Thread")
+        open_thread()
+        users = [row for row in samples if row["role"] == "user"]
+        wait_until(lambda: self.driver.execute_script("""
+          return [...document.querySelectorAll('[data-pt-agent-thread-message]')]
+            .map(node=>node.dataset.ptAgentThreadMessage);
+        """) == [row["id"] for row in samples], "six durable Thread samples rendered", timeout=15)
+        durable = self.invoke_readback_command("agent_thread_messages", {"thread_id": thread_id})
+        require([row["message_id"] for row in durable["messages"]] ==
+                [row["id"] for row in samples], "Thread reader changed sample identity/order")
+        self.station_readback["threadReading"] = durable
+        rail = "[data-pt-agent-thread] [role=slider]"
+        geometry = self.driver.execute_script("""
+          const nav = document.querySelector(arguments[0]), box = nav.getBoundingClientRect();
+          return {width: box.width, height: box.height,
+            readingHeight: document.querySelector('[data-pt-agent-thread-scroll]').clientHeight,
+            ticks: nav.querySelectorAll('[data-pt-agent-thread-request]').length};
+        """, rail)
+        require(geometry["width"] <= 36 and geometry["height"] >= geometry["readingHeight"] - 4
+                and geometry["ticks"] == 3, "Thread ticks do not span the reading height")
+        self.dom_evidence["threadRail"] = geometry
+        adapter = self.runtime_binding.native_adapter
+        tick = f'[data-pt-agent-thread-request="{users[0]["id"]}"]'
+        element = self.driver.find_element(By.CSS_SELECTOR, tick)
+        point = NativeElementClick(adapter, lambda: self.tauri_driver.process_id).target_point(
+            self.driver, element.id,
+        )
+        adapter.post_mouse((MouseAction.MOVE,), point)
+
+        def preview() -> dict[str, Any] | None:
+            return self.driver.execute_script("""
+              const cards = [...document.querySelectorAll('.ptc-agent-thread-preview')];
+              const card = cards[0];
+              if (cards.length !== 1 || !card ||
+                  card.getAnimations({subtree:true}).some(a => a.playState === 'running')) return null;
+              const q=card.querySelector('strong'), a=card.querySelector('.ptc-agent-thread-answer');
+              return {question:q.textContent, answer:a.textContent,
+                whiteSpace:getComputedStyle(q).whiteSpace,
+                clamp:getComputedStyle(a).webkitLineClamp,
+                time:card.querySelector('time')?.dateTime};
+            """)
+
+        observed = wait_until(preview, "one original Thread preview", timeout=10)
+        require(observed["question"] == users[0]["content"]
+                and observed["answer"] == samples[1]["content"]
+                and observed["whiteSpace"] == "nowrap" and observed["clamp"] == "3"
+                and bool(observed["time"]), "Thread preview is not truncated original text/time")
+        self.dom_evidence["threadPreview"] = observed
+        self.screenshots["thread-preview-native"] = self.driver.get_screenshot_as_png()
+        self.click_visible(tick, "locate the original Thread request")
+        wait_until(lambda: self.driver.execute_script("""
+          const node = document.querySelector('[data-pt-agent-thread-scroll]');
+          return node.scrollTop < 24;
+        """), "Thread scroll reached first request", timeout=10)
+        self.press_native_key(NativeKey.END, selector=rail)
+        end = wait_until(preview, "last Thread keyboard preview", timeout=10)
+        require(end["question"] == users[-1]["content"], "End did not select the last request")
+        self.screenshots["thread-keyboard-native"] = self.driver.get_screenshot_as_png()
+        self.press_native_key(NativeKey.ENTER, selector=rail)
+        wait_until(lambda: self.driver.execute_script("""
+          const target=document.querySelector(arguments[0]);
+          const scroll=document.querySelector('[data-pt-agent-thread-scroll]');
+          const targetTop=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
+          return targetTop >= -1 && targetTop < scroll.clientHeight &&
+            (Math.abs(targetTop-12)<3 ||
+              Math.abs(scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop)<3);
+        """, f'[data-pt-agent-thread-message="{users[-1]["id"]}"]'),
+            "Thread keyboard located the last request", timeout=10)
+        self.screenshots["thread-located-native"] = self.driver.get_screenshot_as_png()
+        self.click_visible("[data-pt-agent-portal-close]", "close Thread reader")
+        self.station_readback["threadFixtureCleanup"] = self.thread_reading_fixture.close()
+        self.thread_reading_fixture = None
+        self.assertions.append({"id": "agent.thread.durable-native-reading", "status": "pass",
+                                "sampleData": True, "liveModelResponse": False})
 
     def refresh_first_turn_native(self) -> None:
         origin = self.driver.execute_script("return performance.timeOrigin;")
@@ -3257,7 +3558,7 @@ class AgentNativeJourney:
             f'[data-pt-agent-model-id="{self.model_id}"]', "owned invalid connection",
         )
         prompt = "保留这条原始输入：连接修复后，请回复「可以继续原话题」。"
-        self.set_input_value("[data-pt-agent-composer-input]", prompt, "recovery input")
+        self.replace_native_input("[data-pt-agent-composer-input]", prompt)
         self.step(
             "send_original_input_with_invalid_credential",
             lambda: self.click_visible("[data-pt-agent-composer-send]", "Send"),
@@ -3299,11 +3600,23 @@ class AgentNativeJourney:
             "[data-settings-content]", "credential settings",
         )
         self.screenshots["credential-settings"] = self.driver.get_screenshot_as_png()
-        self.step(
-            "remove_owned_invalid_connection",
-            lambda: self.invoke_readback_command("provider_delete", {"id": provider_id}),
+        require(bool(self.provider_key), "Credential repair requires the supplied live key")
+        connection = self.step(
+            "read_original_owned_connection_for_repair",
+            lambda: self.invoke_readback_command("provider_personal_get", {"id": provider_id}),
         )
-        self.first_turn_provider_fixture = None
+        version = int((connection.get("provider") or {}).get("version") or 0)
+        require(version > 0, "Original connection revision is unavailable")
+        self.station_readback["recoveryConnectionRevision"] = {
+            "providerId": provider_id, "version": version,
+        }
+        self.step(
+            "repair_original_owned_connection_credential",
+            lambda: self.invoke_readback_command("provider_update", {
+                "id": provider_id, "enabled": True, "api_key": self.provider_key,
+                "version": version,
+            }),
+        )
         self.step("return_to_original_topic_after_configuration", self.navigate_and_configure)
         self.click_visible(f'[data-pt-agent-topic-row="{conversation_id}"]', "original Topic")
         self.click_visible("[data-pt-agent-model-picker]", "model picker")
@@ -3331,18 +3644,31 @@ class AgentNativeJourney:
                 and not assistant.get("error")
             ):
                 return state
-            # The retry command is asynchronous; its old failed projection
-            # remains visible until admission/replay updates the same Turn.
+            # The native action awaits Station's execution result. The prior
+            # failed projection can remain until the result renews its replay.
             if self.visible_element_state(
                 '[data-pt-agent-message-error-recovery="rebind-runtime"]',
             ):
                 return {"needsRebind": True, "state": state}
             return None
 
-        recovered = self.step(
-            "receive_response_for_original_input",
-            lambda: wait_until(recovered_or_rebind, "recovered response or explicit rebind"),
-        )
+        try:
+            recovered = self.step(
+                "receive_response_for_original_input",
+                lambda: wait_until(
+                    recovered_or_rebind, "recovered response or explicit rebind",
+                    timeout=LIVE_TURN_TIMEOUT,
+                ),
+            )
+        except JourneyError:
+            self.station_readback["connectionRecoveryObserved"] = self.conversation_readback(
+                conversation_id,
+            )
+            self.station_readback["connectionRecoveryAttempts"] = self.harness(
+                "getFoundationTurnEvidence",
+                {"conversationId": conversation_id, "turnId": turn_id},
+            )
+            raise
         if recovered.get("needsRebind"):
             self.journey_evidence["connectionRuntimeRebind"] = recovered["state"]
             self.step(
@@ -3363,6 +3689,7 @@ class AgentNativeJourney:
                     lambda: wait_until(
                         response_after_rebind,
                         "recovered original Turn after rebind",
+                        timeout=LIVE_TURN_TIMEOUT,
                     ),
                 )
             except JourneyError:
@@ -3407,7 +3734,7 @@ class AgentNativeJourney:
             and trace_turn.get("conversation_id") == conversation_id
             and trace_turn.get("user_input") == prompt
             and trace_turn.get("final_response") == recovered["assistant"]["content"]
-            and any(call.get("provider") == self.provider_id
+            and any(call.get("provider") == provider_id
                     and call.get("model") == self.model_id
                     for call in trace.get("provider_calls", [])),
             "recovery trace does not bind the original input, configured model and response",
@@ -3426,7 +3753,7 @@ class AgentNativeJourney:
                     and row.get("status") == 12 for row in attempts)
             and completed_attempt.get("status") == 11
             and not completed_attempt.get("errorCode")
-            and completed_attempt["runtimeSnapshot"]["providerId"] == self.provider_id
+            and completed_attempt["runtimeSnapshot"]["providerId"] == provider_id
             and completed_attempt["runtimeSnapshot"]["modelId"] == self.model_id,
             "recovery changed failure history or did not complete the configured runtime",
         )
@@ -4204,6 +4531,12 @@ class AgentNativeJourney:
 
     def cleanup(self) -> dict[str, Any]:
         failures = self.cleanup_minimum_usable_resources()
+        if getattr(self, "thread_reading_fixture", None) is not None:
+            try:
+                self.station_readback["threadFixtureCleanup"] = self.thread_reading_fixture.close()
+                self.thread_reading_fixture = None
+            except Exception as error:
+                failures.append(f"Thread reading fixture cleanup: {error}")
         if self.first_turn_provider_fixture:
             try:
                 self.invoke_readback_command(
@@ -4574,8 +4907,15 @@ def run_journey(journey_name: str) -> int:
         elif journey_name == "workspace-command":
             phase = "Desktop Workspace Command Verification"
             bom = ["agent-core-chat-loop"]
-            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
-            gate_claim = "U05 runs an admitted workspace verification and checks the next dispatch after revocation."
+            spec = [
+                "tooling/acceptance/features/agent-core-chat-loop.yaml",
+                "tooling/acceptance/features/agent-workspace-coding-tools.yaml",
+            ]
+            gate_claim = (
+                "U05 proves actual workspace coding against unchanged independent tests, "
+                "original background start/read/wait/stop, fresh verified exit follow-up "
+                "and the next dispatch after revocation."
+            )
         elif journey_name == "workspace-order":
             phase = "Same-turn Station Replay and Native Reader"
             bom = ["agent-core-chat-loop"]

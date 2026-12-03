@@ -5,6 +5,7 @@ status: active
 owns:
   - apps/desktop/src-tauri/src/infrastructure/i18n/
   - apps/desktop/src-tauri/src/application/auth/
+  - apps/desktop/src-tauri/src/interface/tauri_commands/account.rs
   - apps/desktop/src/pages/login/
   - packages/locales/
 referenced-by: []
@@ -62,7 +63,10 @@ unnormalized native focus outline instead of emphasizing retry.
   (including per-call `{ ns }` options), plural variants, and en/zh-CN parity.
   English `defaultValue`s were what concealed the original missing keys.
 - Access scope resumes a persisted `Connecting` or retryable `Failed` Station
-  binding before creating an Access Attempt.
+  binding before creating an Access Attempt. PIN unlock reuses this owner after
+  local verification and before probing the saved token, because PIN-protected
+  startup returns to the auth surface before ordinary session restore resumes
+  the binding. Connection failure preserves the encrypted session for retry.
 - OAuth failure restores focus to the retry action, and global actionable
   controls use one visible two-pixel focus treatment.
 
@@ -76,6 +80,9 @@ unnormalized native focus outline instead of emphasizing retry.
    URL rather than `Station identity has not been verified`.
 4. Force OAuth failure/retry and verify focus is on the provider retry action;
    no control may display the browser's thick default focus outline.
+   After setting a PIN, restart the same profile and unlock the saved account.
+   Correct PIN must restore its verified Station and reach the same Actor;
+   incorrect PIN must retain the selected account and display the error.
 5. Build a debug bundle (`tauri build --debug --bundles app`), install and
    launch it through LaunchServices on a machine where the source tree sits
    under `~/Documents`. The login gate must render translated text, never raw

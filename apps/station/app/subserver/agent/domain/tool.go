@@ -22,7 +22,10 @@ type ToolDefinition struct {
 	Name        string
 	Description string
 	JSONSchema  json.RawMessage
-	Handler     ToolHandler
+	// Set by a discovered, versioned manifest projection. Builtins derive it
+	// from their authored definition as before.
+	CapabilityVersion string
+	Handler           ToolHandler
 }
 
 // ToolCallMeta carries per-invocation context that handlers may need.

@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
   startLoopback: vi.fn(),
 }));
 
-vi.mock('../services/desktop_api', () => ({
+vi.mock('../services/desktop_api', async (importOriginal) => ({
+  AuthCommandException: (await importOriginal<typeof import('../services/desktop_api')>()).AuthCommandException,
   api: {
     oauth2ListConnections: mocks.loadConnections,
     oauth2ListProviders: mocks.loadProviders,
@@ -226,5 +227,28 @@ describe('OAuth loopback lifecycle', () => {
       'lp-cancel-race',
     );
     expect(useOAuth2Store.getState().pendingLoopbackSessionId).toBeNull();
+  });
+
+  it('preserves the Station conflict code from an asynchronous OAuth callback', async () => {
+    mocks.startLoopback.mockResolvedValue({
+      auth_url: 'https://oauth.test/start',
+      session_id: 'lp-email-conflict',
+      expires_in_ms: 5_000,
+    });
+    const failure = {
+      code: 'CONFLICT',
+      message: 'oauth email is already used by another actor',
+      details: { error_code: 10006 },
+    };
+    mocks.pollLoopback.mockResolvedValue({
+      completed: true, status: 'failed', error: failure.message, failure,
+    });
+    const result = useOAuth2Store.getState().startAuth('google', undefined, 'account_login');
+    const rejected = expect(result).rejects.toMatchObject({
+      name: 'AuthCommandException', ...failure,
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await rejected;
+    expect(mocks.cancelLoopback).not.toHaveBeenCalled();
   });
 });

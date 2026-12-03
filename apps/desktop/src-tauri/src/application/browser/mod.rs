@@ -23,6 +23,7 @@ use chromiumoxide::cdp::browser_protocol::input::{
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, EventScreencastFrame, ScreencastFrameAckParams, StartScreencastFormat,
     StartScreencastParams, StopScreencastParams,
+    GetNavigationHistoryParams, NavigateToHistoryEntryParams,
 };
 use chromiumoxide::page::ScreenshotParams;
 use chromiumoxide::Page;
@@ -65,6 +66,8 @@ pub(crate) struct TabMeta {
     generation: u64,
     pub(crate) url: String,
     title: String,
+    can_go_back: bool,
+    can_go_forward: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -170,6 +173,7 @@ struct TabHandle {
     generation: AtomicU64,
     url: Mutex<String>,
     title: Mutex<String>,
+    history_availability: Mutex<(bool, bool)>,
 }
 
 impl TabHandle {
@@ -194,15 +198,19 @@ impl TabHandle {
             generation: AtomicU64::new(generation),
             url: Mutex::new(url),
             title: Mutex::new(title),
+            history_availability: Mutex::new((false, false)),
         }
     }
 
     fn meta(&self) -> TabMeta {
+        let (can_go_back, can_go_forward) = *self.history_availability.lock().expect("tab history");
         TabMeta {
             tab_id: self.id.clone(),
             generation: self.generation.load(Ordering::Acquire),
             url: self.url.lock().expect("tab url").clone(),
             title: self.title.lock().expect("tab title").clone(),
+            can_go_back,
+            can_go_forward,
         }
     }
 
@@ -727,6 +735,7 @@ async fn bump_generation(
     // Observed elements belong to the old generation; drop their DOM stamps.
     let guard = tab.page.lock().await;
     if let Some(page) = guard.as_ref() {
+        sync_history_availability(tab, page).await?;
         let _ = eval_json(
             page,
             "document.querySelectorAll('[data-pt-bref]').forEach(el => el.removeAttribute('data-pt-bref')); 'ok'".to_string(),
@@ -737,6 +746,16 @@ async fn bump_generation(
     if let Some(app) = app {
         emit_meta(app, session);
     }
+    Ok(())
+}
+
+async fn sync_history_availability(tab: &TabHandle, page: &Page) -> Result<(), BrowserError> {
+    let history = page.execute(GetNavigationHistoryParams::default()).await
+        .map_err(|error| BrowserError::failed(format!("read navigation history: {error}")))?.result;
+    *tab.history_availability.lock().expect("tab history") = (
+        history.current_index > 0,
+        history.current_index + 1 < history.entries.len() as i64,
+    );
     Ok(())
 }
 
@@ -827,13 +846,16 @@ pub(crate) async fn history(
                         .await
                         .map_err(|error| BrowserError::failed(format!("reload: {error}")))?;
                 }
-                // CDP history navigation is not exposed by the host crate;
-                // the page's own history API is equivalent and observable.
-                HistoryDirection::Back => {
-                    eval_json(page, "history.back(); 'ok'".to_string()).await?;
-                }
-                HistoryDirection::Forward => {
-                    eval_json(page, "history.forward(); 'ok'".to_string()).await?;
+                HistoryDirection::Back | HistoryDirection::Forward => {
+                    let history = page.execute(GetNavigationHistoryParams::default()).await
+                        .map_err(|error| BrowserError::failed(format!("read navigation history: {error}")))?.result;
+                    let offset = if matches!(direction, HistoryDirection::Back) { -1 } else { 1 };
+                    let index = history.current_index + offset;
+                    let Some(entry) = usize::try_from(index).ok().and_then(|index| history.entries.get(index)) else {
+                        return Ok(tab.meta());
+                    };
+                    page.execute(NavigateToHistoryEntryParams::new(entry.id)).await
+                        .map_err(|error| BrowserError::failed(format!("navigate history: {error}")))?;
                 }
             }
             let _ = page.wait_for_navigation().await;
@@ -1318,7 +1340,11 @@ async fn sync_tab_location(
         .await
         .unwrap_or_default();
     let previous = tab.meta().url;
-    if location != previous {
+    let previous_history = *tab.history_availability.lock().expect("tab history");
+    let _ = sync_history_availability(tab, page).await;
+    let current_history = *tab.history_availability.lock().expect("tab history");
+    if location != previous || previous_history != current_history
+        || title != tab.meta().title {
         tab.set_location(location, title);
         emit_meta(app, session);
     }

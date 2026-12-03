@@ -6,6 +6,8 @@ owns:
   - apps/station/frame/core/server/serializer.go
   - apps/station/frame/touch/actor_handler.go
   - apps/station/frame/touch/accessgate/service.go
+  - apps/station/app/subserver/oauth/plugin.go
+  - apps/station/app/subserver/oauth/plugin_test.go
   - apps/mobile/src/features/auth/authSession.ts
   - apps/desktop/src/services/accessGate.ts
 referenced-by:
@@ -25,6 +27,10 @@ Every client that decodes an `AccessDecision` (or any nested `AccessGate` / `Acc
 - Field reads MUST accept **snake_case first** (`attempt_id`, `current_gate_id`, `blocking_reason`, `input_schema_json`) and fall back to camelCase.
 - Enum comparisons (state, gate type) MUST match **both** the numeric constant **and** the protobuf string name (`3` *and* `"ACCESS_DECISION_STATE_GRANTED"`; `5` *and* `"ACCESS_GATE_TYPE_INVITE_CODE"`).
 - Gate forms MUST be rendered from `input_schema_json` (parsed into a field list), never hard-coded per client.
+- OAuth availability MUST include a configured broker verifier for active
+  GitHub/Google providers, as defined in the architecture's OAuth finalization
+  contract. Checking only Station's direct provider client credentials rejects
+  the broker flow before any external authorization can start.
 
 Station's encoding is fixed by [`serializer.go`](../../../apps/station/frame/core/server/serializer.go): `protojson.MarshalOptions{EmitUnpopulated: true, UseProtoNames: true}` for responses and `protojson.UnmarshalOptions{DiscardUnknown: true}` for requests. That makes snake_case keys + string enums + all-fields-emitted the canonical form, and makes the request side liberal (either casing, either enum form is accepted).
 
@@ -61,6 +67,10 @@ rg -n 'current_gate_id|input_schema_json|blocking_reason' apps/mobile/src/featur
 ```
 
 Reviewer rule: any new `AccessDecision`/`AccessGate` consumer that compares an enum with `===` against only one form (number xor string), or reads only one key casing, is a review block.
+
+`cd apps/station/app && go test ./subserver/oauth -run TestLoginGateAcceptsConfiguredBrokerWithoutDirectCredentials -count=1`
+verifies broker-only admission and its disabled/unconfigured cases through the
+actual Access Gate decision.
 
 ## Crosswalks
 

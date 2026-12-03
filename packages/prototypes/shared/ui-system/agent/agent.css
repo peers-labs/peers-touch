@@ -764,69 +764,6 @@
   font-size: 11px;
 }
 
-/* ---- browser dock ---------------------------------------------------- */
-
-.pa-wb-browser {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  padding: 0;
-}
-
-.pa-wb-browser__tabs,
-.pa-wb-browser__navbar {
-  flex: 0 0 auto;
-  padding: var(--pt-space-xxs) var(--pt-space-xs);
-  border-bottom: 1px solid var(--pt-border);
-}
-
-.pa-wb-browser__tab-scroll {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__tab-list {
-  width: 100%;
-}
-
-.pa-wb-browser__tab-wrap {
-  flex: 1 0 84px;
-  min-width: 84px;
-  max-width: 152px;
-}
-
-.pa-wb-browser__tab {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__tab-label {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__address {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__viewport {
-  flex: 1;
-  min-height: 0;
-}
-
-.pa-wb-browser__frame {
-  min-height: 100%;
-  padding: var(--pt-space-lg);
-  text-align: center;
-}
-
-.pa-wb-browser__frame-hint {
-  max-width: 32ch;
-}
-
 /* ---- terminal dock --------------------------------------------------- */
 
 .pa-wb-term {
@@ -1499,6 +1436,12 @@
   background: var(--pt-surface);
 }
 
+.pa-conversation-reading {
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+}
+
 .pa-message-list {
   flex: 1;
   min-height: 0;
@@ -1921,6 +1864,7 @@
 }
 
 .pa-composer__input {
+  position: relative;
   min-width: 0;
 }
 

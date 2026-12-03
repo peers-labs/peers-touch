@@ -2726,11 +2726,19 @@ pub fn agent_conversation_update(
     let mut body = json!({
         "conversation_id": conversation_id,
         "expected_version": input.expected_version,
-        "title": input.title.unwrap_or_default(),
-        "description": input.description.unwrap_or_default(),
-        "meta": input.meta.unwrap_or_default(),
-        "active_branch_message_id": input.active_branch_message_id,
     });
+    if let Some(title) = input.title {
+        body["title"] = json!(title);
+    }
+    if let Some(description) = input.description {
+        body["description"] = json!(description);
+    }
+    if let Some(meta) = input.meta {
+        body["meta"] = json!(meta);
+    }
+    if let Some(branch) = input.active_branch_message_id {
+        body["active_branch_message_id"] = json!(branch);
+    }
     if let Some(model) = input.model_name {
         body["model_name"] = json!(model);
     }
@@ -3561,6 +3569,69 @@ fn turn_queue_entry_json(entry: &agent::TurnQueueEntry) -> Value {
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    struct ConversationUpdateExecutor {
+        expected: Value,
+    }
+
+    impl station_client::StationRequestExecutor for ConversationUpdateExecutor {
+        fn execute(
+            &self, request: station_client::StationRequest,
+        ) -> Result<station_client::StationResponse, station_client::StationTransportError> {
+            assert_eq!(request.method, Method::POST);
+            assert_eq!(request.path_and_query, "/sub-agent/agent/conversation/update");
+            let station_client::StationRequestBody::Bytes(bytes) = request.body else {
+                panic!("conversation update requires a JSON body");
+            };
+            assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), self.expected);
+            Ok(station_client::StationResponse {
+                status: 200, headers: Default::default(),
+                body: Box::new(std::io::Cursor::new(br#"{"ok":true}"#.to_vec())),
+            })
+        }
+        fn active_scope(&self) -> Option<station_client::StationRequestScope> {
+            Some(station_client::StationRequestScope {
+                station_peer_id: "station".into(), lifecycle_generation: 1,
+            })
+        }
+        fn active_station_peer_id(&self) -> Option<String> { Some("station".into()) }
+        fn active_endpoint_origin(&self) -> Option<String> { None }
+    }
+
+    #[test]
+    fn conversation_update_preserves_untouched_fields_and_explicit_clears() {
+        for expected in [
+            json!({
+                "conversation_id": "topic", "expected_version": 5,
+                "model_name": "model", "provider_id": "provider",
+            }),
+            json!({
+                "conversation_id": "topic", "expected_version": 5,
+                "title": "", "description": "", "meta": {},
+                "active_branch_message_id": "", "model_name": "", "provider_id": "",
+            }),
+            json!({
+                "conversation_id": "topic", "expected_version": 5,
+                "title": "Keep this title", "meta": { "pinned": "true" },
+            }),
+        ] {
+            let mut input = expected.clone();
+            input["conversation_id"] = json!(" topic ");
+            let executor = Arc::new(ConversationUpdateExecutor { expected });
+            let client = StationClient::new(executor);
+            let result = agent_conversation_update(
+                &client, serde_json::from_value(input).unwrap(), "token",
+            );
+            assert!(result.ok, "{:?}", result.error);
+        }
+        let client = StationClient::testing_unavailable();
+        for (id, version) in [("", 5), ("topic", 0)] {
+            let input = serde_json::from_value(json!({
+                "conversation_id": id, "expected_version": version,
+            })).unwrap();
+            assert!(!agent_conversation_update(&client, input, "token").ok);
+        }
+    }
 
     struct LinkedArtifactExecutor {
         artifact: agent::TurnArtifact,

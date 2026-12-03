@@ -37,7 +37,7 @@ SIGNER_CAPABILITY_ID = "station-access.oauth-bridge-signer"
 SIGN_OPERATION = "sign"
 PROVIDERS = ("github", "google")
 OAUTH_AVATAR_URL = "https://avatars.githubusercontent.com/u/583231?v=4"
-CHAT_NAV_SELECTOR = '[data-pt-primary-nav="chat"] [role="button"]'
+CHAT_NAV_SELECTOR = '[data-action-id="primary-nav.chat"]'
 ACCOUNT_IDENTITY_SUMMARY_SELECTOR = "[data-pt-account-identity-summary]"
 ACCOUNT_LOGIN_PROVIDER_SELECTOR = "[data-pt-account-login-provider]"
 LEGACY_ACCOUNT_LOGIN_PROVIDER_FIELD_SELECTOR = (
@@ -46,6 +46,8 @@ LEGACY_ACCOUNT_LOGIN_PROVIDER_FIELD_SELECTOR = (
 REQUIRED_ASSERTIONS = frozenset(
     {
         "native_login_surface_is_unauthenticated",
+        "auth_logo_and_controls_match_layout_contract",
+        "auth_back_restores_login_from_station_management",
         "github_loopback_starts_before_authentication",
         "google_loopback_starts_before_authentication",
         "github_loopback_cancels_before_authentication",
@@ -77,6 +79,39 @@ def is_native_tauri_url(value: str) -> bool:
         and parsed.password is None
         and port is None
     )
+
+
+def auth_surface_geometry_matches_contract(evidence: Mapping[str, object]) -> bool:
+    try:
+        surface, logo = evidence["surface"], evidence["logo"]
+        language, station, back = evidence["language"], evidence["station"], evidence["back"]
+        checks = [
+            evidence["logoLoaded"] is True,
+            evidence["logoAlt"] == "Peers",
+            bool(re.search(r"/peers-app-icon(?:-[A-Za-z0-9_-]+)?\.png$", urlparse(str(evidence["logoSrc"])).path)),
+            abs(logo["width"] - 96) <= 1,
+            abs(logo["height"] - 96) <= 1,
+            abs(logo["centerX"] - surface["centerX"]) <= 1,
+            logo["radius"] == evidence["tokenRadius"],
+            logo["border"] == "0px" and logo["shadow"] == "none",
+            evidence["logoFit"] == "contain",
+            evidence["footer"]["bottom"] <= surface["bottom"] + 1,
+            evidence["horizontalOverflow"] is False,
+        ]
+        if station is not None:
+            checks.extend([
+                abs(language["height"] - station["height"]) <= 1,
+                abs(language["centerY"] - station["centerY"]) <= 1,
+                abs(language["left"] - surface["left"] - (surface["right"] - station["right"])) <= 1,
+                language["fontSize"] == station["fontSize"],
+            ])
+            if back is not None:
+                checks.append(abs(back["right"] - station["right"]) <= 1)
+        if back is not None:
+            checks.append(abs(surface["right"] - back["right"] - 12) <= 1)
+        return all(checks)
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def find_people_scope_respects_client_boundary(
@@ -234,7 +269,7 @@ class DesktopOAuthNativeGate(AcceptanceGate):
             session = self.runtime_binding.create_bound_session(CLIENT_ID)
             login_card = self._wait_for_displayed(
                 session,
-                "[data-pt-login-card]",
+                '[data-ui-surface="auth"]',
                 timeout=30,
             )
             identity = self._mapping(
@@ -256,6 +291,7 @@ class DesktopOAuthNativeGate(AcceptanceGate):
                 and not identity.get("actorPtid"),
                 json.dumps(identity, sort_keys=True),
             )
+            self._verify_auth_layout_and_back(session)
 
             providers = {
                 provider_id: self._start_oauth(session, provider_id)
@@ -344,7 +380,7 @@ class DesktopOAuthNativeGate(AcceptanceGate):
             )
             login_surface_visible = any(
                 element.is_displayed()
-                for element in session.find_elements("[data-pt-login-card]")
+                for element in session.find_elements('[data-ui-surface="auth"]')
             )
             providers["github"]["loginProof"] = {
                 "callback": callback,
@@ -405,13 +441,7 @@ class DesktopOAuthNativeGate(AcceptanceGate):
                 json.dumps(identity_projection, sort_keys=True),
             )
 
-            call_async_harness(
-                session,
-                "openAccountIdentity",
-                {},
-                namespace="stationAccess",
-                script_timeout=10,
-            )
+            self._open_account_identity_via_product(session)
             account_avatar = self._wait_for_displayed(
                 session,
                 "[data-pt-account-avatar-url]",
@@ -562,6 +592,92 @@ class DesktopOAuthNativeGate(AcceptanceGate):
         suffix = f"; last error: {last_error}" if last_error else ""
         raise GateError(
             f"Desktop OAuth element did not become visible: {selector}{suffix}"
+        )
+
+    def _open_account_identity_via_product(self, session: TauriSession) -> None:
+        for selector in (
+            '[data-action-id="primary-nav.settings"]',
+            '[data-settings-group="general"]',
+            '[data-settings-section="account"]',
+        ):
+            session.semantic_click(self._wait_for_displayed(session, selector, timeout=20))
+
+    def _auth_layout_evidence(self, session: TauriSession) -> dict[str, Any]:
+        return self._mapping(session.execute_script("""
+const surface = document.querySelector('[data-ui-surface="auth"]');
+if (!surface) return {};
+const rect = node => {
+  if (!node) return null;
+  const r = node.getBoundingClientRect(), s = getComputedStyle(node);
+  return { left:r.left, right:r.right, bottom:r.bottom,
+    width:r.width, height:r.height, centerX:r.x+r.width/2, centerY:r.y+r.height/2,
+    fontSize:s.fontSize, radius:s.borderRadius, border:s.borderWidth, shadow:s.boxShadow };
+};
+const logo = surface.querySelector('.ptc-auth-brand-logo');
+return {
+  view:surface.dataset.view, surface:rect(surface), logo:rect(logo),
+  logoLoaded:!!logo?.complete && logo?.naturalWidth > 0,
+  logoSrc:logo?.src, logoAlt:logo?.alt,
+  logoFit:logo ? getComputedStyle(logo).objectFit : null,
+  tokenRadius:getComputedStyle(surface).getPropertyValue('--pt-radius-xl').trim(),
+  language:rect(surface.querySelector('[data-action-id="auth.language"]')),
+  station:rect(surface.querySelector('[data-action-id="auth.stations"]')),
+  back:rect(surface.querySelector('[data-action-id="auth.back"]')),
+  footer:rect(surface.querySelector('.ptc-auth-footer')),
+  horizontalOverflow:surface.scrollWidth > surface.clientWidth,
+};
+"""), "native auth layout")
+
+    def _verify_auth_layout_and_back(self, session: TauriSession) -> None:
+        evidence = {"initial": self._auth_layout_evidence(session)}
+        if evidence["initial"].get("view") == "station-add":
+            services = self._mapping(self.manifest.get("services"), "runtime services")
+            station = self._mapping(services.get("station"), "verified Station service")
+            station_url = str(station.get("endpoint") or "")
+            parsed = urlparse(station_url)
+            if parsed.scheme not in {"http", "https"} or parsed.hostname in {None, "localhost", "127.0.0.1", "::1"}:
+                raise GateError("First-run auth requires the verified remote Station endpoint")
+            session.semantic_replace_text(self._wait_for_displayed(
+                session, '[data-auth-focus="address"]', timeout=20,
+            ), station_url)
+            for action, view in (
+                ("check-station", "station-preview"),
+                ("add-confirm", "station-added"),
+                ("station-continue", "signin"),
+            ):
+                session.semantic_click(self._wait_for_displayed(
+                    session, f'[data-action-id="auth.{action}"]', timeout=20,
+                ))
+                self._wait_for_displayed(session, f'[data-ui-surface="auth"][data-view="{view}"]', timeout=30)
+                evidence[f"first-{view}"] = self._auth_layout_evidence(session)
+        initial_view = self._auth_layout_evidence(session).get("view")
+        if initial_view not in {"signin", "accounts"}:
+            raise GateError(f"Unexpected configured login surface: {initial_view}")
+        for action, view in (("stations", "stations"), ("add-station", "station-add")):
+            session.semantic_click(self._wait_for_displayed(
+                session, f'[data-action-id="auth.{action}"]', timeout=20,
+            ))
+            self._wait_for_displayed(session, f'[data-ui-surface="auth"][data-view="{view}"]', timeout=20)
+            evidence[view] = self._auth_layout_evidence(session)
+        self.save_screenshot(session, "desktop-auth-station-layout")
+        for view in ("stations", initial_view):
+            session.semantic_click(self._wait_for_displayed(
+                session, '[data-action-id="auth.back"]', timeout=20,
+            ))
+            self._wait_for_displayed(session, f'[data-ui-surface="auth"][data-view="{view}"]', timeout=20)
+        evidence["returned"] = self._auth_layout_evidence(session)
+        self.report.runtime["authLayout"] = evidence
+        self.assert_condition(
+            "auth_logo_and_controls_match_layout_contract",
+            all(auth_surface_geometry_matches_contract(row) for row in evidence.values()),
+            json.dumps(evidence, sort_keys=True),
+        )
+        self.assert_condition(
+            "auth_back_restores_login_from_station_management",
+            evidence["stations"]["back"] is not None
+            and evidence["station-add"]["back"] is not None
+            and evidence["returned"].get("view") == initial_view,
+            json.dumps({"origin": initial_view, "returned": evidence["returned"].get("view")}, sort_keys=True),
         )
 
     def _find_people_scope_evidence(

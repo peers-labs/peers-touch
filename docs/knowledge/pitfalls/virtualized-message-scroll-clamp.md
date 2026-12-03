@@ -40,6 +40,22 @@ the shared disclosure's animation or add a second scroll controller.
 The public MessageList handle regressions cover both event orders, repeated
 animation measurements, reader cancellation, navigation and tail following:
 
+Cold Topic mounts must also establish tail following independently of estimated
+row heights. On `e2ba06f509a893d33d21313a7048f531a18e94d5`, the original Browser
+Journey received the real model's `ask_user` in 3970ms and rendered its approval
+card at y906. The message viewport was 613px high, its content was 1044px high,
+and scrollTop remained 0. The tool projection and ordered reading were correct.
+
+MessageList had initialized its following flag from the unmeasured estimated
+range, before the original rows fit inside the viewport. It then kept that
+false flag when a later request and approval card grew below the composer.
+Initialize a newly mounted Topic as following; retain the original scroll and
+message-navigation transitions that detach it. Do not scroll the Browser
+question separately, change its state, steal focus, or add a polling loop.
+The regression first checks the cold estimate, then a fitting measured history,
+then a growing approval card. It also checks that a real reader scroll remains
+unchanged when the same range grows.
+
 ```sh
 pnpm --dir apps/desktop exec vitest run src/components/MessageList.locator.test.tsx
 ```

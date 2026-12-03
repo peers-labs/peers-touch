@@ -231,6 +231,8 @@ impl<'a> CapabilityStationTransport<'a> {
             limit,
             command_proof: None,
             executions,
+            process_observations: crate::application::terminal::background::observations(
+                self.actor_ptid, capability_session_id),
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,
@@ -393,6 +395,7 @@ impl<'a> CapabilityStationTransport<'a> {
             limit,
             command_proof: None,
             executions: Vec::new(),
+            process_observations: Vec::new(),
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,

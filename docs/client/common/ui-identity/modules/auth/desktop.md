@@ -1,7 +1,7 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-14
+updated: 2026-12-03
 review-cadence: semiannual
 next-review: 2027-04-27
 ---
@@ -14,6 +14,10 @@ This document adapts Auth UI Identity to Desktop.
 
 It does not redefine the Auth product model. It defines Desktop layout, surface,
 and motion constraints for implementing it.
+
+账号选择、登录与 Station 配置共享 `packages/ui/composite/src/auth/AuthSurface`。
+原型宿主提供模拟数据；生产宿主接现有账号、PIN、访问条件与 OAuth 运行时。
+宿主不重画 DOM 或 CSS。完整界面在原型总账登记为 `desktop-auth`。
 
 Settings Identity 的资料头像以白色边框与封面、卡片分隔，使用 `--pt-white`。
 图片、姓名后备和加载态共享该边框；不得跟随卡片底色或通用灰色边框。
@@ -78,19 +82,27 @@ Rules:
 - The auth card fills the shell edge to edge at every size — no padding band,
   no card radius/border/shadow separating it from a backdrop. It is the
   surface, not a tile floating on one.
-- The surface carries the light pine tint; the shell uses the same tint so
+- The surface uses the shared paper-white or dark surface token; the shell uses the same token so
   overscroll never reveals a second background.
 - Inner content (header, brand hero, form) keeps a fixed
   reading measure (`--pt-auth-card-width`, 336px) and centers, so wide windows
   do not stretch the controls even though the surface itself is full-bleed.
-  Back stays in the header. Language and the Station gear share a compact
-  utility row at the bottom-right window edge; the language menu opens upwards
-  at the width of its contents.
-- First-run Station setup uses the compact centered card. The gear on the
-  credential and account surfaces opens Station management inside the same
-  full-bleed auth surface. Back restores the original auth view.
-- Short windows scroll within the shell (no visible scrollbar) instead of
-  clipping; the layout is size-independent and has no auth width breakpoints.
+  Back stays at the header's right edge. Language sits at the bottom-left;
+  the current Station forms the bottom-right switch control. The two footer
+  controls share height, text size and vertical center, with equal outer
+  insets. The Station control and Back share the same right edge.
+- First-run Station setup uses the same surface. Checking an address only
+  discovers a candidate; it must not write the registry or change the selected
+  Station. The user checks the preview, explicitly adds it, then continues to
+  sign-in. Back from Station management restores the originating view,
+  account, drafts and focus. Existing Station routes and removal remain available.
+  With saved accounts, changing a known current Station shows a re-login warning
+  before activation; another route of the same Station does not. Saved account
+  identities have no Station association and must not inherit the current Station.
+  Address checking accepts Native-supported HTTP origins and private connection
+  material. Preview displays discovered addresses; confirmation retains the exact
+  checked material and the verified Station identity.
+  Short windows scroll without clipping; the layout is size-independent.
 - Do not split the window into two equally-weighted halves. A side-by-side
   "illustration panel + form panel" reads as two products and is forbidden.
 
@@ -98,10 +110,15 @@ Rules:
 
 Rules:
 
-- The card is the only foreground surface and the only place using the brand
-  accent at full strength (logo, primary CTA, selected/secured affordances).
+- The surface is the only foreground plane. Primary actions use the shared
+  ink treatment; the pine accent marks connections and success quietly.
 - Card internals follow shared component anatomy: logo, title, helper text,
   account rows, primary action, secondary action.
+- Every auth and Station view keeps the existing 96×96 app icon centered.
+  Hosts supply the original app-icon asset and its accessible name to the
+  shared surface; a letter avatar cannot substitute for the brand. Preserve
+  the icon's white tile, transparent rounded corners and existing radius,
+  without adding a border or shadow.
 - Account rows show avatar, friendly account name, and a quiet handle/email;
   the secured/trust affordance is secondary, not a colored banner.
 - Popovers and arrows attached to the card must not cover account rows or the
@@ -116,7 +133,7 @@ Rules:
 
 - Single brand accent only. No cyan/green/amber/rose decorative set, no glow,
   no drop shadow on edges or nodes.
-- The pine tint is the calm background; decoration is confined to the centered
+- The shared surface token is the calm background; decoration is confined to the centered
   content measure, never spread across the full window.
 - Identity labels use friendly names. In explicit Station management, rows
   lead with the Station name; connection address and Station ID are secondary
@@ -131,13 +148,11 @@ Desktop Auth motion is strictly limited.
 
 Rules:
 
-- Allowed: slow data-flow tokens drifting along edges; the station-swap
-  transition where the placeholder node becomes the chosen station.
+- Allowed: provider progress, focus feedback and view transitions supplied
+  by the shared presentation.
 - Forbidden: background sweeps, swaying gradients, pulsing halos on every node,
   dashed edge marching, or any motion whose purpose is to attract attention.
-- Data-flow tokens stay low-opacity and thin so they read as ambient, not as a
-  foreground animation.
-- `prefers-reduced-motion` must stop data flow and freeze transitions.
+- `prefers-reduced-motion` must freeze presentation transitions.
 
 ## 6. Inline OAuth Progress
 
@@ -193,10 +208,13 @@ Every Desktop Auth implementation must capture or manually verify:
 - PIN entry and PIN set/relink.
 - Expired-session re-auth banner.
 - First-run Station setup shows the configured Station and enables “Continue to
-  sign in”. From credentials or the account picker, the bottom-right gear opens
+  sign in”. From credentials or the account picker, the bottom-right Station name opens
   Station management in the same surface and Back restores the auth view.
 - Long account name and long station name.
 - Narrow desktop window (full-bleed surface holds; content stays centered at the reading measure).
+- Original app-icon asset loads at 96×96 on the window's center axis. Footer
+  controls have equal opposed insets and a shared center line; Back and the
+  Station control share their right edge in every view that contains both.
 - Reduced-motion enabled.
 - OAuth idle, waiting/cancellable, failure/retry, initializing, and success
   states with identical auth-card and provider-action geometry.
@@ -207,7 +225,7 @@ Every Desktop Auth implementation must capture or manually verify:
 - [ ] Does the window open compact at 360×640 and only expand on entering the ready shell, restoring the remembered size without persisting any programmatic resize?
 - [ ] Is the title bar an overlay with the title/divider hidden, traffic lights aligned to the slim header row, and each column header reserving the inset and acting as a drag region?
 - [ ] Does the centered content keep the fixed reading measure and use the brand accent only at full strength on the surface?
-- [ ] Is the pine tint the single calm background with no separate backdrop/mesh layer or decoration outside the content measure?
+- [ ] Is the shared surface token the single calm background with no separate backdrop/mesh layer or decoration outside the content measure?
 - [ ] Are all labels friendly names, never raw IP/host/port/keys?
 - [ ] Is motion limited to data flow and the station-swap transition?
 - [ ] Does reduced-motion stop the data flow?

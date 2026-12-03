@@ -19,6 +19,8 @@ use crate::state::AppState;
 #[derive(Debug, Deserialize)]
 pub struct StationDiscoveryInput {
     pub input: String,
+    #[serde(default)]
+    pub expected_station_peer_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -300,7 +302,32 @@ pub(crate) fn station_add_with_state(
     input: StationDiscoveryInput,
     state: &AppState,
 ) -> AppResult<StubPayload> {
-    discover_and_store("station_add", &input.input, state)
+    let endpoint = match discover(&input.input, state) {
+        Ok(endpoint) => endpoint,
+        Err(error) => return error,
+    };
+    if input.expected_station_peer_id.as_deref().is_some_and(|expected| {
+        !endpoint.routes.iter().any(|route| route.station_peer_id == expected)
+    }) {
+        return AppResult::fail(
+            ErrorCode::Conflict,
+            "Station identity changed after preview. Check the address again.",
+            None,
+        );
+    }
+    let entries = match state.station.store_discovered_endpoint(&endpoint) {
+        Ok(entries) => entries,
+        Err(error) => return binding_error(error),
+    };
+    AppResult::success(StubPayload {
+        command: "station_add".to_string(),
+        status: serde_json::json!({
+            "role": endpoint.role,
+            "endpoint_peer_id": endpoint.endpoint_peer_id,
+            "canonical_origin": endpoint.canonical_origin,
+            "entries": entries,
+        }).to_string(),
+    })
 }
 
 #[tauri::command]
@@ -315,34 +342,45 @@ pub(crate) fn station_probe_with_state(
     input: StationDiscoveryInput,
     state: &AppState,
 ) -> AppResult<StubPayload> {
-    discover_and_store("station_probe", &input.input, state)
+    let endpoint = match discover(&input.input, state) {
+        Ok(endpoint) => endpoint,
+        Err(error) => return error,
+    };
+    // Discovery verifies remote identity and routes. It never commits a
+    // registry entry, route refresh or active binding.
+    station_probe_result(&endpoint)
 }
 
-fn discover_and_store(command: &str, input: &str, state: &AppState) -> AppResult<StubPayload> {
+fn discover(
+    input: &str,
+    state: &AppState,
+) -> Result<station_discovery::VerifiedEndpoint, AppResult<StubPayload>> {
     if input.trim().is_empty() {
-        return AppResult::fail(ErrorCode::InvalidArgument, "input is required", None);
+        return Err(AppResult::fail(ErrorCode::InvalidArgument, "input is required", None));
     }
-    let endpoint = match station_discovery::discover_station_input(input, |scope, message| {
+    station_discovery::discover_station_input(input, |scope, message| {
         state
             .station
             .sign_transport_identity_proof(scope, message)
             .map(|proof| (proof.public_key, proof.signature))
-    }) {
-        Ok(endpoint) => endpoint,
-        Err(error) => return discovery_error(error),
-    };
-    let entries = match state.station.store_discovered_endpoint(&endpoint) {
-        Ok(entries) => entries,
-        Err(error) => return binding_error(error),
-    };
+    }).map_err(discovery_error)
+}
+
+fn station_probe_result(endpoint: &station_discovery::VerifiedEndpoint) -> AppResult<StubPayload> {
+    let stations: Vec<_> = endpoint.routes.iter().map(|route| serde_json::json!({
+        "station_peer_id": route.station_peer_id,
+        "display_name": endpoint.display_name,
+        "route_id": route.route_id,
+        "endpoint_origin": route.endpoint_origin,
+    })).collect();
     let payload = serde_json::json!({
         "role": endpoint.role,
         "endpoint_peer_id": endpoint.endpoint_peer_id,
         "canonical_origin": endpoint.canonical_origin,
-        "entries": entries,
+        "stations": stations,
     });
     AppResult::success(StubPayload {
-        command: command.to_string(),
+        command: "station_probe".to_string(),
         status: serde_json::to_string(&payload).unwrap_or_default(),
     })
 }
