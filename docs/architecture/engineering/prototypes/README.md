@@ -355,23 +355,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-94084173382b8bc4b358c013",
-        "revision": 24,
-        "request": "Correct current-Station switch warnings, private connection input preservation and local OAuth error cancellation; preserve original branding and footer geometry.",
-        "requestRef": "auth-mr-independent-station-recovery-20261203",
+        "id": "feedback-441fab7c7730303a8364faf0",
+        "revision": 27,
+        "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
+        "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-auth",
         "review": {
           "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
-          "evidence": "/tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.",
-          "target": "Warn before changing a known current Station with saved accounts, retain account identities, accept Native-supported connection material unchanged, cancel failed OAuth locally."
+          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: /tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.. No new native, external or user acceptance claimed.",
+          "target": "Auth owns a fixed 360x640 surface, its 48px header and footer. The current real prototype switches quick/email authentication with zero drift in five frames. The original centered logo and footer symmetry were inspected. No auth source changed."
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:gpt-6",
-        "request": "Re-admit the unchanged auth presentation after integrating the current design philosophy.",
-        "evidence": "/tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.",
+        "by": "agent:GPT6",
+        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
+        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: /tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.. No new native, external or user acceptance claimed.",
         "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
-        "feedbackId": "feedback-94084173382b8bc4b358c013",
+        "feedbackId": "feedback-441fab7c7730303a8364faf0",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
@@ -379,8 +379,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/modules/auth/desktop.md",
             "docs/client/common/ui-identity/layout.md"
           ],
-          "sourceDigest": "3567b30eaa85cb29da28f11b1977356b677924630eac4d5f5f835fc4ba1feb76",
-          "judgment": "Current philosophy §2.3 adds Agent request navigation, slash-input and browser rules. Those rules do not change the Auth contract. Its shared renderer remains unchanged; inspected 360×640 light and 320×440 dark screenshots retain the original centered app-icon tile, equal footer control centers and opposed insets, right Back and readable truncation. Real rendered clicks preserve private input and the originating email draft; Station switching uses the actual current Station without inventing saved-account ownership. No additional controls or lifecycle owners are introduced. This admission refreshes the rule binding only and does not claim new native, external-provider or user acceptance."
+          "sourceDigest": "810748d5d092e491ca2d69455eceadfc7bc606eba609e3b2e617bde815c3d21c",
+          "judgment": "Auth owns a fixed 360x640 surface, its 48px header and footer. The current real prototype switches quick/email authentication with zero drift in five frames. The original centered logo and footer symmetry were inspected. No auth source changed."
         }
       }
     },
@@ -419,31 +419,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-agent-thread"
       ],
       "feedback": {
-        "id": "feedback-18fc6d4c3948ea9cc1c92e5c",
-        "revision": 11,
-        "request": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。",
-        "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
+        "id": "feedback-8de736ef01c76abd6ae6d223",
+        "revision": 14,
+        "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
+        "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-agent-thread",
         "review": {
           "sourceDigest": "fba37a73e4145872ff589712ba2d6a04b3d3f55f7a5197a79efbbe8b7eac5386",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
-          "target": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。"
+          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json. No new native, external or user acceptance claimed.",
+          "target": "Thread ticks and their single-request hover preview are a transient reading control, not a sibling-tab task container. No source in this surface dependency set changed. Rule 7 does not alter its accepted positioning, focus or navigation contract; preserve the prior render evidence without renewing Agent runtime proof."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "依据当前设计哲学、截图和实际交互放行 Thread 的同源呈现，继续原生验证。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
+        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
+        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json. No new native, external or user acceptance claimed.",
         "sourceDigest": "fba37a73e4145872ff589712ba2d6a04b3d3f55f7a5197a79efbbe8b7eac5386",
-        "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
+        "feedbackId": "feedback-8de736ef01c76abd6ae6d223",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。"
+          "sourceDigest": "857cca8011e205c0850b0b1da58c1f487e1a7d24d3af2018c6a397b12ed36907",
+          "judgment": "Thread ticks and their single-request hover preview are a transient reading control, not a sibling-tab task container. No source in this surface dependency set changed. Rule 7 does not alter its accepted positioning, focus or navigation contract; preserve the prior render evidence without renewing Agent runtime proof."
         }
       }
     },
@@ -489,31 +489,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "pr194-merge-20261202-desktop-global-search",
-        "revision": 99,
-        "request": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。",
-        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
+        "id": "feedback-a8776fa552b04265ffa0539d",
+        "revision": 102,
+        "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
+        "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-global-search",
         "review": {
-          "sourceDigest": "7e66ef15965114ba498feee20b8419b972323134289994cada7e15f011b65960",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-          "target": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。"
+          "sourceDigest": "7e9cad52dd62784c3e9412c9fc05f2230253c1419e909ecc3c26872718628f62",
+          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: [\"packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx\",\"packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx\",\"packages/prototypes/shared/ui-system/settings/settings.css\"]. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
+          "target": "Search already has state-independent viewport-bounded height and fixed input/filter rails. Current category switching records zero drift in six frames; its screenshot was inspected. The only changed dependency inputs are the Lark settings prototype and its removed private wizard styles. Search presentation and its interaction owners are unchanged."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-        "sourceDigest": "7e66ef15965114ba498feee20b8419b972323134289994cada7e15f011b65960",
-        "feedbackId": "pr194-merge-20261202-desktop-global-search",
+        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
+        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: [\"packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx\",\"packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx\",\"packages/prototypes/shared/ui-system/settings/settings.css\"]. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
+        "sourceDigest": "7e9cad52dd62784c3e9412c9fc05f2230253c1419e909ecc3c26872718628f62",
+        "feedbackId": "feedback-a8776fa552b04265ffa0539d",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "4ce9c58426730916a69ed631863220456f8c9e0693ced7cc8f13cf04974bb92e",
-          "judgment": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。"
+          "sourceDigest": "bdd1122fdaac5729243ed77249d5c82091d4c8be29c01236357abf9cbffff23d",
+          "judgment": "Search already has state-independent viewport-bounded height and fixed input/filter rails. Current category switching records zero drift in six frames; its screenshot was inspected. The only changed dependency inputs are the Lark settings prototype and its removed private wizard styles. Search presentation and its interaction owners are unchanged."
         }
       }
     },
@@ -551,29 +551,29 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
+        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
         "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
-        "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
+        "feedbackId": "feedback-0523b26248c4b73b605851e2",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md"
           ],
-          "sourceDigest": "20482327df6a06a89dce4c7ca6517b9aa873322c229e3a20a4f07f5c3c8dc672",
-          "judgment": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。"
+          "sourceDigest": "599a04dfca58df2cb7fbfe9ca8ca634ff679ffe9f4a6b13f44dce1a6dee0ef9f",
+          "judgment": "ChatLeafSurface consumes one assembly geometry snapshot and fills the host-assigned height; content cannot allocate the outer frame. Rule 7 adds no different placement or lifecycle decision to this unchanged shared frame. Preserve the previously inspected accepted render evidence without claiming a new Chat Journey."
         }
       },
       "feedback": {
-        "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
-        "revision": 10,
-        "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
-        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
+        "id": "feedback-0523b26248c4b73b605851e2",
+        "revision": 13,
+        "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
+        "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-chat-leaf-frame",
         "review": {
           "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-          "target": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。"
+          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
+          "target": "ChatLeafSurface consumes one assembly geometry snapshot and fills the host-assigned height; content cannot allocate the outer frame. Rule 7 adds no different placement or lifecycle decision to this unchanged shared frame. Preserve the previously inspected accepted render evidence without claiming a new Chat Journey."
         }
       }
     },
@@ -611,30 +611,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-c28a0e3e3f2d1f87d7cb5458",
-        "revision": 21,
-        "request": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。",
-        "requestRef": "native-6a8b6da-escape-arrow-reopen",
+        "id": "feedback-a2878bcbdeedee99f037e9d5",
+        "revision": 24,
+        "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
+        "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-agent-request-index",
         "review": {
           "sourceDigest": "bfc028e93108387d19256f8677f8663d4966a770de1ce4be47d94c854fb53c5e",
-          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
-          "target": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。"
+          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: /tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.. No new native, external or user acceptance claimed.",
+          "target": "RequestIndex is a transient list anchored to the same reading track, not a sibling-tab container. No source in its dependency set changed. The current Agent rendering was inspected; this review preserves the earlier accepted input and navigation evidence without renewing those journeys."
         }
       },
       "confirmation": {
-        "by": "agent:gpt-6",
-        "request": "Preserve the inherited consumer after integrating the auth-owned shared primitive change.",
-        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
+        "by": "agent:GPT6",
+        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
+        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: /tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.. No new native, external or user acceptance claimed.",
         "sourceDigest": "bfc028e93108387d19256f8677f8663d4966a770de1ce4be47d94c854fb53c5e",
-        "feedbackId": "feedback-c28a0e3e3f2d1f87d7cb5458",
+        "feedbackId": "feedback-a2878bcbdeedee99f037e9d5",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance."
+          "sourceDigest": "857cca8011e205c0850b0b1da58c1f487e1a7d24d3af2018c6a397b12ed36907",
+          "judgment": "RequestIndex is a transient list anchored to the same reading track, not a sibling-tab container. No source in its dependency set changed. The current Agent rendering was inspected; this review preserves the earlier accepted input and navigation evidence without renewing those journeys."
         }
       }
     },
@@ -680,30 +680,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-9f530c8630edd3e970c030f8",
-        "revision": 20,
-        "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
-        "requestRef": "native-e2ba-browser-handoff-below-viewport",
+        "id": "feedback-6001f6b6018cf6ccc5c03ecb",
+        "revision": 23,
+        "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
+        "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-agent-browser",
         "review": {
           "sourceDigest": "2238e6124c36f155265888673bf1dbf4e901b3e767e2f05f428f58642e879351",
-          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
-          "target": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。"
+          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: /tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.. No new native, external or user acceptance claimed.",
+          "target": "Browser tabs share the existing host-assigned full-height viewport. Current real prototype switches two tabs with zero drift in five frames and retains the entered per-tab address draft; its screenshot was inspected. No Browser source changed."
         }
       },
       "confirmation": {
-        "by": "agent:gpt-6",
-        "request": "Preserve the inherited consumer after integrating the auth-owned shared primitive change.",
-        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
+        "by": "agent:GPT6",
+        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
+        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: /tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.. No new native, external or user acceptance claimed.",
         "sourceDigest": "2238e6124c36f155265888673bf1dbf4e901b3e767e2f05f428f58642e879351",
-        "feedbackId": "feedback-9f530c8630edd3e970c030f8",
+        "feedbackId": "feedback-6001f6b6018cf6ccc5c03ecb",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility."
+          "sourceDigest": "857cca8011e205c0850b0b1da58c1f487e1a7d24d3af2018c6a397b12ed36907",
+          "judgment": "Browser tabs share the existing host-assigned full-height viewport. Current real prototype switches two tabs with zero drift in five frames and retains the entered per-tab address draft; its screenshot was inspected. No Browser source changed."
         }
       }
     },
@@ -741,30 +741,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-6fb26c5e2fee13662b277d44",
-        "revision": 17,
-        "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。",
-        "requestRef": "user-20261202-slash",
+        "id": "feedback-beb9b69ca884936ced4e6a6e",
+        "revision": 20,
+        "request": "Review the stable-container symmetry rule against this existing consumer so the Lark change can enter the production shell.",
+        "requestRef": "user:lark-tab-stable-symmetry-20261203:consumer:desktop-agent-command-suggestions",
         "review": {
           "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-          "target": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。"
+          "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
+          "target": "CommandSuggestions is a transient input candidate list, not a sibling-tab task container. No source in its dependency set changed. The current Agent composer rendering was inspected; rule 7 does not change input ownership or command matching. Preserve the previous accepted interaction evidence without renewing Agent runtime proof."
         }
       },
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+        "request": "Refresh only the current philosophy and dependency binding of the accepted consumer.",
+        "evidence": "/tmp/pt-lark-philosophy-consumers/result.json: Auth, Browser and Search category switch geometry 0px; four current screenshots inspected. Exact changed-dependency intersection: []. Prior unchanged-surface evidence retained: ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json. No new native, external or user acceptance claimed.",
         "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
-        "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
+        "feedbackId": "feedback-beb9b69ca884936ced4e6a6e",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。"
+          "sourceDigest": "857cca8011e205c0850b0b1da58c1f487e1a7d24d3af2018c6a397b12ed36907",
+          "judgment": "CommandSuggestions is a transient input candidate list, not a sibling-tab task container. No source in its dependency set changed. The current Agent composer rendering was inspected; rule 7 does not change input ownership or command matching. Preserve the previous accepted interaction evidence without renewing Agent runtime proof."
         }
       }
     }
