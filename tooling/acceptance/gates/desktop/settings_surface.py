@@ -60,12 +60,17 @@ const host=scroll?.querySelector(`[data-pt-section-host="${arguments[0]}"]`);
 if (!scroll || !host || !host.getClientRects().length) return null;
 scroll.scrollTop=scroll.scrollHeight;
 const rect=scroll.getBoundingClientRect();
+const style=getComputedStyle(scroll);
+const column=host.querySelector('.sc-settings-column');
+const available=scroll.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
 const blocks=[...host.children].filter(el=>el.getClientRects().length);
 if (!blocks.length) return null;
 const bottom=Math.max(...blocks.map(el=>el.getBoundingClientRect().bottom));
 return {section:arguments[0],viewport:rect.toJSON(),
   bottomGap:rect.top+scroll.clientHeight-bottom,
-  paddingBottom:parseFloat(getComputedStyle(scroll).paddingBottom),
+  paddingBottom:parseFloat(style.paddingBottom),
+  columnWidth:column?.getBoundingClientRect().width,
+  expectedColumnWidth:column && Math.min(available,parseFloat(getComputedStyle(column).maxWidth)),
   scrollTop:scroll.scrollTop,scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,
   atEnd:Math.abs(scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop)<=1,
   horizontalOverflow:scroll.scrollWidth>scroll.clientWidth+1,
@@ -84,6 +89,9 @@ def observe_settings_bottom(session: Any, section: str) -> dict[str, Any]:
         raise RuntimeError(f"Settings bottom inset is lost: {data}")
     if data["scrollTop"] > 0 and abs(data["bottomGap"] - 48) > 1:
         raise RuntimeError(f"Scrollable Settings page has an unequal bottom gap: {data}")
+    if (data.get("columnWidth") is not None and data.get("expectedColumnWidth") is not None
+            and abs(data["columnWidth"] - data["expectedColumnWidth"]) > 1):
+        raise RuntimeError(f"Settings content lost its width tier: {data}")
     return data
 
 

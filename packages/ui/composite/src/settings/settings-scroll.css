@@ -10,8 +10,6 @@
   container-type: inline-size;
   container-name: settings-content settings-prototype-content;
 }
-.ptc-settings-scroll > * { max-width: 880px; }
-
 @media (max-width: 900px) {
   .ptc-settings-scroll { padding: 18px 16px 48px; }
 }

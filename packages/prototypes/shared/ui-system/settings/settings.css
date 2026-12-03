@@ -75,6 +75,7 @@
 .sk-settings-advanced-items {
   display: flex; flex-direction: column; gap: 2px;
 }
+.sk-settings-custom-content { max-width: 880px; }
 
 /* Section = a titled CARD (Trae grouping): title sits above an elevated
    white card, sections separate by whitespace — never a full-bleed hairline
