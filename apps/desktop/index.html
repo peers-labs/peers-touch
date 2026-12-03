@@ -47,10 +47,10 @@
           if (e.target && (e.target.tagName === 'SCRIPT' || e.target.tagName === 'LINK')) {
             var resource = e.target.src || e.target.href;
             logBoot('RESOURCE LOAD ERROR: ' + resource);
-            showBootError('A required resource failed to load:\n' + resource);
+            showAutomaticBootError('A required resource failed to load:\n' + resource);
           } else if (e.message) {
             logBoot('JS ERROR: ' + e.message + ' at ' + (e.filename || '?') + ':' + (e.lineno || '?'));
-            showBootError('JavaScript error:\n' + e.message + '\n' + (e.filename || '') + ':' + (e.lineno || ''));
+            showAutomaticBootError('JavaScript error:\n' + e.message + '\n' + (e.filename || '') + ':' + (e.lineno || ''));
           }
         }, true);
 
@@ -59,7 +59,7 @@
           var reason = e.reason;
           var msg = (reason && reason.message) ? reason.message : String(reason);
           logBoot('UNHANDLED REJECTION: ' + msg);
-          showBootError('Unhandled error:\n' + msg + (reason && reason.stack ? '\n' + reason.stack : ''));
+          showAutomaticBootError('Unhandled error:\n' + msg + (reason && reason.stack ? '\n' + reason.stack : ''));
         });
 
         var bootTimer = setTimeout(function() {
@@ -85,6 +85,12 @@
         };
 
         window.__PT_BOOT_ERROR__ = showBootError;
+        function showAutomaticBootError(detail) {
+          var fallback = document.getElementById('pt-boot-fallback');
+          // Runtime diagnostics retain errors after loading releases its cover.
+          if (fallback && fallback.hasAttribute('data-hidden')) return;
+          showBootError(detail);
+        }
         function showBootError(detail) {
           logBoot('showBootError: ' + detail);
           var fallback = document.getElementById('pt-boot-fallback');

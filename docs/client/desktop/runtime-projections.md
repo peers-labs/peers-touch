@@ -640,6 +640,10 @@ center; the loading indicator sits below it without moving that center.
 observes release attributes instead of requiring the retained HTML node to
 disappear. Installing recovery starts a new first-paint observation from the
 current document.
+Automatic HTML error listeners may show startup errors only while that surface
+still covers the destination. After release they retain diagnostic logging;
+the runtime error listeners own ongoing error observations. Explicit
+`failLoading` still covers and presents an actual transition failure with retry.
 
 Initial module loading is owned by this boot pipeline. Native resume recovery
 must wait until the renderer has registered its wake listener and acknowledged

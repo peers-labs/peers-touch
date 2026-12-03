@@ -72,6 +72,9 @@ window with empty space. Geometry is owned by the native shell
   `packages/ui/composite/src/auth/bootSurface.ts`; no second loading layout
   exists in the host. Renderer recovery observes release of this persistent
   surface, rather than waiting for its removal.
+  Automatic document error listeners cannot reclaim the released surface for
+  a runtime error. They keep the diagnostic log; an actual loading or recovery
+  failure still uses the lifecycle owner's explicit error and retry path.
 - The hard window floor stays 320×440; persisted geometry below it or outside a
   sane maximum is discarded in favor of the default.
 - Acceptance builds use the same Auth/Ready sizing owner. Closed window slots
