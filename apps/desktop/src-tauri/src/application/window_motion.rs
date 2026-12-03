@@ -81,6 +81,14 @@ impl WindowMotion {
         self.frame()
     }
 
+    /// Keep the motion's anchor and momentum; native readback can round its origin.
+    pub fn retarget(&mut self, observed: Frame, target: Frame) {
+        self.width.position = observed.width;
+        self.width.target = target.width;
+        self.height.position = observed.height;
+        self.height.target = target.height;
+    }
+
     pub fn frame(self) -> Frame {
         Frame::around(self.center, self.width.position, self.height.position)
     }
@@ -145,6 +153,26 @@ mod tests {
         }
         assert!(reverse.settled());
         assert_eq!(reverse.finish().center(), live.center());
+    }
+
+    #[test]
+    fn repeated_retargets_cannot_accumulate_native_origin_rounding() {
+        let mut motion = WindowMotion::new(auth(), ready(), (0.0, 0.0));
+        for i in 0..20 {
+            let live = motion.advance(0.06);
+            let velocity = motion.velocity();
+            let rounded = Frame {
+                x: live.x - 0.5,
+                y: live.y + 0.5,
+                ..live
+            };
+            motion.retarget(rounded, if i % 2 == 0 { auth() } else { ready() });
+            assert_eq!(motion.frame().center(), auth().center());
+            assert_eq!(motion.velocity(), velocity);
+            assert_eq!(motion.frame().width, rounded.width);
+            assert_eq!(motion.frame().height, rounded.height);
+        }
+        assert_eq!(motion.finish().center(), auth().center());
     }
 
     #[test]

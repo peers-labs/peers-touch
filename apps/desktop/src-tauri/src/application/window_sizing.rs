@@ -172,19 +172,18 @@ impl WindowSizingState {
             if self.motion_generation.load(Ordering::Acquire) != generation {
                 return Err("window surface superseded".into());
             }
-            let velocity = running
-                .as_mut()
-                .map(|previous| {
-                    previous
-                        .spring
-                        .advance(now.duration_since(previous.sampled_at).as_secs_f64());
-                    previous.spring.velocity()
-                })
-                .unwrap_or((0.0, 0.0));
-            *running = Some(RunningMotion {
-                spring: WindowMotion::new(observed, target, velocity),
-                sampled_at: now,
-            });
+            if let Some(previous) = running.as_mut() {
+                previous
+                    .spring
+                    .advance(now.duration_since(previous.sampled_at).as_secs_f64());
+                previous.spring.retarget(observed, target);
+                previous.sampled_at = now;
+            } else {
+                *running = Some(RunningMotion {
+                    spring: WindowMotion::new(observed, target, (0.0, 0.0)),
+                    sampled_at: now,
+                });
+            }
         }
         let mut clock = tokio::time::interval(Duration::from_micros(16_667));
         clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
