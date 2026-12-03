@@ -363,7 +363,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
         "review": {
           "sourceDigest": "fba37a73e4145872ff589712ba2d6a04b3d3f55f7a5197a79efbbe8b7eac5386",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
           "target": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。"
         }
       },
@@ -371,7 +371,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:GPT6",
         "request": "依据当前设计哲学、截图和实际交互放行 Thread 的同源呈现，继续原生验证。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
         "sourceDigest": "fba37a73e4145872ff589712ba2d6a04b3d3f55f7a5197a79efbbe8b7eac5386",
         "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
         "prototypeId": "ui-system",
@@ -433,7 +433,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
           "sourceDigest": "7e66ef15965114ba498feee20b8419b972323134289994cada7e15f011b65960",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
           "target": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。"
         }
       },
@@ -441,7 +441,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:GPT6",
         "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
         "sourceDigest": "7e66ef15965114ba498feee20b8419b972323134289994cada7e15f011b65960",
         "feedbackId": "pr194-merge-20261202-desktop-global-search",
         "prototypeId": "ui-system",
@@ -490,7 +490,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:GPT6",
         "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
         "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
         "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
         "prototypeId": "ui-system",
@@ -510,7 +510,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
           "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
           "target": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。"
         }
       }
@@ -685,14 +685,14 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "requestRef": "user-20261202-slash",
         "review": {
           "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
           "target": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。"
         }
       },
       "confirmation": {
         "by": "agent:GPT6",
         "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
         "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
         "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
         "prototypeId": "ui-system",

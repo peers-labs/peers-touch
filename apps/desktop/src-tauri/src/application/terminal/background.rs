@@ -567,7 +567,7 @@ mod tests {
         let f = Fixture::new();
         let started = Instant::now();
         let session = f.start(
-            "python3 -c 'import os,time\nif os.fork() == 0:\n os.setsid()\n print(\"partial\",flush=True)\n time.sleep(1.5)\n os._exit(0)\nos._exit(0)'",
+            "python3 -c 'import os,time\nif os.fork() == 0:\n os.setsid()\n os.write(1,b\"partial\\n\")\n time.sleep(1.5)\n os._exit(0)\nos._exit(0)'",
             200,
         );
         f.settle(&session);
