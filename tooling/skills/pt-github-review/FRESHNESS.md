@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-12-02
-covered_docs_hash: eaf3f887e42a4b90c4f80956bb829a415653493f7e6ac6feee4accc702c06d84
+last_verified_at: 2026-12-03
+covered_docs_hash: c8f745a741616c9b054fc39f8fde6c7cb5e58e001d66339c5e1ff640f91b99c1
 
 covered_docs:
   - AGENTS.md
@@ -25,6 +25,38 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-12-03 Acceptance Entry and Scope Review
+
+Reviewed principle 9/10, D-20, the current Acceptance entries and execution-budget
+scope. The Runner owns the requested Gate set; Plans are optional declarations,
+and Registry impact cannot upgrade the development verification mode. Formal
+Plan Versions select a declared closure and actual Git range explicitly.
+Completion reads current raw Gate proof rather than Plan progress. Empty
+obligations are NOT_APPLICABLE, while missing mappings for declared product
+owners remain UNPROVEN. Historical full-test authorization is no longer a
+general execution rule.
+
+The Review Skill and submit entry now pass explicit Plan/range inputs, retain
+integration freshness checks, and use the original Gap Detector for proof.
+Independent CLI regressions cover staging, path overrides, frozen baselines,
+empty scope and Make forwarding. Mobile mapping changes preserve native runtime
+proof obligations and give the existing Swift packaging tests their own source
+Gate. Coverage regeneration records that declaration; it supplies no simulator
+or release proof.
+Coverage now publishes through the existing external ArtifactSession and
+preserves tracked source. Shared synthetic Provisioner checks retain framework
+proof; concrete Journey sources retain native obligations. The Native Shell
+checker follows its existing capability-bound Feature set, and its own source
+changes select the original static proof producers. No original native
+assertion, explicit completion scope or full-scope obligation is removed.
+
+Complete-command protection for the two Infra self-tests is explicitly owned
+at 60/240 seconds; earlier independent Plan/request caps remain effective.
+The running-command cancellation fixture separates bounded real readiness
+from its unchanged 120ms work window and verifies extinction before fallback
+cleanup. Original startup/descendant cancellation and all lifecycle assertions
+remain required.
 
 ## 2026-11-30 Retained Simulator Shutdown Review
 

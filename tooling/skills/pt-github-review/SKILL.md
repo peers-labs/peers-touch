@@ -163,14 +163,14 @@ tooling/scripts/review/knowledge-match.sh --range <base>...<head> --strict
 tooling/scripts/review/hard-rules.sh --range <base>...<head>
 python3 tooling/scripts/review/code_structure_decision.py prepare --range <base>...<head>
 python3 tooling/scripts/review/code_structure_decision.py verify --range <base>...<head>
-python3 tooling/scripts/execution-plan.py --plan <explicit-plan> --require-complete
-python3 tooling/scripts/acceptance-plan.py --execution-plan <explicit-plan> --completion
+python3 tooling/scripts/execution-plan.py --plan <explicit-plan>
+python3 tooling/scripts/acceptance-plan.py --execution-plan <explicit-plan> --completion --range <base>...HEAD
 ```
 
 For explicit standalone no-Plan work, replace the tracked Plan commands with:
 
 ```bash
-python3 tooling/scripts/execution-plan.py --require-complete --allow-untracked
+python3 tooling/scripts/execution-plan.py --allow-untracked
 node tooling/scripts/local-dev/completion-review.mjs standalone \
   --repo-root "$PWD" \
   --obligations '<json-array>' \
@@ -179,7 +179,9 @@ node tooling/scripts/local-dev/completion-review.mjs standalone \
 
 Do not manufacture a Plan, task record, host authority, or review receipt for
 standalone review. Formal Acceptance remains `NOT RUN/UNPROVEN` unless its
-normal owner produced exact proof.
+normal owner produced exact proof. Plan inspection validates declarations only.
+Completion requires the existing Gap Detector to read current raw Gate evidence
+for the selected range; Plan status and progress tables cannot supply proof.
 
 CI has no machine workspace binding. The PR body must declare every owned Plan
 under `## Execution Plans / 执行计划`; CI passes each path through `--plan` and
@@ -342,9 +344,10 @@ Scripts are evidence producers:
   instead of failing local or CI review.
 - `knowledge-match.sh` finds knowledge entries that must be read and delegates
   changed-path architecture validation to the shared module-governance parser.
-- The formal execution plan schedules Acceptance Gates.
-- `acceptance-plan.py --active-plan` validates actual diff impact and projects
-  the current or completion Gate set without becoming a second plan.
+- The development workflow selects verification mode; the Runner owns scope.
+- `acceptance-plan.py --execution-plan <plan> --range <base>...HEAD`
+  validates actual diff impact and projects an explicit `--closure <id>`,
+  completion, or full set. Plans are optional; hidden discovery is forbidden.
 - `acceptance-validate.py` validates acceptance structure and, with
   `--require-proven`, latest gate evidence.
 - `skill-check.sh` proves review skill structure and fixtures.

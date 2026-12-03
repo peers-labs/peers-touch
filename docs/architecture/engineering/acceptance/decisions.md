@@ -31,7 +31,7 @@
 | D-17 | Runtime Manifest 使用 typed services map 表达完整服务拓扑 | accepted |
 | D-18 | Client 通过 typed binding 引用 Runtime Manifest service | accepted |
 | D-19 | Cleanup后、run finalize前执行只读Evidence Finalizer | accepted |
-| D-20 | Formal Execution Plan owns Acceptance scheduling | accepted |
+| D-20 | Runner owns explicit Acceptance scope; Plan is optional | accepted |
 | D-21 | Multi-Scenario Proof 使用一个 Suite Runtime | accepted |
 | D-22 | Desktop 输入按非侵入式语义与隔离原生证明分级 | accepted |
 | D-23 | Fixed scope continues through explicit bounded requests and original proof | accepted |
@@ -1619,7 +1619,7 @@ Acceptance Infra和Evidence Store的单一职责。
 
 ---
 
-## D-20: Formal Execution Plan Owns Acceptance Scheduling
+## D-20: Runner Owns Explicit Acceptance Scope
 
 **Status**: accepted
 **Date**: 2026-09-12
@@ -1634,24 +1634,31 @@ proof.
 
 ### Decision
 
-The formal execution plan is the sole scheduling owner. It maps its existing
-closure IDs to immediate Gate IDs and declares separate completion and explicit
-full/release sets. Registry planning remains a conservative impact projection
-used to detect undeclared scope.
+The Runner owns the closed requested scope. Registry planning projects impact;
+the development workflow selects its verification mode and focused Gates from
+the actual change. Impact does not upgrade development checks to formal,
+completion, or full release verification.
 
-Plain Acceptance execution resolves the immutable formal Plan binding for the
-current workspace and runs only its current closure. Other active Plans
-synchronized into the repository are ignored. CI must receive an explicit Plan
-input because it has no machine workspace binding. Completion and full
-execution use explicit commands; full execution requires explicit
-release/full-test user intent.
+Plans are optional explicit declarations. With no Plan or manual Gate input,
+the Runner calls the existing diff Planner and closes the declared dependencies.
+Development self-checks explicitly use the development policy and focused Gates.
+When a Plan Version is selected, the caller supplies `--closure` and `--range`;
+completion/full use the Plan's corresponding declared set. The loader never
+invents a baseline from the current HEAD or reads hidden active-plan state.
+Full execution requires explicit current release/full-test user intent.
+
+Formal drift checks include committed, staged, unstaged, and untracked changes.
+Explicit paths must match those real changes. Completion is judged from current
+raw Gate proof and cleanup, not the frozen Plan or a legacy progress table.
+An empty obligation set is `NOT_APPLICABLE`; declared product owners without
+Registry mapping are `UNPROVEN` with `BUSINESS_INJECTION_REQUIRED`.
 
 ### Consequences
 
 - No Acceptance-specific iteration or active-plan state is introduced.
 - Latest Evidence Store pointers cannot select current work.
-- Broad Registry rules can request coverage without automatically launching
-  every expensive environment.
+- Broad Registry rules cannot authorize a wider workflow mode. The caller
+  reviews actual impact and selects the scope before provisioning.
 - Plan creation and review must expose Gate IDs, environments, timing, and
   estimated cost before implementation.
 - A changed path that implies an undeclared Gate fails with

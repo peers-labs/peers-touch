@@ -34,6 +34,9 @@ The public factory validates overlapping roles once, in sorted order, before
 resolving the selected adapter. Different Profiles for the same role fail closed.
 The shared constructor merges non-conflicting role assignments. Registration
 does not resolve an active Profile, infer service topology, or acquire resources.
+The same lazy registration owns adapter identity and constructor policy.
+Importing the registration module must not import all platform adapters;
+exported classes resolve through that registry only when requested.
 
 ## How to detect a recurrence
 

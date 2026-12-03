@@ -40,6 +40,7 @@ class DesktopAcceptanceBuildTests(unittest.TestCase):
         self.tools = directory / "tools"
         self.tools.mkdir()
         self.git_environment = synthetic_git_environment()
+        self.git_environment.pop("PT_ACCEPTANCE_PYTHON", None)
         (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\n")
         (self.root / "Makefile").write_text(
             "export PATH := /usr/bin:/bin:$(PATH)\n"
@@ -548,7 +549,13 @@ print(json.dumps({
 
                 def replace(source, target, *args, **kwargs):
                     if boundary in {"receipt", "outer"} and target == build.state / "receipt.json":
-                        pause("receipt")
+                        if boundary == "outer":
+                            # Start this receipt check after tool initialization.
+                            remaining = build._ends - time.monotonic()
+                            with deadline(min(3, remaining / 2), outer):
+                                pause("receipt")
+                        else:
+                            pause("receipt")
                     return original_replace(source, target, *args, **kwargs)
 
                 outer = ExecutionDeadline("synthetic", "receipt-commit", "work")
@@ -557,8 +564,6 @@ print(json.dumps({
                     stack.enter_context(patch.object(Path, "open", new=open_file))
                     stack.enter_context(patch.object(shutil, "copyfile", new=copy))
                     stack.enter_context(patch.object(os, "replace", new=replace))
-                    if boundary == "outer":
-                        stack.enter_context(deadline(3, outer))
                     if boundary == "normal":
                         self.assertTrue(build.ensure().is_file())
                         self.assertEqual(build.observation["status"], "READY")

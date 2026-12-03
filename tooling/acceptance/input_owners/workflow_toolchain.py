@@ -15,7 +15,9 @@ from typing import Any
 from tooling.acceptance.core.execution_budget import digest
 from tooling.acceptance.core.operation_observer import runner_operation_stream
 from .installed_inputs import executable_input, file_digest, macos_library_inputs, tree_digest
-from .metadata_toolchain import cargo_metadata, fixture_parent, pnpm_metadata
+from .metadata_toolchain import (
+    GOVERNANCE_NODE_IMPORTS, cargo_metadata, fixture_parent, pnpm_metadata,
+)
 from .node_toolchain import node_source_observation
 from .observation_trace import InputOwnerTrace
 
@@ -191,8 +193,7 @@ def workflow_observation(context: dict[str, Any], *, root: Path) -> dict[str, An
         raise ValueError("workflow owner does not own this complete command")
     value = node_source_observation(
         GATE_ID, context, root=root, tools=TOOLS,
-        imports=[{"origin": "tooling/scripts/architecture/module-governance.mjs",
-                  "name": "yaml"}],
+        imports=GOVERNANCE_NODE_IMPORTS,
     )
     trace = InputOwnerTrace(GATE_ID, context)
     with trace.stage("workflow-shell-utilities"):

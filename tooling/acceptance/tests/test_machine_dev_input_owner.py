@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import errno
+import json
+import os
 import socket
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -41,6 +44,29 @@ class MachineDevInputOwnerTest(unittest.TestCase):
         ):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 machine_dev_observation(self.context(**extra), root=ROOT)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS MachineDev owner")
+    def test_static_runner_qualifies_the_complete_catalog_command(self):
+        gate_id = "acceptance-run-static-gate"
+        gate = json.loads((ROOT / "tooling/acceptance/gates.yaml").read_text())["gates"][gate_id]
+        observation = machine_dev_observation(
+            {"gate": {"id": gate_id, **gate}, "source": {"commit": "candidate"},
+             "contextDigest": "candidate"},
+            root=ROOT,
+        )
+        self.assertEqual(observation["gateId"], gate_id)
+        self.assertEqual(observation["ownerId"], OWNER_ID)
+        with tempfile.TemporaryDirectory() as temporary:
+            replacement = Path(temporary) / "make"
+            replacement.write_text("#!/bin/sh\nexit 77\n")
+            replacement.chmod(0o755)
+            with patch.dict(os.environ, {"PATH": temporary + os.pathsep + os.environ["PATH"]}):
+                with self.assertRaisesRegex(ValueError, "script or shim"):
+                    machine_dev_observation(
+                        {"gate": {"id": gate_id, **gate}, "source": {"commit": "candidate"},
+                         "contextDigest": "candidate"},
+                        root=ROOT,
+                    )
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS MachineDev owner")
     def test_real_port_drift_changes_identity_and_preserves_the_listener(self):

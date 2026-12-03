@@ -17,6 +17,12 @@ Framework self-tests prove framework conformance only. Harness observations,
 API success, command exit zero, prerequisite reuse, and Suite lifecycle
 conformance do not substitute for required UI or receiver-visible evidence.
 
+Swift resource packaging has a separate source Feature and Capability in
+`features/mobile-swift-resource-packaging.yaml` and
+`capabilities/mobile-swift-resource-packaging.yaml`. Its Gate is selected for
+packaging script changes. The native Mobile domain profile retains its own
+receiver proof; packaging script tests do not change that profile's proof claim.
+
 ## Ownership Map
 
 - `capabilities/`: business capabilities and required proof.
@@ -63,8 +69,16 @@ selection
 ```
 
 The Runner is the execution authority. Execution Plans are optional inputs:
-use one when a reviewed task supplies an explicit scope, or select Gates,
-completion scope, or full scope directly.
+use one when a reviewed task supplies an explicit scope, or select Gates
+directly. Plan Versions require `--closure <id> --range <base>...HEAD`;
+completion/full require `--execution-plan <plan.md>` and the current range.
+The Plan is a declaration, not completion evidence. Development self-checks use
+`--execution-policy development` and focused Gates. Empty obligations are
+`NOT_APPLICABLE`; unmapped declared product owners require business injection.
+
+`make acceptance-coverage-report` publishes the current projection as the external
+`acceptance-coverage-report` / `report` artifact. It preserves tracked source;
+the committed coverage report is a reviewed declaration snapshot.
 
 ## Setup
 

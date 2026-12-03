@@ -679,6 +679,7 @@ class MobileSimulatorContractTests(unittest.TestCase):
         provisioner = StationAccessNativeProvisioner(
             contract,
             overlay_path=path,
+            station_profiles={"station": "station-four"},
         )
         evidence = FakeEvidenceRun()
         provisioner.bind_evidence_run(evidence)  # type: ignore[arg-type]
@@ -1328,6 +1329,7 @@ class MobileSimulatorContractTests(unittest.TestCase):
         provisioner = MobileSocialIOSSimulatorProvisioner(
             contract,
             overlay_path=path,
+            station_profiles={"station": "station-four"},
         )
         evidence = FakeEvidenceRun()
         provisioner.bind_evidence_run(evidence)  # type: ignore[arg-type]
@@ -2499,6 +2501,7 @@ class MobileSimulatorContractTests(unittest.TestCase):
         provisioner = MobileDirectSimulatorProvisioner(
             contract,
             overlay_path=path,
+            station_profiles={"station": "chat-native-disposable-station"},
         )
         evidence = FakeEvidenceRun()
         provisioner.bind_evidence_run(evidence)  # type: ignore[arg-type]

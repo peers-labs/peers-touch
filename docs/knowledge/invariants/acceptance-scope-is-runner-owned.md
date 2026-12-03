@@ -37,6 +37,20 @@ Standalone manual Gate selection remains explicit. The exact entry contract
 is defined in `acceptance/design.md §1`, principle 10.
 The Gap Detector resolves changed paths plus its explicit or
 canonical Plan and run inputs directly.
+Formal Plan Version selection names the closure and real Git range explicitly;
+staged, unstaged and untracked changes cannot disappear from drift checks.
+Explicit paths only validate that range. An empty obligation set is
+`NOT_APPLICABLE`, never `PROVEN`; declared Feature owners missing Registry
+mapping remain `UNPROVEN` with `BUSINESS_INJECTION_REQUIRED`.
+The Gap Detector also rebuilds the selected mode's prerequisite closure from
+the current formal plan. A cached projection cannot replace those obligations;
+`candidate_gates` records diff impact and does not prove completion or full scope.
+Submit passes the generated Plan and its CI Runner's exact emitted ArtifactRef
+to Reporter. The final Gap Detector uses that Plan and the explicitly supplied
+complete original Run, or the current CI Run if none was supplied. Invalid
+explicit proof blocks submission; latest pointers do not bind submit inputs.
+Gap's historical proof check cannot replace Runner's current-input and
+prerequisite validation for fixed-session reuse.
 
 No separate Acceptance Admission state, adapter, Development Session, task
 record, or Hook receipt may select or authorize the scope. Functional
@@ -62,6 +76,11 @@ weakening Gate assertions, current-source evidence, or runtime admission.
 - `python3 -m unittest tooling.acceptance.tests.test_e2e_preflight` verifies
   manual execution, owner repair, child scope, mode separation and pure preview.
 - `python3 tooling/scripts/acceptance-gap-detect-test.py` passes.
+- `python3 tooling/scripts/acceptance-flow-consistency-test.py` verifies real
+  formal CLI selection, staged drift, frozen baselines, Make forwarding,
+  empty obligations and missing business injection in independent Git repos.
+  Submit cases use the real Reporter, reject missing or incomplete original
+  proof, and preserve complete obligations beyond the current CI tier.
 - `rg -n 'acceptance[_-]admission|require_acceptance_admission' tooling`
   finds no live implementation or import.
 - Broad Acceptance with no executable selected Gate fails before a run begins.

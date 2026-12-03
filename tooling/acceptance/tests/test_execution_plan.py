@@ -9,12 +9,10 @@ from pathlib import Path
 from unittest import mock
 
 from tooling.acceptance.core.execution_plan import (
-    PLAN_COMPLETE,
     PLAN_INPUT_REQUIRED,
     PLAN_INVALID,
     ExecutionPlanError,
     changed_paths_for_plan,
-    closure_status_is_complete,
     discover_active_plan,
     load_formal_plan,
     workspace_id,
@@ -117,12 +115,6 @@ def plan_text(
 
 
 class ExecutionPlanTest(unittest.TestCase):
-    def test_completion_accepts_plan_version_and_legacy_statuses(self) -> None:
-        self.assertTrue(closure_status_is_complete("done"))
-        self.assertTrue(closure_status_is_complete("completed"))
-        self.assertTrue(closure_status_is_complete("completed with evidence"))
-        self.assertFalse(closure_status_is_complete("in_progress"))
-
     def test_ci_requires_explicit_plan_input(self) -> None:
         repo_root = Path(__file__).resolve().parents[3]
         environment = dict(os.environ)
@@ -410,10 +402,11 @@ class ExecutionPlanTest(unittest.TestCase):
                     "apps/station/unrelated.go\n"
                 ),
                 "docs/architecture/engineering/development-workflow/design.md\n",
+                "",
                 "apps/desktop/untracked.ts\n",
             ],
         ):
-            paths = changed_paths_for_plan(Path("/repo"), plan)
+            paths = changed_paths_for_plan(Path("/repo"), plan, diff_range="base..HEAD")
 
         self.assertEqual(
             paths,
@@ -432,12 +425,14 @@ class ExecutionPlanTest(unittest.TestCase):
                 ),
                 "docs/architecture/engineering/development-workflow/design.md\n",
                 "apps/desktop/untracked.ts\n",
+                "",
             ],
         ):
             completion_paths = changed_paths_for_plan(
                 Path("/repo"),
                 plan,
                 "completion",
+                diff_range="base..HEAD",
             )
 
         self.assertEqual(
@@ -476,7 +471,7 @@ class ExecutionPlanTest(unittest.TestCase):
         self.assertIsNone(plan.current_closure)
         with self.assertRaises(ExecutionPlanError) as raised:
             plan.gate_ids("closure")
-        self.assertEqual(raised.exception.code, PLAN_COMPLETE)
+        self.assertEqual(raised.exception.code, PLAN_INPUT_REQUIRED)
 
     def test_loads_current_closure_and_gate_sets(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -545,7 +540,7 @@ class ExecutionPlanTest(unittest.TestCase):
         self.assertIsNone(plan.current_closure)
         with self.assertRaises(ExecutionPlanError) as raised:
             plan.gate_ids("closure")
-        self.assertEqual(raised.exception.code, PLAN_COMPLETE)
+        self.assertEqual(raised.exception.code, PLAN_INPUT_REQUIRED)
 
     def test_active_plan_discovery_requires_an_explicit_plan(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

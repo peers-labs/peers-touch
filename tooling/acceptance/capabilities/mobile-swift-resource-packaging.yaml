@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "capabilities": [
+    {
+      "id": "mobile-swift-resource-packaging",
+      "domain": "mobile",
+      "direction": "acceptance_validates_product",
+      "features": ["mobile-swift-resource-packaging"],
+      "required_gates": ["mobile-swift-resource-packaging-source"],
+      "synthetic_paths": [
+        "apps/mobile/src-tauri/gen/apple/scripts/copy-swift-resources.mjs"
+      ],
+      "evidence": {
+        "truth_sources": ["Swift resource packaging script and current linked Cargo target resources"],
+        "proven_by": ["mobile-swift-resource-packaging-source"],
+        "proven_scope": ["current linked resources copied to the app bundle and invalid packaging inputs rejected"],
+        "unproven_scope": ["simulator, physical-device and native product journeys"]
+      }
+    }
+  ]
+}

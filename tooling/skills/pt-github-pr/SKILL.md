@@ -38,7 +38,6 @@ Classify the current worktree without requiring a Plan:
 
 ```bash
 python3 tooling/scripts/execution-plan.py \
-  --require-complete \
   --allow-untracked
 ```
 
@@ -69,6 +68,11 @@ make review-submit REVIEW_BASE=origin/master \
   INTEGRATION_PLAN=<external-plan> INTEGRATION_RESULTS=<external-results> \
   INTEGRATION_REVIEW=<external-independent-review>
 ```
+
+If the selected completion scope includes non-CI Gates, pass
+`ACCEPTANCE_RUN=<original-complete-run.json>` from the existing Runner. The
+Gap Detector checks that original current-source proof after CI execution;
+the CI aggregate alone cannot prove Gates it did not run.
 
 This pipeline generates quality evidence, runs strict review framework checks,
 validates acceptance structure, plans acceptance gates, runs selected `ci-*`

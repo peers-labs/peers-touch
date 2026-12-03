@@ -253,6 +253,7 @@ class AcceptanceGapDetectorTests(EvidenceFixture, unittest.TestCase):
             MODULE.REPO_ROOT,
             formal_plan,
             "closure",
+            diff_range=None,
         )
 
     def test_formal_closure_rejects_identity_mismatch(self) -> None:
@@ -298,27 +299,27 @@ class AcceptanceGapDetectorTests(EvidenceFixture, unittest.TestCase):
     def test_completion_and_full_plans_keep_broad_range_scope(self) -> None:
         for mode in ("completion", "full"):
             with self.subTest(mode=mode):
-                self.assertIsNone(
+                formal = SimpleNamespace(
+                    plan_id="PLAN-1", current_task_id=None,
+                    current_closure=None, workspace_id="workspace-1",
+                )
+                with patch.object(MODULE, "load_formal_plan", return_value=formal), patch.object(
+                    MODULE, "changed_paths_for_plan",
+                    return_value=["src/a.ts", "src/future-task.ts"],
+                ) as scoped:
+                    paths = MODULE.formal_closure_paths({
+                        "execution": {"mode": mode, "formalPlan": "docs/plan.md",
+                                      "planId": "PLAN-1", "workspaceId": "workspace-1",
+                                      "range": "BASE..HEAD"},
+                    })
+                self.assertEqual(paths, ["src/a.ts", "src/future-task.ts"])
+                scoped.assert_called_once_with(
+                    MODULE.REPO_ROOT, formal, mode, diff_range="BASE..HEAD",
+                )
+                with self.assertRaises(MODULE.DetectorError):
                     MODULE.formal_closure_paths(
                         {"execution": {"mode": mode}}
                     )
-                )
-                with patch.object(
-                    MODULE,
-                    "changed_paths",
-                    return_value=["src/a.ts", "src/future-task.ts"],
-                ):
-                    paths = MODULE.resolve_changed_paths(
-                        "BASE..HEAD",
-                        [],
-                        MODULE.formal_closure_paths(
-                            {"execution": {"mode": mode}}
-                        ),
-                    )
-                self.assertEqual(
-                    paths,
-                    ["src/a.ts", "src/future-task.ts"],
-                )
 
     def test_stale_plan_paths_fail_closed(self) -> None:
         report = MODULE.detect(

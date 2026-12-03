@@ -1155,28 +1155,31 @@ def load_plan(
     execution_mode: str = "closure",
     execution_plan_path: Path | None = None,
     *,
-    diff_range: str = "HEAD",
+    diff_range: str | None = None,
+    closure: str | None = None,
     changed_files: list[str] | None = None,
     catalog_root: Path | None = None,
 ) -> tuple[dict[str, Any], Any]:
+    if execution_mode != "closure" and execution_plan_path is None:
+        raise SystemExit("completion/full requires an explicit --execution-plan")
     if path is not None:
         if not path.is_file():
             raise SystemExit(f"acceptance plan {str(path)!r} does not exist")
         return json.loads(path.read_text(encoding="utf-8")), str(path)
-    if execution_mode != "closure" and execution_plan_path is None:
-        raise SystemExit("completion/full requires an explicit --execution-plan")
     command = [
         sys.executable,
         "tooling/scripts/acceptance-plan.py",
     ]
     if catalog_root is not None:
         command.extend(["--root", str(catalog_root)])
-    if execution_plan_path is None:
-        command.extend(["--range", diff_range])
-        for changed_file in changed_files or []:
-            command.extend(["--changed-file", changed_file])
+    if diff_range is not None or execution_plan_path is None:
+        command.extend(["--range", diff_range or "HEAD"])
+    for changed_file in changed_files or []:
+        command.extend(["--changed-file", changed_file])
     if execution_plan_path is not None:
         command.extend(["--execution-plan", str(execution_plan_path)])
+    if closure is not None:
+        command.extend(["--closure", closure])
     if execution_mode == "completion":
         command.append("--completion")
     elif execution_mode == "full":
@@ -2517,6 +2520,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--plan")
     parser.add_argument("--execution-plan")
+    parser.add_argument("--closure", help="select a declared formal closure")
     parser.add_argument("--range", dest="diff_range", help="Git diff range for incremental selection (default: HEAD)")
     parser.add_argument("--changed-file", action="append", default=[], help="explicit changed path for incremental selection; repeat as needed")
     parser.add_argument("--gates", default="tooling/acceptance/gates.yaml", help="Gate Catalog path")
@@ -2569,13 +2573,21 @@ def main() -> int:
     parser.add_argument("--candidate-ref-out")
     parser.add_argument("--candidate-manifest-sha-out")
     args = parser.parse_args()
-    diff_selection = args.diff_range is not None or bool(args.changed_file)
+    diff_selection = not args.execution_plan and (
+        args.diff_range is not None or bool(args.changed_file)
+    )
+    if args.execution_plan and (args.plan or args.all_gates):
+        raise SystemExit("--execution-plan cannot be combined with --plan or --all-gates")
+    if args.closure and (not args.execution_plan or args.completion or args.full):
+        raise SystemExit("--closure requires --execution-plan in closure mode")
     if diff_selection and (
         args.plan or args.execution_plan or args.all_gates
         or args.completion or args.full or args.run_id or args.allocate_run_id
         or args.resume_session or args.prior_session_manifest
     ):
         raise SystemExit("diff selectors cannot be combined with a plan, full catalog, or fixed session")
+    if (args.completion or args.full) and not args.execution_plan:
+        raise SystemExit("completion/full requires an explicit --execution-plan")
     if (args.repair_record and not args.resume_session) or (
         args.resume_session and (not args.execution_budget or args.dry_run)
     ):
@@ -2757,7 +2769,8 @@ def main() -> int:
                 store,
                 selected_execution_mode,
                 Path(args.execution_plan) if args.execution_plan else None,
-                diff_range=args.diff_range or "HEAD",
+                diff_range=args.diff_range,
+                closure=args.closure,
                 changed_files=args.changed_file,
                 catalog_root=Path(args.gates).parent,
             )
@@ -2828,6 +2841,11 @@ def main() -> int:
                 )
         if candidate_mode and len(gates) != 1:
             raise ExecutionBudgetError("candidate handoff cannot expand prerequisite scope")
+        if plan.get("unmapped_product_paths"):
+            raise EvidenceError(
+                "BUSINESS_INJECTION_REQUIRED: product changes have no Registry mapping: "
+                + json.dumps(plan["unmapped_product_paths"], sort_keys=True)
+            )
         if not gates:
             if (
                 isinstance(plan_source, dict)

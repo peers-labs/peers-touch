@@ -25,8 +25,12 @@
         acceptance-desktop-performance-sampler-static acceptance-desktop-performance-sampler \
         acceptance-desktop-performance-matrix acceptance-settings-single-station
 
-ACCEPTANCE_RANGE ?= HEAD
+ACCEPTANCE_RANGE ?= $(if $(strip $(EXECUTION_PLAN)),,HEAD)
 ACCEPTANCE_PLAN ?=
+EXECUTION_PLAN ?=
+ACCEPTANCE_CLOSURE ?=
+ACCEPTANCE_POLICY ?= acceptance
+ACCEPTANCE_WORK_ITEM ?=
 PT_ACCEPTANCE_PYTHON ?= $(if $(wildcard $(CURDIR)/.local/acceptance/python-venv/bin/python3),$(CURDIR)/.local/acceptance/python-venv/bin/python3,python3)
 export PT_ACCEPTANCE_PYTHON
 ifneq ($(dir $(PT_ACCEPTANCE_PYTHON)),./)
@@ -37,7 +41,11 @@ export PT_ACCEPTANCE_PROFILE := $(PROFILE)
 endif
 ACCEPTANCE_PLAN_OUTPUT_ARG = $(if $(ACCEPTANCE_PLAN),--output "$(ACCEPTANCE_PLAN)",)
 ACCEPTANCE_RUN_PLAN_ARG = $(if $(PLAN),--plan "$(PLAN)",$(if $(ACCEPTANCE_PLAN),--plan "$(ACCEPTANCE_PLAN)",))
-ACCEPTANCE_RUN_SCOPE_ARG = $(if $(strip $(PLAN)$(ACCEPTANCE_PLAN)),,--range "$(ACCEPTANCE_RANGE)")
+ACCEPTANCE_EXECUTION_PLAN_ARG = $(if $(EXECUTION_PLAN),--execution-plan "$(EXECUTION_PLAN)",)
+ACCEPTANCE_CLOSURE_ARG = $(if $(ACCEPTANCE_CLOSURE),--closure "$(ACCEPTANCE_CLOSURE)",)
+ACCEPTANCE_RANGE_ARG = $(if $(strip $(ACCEPTANCE_RANGE)),--range "$(ACCEPTANCE_RANGE)",)
+ACCEPTANCE_RUN_SCOPE_ARG = $(if $(strip $(PLAN)$(ACCEPTANCE_PLAN)),,$(ACCEPTANCE_RANGE_ARG))
+ACCEPTANCE_WORK_ITEM_ARG = $(if $(ACCEPTANCE_WORK_ITEM),--work-item "$(ACCEPTANCE_WORK_ITEM)",)
 ACCEPTANCE_DRIVER_BINARY ?= .local/acceptance/bin/peers-touch-desktop
 CELL ?= desktop-linux-native
 CELL_GATE ?= runtime-cell-preflight
@@ -70,13 +78,13 @@ acceptance-cell-stop:
 	python3 tooling/scripts/acceptance-cell.py stop --cell "$(CELL)"
 
 acceptance-plan:
-	python3 tooling/scripts/acceptance-plan.py --root tooling/acceptance --range "$(ACCEPTANCE_RANGE)" $(ACCEPTANCE_PLAN_OUTPUT_ARG)
+	python3 tooling/scripts/acceptance-plan.py --root tooling/acceptance $(ACCEPTANCE_RANGE_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_PLAN_OUTPUT_ARG)
 
 acceptance-plan-self:
 	python3 tooling/scripts/acceptance-plan.py --root tooling/acceptance --self-check $(ACCEPTANCE_PLAN_OUTPUT_ARG)
 
 acceptance-run:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG)
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG)
 
 # Explicit Settings regression scope; topology levels are not fixed domain menus.
 acceptance-settings-single-station:
@@ -90,28 +98,30 @@ acceptance-settings-single-station:
 		$(if $(filter 1 true,$(DRY_RUN)),--dry-run,)
 
 acceptance-run-completion:
-	python3 tooling/scripts/acceptance-run.py --completion
+	@test -n "$(EXECUTION_PLAN)" || { echo "EXECUTION_PLAN is required; set ACCEPTANCE_RANGE to the current source range" >&2; exit 2; }
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_RANGE_ARG) --completion
 
 acceptance-run-full:
-	python3 tooling/scripts/acceptance-run.py --full
+	@test -n "$(EXECUTION_PLAN)" || { echo "EXECUTION_PLAN is required; set ACCEPTANCE_RANGE to the current source range" >&2; exit 2; }
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_RANGE_ARG) --full
 
 acceptance-run-ci:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier ci-structure --tier ci-cheap
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG) --tier ci-structure --tier ci-cheap
 
 acceptance-run-local-evidence:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier local-evidence
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG) --tier local-evidence
 
 acceptance-run-env-evidence:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier env-evidence
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG) --tier env-evidence
 
 acceptance-run-nightly:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --tier nightly
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG) --tier nightly
 
 acceptance-report:
-	python3 tooling/scripts/acceptance-report.py
+	python3 tooling/scripts/acceptance-report.py $(ACCEPTANCE_RUN_PLAN_ARG) $(if $(ACCEPTANCE_RUN),--run "$(ACCEPTANCE_RUN)",)
 
 acceptance:
-	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG)
+	python3 tooling/scripts/acceptance-run.py $(ACCEPTANCE_RUN_PLAN_ARG) $(ACCEPTANCE_EXECUTION_PLAN_ARG) $(ACCEPTANCE_CLOSURE_ARG) $(ACCEPTANCE_RUN_SCOPE_ARG) --execution-policy "$(ACCEPTANCE_POLICY)" $(ACCEPTANCE_WORK_ITEM_ARG)
 
 acceptance-validate:
 	python3 tooling/scripts/acceptance-validate.py $(if $(DOMAIN),--domain $(DOMAIN),)

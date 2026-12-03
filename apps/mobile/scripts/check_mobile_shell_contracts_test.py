@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -18,6 +22,54 @@ if SPEC is None or SPEC.loader is None:
     raise RuntimeError(f"Unable to load Mobile Shell checker: {CHECKER_PATH}")
 CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
+
+class MobileFeatureCatalogTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        (self.root / "features").mkdir()
+        self.capabilities = CHECKER.load_json(
+            CHECKER.ACCEPTANCE_ROOT / "capabilities/mobile.yaml"
+        )["capabilities"]
+        for identity in CHECKER.EXPECTED_FEATURES:
+            shutil.copyfile(
+                CHECKER.ACCEPTANCE_ROOT / "features" / f"{identity}.yaml",
+                self.root / "features" / f"{identity}.yaml",
+            )
+
+    def test_standalone_packaging_does_not_expand_native_shell_contract(self) -> None:
+        shutil.copyfile(
+            CHECKER.ACCEPTANCE_ROOT / "features/mobile-swift-resource-packaging.yaml",
+            self.root / "features/mobile-swift-resource-packaging.yaml",
+        )
+        CHECKER.validate_mobile_feature_ids(self.capabilities, self.root)
+
+    def test_missing_native_capability_feature_is_rejected(self) -> None:
+        capabilities = json.loads(json.dumps(self.capabilities))
+        for capability in capabilities:
+            if "mobile-station-trust" in capability.get("features", []):
+                capability["features"].remove("mobile-station-trust")
+        with self.assertRaisesRegex(ValueError, "Mobile Feature IDs differ"):
+            CHECKER.validate_mobile_feature_ids(capabilities, self.root)
+
+    def test_unknown_native_capability_feature_is_rejected(self) -> None:
+        capabilities = json.loads(json.dumps(self.capabilities))
+        capabilities[0]["features"].append("mobile-unknown-native")
+        (self.root / "features/mobile-unknown-native.yaml").write_text(
+            '{"id":"mobile-unknown-native"}\n', encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "Mobile Feature IDs differ"):
+            CHECKER.validate_mobile_feature_ids(capabilities, self.root)
+
+    def test_missing_or_mismatched_native_feature_file_is_rejected(self) -> None:
+        path = self.root / "features/mobile-station-trust.yaml"
+        path.write_text('{"id":"unrelated"}\n', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Mobile Feature identity differs"):
+            CHECKER.validate_mobile_feature_ids(self.capabilities, self.root)
+        path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            CHECKER.validate_mobile_feature_ids(self.capabilities, self.root)
 
 
 class DeepLinkEmissionPartitionTest(unittest.TestCase):
@@ -210,6 +262,41 @@ class CheckerCliTest(unittest.TestCase):
         arguments = CHECKER.parse_arguments(["--", "--hard-cut"])
 
         self.assertTrue(arguments.hard_cut)
+
+
+class StaticGateCommandTest(unittest.TestCase):
+    def check_commands(self, hard_cut: bool) -> None:
+        from tooling.acceptance.gates.mobile.contract_static import (
+            MobileContractStaticGate,
+        )
+
+        completed = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with patch(
+            "tooling.acceptance.gates.mobile.contract_static.subprocess.run",
+            return_value=completed,
+        ) as run:
+            result = MobileContractStaticGate(hard_cut=hard_cut).run()
+
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(len(commands), 3)
+        self.assertEqual(commands[0], [
+            "python3", "-m", "unittest",
+            "apps/mobile/scripts/check_mobile_shell_contracts_test.py",
+        ])
+        checker = ["pnpm", "--dir", "apps/mobile", "run", "check:mobile-shell-contracts"]
+        self.assertEqual(commands[1], checker + (["--", "--hard-cut"] if hard_cut else []))
+        self.assertEqual(commands[2][:6], [
+            "pnpm", "--dir", "apps/mobile", "exec", "vitest", "run",
+        ])
+        self.assertEqual(len(commands[2][6:]), 6)
+        self.assertNotIn("--hard-cut", commands[2])
+        self.assertEqual(result["mode"], "hard-cut" if hard_cut else "contract")
+
+    def test_contract_mode_preserves_all_three_source_checks(self) -> None:
+        self.check_commands(False)
+
+    def test_hard_cut_option_only_reaches_the_checker(self) -> None:
+        self.check_commands(True)
 
 
 class RetiredMobileChatRouteTest(unittest.TestCase):

@@ -17,7 +17,8 @@ from unittest.mock import Mock, patch
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from tooling.acceptance.core import ArtifactRef, CanonicalResultTuple, EvidenceStore
+from tooling.acceptance.core import ArtifactRef, CanonicalResultTuple, EvidenceStore, source_identity
+from tooling.acceptance.tests.synthetic_git import run_synthetic_git, synthetic_git_environment
 def load_module() -> Any:
     script = Path(__file__).with_name("acceptance-coverage-report.py")
     spec = importlib.util.spec_from_file_location(
@@ -83,6 +84,78 @@ class AcceptanceCoverageEvidenceTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "invalid number"):
             self.module.load_json_or_yaml(gates_path)
+
+    def _prepare_report_repository(self) -> dict[str, str]:
+        environment = synthetic_git_environment()
+        for key in ("PT_ACCEPTANCE_WORKSPACE_ID", "PT_ACCEPTANCE_GATE_ID", "PT_ACCEPTANCE_RUN_ID"):
+            environment.pop(key, None)
+        environment["PT_ACCEPTANCE_ARTIFACT_ROOT"] = str(self.artifact_root)
+        acceptance = self.worktree / "tooling/acceptance"
+        for name in ("features", "capabilities"):
+            (acceptance / name).mkdir(parents=True)
+        (acceptance / "gates.yaml").write_text('{"gates":{}}\n', encoding="utf-8")
+        (acceptance / "features/example.yaml").write_text(
+            '{"id":"example","product_area":"example","required_gates":[]}\n', encoding="utf-8",
+        )
+        snapshot = self.worktree / "docs/architecture/engineering/acceptance/coverage-report.md"
+        snapshot.parent.mkdir(parents=True)
+        snapshot.write_text("reviewed documentation snapshot\n", encoding="utf-8")
+        run_synthetic_git(self.worktree, "init", "-q", environment=environment)
+        run_synthetic_git(self.worktree, "add", ".", environment=environment)
+        run_synthetic_git(
+            self.worktree, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "coverage fixture", environment=environment,
+        )
+        return environment
+
+    def _report_paths(self):
+        from contextlib import ExitStack
+        stack = ExitStack()
+        acceptance = self.worktree / "tooling/acceptance"
+        for name, value in {
+            "REPO_ROOT": self.worktree, "ACCEPTANCE_ROOT": acceptance,
+            "FEATURES_DIR": acceptance / "features",
+            "CAPABILITIES_DIR": acceptance / "capabilities",
+            "GATES_FILE": acceptance / "gates.yaml",
+        }.items():
+            stack.enter_context(patch.object(self.module, name, value))
+        return stack
+
+    def test_report_publishes_external_artifact_without_changing_source(self) -> None:
+        environment = self._prepare_report_repository()
+        with self._report_paths(), patch.dict(os.environ, environment, clear=True):
+            before = source_identity(self.worktree)
+            self.assertEqual(self.module.main(), 0)
+            self.assertEqual(source_identity(self.worktree), before)
+            store = EvidenceStore(self.artifact_root, worktree=self.worktree)
+            reference = store.latest_artifact_ref("acceptance-coverage-report", "report")
+            report = store.resolve(reference)
+            self.assertTrue(report.is_relative_to(self.artifact_root.resolve()))
+            self.assertIn("`example`", report.read_text(encoding="utf-8"))
+            manifest = store.latest("acceptance-coverage-report")
+            self.assertEqual(manifest["source"], before)
+            self.assertEqual(manifest["result"]["proofStatus"], "NOT_APPLICABLE")
+            snapshot = self.worktree / "docs/architecture/engineering/acceptance/coverage-report.md"
+            self.assertEqual(snapshot.read_text(encoding="utf-8"), "reviewed documentation snapshot\n")
+
+    def test_source_drift_during_publication_cannot_publish_latest(self) -> None:
+        from tooling.acceptance.core import ArtifactSession
+        environment = self._prepare_report_repository()
+        write_bytes = ArtifactSession.write_bytes
+
+        def write_then_change_source(session, *args, **kwargs):
+            reference = write_bytes(session, *args, **kwargs)
+            (self.worktree / "tooling/acceptance/features/example.yaml").write_text(
+                '{"id":"changed","required_gates":[]}\n', encoding="utf-8",
+            )
+            return reference
+
+        with self._report_paths(), patch.dict(os.environ, environment, clear=True), patch.object(
+            ArtifactSession, "write_bytes", new=write_then_change_source,
+        ):
+            self.assertEqual(self.module.main(), 1)
+            store = EvidenceStore(self.artifact_root, worktree=self.worktree)
+            self.assertIsNone(store._latest_pointer("acceptance-coverage-report", required=False))
 
     def _has_evidence(
         self,

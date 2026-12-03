@@ -39,6 +39,14 @@ class AgentIntegrationTests(unittest.TestCase):
             for root in roots for path in root.rglob("*") if path.is_file()
             and not path.name.endswith((".test.mjs", "_test.py"))
         ]
+        for name in (
+            "ui-surface-authority.mjs", "ui-surface-adapters.mjs",
+            "ui-surface-source.mjs", "ui-surface-styles.mjs", "ui-surface-philosophy.mjs",
+        ):
+            path = REPO_ROOT / "tooling/scripts/review" / name
+            fixture_files.append(
+                (path.relative_to(REPO_ROOT), path.read_bytes(), path.stat().st_mode & 0o777)
+            )
 
         cls.shared = tempfile.TemporaryDirectory(prefix="pt integration source ")
         cls.fixture = Path(cls.shared.name) / "template"
@@ -58,8 +66,18 @@ class AgentIntegrationTests(unittest.TestCase):
             destination.chmod(mode)
         dependencies = cls.fixture / "node_modules"
         dependencies.mkdir()
-        (dependencies / "yaml").symlink_to(
-            REPO_ROOT / "node_modules/yaml", target_is_directory=True
+        for name in ("yaml", "postcss", "postcss-selector-parser"):
+            (dependencies / name).symlink_to(
+                REPO_ROOT / "node_modules" / name, target_is_directory=True
+            )
+        typescript_manifest = subprocess.run(
+            ["node", "-e",
+             "const r=require('node:module').createRequire(process.cwd()+'/apps/desktop/package.json');"
+             "process.stdout.write(r.resolve('typescript/package.json'));"],
+            cwd=REPO_ROOT, check=True, capture_output=True, text=True, timeout=5,
+        ).stdout
+        (dependencies / "typescript").symlink_to(
+            Path(typescript_manifest).parent, target_is_directory=True,
         )
         # A synthetic repository owns its hooks. Global developer hooks may
         # launch this real workspace's tooling and cannot qualify the fixture.

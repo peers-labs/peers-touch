@@ -31,11 +31,17 @@ Acceptance matrix. Before versioning or tagging:
 
 ```bash
 python3 tooling/scripts/execution-plan.py \
-  --plan <completed-execution-plan> \
-  --require-complete
+  --plan <completed-execution-plan>
+python3 tooling/scripts/acceptance-plan.py \
+  --execution-plan <completed-execution-plan> \
+  --range <release-base>...HEAD --full \
+  --output <external-full-projection.json>
 python3 tooling/scripts/acceptance-run.py \
   --execution-plan <completed-execution-plan> \
-  --full
+  --range <release-base>...HEAD --full
+python3 tooling/scripts/acceptance-gap-detect.py \
+  --plan <external-full-projection.json> \
+  --claim "Current source is ready for release"
 ```
 
 Do not infer release intent from a completed plan, merged PR, available runtime
