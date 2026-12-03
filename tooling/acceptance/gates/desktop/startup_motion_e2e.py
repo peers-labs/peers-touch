@@ -206,6 +206,7 @@ class StartupMotionGate(AcceptanceGate):
             session.execute_script(DOM_OBSERVER)
             view = DesktopOAuthNativeGate.sign_in_with_password(
                 session, "alice@p.t", DEV_ACCOUNT_PASSWORD,
+                station_url=selected.manifest["services"]["station"]["endpoint"],
             )
             self.assert_condition("fresh_login_retains_pin_decision", view == "set-pin", view)
             wait_surface(session, '[data-ui-surface="auth"][data-view="set-pin"]')

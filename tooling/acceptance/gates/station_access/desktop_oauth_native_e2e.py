@@ -604,13 +604,73 @@ class DesktopOAuthNativeGate(AcceptanceGate):
 
     @staticmethod
     def sign_in_with_password(
-        session: TauriSession, account: str, password: str,
+        session: TauriSession, account: str, password: str, *,
+        station_url: str | None = None,
     ) -> str:
         """Submit real controls; return the visible decision without skipping PIN."""
         wait = DesktopOAuthNativeGate._wait_for_displayed
         view = session.execute_script(
             "return document.querySelector('[data-ui-surface=auth]')?.dataset.view"
         )
+        if station_url is not None:
+            parsed = urlparse(station_url)
+            if parsed.scheme not in {"http", "https"} or parsed.hostname in {
+                None, "localhost", "127.0.0.1", "::1",
+            }:
+                raise GateError("Password preparation requires the verified remote Station endpoint")
+            expected = station_url.rstrip("/")
+            if view == "station-add":
+                session.semantic_replace_text(wait(
+                    session, '[data-auth-focus="address"]', timeout=20,
+                ), station_url)
+                session.semantic_click(wait(
+                    session, '[data-action-id="auth.check-station"]', timeout=20,
+                ))
+                view = wait(
+                    session, '[data-ui-surface="auth"][data-view="stations"],'
+                    '[data-ui-surface="auth"][data-view="station-preview"]', timeout=30,
+                ).get_attribute("data-view")
+            if view == "stations":
+                matches = [
+                    row for row in session.find_elements(".ptc-auth-station-row")
+                    if (row.find_element("css selector", ".ptc-auth-row-text > span")
+                        .get_attribute("title") or "").rstrip("/") == expected
+                ]
+                station_ids = {
+                    (row.get_attribute("data-action-id") or "")
+                    .partition("auth.station.")[2].partition(".")[0]
+                    for row in matches
+                }
+                if len(station_ids) != 1 or "" in station_ids:
+                    raise GateError(
+                        f"Verified endpoint must identify one visible Station; found {len(station_ids)}"
+                    )
+                # Native discovery verifies every route and orders Direct first.
+                # Multiple routes for that one Station retain their distinct rows.
+                session.semantic_click(matches[0])
+                wait(session, '[data-ui-surface="auth"][data-view="station-preview"]', timeout=30)
+                view = "station-preview"
+            if view == "station-preview":
+                address = wait(session, ".ptc-auth-address", timeout=20).get_attribute("title")
+                if (address or "").rstrip("/") != expected:
+                    raise GateError("Station preview differs from the verified endpoint")
+                use_station = session.find_elements('[data-action-id="auth.use-station"]')
+                session.semantic_click(use_station[0] if use_station else wait(
+                    session, '[data-action-id="auth.add-confirm"]', timeout=20,
+                ))
+                view = wait(
+                    session, '[data-ui-surface="auth"][data-view="station-added"],'
+                    '[data-ui-surface="auth"][data-view="signin"],'
+                    '[data-ui-surface="auth"][data-view="accounts"]', timeout=30,
+                ).get_attribute("data-view")
+            if view == "station-added":
+                session.semantic_click(wait(
+                    session, '[data-action-id="auth.station-continue"]', timeout=20,
+                ))
+                view = wait(
+                    session, '[data-ui-surface="auth"][data-view="signin"],'
+                    '[data-ui-surface="auth"][data-view="accounts"]', timeout=30,
+                ).get_attribute("data-view")
         if view == "accounts":
             session.semantic_click(wait(
                 session, '[data-action-id="auth.other-account"]', timeout=20,
