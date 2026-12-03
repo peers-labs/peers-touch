@@ -44,6 +44,8 @@ window with empty space. Geometry is owned by the native shell
   size**, persisted in logical pixels under config storage
   (`window/geometry.json`); with no saved value it falls back to **1200×800**.
   Only a resolved account/PIN gate selects **360×640**.
+  Fresh login retains that mounted surface for set/relink/skip PIN; completing
+  the decision admits the ready transition.
 - Native geometry follows a critically damped spring. Each frame uses the
   current outer-frame center: `x = centerX - width / 2`,
   `y = centerY - height / 2`. Retargeting retains the observed size and current

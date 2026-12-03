@@ -294,23 +294,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-d5f1e680ccc253170ae2a26b",
-        "revision": 27,
+        "revision": 29,
         "request": "修复 Desktop 启动和有效会话恢复时的窗口跳动；检查期间保留当前外框，使用固定中心的临界阻尼运动，保留同一个加载实例和用户尺寸记忆。",
         "requestRef": "desktop-startup-center-20261203",
         "review": {
-          "sourceDigest": "95a2c2a3adf02b690802873ba8a1aac84a7b9f88d4e2ff9c348befd38968fcf7",
-          "evidence": "/tmp/pt-auth-agent-prototype/accounts-light.png 已打开核对现有账号原型；/tmp/pt-auth-agent-prototype/result.json 保留既有原型交互证据。/tmp/pt-desktop-startup-center-probe.log 是 AppKit 中心测量。用户确认：可以，不要打补丁。原型布局不改；Native 启动运动待本轮实测。",
-          "target": "保留现有 AuthSurface 布局；在其原生宿主实现检查不缩窗、固定中心弹簧运动、连续加载与纯用户尺寸记忆，按 Auth Desktop §2.1 验证。"
+          "sourceDigest": "57a1406126958130290ad5bdc60acad1fdc88e822ed5f45b075b02615200b519",
+          "evidence": "/tmp/pt-auth-agent-prototype/accounts-light.png",
+          "target": "保持已确认 Auth 布局与 PIN 选择；只由原生窗口 owner 实施固定重心弹簧，启动检查和登出复用一层 Loading。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "user:shuxian",
-        "request": "可以，不要打补丁",
-        "evidence": "本会话用户确认前一轮提出的固定中心原生窗口运动、检查期保留尺寸及单一加载生命周期方案；既有 AuthSurface 布局沿用。",
-        "sourceDigest": "95a2c2a3adf02b690802873ba8a1aac84a7b9f88d4e2ff9c348befd38968fcf7",
+        "by": "agent:GPT6",
+        "request": "沿用用户“可以，不要打补丁”的固定中心启动方案；复核后保留既有 PIN 设置/重连/跳过交互，更新合同的一处阶段误分类。",
+        "evidence": "/tmp/pt-auth-agent-prototype/accounts-light.png；useLoginController.ts 的 continueAfterFreshAuth 与 completeLogin 调用链。",
+        "sourceDigest": "57a1406126958130290ad5bdc60acad1fdc88e822ed5f45b075b02615200b519",
         "feedbackId": "feedback-d5f1e680ccc253170ae2a26b",
-        "prototypeId": "desktop-shell"
+        "prototypeId": "desktop-shell",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/auth/desktop.md"
+          ],
+          "sourceDigest": "f9319cbcfeffc168f5ed83f4b237461780bf7661d0a186cf7d1c33672d17e316",
+          "judgment": "现有共享 AuthSurface 布局、Logo、控件和 PIN 选择均沿用。启动检查保持当前外框；原生 owner 在固定中心作临界阻尼运动，同一 HTML Loading 延续到目的页绘制。authenticatedPendingCompletion 必须留在原有 AuthSurface，保全 PIN set/relink/skip 后的完成动作。此次只纠正宿主投影与合同，符合现行宪章的流程连续性、唯一 owner、减法和低学习成本要求；不把静态或算法检查计作原生产品证明。"
+        }
       }
     },
     {

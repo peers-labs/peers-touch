@@ -375,7 +375,6 @@ export function appStateFromIdentity(phase: IdentityPhase): AppState {
     phase.kind === 'booting'
     || phase.kind === 'checkingLaunchContext'
     || phase.kind === 'resolvingSession'
-    || phase.kind === 'authenticatedPendingCompletion'
     || phase.kind === 'accessGateChainPending'
     || phase.kind === 'loggingOut'
   ) {

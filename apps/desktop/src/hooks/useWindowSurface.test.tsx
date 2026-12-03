@@ -77,6 +77,21 @@ it('keeps loading through every undecided identity phase without choosing compac
   expect(native.ready).not.toHaveBeenCalled();
 });
 
+it('keeps the auth surface mounted for the fresh login PIN decision', async () => {
+  await render('onboarding'); await paint(); await paint(); await paint();
+  const destination = document.querySelector('[data-destination="auth"]');
+  const phase: IdentityPhase = {
+    kind: 'authenticatedPendingCompletion',
+    user: { name: 'Alice', email: 'alice@p.t' },
+    readiness: { profile: 'unknown', accountCache: 'unknown', avatar: 'unknown' },
+  };
+  expect(appStateFromIdentity(phase)).toBe('onboarding');
+  await render(appStateFromIdentity(phase));
+  expect(document.querySelector('[data-destination="auth"]')).toBe(destination);
+  expect(native.auth).toHaveBeenCalledTimes(1);
+  expect(native.ready).not.toHaveBeenCalled();
+});
+
 it('mounts the destination only after native confirmation and retains the ring through its paint', async () => {
   let settle!: (value: unknown) => void;
   native.ready.mockReturnValue(new Promise(resolve => { settle = resolve; }));

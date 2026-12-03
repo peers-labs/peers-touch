@@ -71,9 +71,11 @@ loggingOut
 ```
 
 `booting`, `checkingLaunchContext`, `resolvingSession`,
-`authenticatedPendingCompletion`, `accessGateChainPending` and `loggingOut`
+`accessGateChainPending` and `loggingOut`
 project to non-interactive loading. Loading retains the current native frame;
 only a resolved account/PIN gate or ready state selects a new geometry.
+`authenticatedPendingCompletion` retains the mounted auth surface: its
+set/relink/skip PIN decision calls `completeLogin` before ready is permitted.
 `loggingOut` must not
 mount the account gate or start account projection reads until teardown has
 completed.

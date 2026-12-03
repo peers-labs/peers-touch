@@ -88,7 +88,7 @@ def verify_command_dispatch(
         require(slow.get("value") == {"completed": True, "onMainThread": False},
                 f"synchronous wait ran on the native main thread or failed: {slow}")
         result["backgroundExecution"] = True
-        geometry = invoke("native_window_apply_auth_surface")
+        geometry = invoke("native_window_apply_auth_surface", {"input": {"reducedMotion": False}})
         require(geometry.get("ok") is True and geometry.get("value", {}).get("ok") is True,
                 f"native geometry failed after background dispatch: {geometry}")
         result["nativeGeometry"] = geometry["value"]
