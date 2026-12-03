@@ -170,6 +170,16 @@ class StartupMotionGate(AcceptanceGate):
                 {"input": {"reducedMotion": reduced}},
             )
 
+        def wait_native_size(session, width: float, height: float) -> None:
+            start, phase = len(frames.rows), frames.phase
+            WebDriverWait(session.driver, 5, poll_frequency=0.01).until(
+                lambda _: any(
+                    row["phase"] == phase and row["pid"] == session.process_id
+                    and row["bounds"]["Width"] == width and row["bounds"]["Height"] == height
+                    for row in frames.rows[start:]
+                )
+            )
+
         try:
             session = selected.binding.create_bound_session("alice")
             sessions.append(session)
@@ -271,8 +281,11 @@ class StartupMotionGate(AcceptanceGate):
             self.assert_condition("retarget_keeps_user_memory", geometry(session) == remembered)
 
             frames.phase = "reduced-motion"
+            wait_native_size(session, remembered["width"], remembered["height"])
             apply(session, "auth", True)
+            wait_native_size(session, 360, 640)
             apply(session, "ready", True)
+            wait_native_size(session, remembered["width"], remembered["height"])
             record_motion(session, "reduced-motion")
             self.assert_condition("reduced_motion_keeps_user_memory", geometry(session) == remembered)
 
