@@ -46,6 +46,3 @@
   font-weight: 600;
   color: var(--pt-text);
 }
-.ptc-chat-text[data-kind=header-name] { max-width: 100%; }
-.ptc-chat-text[data-kind=header-name] .ptc-chat-text__identity { font-size: 15.5px; font-weight: 650; }
-.ptc-chat-text[data-kind=header-name][data-editing=true] { width: 220px; }

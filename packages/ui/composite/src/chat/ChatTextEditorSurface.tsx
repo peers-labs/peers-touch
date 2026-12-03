@@ -3,7 +3,7 @@ import { Icon, IconButton, TextArea, TextField, Tooltip } from '@peers-touch/ui'
 import './chat-text-editor.css';
 
 export interface ChatTextEditorSurfaceProps {
-  kind: 'group-name' | 'header-name' | 'description' | 'remark' | 'nickname';
+  kind: 'group-name' | 'description' | 'remark' | 'nickname';
   label: string;
   editLabel: string;
   emptyLabel?: string;
@@ -34,7 +34,7 @@ export function ChatTextEditorSurface({
     settled.current = true;
     onCommit();
   };
-  const identity = kind === 'group-name' || kind === 'header-name';
+  const identity = kind === 'group-name';
   const multiline = kind === 'description';
   const editorMarker = {
     'data-chat-group-name-editor': identity || undefined,
@@ -100,7 +100,6 @@ export function ChatTextEditorSurface({
           <IconButton actionId={actionId} iconId="edit" iconSize={14}
             label={editLabel} emphasis="quiet" density="compact"
             data-chat-group-name-edit={kind === 'group-name' || undefined}
-            data-chat-group-rename={kind === 'header-name' || undefined}
             onActivate={onStart} />
         </Tooltip>
       )}

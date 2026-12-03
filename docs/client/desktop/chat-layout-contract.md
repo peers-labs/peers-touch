@@ -10,6 +10,8 @@ retain a shared gap. Enter saves single-line fields, modified Enter saves
 the introduction, and Escape cancels without committing its following blur.
 An unchanged close does not write. Search retains its public search appearance;
 message writing retains the shared embedded composer boundary.
+The conversation header only displays the name. Group-name editing belongs
+to the group details; the header does not offer another rename action.
 
 The Chat input inventory includes the conversation rail search, find-people
 search, create-group name, forwarding search, message search, group details,
