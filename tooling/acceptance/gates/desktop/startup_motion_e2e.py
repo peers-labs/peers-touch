@@ -207,7 +207,10 @@ class StartupMotionGate(AcceptanceGate):
             size = session.execute_script("return [innerWidth,innerHeight]")
             ratio = rect["width"] / size[0]
             session.driver.set_window_rect(width=round(1100*ratio), height=round(760*ratio))
-            WebDriverWait(session.driver, 5, poll_frequency=0.05).until(
+            WebDriverWait(
+                session.driver, 5, poll_frequency=0.05,
+                ignored_exceptions=(FileNotFoundError,),
+            ).until(
                 lambda _: geometry(session) == {"width": 1100.0, "height": 760.0}
             )
             remembered = geometry(session)
