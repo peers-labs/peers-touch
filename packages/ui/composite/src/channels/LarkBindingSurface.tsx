@@ -36,9 +36,10 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
   const recovery = ['failed', 'wait_admin', 'wait_identity', 'expired', 'reauth_required', 'cancelled'].includes(m.phase);
   return (
     <Dialog open={m.open} title={replacing ? t.replaceTitle : t.title} width={480} closeLabel={t.cancel}
-      className="ptc-lark-binding-dialog" onDismiss={() => i.onAction('close')}
+      className={`ptc-lark-binding-dialog ptc-lark-binding-dialog--${entry ? 'login' : accountReady ? 'account' : form ? 'credentials' : 'result'}`}
+      onDismiss={() => i.onAction('close')}
       contentStyle={{ flex: 1, scrollbarGutter: 'stable' }}
-      description={form ? <div className="ptc-lark-binding-tab-band">
+      description={form && (m.preview || replacing || accountReady) ? <div className="ptc-lark-binding-tab-band">
         {m.preview && <p className="ptc-lark-binding-preview">{t.preview}</p>}
         {replacing ? <p className="ptc-lark-binding-help">{t.replaceHelp}</p>
           : accountReady ? <Segmented label={t.method} fullWidth value={m.mode}

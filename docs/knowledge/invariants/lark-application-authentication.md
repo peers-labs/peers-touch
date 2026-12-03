@@ -38,6 +38,10 @@ owner: Agent / Channel
 首次认证选择持久化后，重试不能静默切换方式。
 确认连接失败后，客户端须读取同一任务的当前状态，展示服务端给出的恢复入口。
 这次读取失败时保留原错误与应用；不能因客户端停在 `ready` 而让已失败任务失去重试入口。
+开发者后台跳转后的页面、CSRF header token、服务端签发的 CSRF Cookie 和后续
+API 必须使用同一实际来源。Cookie 与 header 的值可以不同，不能用 header token
+伪造 Cookie，也不能取到跳转页面的 token 后继续请求原域名。
+账号读取失败保留该步骤；尚未选择或创建的应用不能显示为完成。
 
 ## 核验
 
@@ -47,6 +51,9 @@ owner: Agent / Channel
   核对重复检查只创建一次应用；取消场景核对不再继续配置。
 - `provisioning/account_test.go` 覆盖登录无写入、跨账号选择拒绝、无密钥不获取
   Secret、部署配置缺失不创建，以及已有应用不改配置。
+- `provisioning/developer_test.go` 使用不同主机名验证后台跳转后 Cookie 与 API
+  的来源一致，缺少服务端 Cookie 时不继续；控制台测试同时检查 Cookie 和 header。
+- `service/provisioning_test.go` 核对账号读取失败后的连续轮询仍将后续应用步骤保留为未执行。
 - `larkauth/authentication_test.go` 检查官方 SDK 的 API 与 WebSocket 认证，
   包含代理目标信息、短期断言重新获取和 Secret 不随 Assertion 请求发送。
 - `useLarkBinding.test.tsx` 检查修改后的 App ID 真正提交、旧校验失效、

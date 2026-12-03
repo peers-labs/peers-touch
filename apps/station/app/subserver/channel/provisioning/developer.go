@@ -74,7 +74,8 @@ func (d *developerClient) postJSON(ctx context.Context, path string, payload any
 	return result, nil
 }
 
-// fetchCSRF loads the console landing page and extracts window.csrfToken.
+// fetchCSRF keeps the bootstrap header token, server-issued cookie and API
+// origin together. Authenticated console redirects may change the host.
 func (d *developerClient) fetchCSRF(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.openBase+csrfPagePath, nil)
 	if err != nil {
@@ -85,6 +86,9 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 		return fmt.Errorf("fetch CSRF page: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("developer console returned HTTP %d", resp.StatusCode)
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return fmt.Errorf("read developer console: %w", err)
@@ -99,6 +103,26 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 	if end < 0 {
 		return fmt.Errorf("CSRF token end not found")
 	}
+	if end == 0 {
+		return fmt.Errorf("developer console returned an empty CSRF token")
+	}
+	consoleURL := *resp.Request.URL
+	consoleURL.Path, consoleURL.RawPath, consoleURL.RawQuery, consoleURL.Fragment = "", "", "", ""
+	if d.httpc.Jar == nil {
+		return fmt.Errorf("developer console cookie jar is unavailable")
+	}
+	cookieReady := false
+	for _, cookie := range d.httpc.Jar.Cookies(resp.Request.URL) {
+		if cookie.Name == "lark_oapi_csrf_token" && cookie.Value != "" {
+			cookieReady = true
+			break
+		}
+	}
+	if !cookieReady {
+		return fmt.Errorf("developer console did not establish its CSRF cookie on %s", consoleURL.Host)
+	}
+	d.openBase = strings.TrimRight(consoleURL.String(), "/")
+	d.apiRoot = d.openBase + developerAPIPath
 	d.csrf = rest[:end]
 	d.account, _ = parseConsoleAccount(string(raw))
 	return nil

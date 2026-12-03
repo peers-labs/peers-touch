@@ -243,7 +243,10 @@ func (c *ProvisioningCoordinator) Poll(
 	case provisioning.StatusExpired:
 		updates["status"], updates["step"] = "reauth_required", "scan"
 	case provisioning.StatusError:
-		updates["status"], updates["step"] = "failed", "permissions"
+		updates["status"], updates["step"] = "failed", job.Step
+		if job.Step == "create_app" && result.Bot != nil {
+			updates["step"] = "permissions"
+		}
 		updates["error_message"] = redactDiagnostic(result.Error)
 	}
 	if result.Bot != nil {
@@ -551,7 +554,7 @@ func provisioningSteps(current, status string) []ProvisioningStepView {
 		{"ready", "Verify connection"},
 	}
 	result := make([]ProvisioningStepView, 0, len(definitions))
-	currentIndex := len(definitions)
+	currentIndex := -1
 	for index, definition := range definitions {
 		if definition.id == current {
 			currentIndex = index

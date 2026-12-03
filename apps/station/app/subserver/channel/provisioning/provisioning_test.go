@@ -82,6 +82,7 @@ func (f *fakeFeishu) handler() http.Handler {
 	})
 
 	mux.HandleFunc("/app", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "lark_oapi_csrf_token", Value: "server-signed-csrf-cookie", Path: "/"})
 		_, _ = io.WriteString(w, `<html><script>window.csrfToken="csrf-123";window.user = {"id":"dev-1","displayName":"Developer","tenantId":"tenant-1","tenantName":"Enterprise"};</script></html>`)
 	})
 
@@ -95,6 +96,11 @@ func (f *fakeFeishu) handler() http.Handler {
 		write := func(body string) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, body)
+		}
+		cookie, err := r.Cookie("lark_oapi_csrf_token")
+		if err != nil || cookie.Value != "server-signed-csrf-cookie" || r.Header.Get("x-csrf-token") != "csrf-123" {
+			write(`{"code":9499,"msg":"CSRF cookie and header are required"}`)
+			return
 		}
 		p := r.URL.Path
 		switch {
