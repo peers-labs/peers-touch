@@ -51,6 +51,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -136,4 +137,31 @@ it('passes reduced motion to the same native owner', async () => {
   native.reduced = true;
   await render('onboarding'); await paint();
   expect(native.auth).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it('bounds a stalled native command and fences its late result after retry', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  let oldSettle!: () => void;
+  let retrySettle!: () => void;
+  native.ready.mockReturnValueOnce(new Promise<void>(resolve => { oldSettle = resolve; }))
+    .mockReturnValueOnce(new Promise<void>(resolve => { retrySettle = resolve; }));
+  const loading = document.getElementById('pt-boot-fallback');
+  await render('ready'); await paint();
+  await act(async () => vi.advanceTimersByTime(5001));
+  expect(window.__PT_BOOT_ERROR__).toHaveBeenCalledWith(expect.stringContaining('Window did not respond'));
+  expect(document.querySelector('[data-destination]')).toBeNull();
+  expect(loading?.hasAttribute('data-hidden')).toBe(false);
+  await act(async () => document.querySelector<HTMLButtonElement>('#pt-boot-error button')?.click());
+  await paint();
+  await act(async () => oldSettle());
+  await paint(); await paint();
+  expect(document.querySelector('[data-destination]')).toBeNull();
+  expect(loading?.hasAttribute('data-hidden')).toBe(false);
+  await act(async () => retrySettle());
+  await paint(); await paint();
+  expect(native.ready).toHaveBeenCalledTimes(2);
+  expect(document.querySelector('[data-destination="ready"]')).not.toBeNull();
+  expect(loading?.hasAttribute('data-hidden')).toBe(true);
+  expect(document.getElementById('pt-boot-fallback')).toBe(loading);
+  expect(vi.getTimerCount()).toBe(0);
 });

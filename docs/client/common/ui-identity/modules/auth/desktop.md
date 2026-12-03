@@ -64,8 +64,10 @@ window with empty space. Geometry is owned by the native shell
   without contributing to its centering and retains its animation phase.
   The destination mounts under it only after native geometry and chrome settle;
   then loading fades out. Later surface transitions reuse the same instance.
-  Native failure displays an actionable retry rather than confirming a surface
-  that has not settled. Bundle failure and Share retain their own recovery paths.
+  Native rejection or a response taking more than five seconds displays an
+  actionable retry without confirming an unsettled surface. IPC cannot cancel
+  the native request: its late response is discarded; retry requests a new
+  native motion generation. Bundle failure and Share retain their own recovery paths.
   The pre-bundle document and Auth prototype consume
   `packages/ui/composite/src/auth/bootSurface.ts`; no second loading layout
   exists in the host. Renderer recovery observes release of this persistent

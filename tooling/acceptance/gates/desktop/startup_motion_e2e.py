@@ -26,33 +26,28 @@ READY = '[data-action-id="primary-nav.settings"]'
 AUTH = '[data-ui-surface="auth"]'
 
 # Observation only: no Store writes, event injection or production policy changes.
-DOM_OBSERVER = """
-window.__PT_WINDOW_OBSERVATIONS__ = [];
-const node = document.querySelector('#pt-boot-fallback');
-const ring = document.querySelector('#pt-boot-ring');
-const logo = document.querySelector('#pt-boot-logo');
-const sample = () => {
-  const veil = document.querySelector('#pt-boot-fallback');
-  const r = ring?.getBoundingClientRect();
-  const l = logo?.getBoundingClientRect();
-  window.__PT_WINDOW_OBSERVATIONS__.push({
-    t:performance.now(), width:innerWidth, height:innerHeight,
-    opacity:veil ? Number(getComputedStyle(veil).opacity) : null,
-    sameNode:veil === node, sameRing:document.querySelector('#pt-boot-ring') === ring,
-    ringTime:ring?.getAnimations()[0]?.currentTime,
-    ringCenter:r ? [r.x+r.width/2,r.y+r.height/2] : null,
-    ringSize:ring ? [ring.offsetWidth,ring.offsetHeight] : null,
-    sameLogo:document.querySelector('#pt-boot-logo') === logo,
-    logoLoaded:!!logo?.complete && logo?.naturalWidth > 0,
-    logoCenter:l ? [l.x+l.width/2,l.y+l.height/2] : null,
-    logoSize:l ? [l.width,l.height] : null,
-    wordmark:!!document.querySelector('#pt-boot-wordmark'),
-    view:document.querySelector('[data-ui-surface="auth"]')?.dataset.view || null,
-    ready:!!document.querySelector('[data-action-id="primary-nav.settings"]')
-  });
-  if (window.__PT_WINDOW_OBSERVATIONS__.length < 2400) requestAnimationFrame(sample);
-}; sample();
-"""
+DOM_OBSERVER = Path(__file__).with_name("startup_observer.js").read_text()
+
+
+def restore_observation_errors(rows: list[dict[str, Any]]) -> list[str]:
+    errors = []
+    if not rows or rows[0].get("ready"):
+        errors.append("missing pre-ready document observation")
+    if any(row.get("authVisible") for row in rows):
+        errors.append("valid session painted an account gate")
+    if not rows or any(not row.get("sameNode") or not row.get("sameRing")
+                       or not row.get("sameLogo") or row.get("wordmark") for row in rows):
+        errors.append("loading node, ring or original Logo replaced")
+    painted = [row for row in rows if row.get("opacity", 0) > 0]
+    if not painted or any(not row.get("logoLoaded") or row.get("logoSize") != [96, 96]
+                          or not row.get("logoCenter")
+                          or abs(row["logoCenter"][0] - row["width"] / 2) > 0.5
+                          or abs(row["logoCenter"][1] - row["height"] / 2) > 0.5 for row in painted):
+        errors.append("loading Logo not loaded and centered")
+    released = [row for row in rows if row.get("opacity", 1) < 1]
+    if not released or any(not row.get("ready") or row.get("readyFrames", 0) < 2 for row in released):
+        errors.append("loading released before ready paint")
+    return errors
 
 
 class NativeFrameObservations:
@@ -172,6 +167,12 @@ class StartupMotionGate(AcceptanceGate):
                                   json.dumps(results[phase]))
             return rows
 
+        def record_restore(session, phase: str) -> None:
+            rows = session.execute_script("return window.__PT_WINDOW_OBSERVATIONS__ || []")
+            save_json(f"{phase}-dom-frames", rows)
+            errors = restore_observation_errors(rows)
+            self.assert_condition(f"{phase}_loading_and_auth_paint", not errors, json.dumps(errors))
+
         def apply(session, surface: str, reduced: bool = False) -> None:
             session.invoke_app_result(
                 f"native_window_apply_{surface}_surface",
@@ -272,6 +273,7 @@ class StartupMotionGate(AcceptanceGate):
                                   session.execute_script("return [innerWidth,innerHeight]") == [1100, 760])
             self.assert_condition("cold_restore_never_shrinks",
                                   all(b >= a-1 for a, b in zip(widths, widths[1:])))
+            record_restore(session, "valid-session-cold")
             self.save_screenshot(session, "valid-session-cold")
 
             frames.phase = "renderer-reload"
@@ -280,6 +282,7 @@ class StartupMotionGate(AcceptanceGate):
             rows = record_motion(session, "renderer-reload")
             self.assert_condition("reload_retains_ready_frame",
                                   all(r["bounds"]["Width"] == 1100 and r["bounds"]["Height"] == 760 for r in rows))
+            record_restore(session, "renderer-reload")
 
             frames.phase = "repeated-retarget"
             session.driver.set_script_timeout(10)

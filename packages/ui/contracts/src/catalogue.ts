@@ -3795,9 +3795,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "modality=nonmodal；默认固定，modal任务用Dialog。",
       "dismiss=outside/explicit/dirty-aware；默认 outside，dirty-aware保草稿。"
     ],
-    "geometryAndMotion": "稳定anchor collision，normal入出<=4px提案；单scope只一个同组popover；不重复叠影。",
+    "geometryAndMotion": "稳定anchor collision，normal入出<=4px提案；right-bottom/left-bottom对齐定位表面底边；positionAnchor尺寸、滚动与入场动画由renderer跟随，窄窗口约束可见边界；单scope只一个同组popover；不重复叠影。",
     "extremeData": "anchor移动/卸载、文本放大、窗口边、多层popover、input dirty。",
-    "publicContractFields": "popoverId/groupId/anchor/open/purpose/dismissPolicy/focusPolicy/onRequestClose"
+    "publicContractFields": "popoverId/groupId/anchor/open/purpose/dismissPolicy/focusPolicy/onRequestClose；Web positionAnchor只负责定位，trigger保留关闭与焦点语义"
   },
   {
     "id": "ui.spec.tooltip",

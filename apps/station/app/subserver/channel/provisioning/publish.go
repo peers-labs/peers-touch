@@ -60,7 +60,8 @@ func (d *developerClient) publish(
 		case 1:
 			return publishReviewRequired, userID, nil
 		case 2:
-			newVersion = bumpVersion(asString(v["appVersion"]))
+			// A resumed setup that was already published keeps that release.
+			return publishOnline, userID, nil
 		}
 	}
 

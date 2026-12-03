@@ -43,6 +43,9 @@ function nearestClipFrame(anchor: HTMLElement, win: Window): Pick<DOMRect, 'left
         bottom: top + node.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
       };
     }
+    // A fixed modal is already in the portal's own containing block. Its
+    // popovers share that plane; the page behind it is not their clip frame.
+    if (style.position === 'fixed') return null;
     node = node.parentElement;
   }
   return null;
@@ -82,6 +85,7 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   open: boolean;
   kind: 'tooltip' | 'popover' | 'menu' | 'dialog' | 'drawer' | 'sheet';
   anchor?: HTMLElement | null;
+  positionAnchor?: HTMLElement | null;
   anchorPoint?: {x:number;y:number};
   placement?: OverlayPlacement;
   inputMode?: 'pointer' | 'keyboard';
@@ -96,7 +100,7 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   returnFocus?: () => HTMLElement | null;
 }
 function OverlayLayer({
-  children, open, kind, anchor, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
+  children, open, kind, anchor, positionAnchor, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
   label, labelledBy, describedBy, className = '', style, dismissOutside = true, returnFocus, id: providedId, ...rootAttributes
 }: OverlayLayerProps) {
   const host = useOverlayHost();
@@ -117,14 +121,15 @@ function OverlayLayer({
     const win = doc.defaultView!;
     const previous = anchor ?? host.focusOrigin() ?? (doc.activeElement instanceof win.HTMLElement ? doc.activeElement : null);
     const unregister = kind === 'tooltip' ? () => {} : host.register({ id, modal });
+    const geometryAnchor = positionAnchor ?? anchor;
     const positionPopup = () => {
-      if (!anchor || !root.current || modal) return;
-      if (!anchor.isConnected) { dismiss.current('outside'); return; }
+      if (!geometryAnchor || !root.current || modal) return;
+      if (!geometryAnchor.isConnected || !anchor?.isConnected) { dismiss.current('outside'); return; }
       // All math runs in the coordinate space the fixed popup is actually
       // painted in: the viewport normally, or a transformed/filtered ancestor
       // (phone frame, animated route) when one contains the portal host.
       const cb = fixedContainingBlock(hostEl, win);
-      const va = anchorPoint ? {left:anchorPoint.x,right:anchorPoint.x,top:anchorPoint.y,bottom:anchorPoint.y} : anchor.getBoundingClientRect();
+      const va = anchorPoint ? {left:anchorPoint.x,right:anchorPoint.x,top:anchorPoint.y,bottom:anchorPoint.y} : geometryAnchor.getBoundingClientRect();
       const a = { left: va.left - cb.x, right: va.right - cb.x, top: va.top - cb.y, bottom: va.bottom - cb.y };
       // Entrance transforms change painted bounds, not the layout footprint.
       const r = { width: root.current.offsetWidth, height: root.current.offsetHeight }, gap = 4;
@@ -142,7 +147,7 @@ function OverlayLayer({
       // Clamp inside the anchor's clip frame when one exists (also rebased to
       // the containing-block space); otherwise the containing block itself is
       // the bound.
-      const vf = nearestClipFrame(anchor, win);
+      const vf = nearestClipFrame(geometryAnchor, win);
       const clip = vf
         ? { left: Math.max(0, vf.left - cb.x), right: Math.min(cb.w, vf.right - cb.x),
             top: Math.max(0, vf.top - cb.y), bottom: Math.min(cb.h, vf.bottom - cb.y) }
@@ -170,7 +175,32 @@ function OverlayLayer({
     positionPopup();
     const observer = new ResizeObserver(positionPopup);
     if (anchor) observer.observe(anchor);
+    if (positionAnchor && positionAnchor !== anchor) observer.observe(positionAnchor);
     if (root.current) observer.observe(root.current);
+    // ResizeObserver cannot see a dialog's entrance transform. Follow only
+    // active anchor/ancestor motion, then release the animation frame.
+    let motionFrame = 0;
+    const followMotion = () => {
+      positionPopup();
+      let node = geometryAnchor;
+      while (node) {
+        if (node.getAnimations?.().some(animation => animation.playState === 'running')) {
+          motionFrame = win.requestAnimationFrame(followMotion);
+          return;
+        }
+        node = node.parentElement;
+      }
+      motionFrame = 0;
+    };
+    const anchorMotion = (event: Event) => {
+      if (positionAnchor && event.target instanceof win.HTMLElement && event.target.contains(positionAnchor)) {
+        win.cancelAnimationFrame(motionFrame);
+        motionFrame = win.requestAnimationFrame(followMotion);
+      }
+    };
+    if (positionAnchor) motionFrame = win.requestAnimationFrame(followMotion);
+    doc.addEventListener('animationstart', anchorMotion, true);
+    doc.addEventListener('transitionrun', anchorMotion, true);
     win.addEventListener('resize', positionPopup);
     doc.addEventListener('scroll', positionPopup, true);
     if (kind !== 'tooltip' && (modal || inputMode === 'keyboard')) {
@@ -202,6 +232,9 @@ function OverlayLayer({
     doc.addEventListener('pointerdown', pointerdown, true);
     return () => {
       unregister(); observer.disconnect();
+      win.cancelAnimationFrame(motionFrame);
+      doc.removeEventListener('animationstart', anchorMotion, true);
+      doc.removeEventListener('transitionrun', anchorMotion, true);
       win.removeEventListener('resize', positionPopup);
       doc.removeEventListener('scroll', positionPopup, true);
       doc.removeEventListener('keydown', keydown, true);
@@ -218,7 +251,7 @@ function OverlayLayer({
         });
       }
     };
-  }, [open, host, id, modal, anchor, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside]);
+  }, [open, host, id, modal, anchor, positionAnchor, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside]);
   if (!open || !host.element) return null;
   const content = <div {...rootAttributes} ref={root} id={id} className={`pt-overlay pt-${kind} ${className}`}
     data-placement={placement}
@@ -271,15 +304,17 @@ export interface PopoverProps {
   children: ReactNode; content: ReactNode;
   open?: boolean; onOpenChange?: (open: boolean) => void; placement?: OverlayPlacement;
   label?: string; className?: string;
+  /** Align to an owning surface while the trigger retains focus and dismissal. */
+  positionAnchor?: HTMLElement | null;
   /** Compact content-sized surface, for short lists of choices. */
   density?: 'compact' | 'normal';
 }
-export function Popover({ children, content, open: controlled, onOpenChange, placement, label, className, density }: PopoverProps) {
+export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, label, className, density }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
-  return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} placement={placement}
+  return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
     inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={reason => {
       toggle(false);
       if (reason !== 'outside' && anchor) host.restoreFocus(anchor);
@@ -291,7 +326,7 @@ export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
   /** App-owned class merged onto the rendered menu item for surface layout. */
   className?: string;
 }
-export interface MenuProps extends Omit<PopoverProps, 'content' | 'density'> {
+export interface MenuProps extends Omit<PopoverProps, 'content' | 'density' | 'positionAnchor'> {
   actions: readonly MenuEntry[]; anchorPoint?: {x:number;y:number};
   onAction?: (id:string,event:React.MouseEvent<HTMLElement>)=>void;
   contentFrame?:(content:ReactNode)=>ReactNode;

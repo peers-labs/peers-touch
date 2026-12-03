@@ -7,6 +7,23 @@ import type { AppState } from '../types/navigation';
 
 type WindowSurface = 'auth' | 'ready';
 
+/** IPC has no cancellation API. Stop accepting its result after the deadline;
+ * retry issues a new native generation instead of releasing unconfirmed UI. */
+function confirmNativeSurface(command: Promise<unknown>, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const finish = (error?: unknown) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      if (error) reject(error); else resolve();
+    };
+    const abort = () => finish(new Error('Window transition cancelled'));
+    const timer = setTimeout(() => finish(new Error('Window did not respond. Retry to apply the window layout.')), 5000);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+    command.then(() => finish(), error => finish(error));
+  });
+}
+
 /** Loading carries no geometry decision, including on renderer reload. */
 export function surfaceForViewState(viewState: AppState): WindowSurface | null {
   if (viewState === 'resuming') return null;
@@ -31,8 +48,12 @@ export function useWindowSurface(viewState: AppState): { contentSurface: WindowS
     void (async () => {
       try {
         await nextPaint(abort.signal);
-        if (target === 'ready') await api.nativeWindowApplyReadySurface(reducedMotion);
-        else await api.nativeWindowApplyAuthSurface(reducedMotion);
+        if (abort.signal.aborted || epoch.current !== current) return;
+        await confirmNativeSurface(
+          target === 'ready' ? api.nativeWindowApplyReadySurface(reducedMotion)
+            : api.nativeWindowApplyAuthSurface(reducedMotion),
+          abort.signal,
+        );
         if (abort.signal.aborted || epoch.current !== current) return;
         setSettled(target);
       } catch (error) {

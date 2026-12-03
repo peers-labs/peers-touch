@@ -7739,6 +7739,7 @@ export const api = {
     description: string;
     region: string;
     appMode: string;
+    authentication?: ChannelModel.ChannelAppAuthentication;
   }): Promise<ChannelModel.CreateChannelBindingResponse> =>
     invokeRustProtoRequest(
       'channels_create_binding',
@@ -7760,6 +7761,10 @@ export const api = {
       outputMode?: string;
       personalOauthConnectionId?: string;
       accessMode?: string;
+      authentication?: ChannelModel.ChannelAppAuthentication;
+      providerAppId?: string;
+      domain?: string;
+      region?: string;
     },
   ): Promise<ChannelModel.UpdateChannelBindingResponse> =>
     invokeRustProtoRequest(
@@ -7807,6 +7812,7 @@ export const api = {
     appSecret: string;
     domain: string;
     region: string;
+    authentication?: ChannelModel.ChannelAppAuthentication;
   }): Promise<ChannelAppValidation> =>
     invokeRustProtoRequest(
       'channels_validate_app',
@@ -8094,6 +8100,8 @@ export const api = {
     appName: string;
     appDescription: string;
     region: string;
+    authentication?: ChannelModel.ChannelAppAuthentication;
+    jobId?: string;
   }): Promise<ChannelProvisioningStart> =>
     invokeRustProtoRequest(
       'channels_start_provisioning',
@@ -8128,6 +8136,16 @@ export const api = {
       ChannelModel.ConfirmChannelProvisioningRequestSchema,
       ChannelModel.ConfirmChannelProvisioningResponseSchema,
       create(ChannelModel.ConfirmChannelProvisioningRequestSchema, input),
+    ),
+
+  continueChannelProvisioning: (input: {
+    sessionId: string; jobId: string; appId: string; appName: string;
+  }): Promise<ChannelModel.ContinueChannelProvisioningResponse> =>
+    invokeRustProtoRequest(
+      'channels_continue_provisioning',
+      ChannelModel.ContinueChannelProvisioningRequestSchema,
+      ChannelModel.ContinueChannelProvisioningResponseSchema,
+      create(ChannelModel.ContinueChannelProvisioningRequestSchema, input),
     ),
 
   cancelChannelProvisioning: (

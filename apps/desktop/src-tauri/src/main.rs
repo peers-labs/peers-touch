@@ -1076,6 +1076,7 @@ fn main() {
             channels::channels_export_diagnostics,
             channels::channels_start_provisioning,
             channels::channels_poll_provisioning,
+            channels::channels_continue_provisioning,
             channels::channels_confirm_provisioning,
             channels::channels_cancel_provisioning,
             oauth2::oauth2_list_providers,

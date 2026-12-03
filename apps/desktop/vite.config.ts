@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config'
 import { searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 import wasm from 'vite-plugin-wasm'
-import { cpSync, existsSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -73,7 +73,10 @@ function bootSurfacePlugin() {
         if (html.split(marker).length !== 2) {
           throw new Error('Desktop document must contain one shared boot surface marker')
         }
-        return html.replace(marker, bootSurfaceHtml('/src/assets/peers-app-icon.png'))
+        const observation = isEvidenceRuntime
+          ? `<script>${readFileSync(path.resolve(configDir, '../../tooling/acceptance/gates/desktop/startup_observer.js'), 'utf8')}</script>`
+          : ''
+        return html.replace(marker, bootSurfaceHtml('/src/assets/peers-app-icon.png') + observation)
       },
     },
   }

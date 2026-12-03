@@ -19,6 +19,11 @@
       "packages/prototypes/shared/ui-system/settings/sections/McpServerDialog.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/mcp-config.ts",
       "packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx",
+      "packages/ui/composite/src/channels/LarkBindingSurface.tsx",
+      "packages/ui/composite/src/channels/lark-binding.css",
+      "packages/ui/composite/src/channels/lark-binding.copy.ts",
+      "packages/ui/composite/src/channels/lark-binding.types.ts",
       "packages/prototypes/shared/ui-system/settings/sections/AdvancedSections.tsx",
       "packages/prototypes/shared/ui-system/settings/advanced-copy.ts",
       "packages/prototypes/shared/ui-system/settings/sections/StorageSection.tsx",
@@ -11458,7 +11463,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-lark",
-      "title": "通道›飞书：具名流程预览，手动扫码/完成后创建示例通道，真实授权仍未接入",
+      "title": "通道›飞书：扫码就近浮出、保留表单，等宽 Tab 与稳定外框；真实认证另行取证",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -11496,15 +11501,63 @@
           "op": "wait",
           "ms": 150
         },
+        { "op": "expect", "id": "lark-account-login-before-app", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding input[aria-label='应用名称']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.begin']" },
+        { "op": "expect", "id": "lark-login-qr", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='wait_scan']" } },
+        { "op": "expect", "id": "lark-qr-in-anchored-popover", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-qr.pt-popover svg[role='img']" } },
+        { "op": "wait", "ms": 150 },
+        { "op": "expect", "id": "lark-qr-parent-bottom", "oracle": { "type": "anchoredTo", "scope": "global", "target": ".ptc-lark-binding-qr", "owner": ".ptc-lark-binding-dialog", "align": "bottom", "tolerance": 1 } },
+        { "op": "expect", "id": "lark-login-retains-form", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding [aria-label='平台']" } },
+        { "op": "expect", "id": "lark-no-separate-login-stage", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-stage" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-phone-confirmation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='phone_confirm']" } },
+        { "op": "expect", "id": "lark-phone-hides-scanned-code", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-qr svg[role='img']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-reading-account", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_loading']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-account-ready-before-creation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_ready']" } },
+        { "op": "expect", "id": "lark-account-closes-popover", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-qr" } },
+        {
+          "op": "expect",
+          "id": "lark-tabs-equal",
+          "oracle": {
+            "type": "sameWidth",
+            "scope": "global",
+            "target": ".ptc-lark-binding-dialog [data-action-id='segment.managed']",
+            "peer": ".ptc-lark-binding-dialog [data-action-id='segment.existing']"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "lark-tab-switch-container-stable",
+          "oracle": {
+            "type": "geometryStableAcross",
+            "scope": "global",
+            "target": ".ptc-lark-binding-dialog",
+            "peers": [
+              ".ptc-lark-binding-dialog .pt-dialog-header",
+              ".ptc-lark-binding-dialog [aria-label='应用来源']",
+              ".ptc-lark-binding-dialog .pt-dialog-footer"
+            ],
+            "tolerance": 1,
+            "sampleFrames": true,
+            "steps": [
+              ".ptc-lark-binding-dialog [data-action-id='segment.existing']",
+              ".ptc-lark-binding-dialog [data-action-id='segment.managed']",
+              ".ptc-lark-binding-dialog [data-action-id='segment.existing']",
+              ".ptc-lark-binding-dialog [data-action-id='segment.managed']"
+            ]
+          }
+        },
         {
           "op": "type",
           "scope": "global",
-          "target": "input[data-channel-app-name]",
+          "target": ".ptc-lark-binding input[aria-label='应用名称']",
           "value": "hezuo"
         },
         {
           "op": "clickGlobal",
-          "target": "[data-action-id='channel.authorize']"
+          "target": "[data-action-id='lark-binding.continue']"
         },
         {
           "op": "expect",
@@ -11512,7 +11565,7 @@
           "oracle": {
             "type": "exists",
             "scope": "global",
-            "target": "[data-qr-phase='waiting']"
+            "target": "[data-ui-surface='lark-binding'][data-phase='provisioning']"
           }
         },
         {
@@ -11526,21 +11579,17 @@
           }
         },
         {
-          "op": "clickGlobal",
-          "target": "[data-action-id='channel.qr-simulate']"
-        },
-        {
           "op": "expect",
           "id": "scanned-phase",
           "oracle": {
             "type": "exists",
             "scope": "global",
-            "target": "[data-qr-phase='scanned']"
+            "target": "[data-ui-surface='lark-binding'][data-phase='provisioning']"
           }
         },
         {
           "op": "clickGlobal",
-          "target": "[data-action-id='channel.qr-simulate']"
+          "target": "[data-action-id='lark-binding.preview-advance']"
         },
         {
           "op": "expect",
@@ -11548,12 +11597,12 @@
           "oracle": {
             "type": "exists",
             "scope": "global",
-            "target": "[data-qr-phase='done']"
+            "target": "[data-ui-surface='lark-binding'][data-phase='ready']"
           }
         },
         {
           "op": "clickGlobal",
-          "target": "[data-action-id='channel.qr-simulate']"
+          "target": "[data-action-id='lark-binding.connect']"
         }
       ],
       "oracles": [
