@@ -1,6 +1,6 @@
-.ptc-lark-binding-dialog { height: 640px; overflow: hidden; }
+.ptc-lark-binding-dialog { height: 520px; min-height: min(520px, calc(100dvh - var(--pt-space-xl))); }
 .ptc-lark-binding-tab-band { min-width: 0; }
-.ptc-lark-binding { min-width: 0; font-size: 13px; line-height: 1.6; color: var(--pt-text); }
+.ptc-lark-binding { min-width: 0; min-height: 100%; display: flex; flex-direction: column; justify-content: safe center; font-size: 13px; line-height: 1.6; color: var(--pt-text); }
 .ptc-lark-binding-preview { margin: 0 0 14px; font-size: 11px; color: var(--pt-muted); }
 .ptc-lark-binding-fields { display: flex; flex-direction: column; gap: 16px; }
 .ptc-lark-binding-help { margin: 16px 0 0; color: var(--pt-secondary); }
@@ -11,9 +11,8 @@
 .ptc-lark-binding-service > button { justify-self: start; }
 .ptc-lark-binding-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 .ptc-lark-binding-action-end { display: flex; align-items: center; gap: 8px; }
-.ptc-lark-binding-stage { display: flex; align-items: center; flex-direction: column; gap: 16px; min-height: 350px; }
+.ptc-lark-binding-stage { display: flex; align-items: center; flex-direction: column; gap: 16px; }
 .ptc-lark-binding-stage-symbol { display: grid; place-items: center; width: 208px; height: 48px; flex-shrink: 0; }
-.ptc-lark-binding[data-phase=wait_scan] .ptc-lark-binding-stage-symbol { height: 208px; }
 .ptc-lark-binding-stage-copy { text-align: center; min-height: 76px; width: 100%; }
 .ptc-lark-binding-stage-copy > h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
 .ptc-lark-binding-stage-copy > p { margin: 0 auto; max-width: 34em; color: var(--pt-secondary); }
@@ -35,3 +34,9 @@
 .ptc-lark-binding-account > div { display: flex; flex-direction: column; min-width: 0; }
 .ptc-lark-binding-account strong, .ptc-lark-binding-account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ptc-lark-binding-account span { color: var(--pt-secondary); font-size: 12px; }
+.ptc-lark-binding-qr { width: 232px; min-width: 0; }
+.ptc-lark-binding-qr-content { display: flex; flex-direction: column; align-items: center; gap: var(--pt-space-sm); min-width: 0; }
+.ptc-lark-binding-qr-symbol { display: grid; place-items: center; width: 192px; height: 192px; flex-shrink: 0; }
+.ptc-lark-binding-qr-content .ptc-lark-binding-stage-copy { min-height: 0; }
+.ptc-lark-binding-qr-content .ptc-lark-binding-stage-copy > h3 { font-size: 14px; }
+.ptc-lark-binding-qr-content .ptc-lark-binding-stage-copy > p { font-size: 12px; }

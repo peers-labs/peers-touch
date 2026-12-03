@@ -61,16 +61,42 @@ describe('Lark binding authentication and recovery', () => {
     expect(document.querySelector('.ptc-lark-binding-service')?.textContent).toContain('需要配置服务身份');
     expect(document.querySelector('.ptc-lark-binding-actions')?.textContent).not.toContain('连接应用');
   });
-  it('shows a scannable code only while waiting for authorization', () => {
-    render({ ...initial, phase: 'wait_scan', qrValue: 'peers-touch://preview' });
-    expect(document.querySelector('.ptc-lark-binding-stage-symbol svg[role="img"]')).not.toBeNull();
+  it('keeps the login form and reopens its QR without starting or cancelling another job', () => {
+    render({ ...initial, entry: 'account', phase: 'wait_scan', qrValue: 'peers-touch://preview' });
+    expect(document.querySelector('.ptc-lark-binding-qr svg[role="img"]')).not.toBeNull();
+    expect(document.querySelector('.ptc-lark-binding [role="combobox"]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.querySelector('.ptc-lark-binding-stage')).toBeNull();
     expect(document.querySelector('.ptc-lark-binding-actions')?.textContent).not.toContain('连接应用');
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.querySelector('.ptc-lark-binding-qr')).toBeNull();
+    expect(document.querySelector('.ptc-lark-binding-dialog')).not.toBeNull();
+    const reopen = document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.show-qr"]');
+    act(() => reopen?.click());
+    expect(document.querySelector('.ptc-lark-binding-qr svg[role="img"]')).not.toBeNull();
+    expect(onAction).not.toHaveBeenCalled();
+  });
+  it('uses the same popover for phone confirmation and removes it when the account is ready', () => {
+    render({ ...initial, entry: 'account', phase: 'wait_scan', qrValue: 'peers-touch://preview' });
+    render({ ...initial, entry: 'account', phase: 'phone_confirm', qrValue: 'peers-touch://preview' });
+    expect(document.querySelector('.ptc-lark-binding-qr svg[role="img"]')).toBeNull();
+    expect(document.querySelector('.ptc-lark-binding-qr')?.textContent).toContain('请在手机上确认登录');
+    render({ ...initial, entry: 'account', phase: 'account_ready' });
+    expect(document.querySelector('.ptc-lark-binding-qr')).toBeNull();
+  });
+  it('starts login only from its anchored action and closes loading on a start error', () => {
+    render({ ...initial, entry: 'account' });
+    act(() => document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.begin"]')?.click());
+    expect(onAction).toHaveBeenCalledExactlyOnceWith('begin');
+    expect(document.querySelector('.ptc-lark-binding-qr')).not.toBeNull();
+    render({ ...initial, entry: 'account', error: 'Login unavailable' });
+    expect(document.querySelector('.ptc-lark-binding-qr')).toBeNull();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Login unavailable');
   });
   it.each<LarkBindingPhase>(['provisioning', 'wait_admin', 'wait_identity', 'reauth_required', 'failed', 'expired', 'cancelled'])(
     'retains app identity and hides the old QR in %s', phase => {
       render({ ...initial, phase, qrValue: 'peers-touch://preview',
         appIdentity: { name: 'Existing app', appId: 'cli_retained' } });
-      expect(document.querySelector('.ptc-lark-binding-stage-symbol svg[role="img"]')).toBeNull();
+      expect(document.querySelector('.ptc-lark-binding-qr')).toBeNull();
       expect(document.querySelector('.ptc-lark-binding-identity')?.textContent).toContain('cli_retained');
       expect(document.querySelector('.ptc-lark-binding-actions')?.textContent).not.toContain('连接应用');
     },

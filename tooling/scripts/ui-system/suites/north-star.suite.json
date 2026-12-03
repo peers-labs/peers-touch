@@ -11463,7 +11463,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-lark",
-      "title": "通道›飞书：账号登录先于应用选择，等宽 Tab 与稳定外框；真实认证另行取证",
+      "title": "通道›飞书：扫码就近浮出、保留表单，等宽 Tab 与稳定外框；真实认证另行取证",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -11504,12 +11504,17 @@
         { "op": "expect", "id": "lark-account-login-before-app", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding input[aria-label='应用名称']" } },
         { "op": "clickGlobal", "target": "[data-action-id='lark-binding.begin']" },
         { "op": "expect", "id": "lark-login-qr", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='wait_scan']" } },
+        { "op": "expect", "id": "lark-qr-in-anchored-popover", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-qr.pt-popover svg[role='img']" } },
+        { "op": "expect", "id": "lark-login-retains-form", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding [aria-label='平台']" } },
+        { "op": "expect", "id": "lark-no-separate-login-stage", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-stage" } },
         { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
         { "op": "expect", "id": "lark-phone-confirmation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='phone_confirm']" } },
+        { "op": "expect", "id": "lark-phone-hides-scanned-code", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-qr svg[role='img']" } },
         { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
         { "op": "expect", "id": "lark-reading-account", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_loading']" } },
         { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
         { "op": "expect", "id": "lark-account-ready-before-creation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_ready']" } },
+        { "op": "expect", "id": "lark-account-closes-popover", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-qr" } },
         {
           "op": "expect",
           "id": "lark-tabs-equal",

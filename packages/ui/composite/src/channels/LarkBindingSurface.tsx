@@ -1,4 +1,5 @@
-import { Button, Dialog, Field, Icon, PasswordField, QrCode, Segmented, Select, Spin, TextField } from '@peers-touch/ui';
+import { useEffect, useState } from 'react';
+import { Button, Dialog, Field, Icon, PasswordField, Popover, QrCode, Segmented, Select, Spin, TextField } from '@peers-touch/ui';
 import { larkBindingCopy } from './lark-binding.copy';
 import type { LarkBindingAction, LarkBindingSurfaceProps } from './lark-binding.types';
 import './lark-binding.css';
@@ -9,9 +10,14 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
   const replacing = m.purpose === 'replace';
   const accountReady = m.phase === 'account_ready';
   const direct = m.entry === 'direct' || replacing;
-  const entry = m.phase === 'form' && !direct;
-  const form = m.phase === 'form' || accountReady;
+  const loginPending = ['wait_scan', 'phone_confirm', 'account_loading'].includes(m.phase);
+  const entry = (m.phase === 'form' || loginPending) && !direct;
+  const form = m.phase === 'form' || accountReady || loginPending;
   const scanning = m.phase === 'wait_scan';
+  const [qrOpen, setQrOpen] = useState(loginPending);
+  useEffect(() => {
+    if (!m.open || (!entry && !loginPending) || (m.error && !loginPending)) setQrOpen(false);
+  }, [m.open, m.error, entry, loginPending]);
   const ready = m.phase === 'ready';
   const stagePhase = m.phase === 'form' ? 'wait_scan' : m.phase;
   const assertion = m.draft.authentication === 'client_assertion';
@@ -44,8 +50,10 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
         <div>{(!entry && !replacing) && action('back', t.back)}</div>
         <div className="ptc-lark-binding-action-end">
           {action('close', t.cancel)}
-          {form ? action(entry ? 'begin' : accountReady ? 'continue' : m.validation?.valid ? 'connect' : 'check',
-            entry ? t.next : accountReady ? m.mode === 'managed' ? t.continue : t.check
+          {entry && !loginPending ? action('direct', t.direct)
+            : loginPending ? null
+            : form ? action(accountReady ? 'continue' : m.validation?.valid ? 'connect' : 'check',
+            accountReady ? m.mode === 'managed' ? t.continue : t.check
               : m.validation?.valid ? replacing ? t.replace : t.connect : t.check, true, required)
             : ready ? action('connect', t.connect, true)
             : recovery ? action('retry', m.phase === 'expired' ? t.refresh
@@ -57,6 +65,35 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
         data-mode={m.mode} data-authentication={m.draft.authentication}>
         {m.preview && !form && <p className="ptc-lark-binding-preview">{t.preview}</p>}
         {form ? <>
+          {(entry || loginPending) && <div className="ptc-lark-binding-account">
+            <div><strong>{t.account}</strong><span aria-live="polite">
+              {loginPending ? t[stagePhase] : t.loginPrompt}
+            </span></div>
+            <Popover placement="right" label={t.wait_scan} className="ptc-lark-binding-qr"
+              open={qrOpen} onOpenChange={setQrOpen} content={
+                <div className="ptc-lark-binding-qr-content" data-phase={m.phase}>
+                  <div className="ptc-lark-binding-qr-symbol">
+                    {scanning && m.qrValue ? <QrCode value={m.qrValue} size={192} label={t.wait_scan} />
+                      : <Spin size="normal" />}
+                  </div>
+                  <div className="ptc-lark-binding-stage-copy" aria-live="polite">
+                    <h3>{t[stagePhase]}</h3><p>{t[`${stagePhase}Help`]}</p>
+                    {scanning && m.expiresLabel && <small>{m.expiresLabel}</small>}
+                  </div>
+                  {m.appIdentity && <div className="ptc-lark-binding-identity">
+                    <strong>{m.appIdentity.name}</strong><code>{m.appIdentity.appId}</code>
+                  </div>}
+                  {m.preview && loginPending && action('preview-advance', t.previewAdvance)}
+                </div>
+              }>
+              <Button actionId={`lark-binding.${loginPending ? 'show-qr' : 'begin'}`}
+                density="normal" emphasis="primary"
+                availability={!loginPending ? pending : undefined}
+                onActivate={() => { if (!loginPending) i.onAction('begin'); }}>
+                {loginPending ? t.viewQr : t.next}
+              </Button>
+            </Popover>
+          </div>}
           {accountReady && m.account && <div className="ptc-lark-binding-account">
             <div><strong>{m.account.name}</strong><span>{m.account.tenantName}</span></div>
             {action('change-account', t.changeAccount)}
@@ -68,7 +105,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
                 onValueChange={value => i.onField('name', value)} />
             </Field>}
             {!accountReady && <Field label={t.platform}>
-              <Select label={t.platform} value={m.draft.platform} disabled={m.busy}
+              <Select label={t.platform} value={m.draft.platform} disabled={m.busy || loginPending}
                 options={[{ value: 'feishu', label: t.feishu }, { value: 'lark', label: t.lark }]}
                 onValueChange={value => { if (value === 'feishu' || value === 'lark') i.onField('platform', value); }} />
             </Field>}
@@ -97,7 +134,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
               {action('identity-help', t.requirements)}
             </div>}
           </div>
-          {entry && <><p className="ptc-lark-binding-help">{t.loginHelp}</p>{action('direct', t.direct)}</>}
+          {entry && <p className="ptc-lark-binding-help">{t.loginHelp}</p>}
           {accountReady && <p className="ptc-lark-binding-help">
             {m.mode === 'existing' && !m.applications?.length ? t.noApps
               : m.mode === 'managed' && m.assertionEnabled && !m.stationAssertionConfigured ? t.setupByAdmin : t.autoAuth}
@@ -109,8 +146,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
           </div>}
         </> : <div className="ptc-lark-binding-stage">
           <div className="ptc-lark-binding-stage-symbol">
-            {scanning && m.qrValue ? <QrCode value={m.qrValue} size={192} label={t.wait_scan} />
-              : ['provisioning', 'account_loading', 'phone_confirm', 'wait_admin'].includes(m.phase) ? <Spin size="normal" />
+            {['provisioning', 'wait_admin'].includes(m.phase) ? <Spin size="normal" />
               : <Icon iconId={ready ? 'check' : m.phase === 'wait_identity' ? 'shield-check' : 'warning'} size={28} />}
           </div>
           <div className="ptc-lark-binding-stage-copy" aria-live="polite">
