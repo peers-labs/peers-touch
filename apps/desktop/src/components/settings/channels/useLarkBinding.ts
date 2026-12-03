@@ -151,11 +151,25 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
   const connect = async () => {
     let bindingId: string | undefined;
     if (start) {
-      const result = await channelActions.confirmProvisioning({
-        sessionId: start.sessionId, jobId: start.jobId, pluginId: 'lark', providerKind: 'lark',
-        domain: domainFor(draft.platform), agentId: '', enabled: true, name: snapshot?.bot?.appName || draft.name.trim(),
-      });
-      bindingId = result.binding?.bindingId;
+      const revision = session.current.revision;
+      try {
+        const result = await channelActions.confirmProvisioning({
+          sessionId: start.sessionId, jobId: start.jobId, pluginId: 'lark', providerKind: 'lark',
+          domain: domainFor(draft.platform), agentId: '', enabled: true, name: snapshot?.bot?.appName || draft.name.trim(),
+        });
+        bindingId = result.binding?.bindingId;
+      } catch (cause) {
+        // Confirmation may move the durable job into an explicit recovery
+        // state. Read it once so the retained app exposes the retry action.
+        try {
+          const latest = await channelActions.pollProvisioning(start.sessionId, start.jobId);
+          if (session.current.open && revision === session.current.revision) {
+            setSnapshot(latest);
+            if (latest.account) setAccountSnapshot(latest);
+          }
+        } catch { /* Preserve the original confirmation error and draft. */ }
+        throw cause;
+      }
     } else if (validation?.valid && host.binding) {
       const result = await channelActions.updateBinding(host.binding.bindingId, {
         providerAppId: draft.appId.trim(), domain: domainFor(draft.platform), region: draft.platform,

@@ -36,6 +36,8 @@ owner: Agent / Channel
 已有 App ID 必须属于该账号可管理的应用，检查不改其配置或发布版本。
 企业的新建应用需要无密钥认证时，先检查 Station 部署配置，再创建应用并检查具体绑定。
 首次认证选择持久化后，重试不能静默切换方式。
+确认连接失败后，客户端须读取同一任务的当前状态，展示服务端给出的恢复入口。
+这次读取失败时保留原错误与应用；不能因客户端停在 `ready` 而让已失败任务失去重试入口。
 
 ## 核验
 
@@ -48,7 +50,7 @@ owner: Agent / Channel
 - `larkauth/authentication_test.go` 检查官方 SDK 的 API 与 WebSocket 认证，
   包含代理目标信息、短期断言重新获取和 Secret 不随 Assertion 请求发送。
 - `useLarkBinding.test.tsx` 检查修改后的 App ID 真正提交、旧校验失效、
-  审批后重试同一任务和重复保存只提交一次。
+  审批后重试同一任务、确认失败后的状态读回与保留应用，以及重复保存只提交一次。
 
 这些测试不构成真实飞书证据。外部应用、运行身份和消息接收端仍按
 [验收合同](../../architecture/domains/agent/lark/acceptance-matrix.md)独立取证。

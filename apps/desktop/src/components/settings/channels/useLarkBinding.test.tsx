@@ -11,7 +11,7 @@ import { useLarkBinding, type LarkBindingHost } from './useLarkBinding';
 vi.mock('../../../services/channelActions', () => ({ channelActions: {
   validateApp: vi.fn(), updateBinding: vi.fn(), createBinding: vi.fn(),
   startProvisioning: vi.fn(), pollProvisioning: vi.fn(), cancelProvisioning: vi.fn(),
-  continueProvisioning: vi.fn(),
+  continueProvisioning: vi.fn(), confirmProvisioning: vi.fn(),
 } }));
 vi.mock('../../../services/desktop_api', () => ({ api: { openExternalUrl: vi.fn() } }));
 
@@ -56,6 +56,52 @@ afterEach(() => {
 });
 
 describe('Lark binding host actions', () => {
+  it('reads the retained recovery state after confirmation fails and retries the same job', async () => {
+    vi.useFakeTimers();
+    vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+      sessionId: 'same-session', jobId: 'same-job', qrPayload: 'scan',
+    }));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'ready', bot: { appId: 'cli_retained', appName: 'Retained app' },
+    }));
+    render({ draft: { name: 'App', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected });
+    await action('begin');
+    expect(current.model.phase).toBe('ready');
+    vi.mocked(channelActions.confirmProvisioning).mockRejectedValueOnce(new Error('Service identity expired'));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'wait_identity', bot: { appId: 'cli_retained', appName: 'Retained app' },
+      errorMessage: 'Service identity expired',
+    }));
+    await action('connect');
+    expect(current.model.phase).toBe('wait_identity');
+    expect(current.model.appIdentity?.appId).toBe('cli_retained');
+    expect(current.model.error).toBe('Service identity expired');
+    expect(connected).not.toHaveBeenCalled();
+    const polls = vi.mocked(channelActions.pollProvisioning).mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800); });
+    expect(channelActions.pollProvisioning).toHaveBeenCalledTimes(polls);
+    await action('retry');
+    expect(channelActions.startProvisioning).toHaveBeenLastCalledWith(expect.objectContaining({ jobId: 'same-job' }));
+    expect(channelActions.createBinding).not.toHaveBeenCalled();
+  });
+  it('preserves the confirmation error and application when the recovery read is unavailable', async () => {
+    vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+      sessionId: 'same-session', jobId: 'same-job', qrPayload: 'scan',
+    }));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValueOnce(create(PollChannelProvisioningResponseSchema, {
+      status: 'ready', bot: { appId: 'cli_retained', appName: 'Retained app' },
+    })).mockRejectedValue(new Error('Station unreachable'));
+    vi.mocked(channelActions.confirmProvisioning).mockRejectedValueOnce(new Error('Service identity expired'));
+    render({ draft: { name: 'App', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected });
+    await action('begin');
+    await action('connect');
+    expect(current.model.error).toBe('Service identity expired');
+    expect(current.model.appIdentity?.appId).toBe('cli_retained');
+    expect(current.model.busy).toBe(false);
+    expect(connected).not.toHaveBeenCalled();
+  });
   it('stops at account ready and starts an app check only after explicit selection', async () => {
     vi.useFakeTimers();
     vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {

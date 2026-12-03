@@ -292,23 +292,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-lark-binding"
       ],
       "feedback": {
-        "id": "feedback-0c415fcf12758772c0ebe266",
-        "revision": 15,
-        "request": "Ordinary users must not supply PSM, TSP region or runtime parameters. Add account login before app selection/creation and automatically check the app authentication against Station-owned deployment capabilities; preserve direct App ID and Secret connection.",
-        "requestRef": "user:lark-account-first-20261203",
+        "id": "feedback-a8cee3d37681364d3db2160d",
+        "revision": 18,
+        "request": "After confirmation fails, show the current Station recovery state, retain the application, and retry the same job.",
+        "requestRef": "development:lark-confirm-recovery-20261203",
         "review": {
           "sourceDigest": "532211880a957493c6169c52313c68e1bd9e1311c452dc17d4f002fb130473f5",
-          "evidence": "/tmp/pt-lark-account-preview/result.json and /tmp/pt-lark-account-original-journey: real prototype clicks cover login, account, app selection, direct entry, retained draft, precreation configuration rejection and retained existing-app recovery; original Lark scenario OBSERVED; light/dark frames have 0px tab drift. Screenshots inspected.",
-          "target": "Account login before app selection and policy checks; precreation Station setup feedback and fixed Dialog geometry."
+          "evidence": "/tmp/pt-lark-account-preview/result.json: unchanged shared prototype exposes wait_identity, retains the App ID and retries; /tmp/pt-lark-account-original-journey: account-first and stable-frame scenario observed.",
+          "target": "Restore the existing wait_identity/failed recovery state after a failed confirmation; keep current presentation."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "Implement the user-requested account-first Lark flow.",
-        "evidence": "/tmp/pt-lark-account-preview/result.json and /tmp/pt-lark-account-original-journey: real prototype clicks cover login, account, app selection, direct entry, retained draft, precreation configuration rejection and retained existing-app recovery; original Lark scenario OBSERVED; light/dark frames have 0px tab drift. Screenshots inspected.",
+        "request": "The existing retained-app recovery design is correct; restore the host state projection.",
+        "evidence": "/tmp/pt-lark-account-preview/result.json: unchanged shared prototype exposes wait_identity, retains the App ID and retries; /tmp/pt-lark-account-original-journey: account-first and stable-frame scenario observed.",
         "sourceDigest": "532211880a957493c6169c52313c68e1bd9e1311c452dc17d4f002fb130473f5",
-        "feedbackId": "feedback-0c415fcf12758772c0ebe266",
+        "feedbackId": "feedback-a8cee3d37681364d3db2160d",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -317,7 +317,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
           ],
           "sourceDigest": "e2e77098a5817221ae83a2905e74385156f75f9c804bcf75b6e07f590838b0c2",
-          "judgment": "The shared 480x640 Dialog preserves header, tab band and footer geometry across app sources: 23 measured frames show 0px drift in light and dark at two widths. Account identity appears once and the app picker uses the shared Select. Login has one primary action and a secondary direct-credential entry; phone confirmation and account loading are separate states. Ordinary users do not choose service deployment parameters. The administrator state retains the app and exposes concrete recovery. Real prototype clicks and screenshots verify draft preservation, app selection and disabled confirmation before readiness. This admits production integration; it does not prove external authentication or native execution."
+          "judgment": "The current shared prototype keeps one app identity and one primary retry action in wait_identity/failed, with actionable administrator guidance. The 480x640 frame remains fixed. This repair reads the authoritative Station state after a rejected confirmation; it adds no control, credential field or alternative state owner. Existing rendered recovery evidence supports the unchanged design. Native/external proof remains separate."
         }
       }
     },
