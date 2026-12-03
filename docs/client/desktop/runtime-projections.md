@@ -610,6 +610,15 @@ interface PageDescriptor {
 
 Each phase is observable via `kernel/boot.ts → markPhaseStart/End` (logged through the unified `log.info('boot', ...)` channel) so cold-start cost is measurable in dev console.
 
+The HTML loading surface survives React's initial commit. `useWindowSurface`
+retains it during identity and critical-runtime checks, then asks the native
+sizing owner for the resolved Auth/Ready target. Native motion preserves the
+outer-frame center and confirms geometry and chrome before the destination
+mounts. Loading exits after that destination commits and receives a paint
+opportunity. `ReadyView` continues to own `firstPaint`; loading visibility never
+decides identity or runtime readiness. See Auth Desktop §2.1 for geometry,
+motion and size-memory invariants.
+
 Initial module loading is owned by this boot pipeline. Native resume recovery
 must wait until the renderer has registered its wake listener and acknowledged
 through `desktop_wake_ack`. Before the shell has painted once, resume confirms

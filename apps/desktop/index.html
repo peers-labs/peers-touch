@@ -5,35 +5,47 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Peers Touch Desktop</title>
     <style id="pt-boot-style">
-      /* North-star boot: a neutral paper canvas with a quiet wordmark and
-         loading ring so a stalled wake/boot reads as "loading" instead of a
-         dead white window. The failure card replaces it only if the bundle
-         cannot start. Mirrors the .ds-boot grammar in northstar.css. */
+      /* The sole loading surface, retained through bootstrap, session checks,
+         native size motion and destination paint. React never replaces it. */
       #pt-boot-fallback {
+        --pt-boot-canvas: #f4f5f4; --pt-boot-text: #171a1c;
+        --pt-boot-border: rgba(22,26,24,0.12); --pt-boot-accent: #2f6a50;
         position: fixed; inset: 0; z-index: 99999;
         display: flex; flex-direction: column;
         align-items: center; justify-content: center;
         gap: 16px;
-        background: #f4f5f4;
-        transition: opacity 0.4s ease;
+        background: var(--pt-boot-canvas);
         font-family: Manrope, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', sans-serif;
+      }
+      #pt-boot-loading {
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 16px;
       }
       #pt-boot-fallback[data-hidden] {
         opacity: 0; pointer-events: none;
+        transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
       }
       #pt-boot-wordmark {
         font-size: 20px; font-weight: 650; letter-spacing: -0.01em;
-        color: #171a1c;
+        color: var(--pt-boot-text);
       }
       #pt-boot-ring {
         width: 26px; height: 26px; border-radius: 50%;
-        border: 3px solid rgba(22,26,24,0.12);
-        border-top-color: #2f6a50;
+        border: 3px solid var(--pt-boot-border);
+        border-top-color: var(--pt-boot-accent);
         animation: pt-boot-spin 0.8s linear infinite;
       }
+      #pt-boot-fallback[data-hidden] #pt-boot-ring { animation-play-state: paused; }
       @keyframes pt-boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-color-scheme: dark) {
+        #pt-boot-fallback {
+          --pt-boot-canvas: #111315; --pt-boot-text: #e9ecea;
+          --pt-boot-border: rgba(233,236,234,0.12); --pt-boot-accent: #78a58b;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
-        #pt-boot-ring { animation-duration: 1.6s; }
+        #pt-boot-ring { animation: none; }
+        #pt-boot-fallback[data-hidden] { transition: none; }
       }
       #pt-boot-error {
         display: none; max-width: 420px; text-align: center;
@@ -64,8 +76,8 @@
   <body>
     <div id="root"></div>
 
-    <!-- Boot Fallback: visible loading surface until React mounts; error card if JS fails -->
-    <div id="pt-boot-fallback">
+    <!-- Persistent loading surface; the lifecycle releases it after destination paint. -->
+    <div id="pt-boot-fallback" data-pt-surface-veil="covering" aria-busy="true">
       <div id="pt-boot-loading">
         <span id="pt-boot-wordmark">Peers</span>
         <span id="pt-boot-ring" role="status" aria-label="Loading"></span>
@@ -146,13 +158,8 @@
         }, BOOT_TIMEOUT_MS);
 
         window.__PT_BOOT_READY__ = function() {
-          logBoot('React app mounted — dismissing boot fallback');
+          logBoot('React app mounted — loading lifecycle attached');
           clearTimeout(bootTimer);
-          var fallback = document.getElementById('pt-boot-fallback');
-          if (fallback) {
-            fallback.setAttribute('data-hidden', '');
-            setTimeout(function() { fallback.remove(); }, 500);
-          }
         };
 
         // Progress hooks retained for diagnostics; the silent boot paints no status.
@@ -163,6 +170,12 @@
         window.__PT_BOOT_ERROR__ = showBootError;
         function showBootError(detail) {
           logBoot('showBootError: ' + detail);
+          var fallback = document.getElementById('pt-boot-fallback');
+          if (fallback) {
+            fallback.removeAttribute('data-hidden');
+            fallback.removeAttribute('aria-hidden');
+            fallback.setAttribute('aria-busy', 'false');
+          }
           var loading = document.getElementById('pt-boot-loading');
           var errorBox = document.getElementById('pt-boot-error');
           var diagPre = document.getElementById('pt-boot-diag');

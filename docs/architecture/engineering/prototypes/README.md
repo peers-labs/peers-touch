@@ -293,33 +293,24 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-94084173382b8bc4b358c013",
-        "revision": 24,
-        "request": "Correct current-Station switch warnings, private connection input preservation and local OAuth error cancellation; preserve original branding and footer geometry.",
-        "requestRef": "auth-mr-independent-station-recovery-20261203",
+        "id": "feedback-d5f1e680ccc253170ae2a26b",
+        "revision": 27,
+        "request": "修复 Desktop 启动和有效会话恢复时的窗口跳动；检查期间保留当前外框，使用固定中心的临界阻尼运动，保留同一个加载实例和用户尺寸记忆。",
+        "requestRef": "desktop-startup-center-20261203",
         "review": {
-          "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
-          "evidence": "/tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.",
-          "target": "Warn before changing a known current Station with saved accounts, retain account identities, accept Native-supported connection material unchanged, cancel failed OAuth locally."
+          "sourceDigest": "95a2c2a3adf02b690802873ba8a1aac84a7b9f88d4e2ff9c348befd38968fcf7",
+          "evidence": "/tmp/pt-auth-agent-prototype/accounts-light.png 已打开核对现有账号原型；/tmp/pt-auth-agent-prototype/result.json 保留既有原型交互证据。/tmp/pt-desktop-startup-center-probe.log 是 AppKit 中心测量。用户确认：可以，不要打补丁。原型布局不改；Native 启动运动待本轮实测。",
+          "target": "保留现有 AuthSurface 布局；在其原生宿主实现检查不缩窗、固定中心弹簧运动、连续加载与纯用户尺寸记忆，按 Auth Desktop §2.1 验证。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:gpt-6",
-        "request": "Re-admit the unchanged auth presentation after integrating the current design philosophy.",
-        "evidence": "/tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.",
-        "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
-        "feedbackId": "feedback-94084173382b8bc4b358c013",
-        "prototypeId": "desktop-shell",
-        "philosophyReview": {
-          "refs": [
-            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/auth/desktop.md",
-            "docs/client/common/ui-identity/layout.md"
-          ],
-          "sourceDigest": "3567b30eaa85cb29da28f11b1977356b677924630eac4d5f5f835fc4ba1feb76",
-          "judgment": "Current philosophy §2.3 adds Agent request navigation, slash-input and browser rules. Those rules do not change the Auth contract. Its shared renderer remains unchanged; inspected 360×640 light and 320×440 dark screenshots retain the original centered app-icon tile, equal footer control centers and opposed insets, right Back and readable truncation. Real rendered clicks preserve private input and the originating email draft; Station switching uses the actual current Station without inventing saved-account ownership. No additional controls or lifecycle owners are introduced. This admission refreshes the rule binding only and does not claim new native, external-provider or user acceptance."
-        }
+        "by": "user:shuxian",
+        "request": "可以，不要打补丁",
+        "evidence": "本会话用户确认前一轮提出的固定中心原生窗口运动、检查期保留尺寸及单一加载生命周期方案；既有 AuthSurface 布局沿用。",
+        "sourceDigest": "95a2c2a3adf02b690802873ba8a1aac84a7b9f88d4e2ff9c348befd38968fcf7",
+        "feedbackId": "feedback-d5f1e680ccc253170ae2a26b",
+        "prototypeId": "desktop-shell"
       }
     },
     {

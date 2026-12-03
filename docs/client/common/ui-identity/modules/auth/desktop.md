@@ -36,22 +36,36 @@ The login surface is a compact, phone-like native window, not a full-size app
 window with empty space. Geometry is owned by the native shell
 (`src-tauri/src/application/window_sizing.rs`), never by CSS.
 
-- The window opens at **360×640** (declared in `tauri.conf.json` so first paint
-  is already compact) and stays compact across `onboarding` and `resuming`.
-  A new renderer must confirm its initial surface with the native sizing owner:
-  reloading the renderer does not recreate the window or reset its geometry.
+- A new native window opens at **360×640**. While identity or critical runtimes
+  are being checked, retain the observed native frame and show loading.
+  A renderer reload inherits that frame; checking a valid session must never
+  shrink a ready-sized window or briefly show the account gate.
 - On entering the ready shell it expands to the **last user-adjusted ready
   size**, persisted in logical pixels under config storage
   (`window/geometry.json`); with no saved value it falls back to **1200×800**.
-  Every programmatic resize re-centers the window.
+  Only a resolved account/PIN gate selects **360×640**.
+- Native geometry follows a critically damped spring. Each frame uses the
+  current outer-frame center: `x = centerX - width / 2`,
+  `y = centerY - height / 2`. Retargeting retains the observed size and current
+  velocity. Do not call screen centering during a surface transition.
+  Reduced motion applies the final anchored frame immediately.
 - Only user-driven resizes while in the ready surface are remembered, and they
-  are debounced to a single final write. Programmatic auth/ready resizes are
-  flagged and never persisted, so the compact size cannot overwrite the
-  remembered ready size. Logging out shrinks the window back to 360×640.
+  are debounced to a single final write. Starting any surface motion invalidates
+  a pending write; the entire motion and its final configure events are excluded
+  from persistence. Logging out keeps loading and the current frame until
+  teardown completes, then selects the compact account gate.
+- The HTML loading surface remains the same DOM instance from bundle loading
+  through identity checks, native motion and the destination's first paint.
+  Its centered wordmark and ring keep their positions and animation phase.
+  The destination mounts under it only after native geometry and chrome settle;
+  then loading fades out. Later surface transitions reuse the same instance.
+  Native failure displays an actionable retry rather than confirming a surface
+  that has not settled. Bundle failure and Share retain their own recovery paths.
 - The hard window floor stays 320×440; persisted geometry below it or outside a
   sane maximum is discarded in favor of the default.
 - Acceptance builds use the same Auth/Ready sizing owner. Closed window slots
-  control horizontal placement only; a single client stays centered and Mobile
+  select the initial horizontal anchor using the ready frame's width; subsequent
+  surface motion preserves that anchor. A single client stays centered and Mobile
   clients do not consume Desktop slots. Native button
   visibility still follows the real Auth/Ready surface: Auth shows Close only;
   Ready restores Close, Minimize and Zoom, including diagnostic builds.
@@ -218,6 +232,12 @@ Every Desktop Auth implementation must capture or manually verify:
 - Reduced-motion enabled.
 - OAuth idle, waiting/cancellable, failure/retry, initializing, and success
   states with identical auth-card and provider-action geometry.
+- Valid-session cold launch and renderer reload: loading remains continuous,
+  no account-gate paint occurs, and every measured outer-frame center differs
+  by at most one physical pixel.
+- User resize followed by restart, logout/login and interrupted native motion:
+  remembered ready size contains only the final user size; retargeting preserves
+  position and velocity. Check normal and reduced motion.
 
 ## 9. AI Agent Checklist
 

@@ -58,5 +58,7 @@ pub mod updater_verification;
 pub mod wake_lock;
 pub mod wake_watchdog;
 pub mod window_lifecycle;
+pub(crate) mod window_frame;
+pub(crate) mod window_motion;
 pub mod window_sizing;
 pub mod x_config;

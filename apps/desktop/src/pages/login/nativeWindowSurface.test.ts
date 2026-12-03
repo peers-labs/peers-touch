@@ -120,7 +120,7 @@ describe('native auth/ready window surface', () => {
   });
   it('registers both surface commands on the native surface module', () => {
     for (const name of ['auth', 'ready']) {
-      expect(native).toContain(`pub fn native_window_apply_${name}_surface`);
+      expect(native).toContain(`pub async fn native_window_apply_${name}_surface`);
       expect(main).toContain(`native_surface::native_window_apply_${name}_surface`);
     }
     expect(main).toContain('window_sizing::WindowSizingState::default()');
@@ -132,34 +132,16 @@ describe('native auth/ready window surface', () => {
     expect(api).toContain("'native_window_apply_auth_surface'");
     expect(api).toContain("'native_window_apply_ready_surface'");
     expect(hook).toContain("viewState === 'ready'");
-    expect(hook).toContain('api.nativeWindowApplyReadySurface()');
-    expect(hook).toContain('api.nativeWindowApplyAuthSurface()');
+    expect(hook).toContain('api.nativeWindowApplyReadySurface(reducedMotion)');
+    expect(hook).toContain('api.nativeWindowApplyAuthSurface(reducedMotion)');
     expect(app).toContain('useWindowSurface(viewState)');
   });
-  it('applies the macOS frame atomically instead of two async frame commits', () => {
-    expect(sizing).toContain('fn apply_window_frame');
-    expect(sizing).toContain('setContentSize');
-    expect(sizing).toContain('.center()');
-    expect(sizing).toContain('DispatchQueue::main().exec_sync');
-    expect(sizing).not.toContain('disableScreenUpdatesUntilFlush');
-  });
-  it('hides the resize behind a boot veil with geometry-scoped, epoch-guarded transitions', () => {
-    expect(hook).toContain('veilVisible');
-    expect(hook).toContain("type WindowSurface = 'auth' | 'ready'");
-    expect(hook).toContain('inFlightRef.current = true');
-    for (const text of ['readyShellMayMount', 'appliedSurfaceRef', 'inFlightRef', 'epochRef',
-      'targetSurface === appliedSurfaceRef.current', 'await nextFrame()', 'VEIL_FORCE_RELEASE_MS']) {
-      expect(hook).toContain(text);
-    }
-    expect(hook).toContain("log.error('app', 'native window surface apply failed'");
-    const veilSource = read('../../components/SurfaceTransitionVeil.tsx');
-    expect(veilSource).toContain('pt-surface-veil');
-    expect(veilSource).toContain('is-leaving');
-    expect(app).toContain('mountReadyShell');
-    expect(app).toContain('surfaceTransition.readyShellMayMount');
-    expect(app).toContain('<SurfaceTransitionVeil');
-    expect(northstar).toMatch(/\.pt-surface-veil\s*\{[^}]*position:\s*fixed[^}]*opacity:\s*1/);
-    expect(northstar).toContain('transition: opacity 160ms');
-    expect(northstar).toMatch(/prefers-reduced-motion: reduce[\s\S]*?\.pt-surface-veil\s*\{\s*transition: none;/);
+  it('keeps the native frame owner separate from original AppKit button layout', () => {
+    const frame = read('../../../src-tauri/src/application/window_frame.rs');
+    expect(frame).toContain('setFrame_display');
+    expect(frame).toContain('DispatchQueue::main().exec_sync');
+    expect(frame).not.toMatch(/(?:native|ns_window)\.center\(/);
+    expect(frame).not.toContain('setContentSize');
+    expect(frame).not.toContain('standardWindowButton');
   });
 });
