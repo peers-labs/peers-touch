@@ -27,6 +27,7 @@ import type { ChatMessage, Conversation, GroupMemberSeed, ThreadReply } from './
 import { CHAT_BACKGROUND_PRESETS, VIEWER_NAME } from './chat-data';
 import { demoFingerprint, demoSafetyNumber, demoSafetyQrPayload } from './safetySim';
 import { GroupAvatarComposite } from './GroupAvatar';
+import { ChatTextEditor } from './ChatTextEditor';
 import { useT, locTag, type Translate } from '../prefs';
 
 /* ── Header — desktop ChatArea parity: name only, no avatar
@@ -153,6 +154,12 @@ export function DetailSheet({ conversation, messages, people, active = true, doc
   const [nameDraft, setNameDraft] = useState(conversation.name);
   const [editingNickname, setEditingNickname] = useState(false);
   const [nicknameDraft, setNicknameDraft] = useState(conversation.myNickname ?? '');
+  const [description, setDescription] = useState('');
+  const [descriptionDraft, setDescriptionDraft] = useState('');
+  const [editingDescription, setEditingDescription] = useState(false);
+  const [remark, setRemark] = useState('');
+  const [remarkDraft, setRemarkDraft] = useState('');
+  const [editingRemark, setEditingRemark] = useState(false);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
@@ -316,25 +323,14 @@ export function DetailSheet({ conversation, messages, people, active = true, doc
               source={conversation.avatarImage}
               style={{ borderRadius: 18 }} />
           )}
-          {isGroup && editingName ? (
-            <TextField className="sk-inline-edit sk-profile-name-input" value={nameDraft}
-              data-group-name-input autoFocus
-              onValueChange={setNameDraft}
-              onKeyDown={e => {
-                if (e.key === 'Enter') saveName();
-                if (e.key === 'Escape') setEditingName(false);
-              }}
-              onBlur={saveName} />
-          ) : (
-            isGroup ? (
-              <Button emphasis="quiet" className="sk-profile-name" actionId="profile.edit-name"
-                data-profile-edit-name={canManage ? 'true' : 'false'}
-                availability={canManage ? undefined : { kind: 'disabled', reason: t('profile.permissionMemberTitle') }}
-                onActivate={canManage ? () => { setNameDraft(conversation.name); setEditingName(true); } : undefined}>
-                {conversation.name}
-              </Button>
-            ) : <strong className="sk-profile-name-static">{displayName}</strong>
-          )}
+          {isGroup ? (
+            <ChatTextEditor kind="group-name" label={t('profile.groupName')}
+              editLabel={t('common.edit')} value={conversation.name} draft={nameDraft}
+              editing={editingName} canEdit={canManage} actionId="profile.edit-name"
+              onStart={() => { setNameDraft(conversation.name); setEditingName(true); }}
+              onDraftChange={setNameDraft} onCommit={saveName}
+              onCancel={() => setEditingName(false)} />
+          ) : <strong className="sk-profile-name-static">{displayName}</strong>}
           <span className="sk-profile-sub">
             {isSelf ? t('contacts.savedMessagesHint')
               : isGroup ? t('conv.members', { n: members.length })
@@ -342,6 +338,18 @@ export function DetailSheet({ conversation, messages, people, active = true, doc
                   : conversation.online === false ? t('conv.offline') : t('conv.online')}
           </span>
         </section>
+
+        {isGroup && (
+          <ChatTextEditor kind="description" label={t('profile.groupDescription')}
+            editLabel={t('profile.groupDescriptionEdit')} emptyLabel={t('profile.groupDescriptionAdd')}
+            placeholder={t('profile.groupDescriptionPlaceholder')} hint={t('profile.groupDescriptionHint')}
+            value={description} draft={descriptionDraft} editing={editingDescription}
+            canEdit={canManage} maxLength={300} actionId="profile.edit-description"
+            onStart={() => { setDescriptionDraft(description); setEditingDescription(true); }}
+            onDraftChange={setDescriptionDraft}
+            onCommit={() => { setDescription(descriptionDraft.trim()); setEditingDescription(false); }}
+            onCancel={() => setEditingDescription(false)} />
+        )}
 
         {/* My permission in this group (desktop permission section) */}
         {isGroup && (
@@ -409,30 +417,23 @@ export function DetailSheet({ conversation, messages, people, active = true, doc
         {/* Settings: nickname (group), mute, pin, chat background, search */}
         <section className="sk-profile-card sk-side-switches" data-profile-settings>
           {isGroup && (
-            <div className="sk-setting-row" data-profile-nickname>
-              <span className="sk-detail-icon"><Users size={15} /></span>
-              <span className="sk-setting-label">{t('profile.myNickname')}</span>
-              {editingNickname ? (
-                <TextField className="sk-inline-edit sk-setting-input" value={nicknameDraft}
-                  data-nickname-input autoFocus
-                  placeholder={t('profile.myNicknamePlaceholder')}
-                  onValueChange={setNicknameDraft}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') saveNickname();
-                    if (e.key === 'Escape') setEditingNickname(false);
-                  }}
-                  onBlur={saveNickname} />
-              ) : (
-                <>
-                  <span className="sk-setting-value">{conversation.myNickname || t('profile.myNicknameUnset')}</span>
-                  <Button actionId="profile.edit-nickname" emphasis="quiet" density="compact"
-                    label={t('common.edit')} onActivate={() => {
-                      setNicknameDraft(conversation.myNickname ?? '');
-                      setEditingNickname(true);
-                    }} />
-                </>
-              )}
-            </div>
+            <>
+              <ChatTextEditor kind="remark" label={t('profile.groupRemark')}
+                editLabel={t('common.edit')} emptyLabel={t('profile.myNicknameUnset')}
+                hint={t('profile.groupRemarkHint')} value={remark} draft={remarkDraft}
+                editing={editingRemark} canEdit maxLength={60} actionId="profile.edit-remark"
+                onStart={() => { setRemarkDraft(remark); setEditingRemark(true); }}
+                onDraftChange={setRemarkDraft}
+                onCommit={() => { setRemark(remarkDraft.trim()); setEditingRemark(false); }}
+                onCancel={() => setEditingRemark(false)} />
+              <ChatTextEditor kind="nickname" label={t('profile.myNickname')}
+                editLabel={t('common.edit')} emptyLabel={t('profile.myNicknameUnset')}
+                placeholder={t('profile.myNicknamePlaceholder')} value={conversation.myNickname ?? ''}
+                draft={nicknameDraft} editing={editingNickname} canEdit actionId="profile.edit-nickname"
+                onStart={() => { setNicknameDraft(conversation.myNickname ?? ''); setEditingNickname(true); }}
+                onDraftChange={setNicknameDraft} onCommit={saveNickname}
+                onCancel={() => setEditingNickname(false)} />
+            </>
           )}
           <div className="sk-setting-row">
             <span className="sk-detail-icon"><BellOff size={15} /></span>
@@ -780,7 +781,7 @@ export function MessageSearchDialog({ open, messages, conversationName, onClose,
       width={460} closeLabel={t('common.close')}
       footer={<Button actionId="search-messages.close" emphasis="quiet" label={t('common.close')} onActivate={onClose} />}>
       <div className="sk-msg-search" data-message-search>
-        <TextField className="sk-msg-search-input" aria-label={t('ms.aria')}
+        <TextField appearance="search" aria-label={t('ms.aria')}
           placeholder={t('ms.placeholder')} value={query} onValueChange={setQuery}
           data-search-value={query} />
         <div className="sk-msg-search-list">
@@ -879,6 +880,7 @@ export function ThreadSheet({ root, peerName, replies, draft, onDraftChange: set
       </div>
       <div className="sk-thread-composer">
         <TextArea framing="embedded" minimumRows={1} maximumRows={3} aria-label={t('thread.replyAria')}
+          frameClassName="sk-thread-input-frame"
           className="sk-thread-input" value={draft} onValueChange={setDraft}
           onEnter={onEnter} placeholder={t('thread.placeholder')} data-thread-draft={draft} />
         <IconButton iconId="send" iconSize={15} label={t('thread.send')} actionId="thread.send"
