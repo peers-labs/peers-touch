@@ -131,6 +131,20 @@ class StartupMotionGate(AcceptanceGate):
             path = Path(session.storage_root) / "peers-touch/desktop/config/window/geometry.json"
             return json.loads(path.read_text())
 
+        def refresh(session) -> None:
+            # The embedded driver returns before navigation commits. Observe
+            # document replacement before starting a script whose result lives
+            # in that document; the marker changes no layout or product state.
+            marker = str(time.monotonic_ns())
+            session.execute_script(
+                "document.documentElement.setAttribute('data-pt-observed-document', arguments[0])",
+                marker,
+            )
+            session.driver.refresh()
+            WebDriverWait(session.driver, 30, poll_frequency=0.05).until(
+                lambda d: marker not in (source := d.page_source) and 'id="root"' in source
+            )
+
         def save_json(name: str, value: Any) -> None:
             with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False) as file:
                 json.dump(value, file)
@@ -167,7 +181,7 @@ class StartupMotionGate(AcceptanceGate):
             ))
             # The binding prepares the verified Station after launch. Reload
             # that fixture before the real first-use credential Journey starts.
-            session.driver.refresh()
+            refresh(session)
             wait_surface(session, AUTH)
             frames.phase = "credential-submit"
             session.execute_script(DOM_OBSERVER)
@@ -233,7 +247,7 @@ class StartupMotionGate(AcceptanceGate):
             self.save_screenshot(session, "valid-session-cold")
 
             frames.phase = "renderer-reload"
-            session.driver.refresh()
+            refresh(session)
             wait_surface(session, READY)
             rows = record_motion(session, "renderer-reload")
             self.assert_condition("reload_retains_ready_frame",
