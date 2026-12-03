@@ -1823,6 +1823,7 @@
       "environment": "desktop-primary-navigation-native",
       "provisioner": "desktop-primary-navigation-native",
       "requiredRuntimeCells": ["desktop-macos-native"],
+      "runtimeCellCapabilities": [],
       "tier": "env-evidence",
       "e2e": {
         "journeys": [{"id": "desktop-startup-continuity", "uses": ["tooling/acceptance/gates/desktop/startup_motion_e2e.py#StartupMotionGate.run"]}],
