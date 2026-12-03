@@ -10,6 +10,11 @@ retain a shared gap. Enter saves single-line fields, modified Enter saves
 the introduction, and Escape cancels without committing its following blur.
 An unchanged close does not write. Search retains its public search appearance;
 message writing retains the shared embedded composer boundary.
+Quick edits use `framing="inline-edit"` over the retained read-text slot.
+Both states share its width, height, font and alignment. Leading icons, edit
+action space, hints and canonical group-name metadata remain in place.
+Long drafts scroll inside the allocated slot; starting, cancelling or closing
+an unchanged edit cannot move member count, Station metadata or the next row.
 The conversation header only displays the name. Group-name editing belongs
 to the group details; the header does not offer another rename action.
 

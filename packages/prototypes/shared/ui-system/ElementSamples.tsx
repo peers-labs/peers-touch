@@ -123,14 +123,20 @@ function InputStage({ c, id }: StageProps) {
       <TextField appearance="search" reveal density="comfortable" value={query} onValueChange={setQuery}
         disabled={c.disabled} aria-label="局部搜索" leading={<Icon iconId="search" size={18} />}
         placeholder={c.L('搜索联系人', '按姓名搜索已添加的联系人')} />
-      <TextField framing="inline-edit" characterCount maxLength={30}
-        value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑名称" />
+      <div style={{ height: 28, fontSize: 16, fontWeight: 600 }}>
+        <TextField framing="inline-edit" characterCount maxLength={30}
+          style={{ height: '100%' }}
+          value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑名称" />
+      </div>
     </>;
     case 'TextArea': return <>
       <TextArea value={c.L('周末把薄荷分了三盆。', '长文案条件下换成一段明显更宽的多行占位，检验自适应高度与字数。')}
         onChange={() => undefined} disabled={c.disabled} characterCount maxLength={120} minimumRows={3} aria-label="动态正文" />
-      <TextArea framing="inline-edit" characterCount maxLength={120} minimumRows={2}
-        value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑说明" />
+      <div style={{ height: 64 }}>
+        <TextArea framing="inline-edit" characterCount maxLength={120} minimumRows={2}
+          style={{ height: '100%' }}
+          value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑说明" />
+      </div>
       <FieldFrame appearance="composer">
         <IconButton actionId="el.composer.attach" iconId="folder-open" label="添加附件" emphasis="quiet" availability={c.unavailable} />
         <TextArea value={text} onValueChange={setText} disabled={c.disabled} framing="embedded" density="comfortable"

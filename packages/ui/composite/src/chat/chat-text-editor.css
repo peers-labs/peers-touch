@@ -13,12 +13,29 @@
   min-width: 0;
 }
 .ptc-chat-text__label { font-size: 13px; font-weight: 400; color: var(--pt-text); }
-.ptc-chat-text__value {
+.ptc-chat-text__slot {
+  position: relative;
+  min-width: 0;
+  min-height: var(--pt-control-compact);
   font-size: 12px;
+  font-weight: 400;
   line-height: 1.55;
   color: var(--pt-text);
+}
+.ptc-chat-text__value {
+  display: block;
+  min-height: var(--pt-control-compact);
+  padding: 4px calc(var(--pt-space-xs) + 1px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.ptc-chat-text[data-editing=true] .ptc-chat-text__value,
+.ptc-chat-text[data-editing=true] .ptc-chat-text__identity { visibility: hidden; }
+.ptc-chat-text__editor { position: absolute; inset: 0; min-width: 0; }
+.ptc-chat-text__action {
+  flex: none;
+  width: var(--pt-control-compact);
+  height: var(--pt-control-compact);
 }
 .ptc-chat-text__value[data-empty=true],
 .ptc-chat-text__hint { color: var(--pt-muted); }
@@ -28,21 +45,39 @@
   border-radius: var(--pt-radius-lg);
   background: var(--pt-subtle);
 }
-.ptc-chat-text[data-kind=description][data-editing=false] { align-items: flex-start; }
+.ptc-chat-text[data-kind=description] { align-items: flex-start; }
 .ptc-chat-text[data-kind=description] > svg { margin-top: var(--pt-space-xxs); }
+.ptc-chat-text[data-kind=description] .ptc-chat-text__value {
+  padding: 5px calc(var(--pt-space-xs) + 1px);
+}
 .ptc-chat-text[data-kind=remark],
 .ptc-chat-text[data-kind=nickname] { padding: var(--pt-space-xxs) 0; }
+.ptc-chat-text[data-kind=remark] .ptc-chat-text__value,
+.ptc-chat-text[data-kind=nickname] .ptc-chat-text__value {
+  height: var(--pt-control-compact);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ptc-chat-text[data-kind=group-name] { justify-content: center; }
-.ptc-chat-text[data-kind=group-name] .ptc-chat-text__body { flex: 0 1 auto; max-width: 100%; }
-.ptc-chat-text[data-kind=group-name][data-editing=true] .ptc-chat-text__body {
-  width: 220px;
+.ptc-chat-text[data-kind=group-name] .ptc-chat-text__body {
+  flex: 0 1 auto;
+  min-width: 120px;
+  max-width: 220px;
+}
+.ptc-chat-text[data-kind=group-name] .ptc-chat-text__slot {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: var(--pt-control-compact);
+  text-align: center;
 }
 .ptc-chat-text__identity {
+  font: inherit;
+  display: block;
   min-width: 0;
+  height: var(--pt-control-compact);
+  padding-inline: calc(var(--pt-space-xs) + 1px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--pt-text);
 }

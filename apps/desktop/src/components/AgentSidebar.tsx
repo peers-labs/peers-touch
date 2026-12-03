@@ -746,6 +746,9 @@ function TopicItem({
       style={{
         minHeight: 36,
         padding: '4px 8px',
+        fontSize: 13,
+        fontWeight: active ? 500 : 400,
+        lineHeight: '28px',
         borderRadius: 7,
         background: active ? token.colorFillSecondary : hovered
           ? token.colorFillTertiary
@@ -765,6 +768,7 @@ function TopicItem({
           data-pt-agent-topic-rename
           ref={renameRef}
           density="compact"
+          framing="inline-edit"
           aria-label={t('agent.sidebar.menu.rename')}
           value={renameValue}
           onValueChange={setRenameValue}
@@ -780,7 +784,7 @@ function TopicItem({
             }
           }}
           onClick={(event) => event.stopPropagation()}
-          style={{ flex: 1, minWidth: 0 }}
+          style={{ flex: 1, minWidth: 0, height: 28 }}
         />
       ) : (
         <span
@@ -790,6 +794,8 @@ function TopicItem({
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
+            height: 28,
+            paddingInline: 9,
             color: active ? token.colorText : token.colorTextSecondary,
             fontSize: 13,
             fontWeight: active ? 500 : 400,
@@ -798,15 +804,16 @@ function TopicItem({
           {resolveI18nValue(topic.title) || t('agent.sidebar.newTopic')}
         </span>
       )}
-      {!selectionMode && !renaming ? (
+      {!selectionMode ? (
         <span
           style={{
             flexShrink: 0,
             display: 'inline-flex',
             alignItems: 'center',
             gap: 2,
-            minWidth: liveOperation ? 22 : 0,
+            minWidth: 24,
             justifyContent: 'flex-end',
+            visibility: renaming ? 'hidden' : undefined,
           }}
         >
           {liveOperation ? (
@@ -824,7 +831,7 @@ function TopicItem({
               <ActivityGlyph color={token.colorPrimary} size={14} />
             </span>
           ) : null}
-          {hovered || active ? (
+          {hovered || active || renaming ? (
             <Dropdown menu={{ items: menuItems }} trigger={['click']} placement="bottomRight">
               <span
                 aria-label={t('agent.sidebar.topicActions')}

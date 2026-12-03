@@ -1259,8 +1259,7 @@ export function ChatDetailPanel() {
                 onCancel={() => setEditingName(false)} />
             </div>
             {/* When a local remark is set, keep the canonical name readable. */}
-            {!editingName
-              && (activeLocalState?.remark || '').trim()
+            {(activeLocalState?.remark || '').trim()
               && (activeConversation?.canonicalName || '').trim()
               && (activeLocalState!.remark!.trim() !== activeConversation!.canonicalName!.trim()) ? (
               <span className="sc-detail__canonical-name">

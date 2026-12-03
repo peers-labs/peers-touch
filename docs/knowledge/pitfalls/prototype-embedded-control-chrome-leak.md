@@ -7,6 +7,8 @@ owns:
   - packages/ui/web/src/selection.tsx
   - packages/ui/web/src/navigation.tsx
   - packages/ui/web/src/styles.css
+  - packages/ui/composite/src/chat/ChatTextEditorSurface.tsx
+  - packages/ui/composite/src/chat/chat-text-editor.css
   - packages/prototypes/shared/ui-system/DesignDirections.tsx
   - packages/prototypes/shared/ui-system/design-directions.css
   - tooling/scripts/ui-system/craft-battery.mjs
@@ -235,6 +237,17 @@ node tooling/scripts/ui-system/evaluate-specimens.mjs \
 
 rollup must be `OBSERVED`. A human-only screenshot pass cannot replace the
 gate: focus-state defects are invisible in static screenshots.
+
+### Quick text editing must retain the reading slot
+
+Group-name editing replaced a short title with a normal form field, changing
+height, weight and adjacent metadata. The fix uses the public `inline-edit`
+framing over a retained text slot. That framing removes normal form minimums
+and inherits typography; it must not override the host's allocated height.
+Leading icons, action tracks and canonical-name metadata retain their geometry.
+Compare root and next-row rectangles before editing, after long input and after
+Escape, in both themes and narrow layouts. The craft battery also compares the
+focused frame to its retained slot and checks identical typography.
 
 ## Crosswalks
 

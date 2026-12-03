@@ -44,14 +44,25 @@ export function ChatTextEditorSurface({
   };
   return (
     <div className="ptc-chat-text" data-kind={kind} data-editing={editing} aria-busy={pending || undefined}>
-      {!identity && !editing && (
+      {!identity && (
         <Icon iconId={multiline ? 'file-text' : kind === 'nickname' ? 'users' : 'edit'} size={15} />
       )}
       <div className="ptc-chat-text__body">
         {!identity && !multiline && <strong className="ptc-chat-text__label">{label}</strong>}
-        {editing ? (
-          multiline ? (
-            <TextArea {...editorMarker} autoFocus aria-label={label}
+        <div className="ptc-chat-text__slot">
+          {identity ? (
+            <strong className="ptc-chat-text__identity" title={value} aria-hidden={editing || undefined}>{value}</strong>
+          ) : (
+            <span className="ptc-chat-text__value" data-empty={!value.trim()} aria-hidden={editing || undefined}
+              data-chat-group-description-empty={multiline && !value.trim() || undefined}>
+              {value.trim() || emptyLabel}
+            </span>
+          )}
+        {editing && (
+          <div className="ptc-chat-text__editor">
+          {multiline ? (
+            <TextArea {...editorMarker} autoFocus aria-label={label} framing="inline-edit"
+              style={{ width: '100%', height: '100%' }}
               value={draft} disabled={pending} maxLength={maxLength} rows={3}
               placeholder={placeholder} onValueChange={onDraftChange}
               onKeyDown={event => {
@@ -68,7 +79,8 @@ export function ChatTextEditorSurface({
               }}
               onBlur={commit} />
           ) : (
-            <TextField {...editorMarker} autoFocus aria-label={label}
+            <TextField {...editorMarker} autoFocus aria-label={label} framing="inline-edit"
+              style={{ width: '100%', height: '100%' }}
               value={draft} disabled={pending} maxLength={maxLength}
               placeholder={placeholder} onValueChange={onDraftChange}
               onKeyDown={event => {
@@ -84,24 +96,23 @@ export function ChatTextEditorSurface({
                 }
               }}
               onBlur={commit} />
-          )
-        ) : identity ? (
-          <strong className="ptc-chat-text__identity" title={value}>{value}</strong>
-        ) : (
-          <span className="ptc-chat-text__value" data-empty={!value.trim()}
-            data-chat-group-description-empty={multiline && !value.trim() || undefined}>
-            {value.trim() || emptyLabel}
-          </span>
+          )}
+          </div>
         )}
-        {hint && (!multiline || editing) && <span className="ptc-chat-text__hint">{hint}</span>}
+        </div>
+        {hint && <span className="ptc-chat-text__hint">{hint}</span>}
       </div>
-      {canEdit && !editing && !pending && (
+      {canEdit && (
+        <div className="ptc-chat-text__action">
+        {!editing && !pending && (
         <Tooltip label={editLabel}>
           <IconButton actionId={actionId} iconId="edit" iconSize={14}
             label={editLabel} emphasis="quiet" density="compact"
             data-chat-group-name-edit={kind === 'group-name' || undefined}
             onActivate={onStart} />
         </Tooltip>
+        )}
+        </div>
       )}
     </div>
   );
