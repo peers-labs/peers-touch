@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifySurfaceAdapters } from './ui-surface-adapters.mjs';
-import { containedFile, reject, surfaceSourceFiles } from './ui-surface-source.mjs';
+import { containedFile, readSourceFile, reject, surfaceSourceFiles, withSourceReadScope } from './ui-surface-source.mjs';
 import { verifySurfaceStyles } from './ui-surface-styles.mjs';
 import { philosophyReviewCurrent, validatePhilosophyReview } from './ui-surface-philosophy.mjs';
 
@@ -130,7 +130,7 @@ export function surfaceSourceDigest(root, surface) {
   return digest({
     contract,
     sources: files.map(relative => [relative, createHash('sha256')
-      .update(fs.readFileSync(containedFile(root, relative))).digest('hex')]),
+      .update(readSourceFile(root, relative)).digest('hex')]),
   });
 }
 
@@ -164,6 +164,10 @@ export function surfaceContext(root, targets, { optional = false } = {}) {
 }
 
 export function verifySurfaceAuthority(root = sourceRoot, { surfaceIds } = {}) {
+  return withSourceReadScope(() => verifyCurrentSurfaceAuthority(root, surfaceIds));
+}
+
+function verifyCurrentSurfaceAuthority(root, surfaceIds) {
   const surfaces = readSurfaceLedger(root).filter(surface => !surfaceIds || surfaceIds.includes(surface.id));
   if (surfaceIds && surfaces.length !== new Set(surfaceIds).size) reject('UI_SURFACE_UNKNOWN', surfaceIds.join(','));
   verifySurfaceAdapters(root, surfaces);

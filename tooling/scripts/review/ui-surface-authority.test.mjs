@@ -281,6 +281,22 @@ test('warm CSS audits use the current protected prefixes', t => {
   assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_LOCAL_STYLE/);
 });
 
+test('warm adapter facts use the current slot contract and recover after rejection', t => {
+  const f = fixture(t);
+  f.write(f.surface.production.adapter, `${f.adapter}\nconst slot = <span />;`);
+  f.surface.production.allowedSlotTags = ['span'];
+  f.approveSynthetic();
+  verifySurfaceAuthority(f.root);
+  f.surface.production.allowedSlotTags = [];
+  f.approveSynthetic();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_ADAPTER_REIMPLEMENTED/);
+  }
+  f.surface.production.allowedSlotTags = ['span'];
+  f.approveSynthetic();
+  assert.equal(verifySurfaceAuthority(f.root).length, 1);
+});
+
 test('warm parsing and CSS audits cannot bypass containment after a file is replaced by a symlink', t => {
   for (const relative of ['apps/desktop/src/Adapter.tsx', 'apps/mobile/src/safe.css',
     'apps/mobile/src/unrelated.ts']) {
