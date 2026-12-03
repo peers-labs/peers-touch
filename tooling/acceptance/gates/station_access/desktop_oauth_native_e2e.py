@@ -602,6 +602,42 @@ class DesktopOAuthNativeGate(AcceptanceGate):
         ):
             session.semantic_click(self._wait_for_displayed(session, selector, timeout=20))
 
+    @staticmethod
+    def sign_in_with_password(
+        session: TauriSession, account: str, password: str,
+    ) -> str:
+        """Submit real controls; return the visible decision without skipping PIN."""
+        wait = DesktopOAuthNativeGate._wait_for_displayed
+        view = session.execute_script(
+            "return document.querySelector('[data-ui-surface=auth]')?.dataset.view"
+        )
+        if view == "accounts":
+            session.semantic_click(wait(
+                session, '[data-action-id="auth.other-account"]', timeout=20,
+            ))
+        wait(session, '[data-ui-surface="auth"][data-view="signin"]', timeout=30)
+        session.semantic_click(wait(
+            session, '[data-action-id="segment.email"]', timeout=20,
+        ))
+        for field, value in (("email", account), ("password", password)):
+            session.semantic_replace_text(wait(
+                session, f'[data-auth-focus="{field}"]', timeout=20,
+            ), value)
+        session.semantic_click(wait(
+            session, '[data-action-id="auth.submit"]', timeout=20,
+        ))
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            view = session.execute_script(
+                "return document.querySelector('[data-ui-surface=auth]')?.dataset.view"
+            )
+            if view in {"set-pin", "relink-pin", "pin"}:
+                return view
+            if session.find_elements('[data-action-id="primary-nav.settings"]'):
+                return "ready"
+            time.sleep(0.05)
+        raise GateError("Password submission did not reach a PIN decision or ready shell")
+
     def _auth_layout_evidence(self, session: TauriSession) -> dict[str, Any]:
         return self._mapping(session.execute_script("""
 const surface = document.querySelector('[data-ui-surface="auth"]');

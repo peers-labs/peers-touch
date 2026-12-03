@@ -1,0 +1,270 @@
+"""One native startup Journey shared by development and formal Acceptance."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from selenium.webdriver.support.ui import WebDriverWait
+
+from tooling.acceptance.core import AcceptanceGate, GateError, call_async_harness
+from tooling.acceptance.drivers.native.runtime import NativeLaunchOptions
+from tooling.acceptance.gates.chat.native_support import (
+    DEV_ACCOUNT_PASSWORD,
+    selected_native_runtime,
+)
+from tooling.acceptance.gates.station_access.desktop_oauth_native_e2e import DesktopOAuthNativeGate
+
+
+GATE_ID = "desktop-startup-motion-native-e2e"
+READY = '[data-action-id="primary-nav.settings"]'
+AUTH = '[data-ui-surface="auth"]'
+
+# Observation only: no Store writes, event injection or production policy changes.
+DOM_OBSERVER = """
+window.__PT_WINDOW_OBSERVATIONS__ = [];
+const node = document.querySelector('#pt-boot-fallback');
+const ring = document.querySelector('#pt-boot-ring');
+const sample = () => {
+  const veil = document.querySelector('#pt-boot-fallback');
+  const r = ring?.getBoundingClientRect();
+  window.__PT_WINDOW_OBSERVATIONS__.push({
+    t:performance.now(), width:innerWidth, height:innerHeight,
+    opacity:veil ? Number(getComputedStyle(veil).opacity) : null,
+    sameNode:veil === node, sameRing:document.querySelector('#pt-boot-ring') === ring,
+    ringTime:ring?.getAnimations()[0]?.currentTime,
+    ringCenter:r ? [r.x+r.width/2,r.y+r.height/2] : null,
+    view:document.querySelector('[data-ui-surface="auth"]')?.dataset.view || null,
+    ready:!!document.querySelector('[data-action-id="primary-nav.settings"]')
+  });
+  if (window.__PT_WINDOW_OBSERVATIONS__.length < 2400) requestAnimationFrame(sample);
+}; sample();
+"""
+
+
+class NativeFrameObservations:
+    """Read Quartz outer frames before launch, including frames before WebDriver."""
+
+    def __init__(self) -> None:
+        self.phase = "initial"
+        self.rows: list[dict[str, Any]] = []
+        self.stop_event = threading.Event()
+        self.error: str | None = None
+        self.thread = threading.Thread(target=self._sample, daemon=True)
+
+    def _sample(self) -> None:
+        import Quartz
+
+        started = time.monotonic()
+        try:
+            while not self.stop_event.is_set():
+                for window in Quartz.CGWindowListCopyWindowInfo(
+                    Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID,
+                ) or []:
+                    if window.get("kCGWindowLayer") == 0:
+                        self.rows.append({
+                            "t": time.monotonic() - started, "phase": self.phase,
+                            "pid": window.get("kCGWindowOwnerPID"),
+                            "bounds": dict(window.get("kCGWindowBounds") or {}),
+                        })
+                self.stop_event.wait(1 / 120)
+        except Exception as error:
+            self.error = str(error)
+
+    def frames(self, phase: str, pid: int) -> list[dict[str, Any]]:
+        if self.error:
+            raise GateError(f"native frame observation failed: {self.error}")
+        rows = [r for r in self.rows if r["phase"] == phase and r["pid"] == pid]
+        if len(rows) < 3:
+            raise GateError(f"native frame observation is missing: {phase}")
+        return rows
+
+    def stop(self) -> None:
+        self.stop_event.set()
+        self.thread.join(timeout=3)
+        if self.thread.is_alive():
+            raise GateError("native observation thread did not stop")
+
+
+def center_error(rows: list[dict[str, Any]]) -> float:
+    def center(row: dict[str, Any]) -> tuple[float, float]:
+        b = row["bounds"]
+        return b["X"] + b["Width"] / 2, b["Y"] + b["Height"] / 2
+
+    anchor = center(rows[0])
+    return max(max(abs(a-b) for a, b in zip(center(row), anchor)) for row in rows)
+
+
+class StartupMotionGate(AcceptanceGate):
+    gate_id = GATE_ID
+    phase = "desktop-startup"
+    spec = ("desktop-auth-anchored-startup",)
+
+    def run(self) -> dict[str, Any]:
+        selected = selected_native_runtime(self.gate_id)
+        self.runtime_binding = selected.binding
+        self.report.manifest = selected.manifest
+        clients = selected.manifest.get("clients", [])
+        if len(clients) != 1 or clients[0].get("id") != "alice":
+            raise GateError("Startup Journey requires one isolated Alice native client")
+        client = clients[0]
+        frames = NativeFrameObservations()
+        sessions = []
+        results: dict[str, Any] = {}
+        frames.thread.start()
+
+        def wait_surface(session, selector: str) -> None:
+            WebDriverWait(session.driver, 30, poll_frequency=0.05).until(
+                lambda d: d.execute_script("""
+                  return !!document.querySelector(arguments[0])
+                    && Number(getComputedStyle(document.querySelector('#pt-boot-fallback')).opacity)<0.01;
+                """, selector)
+            )
+
+        def geometry(session) -> dict[str, Any]:
+            path = Path(session.storage_root) / "peers-touch/desktop/config/window/geometry.json"
+            return json.loads(path.read_text())
+
+        def save_json(name: str, value: Any) -> None:
+            with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False) as file:
+                json.dump(value, file)
+                path = Path(file.name)
+            try:
+                self.report.add_evidence_file(name, path)
+            finally:
+                path.unlink(missing_ok=True)
+
+        def record_motion(session, phase: str) -> list[dict[str, Any]]:
+            rows = frames.frames(phase, session.process_id)
+            error = center_error(rows)
+            results[phase] = {"frames": len(rows), "centerErrorPoints": error}
+            save_json(f"{phase}-native-frames", rows)
+            scale = session.execute_script("return devicePixelRatio")
+            self.assert_condition(f"{phase}_physical_center", error * scale <= 1.01,
+                                  json.dumps(results[phase]))
+            return rows
+
+        def apply(session, surface: str, reduced: bool = False) -> None:
+            session.invoke_app_result(
+                f"native_window_apply_{surface}_surface",
+                {"input": {"reducedMotion": reduced}},
+            )
+
+        try:
+            session = selected.binding.create_bound_session("alice")
+            sessions.append(session)
+            wait_surface(session, AUTH)
+            frames.phase = "credential-submit"
+            session.execute_script(DOM_OBSERVER)
+            view = DesktopOAuthNativeGate.sign_in_with_password(
+                session, "alice@p.t", DEV_ACCOUNT_PASSWORD,
+            )
+            self.assert_condition("fresh_login_retains_pin_decision", view == "set-pin", view)
+            wait_surface(session, '[data-ui-surface="auth"][data-view="set-pin"]')
+            size = session.execute_script("return [innerWidth,innerHeight]")
+            self.assert_condition("pin_decision_retains_compact_frame", size == [360, 640], str(size))
+            self.save_screenshot(session, "pin-decision")
+            frames.phase = "login-expand"
+            session.execute_script(DOM_OBSERVER)
+            session.semantic_click(session.find_element('[data-action-id="auth.skip-pin"]'))
+            wait_surface(session, READY)
+            record_motion(session, "login-expand")
+            dom = session.execute_script("return window.__PT_WINDOW_OBSERVATIONS__")
+            save_json("login-dom-frames", dom)
+            moving = [r for r in dom if r["width"] not in {360, 1200}]
+            self.assert_condition("loading_covers_expansion",
+                                  bool(moving) and all(r["opacity"] == 1 for r in moving))
+            self.assert_condition("loading_node_and_ring_remain",
+                                  all(r["sameNode"] and r["sameRing"] for r in dom))
+            self.save_screenshot(session, "ready")
+
+            # W3C window rect is physical on Retina. Derive scale from actual DOM.
+            rect = session.driver.get_window_rect()
+            size = session.execute_script("return [innerWidth,innerHeight]")
+            ratio = rect["width"] / size[0]
+            session.driver.set_window_rect(width=round(1100*ratio), height=round(760*ratio))
+            WebDriverWait(session.driver, 5, poll_frequency=0.05).until(
+                lambda _: geometry(session) == {"width": 1100.0, "height": 760.0}
+            )
+            remembered = geometry(session)
+            self.assert_condition("user_size_is_remembered", remembered == {"width": 1100, "height": 760})
+            session.stop(preserve_state=True)
+            self.save_app_log(session, "first-login")
+            frames.phase = "valid-session-cold"
+            restored = selected.binding.create_bound_session(
+                "alice", NativeLaunchOptions(restore_session=True),
+            )
+            sessions.append(restored)
+            session = restored
+            wait_surface(session, READY)
+            rows = record_motion(session, "valid-session-cold")
+            widths = [r["bounds"]["Width"] for r in rows]
+            self.assert_condition("valid_session_restores_user_size",
+                                  session.execute_script("return [innerWidth,innerHeight]") == [1100, 760])
+            self.assert_condition("cold_restore_never_shrinks",
+                                  all(b >= a-1 for a, b in zip(widths, widths[1:])))
+            self.save_screenshot(session, "valid-session-cold")
+
+            frames.phase = "renderer-reload"
+            session.driver.refresh()
+            wait_surface(session, READY)
+            rows = record_motion(session, "renderer-reload")
+            self.assert_condition("reload_retains_ready_frame",
+                                  all(r["bounds"]["Width"] == 1100 and r["bounds"]["Height"] == 760 for r in rows))
+
+            frames.phase = "repeated-retarget"
+            session.driver.set_script_timeout(10)
+            retarget = session.execute_async_script("""
+              const done=arguments[arguments.length-1], invoke=window.__TAURI_INTERNALS__.invoke;
+              const outcomes=[];
+              let count=0;
+              const timer=setInterval(()=>{
+                const surface=count++ % 2 === 0 ? 'auth' : 'ready';
+                outcomes.push(invoke('native_window_apply_'+surface+'_surface',
+                  {input:{reducedMotion:false}}));
+                if(count===20) {clearInterval(timer); Promise.all(outcomes).then(done);}
+              },60);
+            """)
+            self.assert_condition("latest_retarget_settles", retarget[-1].get("ok") is True)
+            record_motion(session, "repeated-retarget")
+            self.assert_condition("retarget_keeps_user_memory", geometry(session) == remembered)
+
+            frames.phase = "reduced-motion"
+            apply(session, "auth", True)
+            apply(session, "ready", True)
+            record_motion(session, "reduced-motion")
+            self.assert_condition("reduced_motion_keeps_user_memory", geometry(session) == remembered)
+
+            frames.phase = "logout"
+            # Original public lifecycle entry: supporting setup for the auth return.
+            call_async_harness(session, "sessionLogout", {}, namespace="chat")
+            wait_surface(session, AUTH)
+            record_motion(session, "logout")
+            self.assert_condition("logout_returns_compact_gate",
+                                  session.execute_script("return [innerWidth,innerHeight]") == [360, 640])
+            self.assert_condition("logout_keeps_user_memory", geometry(session) == remembered)
+            self.save_screenshot(session, "logout")
+            self.save_dom(session, "logout")
+            identity = selected.binding.binary_identity()
+            self.assert_condition("native_runtime_is_source_bound",
+                                  identity.get("sourceCommit") == selected.manifest["source"]["commit"])
+        finally:
+            frames.stop()
+            if sessions:
+                self.save_app_log(sessions[-1], "startup-final")
+            cleanup = selected.binding.finalize_cleanup(sessions, {"alice": client})
+            self.report.runtime["cleanup"] = cleanup
+            self.assert_condition("native_runtime_cleanup",
+                                  cleanup.get("portsReleased") is True
+                                  and cleanup.get("processesReleased") is True
+                                  and cleanup.get("storageReleased") is True
+                                  and not cleanup.get("cleanupErrors"), json.dumps(cleanup))
+        return {"journey": "desktop-startup-continuity", "observations": results}
+
+
+if __name__ == "__main__":
+    raise SystemExit(StartupMotionGate().execute())

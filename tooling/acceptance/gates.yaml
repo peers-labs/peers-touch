@@ -1817,6 +1817,22 @@
       },
       "description": "Prove Native Desktop local diagnostics with real control/command correlation, bounded main and JS faults, application stack, caught panic and export during JS stall."
     },
+    "desktop-startup-motion-native-e2e": {
+      "command": "python3 -m tooling.acceptance.gates.desktop.startup_motion_e2e",
+      "timeout_seconds": 600,
+      "environment": "desktop-primary-navigation-native",
+      "provisioner": "desktop-primary-navigation-native",
+      "requiredRuntimeCells": ["desktop-macos-native"],
+      "tier": "env-evidence",
+      "e2e": {
+        "journeys": [{"id": "desktop-startup-continuity", "uses": ["tooling/acceptance/gates/desktop/startup_motion_e2e.py#StartupMotionGate.run"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/station_access/desktop_oauth_native_e2e.py#DesktopOAuthNativeGate.sign_in_with_password", "purpose": "Use the original Station Access input owner to submit credentials and observe the PIN decision through native controls", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "oracle", "session"]},
+          {"ref": "tooling/acceptance/gates/desktop/startup_motion_e2e.py#StartupMotionGate.run", "purpose": "Run one owned native startup Journey with user resize, preserved-session restart, reload, motion retargets, rendered loading observations and reverse cleanup", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/station_access/desktop_oauth_native_e2e.py#DesktopOAuthNativeGate.sign_in_with_password"], "invalidatedBy": ["source", "oracle", "session"]}
+        ]
+      },
+      "description": "Prove stationary native center and remembered user size across real login, PIN completion, valid-session cold restart, reload and interrupted spring motion."
+    },
     "desktop-command-dispatch-native-e2e": {
       "command": "python3 -m tooling.acceptance.gates.desktop.command_dispatch_e2e",
       "timeout_seconds": 600,

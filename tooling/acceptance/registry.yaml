@@ -2,6 +2,21 @@
   "version": 1,
   "rules": [
     {
+      "id": "desktop-startup-motion",
+      "features": ["desktop-startup-motion"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/window_sizing.rs",
+        "apps/desktop/src-tauri/src/application/window_motion.rs",
+        "apps/desktop/src-tauri/src/application/window_frame.rs",
+        "apps/desktop/src/hooks/useWindowSurface*",
+        "apps/desktop/src/kernel/loadingSurface*",
+        "apps/desktop/index.html",
+        "tooling/acceptance/features/desktop-startup-motion.yaml",
+        "tooling/acceptance/gates/desktop/startup_motion*"
+      ]},
+      "require": ["desktop-startup-motion-native-e2e"]
+    },
+    {
       "id": "agent-workspace-coding-tools",
       "features": [
         "agent-workspace-coding-tools"

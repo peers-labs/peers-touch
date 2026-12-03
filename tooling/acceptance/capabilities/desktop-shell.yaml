@@ -2,6 +2,21 @@
   "version": 1,
   "capabilities": [
     {
+      "id": "desktop-startup-continuity",
+      "domain": "desktop-shell",
+      "direction": "acceptance_validates_product",
+      "features": ["desktop-startup-motion"],
+      "required_gates": ["desktop-startup-motion-native-e2e"],
+      "synthetic_paths": ["apps/desktop/src-tauri/src/application/window_motion.rs"],
+      "evidence": {
+        "truth_sources": ["native outer-frame observations", "persistent HTML loading surface", "user geometry memory"],
+        "surfaces": ["Desktop boot, auth and ready shell"],
+        "proven_by": ["desktop-startup-motion-native-e2e"],
+        "proven_scope": ["credential and PIN completion, user resize, valid-session cold restart, renderer reload, repeated retarget and reduced-motion geometry on desktop-macos-native"],
+        "unproven_scope": ["Linux", "Windows", "multi-monitor relocation", "subjective animation quality"]
+      }
+    },
+    {
       "id": "desktop-runtime-diagnostics",
       "domain": "desktop-shell",
       "direction": "acceptance_validates_product",
