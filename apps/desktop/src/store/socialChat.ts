@@ -1391,10 +1391,13 @@ export const useSocialChatStore = createDesktopStore<SocialChatState>('socialCha
         return Boolean(member.ptid && member.ptid === actorPtid);
       };
       const groupMembersUpdate: Record<string, GroupMember[]> = {};
-      for (const { conversation } of conversationSnapshots) {
+      for (const { conversation, settings } of conversationSnapshots) {
         if (conversation.kind !== 2) continue;
         groupMembersUpdate[conversation.conversationId] =
-          activeConversationMembers(conversation.members).map(projectConversationGroupMember);
+          activeConversationMembers(conversation.members).map((member) => ({
+            ...projectConversationGroupMember(member),
+            ...(isSelfMember(member) ? { nickname: settings.nickname } : {}),
+          }));
       }
       const nextConversationLocalState = { ...get().conversationLocalState };
       const nextGroupSecurityState = { ...get().groupSecurityState };

@@ -355,6 +355,10 @@ login:
 
 Chat/Messaging event consumption (messages, receipts, typing, mutations, group membership, group federation, conversation settings, cold resync) has been extracted to the `messaging` runtime (see §4.x Messaging Runtime Contract below).
 
+The group member projection reads the current Actor's nickname from that
+Actor's MemberSettings. Other members retain their roster nicknames. An empty
+MemberSettings nickname clears the current Actor's projected nickname.
+
 Thread reply identity is projected from `socialChat.threadMessages`, independently
 of the top-level timeline in `socialChat.messages`. The message summary and Thread
 panel both consume `client-chat-core.buildChatThreadSurface`; the summary retains
