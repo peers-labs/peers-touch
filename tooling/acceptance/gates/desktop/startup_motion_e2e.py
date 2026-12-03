@@ -11,10 +11,11 @@ from typing import Any
 
 from selenium.webdriver.support.ui import WebDriverWait
 
-from tooling.acceptance.core import AcceptanceGate, GateError, call_async_harness
+from tooling.acceptance.core import AcceptanceGate, ActorRuntime, GateError, call_async_harness
 from tooling.acceptance.drivers.native.runtime import NativeLaunchOptions
 from tooling.acceptance.gates.chat.native_support import (
     DEV_ACCOUNT_PASSWORD,
+    cleanup_preserving_primary_failure,
     selected_native_runtime,
 )
 from tooling.acceptance.gates.station_access.desktop_oauth_native_e2e import DesktopOAuthNativeGate
@@ -102,6 +103,7 @@ def center_error(rows: list[dict[str, Any]]) -> float:
 class StartupMotionGate(AcceptanceGate):
     gate_id = GATE_ID
     phase = "desktop-startup"
+    bom = ("desktop-startup-motion",)
     spec = ("desktop-auth-anchored-startup",)
 
     def run(self) -> dict[str, Any]:
@@ -157,6 +159,15 @@ class StartupMotionGate(AcceptanceGate):
         try:
             session = selected.binding.create_bound_session("alice")
             sessions.append(session)
+            self.report.add_actor(ActorRuntime(
+                name=client["actor"], runtime="native-tauri",
+                port=session.port, gateway_port=session.gateway_port,
+                profile=session.profile, storage_root=session.storage_root,
+                pid=session.process_id,
+            ))
+            # The binding prepares the verified Station after launch. Reload
+            # that fixture before the real first-use credential Journey starts.
+            session.driver.refresh()
             wait_surface(session, AUTH)
             frames.phase = "credential-submit"
             session.execute_script(DOM_OBSERVER)
@@ -180,6 +191,15 @@ class StartupMotionGate(AcceptanceGate):
                                   bool(moving) and all(r["opacity"] == 1 for r in moving))
             self.assert_condition("loading_node_and_ring_remain",
                                   all(r["sameNode"] and r["sameRing"] for r in dom))
+            times = [r["ringTime"] for r in dom if isinstance(r["ringTime"], (int, float))]
+            self.assert_condition("loading_ring_phase_is_continuous",
+                                  len(times) > 2 and max(times) > min(times)
+                                  and all(b >= a for a, b in zip(times, times[1:])))
+            offsets = [r["ringCenter"][1] - r["height"]/2 for r in dom if r["ringCenter"]]
+            self.assert_condition("loading_layout_stays_centered",
+                                  bool(offsets) and max(offsets)-min(offsets) <= 0.5
+                                  and all(abs(r["ringCenter"][0] - r["width"]/2) <= 0.5
+                                          for r in dom if r["ringCenter"]))
             self.save_screenshot(session, "ready")
 
             # W3C window rect is physical on Retina. Derive scale from actual DOM.
@@ -253,16 +273,30 @@ class StartupMotionGate(AcceptanceGate):
             self.assert_condition("native_runtime_is_source_bound",
                                   identity.get("sourceCommit") == selected.manifest["source"]["commit"])
         finally:
-            frames.stop()
-            if sessions:
-                self.save_app_log(sessions[-1], "startup-final")
-            cleanup = selected.binding.finalize_cleanup(sessions, {"alice": client})
-            self.report.runtime["cleanup"] = cleanup
-            self.assert_condition("native_runtime_cleanup",
-                                  cleanup.get("portsReleased") is True
-                                  and cleanup.get("processesReleased") is True
-                                  and cleanup.get("storageReleased") is True
-                                  and not cleanup.get("cleanupErrors"), json.dumps(cleanup))
+            def release() -> dict[str, Any]:
+                errors = []
+                try:
+                    frames.stop()
+                    if sessions:
+                        self.save_app_log(sessions[-1], "startup-final")
+                except Exception as error:
+                    errors.append(str(error))
+                for owned in reversed(sessions):
+                    try:
+                        owned.stop()
+                    except Exception as error:
+                        errors.append(str(error))
+                cleanup = selected.binding.finalize_cleanup(sessions, {"alice": client})
+                cleanup.setdefault("cleanupErrors", []).extend(errors)
+                self.report.runtime["cleanup"] = cleanup
+                self.assert_condition("native_runtime_cleanup",
+                                      cleanup.get("portsReleased") is True
+                                      and cleanup.get("processesReleased") is True
+                                      and cleanup.get("storageReleased") is True
+                                      and not cleanup.get("cleanupErrors"), json.dumps(cleanup))
+                return cleanup
+
+            cleanup_preserving_primary_failure(release, self.report, "startup Journey")
         return {"journey": "desktop-startup-continuity", "observations": results}
 
 
