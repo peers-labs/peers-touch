@@ -294,20 +294,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-94084173382b8bc4b358c013",
-        "revision": 22,
+        "revision": 24,
         "request": "Correct current-Station switch warnings, private connection input preservation and local OAuth error cancellation; preserve original branding and footer geometry.",
         "requestRef": "auth-mr-independent-station-recovery-20261203",
         "review": {
           "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
-          "evidence": "Independent AUTH-IR002/004: saved account identity has no Station association; known current Station and candidate provide the real switch warning. The Native parser owns HTTP and private connection inputs. Prototype and shared presentation now reflect these contracts. OAuth cancellation stays on the initiating provider even after failure. Existing original logo/footer geometry is retained.",
+          "evidence": "/tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.",
           "target": "Warn before changing a known current Station with saved accounts, retain account identities, accept Native-supported connection material unchanged, cancel failed OAuth locally."
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:gpt-6",
-        "request": "Apply independently reviewed corrections at the shared surface and its existing adapter.",
-        "evidence": "Independent AUTH-IR002/004: saved account identity has no Station association; known current Station and candidate provide the real switch warning. The Native parser owns HTTP and private connection inputs. Prototype and shared presentation now reflect these contracts. OAuth cancellation stays on the initiating provider even after failure. Existing original logo/footer geometry is retained.",
+        "request": "Re-admit the unchanged auth presentation after integrating the current design philosophy.",
+        "evidence": "/tmp/pt-auth-agent-prototype/result.json; accounts-light.png, signin-light.png and long-dark-narrow.png opened and inspected. Real Portal clicks verify current-Station warning, switch notice, private input edit continuity and Back retaining the email draft. All three measured layouts preserve the original logo and opposed footer axes. Source presentation digest is unchanged.",
         "sourceDigest": "613878c2f9d7d7ec1e34b621a72d3b3128c1e30a7a953e6d093696f1b45bd352",
         "feedbackId": "feedback-94084173382b8bc4b358c013",
         "prototypeId": "desktop-shell",
@@ -317,8 +317,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/modules/auth/desktop.md",
             "docs/client/common/ui-identity/layout.md"
           ],
-          "sourceDigest": "046057b94009875810f490c0546a0cdcef3d9ede839399dad9e7613a67fd245b",
-          "judgment": "The warning names the actual current Station change without inventing account ownership. Private connection material retains its original capability data and the verified Station identity fence. Error cancellation preserves keyboard continuity. All changes use the existing shared renderer and Native owners; no extra UI controls, storage or lifecycle are introduced, and the approved centered logo, symmetric footer and right Back remain intact."
+          "sourceDigest": "3567b30eaa85cb29da28f11b1977356b677924630eac4d5f5f835fc4ba1feb76",
+          "judgment": "Current philosophy §2.3 adds Agent request navigation, slash-input and browser rules. Those rules do not change the Auth contract. Its shared renderer remains unchanged; inspected 360×640 light and 320×440 dark screenshots retain the original centered app-icon tile, equal footer control centers and opposed insets, right Back and readable truncation. Real rendered clicks preserve private input and the originating email draft; Station switching uses the actual current Station without inventing saved-account ownership. No additional controls or lifecycle owners are introduced. This admission refreshes the rule binding only and does not claim new native, external-provider or user acceptance."
         }
       }
     },
@@ -550,20 +550,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-c28a0e3e3f2d1f87d7cb5458",
-        "revision": 19,
+        "revision": 21,
         "request": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。",
         "requestRef": "native-6a8b6da-escape-arrow-reopen",
         "review": {
-          "sourceDigest": "3acab6e1b1dceb2cb1a789417690273915241eea7c61cc4f8e1f934b2ade37f9",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+          "sourceDigest": "bfc028e93108387d19256f8677f8663d4966a770de1ce4be47d94c854fb53c5e",
+          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
           "target": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-        "sourceDigest": "3acab6e1b1dceb2cb1a789417690273915241eea7c61cc4f8e1f934b2ade37f9",
+        "by": "agent:gpt-6",
+        "request": "Preserve the inherited consumer after integrating the auth-owned shared primitive change.",
+        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
+        "sourceDigest": "bfc028e93108387d19256f8677f8663d4966a770de1ce4be47d94c854fb53c5e",
         "feedbackId": "feedback-c28a0e3e3f2d1f87d7cb5458",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -572,7 +572,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
           "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。"
+          "judgment": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance."
         }
       }
     },
@@ -619,20 +619,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-9f530c8630edd3e970c030f8",
-        "revision": 18,
+        "revision": 20,
         "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
         "requestRef": "native-e2ba-browser-handoff-below-viewport",
         "review": {
-          "sourceDigest": "be49072312b3d15e40ce854d83835a9b57245c43a5f841216f02d70bd543b113",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+          "sourceDigest": "2238e6124c36f155265888673bf1dbf4e901b3e767e2f05f428f58642e879351",
+          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
           "target": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按当前哲学重新核对既有原型；继续本次生产验证。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-        "sourceDigest": "be49072312b3d15e40ce854d83835a9b57245c43a5f841216f02d70bd543b113",
+        "by": "agent:gpt-6",
+        "request": "Preserve the inherited consumer after integrating the auth-owned shared primitive change.",
+        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.",
+        "sourceDigest": "2238e6124c36f155265888673bf1dbf4e901b3e767e2f05f428f58642e879351",
         "feedbackId": "feedback-9f530c8630edd3e970c030f8",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -641,7 +641,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
           "sourceDigest": "30ea2b16fe636e7914f1850a2140e4f1c0ee2e7bbbed7d9c5d3c796594fbbd2f",
-          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。"
+          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility."
         }
       }
     },
