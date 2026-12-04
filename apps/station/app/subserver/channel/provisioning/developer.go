@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type developerClient struct {
 	apiRoot  string
 	httpc    *http.Client
 	csrf     string
+	account  *Account
 
 	sleep func(time.Duration)
 	// establishWS opens a live long-connection so the console accepts
@@ -72,7 +74,8 @@ func (d *developerClient) postJSON(ctx context.Context, path string, payload any
 	return result, nil
 }
 
-// fetchCSRF loads the console landing page and extracts window.csrfToken.
+// fetchCSRF keeps the bootstrap header token, server-issued cookie and API
+// origin together. Authenticated console redirects may change the host.
 func (d *developerClient) fetchCSRF(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.openBase+csrfPagePath, nil)
 	if err != nil {
@@ -83,17 +86,12 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 		return fmt.Errorf("fetch CSRF page: %w", err)
 	}
 	defer resp.Body.Close()
-	raw := make([]byte, 0, 1<<20)
-	buf := make([]byte, 64<<10)
-	for {
-		n, rerr := resp.Body.Read(buf)
-		raw = append(raw, buf[:n]...)
-		if len(raw) > 4<<20 {
-			break
-		}
-		if rerr != nil {
-			break
-		}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("developer console returned HTTP %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("read developer console: %w", err)
 	}
 	const marker = `window.csrfToken="`
 	pos := strings.Index(string(raw), marker)
@@ -105,31 +103,29 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 	if end < 0 {
 		return fmt.Errorf("CSRF token end not found")
 	}
-	d.csrf = rest[:end]
-	return nil
-}
-
-// findApp returns the app id for an existing app with the given name, or "".
-func (d *developerClient) findApp(ctx context.Context, appName string) (string, error) {
-	resp, err := d.postJSON(ctx, "/app/list", map[string]any{
-		"Count": 100, "Cursor": 0, "OrderBy": 0,
-		"QueryFilter": map[string]any{
-			"searchContent":          appName,
-			"filterAppSceneTypeList": []int{0},
-		},
-	})
-	if err != nil {
-		return "", fmt.Errorf("list apps: %w", err)
+	if end == 0 {
+		return fmt.Errorf("developer console returned an empty CSRF token")
 	}
-	if respCode(resp) != 0 {
-		return "", fmt.Errorf("list apps failed: %s", respSummary(resp))
+	consoleURL := *resp.Request.URL
+	consoleURL.Path, consoleURL.RawPath, consoleURL.RawQuery, consoleURL.Fragment = "", "", "", ""
+	if d.httpc.Jar == nil {
+		return fmt.Errorf("developer console cookie jar is unavailable")
 	}
-	for _, a := range asMapSlice(respData(resp)["apps"]) {
-		if asString(a["name"]) == appName {
-			return asString(a["appID"]), nil
+	cookieReady := false
+	for _, cookie := range d.httpc.Jar.Cookies(resp.Request.URL) {
+		if cookie.Name == "lark_oapi_csrf_token" && cookie.Value != "" {
+			cookieReady = true
+			break
 		}
 	}
-	return "", nil
+	if !cookieReady {
+		return fmt.Errorf("developer console did not establish its CSRF cookie on %s", consoleURL.Host)
+	}
+	d.openBase = strings.TrimRight(consoleURL.String(), "/")
+	d.apiRoot = d.openBase + developerAPIPath
+	d.csrf = rest[:end]
+	d.account, _ = parseConsoleAccount(string(raw))
+	return nil
 }
 
 func (d *developerClient) createApp(

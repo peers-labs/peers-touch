@@ -1,7 +1,7 @@
 # 网络 / AI / 通道 / 高级 组设置（增量 9/23）
 
 > **Status**: draft · **Owner**: Client Platform · UI System
-> **Last updated**: 2026-11-01
+> **Last updated**: 2026-12-03
 > **Frame source**: `desktop/shell/src/Settings.tsx`、`BotChannels.tsx`、`LarkChannels.tsx`
 
 ## 网络 Network
@@ -27,7 +27,17 @@
   - **凭据签发是新建的产品本质**：创建后立即弹出一次性凭据 Dialog——消息入口 `/v1/message-publishing/<publishingId>`、仅显示一次的 `ptb_` 密钥（默认掩码，可显隐、复制）、curl 速测片段、「我已保存，完成」收口；publishingId 撞名自动 `-2/-3` 后缀。
   - 轮换密钥走危险确认 Dialog，确认后弹出不含入口路径的新密钥 Dialog；吊销走危险确认 Dialog（密钥清除不可恢复）。注册表 localStorage 持久化。
   - **横向几何合同（无断点补丁）**：名称单行省略号、状态 Tag 永不折行（`.pt-tag` 原语 `white-space:nowrap; flex:0 0 auto`，唯一豁免是 expression candidate chip）、动作簇 `flex:0 0 auto`——任何宽度下被压缩的只可能是名称（省略号），标签永不逐字竖排。不允许用「在某宽度收缩侧栏」之类的过程化媒体查询补偿；自适应由三轨弹性结构本身保证，`widthSweep` 在 700–2880 每 24px 连续断言 Tag/名称/发布标识恒单行且设置滚动区零横溢。
-- **飞书**：开通向导（域名→授权→开通三步）+ 已连接卡投递/入站开关 + 移除确认；Bots 通道仍显式挂起（信息提示，不做假入口）。
+- **飞书**：新建／已有应用用等宽公共分段；配置弹窗为 480px 单列 Field，
+  字段间隔 16px，公共 Dialog footer；高度遵循飞书交互合同的阶段尺寸：
+  账号选择 360px、直接凭据 448px，登录和结果随内容收紧，并受公共视口上限约束。
+  同阶段的 Tab／认证切换保持外框、标题和 footer 稳定，更多内容只在内部滚动。
+  应用来源与认证方式分别选择，两条来源均覆盖
+  App Secret 与 Client Assertion。服务身份缺失说明由管理员配置，不要求用户输入断言。
+  扫码、准备应用、等待审批、等待身份、重新授权、就绪、失败、过期和取消独立呈现；
+  扫码后不继续展示旧二维码。只有就绪才确认添加，关闭销毁本次字段与 Secret。
+  完整呈现统一在 `@peers-touch/ui-composite/channels`，原型只提供模拟状态与动作。
+  已连接卡投递／入站开关和移除确认沿用；双认证终态见
+  [飞书交互合同](../../../../../domains/agent/lark/experience-contract.md)。
 
 ## 高级 Advanced
 

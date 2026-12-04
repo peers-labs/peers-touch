@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { OptimisticImageLayer, usePrefersReducedMotion } from '@peers-touch/ui-composite/profile';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Button,
-  EmptyProfileCover,
   Empty,
   Icon,
   IconButton,
@@ -26,6 +26,7 @@ import { useAccountIdentityStore } from '../../store/accountIdentity';
 import { useSessionStore } from '../../store/session';
 import { useTranslation } from 'react-i18next';
 import { SettingsContainer, SettingsSection, SettingsRow } from './SettingsLayout';
+import { HeaderCoverPresentation } from './HeaderCoverPresentation';
 import {
   accountLoginProviderLocaleKey,
   resolveAccountLoginProvider,
@@ -37,80 +38,9 @@ import { notifyError, notifySuccess } from '../../ui/feedback';
 // Mirrors `PROFILE_IMAGE_UPLOAD_PROGRESS_EVENT` in
 // apps/desktop/src-tauri/src/interface/tauri_commands/profile.rs.
 const PROFILE_IMAGE_UPLOAD_PROGRESS_EVENT = 'profile-image-upload-progress';
-// antd motionDurationMid equivalent for the optimistic image reveal.
-const MOTION_DURATION_MID = '0.2s';
 type ProfileImageField = 'avatar' | 'header';
 type ImageProgress = Record<ProfileImageField, number>;
 type PendingImage = Partial<Record<ProfileImageField, string>>;
-
-function usePrefersReducedMotion(): boolean {
-  const query = '(prefers-reduced-motion: reduce)';
-  const [reduced, setReduced] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia?.(query)?.matches === true,
-  );
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const onChange = () => setReduced(media.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
-}
-
-// Optimistic preview of a locally picked image while it streams to the
-// Station. The blurred layer is immediately visible; a crisp copy is
-// revealed bottom-up by `progress` (real multipart bytes), like a bottle
-// filling. Reduced-motion users get the crisp image immediately; the
-// determinate progress bar is rendered by the caller as a sibling of the
-// interactive control, so progress/live semantics never nest inside the
-// upload button.
-function OptimisticImageLayer({
-  url,
-  progress,
-  radius,
-  reducedMotion,
-}: {
-  url: string;
-  progress: number;
-  radius: number;
-  reducedMotion: boolean;
-}) {
-  const fraction = Math.max(0, Math.min(1, progress));
-  const imageStyle: CSSProperties = {
-    position: 'absolute',
-    inset: 0,
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover',
-    borderRadius: radius,
-  };
-
-  if (reducedMotion) {
-    return <img src={url} alt="" aria-hidden style={imageStyle} />;
-  }
-
-  return (
-    <>
-      <img
-        src={url}
-        alt=""
-        aria-hidden
-        style={{ ...imageStyle, filter: 'blur(10px) saturate(0.9)', transform: 'scale(1.1)', opacity: 0.92 }}
-      />
-      <img
-        src={url}
-        alt=""
-        aria-hidden
-        style={{
-          ...imageStyle,
-          clipPath: `inset(${((1 - fraction) * 100).toFixed(2)}% 0 0 0)`,
-          // motion.fast role (tokens.md §8): small continuous state reveal.
-          transition: `clip-path ${MOTION_DURATION_MID} linear`,
-        }}
-      />
-    </>
-  );
-}
 
 // Screen-reader progress announcement. Must stay a sibling of the upload
 // button (ARIA forbids role=status/progressbar inside a button).
@@ -345,84 +275,6 @@ function EditableAvatar({
           />
         )}
       </span>
-
-      {uploading && reducedMotion && (
-        <UploadProgressBar percent={Math.round(progress * 100)} />
-      )}
-      {uploading && (
-        <UploadLiveRegion
-          fieldKey="provider.account.avatarHeader.uploadingProgress"
-          percent={Math.round(progress * 100)}
-        />
-      )}
-    </div>
-  );
-}
-
-function EditableHeaderBanner({
-  src,
-  uploading,
-  pendingUrl,
-  progress,
-  onUpload,
-  t,
-}: {
-  src?: string;
-  uploading: boolean;
-  pendingUrl?: string;
-  progress: number;
-  onUpload: () => void;
-  t: (key: string, options?: Record<string, unknown>) => string;
-}) {
-  const reducedMotion = usePrefersReducedMotion();
-
-  return (
-    <div
-      className="sc-account-banner"
-      data-uploading={uploading ? 'true' : undefined}
-    >
-      <div className="sc-account-banner__surface">
-        {src ? (
-          <img
-            src={src}
-            alt=""
-            aria-hidden
-            className="sc-account-banner__image"
-          />
-        ) : (
-          <EmptyProfileCover />
-        )}
-
-        {pendingUrl && (
-          <OptimisticImageLayer
-            url={pendingUrl}
-            progress={progress}
-            radius={0}
-            reducedMotion={reducedMotion}
-          />
-        )}
-
-        {/* Corner edit control revealed on hover/focus (prototype
-            .sk-banner-action grammar). */}
-        <span className="sc-account-banner__action">
-          {uploading ? (
-            <span className="sc-account-image-action__tile" aria-busy="true">
-              <Spin active size="small" />
-            </span>
-          ) : (
-            <IconButton
-              actionId="account.header-change"
-              iconId="edit"
-              iconSize={15}
-              density="compact"
-              emphasis="quiet"
-              label={t('provider.account.identity.changeHeader')}
-              data-pt-account-header-edit
-              onActivate={onUpload}
-            />
-          )}
-        </span>
-      </div>
 
       {uploading && reducedMotion && (
         <UploadProgressBar percent={Math.round(progress * 100)} />
@@ -738,16 +590,17 @@ export function AccountTab() {
         subtitle={t('provider.account.identity.subtitle')}
       >
         <div className="sk-identity" data-pt-account-identity>
-          <div className="sk-banner" data-has-image={profile.header ? 'true' : 'false'}>
-            <EditableHeaderBanner
-              src={profile.header || undefined}
-              uploading={uploadingHeader}
-              pendingUrl={pendingImage.header}
-              progress={uploadProgress.header}
-              onUpload={handleUploadHeader}
-              t={t}
-            />
-          </div>
+          <HeaderCoverPresentation
+            src={profile.header || undefined}
+            uploading={uploadingHeader}
+            pendingUrl={pendingImage.header}
+            progress={uploadProgress.header}
+            onUpload={handleUploadHeader}
+            editLabel={t('provider.account.identity.changeHeader')}
+            progressLabel={t('provider.account.avatarHeader.uploadingProgress', {
+              percent: Math.round(uploadProgress.header * 100),
+            })}
+          />
 
           <div className="sk-identity-card">
             <div className="sk-identity-row">

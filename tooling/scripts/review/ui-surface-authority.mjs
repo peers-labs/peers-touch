@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifySurfaceAdapters } from './ui-surface-adapters.mjs';
-import { containedFile, reject, surfaceSourceFiles } from './ui-surface-source.mjs';
+import { containedFile, readSourceFile, reject, surfaceSourceFiles, withSourceReadScope } from './ui-surface-source.mjs';
 import { verifySurfaceStyles } from './ui-surface-styles.mjs';
 import { philosophyReviewCurrent, validatePhilosophyReview } from './ui-surface-philosophy.mjs';
 
@@ -56,7 +56,12 @@ export function readSurfaceLedger(root = sourceRoot, { optional = false, text } 
       containedFile(root, relative);
     }
     for (const [role, host] of Object.entries({ prototype: surface.prototype, production: surface.production })) {
-      exactKeys(host, ['adapter', 'symbol', 'entryChain', 'allowedSlotTags'], `${role} host`);
+      exactKeys(host, ['adapter', 'symbol', 'entryChain', 'allowedSlotTags',
+        ...(Object.hasOwn(host, 'resources') ? ['resources'] : [])], `${role} host`);
+      if (host.resources !== undefined) {
+        if (!Array.isArray(host.resources)) reject('UI_SURFACE_LEDGER_INVALID', `${role} resources`);
+        for (const relative of host.resources) containedFile(root, relative);
+      }
       if (!Array.isArray(host.entryChain) || host.entryChain.length < 2
         || host.entryChain.at(-1) !== host.adapter || !Array.isArray(host.allowedSlotTags)) {
         reject('UI_SURFACE_LEDGER_INVALID', `${surface.id} ${role} chain`);
@@ -130,7 +135,7 @@ export function surfaceSourceDigest(root, surface) {
   return digest({
     contract,
     sources: files.map(relative => [relative, createHash('sha256')
-      .update(fs.readFileSync(containedFile(root, relative))).digest('hex')]),
+      .update(readSourceFile(root, relative)).digest('hex')]),
   });
 }
 
@@ -142,6 +147,7 @@ export function surfaceContext(root, targets, { optional = false } = {}) {
       ['production-adapter', [surface.production.adapter]],
       ['prototype-entry', surface.prototype.entryChain.slice(0, -1)],
       ['production-entry', surface.production.entryChain.slice(0, -1)],
+      ['production-resource', surface.production.resources ?? []],
     ].filter(([, paths]) => paths.some(relative => targets.some(target =>
       target === relative || target.startsWith(relative.endsWith('/') ? relative : `${relative}/`)
       || relative.startsWith(target.endsWith('/') ? target : `${target}/`))));
@@ -164,6 +170,10 @@ export function surfaceContext(root, targets, { optional = false } = {}) {
 }
 
 export function verifySurfaceAuthority(root = sourceRoot, { surfaceIds } = {}) {
+  return withSourceReadScope(() => verifyCurrentSurfaceAuthority(root, surfaceIds));
+}
+
+function verifyCurrentSurfaceAuthority(root, surfaceIds) {
   const surfaces = readSurfaceLedger(root).filter(surface => !surfaceIds || surfaceIds.includes(surface.id));
   if (surfaceIds && surfaces.length !== new Set(surfaceIds).size) reject('UI_SURFACE_UNKNOWN', surfaceIds.join(','));
   verifySurfaceAdapters(root, surfaces);

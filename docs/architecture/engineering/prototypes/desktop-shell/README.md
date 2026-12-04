@@ -51,6 +51,9 @@ Station 连接地址是手填与管理时的必要信息；常规登录只显示
 `http://127.0.0.1:3200/?site=desktop&state=auth-accounts`，点击“全屏查看”。
 右侧工具可切换账号、登录、Station、首次配置、PIN、注册、找回和设备批准场景，
 也可切换亮暗主题与 320×440 小窗口。模拟响应控件位于产品窗口外。
+“启动加载”直接渲染 `packages/ui/composite/src/auth/bootSurface.ts` 提供的
+初始 HTML：原有 96×96 Logo 保持内容中心，圆环独立位于下方。
+它与生产入口共用呈现，原型不运行身份检查或原生窗口动作。
 完整展示由 `packages/ui/composite/src/auth/AuthSurface.tsx` 和同目录样式拥有；
 `packages/prototypes/desktop/shell/src/auth/` 只提供样例、翻译和模拟动作。
 原登录候选中的大锁、渐变背景和计时器自动模拟成功已撤除。

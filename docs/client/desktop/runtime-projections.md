@@ -355,6 +355,10 @@ login:
 
 Chat/Messaging event consumption (messages, receipts, typing, mutations, group membership, group federation, conversation settings, cold resync) has been extracted to the `messaging` runtime (see §4.x Messaging Runtime Contract below).
 
+The group member projection reads the current Actor's nickname from that
+Actor's MemberSettings. Other members retain their roster nicknames. An empty
+MemberSettings nickname clears the current Actor's projected nickname.
+
 Thread reply identity is projected from `socialChat.threadMessages`, independently
 of the top-level timeline in `socialChat.messages`. The message summary and Thread
 panel both consume `client-chat-core.buildChatThreadSurface`; the summary retains
@@ -603,12 +607,43 @@ interface PageDescriptor {
 | `shell` | `main.tsx → bootstrap()` start | `main.tsx` |
 | `identity` | account picker / OAuth / restore | `useAppLifecycle` |
 | `runtime:critical` | authenticated actor accepted | `useAppRuntime` (`installAuthenticatedCriticalRuntimes`) |
-| `firstPaint` | critical runtime bootstrap completes | `App.tsx` / `ReadyView` |
+| `firstPaint` | Ready view code and critical runtime bootstrap complete | `App.tsx` / `ReadyView` |
 | `runtime:idle` | install non-critical session-scope runtimes | `App.tsx` (`scheduleIdle → installIdleRuntimes`) |
 | `pages:prewarm` | mount `preload: 'idle'` pages off-frame | `PageHost` |
 | `steady` | runtimes own their own reconcile timers | each runtime |
 
 Each phase is observable via `kernel/boot.ts → markPhaseStart/End` (logged through the unified `log.info('boot', ...)` channel) so cold-start cost is measurable in dev console.
+
+The initial App module does not import the authenticated Ready tree. Its
+`useReadyView` hook loads that code when identity enters Ready; code and critical
+runtime readiness must both settle before App projects the Ready target.
+Loading code does not mount pages or acquire business runtime ownership.
+An interrupted identity edge or a timed-out load cannot publish its late result.
+Load failure or the thirty-second load deadline uses the existing HTML error
+and retry surface. The original initial React bootstrap watchdog is unchanged.
+The accepted component identity stays stable across ordinary shell updates;
+PageHost and page descriptors continue to own page lifetimes.
+
+The HTML loading surface survives React's initial commit. `useWindowSurface`
+retains it during identity, code-loading and critical-runtime checks, then asks the native
+sizing owner for the resolved Auth/Ready target. Native motion preserves the
+outer-frame center and confirms geometry and chrome before the destination
+mounts. Loading exits after that destination commits and receives a paint
+opportunity. `ReadyView` continues to own `firstPaint`; loading visibility never
+decides identity or runtime readiness. See Auth Desktop §2.1 for geometry,
+motion and size-memory invariants.
+
+The pre-bundle document and Auth prototype use the same `bootSurfaceHtml`
+presentation with the original app icon. The Logo itself stays at the content
+center; the loading indicator sits below it without moving that center.
+`loadingSurface` owns cover/release state. Wake recovery reads that state and
+observes release attributes instead of requiring the retained HTML node to
+disappear. Installing recovery starts a new first-paint observation from the
+current document.
+Automatic HTML error listeners may show startup errors only while that surface
+still covers the destination. After release they retain diagnostic logging;
+the runtime error listeners own ongoing error observations. Explicit
+`failLoading` still covers and presents an actual transition failure with retry.
 
 Initial module loading is owned by this boot pipeline. Native resume recovery
 must wait until the renderer has registered its wake listener and acknowledged

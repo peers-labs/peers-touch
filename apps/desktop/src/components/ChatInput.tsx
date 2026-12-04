@@ -9,13 +9,12 @@ import {
   type KeyboardEvent,
   type SetStateAction,
 } from 'react';
-import type { InputRef } from 'antd';
 import { Flexbox } from 'react-layout-kit';
 import { ActionIcon, Tag, toast } from '@lobehub/ui';
-import { Dropdown, Input, theme } from 'antd';
+import { Dropdown, theme } from 'antd';
 import type { MenuProps } from 'antd';
-import { AlertTriangle, ChevronDown, ChevronUp, Clock3, Image as ImageIcon, RefreshCw, Search, ServerCog } from 'lucide-react';
-import { Alert as PtAlert, Button as PtButton, TextArea, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
+import { AlertTriangle, ChevronDown, ChevronUp, Clock3, Image as ImageIcon, RefreshCw, ServerCog } from 'lucide-react';
+import { Alert as PtAlert, Button as PtButton, TextArea, TextField, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { useChatStore, type ChatComposerAttachment } from '../store/chat';
 import { useAgentStore } from '../store/agent';
@@ -129,7 +128,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const [modelSearch, setModelSearch] = useState('');
   const [creatingTopic, setCreatingTopic] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const searchInputRef = useRef<InputRef>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropTargetRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
@@ -701,30 +700,28 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const dropdownRender = useCallback((menu: React.ReactNode) => (
     <div
       style={{
-        background: '#ffffff',
+        background: token.colorBgElevated,
         borderRadius: 12,
         boxShadow: '0 8px 24px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)',
         overflow: 'hidden',
         width: 260,
       }}
     >
-      <div style={{ padding: '8px 10px 6px' }}>
-        <Input
+      <div style={{ padding: '10px 12px' }}>
+        <TextField
           ref={searchInputRef}
-          prefix={<Search size={14} color={token.colorTextQuaternary} />}
+          aria-label={t('chat.model.search', 'Search models...')}
           placeholder={t('chat.model.search', 'Search models...')}
           value={modelSearch}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setModelSearch(e.target.value)}
-          variant="borderless"
-          size="small"
+          appearance="search"
+          density="compact"
           autoFocus
-          style={{ fontSize: 13 }}
         />
       </div>
-      <div style={{ height: 1, background: token.colorFillQuaternary, margin: '0 10px' }} />
       {menu}
     </div>
-  ), [modelSearch, t, token.colorFillQuaternary, token.colorTextQuaternary]);
+  ), [modelSearch, t, token.colorBgElevated]);
 
   return (
     <section
@@ -913,21 +910,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
           autoGrow
           minimumRows={2}
           maximumRows={8}
-          style={{
-            width: '100%',
-            minHeight: 34,
-            maxHeight: 190,
-            border: 0,
-            outline: 'none',
-            resize: 'none',
-            color: token.colorText,
-            fontSize: 14,
-            lineHeight: 1.5,
-            fontFamily: 'inherit',
-            background: 'transparent',
-            boxSizing: 'border-box',
-            padding: 0,
-          }}
         />
       </div>
 

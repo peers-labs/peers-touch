@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./AccountTab.tsx', import.meta.url), 'utf8');
+const presentation = readFileSync(new URL('../../../../../packages/ui/composite/src/profile/profile-image.tsx', import.meta.url), 'utf8');
 
 // Contract tests for the profile image upload interaction:
 // immediate optimistic preview, real byte-driven reveal, authoritative
@@ -24,8 +25,8 @@ describe('AccountTab optimistic image upload', () => {
 
   it('drives crispness from real progress, with a blurred bottom-up reveal', () => {
     expect(source).toContain("const fraction = total > 0 ? Math.min(1, sent / total) : 0;");
-    expect(source).toContain("filter: 'blur(10px) saturate(0.9)'");
-    expect(source).toContain('clipPath: `inset(${((1 - fraction) * 100).toFixed(2)}% 0 0 0)`');
+    expect(presentation).toContain("filter: 'blur(10px) saturate(0.9)'");
+    expect(presentation).toContain('clipPath: `inset(${((1 - fraction) * 100).toFixed(2)}% 0 0 0)`');
   });
 
   it('does not depend on animation to communicate state (reduced motion + a11y)', () => {

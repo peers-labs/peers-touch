@@ -6162,6 +6162,9 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
         "channels_confirm_provisioning" => {
             dispatch_channel_operation(args, state, app_channels::confirm_provisioning)
         }
+        "channels_continue_provisioning" => {
+            dispatch_channel_operation(args, state, app_channels::continue_provisioning)
+        }
         "channels_cancel_provisioning" => {
             dispatch_channel_operation(args, state, app_channels::cancel_provisioning)
         }

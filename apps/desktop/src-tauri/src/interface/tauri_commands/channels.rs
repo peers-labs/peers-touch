@@ -75,5 +75,6 @@ authenticated_channel_command!(channels_retry_delivery, retry_delivery);
 authenticated_channel_command!(channels_export_diagnostics, export_diagnostics);
 authenticated_channel_command!(channels_start_provisioning, start_provisioning);
 authenticated_channel_command!(channels_poll_provisioning, poll_provisioning);
+authenticated_channel_command!(channels_continue_provisioning, continue_provisioning);
 authenticated_channel_command!(channels_confirm_provisioning, confirm_provisioning);
 authenticated_channel_command!(channels_cancel_provisioning, cancel_provisioning);

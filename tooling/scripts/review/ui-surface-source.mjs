@@ -9,7 +9,28 @@ export const unparen = node => ts.isParenthesizedExpression(node) ? unparen(node
 const sources = new Map();
 const checkers = new WeakMap();
 const sourceDependencies = new WeakMap();
-const sourceLimit = 128;
+const sourceLimit = 256;
+const cssDependencies = new Map();
+let readScope;
+
+/** One synchronous audit reads each input once. The next audit reads fresh bytes. */
+export function withSourceReadScope(action) {
+  const previous = readScope;
+  readScope = { files: new Map(), directories: new Map(), paths: new Map() };
+  try { return action(); }
+  finally { readScope = previous; }
+}
+
+export function readSourceFile(root, relative, encoding) {
+  const full = containedFile(root, relative);
+  if (!readScope?.files.has(full)) {
+    const bytes = fs.readFileSync(full);
+    if (!readScope) return encoding ? bytes.toString(encoding) : bytes;
+    readScope.files.set(full, bytes);
+  }
+  const bytes = readScope.files.get(full);
+  return encoding ? bytes.toString(encoding) : bytes;
+}
 
 export function visit(node, action) {
   action(node);
@@ -23,7 +44,7 @@ export function parseSource(root, relative) {
     : extension === '.jsx' ? ts.ScriptKind.JSX
       : ['.js', '.mjs', '.cjs'].includes(extension) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
   // Always check containment and read current contents; timestamps are not authority.
-  const text = fs.readFileSync(full, 'utf8');
+  const text = readSourceFile(root, relative, 'utf8');
   const previous = sources.get(full);
   if (previous?.text === text && previous.kind === kind) {
     sources.delete(full);
@@ -106,26 +127,35 @@ export function sourceImports(ast, { runtimeOnly = false } = {}) {
 }
 
 export function cssImports(text, relative) {
+  const previous = cssDependencies.get(relative);
+  if (previous?.text === text) {
+    cssDependencies.delete(relative);
+    cssDependencies.set(relative, previous);
+    return [...previous.imports];
+  }
   const imports = [];
   postcss.parse(text, { from: relative }).walkAtRules(/^import$/i, rule => {
     const match = rule.params.match(/^\s*(?:url\(\s*(?:(["'])(.*?)\1|([^)\s]+))\s*\)|(["'])(.*?)\4)/i);
     if (!match) reject('UI_SURFACE_DYNAMIC_DEPENDENCY', `${relative}: ${rule.params}`);
     imports.push(match[2] ?? match[3] ?? match[5]);
   });
-  return imports;
+  cssDependencies.delete(relative);
+  cssDependencies.set(relative, { text, imports });
+  if (cssDependencies.size > sourceLimit) cssDependencies.delete(cssDependencies.keys().next().value);
+  return [...imports];
 }
 
 /** Follow dedicated local dependencies; package primitives retain their own contract. */
 export function surfaceSourceFiles(root, surface) {
   const seeds = surface.presentationRoots.flatMap(relative => filesUnder(root, relative))
     .filter(relative => !/\.(test|spec)\.[^.]+$/.test(relative))
-    .concat(surface.prototype.adapter);
+    .concat(surface.prototype.adapter, surface.prototype.resources ?? [], surface.production.resources ?? []);
   const found = new Set();
   function add(relative) {
     if (found.has(relative)) return;
     found.add(relative);
     const imports = /\.[cm]?[jt]sx?$/.test(relative) ? sourceImports(parseSource(root, relative), { runtimeOnly: true })
-      : relative.endsWith('.css') ? cssImports(fs.readFileSync(containedFile(root, relative), 'utf8'), relative)
+      : relative.endsWith('.css') ? cssImports(readSourceFile(root, relative, 'utf8'), relative)
         : [];
     if (!/\.[cm]?[jt]sx?$/.test(relative) && !relative.endsWith('.css')) containedFile(root, relative);
     for (const specifier of imports) {
@@ -153,16 +183,20 @@ export function containedFile(root, relative) {
     reject('UI_SURFACE_PATH_INVALID', String(relative));
   }
   const full = path.resolve(root, relative);
+  if (readScope?.paths.has(full)) return readScope.paths.get(full);
   if (!full.startsWith(`${root}${path.sep}`)) reject('UI_SURFACE_PATH_INVALID', relative);
   if (!fs.existsSync(full)) reject('UI_SURFACE_SOURCE_MISSING', relative);
   if (!fs.realpathSync(full).startsWith(`${fs.realpathSync(root)}${path.sep}`)) {
     reject('UI_SURFACE_PATH_INVALID', relative);
   }
+  readScope?.paths.set(full, full);
   return full;
 }
 
 export function filesUnder(root, relative, { extension } = {}) {
   const full = containedFile(root, relative);
+  const key = JSON.stringify([full, extension]);
+  if (readScope?.directories.has(key)) return [...readScope.directories.get(key)];
   if (fs.statSync(full).isFile()) return !extension || relative.endsWith(extension) ? [relative] : [];
   function collect(directory, current) {
     if (current !== relative && fs.lstatSync(directory).isSymbolicLink()) {
@@ -180,5 +214,7 @@ export function filesUnder(root, relative, { extension } = {}) {
       return filesUnder(root, child, { extension });
     });
   }
-  return collect(full, relative).sort();
+  const files = collect(full, relative).sort();
+  readScope?.directories.set(key, files);
+  return [...files];
 }

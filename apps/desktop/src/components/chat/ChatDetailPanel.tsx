@@ -15,8 +15,6 @@ import {
   Spin as PtSpin,
   Switch as PtSwitch,
   Tag as PtTag,
-  TextField as PtTextField,
-  TextArea as PtTextArea,
   Toggle as PtToggle,
   Tooltip as PtTooltip,
   type Tone,
@@ -31,11 +29,9 @@ import {
   Lock,
   LogOut,
   Paperclip,
-  Pencil,
   Pin,
   ShieldCheck,
   Trash2,
-  Users,
 } from 'lucide-react';
 import { groupAvatarRemoteUrl } from '../../store/socialChat';
 import {
@@ -63,6 +59,7 @@ import { ProfilePrimaryAction } from '../profile/ProfilePrimaryAction';
 import { useProfileRelationship } from '../profile/useProfileRelationship';
 import { SquareAvatar } from '../common/SquareAvatar';
 import { getGroupMemberControlState } from './chatGroupPermissions';
+import { ChatTextEditor } from './ChatTextEditor';
 import { presentError } from '../../services/errorPresenter';
 import { mapChatError } from '../../services/errorMappings/chatErrorMapping';
 import {
@@ -1250,45 +1247,19 @@ export function ChatDetailPanel() {
             </div>
             {/* Editable group name */}
             <div className="sc-detail__group-name-row">
-              {editingName ? (
-                <PtTextField
-                  className="sc-inline-edit sc-detail__group-name-editor"
-                  autoFocus
-                  value={editNameValue}
-                  onValueChange={setEditNameValue}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setEditingName(false);
-                  }}
-                  onEnter={() => void handleSaveGroupName()}
-                  onBlur={() => void handleSaveGroupName()}
-                  data-chat-group-name-editor
-                />
-              ) : (
-                <div className="sc-detail__group-name">
-                  <strong>{displayName}</strong>
-                  {canManageGroupMembers ? (
-                    <PtTooltip label={t('chat.social.detail.editGroupName')}>
-                      <PtButton
-                        actionId="chat-detail-edit-group-name"
-                        data-chat-group-name-edit
-                        className="sc-detail__inline-edit"
-                        emphasis="quiet"
-                        density="compact"
-                        leading={<Pencil size={13} />}
-                        aria-label={t('chat.social.detail.editGroupName')}
-                        onActivate={() => {
-                          setEditNameValue(activeConversation?.canonicalName || currentName || '');
-                          setEditingName(true);
-                        }}
-                      />
-                    </PtTooltip>
-                  ) : null}
-                </div>
-              )}
+              <ChatTextEditor kind="group-name" label={t('chat.social.detail.groupName')}
+                editLabel={t('chat.social.detail.editGroupName')} value={displayName}
+                draft={editNameValue} editing={editingName} canEdit={canManageGroupMembers}
+                actionId="chat-detail-edit-group-name"
+                onStart={() => {
+                  setEditNameValue(activeConversation?.canonicalName || currentName || '');
+                  setEditingName(true);
+                }}
+                onDraftChange={setEditNameValue} onCommit={() => void handleSaveGroupName()}
+                onCancel={() => setEditingName(false)} />
             </div>
             {/* When a local remark is set, keep the canonical name readable. */}
-            {!editingName
-              && (activeLocalState?.remark || '').trim()
+            {(activeLocalState?.remark || '').trim()
               && (activeConversation?.canonicalName || '').trim()
               && (activeLocalState!.remark!.trim() !== activeConversation!.canonicalName!.trim()) ? (
               <span className="sc-detail__canonical-name">
@@ -1351,64 +1322,17 @@ export function ChatDetailPanel() {
         )}
 
         {isGroup ? (
-          <DetailSection>
-            {editingDescription ? (
-              <div className="sc-detail__description-edit">
-                <PtTextArea
-                  autoFocus
-                  framing="embedded"
-                  className="sc-detail__description-input"
-                  data-chat-group-description-editor
-                  value={editDescriptionValue}
-                  maxLength={300}
-                  rows={3}
-                  placeholder={t('chat.social.detail.groupDescriptionPlaceholder')}
-                  onChange={(event) => setEditDescriptionValue(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                      void handleSaveDescription();
-                    }
-                    if (event.key === 'Escape') setEditingDescription(false);
-                  }}
-                  onBlur={() => void handleSaveDescription()}
-                />
-                <span>{t('chat.social.detail.groupDescriptionHint')}</span>
-              </div>
-            ) : (
-              <div className="sc-detail__description-row">
-                <div className="sc-detail__description-text">
-                  <FileText size={15} />
-                  {activeConversation?.description?.trim() ? (
-                    <span className="sc-detail__description-value">
-                      {activeConversation.description.trim()}
-                    </span>
-                  ) : canManageGroupMembers ? (
-                    <span
-                      className="sc-detail__description-empty"
-                      data-chat-group-description-empty
-                    >
-                      {descriptionSaving
-                        ? t('chat.social.detail.groupDescriptionSaving')
-                        : t('chat.social.detail.groupDescriptionAdd')}
-                    </span>
-                  ) : null}
-                </div>
-                {canManageGroupMembers && !descriptionSaving ? (
-                  <PtTooltip label={t('chat.social.detail.groupDescriptionEdit')}>
-                    <PtButton
-                      actionId="chat-detail-edit-description"
-                      className="sc-detail__inline-edit"
-                      emphasis="quiet"
-                      density="compact"
-                      leading={<Pencil size={13} />}
-                      aria-label={t('chat.social.detail.groupDescriptionEdit')}
-                      onActivate={startDescriptionEdit}
-                    />
-                  </PtTooltip>
-                ) : null}
-              </div>
-            )}
-          </DetailSection>
+          <ChatTextEditor kind="description" label={t('chat.social.detail.groupDescriptionEdit')}
+            editLabel={t('chat.social.detail.groupDescriptionEdit')}
+            emptyLabel={descriptionSaving ? t('chat.social.detail.groupDescriptionSaving')
+              : canManageGroupMembers ? t('chat.social.detail.groupDescriptionAdd') : ''}
+            placeholder={t('chat.social.detail.groupDescriptionPlaceholder')}
+            hint={t('chat.social.detail.groupDescriptionHint')}
+            value={activeConversation?.description?.trim() || ''} draft={editDescriptionValue}
+            editing={editingDescription} canEdit={canManageGroupMembers} pending={descriptionSaving}
+            maxLength={300} actionId="chat-detail-edit-description"
+            onStart={startDescriptionEdit} onDraftChange={setEditDescriptionValue}
+            onCommit={() => void handleSaveDescription()} onCancel={() => setEditingDescription(false)} />
         ) : null}
 
         {isGroup ? (
@@ -1489,87 +1413,26 @@ export function ChatDetailPanel() {
         {/* Settings section */}
         <DetailSection title={t('chat.social.detail.settings')}>
           {isGroup ? (
-            <div className="sc-detail__setting-row">
-              <div className="sc-detail__setting-text">
-                <Pencil size={15} />
-                <div>
-                  <strong>{t('chat.social.detail.groupRemark')}</strong>
-                  {editingRemark ? (
-                    <PtTextField
-                      autoFocus
-                      className="sc-inline-edit sc-detail__underline-editor"
-                      data-chat-group-remark-editor
-                      value={editRemarkValue}
-                      maxLength={60}
-                      placeholder={t('chat.social.detail.groupRemarkPlaceholder')}
-                      onValueChange={setEditRemarkValue}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape') setEditingRemark(false);
-                      }}
-                      onEnter={() => void handleSaveRemark()}
-                      onBlur={() => void handleSaveRemark()}
-                    />
-                  ) : (
-                    <span className="sc-detail__setting-secondary">
-                      {(activeLocalState?.remark || '').trim()
-                        || t('chat.social.detail.groupRemarkUnset')}
-                    </span>
-                  )}
-                  <span className="sc-detail__setting-hint">{t('chat.social.detail.groupRemarkHint')}</span>
-                </div>
-              </div>
-              {!editingRemark ? (
-                <PtButton
-                  actionId="chat-detail-edit-remark"
-                  emphasis="quiet"
-                  density="compact"
-                  onActivate={startRemarkEdit}
-                >
-                  {t('chat.social.detail.edit')}
-                </PtButton>
-              ) : null}
-            </div>
+            <ChatTextEditor kind="remark" label={t('chat.social.detail.groupRemark')}
+              editLabel={t('chat.social.detail.edit')}
+              emptyLabel={t('chat.social.detail.groupRemarkUnset')}
+              placeholder={t('chat.social.detail.groupRemarkPlaceholder')}
+              hint={t('chat.social.detail.groupRemarkHint')}
+              value={activeLocalState?.remark?.trim() || ''} draft={editRemarkValue}
+              editing={editingRemark} canEdit maxLength={60} actionId="chat-detail-edit-remark"
+              onStart={startRemarkEdit} onDraftChange={setEditRemarkValue}
+              onCommit={() => void handleSaveRemark()} onCancel={() => setEditingRemark(false)} />
           ) : null}
           {isGroup ? (
-            <div className="sc-detail__setting-row">
-              <div className="sc-detail__setting-text">
-                <Users size={15} />
-                <div>
-                  <strong>{t('chat.social.detail.myGroupNickname')}</strong>
-                  {editingMyNickname ? (
-                    <PtTextField
-                      autoFocus
-                      className="sc-inline-edit sc-detail__underline-editor"
-                      value={editMyNicknameValue}
-                      placeholder={t('chat.social.detail.myGroupNicknamePlaceholder')}
-                      onValueChange={setEditMyNicknameValue}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape') setEditingMyNickname(false);
-                      }}
-                      onEnter={() => void handleSaveMyNickname()}
-                      onBlur={() => void handleSaveMyNickname()}
-                    />
-                  ) : (
-                    <span className="sc-detail__setting-secondary">
-                      {myGroupNickname || t('chat.social.detail.myGroupNicknameUnset')}
-                    </span>
-                  )}
-                </div>
-              </div>
-              {!editingMyNickname ? (
-                <PtButton
-                  actionId="chat-detail-edit-nickname"
-                  emphasis="quiet"
-                  density="compact"
-                  onActivate={() => {
-                    setEditMyNicknameValue(myGroupNickname);
-                    setEditingMyNickname(true);
-                  }}
-                >
-                  {t('chat.social.detail.edit')}
-                </PtButton>
-              ) : null}
-            </div>
+            <ChatTextEditor kind="nickname" label={t('chat.social.detail.myGroupNickname')}
+              editLabel={t('chat.social.detail.edit')}
+              emptyLabel={t('chat.social.detail.myGroupNicknameUnset')}
+              placeholder={t('chat.social.detail.myGroupNicknamePlaceholder')}
+              value={myGroupNickname} draft={editMyNicknameValue} editing={editingMyNickname}
+              canEdit actionId="chat-detail-edit-nickname"
+              onStart={() => { setEditMyNicknameValue(myGroupNickname); setEditingMyNickname(true); }}
+              onDraftChange={setEditMyNicknameValue} onCommit={() => void handleSaveMyNickname()}
+              onCancel={() => setEditingMyNickname(false)} />
           ) : null}
           <div className="sc-detail__setting-row">
             <div className="sc-detail__setting-inline">

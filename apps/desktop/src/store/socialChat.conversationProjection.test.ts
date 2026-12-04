@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ConversationKind,
@@ -14,6 +14,7 @@ import { ActorKind } from '../gen/proto/domain/actor/actor_pb';
 import { resolveMessageSearchTargets, useSocialChatStore } from './socialChat';
 import { useSessionStore } from './session';
 import type { AccountProfile } from '../services/desktop_api';
+import { imServiceV1 } from '../services/im-service';
 import {
   directConversationDisplayName,
   projectDesktopIMMessage,
@@ -98,7 +99,70 @@ describe('social chat conversation projection', () => {
 
   afterEach(() => {
     useSocialChatStore.getState().reset();
+    vi.restoreAllMocks();
   });
+
+  it.each(['Current nickname', ''])(
+    'reads own group nickname from member settings, including clearing it (%j)',
+    async (nickname) => {
+      useSessionStore.setState({
+        authenticated: true,
+        currentUser: {
+          actorPtid: 'ptid:peer:alice',
+          name: 'Alice',
+          email: 'alice@test',
+          loginMethod: 'password',
+        },
+      });
+      vi.spyOn(useSocialChatStore.getState(), 'loadPeerProfile').mockResolvedValue();
+      vi.spyOn(useSocialChatStore.getState(), 'loadFriendRequests').mockResolvedValue();
+      vi.spyOn(imServiceV1.messaging, 'listConversations').mockResolvedValue([{
+        conversationId: 'group-conversation',
+        kind: 2,
+        name: 'Group',
+        description: '',
+        avatarObjectId: '',
+        authorityStationId: 'station-four',
+        federationId: 'federation-chat',
+        ownerPtid: 'ptid:peer:alice',
+        membershipEpoch: 1,
+        mlsEpoch: 1,
+        mlsStatus: 'active',
+        active: true,
+        updatedAtUnixMs: 1,
+        summary: { unreadCount: 0 },
+        members: [
+          create(ConversationMemberSchema, {
+            conversationId: 'group-conversation',
+            ptid: 'ptid:peer:alice',
+            role: MemberRole.OWNER,
+            memberStatus: MemberStatus.ACTIVE,
+            nickname: 'Old roster nickname',
+          }),
+          create(ConversationMemberSchema, {
+            conversationId: 'group-conversation',
+            ptid: 'ptid:peer:bob',
+            role: MemberRole.MEMBER,
+            memberStatus: MemberStatus.ACTIVE,
+            nickname: 'Peer nickname',
+          }),
+        ],
+      }]);
+      vi.spyOn(imServiceV1.messaging, 'getMemberSettings').mockResolvedValue({
+        nickname, muted: false, alertEnabled: true, pinned: false,
+        background: 'default', backgroundImage: '',
+      });
+
+      await useSocialChatStore.getState().loadSessions();
+
+      expect(useSocialChatStore.getState().groupMembers['group-conversation']
+        .map((member) => ({ ptid: member.ptid, nickname: member.nickname })))
+        .toEqual([
+          { ptid: 'ptid:peer:alice', nickname },
+          { ptid: 'ptid:peer:bob', nickname: 'Peer nickname' },
+        ]);
+    },
+  );
 
   it('applies optimistic group name and avatar preview overrides to the projection', () => {
     const state = useSocialChatStore.getState();

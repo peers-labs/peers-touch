@@ -65,9 +65,10 @@ Verify a cold background launch as well as explicit surface command calls.
 
 A native surface command must read back the standard buttons' hidden state
 after AppKit lays out the window on the main thread. An asynchronous dispatch
-receipt only proves that work was queued. The WebView can still release a
-stalled veil for usability, but that release must leave the last confirmed
-native surface unknown. Native hidden-state readback does not replace the
+receipt only proves that work was queued. The WebView retains the loading
+surface on rejection or a five-second response timeout and offers retry.
+Only native confirmation and destination paint release it; late responses
+cannot confirm a timed-out attempt. Native hidden-state readback does not replace the
 painted-circle and live-resize checks above.
 
 ## How to detect perimeter material recurrence
