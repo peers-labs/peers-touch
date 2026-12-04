@@ -64,14 +64,14 @@ describe('Bots shared presentation', () => {
     expect(container.querySelector('.ptc-bots-actions')?.childElementCount).toBe(0);
   });
   it('masks every secret representation while keeping explicit reveal/copy available', () => {
-    render({ ...initial, loading: false, credential: { secret: 'sensitive-issued-value', ingressUrl: '/message-ingress/fixed' } });
+    render({ ...initial, loading: false, credential: { secret: 'pt-test-only:sensitive-issued-value', ingressUrl: '/message-ingress/fixed' } });
     expect(document.querySelector('[data-bot-cred-secret]')?.getAttribute('type')).toBe('password');
     expect(document.querySelector('[data-bot-cred-curl]')?.textContent).toContain('$BOT_SECRET');
-    expect(document.querySelector('[data-bot-cred-curl]')?.textContent).not.toContain('sensitive-issued-value');
+    expect(document.querySelector('[data-bot-cred-curl]')?.textContent).not.toContain('pt-test-only:sensitive-issued-value');
     act(() => (document.querySelector('[data-action-id=bot-secret-reveal]') as HTMLButtonElement).click());
     expect(document.querySelector('[data-bot-cred-secret]')?.getAttribute('type')).toBe('text');
     render({ ...initial, loading: false, credential: null });
-    render({ ...initial, loading: false, credential: { secret: 'next', rotated: true } });
+    render({ ...initial, loading: false, credential: { secret: 'pt-test-only:next', rotated: true } });
     expect(document.querySelector('[data-bot-cred-secret]')?.getAttribute('type')).toBe('password');
     expect(document.querySelector('[data-bot-cred-ingress]')).toBeNull();
   });

@@ -79,6 +79,35 @@ class HardRuleScopeTest(unittest.TestCase):
         })
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_explicit_synthetic_credentials_are_limited_to_test_files(self):
+        result = self.scan({
+            "apps/desktop/src/example.test.tsx":
+                "const response = { secret: 'pt-test-only:issued' };\n",
+            "packages/example/example.spec.js":
+                "const password = 'pt-test-only:password';\n",
+            "packages/ui/composite/src/example/example.copy.ts":
+                "const en = { secret: 'App Secret', password: 'Password' };\n"
+                "const zh = { secret: '密钥，仅显示一次' };\n",
+        })
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        known_token = "ghp_" + "A" * 36
+        for relative, text in (
+            ("apps/desktop/src/example.ts", "const secret = 'pt-test-only:issued';"),
+            ("apps/desktop/src/example.test.tsx", "const response = { secret: 'unmarked-value' };"),
+            ("apps/desktop/src/example.spec.js", "const password = 'pt-test-only:issued.extra';"),
+            ("packages/example/example.copy.ts", "const secret = 'unmarked-value';"),
+            ("packages/example/example.copy.ts", "const en = { secret: '" + known_token + "' };"),
+            ("apps/desktop/src/example.test.tsx",
+             "const response = { secret: 'pt-test-only:" + known_token + "' };"),
+            ("apps/desktop/src/example.test.tsx",
+             "const secret = 'pt-test-only:issued'; const password = 'unmarked-value';"),
+        ):
+            with self.subTest(path=relative, source=text):
+                result = self.scan({relative: text})
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("[secret-exposure]", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

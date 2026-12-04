@@ -28,6 +28,7 @@ function rule(selector: string, stylesheet = css): string {
 }
 
 const codeSource = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+const coverCodeSource = coverSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
 describe('account identity image actions (north-star corner FilePicker parity)', () => {
   it('triggers uploads through peers IconButtons with stable action ids', () => {
@@ -44,6 +45,8 @@ describe('account identity image actions (north-star corner FilePicker parity)',
   it('keeps the image surfaces non-interactive (no role=button, no tabIndex)', () => {
     expect(codeSource).not.toContain('role="button"');
     expect(codeSource).not.toMatch(/sc-account-(avatar|banner)__surface[\s\S]{0,200}tabIndex/);
+    expect(coverCodeSource).not.toContain('role="button"');
+    expect(coverCodeSource).not.toMatch(/ptc-profile-cover-frame[^>]*tabIndex/);
   });
 
   it('keeps card placement and the equal-inset cover boundary in their original owners', () => {
