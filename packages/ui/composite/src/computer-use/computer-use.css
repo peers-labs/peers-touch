@@ -20,7 +20,13 @@
   max-height: max(0px, calc(100vh - 64px));
   overflow: auto;
 }
-.ptc-computer-control[data-native-viewport=true] { position: fixed; top: 0; left: 0; }
+.ptc-computer-control[data-native-viewport=true] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 40px;
+  align-items: flex-start;
+}
 .ptc-computer-control[data-native-viewport=true][data-menu-above=true] { top: auto; bottom: 0; }
 .ptc-computer-menu__context,
 .ptc-computer-menu__status,

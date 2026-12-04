@@ -562,7 +562,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "by": "agent:computer-use-wrapper",
         "request": "增量修复审阅：按钮屏幕锚点保持固定，底部空间不足时原生窗口向上扩展并投影菜单方向；原型与生产仍共用同一公共界面。未装备窗口时原任务隐藏 Open，暂停和停止保留。原生窗口显式透明底色、系统色系不再填充透明画布。结束时保留原生销毁所有权及身份直到回执，并记录请求和销毁结果。当前只准入修复和验证；新方向截图及真实销毁结果待本轮原生验证。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-        "sourceDigest": "cc8c6f706e5a2598660eac117c0c0240dff2714e3d7d98e5104e11b54465a428",
+        "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -576,11 +576,11 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 65,
+        "revision": 67,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
-          "sourceDigest": "cc8c6f706e5a2598660eac117c0c0240dff2714e3d7d98e5104e11b54465a428",
+          "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
           "target": "增量修复审阅：按钮屏幕锚点保持固定，底部空间不足时原生窗口向上扩展并投影菜单方向；原型与生产仍共用同一公共界面。未装备窗口时原任务隐藏 Open，暂停和停止保留。原生窗口显式透明底色、系统色系不再填充透明画布。结束时保留原生销毁所有权及身份直到回执，并记录请求和销毁结果。当前只准入修复和验证；新方向截图及真实销毁结果待本轮原生验证。"
         }

@@ -1651,6 +1651,31 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             lease.release.assert_called_once_with()
             self.assertFalse(lifecycle.state_path.exists())
 
+    def test_original_cleanup_owner_survives_lease_or_state_finalization_failure(self) -> None:
+        for failure in ("lease", "state"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+                lifecycle._write_state({"state": RuntimeCellState.CLEANUP_FAILED.value})
+                session = Mock(process_id=1234)
+                lease = Mock()
+                lifecycle._qualifier_session = session
+                lifecycle._qualifier_cleanup_failed = True
+                lifecycle._console_lease = lease
+                if failure == "lease":
+                    lease.release.side_effect = [OSError("temporary lease fsync"), None]
+                    with self.assertRaises(OSError):
+                        lifecycle.stop()
+                else:
+                    with patch.object(Path, "unlink", side_effect=PermissionError("temporary unlink")):
+                        with self.assertRaises(PermissionError):
+                            lifecycle.stop()
+                self.assertIs(lifecycle._qualifier_session, session)
+                self.assertTrue(lifecycle.state_path.exists())
+                lifecycle.stop()
+                self.assertIsNone(lifecycle._qualifier_session)
+                self.assertFalse(lifecycle.state_path.exists())
+                self.assertEqual(session.stop.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

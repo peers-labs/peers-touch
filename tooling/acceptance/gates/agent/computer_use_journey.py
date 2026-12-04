@@ -134,7 +134,9 @@ return {width: innerWidth, height: innerHeight, button: box(arguments[0]), menu:
             "Native wrapper extends outside its selected screen")
     frames = facts.setdefault("wrapperFrames", [])
     baseline = next((row for row in reversed(frames) if not row["expanded"]
-                     and row["target"] == target), None)
+                     and all(row["target"][key] == target[key] for key in (
+                         "processId", "windowId", "x", "y", "width", "height",
+                     ))), None)
     require(viewport["button"] is not None, "Native wrapper trigger is missing")
     button = {**viewport["button"], "x": rect["x"] + viewport["button"]["x"],
               "y": rect["y"] + viewport["button"]["y"]}

@@ -253,7 +253,11 @@ class NativeConsoleLease(ProfileLease):
         elif getattr(process, "pid", None) != original["pid"] or type(process.poll()) is not int:
             raise RuntimeError("Native console original child exit is unconfirmed")
         del self._actors[actor]
-        self._persist()
+        try:
+            self._persist()
+        except BaseException:
+            self._actors[actor] = original
+            raise
 
     def quarantine(self) -> None:
         self._cleanup_state = "CLEANUP_FAILED"
@@ -268,6 +272,16 @@ class NativeConsoleLease(ProfileLease):
         self._cleanup_state = "CLEANED"
         self._persist()
         super().release()
+
+    def __del__(self) -> None:
+        # Interpreter/GC cleanup cannot certify resource cleanup. Preserve a
+        # durable fence when the physical flock disappears with its holder.
+        try:
+            if self._handle is not None:
+                self.quarantine()
+                ProfileLease.release(self)
+        except Exception:
+            pass
 
 
 def verify_native_console_lease(reference: object) -> None:

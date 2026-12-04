@@ -343,13 +343,13 @@ class NativeDesktopMacOSProvisioner:
             if self._qualifier_session is None:
                 raise ProvisioningError("Original native qualifier cleanup owner is unavailable; cleanup remains quarantined")
             self._qualifier_session.stop()
-            self._qualifier_session = None
-            self._qualifier_cleanup_failed = False
         if self._console_lease is not None:
             self._console_lease.release()
             self._console_lease = None
             self._restore_console_environment()
         self.state_path.unlink(missing_ok=True)
+        self._qualifier_session = None
+        self._qualifier_cleanup_failed = False
         return {
             "cellId": self.contract.cell_id,
             "state": RuntimeCellState.CLEANED.value,

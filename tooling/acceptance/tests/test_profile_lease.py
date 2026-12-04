@@ -69,6 +69,37 @@ class ProfileLeaseTests(unittest.TestCase):
         with NativeConsoleLease("second", time.time() + 30):
             pass
 
+    def test_destructor_cannot_clear_actorless_quarantine(self) -> None:
+        import json
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        lease = NativeConsoleLease("synthetic-storage-failure", time.time() + 30)
+        lease.acquire()
+        lease.quarantine()
+        lease.__del__()
+        self.assertEqual(json.loads(lease.path.read_text())["state"], "CLEANUP_FAILED")
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease("next", time.time() + 30).acquire()
+
+    def test_actor_completion_can_retry_after_failed_persistence(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        lease = NativeConsoleLease("synthetic-fsync-failure", time.time() + 30)
+        lease.acquire()
+        actor = lease.begin_actor()
+        child = Mock(pid=1234)
+        child.poll.return_value = 0
+        lease.bind_actor(actor, child.pid)
+        with patch("tooling.acceptance.core.lease.os.fsync", side_effect=OSError("temporary fsync")):
+            with self.assertRaises(OSError):
+                lease.finish_actor(actor, child)
+        self.assertEqual(lease._actors[actor]["pid"], child.pid)
+        lease.quarantine()
+        lease.finish_actor(actor, child)
+        lease.release()
+        with NativeConsoleLease("next", time.time() + 30):
+            pass
+
     def test_parent_exit_keeps_unfinished_console_fenced_without_os_lock(self) -> None:
         import time
         from tooling.acceptance.core.lease import NativeConsoleLease
