@@ -39,8 +39,7 @@ Dialog 固定为 480×480px，均受公共视口上限约束。
 ## 运行与场景
 
 从本 worktree 执行 `make -w run-prototype`，使用命令实际输出的地址。
-本轮入口为 `http://localhost:3200/?site=frontend-eles&eles=desktop`，
-服务来自用户选定的 `peers-touch-show` worktree。
+原型入口为 `/?site=frontend-eles&eles=desktop`；核对服务进程工作目录与所提供的源码。
 页面显示的分支名来自服务启动时的环境变量，不能替代源码目录核查。
 
 默认无服务身份，Client Assertion 检查显示管理员配置要求。

@@ -17,8 +17,10 @@ export interface PublicProfileLabels {
   bio: string;
   bioPlaceholder: string;
   region: string;
+  regionDescription: string;
   regionPlaceholder: string;
   timezone: string;
+  timezoneDescription: string;
   timezonePlaceholder: string;
   tags: string;
   tagsDescription: string;
@@ -55,12 +57,12 @@ export function PublicProfileSurface({
               aria-label={labels.name} data-action-id="settings.account.display-name"
               onValueChange={next => onFieldChange('display_name', next)} />
           </Field>
-          <Field label={labels.region}>
+          <Field label={labels.region} description={labels.regionDescription}>
             <TextField value={value.region} maxLength={120} placeholder={labels.regionPlaceholder}
               aria-label={labels.region} data-action-id="settings.account.region"
               onValueChange={next => onFieldChange('region', next)} />
           </Field>
-          <Field label={labels.timezone}>
+          <Field label={labels.timezone} description={labels.timezoneDescription}>
             <Select<string> searchable clearable createValue={query => query}
               value={value.timezone || undefined} options={knownTimezones}
               placeholder={labels.timezonePlaceholder} aria-label={labels.timezone}
