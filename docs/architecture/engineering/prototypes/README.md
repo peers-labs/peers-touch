@@ -560,7 +560,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "原生第7轮已证明向上展开时按钮 y 保持839不变、透明画布四角 alpha 为0–7，真实编辑保存、暂停屏障、隐藏重开与键盘继续均通过。完整销毁仍失败：WebDriver窗口已移除，系统原生窗口仍存在。此次修复依赖Tao重复retain，补齐会话超时与排队显示的停止约束和有界销毁重试；几何测试统一经过持有原始输入授权的macOS适配器。原型仍共用同一完整界面。准入仅供修复与第8轮验证，不声称完整通过。",
+        "request": "原生第8轮真实编辑保存、暂停屏障、隐藏重开、按钮锚点与原生键盘继续通过；完整销毁仍失败：WebDriver窗口已移除，系统原生窗口仍存在。此次在原生主线程派发边界显式释放临时Cocoa对象，修复失败停止会话在原Turn结束或资源过期后的名额释放，仍由Cua持有子进程清理且保持停止结果未确认。macOS几何派发增加原有适配器内超时。原型仍共用同一完整界面，准入仅供第9轮原始Journey验证，不声称完整通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
         "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
@@ -571,18 +571,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
           "sourceDigest": "7954b8c8ca0f004e298fa698f02b5bd82b3439affb85a6d2f72b10afab29deb8",
-          "judgment": "原生第7轮已证明向上展开时按钮 y 保持839不变、透明画布四角 alpha 为0–7，真实编辑保存、暂停屏障、隐藏重开与键盘继续均通过。完整销毁仍失败：WebDriver窗口已移除，系统原生窗口仍存在。此次修复依赖Tao重复retain，补齐会话超时与排队显示的停止约束和有界销毁重试；几何测试统一经过持有原始输入授权的macOS适配器。原型仍共用同一完整界面。准入仅供修复与第8轮验证，不声称完整通过。"
+          "judgment": "原生第8轮真实编辑保存、暂停屏障、隐藏重开、按钮锚点与原生键盘继续通过；完整销毁仍失败：WebDriver窗口已移除，系统原生窗口仍存在。此次在原生主线程派发边界显式释放临时Cocoa对象，修复失败停止会话在原Turn结束或资源过期后的名额释放，仍由Cua持有子进程清理且保持停止结果未确认。macOS几何派发增加原有适配器内超时。原型仍共用同一完整界面，准入仅供第9轮原始Journey验证，不声称完整通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 71,
+        "revision": 75,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
           "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "原生第7轮已证明向上展开时按钮 y 保持839不变、透明画布四角 alpha 为0–7，真实编辑保存、暂停屏障、隐藏重开与键盘继续均通过。完整销毁仍失败：WebDriver窗口已移除，系统原生窗口仍存在。此次修复依赖Tao重复retain，补齐会话超时与排队显示的停止约束和有界销毁重试；几何测试统一经过持有原始输入授权的macOS适配器。原型仍共用同一完整界面。准入仅供修复与第8轮验证，不声称完整通过。"
+          "target": "原生第8轮真实编辑保存、暂停屏障、隐藏重开、按钮锚点与原生键盘继续通过；完整销毁仍失败：WebDriver窗口已移除，系统原生窗口仍存在。此次在原生主线程派发边界显式释放临时Cocoa对象，修复失败停止会话在原Turn结束或资源过期后的名额释放，仍由Cua持有子进程清理且保持停止结果未确认。macOS几何派发增加原有适配器内超时。原型仍共用同一完整界面，准入仅供第9轮原始Journey验证，不声称完整通过。"
         }
       }
     },

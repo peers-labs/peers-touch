@@ -34,6 +34,7 @@ pub(crate) struct Presentation {
 fn on_main<T: Send + 'static>(
     action: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
+    let action = move || native_pool(action);
     #[cfg(target_os = "macos")]
     if objc2::MainThreadMarker::new().is_none() {
         let mut result = None;
@@ -41,6 +42,13 @@ fn on_main<T: Send + 'static>(
         return result.expect("main-queue action completed");
     }
     action()
+}
+
+fn native_pool<T>(action: impl FnOnce() -> T) -> T {
+    #[cfg(target_os = "macos")]
+    { objc2::rc::autoreleasepool(|_| action()) }
+    #[cfg(not(target_os = "macos"))]
+    { action() }
 }
 type Attachments = Mutex<HashMap<String, Arc<Mutex<Attachment>>>>;
 static ATTACHMENTS: OnceLock<Attachments> = OnceLock::new();
@@ -115,7 +123,7 @@ pub(super) fn attach(
     let target = target.clone();
     let queued_control = control.clone();
     let queued_stopping = stopping.clone();
-    let action = move || {
+    let action = move || native_pool(|| {
         check_placement_control(&queued_control, &queued_stopping)?;
         let result = attach_on_main(&app, &actor_ptid, &snapshot, &target);
         if let Err(error) = check_placement_control(&queued_control, &queued_stopping) {
@@ -123,7 +131,7 @@ pub(super) fn attach(
             return Err(error);
         }
         result
-    };
+    });
     #[cfg(target_os = "macos")]
     if objc2::MainThreadMarker::new().is_none() {
         let (send, receive) = std::sync::mpsc::sync_channel(1);

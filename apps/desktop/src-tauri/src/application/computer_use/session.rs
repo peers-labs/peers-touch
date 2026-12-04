@@ -82,6 +82,10 @@ impl ComputerSession {
             inherit_stderr: false,
         })
         .map_err(driver_error)?;
+        Self::from_driver(scope, driver)
+    }
+
+    pub(super) fn from_driver(scope: TaskScope, driver: Arc<CuaDriver>) -> Result<Self, String> {
         let session_ref = format!("computer_{}", ulid::Ulid::new());
         let session = driver
             .create_trusted_session(TrustedSessionOptions {
@@ -180,7 +184,9 @@ impl ComputerSession {
                 .snapshot
                 .lock()
                 .map_err(|_| "COMPUTER_STATUS_LOCK_FAILED")?;
-            if self.stopping.swap(true, Ordering::AcqRel) && snapshot.state != "stop_unconfirmed" {
+            // Private-worker shutdown is one-shot. After its latch is set,
+            // Cua owns cleanup; another call cannot confirm graceful exit.
+            if self.stopping.swap(true, Ordering::AcqRel) {
                 return Ok(snapshot.clone());
             }
             snapshot.action_outcome_unknown |=

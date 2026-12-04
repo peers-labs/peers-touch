@@ -147,7 +147,8 @@ impl ComputerUseBridge {
         task_settled: bool,
     ) {
         // Keep the original admission fence while shutdown runs outside the
-        // registry lock. Failed shutdown remains owned and can be retried.
+        // registry lock. Settlement/expiry releases the registry slot; Cua's
+        // cleanup thread and last-reference Drop still own failed shutdown.
         let retiring = match self.sessions.lock() {
             Ok(sessions) => sessions.iter()
                 .filter(|(_, session)| select(session))
@@ -168,11 +169,9 @@ impl ComputerUseBridge {
                             window::publish(app, &self.actor_ptid, serde_json::json!({ "local": snapshot }));
                         }
                     }
-                    if snapshot.state == "stopped" {
-                        if let Ok(mut sessions) = self.sessions.lock() {
-                            if sessions.get(&scope).is_some_and(|owner| Arc::ptr_eq(owner, &session)) {
-                                sessions.remove(&scope);
-                            }
+                    if let Ok(mut sessions) = self.sessions.lock() {
+                        if sessions.get(&scope).is_some_and(|owner| Arc::ptr_eq(owner, &session)) {
+                            sessions.remove(&scope);
                         }
                     }
                 }
@@ -201,6 +200,9 @@ impl ComputerUseBridge {
         }
     }
 }
+
+#[cfg(all(test, unix))]
+mod retirement_tests;
 
 impl Drop for ComputerUseBridge {
     fn drop(&mut self) {
