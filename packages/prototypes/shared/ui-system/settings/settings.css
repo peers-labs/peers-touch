@@ -75,14 +75,7 @@
 .sk-settings-advanced-items {
   display: flex; flex-direction: column; gap: 2px;
 }
-
-.sk-settings-scroll {
-  flex: 1; min-width: 0; overflow: auto;
-  padding: 0 20px 28px;
-  container-type: inline-size;
-  container-name: settings-prototype-content;
-}
-.sk-settings-scroll > * { max-width: 880px; }
+.sk-settings-custom-content { max-width: 880px; }
 
 /* Section = a titled CARD (Trae grouping): title sits above an elevated
    white card, sections separate by whitespace — never a full-bleed hairline
@@ -124,33 +117,11 @@
 .sk-settings-empty .pt-empty { padding: 28px 24px; }
 
 /* ── Account ─────────────────────────────────────────────── */
-/* Identity is one tile: the banner bleeds to the card's top corners and the
-   avatar overlaps its lower edge with a card-colored separation ring. */
+/* Identity is one tile; its shared cover owns the inset image frame. */
 .sk-identity {
   margin: 0 -14px;
   border-radius: 12px 12px 0 0;
   overflow: hidden;
-}
-.sk-banner {
-  position: relative; height: 120px; overflow: hidden;
-  /* Flat neutral ink wash; hue never enters the container. */
-  background: linear-gradient(120deg, color-mix(in srgb, var(--sk-primary) 14%, transparent),
-    color-mix(in srgb, var(--sk-primary) 4%, transparent));
-}
-.sk-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* Edit affordance is a hover invitation, not permanent chrome: the identity
-   is not "always being edited". Resting state hides it (and its hit area);
-   hovering the banner — or keyboard focus — warms it in softly. */
-.sk-banner-action {
-  position: absolute; right: 12px; bottom: 12px;
-  opacity: 0; pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity .24s cubic-bezier(.22, 1, .36, 1),
-    transform .24s cubic-bezier(.22, 1, .36, 1);
-}
-.sk-banner:hover .sk-banner-action,
-.sk-banner:focus-within .sk-banner-action {
-  opacity: 1; pointer-events: auto; transform: none;
 }
 .sk-identity-card { padding: 0 18px 16px; background: transparent; }
 .sk-identity-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
@@ -174,7 +145,6 @@
 }
 /* Touch has no hover: the edit affordance stays quietly reachable. */
 @media (hover: none) {
-  .sk-banner-action,
   .sk-identity-avatar-action {
     opacity: 1; pointer-events: auto; transform: none;
   }
@@ -300,7 +270,6 @@
   .sk-recovery-phrase ol { grid-template-columns: repeat(2, 1fr); }
   .sk-identity-joined { margin-left: 0; }
   .sk-settings-subbar { padding: 8px 12px 10px; }
-  .sk-settings-scroll { padding: 0 12px 20px; }
   .sk-settings-nav { width: 128px; padding: 6px 6px 14px; }
 }
 
@@ -574,119 +543,6 @@
 @media (max-width: 640px) { .sk-diagnostic-meta { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .sk-settings-sidebar { width: 148px; }
-}
-
-/* ── Lark provisioning wizard (Linear command grammar inside dialog) ──── */
-/* Method choice is the peers-ui Segmented primitive; the app only owns rhythm. */
-.sk-wiz-tabs { margin: 0 0 20px; }
-
-/* Both methods use the same Field column; the Dialog owns phase bounds. */
-.sk-wiz-form {
-  display: flex; flex-direction: column; gap: 16px;
-}
-
-/* Scan hint card in the form: one hairline, no fill emphasis. */
-.sk-wiz-scancard {
-  display: flex; align-items: center; gap: 11px;
-  padding: 12px 13px; border: 1px solid var(--sk-row-hairline); border-radius: 8px;
-  background: color-mix(in srgb, var(--sk-text) 2.5%, transparent);
-}
-.sk-wiz-scancard-icon {
-  display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0;
-  color: var(--sk-primary);
-}
-.sk-wiz-scancard-text { display: flex; flex-direction: column; gap: 2px; }
-.sk-wiz-scancard-text strong { font-size: 13px; font-weight: 600; color: var(--sk-text); }
-.sk-wiz-scancard-text span { font-size: 12px; color: var(--sk-text-3); line-height: 1.5; }
-
-.sk-wiz-points {
-  list-style: none; margin: 0; padding: 0;
-  display: flex; flex-direction: column; gap: 7px;
-}
-.sk-wiz-points li {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 12.5px; color: var(--sk-text-3);
-}
-.sk-wiz-points li svg { color: #2f9e5e; flex-shrink: 0; }
-
-.sk-wiz-note {
-  margin: 0; display: flex; align-items: center; gap: 7px;
-  font-size: 12px; color: var(--sk-text-3);
-}
-.sk-wiz-note svg { flex-shrink: 0; }
-
-/* ── QR step: code on the left is the hero; explanation flows on the right
-      behind one hairline. Layout never competes with the code. ─────────── */
-.sk-wiz-qr {
-  display: grid; grid-template-columns: 260px 1fr;
-  margin: 2px -4px 0;
-}
-.sk-wiz-qr-main {
-  display: flex; flex-direction: column; align-items: center; gap: 12px;
-  padding: 18px 24px 14px;
-}
-.sk-wiz-qr-frame {
-  width: 208px; height: 208px; padding: 14px;
-  background: #fff; color: #0f1011;
-  border: 1px solid var(--sk-row-hairline); border-radius: 10px;
-  display: grid; place-items: center;
-}
-.sk-wiz-qr-scan {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12.5px; font-weight: 500; color: var(--sk-text-2);
-}
-.sk-wiz-qr-scan svg { color: var(--sk-text-3); }
-/* QR refresh is a peers-ui quiet Button — no app chrome override. */
-.sk-wiz-qr-refresh { align-self: flex-start; }
-
-.sk-wiz-qr-side {
-  border-left: 1px solid var(--sk-row-hairline);
-  padding: 20px 24px 14px 26px;
-  display: flex; flex-direction: column; gap: 12px;
-}
-.sk-wiz-qr-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--sk-text-3); }
-.sk-wiz-qr-side h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--sk-text); }
-.sk-wiz-qr-status {
-  display: inline-flex; align-items: center; gap: 7px;
-  font-size: 12.5px; font-weight: 500; color: var(--sk-text-2);
-}
-.sk-wiz-qr[data-qr-phase='waiting'] .sk-wiz-qr-status { color: var(--sk-text-3); }
-.sk-wiz-qr[data-qr-phase='scanned'] .sk-wiz-qr-status { color: #b5832c; }
-.sk-wiz-qr[data-qr-phase='done'] .sk-wiz-qr-status { color: #2f9e5e; }
-
-/* Process stepper: quiet numbered rows; reached steps get a hairline ring
-   on the index and a check, never a filled brand bubble. */
-.sk-wiz-steps { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; }
-.sk-wiz-steps li {
-  display: flex; align-items: flex-start; gap: 11px;
-  padding: 9px 0; font-size: 12.5px; line-height: 1.5; color: var(--sk-text-3);
-}
-.sk-wiz-steps li + li { border-top: 1px solid var(--sk-row-hairline); }
-.sk-wiz-steps-index {
-  flex-shrink: 0; width: 20px; height: 20px; margin-top: 0;
-  display: grid; place-items: center;
-  border: 1px solid var(--sk-row-hairline); border-radius: 50%;
-  font-size: 11px; font-weight: 600; color: var(--sk-text-3);
-}
-.sk-wiz-steps li[data-active='true'] { color: var(--sk-text); }
-.sk-wiz-steps li[data-active='true'] .sk-wiz-steps-index {
-  border-color: color-mix(in srgb, var(--sk-primary) 40%, transparent);
-  color: var(--sk-primary);
-}
-.sk-wiz-steps li[data-reached='true'] { color: var(--sk-text); }
-.sk-wiz-steps li[data-reached='true'] .sk-wiz-steps-index {
-  border-color: color-mix(in srgb, #2f9e5e 40%, transparent);
-  color: #2f9e5e;
-}
-.sk-wiz-qr-meta {
-  margin-top: auto; padding-top: 12px;
-  display: flex; flex-direction: column; gap: 4px;
-  font-size: 11.5px; color: var(--sk-text-3);
-}
-
-@media (max-width: 640px) {
-  .sk-wiz-qr { grid-template-columns: 1fr; }
-  .sk-wiz-qr-side { border-left: 0; border-top: 1px solid var(--sk-row-hairline); padding: 16px 4px 0; }
 }
 
 /* ── Five-group remap additions: tool registry, my files ─────────────── */

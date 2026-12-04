@@ -207,6 +207,8 @@ specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、
 Root/Trigger/Anchor/Popup/Title/Content/Close；PopoverGroup共享singleton scope。
 
 UI Overlay Owner管anchor/focus；Task Owner管dirty。人员映射：OWNER_UNASSIGNED。
+Web 的 `positionAnchor` 可指定所属表面，默认使用触发按钮。它只改变定位；
+外部关闭、键盘操作和焦点恢复仍以触发按钮为准，不能将整个母弹窗变成触发区。
 
 ### 正交轴、默认值与非法组合
 
@@ -258,6 +260,8 @@ pointer开不抢焦点，keyboard开进入；Escape关闭回trigger；非modal�
 ### 图形、几何与动效
 
 稳定anchor collision，normal入出<=4px提案；单scope只一个同组popover；不重复叠影。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+共底边定位使用 `right-bottom`／`left-bottom`。公共 renderer 跟随定位表面的尺寸、
+滚动和入场动画，空间不足时约束在可见边界内；结束后释放动画帧。
 
 ### 极端数据与生命周期
 

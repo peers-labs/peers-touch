@@ -313,6 +313,23 @@ export function craftBatterySource(rootSelector) {
       });
     });
 
+    // Quick editing covers the retained text slot without changing its box.
+    root.querySelectorAll('.ptc-chat-text[data-editing=true]').forEach(editor => {
+      const slot = editor.querySelector('.ptc-chat-text__slot');
+      const frame = editor.querySelector('.pt-field-frame[data-framing=inline-edit]');
+      if (!slot || !frame || !visible(editor)) return;
+      const sr = box(slot), fr = box(frame);
+      if (Math.abs(sr.width - fr.width) > 1 || Math.abs(sr.height - fr.height) > 1
+        || Math.abs(sr.left - fr.left) > 1 || Math.abs(sr.top - fr.top) > 1) {
+        flag('quick-edit-changes-text-slot', describe(editor));
+      }
+      const input = frame.querySelector('input,textarea');
+      if (input && (cs(input).fontSize !== cs(slot).fontSize
+        || cs(input).fontWeight !== cs(slot).fontWeight)) {
+        flag('quick-edit-changes-typography', describe(editor));
+      }
+    });
+
     // C7 — Compact hit-target floor. WCAG 2.5.8 AA minimum is 24 CSS px;
     // coarse-pointer contexts raise it to 44 via CSS. Inline text buttons
     // (breadcrumb/link-as-action) are prose, not tap targets, and exempt.

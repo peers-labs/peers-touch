@@ -19,6 +19,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    window.__PT_BOOT_ERROR__?.(`UI failed to start: ${error.message}`);
     log.error('app', 'React render crash', {
       error: error.message,
       stack: error.stack,

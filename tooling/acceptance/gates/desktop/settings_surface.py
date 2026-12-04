@@ -22,6 +22,79 @@ SETTINGS_CATALOG = {
     "advanced": ("storage", "oss", "logs", "tools", "command-menu", "applets", "help"),
 }
 
+PROFILE_COVER_MEASURE = """
+const el = document.querySelector('.ptc-profile-cover');
+if (!el) return null;
+const rect = e => { const r=e.getBoundingClientRect();
+  return {x:r.x,y:r.y,width:r.width,height:r.height}; };
+const frame = el.querySelector('.ptc-profile-cover-frame');
+const media = frame?.querySelector('[data-empty-profile-cover]') || frame?.querySelector('img:last-of-type');
+if (!frame || !media) return null;
+const outer=rect(el), inner=rect(frame);
+return {outer,inner,media:rect(media),radius:getComputedStyle(frame).borderRadius,
+  gaps:[inner.x-outer.x,inner.y-outer.y,outer.width-inner.width-(inner.x-outer.x),
+    outer.height-inner.height-(inner.y-outer.y)],
+  uploading:el.dataset.uploading==='true',empty:!!frame.querySelector('[data-empty-profile-cover]'),
+  horizontalOverflow:document.querySelector('.sc-settings__scroll')?.scrollWidth >
+    document.querySelector('.sc-settings__scroll')?.clientWidth+1};
+"""
+
+
+def observe_profile_cover(session: Any) -> dict[str, Any]:
+    """Measure only the current Account cover; the caller owns file actions."""
+    data = session.execute_script(PROFILE_COVER_MEASURE)
+    if not isinstance(data, dict):
+        raise RuntimeError("Account cover frame is not rendered")
+    if data["horizontalOverflow"] or any(abs(value - 12) > 1 for value in data["gaps"]):
+        raise RuntimeError(f"Account cover has unequal insets: {data}")
+    if any(abs(data["inner"][key] - data["media"][key]) > 1 for key in ("x", "y", "width", "height")):
+        raise RuntimeError(f"Account cover image does not align with its frame: {data}")
+    if data["radius"] == "0px":
+        raise RuntimeError("Account cover lost its shared corner radius")
+    return data
+
+
+SETTINGS_BOTTOM_MEASURE = """
+const scroll=document.querySelector('.ptc-settings-scroll');
+const host=scroll?.querySelector(`[data-pt-section-host="${arguments[0]}"]`);
+if (!scroll || !host || !host.getClientRects().length) return null;
+scroll.scrollTop=scroll.scrollHeight;
+const rect=scroll.getBoundingClientRect();
+const style=getComputedStyle(scroll);
+const column=host.querySelector('.sc-settings-column');
+const available=scroll.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+const blocks=[...host.children].filter(el=>el.getClientRects().length);
+if (!blocks.length) return null;
+const bottom=Math.max(...blocks.map(el=>el.getBoundingClientRect().bottom));
+return {section:arguments[0],viewport:rect.toJSON(),
+  bottomGap:rect.top+scroll.clientHeight-bottom,
+  paddingBottom:parseFloat(style.paddingBottom),
+  columnWidth:column?.getBoundingClientRect().width,
+  expectedColumnWidth:column && Math.min(available,parseFloat(getComputedStyle(column).maxWidth)),
+  scrollTop:scroll.scrollTop,scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,
+  atEnd:Math.abs(scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop)<=1,
+  horizontalOverflow:scroll.scrollWidth>scroll.clientWidth+1,
+  documentVisible:!document.hidden,windowFocused:document.hasFocus()};
+"""
+
+
+def observe_settings_bottom(session: Any, section: str) -> dict[str, Any]:
+    """Measure the real content end without replaying unrelated Settings actions."""
+    _settle(session, section)
+    data = session.execute_script(SETTINGS_BOTTOM_MEASURE, section)
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Settings section is not rendered: {section}")
+    if (not data["atEnd"] or data["horizontalOverflow"]
+            or data["paddingBottom"] != 48 or data["bottomGap"] < 47):
+        raise RuntimeError(f"Settings bottom inset is lost: {data}")
+    if data["scrollTop"] > 0 and abs(data["bottomGap"] - 48) > 1:
+        raise RuntimeError(f"Scrollable Settings page has an unequal bottom gap: {data}")
+    if (data.get("columnWidth") is not None and data.get("expectedColumnWidth") is not None
+            and abs(data["columnWidth"] - data["expectedColumnWidth"]) > 1):
+        raise RuntimeError(f"Settings content lost its width tier: {data}")
+    return data
+
+
 OVERLAY_CASES = (
     ("general", "general", "security-set-pin"),
     ("ai", "discover", "marketplace-add-source"),

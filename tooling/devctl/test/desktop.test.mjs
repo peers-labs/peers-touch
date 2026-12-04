@@ -563,7 +563,7 @@ test('desktop warms the transformed Vite module graph', async () => {
 test('desktop frontend readiness distinguishes mount from boot failure', async () => {
   assert.deepEqual(
     desktopFrontendLogState(
-      '[frontend] [500ms] React app mounted — dismissing boot fallback',
+      '[frontend] [500ms] React app mounted — loading lifecycle attached',
     ),
     { ready: true },
   );
@@ -581,7 +581,7 @@ test('desktop frontend readiness distinguishes mount from boot failure', async (
   const result = await waitForDesktopFrontend('/tmp/desktop.log', {
     processAlive: () => true,
     readLog: () =>
-      '[frontend] [500ms] React app mounted — dismissing boot fallback',
+      '[frontend] [500ms] React app mounted — loading lifecycle attached',
     wait: async () => {},
   });
   assert.deepEqual(result, { ready: true });
@@ -596,7 +596,7 @@ test('desktop frontend readiness reads byte offsets safely across multibyte logs
   const logPath = path.join(directory, 'desktop-app-tauri.log');
   const prefix = '[frontend] 中文日志与 emoji 😀 交通灯三灯就绪\n'.repeat(200);
   const marker =
-    '[frontend] [841ms] React app mounted — dismissing boot fallback\n';
+    '[frontend] [841ms] React app mounted — loading lifecycle attached\n';
   fs.writeFileSync(logPath, `${prefix}${marker}`);
   const prefixByteOffset = Buffer.byteLength(prefix, 'utf8');
   assert.ok(prefixByteOffset > prefix.length, 'fixture must contain multibyte content');

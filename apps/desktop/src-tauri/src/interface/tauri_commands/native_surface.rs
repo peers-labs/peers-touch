@@ -35,25 +35,35 @@ pub fn native_dock_set_badge(input: DockBadgeInput) -> AppResult<StubPayload> {
 
 /// Apply compact auth geometry and confirm single-close native chrome.
 /// Acceptance uses the same geometry and chrome as the product.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSurfaceInput {
+    reduced_motion: bool,
+}
+
 #[tauri::command]
-pub fn native_window_apply_auth_surface(
+pub async fn native_window_apply_auth_surface(
     window: tauri::Window,
+    input: WindowSurfaceInput,
 ) -> AppResult<StubPayload> {
     let state = window.state::<Arc<WindowSizingState>>().inner().clone();
-    let geometry = match WindowSizingState::apply_auth_surface(&window, &state).and_then(|geometry| {
-        traffic_lights::apply(&window, TrafficLightMode::Auth)?;
-        Ok(geometry)
-    }) {
-        Ok(geometry) => geometry,
-        Err(message) => {
-            tracing::error!(error = %message, "native auth window surface failed");
-            return AppResult::fail(
-                ErrorCode::InternalError,
-                "native window surface failed",
-                None,
-            );
-        }
-    };
+    let geometry =
+        match WindowSizingState::apply_auth_surface(&window, &state, input.reduced_motion)
+            .await
+            .and_then(|geometry| {
+                traffic_lights::apply(&window, TrafficLightMode::Auth)?;
+                Ok(geometry)
+            }) {
+            Ok(geometry) => geometry,
+            Err(message) => {
+                tracing::error!(error = %message, "native auth window surface failed");
+                return AppResult::fail(
+                    ErrorCode::InternalError,
+                    "native window surface failed",
+                    None,
+                );
+            }
+        };
     AppResult::success(StubPayload {
         command: "native_window_apply_auth_surface".to_string(),
         status: json!({
@@ -67,24 +77,28 @@ pub fn native_window_apply_auth_surface(
 
 /// Apply remembered ready geometry and confirm all three native buttons.
 #[tauri::command]
-pub fn native_window_apply_ready_surface(
+pub async fn native_window_apply_ready_surface(
     window: tauri::Window,
+    input: WindowSurfaceInput,
 ) -> AppResult<StubPayload> {
     let state = window.state::<Arc<WindowSizingState>>().inner().clone();
-    let geometry = match WindowSizingState::apply_ready_surface(&window, &state).and_then(|geometry| {
-        traffic_lights::apply(&window, TrafficLightMode::Ready)?;
-        Ok(geometry)
-    }) {
-        Ok(geometry) => geometry,
-        Err(message) => {
-            tracing::error!(error = %message, "native ready window surface failed");
-            return AppResult::fail(
-                ErrorCode::InternalError,
-                "native window surface failed",
-                None,
-            );
-        }
-    };
+    let geometry =
+        match WindowSizingState::apply_ready_surface(&window, &state, input.reduced_motion)
+            .await
+            .and_then(|geometry| {
+                traffic_lights::apply(&window, TrafficLightMode::Ready)?;
+                Ok(geometry)
+            }) {
+            Ok(geometry) => geometry,
+            Err(message) => {
+                tracing::error!(error = %message, "native ready window surface failed");
+                return AppResult::fail(
+                    ErrorCode::InternalError,
+                    "native window surface failed",
+                    None,
+                );
+            }
+        };
     AppResult::success(StubPayload {
         command: "native_window_apply_ready_surface".to_string(),
         status: json!({

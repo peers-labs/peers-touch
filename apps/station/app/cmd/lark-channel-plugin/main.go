@@ -21,19 +21,19 @@ import (
 func main() {
 	peer := pluginrpc.NewPeer(os.Stdin, os.Stdout, 8)
 	rt := pluginlark.NewRuntime(
-		func(ctx context.Context, bindingID, usage string) (string, string, error) {
+		func(ctx context.Context, bindingID, usage string) (*model.CredentialResponse, error) {
 			raw, err := peer.Call(ctx, pluginrpc.MethodGetCredential, &model.CredentialRequest{
 				BindingId: bindingID,
 				Usage:     usage,
 			})
 			if err != nil {
-				return "", "", err
+				return nil, err
 			}
 			var resp model.CredentialResponse
 			if err := protojson.Unmarshal(raw, &resp); err != nil {
-				return "", "", err
+				return nil, err
 			}
-			return resp.GetAppId(), resp.GetAppSecret(), nil
+			return &resp, nil
 		},
 		func(ctx context.Context, event *model.NormalizedInboundEvent) (*model.InboundAck, error) {
 			raw, err := peer.Call(ctx, pluginrpc.MethodInboundEvent, event)

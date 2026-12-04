@@ -8,6 +8,35 @@ from tooling.acceptance.gates.agent.chat_profile_scenarios import (
     select_prompt_fixture_model,
 )
 from tooling.acceptance.drivers.native.base import NativeKey, NativeModifier
+from tooling.acceptance.gates.agent.chat_identity_scenarios import require_identity_columns
+from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
+
+
+class IdentityColumnTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.presentation = {
+            "titleX": 209, "descriptionX": 201,
+            "titleTextX": 209, "descriptionTextX": 209,
+            "titleFrameX": 200, "descriptionFrameX": 200,
+            "titleFrameHeight": 38, "descriptionFrameHeight": 64,
+            "titleFraming": "inline-edit", "descriptionFraming": "inline-edit",
+            "avatarX": 124, "backX": 124,
+        }
+
+    def test_aligned_text_and_frames_allow_distinct_native_input_edges(self) -> None:
+        require_identity_columns(self.presentation)
+
+    def test_rejects_text_frame_icon_and_slot_regressions(self) -> None:
+        for key, value in (
+            ("descriptionTextX", 211),
+            ("descriptionFrameX", 202),
+            ("backX", 126),
+            ("titleFrameHeight", 40),
+            ("descriptionFrameHeight", 80),
+            ("descriptionFraming", "field"),
+        ):
+            with self.subTest(key=key), self.assertRaises(JourneyError):
+                require_identity_columns({**self.presentation, key: value})
 
 
 class PromptFixtureModelSelectionTests(unittest.TestCase):

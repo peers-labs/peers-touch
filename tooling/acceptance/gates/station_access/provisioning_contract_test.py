@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -417,6 +418,81 @@ class RetainedMobileAuthenticationTest(unittest.TestCase):
             [("session.logout", {"draftDisposition": "retain"})],
         )
         self.assertTrue(any(payload.get("kind") == "login" for _, payload in session.calls))
+
+
+class DesktopPasswordStationInputContractTest(unittest.TestCase):
+    endpoint = "http://10.37.52.145:18680"
+
+    def session_and_wait(self, initial_view="station-add", conflicting_station=False):
+        state = {"view": initial_view}
+        session = MagicMock()
+
+        def row(station, route, address):
+            element = MagicMock()
+            element.get_attribute.return_value = f"auth.station.{station}.{route}"
+            element.find_element.return_value.get_attribute.return_value = address
+            return element
+
+        direct = row("verified", "direct-node", self.endpoint)
+        alternate = row("foreign" if conflicting_station else "verified", "circuit-node", self.endpoint)
+        unrelated = row("unrelated", "direct-other", "http://10.37.52.145:19999")
+
+        def displayed(_session, selector, timeout):
+            views = re.findall(r'data-view="([^"]+)"', selector)
+            if views:
+                self.assertIn(state["view"], views)
+            element = SimpleNamespace(selector=selector)
+            element.get_attribute = lambda key: self.endpoint if key == "title" else state["view"]
+            return element
+
+        def click(element):
+            if element is direct or element is alternate or element is unrelated:
+                state["view"] = "station-preview"
+            else:
+                state["view"] = {
+                    '[data-action-id="auth.check-station"]': "stations",
+                    '[data-action-id="auth.add-confirm"]': "station-added",
+                    '[data-action-id="auth.station-continue"]': "signin",
+                    '[data-action-id="auth.submit"]': "set-pin",
+                }.get(element.selector, state["view"])
+
+        session.execute_script.side_effect = lambda *_: state["view"]
+        session.semantic_click.side_effect = click
+        session.find_elements.side_effect = lambda selector: (
+            [unrelated, direct, alternate] if selector == ".ptc-auth-station-row" else []
+        )
+        return session, displayed, direct, alternate
+
+    def test_first_station_selects_verified_endpoint_with_multiple_routes_before_credentials(self):
+        from tooling.acceptance.gates.station_access.desktop_oauth_native_e2e import DesktopOAuthNativeGate
+        session, displayed, direct, alternate = self.session_and_wait()
+        with patch.object(DesktopOAuthNativeGate, "_wait_for_displayed", side_effect=displayed):
+            decision = DesktopOAuthNativeGate.sign_in_with_password(
+                session, "alice@p.t", "test-password", station_url=self.endpoint,
+            )
+        self.assertEqual(decision, "set-pin")
+        clicks = [call.args[0] for call in session.semantic_click.call_args_list]
+        self.assertIn(direct, clicks)
+        self.assertNotIn(alternate, clicks)
+        fields = [call.args[0].selector for call in session.semantic_replace_text.call_args_list]
+        self.assertEqual(fields, [
+            '[data-auth-focus="address"]', '[data-auth-focus="email"]', '[data-auth-focus="password"]',
+        ])
+        self.assertIn('[data-action-id="auth.station-continue"]', [
+            element.selector for element in clicks if hasattr(element, "selector")
+        ])
+
+    def test_same_endpoint_with_different_station_identities_never_submits_credentials(self):
+        from tooling.acceptance.core import GateError
+        from tooling.acceptance.gates.station_access.desktop_oauth_native_e2e import DesktopOAuthNativeGate
+        session, displayed, _, _ = self.session_and_wait("stations", conflicting_station=True)
+        with patch.object(DesktopOAuthNativeGate, "_wait_for_displayed", side_effect=displayed):
+            with self.assertRaisesRegex(GateError, "one visible Station"):
+                DesktopOAuthNativeGate.sign_in_with_password(
+                    session, "alice@p.t", "test-password", station_url=self.endpoint,
+                )
+        session.semantic_click.assert_not_called()
+        session.semantic_replace_text.assert_not_called()
 
 
 if __name__ == "__main__":

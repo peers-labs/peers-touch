@@ -69,6 +69,7 @@ from tooling.acceptance.provisioners.preset_actor import (
 
 
 GATE_ROLES = {
+    "desktop-startup-motion-native-e2e": ("alice",),
     "applet-desktop-lifecycle-native-e2e": ("alice",),
     "agent-chat-profile-native": ("alice",),
     "agent-chat-models-native": ("alice",),
@@ -219,6 +220,7 @@ AGENT_V2_CREDENTIAL_REFS = (
 )
 
 CLIENT_ROLES = {
+    "desktop-startup-motion-native-e2e": ("alice",),
     "applet-desktop-lifecycle-native-e2e": ("alice",),
     "desktop-primary-navigation-e2e": ("alice",),
     "desktop-runtime-diagnostics-native-e2e": ("alice",),

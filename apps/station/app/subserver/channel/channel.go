@@ -15,6 +15,7 @@ import (
 
 	channelhandler "github.com/peers-labs/peers-touch/station/app/subserver/channel/handler"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginpkg"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/provisioning"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
@@ -96,7 +97,10 @@ func (s *channelSubServer) Init(ctx context.Context, opts ...option.Option) erro
 		rds, s.bindingSvc, s.secretService, larkRunner,
 		strings.TrimSpace(os.Getenv("PT_CHANNEL_LARK_AUTH_ROOT")),
 	)
-	s.provisioning = provisioning.NewManager(provisioning.Config{})
+	s.provisioning = provisioning.NewManager(provisioning.Config{
+		ResolveAuthentication: s.bindingSvc.AuthenticationForInput,
+		CheckServiceIdentity:  larkauth.CheckStationIdentityConfiguration,
+	})
 	s.provisioningSvc = channelservice.NewProvisioningCoordinator(
 		rds, s.provisioning, s.secretService, s.bindingSvc, s.runtimeHost,
 	)
@@ -195,6 +199,7 @@ func (s *channelSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("channel-member-decide", "/channel/member/decide", server.POST, managementHandlers.HandleDecideMemberAccess, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("channel-provisioning-start", "/channel/provisioning/start", server.POST, provisioningHandlers.HandleStart, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("channel-provisioning-poll", "/channel/provisioning/poll", server.POST, provisioningHandlers.HandlePoll, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("channel-provisioning-continue", "/channel/provisioning/continue", server.POST, provisioningHandlers.HandleContinue, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("channel-provisioning-confirm", "/channel/provisioning/confirm", server.POST, provisioningHandlers.HandleConfirm, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("channel-provisioning-cancel", "/channel/provisioning/cancel", server.POST, provisioningHandlers.HandleCancel, logIDWrapper, jwtWrapper),
 	})

@@ -5,14 +5,12 @@
  * explicit prototype previews.
  */
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowLeft, Check, CheckCircle2, Clock3, Loader2, Plus, RefreshCw,
-  ScanLine, ShieldCheck, Upload,
-} from 'lucide-react';
+import { Check, Plus, Upload } from 'lucide-react';
 import {
   AgentAvatar, Button, CopyButton, Dialog, Field, FilePickButton, Flex, IconButton,
-  ListRow, QrCode, Segmented, Select, Switch, Tag, Text, TextField,
+  ListRow, Switch, Tag, Text, TextField,
 } from '@peers-touch/ui';
+import { LarkBindingPrototype } from './LarkBindingPrototype';
 import { makeTranslate, usePrefs, type StringKey, type Translate } from '../../prefs';
 import { SettingsRow, SettingsSection } from '../SettingsPrimitives';
 import '../settings.css';
@@ -281,26 +279,18 @@ export function BotsSection() {
 
 /* ── Lark (real provisioning flow: managed QR scan / existing app) ───── */
 
-interface Channel { id: string; name: string; domain: string; connected: boolean; delivery: boolean; inbound: boolean }
+interface Channel { id: string; name: string; domain: string; connected: boolean; delivery: boolean; inbound: boolean;
+  appId?: string; authentication?: 'app_secret' | 'client_assertion' }
 const INITIAL_CHANNELS: Channel[] = [
   { id: 'ch-lark-1', name: '飞书 · 松绿物业', domain: 'songlutf.feishu.cn', connected: true, delivery: true, inbound: false },
 ];
 
-type WizMode = 'managed' | 'existing';
-type WizStep = 'form' | 'qr';
-type QrPhase = 'waiting' | 'scanned' | 'done';
-
 export function LarkSection() {
-  const { t } = useT();
+  const prefs = usePrefs();
+  const t = makeTranslate(prefs.locale);
   const [channels, setChannels] = useState<Channel[]>(INITIAL_CHANNELS);
   const [wizard, setWizard] = useState(false);
-  const [mode, setMode] = useState<WizMode>('managed');
-  const [step, setStep] = useState<WizStep>('form');
-  const [appName, setAppName] = useState('');
-  const [platform, setPlatform] = useState<'feishu' | 'lark'>('feishu');
-  const [appId, setAppId] = useState('');
-  const [appSecret, setAppSecret] = useState('');
-  const [qrPhase, setQrPhase] = useState<QrPhase>('waiting');
+  const [replacing, setReplacing] = useState<Channel | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
   const patch = (id: string, p: Partial<Channel>) =>
@@ -318,24 +308,6 @@ export function LarkSection() {
   const openWizard = () => {
     setWizard(true);
   };
-  const cancelWizard = () => {
-    setWizard(false); setStep('form'); setMode('managed'); setAppName('');
-    setAppId(''); setAppSecret(''); setQrPhase('waiting');
-  };
-
-  const existingReady = appId.trim().length > 0 && appSecret.trim().length > 0;
-  const checkExisting = () => {
-    if (!existingReady) return;
-    const host = platform === 'feishu' ? 'feishu.cn' : 'larksuite.com';
-    finishManaged(appId.trim(), host);
-    setAppId(''); setAppSecret('');
-  };
-
-  const platformOptions = [
-    { value: 'feishu', label: t('channels.platform.feishu') },
-    { value: 'lark', label: t('channels.platform.lark') },
-  ] as const;
-
   return (
     <SettingsSection title={t('channels.title')} showHeading={false}
       extra={
@@ -352,9 +324,13 @@ export function LarkSection() {
               </Tag>
             </Flex>}
             description={<Text tone="muted" truncate title={channel.domain}>{channel.domain}</Text>}
-            control={<IconButton actionId={`channel.remove-${channel.id}`} iconId="delete" iconSize={14}
+            control={<Flex direction="row" align="center" gap={8}>
+              <IconButton actionId={`channel.app-${channel.id}`} iconId="pencil-line" iconSize={14}
+                emphasis="quiet" density="compact" label={prefs.locale === 'zh-CN' ? '更换应用认证' : 'Change app authentication'}
+                onActivate={() => setReplacing(channel)} />
+              <IconButton actionId={`channel.remove-${channel.id}`} iconId="delete" iconSize={14}
               emphasis="quiet" density="compact" tone="danger" label={t('common.remove')}
-              onActivate={() => setRemoving(channel.id)} />} />
+              onActivate={() => setRemoving(channel.id)} /></Flex>} />
           <ListRow label={t('channels.delivery')} data-channel-setting={`${channel.id}.delivery`}
             control={<Switch checked={channel.delivery} aria-label={t('channels.deliveryAria')}
               onCheckedChange={checked => patch(channel.id, { delivery: checked })} />} />
@@ -365,150 +341,15 @@ export function LarkSection() {
       ))}
       <SettingsRow label={t('channels.botsTitle')} description={t('channels.botsDesc')} />
 
-      <Dialog open={wizard} onDismiss={() => setWizard(false)} title={t('channels.dialogTitle')}
-        width={560} style={{ height: 560 }} contentStyle={{ flex: 1 }} closeLabel={t('common.close')}
-        footer={<>
-          <Button actionId="channel.cancel" emphasis="quiet" label={t('common.cancel')} onActivate={cancelWizard} />
-          {step === 'qr'
-          ? <>
-              <Button actionId="channel.qr-back" emphasis="quiet" leading={<ArrowLeft size={14} />}
-                label={t('channels.back')} onActivate={() => setStep('form')} />
-              <Button actionId="channel.qr-simulate" emphasis="primary"
-                label={t(qrPhase === 'waiting' ? 'account.simulateScan'
-                  : qrPhase === 'scanned' ? 'channels.previewConfirm' : 'channels.previewFinish')}
-                onActivate={() => {
-                  if (qrPhase === 'waiting') setQrPhase('scanned');
-                  else if (qrPhase === 'scanned') setQrPhase('done');
-                  else {
-                    finishManaged(appName.trim(), platform === 'feishu' ? 'feishu.cn' : 'larksuite.com');
-                    setStep('form'); setAppName(''); setQrPhase('waiting');
-                  }
-                }} />
-            </>
-          : mode === 'managed'
-            ? <Button actionId="channel.authorize" emphasis="primary" leading={<ScanLine size={14} />}
-                label={t('channels.next')}
-                availability={!appName.trim() ? { kind: 'disabled', reason: t('channels.appName') } : undefined}
-                onActivate={() => setStep('qr')} />
-            : <Button actionId="channel.check-app" emphasis="primary"
-                leading={<Check size={14} />}
-                label={t('channels.previewFinish')}
-                availability={!existingReady
-                  ? { kind: 'disabled', reason: t('channels.credentialsRequired') } : undefined}
-                onActivate={checkExisting} />}
-        </>}>
-        <div className="sk-wizard" data-wizard-step={step} data-wiz-mode={mode}>
-          <p className="sk-field-hint">{t('channels.previewOnly')}</p>
-          {step === 'form' && (
-            <>
-              {/* Provisioning method: managed app via Lark scan, or bind an
-                  existing app by credentials — a Segmented, never hand-rolled tabs. */}
-              <div className="sk-wiz-tabs">
-                <Segmented<WizMode> label="接入方式" density="compact" value={mode}
-                  options={(['managed', 'existing'] as WizMode[]).map(m => ({
-                    value: m,
-                    label: t(m === 'managed' ? 'channels.method.managed' : 'channels.method.existing'),
-                  }))}
-                  onValueChange={value => setMode(value ?? 'managed')} />
-              </div>
-
-              {mode === 'managed' ? (
-                <div className="sk-wiz-form">
-                  <div className="sk-resource-form">
-                    <Field label={t('channels.appName')} required>
-                      <TextField aria-label={t('channels.appName')}
-                        placeholder={t('channels.appNamePlaceholder')}
-                        value={appName} data-channel-app-name
-                        onValueChange={setAppName} />
-                    </Field>
-                    <Field label={t('channels.platform')}>
-                      <Select label={t('channels.platform')} value={platform} options={platformOptions}
-                        onValueChange={value => setPlatform((value as 'feishu' | 'lark') ?? 'feishu')} />
-                    </Field>
-                  </div>
-                  <div className="sk-wiz-scancard">
-                    <span className="sk-wiz-scancard-icon"><ScanLine size={17} /></span>
-                    <span className="sk-wiz-scancard-text">
-                      <strong>{t('channels.scanCard.title')}</strong>
-                      <span>{t('channels.scanCard.body')}</span>
-                    </span>
-                  </div>
-                  <ul className="sk-wiz-points">
-                    <li><Check size={13} /> {t('channels.managed.point1')}</li>
-                    <li><Check size={13} /> {t('channels.managed.point2')}</li>
-                  </ul>
-                </div>
-              ) : (
-                <div className="sk-wiz-form">
-                  <div className="sk-resource-form">
-                    <Field label={t('channels.platform')}>
-                      <Select label={t('channels.platform')} value={platform} options={platformOptions}
-                        onValueChange={value => setPlatform((value as 'feishu' | 'lark') ?? 'feishu')} />
-                    </Field>
-                    <Field label={t('channels.appId')} required>
-                      <TextField aria-label={t('channels.appId')} placeholder={t('channels.appIdPlaceholder')}
-                        value={appId} data-channel-app-id onValueChange={setAppId} />
-                    </Field>
-                    <Field label={t('channels.appSecret')} required>
-                      <TextField aria-label={t('channels.appSecret')} placeholder={t('channels.appSecretPlaceholder')}
-                        type="password" value={appSecret} data-channel-app-secret onValueChange={setAppSecret} />
-                    </Field>
-                  </div>
-                  <p className="sk-wiz-note"><ShieldCheck size={13} /> {t('channels.existing.note')}</p>
-                </div>
-              )}
-            </>
-          )}
-
-          {step === 'qr' && (
-            <div className="sk-wiz-qr" data-qr-phase={qrPhase}>
-              {/* Left: the code is the hero — everything explanatory moves right. */}
-              <div className="sk-wiz-qr-main">
-                <div className="sk-wiz-qr-frame">
-                  <QrCode value={`peers-touch://prototype/lark/${encodeURIComponent(appName)}`} size={180} label={t('channels.previewOnly')} />
-                </div>
-                <span className="sk-wiz-qr-scan"><ScanLine size={14} /> {t('channels.qr.scanHint')}</span>
-                <Button actionId="channel.qr.refresh" emphasis="quiet" density="compact"
-                  className="sk-wiz-qr-refresh"
-                  leading={<RefreshCw size={12} />} label={t('channels.qr.refresh')}
-                  onActivate={() => setQrPhase('waiting')} />
-              </div>
-              <div className="sk-wiz-qr-side">
-                <span className="sk-wiz-qr-eyebrow">{t('channels.qr.eyebrow')}</span>
-                <h3>{t('channels.qr.title')}</h3>
-                <div className="sk-wiz-qr-status">
-                  {qrPhase === 'waiting' && <Clock3 size={15} />}
-                  {qrPhase === 'scanned' && <Loader2 size={15} className="sk-spin" />}
-                  {qrPhase === 'done' && <CheckCircle2 size={15} />}
-                  <span>{t(`channels.qr.status.${qrPhase}` as StringKey)}</span>
-                </div>
-                <ol className="sk-wiz-steps">
-                  {[
-                    { key: 'step1', phase: 'waiting' as QrPhase },
-                    { key: 'step2', phase: 'scanned' as QrPhase },
-                    { key: 'step3', phase: 'done' as QrPhase },
-                  ].map((s, i) => {
-                    const order = ['waiting', 'scanned', 'done'] as const;
-                    const phaseIndex = order.indexOf(qrPhase);
-                    const reached = phaseIndex > i;
-                    const active = phaseIndex === i;
-                    return (
-                      <li key={s.key} data-reached={reached ? 'true' : 'false'} data-active={active ? 'true' : 'false'}>
-                        <span className="sk-wiz-steps-index">{reached ? <Check size={12} /> : i + 1}</span>
-                        <span>{t(`channels.qr.${s.key}` as StringKey)}</span>
-                      </li>
-                    );
-                  })}
-                </ol>
-                <div className="sk-wiz-qr-meta">
-                  <span>{t('channels.qr.managedName')}：{appName.trim() || '—'}</span>
-                  <span>{t('channels.qr.expire')}</span>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </Dialog>
+      {wizard && <LarkBindingPrototype open locale={prefs.locale === 'zh-CN' ? 'zh' : 'en'} onClose={() => setWizard(false)}
+        onConnected={(name, platform) => finishManaged(name, platform === 'feishu' ? 'feishu.cn' : 'larksuite.com')} />}
+      {replacing && <LarkBindingPrototype open locale={prefs.locale === 'zh-CN' ? 'zh' : 'en'}
+        binding={{ name: replacing.name, platform: replacing.domain.includes('larksuite') ? 'lark' : 'feishu',
+          appId: replacing.appId ?? 'cli_preview_existing', authentication: replacing.authentication ?? 'app_secret' }}
+        onClose={() => setReplacing(null)}
+        onConnected={(_name, platform, appId, authentication) => patch(replacing.id, {
+          domain: platform === 'feishu' ? 'feishu.cn' : 'larksuite.com', appId, authentication,
+        })} />}
 
       <Dialog open={!!removing} onDismiss={() => setRemoving(null)} title={t('channels.removeDialogTitle')}
         width={420} closeLabel={t('common.cancel')}

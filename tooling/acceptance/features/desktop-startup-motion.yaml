@@ -1,0 +1,42 @@
+{
+  "id": "desktop-startup-motion",
+  "status": "active",
+  "product_area": "desktop-shell",
+  "owners": [
+    "apps/desktop/src-tauri/src/application/window_sizing.rs",
+    "apps/desktop/src-tauri/src/application/window_motion.rs",
+    "apps/desktop/src-tauri/src/application/window_frame.rs",
+    "apps/desktop/src/hooks/useWindowSurface.ts",
+    "apps/desktop/src/kernel/loadingSurface.ts",
+    "apps/desktop/index.html",
+    "docs/client/common/ui-identity/modules/auth/desktop.md"
+  ],
+  "truth_sources": [
+    "Desktop Auth UI Identity sections 2.1 and 8",
+    "native outer frame, rendered loading surface and persisted user geometry"
+  ],
+  "visible_surfaces": [
+    {"type": "native-macos", "surface": "Desktop boot, PIN decision, authenticated shell and account gate"}
+  ],
+  "required_gates": ["desktop-startup-motion-native-e2e"],
+  "acceptance": {
+    "runtime": [
+      "a user resize in the ready shell is remembered in logical pixels",
+      "valid-session cold restart restores that size without shrinking through an account frame",
+      "renderer reload retains the ready frame",
+      "normal spring motion and repeated live retargets preserve the outer-frame center within one physical pixel",
+      "programmatic motion and reduced-motion transitions do not overwrite user size memory"
+    ],
+    "visible": [
+      "real credential submission retains the compact auth surface until the PIN decision completes",
+      "the same loading node and ring cover native expansion until destination paint",
+      "logout returns to the compact account gate after teardown"
+    ]
+  },
+  "negative": [
+    "a final screenshot or final size alone cannot prove stationary center",
+    "a renderer-only size or heartbeat cannot replace native outer-frame observations",
+    "credential and session fixtures cannot substitute for the credential submission UI action",
+    "Linux, Windows, multi-monitor relocation and subjective animation quality remain unproven"
+  ]
+}

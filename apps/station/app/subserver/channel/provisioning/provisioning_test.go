@@ -22,15 +22,20 @@ type fakeFeishu struct {
 	pollStep int
 	review   bool // approval flow requires an independent approver
 
-	versionCreated bool
-	committed      bool
-	scopeAllDown   bool
+	versionCreated    bool
+	committed         bool
+	scopeAllDown      bool
+	secretUnavailable bool
+	assertionOnly     bool
 
 	paths        []string
 	csrfOnPost   bool
 	scopeUpdates []map[string]any
 	appCreate    map[string]any
 	createGate   <-chan struct{}
+	wsOpened     int
+	wsClosed     int
+	wsBeforeMode bool
 }
 
 func (f *fakeFeishu) record(path string) {
@@ -80,7 +85,8 @@ func (f *fakeFeishu) handler() http.Handler {
 	})
 
 	mux.HandleFunc("/app", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `<html><script>window.csrfToken="csrf-123";</script></html>`)
+		http.SetCookie(w, &http.Cookie{Name: "lark_oapi_csrf_token", Value: "server-signed-csrf-cookie", Path: "/"})
+		_, _ = io.WriteString(w, `<html><script>window.csrfToken="csrf-123";window.user = {"id":"dev-1","displayName":"Developer","tenantId":"tenant-1","tenantName":"Enterprise"};</script></html>`)
 	})
 
 	mux.HandleFunc("/developers/v1/", func(w http.ResponseWriter, r *http.Request) {
@@ -94,10 +100,24 @@ func (f *fakeFeishu) handler() http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, body)
 		}
+		cookie, err := r.Cookie("lark_oapi_csrf_token")
+		if err != nil || cookie.Value != "server-signed-csrf-cookie" || r.Header.Get("x-csrf-token") != "csrf-123" {
+			write(`{"code":9499,"msg":"CSRF cookie and header are required"}`)
+			return
+		}
 		p := r.URL.Path
 		switch {
 		case p == "/developers/v1/app/list":
-			write(`{"code":0,"data":{"apps":[]}}`)
+			write(`{"code":0,"data":{"apps":[{"appID":"cli_test","name":"Existing app","role":4,"appSceneType":0}],"totalCount":1}}`)
+		case p == "/developers/v1/tenant_app/auth_info/get":
+			f.mu.Lock()
+			only := f.assertionOnly
+			f.mu.Unlock()
+			if only {
+				write(`{"code":0,"data":{"TenantClientAssertionEnabled":true,"AppAuthMethods":["private_key_jwt"]}}`)
+			} else {
+				write(`{"code":0,"data":{"TenantClientAssertionEnabled":false,"AppAuthMethods":["fixture-secret-method"]}}`)
+			}
 		case p == "/developers/v1/app/create":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -114,10 +134,25 @@ func (f *fakeFeishu) handler() http.Handler {
 			}
 			write(`{"code":0,"data":{"ClientID":"cli_test"}}`)
 		case p == "/developers/v1/secret/cli_test":
+			f.mu.Lock()
+			unavailable := f.secretUnavailable
+			f.mu.Unlock()
+			if unavailable {
+				write(`{"code":403,"msg":"credential unavailable"}`)
+				return
+			}
 			write(`{"code":0,"data":{"secret":"sec_test"}}`)
+		case p == "/developers/v1/callback/switch/cli_test":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["callbackMode"] == float64(4) {
+				f.mu.Lock()
+				f.wsBeforeMode = f.wsOpened > f.wsClosed
+				f.mu.Unlock()
+			}
+			write(`{"code":0,"data":{}}`)
 		case p == "/developers/v1/robot/switch/cli_test",
 			p == "/developers/v1/developer_panel/menu_ability",
-			p == "/developers/v1/callback/switch/cli_test",
 			p == "/developers/v1/event/switch/cli_test",
 			p == "/developers/v1/event/update/cli_test",
 			p == "/developers/v1/config/audit_rule_notify/cli_test":
@@ -192,25 +227,29 @@ func newTestManager(t *testing.T, fake *fakeFeishu) (*Manager, *httptest.Server)
 	server := httptest.NewServer(fake.handler())
 	t.Cleanup(server.Close)
 
-	wsOpened := 0
-	wsClosed := 0
 	cfg := Config{
-		WWWBase:        server.URL,
-		OpenBase:       server.URL,
-		DefaultAppName: "Peers Assistant",
-		consoleSleep:   func(time.Duration) {},
+		WWWBase:              server.URL,
+		OpenBase:             server.URL,
+		DefaultAppName:       "Peers Assistant",
+		consoleSleep:         func(time.Duration) {},
+		CheckServiceIdentity: func() error { return nil },
 		wsEstablish: func(ctx context.Context, appID, appSecret string) (func(), error) {
-			wsOpened++
-			return func() { wsClosed++ }, nil
+			fake.mu.Lock()
+			fake.wsOpened++
+			fake.mu.Unlock()
+			return func() {
+				fake.mu.Lock()
+				fake.wsClosed++
+				fake.mu.Unlock()
+			}, nil
 		},
 	}
 	m := NewManager(cfg)
 	t.Cleanup(func() {
-		if wsOpened == 0 && fake.createGate == nil {
-			t.Errorf("ephemeral long connection never established")
-		}
-		if wsClosed != wsOpened {
-			t.Errorf("ws cleanup not invoked: opened=%d closed=%d", wsOpened, wsClosed)
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		if fake.wsClosed != fake.wsOpened {
+			t.Errorf("ws cleanup not invoked: opened=%d closed=%d", fake.wsOpened, fake.wsClosed)
 		}
 	})
 	return m, server
@@ -225,7 +264,13 @@ func waitForProvisioningResult(
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		result := manager.Poll(context.Background(), sessionID)
-		if result.Status != StatusProcessing {
+		if result.Status == StatusAccountReady {
+			if err := manager.Continue(context.Background(), sessionID, "", "Peers Assistant"); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if result.Status != StatusProcessing && result.Status != StatusAccountLoading {
 			return result
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -264,12 +309,18 @@ func TestManager_HappyPath(t *testing.T) {
 		t.Fatalf("poll 2 = %s (%s), want scanned", scanned.Status, scanned.Error)
 	}
 	processing := m.Poll(ctx, start.SessionID)
-	if processing.Status != StatusProcessing {
-		t.Fatalf("poll 3 = %s (%s), want processing", processing.Status, processing.Error)
+	if processing.Status != StatusAccountLoading {
+		t.Fatalf("poll 3 = %s (%s), want account loading", processing.Status, processing.Error)
 	}
 	done := waitForProvisioningResult(t, m, start.SessionID)
 	if done.Status != StatusSuccess {
 		t.Fatalf("terminal poll = %s (%s), want success", done.Status, done.Error)
+	}
+	fake.mu.Lock()
+	connectedBeforeMode := fake.wsBeforeMode && fake.wsOpened > 0 && fake.wsOpened == fake.wsClosed
+	fake.mu.Unlock()
+	if !connectedBeforeMode {
+		t.Fatal("managed creation must establish and close WS, with an active socket before callback mode 4")
 	}
 	if done.Bot == nil || done.Bot.AppID != "cli_test" || done.Bot.AppName != "Peers Assistant" {
 		t.Fatalf("unexpected bot summary: %+v", done.Bot)
@@ -296,7 +347,6 @@ func TestManager_HappyPath(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"/developers/v1/app/list",
 		"/developers/v1/app/create",
 		"/developers/v1/secret/cli_test",
 		"/developers/v1/scope/all/cli_test",
@@ -336,6 +386,50 @@ func TestManager_HappyPath(t *testing.T) {
 	}
 }
 
+func TestManagerRetryRetainsCreatedApplication(t *testing.T) {
+	fake := &fakeFeishu{secretUnavailable: true}
+	manager, _ := newTestManager(t, fake)
+	ctx := context.Background()
+	identity := make(chan *BotSummary, 2)
+	start, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		OnIdentity: func(bot *BotSummary) error { identity <- bot; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	failed := waitForProvisioningResult(t, manager, start.SessionID)
+	if failed.Status != StatusError || failed.Bot == nil || failed.Bot.AppID != "cli_test" {
+		t.Fatalf("failure discarded created identity: %+v", failed)
+	}
+	select {
+	case bot := <-identity:
+		if bot.AppID != "cli_test" {
+			t.Fatal("wrong persisted identity")
+		}
+	default:
+		t.Fatal("identity was not exposed before credential failure")
+	}
+	fake.mu.Lock()
+	fake.secretUnavailable = false
+	fake.mu.Unlock()
+	resumed, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		AppID: failed.Bot.AppID, PreviousSessionID: start.SessionID,
+	})
+	if err != nil || resumed.SessionID != start.SessionID || resumed.QRPayload != "" {
+		t.Fatalf("resume must reuse authenticated session: %+v, %v", resumed, err)
+	}
+	ready := waitForProvisioningResult(t, manager, start.SessionID)
+	if ready.Status != StatusSuccess {
+		t.Fatalf("resume: %+v", ready)
+	}
+	if fake.count("/developers/v1/app/create") != 1 {
+		t.Fatal("retry created another app")
+	}
+}
+
 func TestManager_ReviewRequired(t *testing.T) {
 	fake := &fakeFeishu{review: true}
 	m, _ := newTestManager(t, fake)
@@ -351,8 +445,8 @@ func TestManager_ReviewRequired(t *testing.T) {
 	if res := m.Poll(ctx, start.SessionID); res.Status != StatusScanned {
 		t.Fatalf("poll 2 = %s, want scanned", res.Status)
 	}
-	if res := m.Poll(ctx, start.SessionID); res.Status != StatusProcessing {
-		t.Fatalf("poll 3 = %s (%s), want processing", res.Status, res.Error)
+	if res := m.Poll(ctx, start.SessionID); res.Status != StatusAccountLoading {
+		t.Fatalf("poll 3 = %s (%s), want account loading", res.Status, res.Error)
 	}
 	res := waitForProvisioningResult(t, m, start.SessionID)
 	if res.Status != StatusReviewRequired {
@@ -386,8 +480,16 @@ func TestManager_PollDoesNotBlockAndCancelStopsProvisioning(t *testing.T) {
 		t.Fatalf("second poll = %s", result.Status)
 	}
 	startedAt := time.Now()
-	if result := manager.Poll(context.Background(), start.SessionID); result.Status != StatusProcessing {
+	if result := manager.Poll(context.Background(), start.SessionID); result.Status != StatusAccountLoading {
 		t.Fatalf("third poll = %s", result.Status)
+	}
+	waitForAccount(t, manager, start.SessionID)
+	if err := manager.Continue(context.Background(), start.SessionID, "", "Peers Assistant"); err != nil {
+		t.Fatal(err)
+	}
+	startedAt = time.Now()
+	if result := manager.Poll(context.Background(), start.SessionID); result.Status != StatusProcessing {
+		t.Fatalf("processing poll = %s", result.Status)
 	}
 	if elapsed := time.Since(startedAt); elapsed > 100*time.Millisecond {
 		t.Fatalf("processing snapshot blocked for %s", elapsed)

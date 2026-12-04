@@ -4,7 +4,7 @@
  * Desktop Settings IA parity: Identity → Public profile → Relationships
  * (blocked users). Authorized devices and the QR linking flow live under
  * Network › Your Station (LinkedDevices). Identity is one tile: the banner
- * bleeds to the card's top corners and the avatar overlaps its lower edge
+ * has equal insets in every image state and the avatar overlaps its lower edge
  * with a white separation ring (reference profile geometry).
  */
 import { useState } from 'react';
@@ -14,6 +14,7 @@ import {
 } from '@peers-touch/ui';
 import { useT } from '../../prefs';
 import { SettingsRow, SettingsSection } from '../SettingsPrimitives';
+import { ProfileCoverPrototype } from './ProfileCoverPrototype';
 import '../settings.css';
 
 interface ProfileLink { id: string; label: string; url: string }
@@ -54,7 +55,6 @@ export function AccountSection() {
   const [tagDraft, setTagDraft] = useState('');
   const [links, setLinks] = useState<ProfileLink[]>(INITIAL_LINKS);
   const [avatar, setAvatar] = useState<string>('');
-  const [banner, setBanner] = useState<string>('');
   const [blocked, setBlocked] = useState(INITIAL_BLOCKED);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [resourceError, setResourceError] = useState('');
@@ -76,13 +76,9 @@ export function AccountSection() {
       {/* Identity — one tile, avatar overlaps the banner's lower edge. */}
       <SettingsSection title={t('account.identity')} subtitle={t('account.identitySubtitle')}>
         <div className="sk-identity" data-profile-identity>
-          <div className="sk-banner" data-has-image={banner ? 'true' : 'false'}>
-            {banner && <img src={banner} alt="" />}
-            <span className="sk-banner-action">
-              <FilePicker iconOnly iconId="edit" accept="image/*" label={t('account.bannerChange')}
-                onFiles={applyImage(setBanner)} />
-            </span>
-          </div>
+          <ProfileCoverPrototype editLabel={t('account.bannerChange')}
+            progressLabel={percent => t('account.imageUploading', { percent })}
+            onError={() => setResourceError(t('account.imageFailed'))} />
           <div className="sk-identity-card">
             <div className="sk-identity-row">
               <div className="sk-identity-avatar">

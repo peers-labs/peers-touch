@@ -277,15 +277,15 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-field-frame:focus-within{border-color:var(--pt-focus);box-shadow:0 0 0 2px var(--pt-primarySubtle)}
 .pt-field-frame[data-invalid=true]{border-color:var(--pt-danger)}
 .pt-field-frame[data-disabled=true]{background:var(--pt-subtle);color:var(--pt-secondary)}
-.pt-field-frame[data-framing=inline-edit]{background:transparent;border-color:transparent;box-shadow:none}
+.pt-field-frame[data-framing=inline-edit]{min-height:0;padding:0 var(--pt-field-xpad,var(--pt-space-xs));font:inherit;text-align:inherit;background:transparent;border-color:transparent;box-shadow:none}
 .pt-field-frame[data-framing=inline-edit]:focus-within:not([data-disabled=true]){border-color:var(--pt-focus);box-shadow:0 0 0 2px var(--pt-primarySubtle)}
 .pt-field-frame[data-framing=inline-edit][data-invalid=true]{border-color:var(--pt-danger)}
 .pt-field-frame[data-framing=inline-edit] .pt-character-count{visibility:hidden}
 .pt-field-frame[data-framing=inline-edit]:focus-within .pt-character-count{visibility:visible}
 .pt-field-frame:not([data-multiline=true])>.pt-character-count{flex:none;align-self:center;padding:0}
-.pt-field-frame[data-framing=inline-edit][data-multiline=true]{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.pt-field-frame[data-framing=inline-edit][data-multiline=true]{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr)}
 .pt-field-frame[data-framing=inline-edit][data-multiline=true] .pt-textarea-foot{align-self:end}
-.pt-field-frame[data-framing=inline-edit][data-multiline=true] .pt-textarea{flex:1;min-height:0;max-height:none;resize:none;padding:var(--pt-textarea-padding,var(--pt-space-xs) var(--pt-space-sm))}
+.pt-field-frame[data-framing=inline-edit][data-multiline=true] .pt-textarea{flex:1;min-height:0;height:100%;max-height:none;resize:none;padding:var(--pt-textarea-padding,var(--pt-space-xxs) var(--pt-space-xs))}
 .pt-field-frame[data-appearance=search]{
   border-color:var(--pt-border);
   transition:border-color var(--pt-motion-surface) var(--pt-motion-searchFocus),box-shadow var(--pt-motion-surface) var(--pt-motion-searchFocus);
@@ -318,6 +318,10 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-field-frame[data-multiline=true] .pt-textarea{padding:var(--pt-space-xs) var(--pt-space-sm)}
 .pt-input,.pt-textarea,.pt-native-select{display:block;width:100%;min-width:0;min-height:var(--pt-control-normal);padding:var(--pt-space-xs) 0;line-height:1.5;color:inherit;background:transparent;border:0;outline:0}
 .pt-textarea{resize:vertical;min-height:80px}
+/* Quick edits inherit the text slot, including its baseline and height.
+   Ordinary form minimums and padding must not expand that slot on focus. */
+.pt-field-frame[data-framing=inline-edit]>.pt-input{min-height:0;height:100%;padding:0;font:inherit;text-align:inherit}
+.pt-field-frame[data-framing=inline-edit][data-multiline=true]>.pt-textarea{font:inherit;text-align:inherit}
 /* Native date affordance tamed to the token ink instead of the OS glyph. */
 .pt-input[type='date']::-webkit-calendar-picker-indicator,.pt-input[type='datetime-local']::-webkit-calendar-picker-indicator,.pt-input[type='time']::-webkit-calendar-picker-indicator{-webkit-mask:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") center/16px no-repeat;mask:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") center/16px no-repeat;background-color:var(--pt-secondary);opacity:1;width:16px;height:16px;cursor:pointer;padding:0}
 .pt-field-description{font-size:12px;color:var(--pt-secondary)}

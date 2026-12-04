@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActionIcon, Dropdown, SearchBar, toast } from '@lobehub/ui';
+import { ActionIcon, Dropdown, toast } from '@lobehub/ui';
+import { TextField } from '@peers-touch/ui';
 import type { MenuProps } from '@lobehub/ui';
 import { Skeleton, theme } from 'antd';
 import {
@@ -222,12 +223,16 @@ export function AgentRail({
           size={{ blockSize: 30, size: 15 }}
         />
       </div></WindowDragRegion>
-      <SearchBar
+      <TextField
+        aria-label={t('agent.sidebar.searchAgents')}
         placeholder={t('agent.sidebar.searchAgents')}
         value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        allowClear
-        size="small"
+        onValueChange={setSearch}
+        clearable
+        onClear={() => setSearch('')}
+        leading={<Search size={14} />}
+        appearance="search"
+        density="compact"
       />
       {error && agents.length > 0 ? (
         <div

@@ -93,6 +93,11 @@ Rules:
   `iconId="send"`, `iconSize={16}`, `emphasis="primary"`,
   `appearance="composer"` and default density.
   Page CSS does not restyle their geometry or paint.
+- Quick text edits use `TextField/TextArea.framing="inline-edit"` inside the
+  existing text slot. Read and edit share typography, alignment and dimensions;
+  icons, action tracks and adjacent metadata keep their places. The public
+  field owns the rounded focus border and ring. Long drafts scroll within the
+  slot; only saving different content can change the surrounding layout.
 - Across repeated rows, metadata and actions follow the list's shared
   tracks ([layout.md §3.1](./layout.md#31-symmetry-and-repeated-row-tracks)).
   Different action counts do not move time labels or primary content.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Segmented, UIProvider, northStarVariables } from '@peers-touch/ui';
-import { authTranslate } from '@peers-touch/ui-composite/auth';
+import { AuthBootPreview, authTranslate } from '@peers-touch/ui-composite/auth';
+import peersAppIcon from '../../../../../apps/desktop/src/assets/peers-app-icon.png';
 import { authScenarios, useAuthPrototype } from './auth/authPrototypeModel';
 import { AuthPrototypeSurface } from './auth/AuthPrototypeSurface';
 import './auth/authReview.css';
@@ -11,6 +12,7 @@ export function OAuthLoginPrototype({ onComplete }: { onComplete: () => void }) 
   const [dark, setDark] = useState(new URLSearchParams(window.location.search).get('theme') === 'dark');
   const [narrow, setNarrow] = useState(false);
   const [failure, setFailure] = useState('oauthStationError');
+  const [boot, setBoot] = useState(false);
   const m = driver.model;
   const busy = ['opening', 'waiting', 'initializing'].includes(m.oauth.phase) || m.pending || m.view === 'registry';
   return (
@@ -20,9 +22,9 @@ export function OAuthLoginPrototype({ onComplete }: { onComplete: () => void }) 
         <div className="auth-review-stage">
           <div className="auth-review-caption"><span>DESKTOP · AUTH</span><span>{narrow ? '320 × 440' : '360 × 640'}</span></div>
           <div className="auth-review-window" data-narrow={narrow} data-pt-prototype-login-card>
-            <AuthPrototypeSurface model={m} intents={{
+            {boot ? <AuthBootPreview iconUrl={peersAppIcon} theme={dark ? 'dark' : 'light'} /> : <AuthPrototypeSurface model={m} intents={{
               ...intents, onAction: action => action === 'enter-app' ? onComplete() : intents.onAction(action),
-            }} t={authTranslate(m.language)} />
+            }} t={authTranslate(m.language)} />}
           </div>
           <p className="auth-review-stage-note">纸白表面 · 墨黑动作 · 松绿连接点</p>
         </div>
@@ -33,9 +35,11 @@ export function OAuthLoginPrototype({ onComplete }: { onComplete: () => void }) 
           <div className="auth-review-tool-section">
             <h3>看一看</h3>
             <div className="auth-review-scenarios">
+              <Button actionId="review.scenario.boot" density="compact" emphasis="quiet"
+                aria-pressed={boot} onActivate={() => setBoot(!boot)}>启动加载</Button>
               {authScenarios.map(([scenario, label]) =>
                 <Button key={scenario} actionId={`review.scenario.${scenario}`} density="compact" emphasis="quiet"
-                  onActivate={() => dispatch({ type: 'scenario', scenario })}>{label}</Button>)}
+                  onActivate={() => { setBoot(false); dispatch({ type: 'scenario', scenario }); }}>{label}</Button>)}
             </div>
           </div>
           <div className="auth-review-tool-section">

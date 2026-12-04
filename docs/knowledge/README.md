@@ -156,6 +156,8 @@ Pick one based on intent:
 
 ## 7. Index
 
+- [Lark application authentication](invariants/lark-application-authentication.md) — one binding owns authentication, replacement and retry; failures preserve the previous credential and created app identity.
+
 ### Invariants (active)
 
 - [`invariants/unified-tool-owner-boundaries.md`](invariants/unified-tool-owner-boundaries.md) — shared Tool definitions, workspace fixtures, process observations and plugin adapters retain their original execution owners.

@@ -108,22 +108,7 @@
   from { opacity: 0; transform: translateX(6px); }
   to { opacity: 1; transform: none; }
 }
-.sk-rail-search .pt-field-frame {
-  flex: 1; min-width: 0;
-  /* 34px content + 2×1px hairline = 36px, exactly the segmented track. */
-  height: 34px; min-height: 34px;
-  border-color: var(--sk-card-border);
-  border-radius: var(--sk-radius-control);
-  transition: border-color 140ms cubic-bezier(.22, 1, .36, 1),
-    box-shadow 140ms cubic-bezier(.22, 1, .36, 1);
-}
-/* Focus changes one element only: the hairline warms slightly; no heavy
-   dark border, no strong ring. */
-.sk-rail-search .pt-field-frame:focus-within {
-  border-color: color-mix(in srgb, var(--sk-primary) 32%, var(--sk-card-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sk-primary) 9%, transparent);
-}
-.sk-rail-search .pt-input { min-height: 0; height: 24px; padding: 0; font-size: 13px; }
+.sk-rail-search-field { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   .sk-rail-search { animation: none; }
 }
@@ -606,17 +591,6 @@
 .sk-profile-avatar-box .sk-profile-camera .pt-icon { color: inherit; }
 /* Inline-editable hero name; non-managers get a plain static label. */
 .sk-profile-name-static { font-size: 15px; font-weight: 650; color: var(--sk-text); margin-top: 2px; }
-.pt-button.sk-profile-name {
-  max-width: 100%; min-height: 0; padding: 2px 6px; margin-top: 2px;
-  font-family: inherit; font-size: 15px; font-weight: 650; color: var(--sk-text);
-  border-radius: 8px;
-}
-.pt-button.sk-profile-name .pt-button-content {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.pt-button.sk-profile-name[data-profile-edit-name='true']:hover {
-  background: color-mix(in srgb, var(--sk-text) 6%, transparent);
-}
 
 .sk-profile-card {
   display: flex; flex-direction: column; gap: 8px;
@@ -715,22 +689,6 @@
 }
 .sk-setting-row .pt-switch { margin-left: auto; }
 .sk-setting-row .pt-button-trailing { margin-left: auto; }
-/* Inline editors (hero group name, nickname row) — the peers TextField
-   lands on the native input; flatten its frame to an underline editor. */
-.pt-field-frame:has(.sk-inline-edit) {
-  background: transparent; border: 0; box-shadow: none;
-  padding: 0; min-height: 0; border-radius: 0;
-}
-.pt-field-frame:has(.sk-inline-edit) .pt-input.sk-inline-edit {
-  border: 0; border-bottom: 2px solid var(--sk-primary);
-  background: transparent; outline: none;
-  font-family: inherit; color: var(--sk-text); height: auto;
-  padding: 2px 4px;
-}
-.sk-profile-name-input { text-align: center; width: 200px; }
-.sk-profile-name-input.pt-input { font-size: 15px; font-weight: 650; }
-.pt-field-frame:has(.sk-setting-input) { flex: 1; min-width: 0; }
-.sk-setting-input.pt-input { text-align: left; font-size: 12px; }
 .sk-profile-danger { gap: 2px; }
 
 /* Chat background picker + member management lists */
@@ -817,14 +775,6 @@
 
 /* in-conversation search */
 .sk-msg-search { display: flex; flex-direction: column; gap: 10px; }
-.sk-msg-search .pt-field-frame:has(.sk-msg-search-input) {
-  height: 38px;
-  border: 1px solid var(--pt-border, color-mix(in srgb, var(--sk-text) 14%, transparent));
-  border-radius: 10px; background: var(--sk-tile);
-}
-.sk-msg-search-input.pt-input {
-  font-family: inherit; font-size: 13px; color: var(--sk-text);
-}
 .sk-msg-search-list { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
 .sk-msg-search-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 10px;
@@ -867,7 +817,7 @@
   flex-shrink: 0; padding: var(--pt-composer-outer-inset); display: flex; gap: 8px; align-items: flex-end;
   border-top: 1px solid color-mix(in srgb, var(--sk-text) 7%, transparent);
 }
-.sk-thread-composer .pt-field-frame { flex: 1; }
+.sk-thread-input-frame { flex: 1; min-width: 0; }
 
 /* ── Increment 19: 1:1 call HUD tray + states ─────────── */
 .sk-call-hud-layer {

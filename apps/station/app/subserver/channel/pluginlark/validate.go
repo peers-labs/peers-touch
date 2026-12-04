@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 )
 
 type CapabilityCheck struct {
@@ -30,22 +30,18 @@ type ApplicationValidation struct {
 
 func ValidateApplication(
 	ctx context.Context,
-	appID, appSecret, domain, region string,
+	credential larkauth.Credential,
+	domain, region string,
 ) ApplicationValidation {
 	result := ApplicationValidation{
-		ConsoleURL: developerConsoleURL(appID, region),
+		ConsoleURL: developerConsoleURL(credential.AppID, region),
 	}
-	appID = strings.TrimSpace(appID)
-	appSecret = strings.TrimSpace(appSecret)
-	if appID == "" || appSecret == "" {
-		result.ErrorMessage = "App ID and App Secret are required."
+	if credential.AppID == "" || (credential.Mode == larkauth.Secret && credential.AppSecret == "") ||
+		(credential.Mode == larkauth.Assertion && credential.Provider == nil) {
+		result.ErrorMessage = "App ID and the selected application authentication are required."
 		return result
 	}
-	options := make([]lark.ClientOptionFunc, 0, 1)
-	if strings.TrimSpace(domain) != "" {
-		options = append(options, lark.WithOpenBaseUrl(strings.TrimRight(domain, "/")))
-	}
-	client := lark.NewClient(appID, appSecret, options...)
+	client := credential.Client(domain)
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	response, err := client.Do(callCtx, &larkcore.ApiReq{
@@ -56,7 +52,7 @@ func ValidateApplication(
 		result.ErrorMessage = "Lark rejected the app credentials."
 		result.Checks = append(result.Checks, CapabilityCheck{
 			Capability: "identity", Status: "missing",
-			RecoveryAction: "Check the App ID and App Secret.",
+			RecoveryAction: "Check the App ID and selected authentication. Client Assertion also requires the App ID / PSM binding and Station runtime identity.",
 		})
 		return result
 	}
@@ -70,7 +66,7 @@ func ValidateApplication(
 		} `json:"bot"`
 	}
 	if json.Unmarshal(response.RawBody, &bot) != nil || bot.Code != 0 {
-		result.ErrorMessage = firstNonEmptyLocal(bot.Msg, "Unable to read the Lark bot identity.")
+		result.ErrorMessage = "Unable to read the Lark bot identity; enable Bot capability and check application authentication."
 		result.Checks = append(result.Checks, CapabilityCheck{
 			Capability: "identity", Status: "missing",
 			RecoveryAction: "Enable Bot capability in Lark Developer Console.",
@@ -84,28 +80,28 @@ func ValidateApplication(
 		Capability: "identity", Status: "ready",
 	})
 
-	ws := newWSClient(WSConfig{
-		AppID: appID, AppSecret: appSecret, BaseURL: domain,
-	})
 	endpointCtx, endpointCancel := context.WithTimeout(ctx, 10*time.Second)
-	_, _, endpointErr := ws.getEndpoint(endpointCtx)
+	cleanup, endpointErr := larkauth.EstablishWS(endpointCtx, credential, domain)
+	if cleanup != nil {
+		cleanup()
+	}
 	endpointCancel()
 	if endpointErr != nil {
 		result.Checks = append(result.Checks, CapabilityCheck{
 			Capability: "event_delivery", Status: "missing",
 			RecoveryAction: "Enable long-connection event delivery and subscribe to im.message.receive_v1.",
 		})
-		result.ErrorMessage = endpointErr.Error()
+		result.ErrorMessage = "Lark did not accept the message connection. Check the selected authentication, long-connection event delivery and application release."
 		return result
 	}
 	result.Checks = append(result.Checks,
 		CapabilityCheck{Capability: "event_delivery", Status: "ready"},
 		CapabilityCheck{
-			Capability: "message_send", Status: "ready",
+			Capability: "message_send", Status: "unverified",
 			RecoveryAction: "Grant im:message:send_as_bot if sending is rejected.",
 		},
 		CapabilityCheck{
-			Capability: "message_receive", Status: "ready",
+			Capability: "message_receive", Status: "unverified",
 			RecoveryAction: "Grant im:message and subscribe to im.message.receive_v1.",
 		},
 	)

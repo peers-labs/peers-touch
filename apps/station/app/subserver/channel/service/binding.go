@@ -13,6 +13,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
 )
 
@@ -46,6 +48,8 @@ type BindingView struct {
 	Description               string
 	Region                    string
 	AppMode                   string
+	Authentication            model.ChannelAppAuthentication
+	ServiceIdentity           string
 	IsDefault                 bool
 	Enabled                   bool
 	AgentID                   string
@@ -82,17 +86,54 @@ type CreateBindingInput struct {
 	AccessMode          string
 	OwnerProviderUserID string
 	// AppSecret is sealed into the vault and never persisted on the binding.
-	AppSecret string
+	AppSecret      string
+	Authentication model.ChannelAppAuthentication
 }
 
 // BindingService owns binding records and the credential lifecycle.
 type BindingService struct {
-	db      *gorm.DB
-	secrets *secret.Service
+	db       *gorm.DB
+	secrets  *secret.Service
+	provider larkauth.ProviderForApp
 }
 
 func NewBindingService(db *gorm.DB, secrets *secret.Service) *BindingService {
-	return &BindingService{db: db, secrets: secrets}
+	return &BindingService{db: db, secrets: secrets, provider: larkauth.NewStationProvider()}
+}
+
+func (s *BindingService) SetAssertionProvider(provider larkauth.ProviderForApp) {
+	s.provider = provider
+}
+
+// AuthenticationForInput resolves the selected mode without storing a token.
+// API validation, setup and the plugin all use this same credential contract.
+func (s *BindingService) AuthenticationForInput(ctx context.Context, appID, appSecret string, mode model.ChannelAppAuthentication) (larkauth.Credential, string, error) {
+	mode, err := larkauth.Normalize(mode)
+	if err != nil {
+		return larkauth.Credential{}, "", err
+	}
+	credential := larkauth.Credential{AppID: strings.TrimSpace(appID), AppSecret: strings.TrimSpace(appSecret), Mode: mode}
+	if mode == larkauth.Secret {
+		if credential.AppSecret == "" {
+			return credential, "", fmt.Errorf("%w: App Secret is required for the selected authentication mode", ErrInvalidBinding)
+		}
+		return credential, "", nil
+	}
+	if credential.AppSecret != "" {
+		return credential, "", fmt.Errorf("%w: Client Assertion does not accept App Secret", ErrInvalidBinding)
+	}
+	if s.provider == nil {
+		return credential, "", fmt.Errorf("%w: Station's Client Assertion provider is unavailable", ErrInvalidBinding)
+	}
+	provider, identity, err := s.provider(ctx, credential.AppID)
+	if err != nil {
+		return credential, "", err
+	}
+	if provider == nil || identity == "" {
+		return credential, "", fmt.Errorf("%w: Station's Client Assertion identity is unavailable", ErrInvalidBinding)
+	}
+	credential.Provider = provider
+	return credential, identity, nil
 }
 
 // Create seals the credential and inserts the binding in one transaction.
@@ -100,14 +141,17 @@ func (s *BindingService) Create(ctx context.Context, in CreateBindingInput) (Bin
 	if err := validateBindingInput(in); err != nil {
 		return BindingView{}, err
 	}
+	credential, identity, err := s.AuthenticationForInput(ctx, in.ProviderAppID, in.AppSecret, in.Authentication)
+	if err != nil {
+		return BindingView{}, err
+	}
 	now := time.Now().UTC()
 	bindingID := newBindingID()
-	secretName := bindingSecretName(in.ProviderKind, in.ProviderAppID)
 
 	// The vault is a separate service and must not be called inside the
 	// binding transaction: seal first, then insert, and remove the sealed
 	// secret when the row write fails so no orphan credential remains.
-	if s.secrets == nil {
+	if credential.Mode == larkauth.Secret && s.secrets == nil {
 		return BindingView{}, fmt.Errorf("%w: credential vault unavailable", ErrInvalidBinding)
 	}
 	var conflict int64
@@ -120,14 +164,16 @@ func (s *BindingService) Create(ctx context.Context, in CreateBindingInput) (Bin
 	if conflict > 0 {
 		return BindingView{}, fmt.Errorf("%w: binding for this application already exists", ErrInvalidBinding)
 	}
-	secretID, err := s.secrets.Put(ctx, secret.PutInput{
-		ActorPTID: in.ActorPTID,
-		Purpose:   secret.PurposeChannel,
-		Name:      secretName,
-		Plaintext: encodeCredentialPayload(in.ProviderAppID, in.AppSecret),
-	})
-	if err != nil {
-		return BindingView{}, fmt.Errorf("seal binding credential: %w", err)
+	secretID := ""
+	if credential.Mode == larkauth.Secret {
+		secretID, err = s.secrets.Put(ctx, secret.PutInput{
+			ActorPTID: in.ActorPTID, Purpose: secret.PurposeChannel,
+			Name:      "binding:" + bindingID,
+			Plaintext: encodeCredentialPayload(credential.AppID, credential.AppSecret),
+		})
+		if err != nil {
+			return BindingView{}, fmt.Errorf("seal binding credential: %w", err)
+		}
 	}
 	record := persistence.ChannelBinding{
 		ID:                  bindingID,
@@ -140,6 +186,8 @@ func (s *BindingService) Create(ctx context.Context, in CreateBindingInput) (Bin
 		Description:         strings.TrimSpace(in.Description),
 		Region:              normalizedRegion(in.Region, in.Domain),
 		AppMode:             normalizedAppMode(in.AppMode),
+		Authentication:      int32(credential.Mode),
+		ServiceIdentity:     identity,
 		Enabled:             in.Enabled,
 		AgentID:             strings.TrimSpace(in.AgentID),
 		GroupResponseMode:   "mention",
@@ -165,8 +213,10 @@ func (s *BindingService) Create(ctx context.Context, in CreateBindingInput) (Bin
 		record.IsDefault = existing == 0
 		return tx.Create(&record).Error
 	}); err != nil {
-		if delErr := s.secrets.Delete(ctx, in.ActorPTID, secret.PurposeChannel, secretID); delErr != nil {
-			return BindingView{}, fmt.Errorf("create binding: %w (cleanup: %v)", err, delErr)
+		if secretID != "" {
+			if delErr := s.secrets.Delete(ctx, in.ActorPTID, secret.PurposeChannel, secretID); delErr != nil {
+				return BindingView{}, fmt.Errorf("create binding: %w (cleanup: %v)", err, delErr)
+			}
 		}
 		return BindingView{}, fmt.Errorf("create binding: %w", err)
 	}
@@ -185,6 +235,10 @@ type UpdateInput struct {
 	ThreadIsolation   *bool
 	OutputMode        *string
 	AccessMode        *string
+	Authentication    *model.ChannelAppAuthentication
+	ProviderAppID     *string
+	Domain            *string
+	Region            *string
 }
 
 // Update applies binding mutations and returns whether the runtime identity
@@ -194,25 +248,15 @@ func (s *BindingService) Update(ctx context.Context, actorPTID, id string, in Up
 	if err != nil {
 		return BindingView{}, false, err
 	}
-	rotated := false
+	rotated := in.AppSecret != nil || in.Authentication != nil || in.ProviderAppID != nil || in.Domain != nil || in.Region != nil
 	now := time.Now().UTC()
-	if in.AppSecret != nil && strings.TrimSpace(*in.AppSecret) != "" {
-		if s.secrets == nil {
-			return BindingView{}, false, fmt.Errorf("%w: credential vault unavailable", ErrInvalidBinding)
+	newSecretID := ""
+	cleanup := func() {
+		if newSecretID != "" && s.secrets != nil {
+			_ = s.secrets.Delete(context.WithoutCancel(ctx), actorPTID, secret.PurposeChannel, newSecretID)
 		}
-		// Rotate the sealed credential before flipping the row; the host
-		// reconciles the generation after observing the new binding.
-		if _, err := s.secrets.Put(ctx, secret.PutInput{
-			ActorPTID: record.ActorPTID,
-			Purpose:   secret.PurposeChannel,
-			Name:      bindingSecretName(record.ProviderKind, record.ProviderAppID),
-			Plaintext: encodeCredentialPayload(record.ProviderAppID, *in.AppSecret),
-		}); err != nil {
-			return BindingView{}, false, fmt.Errorf("reseal binding credential: %w", err)
-		}
-		rotated = true
 	}
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = func() error {
 		updates := map[string]any{"updated_at": now}
 		if in.AgentID != nil {
 			updates["agent_id"] = strings.TrimSpace(*in.AgentID)
@@ -258,18 +302,90 @@ func (s *BindingService) Update(ctx context.Context, actorPTID, id string, in Up
 			}
 			updates["access_mode"] = mode
 		}
-		if err := tx.Model(&persistence.ChannelBinding{}).
-			Where("id = ? AND actor_ptid = ?", id, actorPTID).
-			Updates(updates).Error; err != nil {
-			return fmt.Errorf("update binding: %w", err)
+		if rotated {
+			appID, domain, region := record.ProviderAppID, record.Domain, record.Region
+			mode := model.ChannelAppAuthentication(record.Authentication)
+			if in.ProviderAppID != nil {
+				appID = strings.TrimSpace(*in.ProviderAppID)
+			}
+			if in.Domain != nil {
+				domain = strings.TrimSpace(*in.Domain)
+			}
+			if in.Region != nil {
+				region = normalizedRegion(*in.Region, domain)
+			}
+			if in.Authentication != nil {
+				mode = *in.Authentication
+			}
+			mode, err = larkauth.Normalize(mode)
+			if err != nil || appID == "" {
+				return fmt.Errorf("%w: invalid application authentication", ErrInvalidBinding)
+			}
+			secretValue := ""
+			if in.AppSecret != nil {
+				secretValue = *in.AppSecret
+			}
+			// Rotation of a Secret identity requires an explicit replacement
+			// credential. Never reuse a different application's old secret.
+			if mode == larkauth.Secret && secretValue == "" && appID == record.ProviderAppID &&
+				in.Authentication == nil && in.AppSecret == nil {
+				old, err := s.CredentialForBinding(ctx, id)
+				if err != nil {
+					return err
+				}
+				secretValue = old.AppSecret
+			}
+			credential, identity, err := s.AuthenticationForInput(ctx, appID, secretValue, mode)
+			if err != nil {
+				return err
+			}
+			if credential.Mode == larkauth.Secret {
+				if s.secrets == nil {
+					return fmt.Errorf("%w: credential vault unavailable", ErrInvalidBinding)
+				}
+				// A fresh vault record leaves the old identity intact when the
+				// binding update fails, including unique-identity conflicts.
+				newSecretID, err = s.secrets.Put(ctx, secret.PutInput{
+					ActorPTID: actorPTID, Purpose: secret.PurposeChannel,
+					Name:      "binding:" + id + ":" + newBindingID(),
+					Plaintext: encodeCredentialPayload(appID, secretValue),
+				})
+				if err != nil {
+					return err
+				}
+			}
+			updates["provider_app_id"], updates["domain"], updates["region"] = appID, domain, region
+			updates["authentication"], updates["service_identity"], updates["credential_secret_id"] = int32(mode), identity, newSecretID
+			updates["bot_open_id"], updates["tenant_key"] = "", ""
+			updates["connection_state"], updates["last_error"] = BindingStateStopped, ""
+		}
+		result := s.db.WithContext(ctx).Model(&persistence.ChannelBinding{}).
+			Where("id = ? AND actor_ptid = ? AND updated_at = ?", id, actorPTID, record.UpdatedAt).
+			Updates(updates)
+		if result.Error != nil {
+			return fmt.Errorf("update binding: %w", result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return fmt.Errorf("%w: binding changed during update; retry", ErrInvalidBinding)
 		}
 		return nil
-	})
+	}()
 	if err != nil {
+		cleanup()
 		return BindingView{}, false, err
+	}
+	if rotated && record.CredentialSecretID != "" && s.secrets != nil {
+		s.deleteUnreferencedCredential(ctx, actorPTID, record.CredentialSecretID)
 	}
 	view, err := s.Get(ctx, actorPTID, id)
 	return view, rotated, err
+}
+
+func (s *BindingService) deleteUnreferencedCredential(ctx context.Context, actorPTID, secretID string) {
+	var refs int64
+	if s.db.Model(&persistence.ChannelBinding{}).Where("credential_secret_id = ?", secretID).Count(&refs).Error == nil && refs == 0 {
+		_ = s.secrets.Delete(context.WithoutCancel(ctx), actorPTID, secret.PurposeChannel, secretID)
+	}
 }
 
 // Delete removes the binding and its sealed credential.
@@ -330,10 +446,8 @@ func (s *BindingService) Delete(ctx context.Context, actorPTID, id string) error
 	}); err != nil {
 		return err
 	}
-	if s.secrets != nil {
-		if err := s.secrets.Delete(ctx, record.ActorPTID, secret.PurposeChannel, record.CredentialSecretID); err != nil {
-			return fmt.Errorf("delete binding credential: %w", err)
-		}
+	if s.secrets != nil && record.CredentialSecretID != "" {
+		s.deleteUnreferencedCredential(ctx, record.ActorPTID, record.CredentialSecretID)
 	}
 	return nil
 }
@@ -420,6 +534,20 @@ func (s *BindingService) CredentialForBinding(ctx context.Context, bindingID str
 	if err != nil {
 		return CredentialPayload{}, err
 	}
+	mode, err := larkauth.Normalize(model.ChannelAppAuthentication(record.Authentication))
+	if err != nil {
+		return CredentialPayload{}, err
+	}
+	if mode == larkauth.Assertion {
+		credential, identity, err := s.AuthenticationForInput(ctx, record.ProviderAppID, "", mode)
+		if err != nil {
+			return CredentialPayload{}, err
+		}
+		if identity != record.ServiceIdentity {
+			return CredentialPayload{}, fmt.Errorf("%w: Station's service identity changed; validate this connection again", ErrInvalidBinding)
+		}
+		return CredentialPayload{AppID: record.ProviderAppID, Credential: credential}, nil
+	}
 	if s.secrets == nil {
 		return CredentialPayload{}, fmt.Errorf("%w: credential vault unavailable", ErrInvalidBinding)
 	}
@@ -434,6 +562,10 @@ func (s *BindingService) CredentialForBinding(ctx context.Context, bindingID str
 	if strings.TrimSpace(payload.AppID) == "" || strings.TrimSpace(payload.AppSecret) == "" {
 		return CredentialPayload{}, fmt.Errorf("%w: binding credential is incomplete", ErrInvalidBinding)
 	}
+	if payload.AppID != record.ProviderAppID {
+		return CredentialPayload{}, fmt.Errorf("%w: credential App ID mismatch", ErrInvalidBinding)
+	}
+	payload.Credential = larkauth.Credential{AppID: payload.AppID, AppSecret: payload.AppSecret, Mode: mode}
 	return payload, nil
 }
 
@@ -556,7 +688,7 @@ func validateBindingInput(in CreateBindingInput) error {
 		return fmt.Errorf("%w: empty provider kind", ErrInvalidBinding)
 	case strings.TrimSpace(in.ProviderAppID) == "":
 		return fmt.Errorf("%w: empty provider app id", ErrInvalidBinding)
-	case strings.TrimSpace(in.AppSecret) == "":
+	case in.Authentication != larkauth.Assertion && strings.TrimSpace(in.AppSecret) == "":
 		return fmt.Errorf("%w: empty app secret", ErrInvalidBinding)
 	}
 	return nil
@@ -583,6 +715,8 @@ func toBindingView(r persistence.ChannelBinding) BindingView {
 		Description:               r.Description,
 		Region:                    r.Region,
 		AppMode:                   r.AppMode,
+		Authentication:            normalizedAuthentication(r.Authentication),
+		ServiceIdentity:           r.ServiceIdentity,
 		IsDefault:                 r.IsDefault,
 		Enabled:                   r.Enabled,
 		AgentID:                   r.AgentID,
@@ -604,16 +738,17 @@ func toBindingView(r persistence.ChannelBinding) BindingView {
 
 // CredentialPayload is the sealed fp-00 secret content for one Lark binding.
 type CredentialPayload struct {
-	AppID     string `json:"app_id"`
-	AppSecret string `json:"app_secret"`
+	AppID      string              `json:"app_id"`
+	AppSecret  string              `json:"app_secret"`
+	Credential larkauth.Credential `json:"-"`
 }
 
+func normalizedAuthentication(value int32) model.ChannelAppAuthentication {
+	mode, _ := larkauth.Normalize(model.ChannelAppAuthentication(value))
+	return mode
+}
 func encodeCredentialPayload(appID, appSecret string) []byte {
 	return []byte(fmt.Sprintf(`{"app_id":%q,"app_secret":%q}`, appID, appSecret))
-}
-
-func bindingSecretName(providerKind, appID string) string {
-	return strings.TrimSpace(providerKind) + ":" + strings.TrimSpace(appID)
 }
 
 func newBindingID() string {

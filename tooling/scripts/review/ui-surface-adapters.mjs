@@ -3,6 +3,7 @@ import {
 } from './ui-surface-source.mjs';
 const tag = node => node.tagName.getText();
 const styleAudits = new WeakMap();
+const adapterAudits = new WeakMap();
 
 function verifyChain(root, host) {
   for (let i = 0; i < host.entryChain.length - 1; i++) {
@@ -110,6 +111,11 @@ function verifyHooks(expression, checker, surface, relative) {
 
 function verifyAdapter(root, surface, host) {
   const ast = parse(root, host.adapter);
+  const auditKey = JSON.stringify([
+    surface.package, surface.component, surface.protectedClasses,
+    host.symbol, host.allowedSlotTags,
+  ]);
+  if (adapterAudits.get(ast)?.has(auditKey)) return;
   const checker = sourceChecker(ast);
   const bindings = new Set();
   for (const node of ast.statements) {
@@ -152,6 +158,9 @@ function verifyAdapter(root, surface, host) {
       reject('UI_SURFACE_LOCAL_STYLE', host.adapter);
     }
   });
+  const audited = adapterAudits.get(ast) ?? new Set();
+  audited.add(auditKey);
+  adapterAudits.set(ast, audited);
 }
 
 export function verifySurfaceAdapters(root, surfaces) {

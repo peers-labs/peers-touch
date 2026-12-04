@@ -14,17 +14,6 @@
   width: 100%;
 }
 
-.pt-channel-provision-modal {
-  --channel-accent: var(--pt-primary);
-  --channel-positive: var(--pt-success);
-  --channel-warning: var(--pt-warning);
-  --channel-danger: var(--pt-danger);
-  --channel-text: var(--pt-text);
-  --channel-muted: var(--pt-secondary);
-  --channel-soft: var(--pt-subtle);
-  --channel-border: color-mix(in srgb, var(--pt-text) 6%, transparent);
-}
-
 .pt-channel button {
   font: inherit;
   letter-spacing: 0;
@@ -739,179 +728,6 @@
   margin-top: 0;
 }
 
-.pt-channel-create {
-  min-height: 480px;
-  padding-block: 8px 28px;
-}
-
-.pt-channel-create.is-dialog {
-  min-height: 0;
-  padding: 0;
-}
-
-.pt-channel-provision-modal .pt-field-frame {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.pt-channel-provision-modal button:focus-visible {
-  outline: 2px solid var(--channel-accent);
-  outline-offset: 2px;
-}
-
-.pt-channel-method-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 220px;
-}
-
-.pt-channel-inline-note {
-  align-items: center;
-  background: var(--channel-soft);
-  border-radius: 8px;
-  color: var(--channel-accent);
-  display: grid;
-  gap: 9px;
-  grid-template-columns: 20px minmax(0, 1fr);
-  min-height: 40px;
-  padding: 7px 10px;
-}
-
-.pt-channel-inline-note b,
-.pt-channel-inline-note small {
-  display: block;
-}
-
-.pt-channel-inline-note b {
-  color: var(--channel-text);
-  font-size: 12px;
-}
-
-.pt-channel-inline-note small {
-  color: var(--channel-muted);
-  font-size: 10px;
-  line-height: 1.35;
-}
-
-.pt-channel-method-summary {
-  color: var(--channel-muted);
-  display: grid;
-  font-size: 11px;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.pt-channel-method-summary > span {
-  align-items: center;
-  display: flex;
-  gap: 7px;
-}
-
-.pt-channel-method-summary svg {
-  color: var(--channel-positive);
-}
-
-.pt-channel-form-note {
-  color: var(--channel-muted);
-  font-size: 11px;
-  line-height: 1.45;
-  margin: 10px 0 0;
-}
-
-.pt-channel-dialog-actions {
-  align-items: center;
-  border-top: 1px solid var(--channel-border);
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-  padding-top: 12px;
-}
-
-.pt-channel-dialog-actions > span {
-  flex: 1;
-}
-
-.pt-channel-form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.pt-channel-form-grid.is-three-columns {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.pt-channel-scan {
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  justify-content: center;
-  margin-inline: auto;
-  max-width: 560px;
-  min-height: 300px;
-  text-align: center;
-}
-
-.pt-channel-scan > p {
-  color: var(--channel-muted);
-  line-height: 1.55;
-  margin: 0;
-}
-
-.pt-channel-qr {
-  background: #fff;
-  border: 1px solid var(--channel-border);
-  border-radius: 8px;
-  padding: 16px;
-}
-
-.pt-channel-result-mark {
-  align-items: center;
-  background: var(--channel-soft);
-  border-radius: 8px;
-  display: flex;
-  height: 64px;
-  justify-content: center;
-  width: 64px;
-}
-
-.pt-channel-result-mark.is-ready {
-  color: var(--channel-positive);
-}
-
-.pt-channel-result-mark.is-warning {
-  color: var(--channel-warning);
-}
-
-.pt-channel-progress {
-  display: grid;
-  gap: 8px;
-  max-width: 420px;
-  text-align: left;
-  width: 100%;
-}
-
-.pt-channel-progress > span {
-  align-items: center;
-  color: var(--channel-muted);
-  display: flex;
-  gap: 8px;
-  min-height: 28px;
-}
-
-.pt-channel-progress > .is-complete {
-  color: var(--channel-positive);
-}
-
-.pt-channel-progress > .is-active,
-.pt-channel-progress > .is-waiting {
-  color: var(--channel-accent);
-  font-weight: 600;
-}
-
-.pt-channel-progress > .is-failed {
-  color: var(--channel-danger);
-}
-
 .pt-channel-panel-header {
   align-items: flex-start;
   border-bottom: 1px solid var(--channel-border);
@@ -1211,10 +1027,6 @@
     gap: 14px;
   }
 
-  .pt-channel-dialog-actions {
-    flex-wrap: wrap;
-  }
-
   .pt-channel-workspace__status {
     justify-content: flex-start;
     width: 100%;
@@ -1260,8 +1072,7 @@
     grid-template-columns: 1fr;
   }
 
-  .pt-channel-form-grid,
-  .pt-channel-form-grid.is-three-columns {
+  .pt-channel-form-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1370,9 +1181,4 @@
 .pt-channel-block-button.pt-button {
   width: 100%;
   justify-content: center;
-}
-
-/* Provisioning method switch (replaces antd Tabs). */
-.pt-channel-method-tabs.pt-segmented {
-  margin-bottom: 16px;
 }

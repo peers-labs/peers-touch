@@ -36,6 +36,9 @@ debt; it does not admit additional controls or relax training-board rules.
   `suites/boards.suite.json` (the six Frontend Eles tabs).
 - Specimen baseline (`--baseline-foundation`): every `[data-specimen]` vetted
   component × 标准/长文案/禁用 conditions.
+- `geometryStableAcross` 的 `sampleFrames: true` 在真实点击前开始、点击后继续
+  按动画帧检查外框和固定区域；`settings-lark` 用它约束 Tab／认证切换的
+  对称性。更多内容在 body 滚动，标题、Tab 与 footer 保持原位。
 
 ## Gate ③ Geometry craft — native leakage & composition (machine)
 

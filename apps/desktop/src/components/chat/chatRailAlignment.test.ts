@@ -142,30 +142,27 @@ describe('chat rail prototype alignment', () => {
   });
 
   it('uses canonical peers TextField for inline rename/remark/nickname editors', () => {
-    expect(detailSource).toMatch(/TextField as PtTextField/);
-    expect(detailSource).toMatch(/data-chat-group-name-editor/);
-    expect(detailSource).toMatch(/data-chat-group-remark-editor/);
+    expect(detailSource).toMatch(/ChatTextEditor kind="group-name"/);
+    expect(detailSource).toMatch(/ChatTextEditor kind="remark"/);
+    expect(detailSource).toMatch(/ChatTextEditor kind="nickname"/);
     // No bare native text inputs remain for these editors.
     expect(detailSource).not.toContain('<input');
-    expect(detailSource).toMatch(/onValueChange=\{setEditNameValue\}/);
-    expect(detailSource).toMatch(/onValueChange=\{setEditRemarkValue\}/);
-    expect(detailSource).toMatch(/onValueChange=\{setEditMyNicknameValue\}/);
-    // The field frame is neutralized to an underline edit.
-    expect(chatCss).toMatch(/\.pt-field-frame:has\(\.sc-inline-edit\)/);
+    expect(detailSource).toMatch(/onDraftChange=\{setEditNameValue\}/);
+    expect(detailSource).toMatch(/onDraftChange=\{setEditRemarkValue\}/);
+    expect(detailSource).toMatch(/onDraftChange=\{setEditMyNicknameValue\}/);
+    expect(chatCss).not.toMatch(/\.pt-field-frame:has\(\.sc-inline-edit\)/);
+    expect(chatCss).not.toContain('sc-detail__underline-editor');
   });
 
   it('uses the canonical peers TextArea for the group description editor', () => {
-    expect(detailSource).toMatch(/TextArea as PtTextArea/);
+    expect(detailSource).toMatch(/ChatTextEditor kind="description"/);
     const editorBlock = detailSource.match(
-      /<PtTextArea[\s\S]*?data-chat-group-description-editor[\s\S]*?\/>/,
+      /<ChatTextEditor kind="description"[\s\S]*?\/>/,
     )?.[0] ?? '';
-    expect(editorBlock).toMatch(/framing="embedded"/);
-    expect(editorBlock).toMatch(/className="sc-detail__description-input"/);
-    // The embedded frame is neutralized and the bordered box rides on the
-    // canonical pt-textarea instead of a hand-rolled native control.
-    expect(chatCss).toMatch(/\.pt-field-frame:has\(\.sc-detail__description-input\)/);
-    expect(chatCss).toMatch(/\.sc-detail__description-input\.pt-textarea\s*\{/);
-    expect(chatCss).not.toMatch(/\.sc-detail__description-edit textarea\s*\{/);
+    expect(editorBlock).toMatch(/maxLength=\{300\}/);
+    expect(editorBlock).toMatch(/onCommit=\{\(\) => void handleSaveDescription\(\)\}/);
+    expect(chatCss).not.toContain('sc-detail__description-input');
+    expect(chatCss).not.toContain('sc-detail__inline-edit.pt-button');
   });
 
   it('keeps every chat multiline/choice control on peers primitives, not native textarea/select', () => {

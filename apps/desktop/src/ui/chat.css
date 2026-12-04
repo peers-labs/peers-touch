@@ -671,18 +671,6 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
    owns all chrome, so the library frame stays borderless/transparent with no
    inner focus ring (prototype sk-composer parity). App CSS only owns geometry
    and type so the auto-grow effect keeps its min/max-height contract. */
-.sc-composer .pt-field-frame {
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.sc-composer .pt-field-frame:focus-within {
-  border: 0;
-  box-shadow: none;
-}
 /* The layout policy drives the resting shell with an inline box-shadow:none;
    focus must still ring the whole dock, so win that reset explicitly. */
 .sc-composer__shell:focus-within {
@@ -2406,39 +2394,6 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   justify-content: center;
 }
 .sc-detail__group-name-row { padding: 10px 16px 2px; display: flex; justify-content: center; }
-.sc-detail__group-name { display: inline-flex; align-items: center; gap: 4px; }
-.sc-detail__group-name strong { font-size: 16px; font-weight: 600; color: var(--pt-text); }
-/* Inline rename/nickname editors use the canonical peers TextField; neutralize
-   the field frame into an underline edit (prototype sk-inline-edit parity). */
-.pt-field-frame:has(.sc-inline-edit) {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  min-height: 0;
-  border-radius: 0;
-}
-.sc-detail__group-name-editor.pt-input {
-  border: 0;
-  border-bottom: 1px solid var(--pt-primary);
-  background: transparent;
-  font-size: 16px;
-  font-weight: 600;
-  text-align: center;
-  outline: none;
-  width: 220px;
-  max-width: 100%;
-  padding: 2px 4px;
-  color: var(--pt-text);
-}
-.sc-detail__inline-edit.pt-button {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: var(--pt-radius-sm);
-  color: var(--pt-secondary);
-}
 .sc-detail__canonical-name {
   display: block;
   text-align: center;
@@ -2501,50 +2456,6 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
 .sc-detail-section--relaxed .sc-detail-section__card {
   gap: 10px;
 }
-
-.sc-detail__description-edit { display: flex; flex-direction: column; gap: 6px; }
-/* Group description editing uses the canonical peers TextArea (embedded
-   framing); neutralize its frame so the bordered edit box sits on the
-   native textarea, matching the prior compact 3-row contract. */
-.pt-field-frame:has(.sc-detail__description-input) {
-  min-height: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-.pt-field-frame:has(.sc-detail__description-input):focus-within {
-  border: 0;
-  box-shadow: none;
-}
-.sc-detail__description-input.pt-textarea {
-  width: 100%;
-  min-height: 0;
-  resize: none;
-  border: 1px solid var(--pt-borderStrong);
-  border-radius: var(--pt-radius-sm);
-  padding: 6px 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  outline: none;
-  background: var(--pt-surface);
-  color: var(--pt-text);
-}
-.sc-detail__description-input.pt-textarea:focus {
-  border-color: var(--pt-focus);
-  box-shadow: 0 0 0 2px var(--pt-primarySubtle);
-}
-.sc-detail__description-edit span { font-size: 11px; color: var(--pt-muted); }
-.sc-detail__description-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.sc-detail__description-text { display: flex; gap: 8px; min-width: 0; flex: 1; color: var(--pt-secondary); }
-.sc-detail__description-value {
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--pt-text);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.sc-detail__description-empty { font-size: 12px; color: var(--pt-muted); }
 
 .sc-detail__permission { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sc-detail__permission-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -2672,17 +2583,6 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
 .sc-detail__setting-inline strong { font-size: 13px; font-weight: 400; color: var(--pt-text); }
 .sc-detail__setting-secondary { font-size: 12px; color: var(--pt-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-detail__setting-hint { font-size: 10px; color: var(--pt-muted); }
-.sc-detail__underline-editor.pt-input {
-  border: 0;
-  border-bottom: 1px solid var(--pt-primary);
-  background: transparent;
-  color: var(--pt-text);
-  font-size: 12px;
-  outline: none;
-  padding: 2px 0;
-  flex: 1;
-  min-width: 0;
-}
 .sc-detail__hint { font-size: 12px; color: var(--pt-muted); }
 
 /* Mute/pin toggles use the canonical peers Switch (button.pt-switch); keep
@@ -3699,10 +3599,9 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   min-width: 0;
   flex: 1;
 }
-.sc-chat-head-name strong {
+.sc-chat-head__title {
   font-size: 15.5px;
   font-weight: 650;
-  letter-spacing: 0.01em;
   color: var(--pt-text);
   white-space: nowrap;
   overflow: hidden;
@@ -3710,42 +3609,9 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   flex-shrink: 1;
   min-width: 0;
 }
-.sc-chat-head__title { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
 .sc-chat-head__subtitle { flex-shrink: 0; font-size: 12px; color: var(--pt-muted); white-space: nowrap; }
 .sc-chat-head__shield { color: var(--pt-warning); margin-left: 2px; flex-shrink: 0; }
 .sc-chat-head__lock { color: var(--pt-muted); margin-left: 2px; flex-shrink: 0; }
-
-/* Inline group rename field: strip the FieldFrame, own an underline. */
-.sc-chat-head-name .pt-field-frame {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  height: auto;
-  min-height: 0;
-}
-.sc-chat-head__rename.pt-input {
-  width: 220px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  padding: 0 2px 1px;
-  background: transparent;
-  border-radius: 0;
-  border-bottom: 1px solid var(--pt-primary);
-}
-.sc-chat-head__rename-btn.pt-button {
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0;
-  border-radius: var(--pt-radius-sm);
-  color: var(--pt-muted);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.sc-chat-head__title:hover .sc-chat-head__rename-btn.pt-button,
-.sc-chat-head__rename-btn[data-hovered] { opacity: 1; }
 
 .sc-chat-head__station {
   display: inline-flex;

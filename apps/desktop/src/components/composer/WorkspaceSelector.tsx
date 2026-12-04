@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActionIcon, Tag, toast } from '@lobehub/ui';
-import { Dropdown, Input, Modal, theme } from 'antd';
+import { Dropdown, Modal, theme } from 'antd';
+import { TextField } from '@peers-touch/ui';
 import type { MenuProps } from 'antd';
 import {
   ChevronDown,
@@ -526,14 +527,15 @@ export function WorkspaceSelector({ agentId, agentVersion }: WorkspaceSelectorPr
           >
             {worktreeBase?.label}
           </span>
-          <Input
+          <TextField
             data-pt-agent-workspace-worktree-name
             autoFocus
             value={worktreeName}
             placeholder={t('chat.input.workspace.worktreeNamePlaceholder')}
+            aria-label={t('chat.input.workspace.worktreeNamePlaceholder')}
             maxLength={64}
             onChange={(event) => setWorktreeName(event.target.value)}
-            onPressEnter={() => {
+            onEnter={() => {
               const base = worktreeBase;
               const name = worktreeName.trim();
               setWorktreeBase(null);
