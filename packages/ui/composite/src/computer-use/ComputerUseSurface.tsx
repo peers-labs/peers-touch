@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Button, Icon, IconButton, Text } from '@peers-touch/ui';
+import { useRef, useState } from 'react';
+import { Button, Icon, Popover, Text } from '@peers-touch/ui';
 import './computer-use.css';
 
 export type ComputerUseState =
@@ -47,16 +47,19 @@ export interface ComputerUseSurfaceProps {
   onHide: () => void;
   onOpen: () => void;
   onReturn: () => void;
+  expanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
 }
 
 /** One presentation owner; hosts supply native projections or labelled samples. */
 export function ComputerUseSurface({
   labels, state, hasSession, application, windowTitle, reason, stationConfirmed,
   actionOutcomeUnknown, taskSettled = false, pending = false, presentation = 'floating', visible = true,
-  onPause, onResume, onStop, onHide, onOpen, onReturn,
+  onPause, onResume, onStop, onHide, onOpen, onReturn, expanded: controlledExpanded, onExpandedChange,
 }: ComputerUseSurfaceProps) {
   const returnRef = useRef<HTMLButtonElement>(null);
-  const retryRequested = useRef(false);
+  const [localExpanded, setExpanded] = useState(false);
+  const expanded = controlledExpanded ?? localExpanded;
   const terminal = state === 'stopped' || state === 'stop_unconfirmed';
   const unavailable = state === 'unavailable';
   const paused = state === 'paused';
@@ -66,13 +69,6 @@ export function ComputerUseSurface({
   const blocked = settling
     ? { kind: 'disabled' as const, reason: labels.waitForAction }
     : undefined;
-
-  useEffect(() => {
-    if (retryRequested.current && !pending && stationConfirmed && presentation === 'floating') {
-      returnRef.current?.focus();
-      retryRequested.current = false;
-    }
-  }, [pending, stationConfirmed, presentation, terminal]);
 
   if (!visible) return null;
 
@@ -93,12 +89,9 @@ export function ComputerUseSurface({
       {retry && <Button
         actionId="computer.retry" label={labels.retry} density="compact"
         emphasis="secondary" execution={pending ? 'recovering' : 'idle'}
-        executionLabel={labels.states.stopping} onActivate={() => {
-          retryRequested.current = true;
-          onStop();
-        }}
+        executionLabel={labels.states.stopping} onActivate={onStop}
       />}
-      {(terminal || unavailable) && <Button
+      {(presentation === 'floating' || terminal || unavailable) && <Button
         ref={returnRef} actionId="computer.return" label={labels.return}
         density="compact" emphasis="secondary" onActivate={onReturn}
       />}
@@ -115,6 +108,10 @@ export function ComputerUseSurface({
     </div>;
   }
 
+  // Discovery and completed tasks belong to the task surface. The native
+  // wrapper only exists while there is an exact application to attach to.
+  if (!hasSession || !application || taskSettled) return null;
+
   const description = unavailable ? (reason || labels.actionUnavailable)
     : state === 'pausing' ? labels.waitForAction
     : terminal ? [
@@ -126,24 +123,30 @@ export function ComputerUseSurface({
 
   return <section className="ptc-computer-control" data-entity="computer-use" data-state={state}
     aria-label={labels.title}>
-    <div className="ptc-computer-control__head" data-tauri-drag-region>
-      <Icon iconId="monitor" size={20} />
-      <Text strong>{labels.title}</Text>
-      <IconButton actionId="computer.hide" iconId="close" label={labels.hide}
-        density="compact" emphasis="quiet" onActivate={onHide} />
-    </div>
-    <div className="ptc-computer-control__application">
-      <Text strong truncate title={application || labels.noApplication}>
-        {application || labels.noApplication}
-      </Text>
-      <Text tone="secondary" truncate title={windowTitle}>{windowTitle || labels.application}</Text>
-    </div>
-    <div className="ptc-computer-control__status" role="status" aria-live="polite" aria-atomic="true">
-      <Text strong shimmer={state === 'running'} tone={unavailable || retry ? 'warning' : 'primary'}>
-        {labels.states[displayState]}
-      </Text>
-      <Text className="ptc-computer-control__detail" tone="secondary">{description}</Text>
-    </div>
-    <div className="ptc-computer-control__actions">{actions}</div>
+    <Popover label={labels.title} density="compact" placement="bottom"
+      className="ptc-computer-menu" open={expanded} onOpenChange={open => {
+        setExpanded(open);
+        onExpandedChange?.(open);
+      }} content={<>
+        <div className="ptc-computer-menu__context">
+          <Text strong truncate title={application}>{application}</Text>
+          <Text tone="secondary" truncate title={windowTitle}>{windowTitle}</Text>
+        </div>
+        <div className="ptc-computer-menu__status" role="status" aria-live="polite" aria-atomic="true">
+          <Text shimmer={state === 'running'} tone={unavailable || retry ? 'warning' : 'secondary'}>
+            {labels.states[displayState]}
+          </Text>
+          {description && <Text className="ptc-computer-menu__detail" tone="secondary">{description}</Text>}
+        </div>
+        <div className="ptc-computer-menu__actions">{actions}
+          <Button actionId="computer.hide" label={labels.hide} density="compact"
+            emphasis="quiet" onActivate={onHide} />
+        </div>
+      </>}>
+      <Button actionId="computer.expand" label={labels.title} density="compact"
+        emphasis="secondary" leading={<Icon iconId="monitor" size={16} />}
+        trailing={<span className="ptc-computer-control__indicator" aria-label={labels.states[displayState]} />}
+        title={`${application} · ${labels.states[displayState]}`} />
+    </Popover>
   </section>;
 }

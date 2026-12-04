@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UIProvider } from '@peers-touch/ui';
 import { ComputerUseSurface, type ComputerUseSurfaceProps } from './ComputerUseSurface';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -24,6 +25,7 @@ let container: HTMLDivElement;
 let stop: ReturnType<typeof vi.fn<() => void>>;
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('matchMedia', () => ({
     matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }));
@@ -40,11 +42,13 @@ afterEach(() => {
 });
 
 function render(props: Partial<ComputerUseSurfaceProps> = {}) {
-  act(() => root.render(<ComputerUseSurface
-    labels={labels} state="unavailable" hasSession
+  act(() => root.render(<UIProvider><ComputerUseSurface
+    labels={labels} state="unavailable" hasSession application="TextEdit"
     onPause={vi.fn()} onResume={vi.fn()} onStop={stop}
     onOpen={vi.fn()} onHide={vi.fn()} onReturn={vi.fn()} {...props}
-  />));
+  /></UIProvider>));
+  const expand = container.querySelector<HTMLButtonElement>('[data-action-id="computer.expand"]');
+  if (expand) act(() => expand.click());
 }
 
 describe.each(['floating', 'task'] as const)('%s native control', presentation => {
@@ -60,7 +64,11 @@ describe.each(['floating', 'task'] as const)('%s native control', presentation =
   it('does not offer Stop when no native session exists', () => {
     render({ presentation, hasSession: false, reason: 'Screen permission required.' });
     expect(container.querySelector('[data-action-id="computer.stop"]')).toBeNull();
-    expect(container.querySelector('[data-action-id="computer.return"]')).not.toBeNull();
+    if (presentation === 'task') {
+      expect(container.querySelector('[data-action-id="computer.return"]')).not.toBeNull();
+    } else {
+      expect(container.querySelector('[data-action-id="computer.expand"]')).toBeNull();
+    }
   });
 
   it('does not duplicate Stop after retirement and retains cancellation retry', () => {
@@ -81,4 +89,11 @@ describe.each(['floating', 'task'] as const)('%s native control', presentation =
     act(() => button.click());
     expect(stop).not.toHaveBeenCalled();
   });
+});
+
+it('removes the application wrapper on settlement or missing target', () => {
+  render({ presentation: 'floating', taskSettled: true });
+  expect(container.querySelector('[data-action-id="computer.expand"]')).toBeNull();
+  render({ presentation: 'floating', application: '' });
+  expect(container.querySelector('[data-action-id="computer.expand"]')).toBeNull();
 });

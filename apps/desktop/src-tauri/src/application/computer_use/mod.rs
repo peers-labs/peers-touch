@@ -6,6 +6,7 @@ mod host;
 mod session;
 mod tools;
 pub(crate) mod window;
+mod window_target;
 
 use crate::application::tools::shell_process::ExecutionControl;
 use crate::model::agent::ClientCapabilityRequest;
@@ -120,16 +121,19 @@ impl ComputerUseBridge {
                 session
             }
         };
-        if let Some(app) = &self.app {
-            window::open(app, &self.actor_ptid, &session.snapshot()?, false)?;
-            let mut windows = self
-                .control_windows
-                .lock()
-                .map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
-            windows.retain(|session_ref| window::exists(app, session_ref));
-            windows.insert(session.session_ref());
-        }
-        session.execute(request, arguments, control, &NATIVE_INPUT, record_start)
+        session.execute(
+            request, arguments, control, &NATIVE_INPUT, record_start,
+            &mut |snapshot, target| {
+                if let Some(app) = &self.app {
+                    window::attach(app, &self.actor_ptid, snapshot, target)?;
+                    let mut windows = self.control_windows.lock()
+                        .map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+                    windows.retain(|session_ref| window::exists(app, session_ref));
+                    windows.insert(snapshot.session_ref.clone());
+                }
+                Ok(())
+            },
+        )
     }
 
     pub(crate) fn end_turn(&self, turn_id: &str) {

@@ -779,6 +779,7 @@ fn main() {
             computer_use::agent_computer_use_pause,
             computer_use::agent_computer_use_stop,
             computer_use::agent_computer_use_open,
+            computer_use::agent_computer_use_expand,
             computer_use::agent_computer_use_hide,
             computer_use::agent_computer_use_return,
             agent_turn::agent_replay_turn_stream,

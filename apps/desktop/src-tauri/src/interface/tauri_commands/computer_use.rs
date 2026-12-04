@@ -1,6 +1,7 @@
 use crate::application::{computer_use, session_resolver};
 use crate::contracts::{
-    AgentComputerUsePauseInput, AgentComputerUseReturnInput, AgentComputerUseStopInput, StubPayload,
+    AgentComputerUseExpandInput, AgentComputerUsePauseInput, AgentComputerUseReturnInput,
+    AgentComputerUseStopInput, StubPayload,
 };
 use crate::error::{AppResult, ErrorCode};
 use crate::state::AppState;
@@ -103,6 +104,20 @@ pub fn agent_computer_use_open(
         "agent_computer_use_open",
         computer_use::window::reopen(window.app_handle(), &ptid, &input.session_ref),
     )
+}
+
+#[tauri::command]
+pub fn agent_computer_use_expand(
+    input: AgentComputerUseExpandInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let ptid = match actor(state.inner(), &window) {
+        Ok(ptid) => ptid,
+        Err(error) => return AppResult::fail(ErrorCode::Unauthorized, error, None),
+    };
+    command_result("agent_computer_use_expand",
+        computer_use::window::set_expanded(window.app_handle(), &ptid, &window, input.expanded))
 }
 
 #[tauri::command]

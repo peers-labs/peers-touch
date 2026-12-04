@@ -1,0 +1,144 @@
+//! Exact-window geometry projection. No application activation or input delivery.
+use super::tools::NativeWindow;
+use tauri::WebviewWindow;
+#[cfg(target_os = "macos")]
+use tauri::Manager;
+
+pub(super) const COLLAPSED: (f64, f64) = (164.0, 40.0);
+pub(super) const EXPANDED: (f64, f64) = (244.0, 340.0);
+
+#[cfg(target_os = "macos")]
+pub(super) fn place(
+    window: &WebviewWindow,
+    target: &NativeWindow,
+    expanded: bool,
+    hidden: bool,
+) -> Result<(), String> {
+    use dispatch2::DispatchQueue;
+    use objc2::{MainThreadMarker, rc::autoreleasepool};
+    use objc2_app_kit::{NSScreen, NSWindow, NSWindowOrderingMode};
+    use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFString, CFType, CGRect};
+    use objc2_core_graphics::{
+        CGDisplayBounds, CGMainDisplayID, CGRectMakeWithDictionaryRepresentation,
+        CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
+        kCGWindowIsOnscreen, kCGWindowOwnerPID,
+    };
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    let id = u32::try_from(target.window_id).map_err(|_| "COMPUTER_WINDOW_REFERENCE_INVALID")?;
+    let info = CGWindowListCopyWindowInfo(CGWindowListOption::OptionIncludingWindow, id);
+    // Apple's window-info array contains CF objects; each entry and field is
+    // still type-checked before reading it.
+    let row = info.as_ref().and_then(|rows| unsafe { rows.cast_unchecked::<CFType>() }.get(0))
+        .and_then(|row| row.downcast::<CFDictionary>().ok());
+    let mut bounds = CGRect::default();
+    let visible = row.as_ref().is_some_and(|row| unsafe {
+        // CGWindow dictionaries use documented CFString keys and CFType values.
+        let row = row.cast_unchecked::<CFString, CFType>();
+        let pid = row.get(kCGWindowOwnerPID)
+            .and_then(|value| value.downcast::<CFNumber>().ok())
+            .and_then(|value| value.as_i64());
+        let onscreen = row.get(kCGWindowIsOnscreen)
+            .and_then(|value| value.downcast::<CFBoolean>().ok())
+            .is_some_and(|value| value.as_bool());
+        let rect = row.get(kCGWindowBounds)
+            .and_then(|value| value.downcast::<CFDictionary>().ok());
+        pid == Some(i64::from(target.pid)) && onscreen
+            && rect.is_some_and(|rect| CGRectMakeWithDictionaryRepresentation(Some(&rect), &mut bounds))
+            && [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]
+                .iter().all(|value| value.is_finite())
+            && bounds.size.width > 0.0 && bounds.size.height > 0.0
+    });
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
+    let apply = move || autoreleasepool(|_| {
+        // Resolve the live handle on the main queue so terminal destruction
+        // cannot invalidate a pointer captured by the tracking worker.
+        let Some(window) = app.get_webview_window(&label) else { return };
+        let Ok(native) = window.ns_window() else { return };
+        // Tauri owns an NSWindow; do not reinterpret its class as NSPanel.
+        let native = unsafe { &*(native as *const NSWindow) };
+        if !visible || hidden {
+            native.orderOut(None);
+            return;
+        }
+        // CGWindow bounds and Cocoa frames are logical points, independent of
+        // Retina scale. Both use the main display as the global origin.
+        let desktop_top = CGDisplayBounds(CGMainDisplayID()).size.height;
+        let target_top = desktop_top - bounds.origin.y;
+        let screens = NSScreen::screens(MainThreadMarker::new().expect("AppKit main queue"));
+        let target_center = (
+            bounds.origin.x + bounds.size.width / 2.0,
+            target_top - bounds.size.height / 2.0,
+        );
+        let screen = screens.iter().find(|screen| {
+            let frame = screen.frame();
+            target_center.0 >= frame.origin.x
+                && target_center.0 < frame.origin.x + frame.size.width
+                && target_center.1 >= frame.origin.y
+                && target_center.1 < frame.origin.y + frame.size.height
+        }).or_else(|| screens.iter().next());
+        let Some(screen) = screen else {
+            native.orderOut(None);
+            return;
+        };
+        let visible_frame = screen.visibleFrame();
+        let (width, height) = if expanded { EXPANDED } else { COLLAPSED };
+        let (x, top) = anchor(
+            bounds.origin.x, target_top, bounds.size.width,
+            visible_frame.origin.x, visible_frame.origin.y + visible_frame.size.height,
+            visible_frame.size.width, width,
+        );
+        let frame = NSRect::new(NSPoint::new(x, top - height), NSSize::new(width, height));
+        if native.frame() != frame {
+            native.setFrame_display(frame, true);
+        }
+        // Target-relative stacking respects other applications. Neither show
+        // nor the tracking loop makes this application/key window active.
+        native.orderWindow_relativeTo(NSWindowOrderingMode::Above, isize::try_from(id).unwrap());
+    });
+    if MainThreadMarker::new().is_some() {
+        apply();
+    } else {
+        DispatchQueue::main().exec_sync(apply);
+    }
+    Ok(())
+}
+
+/// Prefer the space above the target. At a screen's top edge, use its title
+/// bar after the traffic lights, keeping the target's left edge as the anchor.
+fn anchor(
+    target_left: f64, target_top: f64, target_width: f64,
+    screen_left: f64, screen_top: f64, screen_width: f64, control_width: f64,
+) -> (f64, f64) {
+    let above = target_top + COLLAPSED.1 <= screen_top;
+    let left = target_left + if above { 0.0 } else { 80.0 };
+    let x = left.clamp(screen_left, (screen_left + screen_width - control_width).max(screen_left));
+    let top = if above { target_top + COLLAPSED.1 } else { target_top - 4.0 };
+    // Tiny targets cannot safely host a title-bar control.
+    if !above && target_width < 80.0 + COLLAPSED.0 {
+        return (x, screen_top);
+    }
+    (x, top)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn place(
+    window: &WebviewWindow, _target: &NativeWindow, _expanded: bool, _hidden: bool,
+) -> Result<(), String> {
+    let _ = window.hide();
+    Err("COMPUTER_WINDOW_ATTACHMENT_UNAVAILABLE".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::anchor;
+
+    #[test]
+    fn attached_anchor_preserves_traffic_lights_and_negative_display_coordinates() {
+        assert_eq!(anchor(120.0, 800.0, 600.0, 0.0, 1000.0, 1600.0, 164.0), (120.0, 840.0));
+        assert_eq!(anchor(0.0, 1000.0, 600.0, 0.0, 1000.0, 1600.0, 164.0), (80.0, 996.0));
+        assert_eq!(anchor(-1400.0, 800.0, 600.0, -1600.0, 1000.0, 1600.0, 244.0), (-1400.0, 840.0));
+        assert_eq!(anchor(1550.0, 800.0, 600.0, 0.0, 1000.0, 1600.0, 244.0), (1356.0, 840.0));
+    }
+}

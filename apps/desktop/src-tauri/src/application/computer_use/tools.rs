@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 #[derive(Clone)]
 pub(super) struct NativeWindow {
-    pid: u32,
-    window_id: u64,
+    pub pid: u32,
+    pub window_id: u64,
     pub app_name: String,
     pub title: String,
 }

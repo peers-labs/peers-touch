@@ -1,41 +1,50 @@
 .ptc-computer-control {
   box-sizing: border-box;
-  width: min(360px, 100%);
-  height: 232px;
-  min-height: 232px;
-  display: grid;
-  grid-template-rows: 28px 40px 80px 28px;
-  gap: var(--pt-space-xs);
-  padding: var(--pt-space-md);
-  border-radius: var(--pt-radius-lg, 12px);
+  display: inline-flex;
+  padding: var(--pt-space-xxs);
+  border-radius: var(--pt-radius-md);
   background: var(--pt-raised);
   color: var(--pt-text);
   box-shadow: var(--pt-shadow-float);
   font-family: var(--pt-font);
   font-size: 14px;
 }
-.ptc-computer-control__head,
-.ptc-computer-control__actions,
 .ptc-computer-task {
   display: flex;
   align-items: center;
   gap: var(--pt-space-xs);
   min-width: 0;
 }
-.ptc-computer-control__head > :last-child { margin-left: auto; }
-.ptc-computer-control__application,
-.ptc-computer-control__status {
+.pt-overlay.ptc-computer-menu[data-density=compact] { width: 224px; }
+.ptc-computer-menu__context,
+.ptc-computer-menu__status,
+.ptc-computer-menu__actions {
   display: flex;
   flex-direction: column;
   gap: var(--pt-space-xxs);
   min-width: 0;
 }
-.ptc-computer-control__application > .pt-text { display: block; }
-.ptc-computer-control__detail {
+.ptc-computer-menu__context > .pt-text { display: block; }
+.ptc-computer-menu__status { margin: var(--pt-space-xs) 0; }
+.ptc-computer-menu__detail {
   font-size: 12px;
   line-height: 18px;
   overflow-wrap: anywhere;
 }
-.ptc-computer-control__actions { justify-content: flex-end; }
+.ptc-computer-menu__actions { align-items: stretch; gap: var(--pt-space-xxs); }
+.ptc-computer-control__indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pt-text-secondary);
+}
+.ptc-computer-control[data-state="running"] .ptc-computer-control__indicator {
+  background: var(--pt-accent);
+  animation: ptc-computer-working 1.6s ease-in-out infinite;
+}
+@keyframes ptc-computer-working { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  .ptc-computer-control__indicator { animation: none !important; }
+}
 .ptc-computer-task { flex-wrap: wrap; padding: var(--pt-space-xxs); }
 .ptc-computer-task__status { margin-left: auto; }

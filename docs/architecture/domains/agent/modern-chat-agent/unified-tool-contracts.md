@@ -103,7 +103,16 @@ result. The model receives actual image blocks after the matching ToolCall recei
 A filename, image description or metadata-only response cannot replace those
 bytes.
 
-The Computer Use floating control is a projection of the same task and local
+The Computer Use control attaches to the exact application window selected
+from the task's native discovery. Its collapsed upper-left button expands the
+shared controls on demand. The native presentation follows that window's
+position, size and stacking; hidden, minimized or closed targets hide the
+wrapper, and task settlement removes it. Discovery and missing permissions
+remain in the original task rather than opening an unbound control card.
+Automatic attachment neither activates the target nor moves the pointer.
+Placement preserves native title controls and application content.
+
+The control is a projection of the same task and local
 resource. Pause stops admission of the next native action, leaving the
 in-flight atomic action's outcome intact. Resume releases that wait without
 extending the signed execution deadline. Stop uses the original Turn

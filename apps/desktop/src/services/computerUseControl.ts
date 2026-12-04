@@ -60,6 +60,8 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   const [reason, setReason] = useState<string>();
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const resizeQueue = useRef(Promise.resolve());
   const generation = useRef(0);
   const publication = useRef(0);
   const selected = useRef<ComputerUseSnapshot | undefined>(undefined);
@@ -83,6 +85,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     setReason(undefined);
     setLoading(true);
     setPending(false);
+    setExpanded(false);
     const matches = (snapshot: ComputerUseSnapshot) => sessionRef
       ? snapshot.sessionRef === sessionRef
       : snapshot.conversationId === conversationId;
@@ -113,6 +116,9 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
         setProjection(previous => mergeControlUpdate(previous, event.payload));
       }
     });
+    const collapse = sessionRef ? listen('computer-use:collapsed', () => {
+      if (!disposed) setExpanded(false);
+    }) : undefined;
     void reconcile();
     const timer = window.setInterval(() => void reconcile(), 750);
     return () => {
@@ -121,6 +127,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
       activeCommand.current = null;
       window.clearInterval(timer);
       void events.then(unlisten => unlisten());
+      void collapse?.then(unlisten => unlisten());
     };
   }, [sessionRef, conversationId]);
 
@@ -174,7 +181,15 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   };
   const ref = projection?.local.sessionRef || sessionRef;
   return {
-    projection, reason, pending, loading,
+    projection, reason, pending, loading, expanded,
+    setExpanded: (value: boolean) => {
+      setExpanded(value);
+      // UI geometry has its own ordered native projection; it never makes
+      // pause/stop pending or replaces a newer task publication.
+      resizeQueue.current = resizeQueue.current.catch(() => {}).then(async () => {
+        await command('agent_computer_use_expand', { expanded: value });
+      }).catch(error => setReason(error instanceof Error ? error.message : String(error)));
+    },
     pause: () => void execute('agent_computer_use_pause', { session_ref: ref, paused: true }),
     resume: () => void execute('agent_computer_use_pause', { session_ref: ref, paused: false }),
     stop: () => void execute('agent_computer_use_stop', { session_ref: ref }),

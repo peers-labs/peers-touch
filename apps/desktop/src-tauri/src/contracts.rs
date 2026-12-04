@@ -1013,6 +1013,11 @@ pub struct AgentComputerUseReturnInput {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentComputerUseExpandInput {
+    pub expanded: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTurnTransportCancelInput {
     pub stream_id: String,
 }

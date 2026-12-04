@@ -232,6 +232,7 @@ impl ComputerSession {
         control: Arc<ExecutionControl>,
         input: &Mutex<()>,
         record_start: &mut dyn FnMut() -> Result<(), String>,
+        attach: &mut dyn FnMut(&ComputerUseSnapshot, &tools::NativeWindow) -> Result<(), String>,
     ) -> Result<Value, String> {
         if TaskScope::from_request(request, &self.scope.device_id)? != self.scope {
             return Err("COMPUTER_TASK_SCOPE_MISMATCH".into());
@@ -276,6 +277,14 @@ impl ComputerSession {
             }
             std::thread::sleep(Duration::from_millis(25));
         };
+        // Discovery has no target UI. Only the admitted exact window owns a
+        // wrapper, and native presentation finishes before sending its action.
+        if let Some(window) = window.as_ref() {
+            if let Err(error) = attach(&self.snapshot()?, window) {
+                self.set_state("unavailable", Some(error.clone()));
+                return Err(error);
+            }
+        }
         *self
             .last_use
             .lock()

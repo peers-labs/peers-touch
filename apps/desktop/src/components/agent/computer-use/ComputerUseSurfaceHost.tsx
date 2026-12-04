@@ -40,6 +40,8 @@ export function ComputerUseSurfaceHost({
     taskSettled={control.projection?.taskSettled}
     onPause={control.pause} onResume={control.resume} onStop={control.stop}
     onOpen={control.open} onHide={control.hide}
+    expanded={presentation === 'floating' ? control.expanded : undefined}
+    onExpandedChange={presentation === 'floating' ? control.setExpanded : undefined}
     onReturn={presentation === 'task' ? onTaskReturn || control.returnToTask : control.returnToTask}
   />;
 }

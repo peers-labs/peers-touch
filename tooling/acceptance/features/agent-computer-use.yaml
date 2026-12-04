@@ -29,6 +29,8 @@
     "visible": [
       "the actual editor displays and saves the requested result",
       "automatic control presentation preserves editor focus; explicit reopen permits keyboard control",
+      "a compact Computer Use button attaches to the exact target window's upper left; its menu expands only on demand",
+      "the wrapper follows the target geometry and hides with the target; settlement releases its native window",
       "hide and return preserve the original conversation and unsent draft",
       "local stop and Station cancellation confirmation remain separately visible"
     ]
