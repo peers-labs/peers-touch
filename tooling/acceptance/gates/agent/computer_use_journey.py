@@ -5,10 +5,12 @@ from __future__ import annotations
 import base64
 from collections import Counter
 import hashlib
+import io
 import json
 import secrets
 import threading
 import time
+from PIL import Image
 
 from tooling.acceptance.drivers.native import NativeKey, NativeWindowBounds
 from tooling.acceptance.drivers.native.macos_documents import (
@@ -144,6 +146,13 @@ return {width: innerWidth, height: innerHeight, button: box(arguments[0]), menu:
         "target": target, "control": rect, "viewport": viewport, "expanded": expanded,
         "button": button,
     }
+    with Image.open(io.BytesIO(runner.driver.get_screenshot_as_png())) as pixels:
+        require(pixels.mode == "RGBA", "Native wrapper transparency is not observable")
+        frame["cornerAlpha"] = [pixels.getpixel(point)[3] for point in (
+            (0, 0), (pixels.width - 1, 0), (0, pixels.height - 1),
+            (pixels.width - 1, pixels.height - 1),
+        )]
+        require(max(frame["cornerAlpha"]) < 32, "Native wrapper retains an opaque rectangular backdrop")
     frames.append(frame)
     if expanded:
         menu = viewport["menu"]
