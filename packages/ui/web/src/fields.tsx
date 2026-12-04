@@ -4,7 +4,7 @@ import {
 } from 'react';
 import type { Availability, Density, FieldValidation } from '@peers-touch/ui-contracts';
 import { disabledReason } from '@peers-touch/ui-semantics';
-import { IconButton } from './actions';
+import { Button, IconButton } from './actions';
 import { useInputFocusPolicy } from './focus';
 
 export interface FieldProps extends HTMLAttributes<HTMLDivElement> {
@@ -185,11 +185,16 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
     )}
   </FieldFrame>;
 });
-export const PasswordField = forwardRef<HTMLInputElement, TextFieldProps>(function PasswordField(props, ref) {
+export interface PasswordFieldProps extends TextFieldProps {
+  revealLabels?: { show: string; hide: string };
+}
+export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(function PasswordField({ revealLabels, ...props }, ref) {
   const [revealed, setRevealed] = useState(false);
+  const label = revealed ? revealLabels?.hide ?? 'Hide' : revealLabels?.show ?? 'Show';
   return <TextField {...props} ref={ref} type={revealed ? 'text' : 'password'}
-    trailing={<button type="button" className="pt-link" aria-label={revealed ? 'Hide password' : 'Show password'}
-      onClick={() => setRevealed(!revealed)}>{revealed ? 'Hide' : 'Show'}</button>} />;
+    trailing={<Button actionId="password.reveal" emphasis="inline" density="compact"
+      aria-label={revealLabels ? label : revealed ? 'Hide password' : 'Show password'}
+      onActivate={() => setRevealed(!revealed)}>{label}</Button>} />;
 });
 export interface NumberFieldProps extends Omit<TextFieldProps, 'value' | 'defaultValue' | 'onChange' | 'onValueChange' | 'type'> {
   value?: number | null; defaultValue?: number; onValueChange?: (value: number | null) => void; precision?: number;

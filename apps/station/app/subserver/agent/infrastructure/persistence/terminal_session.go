@@ -20,6 +20,19 @@ type TerminalSession struct {
 	Status         string `gorm:"not null;type:varchar(20);index"`
 	ExitCode       int32  `gorm:"not null;default:0"`
 	OutputBytes    uint64 `gorm:"not null;default:0"`
+	// Background execution facts are admitted only from the original fenced
+	// start receipt and signed device observations, never metadata Update.
+	ProcessIdentity         []byte     `gorm:"type:bytea"`
+	ProcessObservation      []byte     `gorm:"type:bytea"`
+	ProcessStartResultID    string     `gorm:"type:varchar(64);not null;default:''"`
+	ProcessDeadline         *time.Time `gorm:"type:timestamp"`
+	NotificationDisposition string     `gorm:"type:varchar(20);not null;default:'';index"`
+	NotificationTurnID      string     `gorm:"type:varchar(36);not null;default:''"`
+	NotificationRetryAt     *time.Time `gorm:"type:timestamp;index"`
+	NotificationRetries     uint32     `gorm:"not null;default:0"`
+	ReservedSteps           uint32     `gorm:"not null;default:0"`
+	ReservedTools           uint32     `gorm:"not null;default:0"`
+	ReservedAttempts        uint32     `gorm:"not null;default:0"`
 	// WE-20261104 dual execution target. Default desktop_device keeps every
 	// existing D5 row unchanged; workspace_sandbox rows carry the sandbox_ref.
 	ExecutionTarget string     `gorm:"column:execution_target;not null;type:varchar(40);default:'desktop_device'"`

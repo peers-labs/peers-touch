@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	wireproto "google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 
@@ -43,6 +44,7 @@ type TerminalSessionService struct {
 	// Optional read-only allocation resolver for the terminal placement
 	// picker. When nil, active-sandbox resolution fails closed.
 	sandboxResolver SandboxResolver
+	admission       *TurnAdmissionService
 }
 
 // SandboxResolver is the read-only allocation view the terminal picker uses.
@@ -147,6 +149,16 @@ func TerminalSessionProto(row *persistence.TerminalSession) *model.TerminalSessi
 		proto.ExecutionTarget = model.ExecutionTarget_EXECUTION_TARGET_DESKTOP_DEVICE
 	}
 	proto.SandboxRef = row.SandboxRef
+	if len(row.ProcessIdentity) > 0 {
+		proto.ProcessIdentity = &model.TerminalProcessIdentity{}
+		_ = wireproto.Unmarshal(row.ProcessIdentity, proto.ProcessIdentity)
+	}
+	if len(row.ProcessObservation) > 0 {
+		proto.ProcessObservation = &model.TerminalProcessObservation{}
+		_ = wireproto.Unmarshal(row.ProcessObservation, proto.ProcessObservation)
+	}
+	proto.NotificationDisposition = row.NotificationDisposition
+	proto.NotificationTurnId = row.NotificationTurnID
 	return proto
 }
 
@@ -352,6 +364,9 @@ func (s *TerminalSessionService) Update(
 		if ownedErr != nil {
 			return ownedErr
 		}
+		if len(row.ProcessIdentity) > 0 {
+			return invalidToolRequest("background lifecycle requires a signed process observation")
+		}
 		updates := map[string]interface{}{
 			"status":       status,
 			"output_bytes": req.GetOutputBytes(),
@@ -447,21 +462,36 @@ func (s *TerminalSessionService) Reconcile(
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load terminal sessions for reconcile", findErr)
 		}
 		staleIDs := make([]string, 0)
+		staleProcesses := make([]string, 0)
 		for i := range scopedRows {
 			if scopedRows[i].Status == terminalStatusRunning {
 				if _, proven := live[scopedRows[i].ID]; !proven {
 					staleIDs = append(staleIDs, scopedRows[i].ID)
+					if len(scopedRows[i].ProcessIdentity) > 0 {
+						staleProcesses = append(staleProcesses, scopedRows[i].ID)
+					}
 				}
 			}
 		}
 		if len(staleIDs) > 0 {
 			if updateErr := tx.Model(&persistence.TerminalSession{}).
-				Where("id IN ?", staleIDs).
+				Where("id IN ? AND status = ?", staleIDs, terminalStatusRunning).
 				Updates(map[string]interface{}{
 					"status":     terminalStatusUnknown,
 					"updated_at": now,
 				}).Error; updateErr != nil {
 				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "reconcile terminal sessions", updateErr)
+			}
+			if len(staleProcesses) > 0 {
+				// Missing live proof is not an exit observation. Preserve the
+				// last signed facts and fence all later notification admission.
+				if updateErr := tx.Model(&persistence.TerminalSession{}).
+					Where("id IN ? AND status = ?", staleProcesses, terminalStatusUnknown).
+					Updates(map[string]interface{}{
+						"notification_disposition": "suppressed", "notification_retry_at": nil,
+					}).Error; updateErr != nil {
+					return updateErr
+				}
 			}
 			if findErr := tx.
 				Where("actor_ptid = ? AND "+scopeColumn+" = ?", strings.TrimSpace(actorID), scopeID).

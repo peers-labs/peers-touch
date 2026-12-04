@@ -5,12 +5,16 @@ use crate::infrastructure::storage::{self, StorageKind};
 use reqwest::{Method, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fs;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+mod capability;
+mod runtime;
+pub use capability::{capabilities, execute_capability, projection_epoch};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -49,7 +53,7 @@ pub enum PluginToolRuntime {
     Http {
         url: String,
         method: Option<String>,
-        headers: Option<HashMap<String, String>>,
+        headers: Option<BTreeMap<String, String>>,
         timeout_ms: Option<u64>,
     },
 }
@@ -65,7 +69,7 @@ struct InstalledPlugin {
     file_path: Option<String>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct PluginStore {
     plugins: Vec<InstalledPlugin>,
 }
@@ -153,18 +157,21 @@ pub fn install_plugin_from_content(
         .plugins
         .iter()
         .any(|plugin| plugin.manifest.plugin_id == plugin_id);
-    guard
+    let mut next = guard.clone();
+    next
         .plugins
         .retain(|plugin| plugin.manifest.plugin_id != plugin_id);
-    guard.plugins.push(InstalledPlugin {
+    next.plugins.push(InstalledPlugin {
         manifest,
         installed_at: now_rfc3339(),
         market_id,
         file_path,
     });
-    if let Err(error) = persist_store(&guard) {
+    if let Err(error) = persist_store(&next) {
         return persist_error(error);
     }
+    *guard = next;
+    capability::advance_projection();
     success_payload(
         "plugins_install",
         json!({
@@ -192,9 +199,10 @@ pub fn uninstall_plugin_by_market_package(
             )
         }
     };
-    let before = guard.plugins.len();
+    let mut next = guard.clone();
+    let before = next.plugins.len();
     let mut removed_id = String::new();
-    guard.plugins.retain(|plugin| {
+    next.plugins.retain(|plugin| {
         let matched = plugin.market_id.as_deref() == Some(market_id)
             && plugin.file_path.as_deref() == Some(file_path);
         if matched {
@@ -202,12 +210,14 @@ pub fn uninstall_plugin_by_market_package(
         }
         !matched
     });
-    if before == guard.plugins.len() {
+    if before == next.plugins.len() {
         return AppResult::fail(ErrorCode::NotFound, "plugin package is not installed", None);
     }
-    if let Err(error) = persist_store(&guard) {
+    if let Err(error) = persist_store(&next) {
         return persist_error(error);
     }
+    *guard = next;
+    capability::advance_projection();
     success_payload(
         "plugins_uninstall",
         json!({ "ok": true, "pluginId": removed_id }),
@@ -228,148 +238,19 @@ pub fn plugin_tool_registry_entries() -> Result<Vec<Value>, String> {
                 "source": "plugin",
                 "serverName": plugin.manifest.plugin_id,
                 "category": "plugin",
-                "enabled": true,
+                "enabled": false,
                 "needs_approval": tool.needs_approval.unwrap_or(true),
                 "riskLevel": tool.risk_level.as_deref().unwrap_or(plugin.manifest.risk_level.as_str()),
                 "trustLevel": plugin.manifest.trust_level,
                 "packageType": "plugin",
                 "executionOwner": "desktop-rust",
-                "executable": true,
+                "executable": false,
+                "reasonCode": "CAPABILITY_BINDING_AND_LIVE_LEASE_REQUIRED",
                 "schema": tool.schema
             }));
         }
     }
     Ok(entries)
-}
-
-pub fn execute_plugin_tool(
-    plugin_id: &str,
-    tool_name: &str,
-    arguments: Value,
-    call_id: Option<&str>,
-) -> Result<Value, String> {
-    let started = std::time::Instant::now();
-    let guard = plugin_store()
-        .lock()
-        .map_err(|error| format!("failed to access plugin store: {error}"))?;
-    let plugin = guard
-        .plugins
-        .iter()
-        .find(|plugin| plugin.manifest.plugin_id == plugin_id)
-        .ok_or_else(|| format!("plugin not installed: {plugin_id}"))?;
-    let tool = plugin
-        .manifest
-        .tools
-        .iter()
-        .find(|tool| tool.name == tool_name)
-        .ok_or_else(|| format!("plugin tool not found: {tool_name}"))?;
-    let output = execute_plugin_runtime(&tool.runtime, arguments.clone())?;
-    Ok(json!({
-        "ok": true,
-        "toolName": tool_name,
-        "callId": call_id.unwrap_or_default(),
-        "arguments": redact_json_value(&arguments),
-        "durationMs": started.elapsed().as_millis() as u64,
-        "output": output,
-        "audit": {
-            "source": "plugin",
-            "pluginId": plugin.manifest.plugin_id,
-            "toolName": tool_name,
-            "executionOwner": "desktop-rust",
-            "approvalRequired": tool.needs_approval.unwrap_or(true),
-            "trustLevel": plugin.manifest.trust_level,
-            "riskLevel": tool.risk_level.as_deref().unwrap_or(plugin.manifest.risk_level.as_str()),
-            "executedAt": now_rfc3339()
-        }
-    }))
-}
-
-fn execute_plugin_runtime(runtime: &PluginToolRuntime, arguments: Value) -> Result<Value, String> {
-    match runtime {
-        PluginToolRuntime::Static { response } => Ok(redact_json_value(response)),
-        PluginToolRuntime::Http {
-            url,
-            method,
-            headers,
-            timeout_ms,
-        } => execute_http_plugin_runtime(
-            url,
-            method.as_deref(),
-            headers.as_ref(),
-            timeout_ms,
-            arguments,
-        ),
-    }
-}
-
-fn execute_http_plugin_runtime(
-    url: &str,
-    method: Option<&str>,
-    headers: Option<&HashMap<String, String>>,
-    timeout_ms: &Option<u64>,
-    arguments: Value,
-) -> Result<Value, String> {
-    let url = validate_connector_url(url)?;
-    validate_connector_headers(headers)?;
-    let method_name = method.unwrap_or("POST").trim().to_ascii_uppercase();
-    if method_name != "GET" && method_name != "POST" {
-        return Err("HTTP plugin runtime only supports GET and POST".to_string());
-    }
-    let method = Method::from_bytes(method_name.as_bytes())
-        .map_err(|error| format!("invalid HTTP plugin method: {error}"))?;
-    let timeout = Duration::from_millis(timeout_ms.unwrap_or(8_000).clamp(1_000, 10_000));
-    let client = reqwest::blocking::Client::builder()
-        .timeout(timeout)
-        .build()
-        .map_err(|error| format!("failed to create plugin HTTP client: {error}"))?;
-    let mut request = client.request(method.clone(), url.clone());
-    if let Some(headers) = headers {
-        for (key, value) in headers {
-            if key.contains('\n')
-                || key.contains('\r')
-                || value.contains('\n')
-                || value.contains('\r')
-            {
-                return Err("HTTP plugin runtime headers must not contain newlines".to_string());
-            }
-            request = request.header(key, value);
-        }
-    }
-    if method == Method::POST {
-        request = request.json(&arguments);
-    }
-    let response = request
-        .send()
-        .map_err(|error| format!("plugin HTTP connector request failed: {error}"))?;
-    let status = response.status().as_u16();
-    if !response.status().is_success() {
-        return Err(format!(
-            "plugin HTTP connector returned non-success status: {status}"
-        ));
-    }
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("")
-        .to_string();
-    let body = response
-        .text()
-        .map_err(|error| format!("failed to read plugin HTTP connector response: {error}"))?;
-    let parsed_body = if content_type.contains("application/json") {
-        serde_json::from_str::<Value>(&body)
-            .map(|value| redact_json_value(&value))
-            .unwrap_or_else(|_| json!({"text": body}))
-    } else {
-        json!({"text": body})
-    };
-    Ok(json!({
-        "status": status,
-        "url": connector_url_origin(&url),
-        "contentType": content_type,
-        "body": parsed_body,
-        "redactions": ["secret-like-json-fields"]
-    }))
 }
 
 fn validate_connector_url(raw: &str) -> Result<Url, String> {
@@ -397,7 +278,7 @@ fn validate_connector_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn validate_connector_headers(headers: Option<&HashMap<String, String>>) -> Result<(), String> {
+fn validate_connector_headers(headers: Option<&BTreeMap<String, String>>) -> Result<(), String> {
     let Some(headers) = headers else {
         return Ok(());
     };
@@ -450,7 +331,8 @@ fn is_private_or_metadata_ip(url: &Url) -> bool {
     }
 }
 
-fn parse_plugin_manifest(content: &str, source: &str) -> Result<PluginManifest, String> {
+pub(crate) fn parse_plugin_manifest(content: &str, source: &str) -> Result<PluginManifest, String> {
+    if content.len() > 1024 * 1024 { return Err("PLUGIN_MANIFEST_TOO_LARGE".into()); }
     let value: Value =
         serde_json::from_str(content).map_err(|error| format!("invalid plugin JSON: {error}"))?;
     let manifest = value.get("plugin").cloned().unwrap_or(value);
@@ -468,7 +350,7 @@ fn parse_plugin_manifest(content: &str, source: &str) -> Result<PluginManifest, 
         .iter()
         .map(parse_plugin_tool)
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(PluginManifest {
+    let result = PluginManifest {
         plugin_id,
         name,
         description: optional_manifest_string(&manifest, "description"),
@@ -479,7 +361,33 @@ fn parse_plugin_manifest(content: &str, source: &str) -> Result<PluginManifest, 
             .if_empty_then("medium".to_string()),
         source: optional_manifest_string(&manifest, "source").if_empty_then(source.to_string()),
         tools: parsed_tools,
-    })
+    };
+    validate_manifest(&result)?;
+    Ok(result)
+}
+
+fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
+    fn name_valid(name: &str) -> bool {
+        !name.is_empty() && name.len() <= 128 && name.bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    }
+    if !name_valid(&manifest.plugin_id) || manifest.tools.is_empty() || manifest.tools.len() > 64 {
+        return Err("PLUGIN_MANIFEST_INVALID".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for tool in &manifest.tools {
+        if !name_valid(&tool.name) || !seen.insert(&tool.name) || tool.description.len() > 16 * 1024
+            || !tool.schema.is_object() || tool.schema.get("type").and_then(Value::as_str) != Some("object")
+        { return Err("PLUGIN_TOOL_SCHEMA_INVALID".into()); }
+        if let PluginToolRuntime::Http { url, headers, method, .. } = &tool.runtime {
+            validate_connector_url(url)?;
+            validate_connector_headers(headers.as_ref())?;
+            if !matches!(method.as_deref().unwrap_or("POST").to_ascii_uppercase().as_str(), "POST" | "GET") {
+                return Err("PLUGIN_HTTP_METHOD_INVALID".into());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn parse_plugin_tool(value: &Value) -> Result<PluginToolManifest, String> {
@@ -555,14 +463,37 @@ fn now_rfc3339() -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::thread;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn with_temp_storage_root(f: impl FnOnce()) {
+    fn execute_installed(plugin_id: &str, tool_name: &str, arguments: Value, call_id: Option<&str>) -> Result<Value, String> {
+        use crate::application::desktop_executor_worker::fenced_executor::{CapabilityContract, CapabilityExecutor};
+        use crate::application::desktop_executor_worker::local_executor::LocalCapabilityExecutor;
+        use crate::application::tools::shell_process::ExecutionControl;
+        use crate::model::agent::ClientCapabilityRequest;
+        use std::sync::{Arc, atomic::AtomicU8};
+        let item = capabilities("ptid:person:plugin-test")?.into_iter()
+            .find(|item| item.plugin.plugin_id == plugin_id && item.tool.name == tool_name).ok_or("missing test plugin")?;
+        let executor = LocalCapabilityExecutor::new("ptid:person:plugin-test", [CapabilityContract {
+            capability_id: item.capability_id.clone(), schema_version: item.version.clone(),
+            max_argument_bytes: 128 * 1024, max_result_bytes: 256 * 1024, supports_external_idempotency: false,
+        }], None, Arc::new(AtomicU8::new(0)))?;
+        let control = Arc::new(ExecutionControl::default());
+        control.bind_execution_deadline(10000, 0)?;
+        let request = ClientCapabilityRequest {
+            capability_id: item.capability_id, schema_version: item.version, tool_name: item.tool_name,
+            tool_call_id: call_id.unwrap_or_default().into(), bounded_arguments: serde_json::to_vec(&arguments).unwrap(),
+            ..Default::default()
+        };
+        let bytes = executor.execute_with_control(&request, &[], None, &mut || Ok(()), Some(control))?;
+        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn with_temp_storage_root(f: impl FnOnce()) {
         let _guard = storage::test_storage_env_lock();
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -589,7 +520,7 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
-    fn sample_plugin() -> String {
+    pub(crate) fn sample_plugin() -> String {
         r#"{
           "plugin": {
             "pluginId": "demo",
@@ -625,6 +556,37 @@ mod tests {
     }
 
     #[test]
+    fn plugin_revalidates_actor_version_and_cancellation_before_effect() {
+        use crate::application::tools::shell_process::ExecutionControl;
+        use crate::model::agent::ClientCapabilityRequest;
+        use std::sync::atomic::Ordering;
+        with_temp_storage_root(|| {
+            assert!(install_plugin_from_content(&sample_plugin(), "test", None, None).ok);
+            let item = capabilities("ptid:person:owner").unwrap().remove(0);
+            let request = ClientCapabilityRequest {
+                capability_id: item.capability_id, schema_version: item.version, tool_name: item.tool_name,
+                ..Default::default()
+            };
+            let control = ExecutionControl::default();
+            control.bind_execution_deadline(10000, 0).unwrap();
+            let mut effects = 0;
+            assert!(execute_capability("ptid:person:other", &request, json!({}), &mut || {
+                effects += 1; Ok(())
+            }, &control, 256 * 1024).is_err());
+            let mut changed = request.clone();
+            changed.schema_version = "changed".into();
+            assert!(execute_capability("ptid:person:owner", &changed, json!({}), &mut || {
+                effects += 1; Ok(())
+            }, &control, 256 * 1024).is_err());
+            control.cancelled.store(true, Ordering::Release);
+            assert_eq!(execute_capability("ptid:person:owner", &request, json!({}), &mut || {
+                effects += 1; Ok(())
+            }, &control, 256 * 1024).unwrap_err(), "PLUGIN_EXECUTION_CANCELLED");
+            assert_eq!(effects, 0);
+        });
+    }
+
+    #[test]
     fn plugin_tools_project_policy_metadata_and_execute_with_audit() {
         with_temp_storage_root(|| {
             let installed = install_plugin_from_content(
@@ -652,7 +614,7 @@ mod tests {
                 Some("community")
             );
 
-            let output = execute_plugin_tool(
+            let output = execute_installed(
                 "demo",
                 "summarize",
                 json!({"text": "hello"}),
@@ -697,7 +659,7 @@ mod tests {
                 install_plugin_from_content(&plugin, "market", Some("market-b".to_string()), None);
             assert!(installed.ok, "HTTP connector plugin should install");
 
-            let output = execute_plugin_tool(
+            let output = execute_installed(
                 "http-demo",
                 "fetch",
                 json!({"query": "hello", "access_token": "raw-token"}),
@@ -737,7 +699,7 @@ mod tests {
         assert!(validate_connector_url("https://169.254.169.254/latest/meta-data").is_err());
         assert!(validate_connector_url("https://user:pass@example.com/hook").is_err());
 
-        let mut headers = HashMap::new();
+        let mut headers = BTreeMap::new();
         headers.insert("authorization".to_string(), "Bearer raw".to_string());
         assert!(validate_connector_headers(Some(&headers)).is_err());
     }

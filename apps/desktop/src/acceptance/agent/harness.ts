@@ -2016,6 +2016,7 @@ interface FoundationToolFixture {
 interface FoundationToolFixtureOptions {
   toolName?: string;
   arguments?: Record<string, unknown>;
+  requireLiveVersion?: boolean;
 }
 
 interface FoundationToolTurn {
@@ -2450,9 +2451,18 @@ async function foundationToolFixture(
     api.listCapabilityManifests([sourceKind]),
     api.listAgentCapabilityBindings(agentId),
   ]);
+  const live = options.requireLiveVersion
+    ? (await capabilitySessionEvidence()).selectedStationSession
+    : null;
+  if (options.requireLiveVersion && !live) {
+    throw new Error('agent.acceptance.capabilitySessionUnavailable');
+  }
   const manifest = manifests.find((candidate) =>
     candidate.sourceKind === sourceKind
     && candidate.sourceInstanceId === toolName
+    && (!options.requireLiveVersion || live?.typed_capabilities.some((capability) =>
+      capability.capability_id === candidate.capabilityId
+      && capability.schema_version === candidate.version))
     && (
       sourceKind !== CapabilitySourceKind.BUILTIN_TOOL
       || candidate.requiredRuntimeCapabilities.includes('native-tools')
@@ -33722,6 +33732,7 @@ export function installAcceptanceHarness(): void {
 
     async prepareWorkspaceArtifactFixture({
       agentId, includeEdit = false, includeCommand = false, includeList = false, includeWrite = true,
+      includeCoding = false,
       includeBrowserScreenshot = false, includeBrowserInteract = false,
     }: {
       agentId: string;
@@ -33729,6 +33740,7 @@ export function installAcceptanceHarness(): void {
       includeCommand?: boolean;
       includeList?: boolean;
       includeWrite?: boolean;
+      includeCoding?: boolean;
       includeBrowserScreenshot?: boolean;
       includeBrowserInteract?: boolean;
     }) {
@@ -33743,12 +33755,18 @@ export function installAcceptanceHarness(): void {
       if (includeEdit) tools.push(['local_file_edit', 'filesystem.edit', CapabilityApprovalPolicy.AUTO]);
       if (includeCommand) tools.push(['local_shell_exec', 'shell.allowlist', CapabilityApprovalPolicy.MANUAL]);
       if (includeList) tools.push(['local_workspace_list', 'filesystem.list', CapabilityApprovalPolicy.AUTO]);
+      if (includeCoding) tools.push(
+        ['local_file_glob', 'filesystem.glob', CapabilityApprovalPolicy.AUTO],
+        ['local_file_search', 'filesystem.search', CapabilityApprovalPolicy.AUTO],
+        ['local_file_patch', 'filesystem.patch', CapabilityApprovalPolicy.AUTO],
+      );
       for (const [toolName, capabilityId, policy] of tools) {
         const agent = await api.getAgent(agentId);
         // Browser observe has one manifest shared by navigate/snapshot/screenshot.
         // Its original source instance is browser_navigate, not a per-tool row.
         const fixture = await foundationToolFixture(agentId, 'desktop_app', {
           toolName: toolName === 'browser_screenshot' ? 'browser_navigate' : toolName,
+          requireLiveVersion: true,
         });
         if (fixture.binding || fixture.manifest.capabilityId !== capabilityId) {
           throw new Error('agent.acceptance.workspaceArtifactFixtureBindingConflict');
@@ -33764,6 +33782,7 @@ export function installAcceptanceHarness(): void {
     async getWorkspaceCommandPolicy({ agentId }: { agentId: string }) {
       const { binding, manifest } = await foundationToolFixture(agentId, 'desktop_app', {
         toolName: 'local_shell_exec',
+        requireLiveVersion: true,
       });
       return evidenceValue({ binding, manifest });
     },
@@ -33831,11 +33850,14 @@ export function installAcceptanceHarness(): void {
       if (useChatStore.getState().currentSessionKey !== conversationId) {
         throw new Error('Browser evidence requires the active Topic');
       }
-      const rows = await browserStationList(conversationId);
-      if (!tabId) return { station: evidenceValue(rows) };
       const store = useBrowserSessionsStore.getState();
+      const draft = isAgentDraftKey(conversationId);
+      const ownedIds = new Set(store.sessionsByConversation[conversationId]?.map(row => row.sessionId));
+      const inventory = await browserStationList(draft ? '' : conversationId);
+      const rows = draft ? inventory.filter(row => !row.conversationId && ownedIds.has(row.sessionId)) : inventory;
+      if (!tabId) return { station: evidenceValue(rows) };
       const sessionId = store.activeSessionByConversation[conversationId];
-      const session = rows.find(row => row.sessionId === sessionId && row.conversationId === conversationId);
+      const session = rows.find(row => row.sessionId === sessionId && row.conversationId === (draft ? '' : conversationId));
       const view = store.sessionsByConversation[conversationId]?.find(row => row.sessionId === sessionId);
       const tab = view?.tabs.find(row => row.tabId === tabId);
       if (!session || !tab) throw new Error('Selected Browser tab has no matching Station session');

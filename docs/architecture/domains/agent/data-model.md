@@ -9,6 +9,10 @@
 
 ## 1. 权威实体
 
+共享 wire 类型仍以 proto 为真源；内建工具的 JSON 参数 Schema 是静态
+[工具合同资产](modern-chat-agent/unified-tool-contracts.md)，不是第二套 wire
+类型或权限存储。
+
 | 实体 | 权威 owner | 稳定身份 |
 |---|---|---|
 | Agent | Station Agent subserver | `agent_id` |

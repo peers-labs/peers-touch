@@ -159,10 +159,6 @@
   "packages/prototypes/desktop/shell/src/AgentCommandPalette.tsx": {
     "button": 5
   },
-  "packages/prototypes/desktop/shell/src/BotChannels.tsx": {
-    "button": 19,
-    "input": 5
-  },
   "packages/prototypes/desktop/shell/src/LarkChannels.tsx": {
     "button": 23,
     "input": 5,

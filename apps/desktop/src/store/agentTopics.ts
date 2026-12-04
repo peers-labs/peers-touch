@@ -437,10 +437,11 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
       && useSessionStore.getState().sessionEpoch === epoch;
     topicModelMutations.set(key, mutation);
     try {
+      let accepted: Awaited<ReturnType<typeof api.updateAgentConversation>> | undefined;
       if (!isAgentDraftKey(key)) {
         const conversation = await api.getAgentConversation(key);
         if (!isCurrent()) return;
-        await api.updateAgentConversation({
+        accepted = await api.updateAgentConversation({
           conversation_id: key,
           expected_version: conversation.version,
           model_name: model,
@@ -449,11 +450,18 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
       }
       if (!isCurrent()) return;
       set((state) => ({
-        topicsByAgentId: replaceTopic(state.topicsByAgentId, key, (topic) => ({
-          ...topic,
-          model_override: model || undefined,
-          provider_override: provider || undefined,
-        })),
+        topicsByAgentId: replaceTopic(state.topicsByAgentId, key, (topic) => {
+          if (accepted && accepted.version < (topic.version ?? 0)) return topic;
+          return {
+            ...topic,
+            model_override: (accepted ? accepted.model_name : model) || undefined,
+            provider_override: (accepted ? accepted.provider_id : provider) || undefined,
+            ...(accepted ? {
+              version: accepted.version,
+              updated_at: toISODate(accepted.updated_at),
+            } : {}),
+          };
+        }),
       }));
     } finally {
       if (topicModelMutations.get(key) === mutation) topicModelMutations.delete(key);

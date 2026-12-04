@@ -256,6 +256,10 @@ export const channelActions = {
     return api.pollChannelProvisioning(sessionId, jobId);
   },
 
+  continueProvisioning(input: Parameters<typeof api.continueChannelProvisioning>[0]) {
+    return api.continueChannelProvisioning(input);
+  },
+
   async confirmProvisioning(
     input: Parameters<typeof api.confirmChannelProvisioning>[0],
   ): Promise<ChannelProvisioningConfirmation> {

@@ -106,6 +106,7 @@ func newRequesterAuthorizationFixture(
 		binding.ID,
 		"ou_bot",
 		"tenant-a",
+		"",
 	); err != nil {
 		t.Fatal(err)
 	}

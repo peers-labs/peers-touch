@@ -2,6 +2,46 @@
   "version": 1,
   "rules": [
     {
+      "id": "desktop-startup-motion",
+      "features": ["desktop-startup-motion"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/window_sizing.rs",
+        "apps/desktop/src-tauri/src/application/window_motion.rs",
+        "apps/desktop/src-tauri/src/application/window_frame.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/native_surface.rs",
+        "apps/desktop/src/kernel/identityLifecycle.ts",
+        "apps/desktop/src/kernel/BootstrapCommit.tsx",
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/hooks/useWindowSurface*",
+        "apps/desktop/src/kernel/loadingSurface*",
+        "apps/desktop/index.html",
+        "tooling/acceptance/features/desktop-startup-motion.yaml",
+        "tooling/acceptance/gates/desktop/startup_motion*"
+      ]},
+      "require": ["desktop-startup-motion-native-e2e"]
+    },
+    {
+      "id": "agent-workspace-coding-tools",
+      "features": [
+        "agent-workspace-coding-tools"
+      ],
+      "when": {
+        "paths": [
+          "packages/agent-tool-contracts/**",
+          "apps/desktop/src-tauri/src/application/tools/**",
+          "apps/desktop/src-tauri/src/application/terminal/background.rs",
+          "apps/station/app/subserver/agent/service/terminal_process*",
+          "apps/station/app/subserver/agent/service/turn_admission_process.go",
+          "apps/station/app/subserver/agent/service/turn_process_source.go",
+          "model/domain/agent/terminal_session.proto",
+          "tooling/acceptance/gates/agent/workspace_coding_journey*"
+        ]
+      },
+      "require": [
+        "agent-workspace-command-native-e2e"
+      ]
+    },
+    {
       "id": "social-same-station-mixed-native",
       "features": ["social-private-same-station-mixed-native", "social-private-moments-desktop"],
       "when": {"paths": [
@@ -285,7 +325,8 @@
           "apps/desktop/src-tauri/src/interface/tauri_commands/x_config.rs",
           "apps/desktop/src/runtimes/xConfigRuntime.ts",
           "apps/desktop/src/services/xConfig*",
-          "apps/desktop/src/pages/login/StationSetupPanel.tsx",
+          "apps/desktop/src/pages/login/useLoginSurface.ts",
+          "packages/ui/composite/src/auth/**",
           "apps/desktop/src/pages/login/useStationRegistry.ts",
           "apps/mobile/src-tauri/src/runtime/x_config.rs",
           "apps/mobile/src-tauri/src/runtime/station_route.rs",
@@ -629,9 +670,18 @@
           "apps/desktop/src/index.css",
           "apps/desktop/src/kernel/identityLifecycle.ts",
           "apps/desktop/src/kernel/identityRuntime.ts",
+          "apps/desktop/src/components/common/LanguageSwitcher.tsx",
+          "apps/desktop/src/components/shellPrimitiveAlignment.test.ts",
           "apps/desktop/src/pages/login/**",
+          "apps/desktop/src/hooks/useWindowSurface.ts",
+          "apps/desktop/src-tauri/src/application/window_sizing.rs",
+          "apps/desktop/src-tauri/src/application/window_frame.rs",
+          "apps/desktop/src-tauri/src/application/window_presentation.rs",
+          "tooling/acceptance/gates/station_access/desktop_loading_motion*.py",
           "apps/desktop/src/services/accessGate.ts",
+          "apps/desktop/src/store/oauth2.test.ts",
           "apps/desktop/src/store/session.ts",
+          "apps/desktop/src-tauri/src/application/account/mod.rs",
           "apps/desktop/src-tauri/src/application/auth/**",
           "apps/desktop/src-tauri/src/application/oauth2/**",
           "apps/desktop/src-tauri/src/application/key_exchange/device_install.rs",
@@ -999,7 +1049,8 @@
           "apps/desktop/src-tauri/src/interface/tauri_commands/station.rs",
           "apps/desktop/src/acceptance/stationAccess.ts",
           "apps/desktop/src/acceptance/station_access/**",
-          "apps/desktop/src/pages/login/StationSetupPanel.tsx",
+          "apps/desktop/src/pages/login/useLoginSurface.ts",
+          "packages/ui/composite/src/auth/**",
           "apps/desktop/src/pages/login/useStationRegistry.ts",
           "packages/locales/en/common.json",
           "packages/locales/zh-CN/common.json",
@@ -1288,6 +1339,7 @@
           "apps/desktop/src/components/chat/message/messageAction*",
           "apps/desktop/src/components/chat/message/messageReaction*",
           "apps/desktop/src/pages/SocialChatPage*",
+          "apps/desktop/src/views/OnboardingView.tsx",
           "apps/desktop/src/runtimes/chat*",
           "apps/desktop/src/services/*chat*",
           "apps/desktop/src/store/*chat*",
@@ -1297,6 +1349,7 @@
           "apps/desktop/src-tauri/src/messaging/store.rs",
           "apps/desktop/src-tauri/src/messaging/transport.rs",
           "apps/desktop/src-tauri/src/messaging/verification.rs",
+          "apps/desktop/src-tauri/src/interface/tauri_commands/account.rs",
           "apps/desktop/src-tauri/src/interface/tauri_commands/messaging.rs",
           "apps/mobile/src/acceptance/**",
           "apps/mobile/src/features/chat/**",
@@ -2136,9 +2189,10 @@
           "tooling/acceptance/provisioners/native_tauri_current_profile.py",
           "apps/desktop/src/kernel/identityRuntime.ts",
           "apps/desktop/src/pages/login/LoginPage.tsx",
-          "apps/desktop/src/pages/login/StationSetupPanel.tsx",
+          "apps/desktop/src/pages/login/useLoginSurface.ts",
+          "packages/ui/composite/src/auth/**",
           "apps/desktop/src/pages/login/useStationRegistry.ts",
-          "apps/desktop/src/pages/login/views/**",
+          "apps/desktop/src/pages/login/useLoginController.ts",
           "apps/desktop/src/acceptance/chat/**",
           "apps/desktop/src-tauri/src/application/profile/mod.rs",
           "apps/desktop/src/components/common/SquareAvatar.tsx",
@@ -2271,7 +2325,8 @@
       ],
       "when": {
         "paths": [
-          "apps/desktop/src/pages/login/StationSetupPanel.tsx",
+          "apps/desktop/src/pages/login/useLoginSurface.ts",
+          "packages/ui/composite/src/auth/**",
           "apps/desktop/src/pages/login/useStationRegistry.ts",
           "apps/desktop/src/components/chat/FindPeopleModal.tsx",
           "apps/desktop/src/store/stationRegistry.ts",

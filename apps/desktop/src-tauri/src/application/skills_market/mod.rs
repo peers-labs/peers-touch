@@ -1,4 +1,5 @@
 pub(crate) mod managed_package;
+mod plugin_package;
 mod trusted_catalog;
 
 use crate::application::skills::{agent_id, SKILL_DELETE_PATH, SKILL_INSTALL_PATH, SKILL_LIST_PATH};
@@ -1816,6 +1817,11 @@ pub fn skills_market_install(
                 skill,
                 source,
                 token,
+            );
+        }
+        "plugin" => {
+            return plugin_package::install(
+                actor_ptid, target_agent_id, market_id, catalog_revision, skill, source, token,
             );
         }
         _ => {}

@@ -372,7 +372,9 @@ export function identityPhaseNeedsAuthGate(phase: IdentityPhase): boolean {
 export function appStateFromIdentity(phase: IdentityPhase): AppState {
   if (identityPhaseAllowsReady(phase)) return 'ready';
   if (
-    phase.kind === 'resolvingSession'
+    phase.kind === 'booting'
+    || phase.kind === 'checkingLaunchContext'
+    || phase.kind === 'resolvingSession'
     || phase.kind === 'accessGateChainPending'
     || phase.kind === 'loggingOut'
   ) {

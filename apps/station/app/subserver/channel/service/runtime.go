@@ -573,7 +573,7 @@ func (h *RuntimeHost) handleConnectionStatus(ctx context.Context, params json.Ra
 	}
 	if report.GetBotOpenId() != "" || report.GetTenantKey() != "" {
 		if err := h.bindings.SetConnectionIdentity(
-			ctx, report.GetBindingId(), report.GetBotOpenId(), report.GetTenantKey(),
+			ctx, report.GetBindingId(), report.GetBotOpenId(), report.GetTenantKey(), report.GetAvatarUrl(),
 		); err != nil {
 			return nil, &pluginrpc.RPCError{Code: -32603, Message: err.Error()}
 		}
@@ -598,7 +598,10 @@ func (h *RuntimeHost) handleGetCredential(ctx context.Context, params json.RawMe
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential unavailable"}
 	}
 	logger.Infof(ctx, "[channel] credential issued binding=%s usage=%s", req.GetBindingId(), usage)
-	return &model.CredentialResponse{AppId: payload.AppID, AppSecret: payload.AppSecret}, nil
+	return &model.CredentialResponse{
+		AppId: payload.AppID, AppSecret: payload.AppSecret,
+		Authentication: payload.Authentication, ServiceIdentity: payload.ServiceIdentity,
+	}, nil
 }
 
 func (h *RuntimeHost) handleCardAction(ctx context.Context, params json.RawMessage) (any, error) {

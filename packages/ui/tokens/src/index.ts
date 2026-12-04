@@ -10,7 +10,8 @@ export const geometry = {
   space: { xxs: 4, xs: 8, sm: 12, md: 16, lg: 20, xl: 24, xxl: 32 },
   control: { compact: 28, searchCompact: 34, row: 30, menu: 30, normal: 36, comfortable: 44 },
   frame: { inset: 4 },
-  avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 } },
+  dialog: { radius: 18, controlRadius: 8, headerInset: 12, footerInset: 10, titleSize: 16 },
+  avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 }, edit: { inset: 6, corner: -4 } },
   composer: { radius: 8, inset: 6, outerInset: 8, inputPadding: '12px 16px 8px', collapsedRows: 1, expandedRows: 4, maximumRows: 10 },
   chatRail: { defaultWidth: 300, minWidth: 64, rowsMinWidth: 144, toolsMinWidth: 160, rowHeight: 48, maxWidth: 360, keyboardStep: 16, resizeHitWidth: 10 },
   conversationIndex: { rowHeight: 56, listHeight: 336, maximumTicks: 64, highlightDuration: 1600 },
@@ -133,6 +134,7 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   out['--pt-composer-outer-inset'] = `${geometry.composer.outerInset}px`;
   out['--pt-composer-input-padding'] = geometry.composer.inputPadding;
   out['--pt-frame-inset'] = `${geometry.frame.inset}px`;
+  for (const [key, value] of Object.entries(geometry.dialog)) out[`--pt-dialog-${key}`] = `${value}px`;
   out['--pt-avatar-navigation-size'] = `${geometry.avatar.navigation.size}px`;
   out['--pt-avatar-navigation-radius'] = `${geometry.avatar.navigation.radius}px`;
   out['--pt-avatar-catalog-size'] = `${geometry.avatar.catalog.size}px`;

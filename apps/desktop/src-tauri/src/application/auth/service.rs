@@ -411,7 +411,7 @@ fn should_resume_access_binding(
     )
 }
 
-fn access_scope<T: serde::Serialize>(
+pub(crate) fn access_scope<T: serde::Serialize>(
     station: &StationRuntime,
 ) -> Result<(String, String, u64), AppResult<T>> {
     let binding_service = station.binding();

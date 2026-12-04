@@ -1,5 +1,40 @@
 # Desktop Chat Layout Contract
 
+Conversation name, introduction, local remark and member nickname use
+`ChatTextEditorSurface` for their complete read/edit presentation. The field
+uses the public TextField/TextArea frame and the edit action uses IconButton;
+hosts supply values, permissions and persistence commands. They do not flatten
+the field, draw another focus ring or squeeze a text button into an icon slot.
+The introduction owns a 12px content inset; labels, fields and helper copy
+retain a shared gap. Enter saves single-line fields, modified Enter saves
+the introduction, and Escape cancels without committing its following blur.
+An unchanged close does not write. Search retains its public search appearance;
+message writing retains the shared embedded composer boundary.
+Quick edits use `framing="inline-edit"` over the retained read-text slot.
+Both states share its width, height, font and alignment. Leading icons, edit
+action space, hints and canonical group-name metadata remain in place.
+Long drafts scroll inside the allocated slot; starting, cancelling or closing
+an unchanged edit cannot move member count, Station metadata or the next row.
+The conversation header only displays the name. Group-name editing belongs
+to the group details; the header does not offer another rename action.
+
+The Chat input inventory includes the conversation rail search, find-people
+search, create-group name, forwarding search, message search, group details,
+main message composer and thread reply. Agent Chat also uses public fields for
+conversation search, model search, worktree name, source feedback,
+clarification and document editing. These fields use TextField or TextArea
+without host-owned borders, focus rings or input padding. Search navigation and
+document save/cancel use the public button controls. Hidden file pickers and
+voice playback ranges retain their native input types because they do not
+accept editable text. Queue editing reuses the conversation composer.
+The Agent roster search, Topic rail search and inline Topic rename are also
+part of this inventory. Rename settles once: Enter commits, Escape cancels,
+and their following blur cannot submit another command.
+Agent Profile name and introduction use the same public inline-edit fields.
+Their header slots remain 38px and 64px high; long drafts scroll within those
+slots without moving the section tabs. The existing profile store retains
+draft and blur-save ownership.
+
 > Status: Desktop platform-level contract.
 > Audience: Desktop Chat implementers, reviewers, and AI agents.
 > Updated: 2026-06-09.
@@ -101,6 +136,7 @@ Boundary rules:
 Desktop may use virtualized message lists, but virtualization must preserve the cross-client scroll contract:
 
 - Loading older messages MUST preserve the visible anchor.
+- A newly mounted Topic starts following its tail. Unmeasured row estimates MUST not detach that state; an actual reader scroll or explicit message navigation takes over.
 - New message auto-scroll only applies when the user is at bottom.
 - Hover bars and context menus MUST remain anchored to the rendered message while virtualization updates.
 - If the selected message unmounts due to virtualization, any attached floating action surface MUST close or re-anchor safely.

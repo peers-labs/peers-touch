@@ -22,9 +22,27 @@ if ! grep -Fq "\"$PKG_KEY\"" "$MANIFEST"; then
   exit 1
 fi
 
-( cd "$APP_DIR" && \
-  CGO_ENABLED=0 go build -trimpath \
-    -o "$OUT/bin/lark-channel-plugin" ./cmd/lark-channel-plugin )
+case "${LARK_PLUGIN_TSP:-0}" in
+  0|1) ;;
+  *) echo "LARK_PLUGIN_TSP must be 0 or 1" >&2; exit 1 ;;
+esac
+if [ "${LARK_PLUGIN_TSP:-0}" = "1" ]; then
+  if [ "$(go env GOOS)" != "linux" ]; then
+    echo "the official TSP SDK requires a Linux plugin host" >&2
+    exit 1
+  fi
+  ( cd "$APP_DIR/cmd/lark-channel-plugin/tsp" && \
+    GOWORK=off CGO_ENABLED=0 go build -trimpath \
+      -o "$OUT/bin/lark-channel-plugin-tsp" . )
+  # The private SDK initializes metrics before main. Keep its startup logs off
+  # the protocol pipe before Go starts, while preserving that pipe on fd 3.
+  cp "$APP_DIR/cmd/lark-channel-plugin/tsp/launch.sh" "$OUT/bin/lark-channel-plugin"
+else
+  rm -f "$OUT/bin/lark-channel-plugin-tsp"
+  ( cd "$APP_DIR" && \
+    CGO_ENABLED=0 go build -trimpath \
+      -o "$OUT/bin/lark-channel-plugin" ./cmd/lark-channel-plugin )
+fi
 
 cp "$MANIFEST" "$OUT/plugin.json"
 

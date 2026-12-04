@@ -70,9 +70,26 @@ loggingOut
   -> accountGate(logout)
 ```
 
-`loggingOut` projects to the non-interactive `resuming` shell. It must not
+`booting`, `checkingLaunchContext`, `resolvingSession`,
+`accessGateChainPending` and `loggingOut`
+project to non-interactive loading. Loading retains the current native frame;
+only a resolved account/PIN gate or ready state selects a new geometry.
+`authenticatedPendingCompletion` retains the mounted auth surface: its
+set/relink/skip PIN decision calls `completeLogin` before ready is permitted.
+`loggingOut` must not
 mount the account gate or start account projection reads until teardown has
 completed.
+
+PIN verification stays in `pinGate` while the native command is pending.
+Failure keeps the same login surface mounted so it retains the selected account
+and displays the verification error. Only successful native verification enters
+`resolvingSession` and the authenticated reconciliation closure.
+
+After local PIN verification decrypts the saved token, Native resumes the
+persisted Station through the shared access-scope owner before checking the
+token against Station. The verified binding must match the active registry,
+device and lifecycle generation. Connection failure retains the encrypted
+session for retry; only explicit Station rejection clears it.
 
 The reducer stores substate on authenticated phases:
 

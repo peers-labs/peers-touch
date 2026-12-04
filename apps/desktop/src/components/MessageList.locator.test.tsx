@@ -99,6 +99,22 @@ describe('reading position during reversible row measurement', () => {
     scroll.dispatchEvent(new Event('scroll'));
   };
 
+  it('does not treat cold row estimates as a reader leaving the tail', () => {
+    expect(scroll.scrollTop).toBe(300);
+    // Measured history first fits in the viewport, then the next request and
+    // its approval card grow beyond it. No reader gesture occurred.
+    resize(250);
+    expect(scroll.scrollTop).toBe(0);
+    resize(1044);
+    expect(scroll.scrollTop).toBe(744);
+  });
+
+  it('preserves a reader scroll when a later approval card grows the range', () => {
+    readAt(80);
+    resize(1044);
+    expect(scroll.scrollTop).toBe(80);
+  });
+
   it('restores the reader after a shrinking card temporarily clamps the viewport', () => {
     for (const scrollEventFirst of [false, true]) {
       readAt(250);

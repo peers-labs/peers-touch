@@ -104,6 +104,7 @@ export function AgentRoster({
           <>
             <span className="pa-rail__search-field">
               <TextField
+                appearance="search"
                 density="compact"
                 clearable
                 autoFocus

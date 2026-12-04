@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type Wheel
 import { useTranslation } from 'react-i18next';
 
 import { useBrowserSessionsStore, type BrowserFrameView } from '../../../../store/browserSessions';
+import './browser.css';
 
 // CDP modifier bit field: Alt=1, Ctrl=2, Meta/Command=4, Shift=8.
 function modifierMask(event: ReactKeyboardEvent | MouseEvent): number {
@@ -188,7 +189,7 @@ export function BrowserViewport({ sessionId, tabId, frame }: BrowserViewportProp
           style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }}
         />
       ) : (
-        <div className="wb-browser__connecting">
+        <div className="browser-viewport-connecting">
           {t('chat.browser.connecting')}
         </div>
       )}

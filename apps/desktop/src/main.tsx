@@ -9,6 +9,7 @@ import './ui/chat.css';
 import { log } from './utils/logger';
 import { initI18n } from './i18n';
 import { ErrorBoundary } from './kernel/ErrorBoundary';
+import { BootstrapCommit } from './kernel/BootstrapCommit';
 import { initializeDesktopHostPolicy } from './kernel/hostPolicy';
 import { markPhaseEnd, markPhaseStart } from './kernel/boot';
 import { purgeRetiredStorage } from './kernel/retiredStorage';
@@ -164,7 +165,9 @@ async function bootstrap() {
             }}
           >
             <UIProvider theme="system" className="ds-theme" feedback={feedbackChannel}>
-              {shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}
+              <BootstrapCommit standalone={Boolean(shareMatch)}>
+                {shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}
+              </BootstrapCommit>
             </UIProvider>
             <ToastHost />
           </ThemeProvider>
@@ -173,7 +176,6 @@ async function bootstrap() {
     </StrictMode>,
   );
 
-  window.__PT_BOOT_READY__?.();
 }
 
 bootstrap().catch((err) => {

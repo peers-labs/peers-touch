@@ -14,7 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
+	"sort"
 	"time"
 
 	"gorm.io/gorm"
@@ -197,7 +197,7 @@ func (s *ReviewService) CheckAndTriggerReview(
 //  2. Lease a credential
 //  3. Build the review LLM request
 //  4. Call the provider
-//  5. Parse and dispatch tool calls (loop up to reviewMaxIterations)
+//  5. Dispatch native tool calls (loop up to reviewMaxIterations)
 //  6. Persist the ReviewResult record
 //  7. Reset nudge counters
 func (s *ReviewService) runReview(
@@ -252,6 +252,17 @@ func (s *ReviewService) runReview(
 	assistantResponse, callErr := s.callProvider(ctx, actorPTID, turnID, credential.CredentialID, model, provider, reviewMessages)
 	if callErr != nil {
 		classified := s.errorClassifier.Classify(callErr, provider, model, 0, 0)
+		if classified.Reason == domain.FailoverReasonRateLimit {
+			// A background review cannot invalidate a valid credential for
+			// endpoint/account throttling or immediately spend another request.
+			// The foreground Turn owner retains its typed retry-after policy.
+			errorReason = fmt.Sprintf("review LLM rate limited: %v", callErr)
+			logger.Warnf(ctx, "review deferred by provider rate limit: turn_id=%s", turnID)
+			_ = s.credentialPool.Release(ctx, credential.CredentialID)
+			s.persistReview(ctx, reviewID, turnID, conversationID, agentID, reviewType,
+				actionsTaken, errorReason, false, usedCredentialID, triggeredAt)
+			return
+		}
 
 		if classified.Retryable || classified.ShouldRotateCredential {
 			retryAttempted = true
@@ -296,45 +307,80 @@ func (s *ReviewService) runReview(
 
 	// --- Step 4: Tool call iteration loop --------------------------------
 	meta := &domain.ToolCallMeta{
+		ActorID:        actorPTID,
 		AgentID:        agentID,
 		ConversationID: conversationID,
 		TurnID:         turnID,
 	}
+	seenCalls := make(map[string]bool)
 
 	for iteration := 0; iteration < reviewMaxIterations; iteration++ {
-		toolCalls := parseReviewToolCalls(assistantResponse)
+		toolCalls := assistantResponse.ToolCalls
 		if len(toolCalls) == 0 {
 			break
 		}
+
+		// Validate the complete native batch before any side effect. Repeated
+		// provider IDs cannot execute again or create ambiguous result links.
+		entries := make([]toolCallEntry, 0, len(toolCalls))
+		for _, call := range toolCalls {
+			if !reviewAllowedTools[call.Name] {
+				errorReason = fmt.Sprintf("review attempted disallowed tool %q", call.Name)
+				break
+			}
+			if seenCalls[call.ID] {
+				errorReason = fmt.Sprintf("review returned duplicate tool call %q", call.ID)
+				break
+			}
+			seenCalls[call.ID] = true
+			entries = append(entries, toolCallEntry{
+				ProviderCallID: call.ID,
+				ToolName:       call.Name,
+				Arguments:      call.Arguments,
+			})
+		}
+		if errorReason != "" {
+			break
+		}
+		toolCallsJSON, err := marshalProviderToolCalls(entries)
+		if err != nil {
+			errorReason = fmt.Sprintf("invalid review tool calls: %v", err)
+			break
+		}
+		reviewMessages = append(reviewMessages, domain.Message{
+			MessageID:      generateID("review_assistant"),
+			ConversationID: conversationID,
+			TurnID:         turnID,
+			Role:           domain.MessageRoleAssistant,
+			Content:        assistantResponse.Content,
+			ToolCallsJSON:  toolCallsJSON,
+			CreatedAt:      time.Now(),
+			UpdatedAt:      time.Now(),
+		})
 
 		logger.Infof(ctx, "review tool iteration %d: turn_id=%s tool_count=%d",
 			iteration+1, turnID, len(toolCalls))
 
 		for _, tc := range toolCalls {
-			// Only allow the restricted tool set.
-			if !reviewAllowedTools[tc.ToolName] {
-				logger.Warnf(ctx, "review agent attempted disallowed tool: turn_id=%s tool=%s",
-					turnID, tc.ToolName)
-				continue
-			}
+			result := s.toolRegistry.Dispatch(ctx, meta, tc.Name, tc.Arguments)
 
-			result := s.toolRegistry.Dispatch(ctx, meta, tc.ToolName, tc.Arguments)
-
-			action := fmt.Sprintf("%s(%s)", tc.ToolName, truncateArgs(tc.Arguments, 120))
+			action := fmt.Sprintf("%s(%s)", tc.Name, truncateArgs(tc.Arguments, 120))
 			if result.IsError {
 				action += " [error]"
 				logger.Warnf(ctx, "review tool call failed: turn_id=%s tool=%s result=%s",
-					turnID, tc.ToolName, result.Content)
+					turnID, tc.Name, result.Content)
 			}
 			actionsTaken = append(actionsTaken, action)
 
 			// Append tool result to messages for the next LLM round.
+			metadataJSON, _ := json.Marshal(map[string]string{"tool_call_id": tc.ID})
 			reviewMessages = append(reviewMessages, domain.Message{
 				MessageID:      generateID("review_tool"),
 				ConversationID: conversationID,
 				TurnID:         turnID,
 				Role:           domain.MessageRoleTool,
-				Content:        fmt.Sprintf("[%s] %s", tc.ToolName, result.Content),
+				Content:        fmt.Sprintf("[%s] %s", tc.Name, result.Content),
+				MetadataJSON:   metadataJSON,
 				CreatedAt:      time.Now(),
 				UpdatedAt:      time.Now(),
 			})
@@ -350,6 +396,9 @@ func (s *ReviewService) runReview(
 		}
 
 		assistantResponse = nextResponse
+		if iteration+1 == reviewMaxIterations && len(nextResponse.ToolCalls) > 0 {
+			errorReason = "review tool iteration limit exhausted"
+		}
 	}
 
 	// Mark memories created during this review with source="review" and lower trust.
@@ -395,12 +444,21 @@ func (s *ReviewService) callProvider(
 	ctx context.Context,
 	actorPTID, turnID, credentialID, model, providerType string,
 	messages []domain.Message,
-) (string, error) {
+) (*ProviderCallResponse, error) {
 
 	if s.reserveAuxiliary != nil {
 		if err := s.reserveAuxiliary(ctx, turnID); err != nil {
-			return "", err
+			return nil, err
 		}
+	}
+	var tools []*domain.ToolDefinition
+	if s.toolRegistry != nil {
+		names := make([]string, 0, len(reviewAllowedTools))
+		for name := range reviewAllowedTools {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		tools = s.toolRegistry.Definitions(names)
 	}
 	resp, err := s.providerService.Call(ctx, &ProviderCallRequest{
 		UserID:       actorPTID,
@@ -408,19 +466,24 @@ func (s *ReviewService) callProvider(
 		Model:        model,
 		SystemPrompt: reviewIdentity,
 		Messages:     messages,
+		Tools:        tools,
 		ProviderType: providerType,
 	})
 
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
-	if resp == nil || resp.Content == "" {
-		return "", errcode.New(errcode.AgentProviderFailed, http.StatusBadGateway,
+	if resp == nil || (resp.Content == "" && len(resp.ToolCalls) == 0) {
+		return nil, errcode.New(errcode.AgentProviderFailed, http.StatusBadGateway,
 			"empty review LLM response", nil)
 	}
+	if len(resp.ToolCalls) > 0 && s.toolRegistry == nil {
+		return nil, errcode.New(errcode.AgentProviderFailed, http.StatusBadGateway,
+			"review tool registry is unavailable", nil)
+	}
 
-	return resp.Content, nil
+	return resp, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -526,60 +589,6 @@ func (s *ReviewService) selectPrompt(reviewType domain.ReviewType) string {
 	default:
 		return combinedReviewPrompt
 	}
-}
-
-// ---------------------------------------------------------------------------
-// parseReviewToolCalls — extract tool calls from the review agent response
-// ---------------------------------------------------------------------------
-
-// reviewToolCallEntry is a local mirror of TurnService's toolCallEntry for
-// decoupled review parsing.
-type reviewToolCallEntry struct {
-	ToolName  string
-	Arguments string
-}
-
-// parseReviewToolCalls parses <tool_call>...</tool_call> XML-delimited JSON
-// from the review agent's response. The format matches the convention used
-// by the main turn loop (see TurnService.parseToolCalls).
-func parseReviewToolCalls(response string) []reviewToolCallEntry {
-	var calls []reviewToolCallEntry
-
-	const openTag = "<tool_call>"
-	const closeTag = "</tool_call>"
-
-	remaining := response
-
-	for {
-		openIdx := strings.Index(remaining, openTag)
-		if openIdx < 0 {
-			break
-		}
-
-		afterOpen := remaining[openIdx+len(openTag):]
-		closeIdx := strings.Index(afterOpen, closeTag)
-		if closeIdx < 0 {
-			break
-		}
-
-		jsonStr := afterOpen[:closeIdx]
-
-		var parsed struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-		}
-
-		if err := json.Unmarshal([]byte(jsonStr), &parsed); err == nil && parsed.Name != "" {
-			calls = append(calls, reviewToolCallEntry{
-				ToolName:  parsed.Name,
-				Arguments: string(parsed.Arguments),
-			})
-		}
-
-		remaining = afterOpen[closeIdx+len(closeTag):]
-	}
-
-	return calls
 }
 
 // ---------------------------------------------------------------------------

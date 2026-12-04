@@ -509,7 +509,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "appearance=field/search；search共享主题accent焦点，reveal仅在原位展开时淡入。",
       "FieldFrame.appearance=composer；一个外框包含工具、embedded TextArea和发送；唯一焦点边界。",
       "TextArea.autoGrow=false/true；true由控件测量内容与宽度，minimumRows/maximumRows控制展开和滚动。",
-      "TextField/TextArea.framing=inline-edit；静止透明，聚焦共享圆角边框与ring；characterCount在右侧保留轨、仅聚焦显示，通过aria-describedby关联maxLength计数。"
+      "TextField/TextArea.framing=inline-edit；继承文字槽的字体、对齐与高度，不应用普通表单的最小高度；静止透明，聚焦共享圆角边框与ring；长草稿在槽内滚动；characterCount在右侧保留轨、仅聚焦显示，通过aria-describedby关联maxLength计数。"
     ],
     "geometryAndMotion": "同意图一个外框和focus ring；composer为8px圆角、6px内距，embedded输入不画第二个边框或ring，发送保留primary语义；聊天文字通过--pt-textarea-padding消费composer.inputPadding（12px 16px 8px），游标通过--pt-textarea-caret-color消费accent，其他embedded输入保留默认留白；autoGrow以实际字体/内容/宽度计算行限，上下限服从控件最小高度，超限内部滚动；comfortable embedded输入至少44px触控高度；search原位160ms ease-out淡入，焦点32% accent边框、2px 9% accent光晕，140ms cubic-bezier(.22,1,.36,1)；减弱动效关闭动画和过渡；comfortable/触控输入16px防iOS缩放；不加位移动画。",
     "extremeData": "空与0、负数/指数/小数精度、中文IME、emoji组合字符、长URL、粘贴带空格、200%字；PIN长度不写死为6。",
@@ -708,7 +708,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Directory/Model/Form Owner供真实候选和权限；UI管选择投影",
-    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；ValueSummary 占剩余宽度并截断，展开箭头固定在触发器 trailing slot；MultiSelect另有ChipList与Remove。",
+    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；ValueSummary 占剩余宽度并截断，展开箭头固定在触发器 trailing slot；可清空时，独立具名图标位于框内箭头前，菜单不含清空行；选项文字起边一致、勾号占固定末边槽。",
     "statePolicy": "closed→open→querying/options/failed→choose→draft；multi选择不每次关闭；失效已选值保留可读信息并要求修正。",
     "invalidCombinations": "自由文本当合法ID、多选截断无数量、菜单关闭自动保存、加载时清空既有选择。",
     "lifecycleAndCleanup": "query取消、选中按stableID；dataset切换不把旧ID解释为新对象；关闭不清已选draft。",
@@ -720,9 +720,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "clear=allowed/required；默认 required，清空不造未知值。",
       "commit=choose/draft；默认 draft，由Form决定提交。"
     ],
-    "geometryAndMotion": "field 填满字段轨；ghost 保留所在行分配宽度、静止无框、open 起 well；Button 内部 content 槽填满，caption 靠起边、chevron 固定末边，长值省略且 title 可读全文；菜单采用不透明 reading 表面（缺省回退 surface），surface-in 且收在 anchor 裁剪框内。",
+    "geometryAndMotion": "field 填满字段轨；ghost 保留所在行分配宽度、静止无框、open 起 well；Button 内部 content 槽填满，caption 靠起边、chevron 固定末边，长值省略且 title 可读全文；清空图标与箭头垂直居中，禁用不可激活，无值隐藏；菜单继承触发器字体与密度，采用不透明 reading 表面（缺省回退 surface），surface-in 且收在 anchor 裁剪框内。",
     "extremeData": "同名、无项、上万项虚拟、已选不可见、全部选中、长chip与RTL。",
-    "publicContractFields": "valueId/valueIds/options/appearance/queryPort/clearPolicy/selectionMode/onChoose/onRemove"
+    "publicContractFields": "valueId/valueIds/options/appearance/queryPort/clearPolicy/clearable/clearLabel/selectionMode/onChoose/onRemove"
   },
   {
     "id": "ui.spec.searchbar",
@@ -1650,10 +1650,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "specRef": "docs/architecture/platform/client/ui-system/specs/identity.md#ui.spec.avatar",
     "exports": [
       "Avatar",
+      "AvatarEdit",
       "AvatarGroup"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/data.tsx"
+      "packages/ui/web/src/data.tsx",
+      "packages/ui/web/src/identity.tsx"
     ],
     "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#avatar",
     "platformSupport": [
@@ -1670,7 +1672,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Identity/Presence Owner供事实；Resource Owner管来源；UI管外观",
-    "anatomy": "Image/Fallback/optionalPresence；AvatarGroup有成员槽、总数和完整名单入口。",
+    "anatomy": "Image/Fallback/optionalPresence；AvatarGroup有成员槽、总数和完整名单入口；AvatarEdit组合头像与原上传动作，公共组件负责显隐。",
     "statePolicy": "loading→image/fallback；presence online/offline/unknown来自业务，不凭图片成功判断在线。",
     "invalidCombinations": "圆形真人头像、avatar内发下载请求和解析native路径、online推断、0成员显示“+0”。",
     "lifecycleAndCleanup": "受限display handle交resolver管理；卸载释放；不在Avatar建立remote cache。",
@@ -1680,7 +1682,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "size=inline/list/header/profile；默认 list按角色token。",
       "group=none/overlap/grid；默认 none；overlap必须有总数。"
     ],
-    "geometryAndMotion": "默认圆角由size policy钳制；公共radius接收角色值；导航/目录36px、radius6；group separation ring为结构，不是信任；图到达无尺寸跳变。",
+    "geometryAndMotion": "默认圆角由size policy钳制；公共radius接收角色值；导航/目录36px、radius6；AvatarEdit静息隐藏，hover/focus/active显示，busy保留进度；动作绝对定位，inset6/corner-4，不挤动布局；group separation ring为结构，不是信任；图到达无尺寸跳变。",
     "extremeData": "无名、同名、超长、0成员、超过显示上限、资源过期与恶意图片。",
     "publicContractFields": "entityId/name/resourceView/sizeRole/size/radius/presenceView/groupMembers/maxVisible"
   },
@@ -3795,9 +3797,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "modality=nonmodal；默认固定，modal任务用Dialog。",
       "dismiss=outside/explicit/dirty-aware；默认 outside，dirty-aware保草稿。"
     ],
-    "geometryAndMotion": "稳定anchor collision，normal入出<=4px提案；单scope只一个同组popover；不重复叠影。",
+    "geometryAndMotion": "稳定anchor collision，normal入出<=4px提案；right-bottom/left-bottom对齐定位表面底边；positionAnchor尺寸、滚动与入场动画由renderer跟随，窄窗口约束可见边界；单scope只一个同组popover；不重复叠影。",
     "extremeData": "anchor移动/卸载、文本放大、窗口边、多层popover、input dirty。",
-    "publicContractFields": "popoverId/groupId/anchor/open/purpose/dismissPolicy/focusPolicy/onRequestClose"
+    "publicContractFields": "popoverId/groupId/anchor/open/purpose/dismissPolicy/focusPolicy/onRequestClose；Web positionAnchor只负责定位，trigger保留关闭与焦点语义"
   },
   {
     "id": "ui.spec.tooltip",
@@ -3867,7 +3869,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "UI Overlay Owner管modal；Domain/Draft Owner管后果和提交",
-    "anatomy": "DialogRoot/Title/Description/Body/Footer/Close；ConfirmDialog说明对象、范围、后果。",
+    "anatomy": "DialogRoot/Title/Description/Body/Footer/Close；ConfirmDialog说明对象、范围、后果。公共工具表面统一18px面板、16px内容、12px标题/10px底部内距；无装饰分隔线；36px/8px控件、次操作中性底色、提交主按钮；颜色随UIProvider令牌。",
     "statePolicy": "closed→open→editing/asking→submitting→confirmed/failed；请求关闭先判断dirty/pending；失败保留上下文。",
     "invalidCombinations": "Enter默认批准权限、无title、遮罩丢dirty、关闭先清实体、scroll锁残留。",
     "lifecycleAndCleanup": "window stack/scroll锁成对释放；close不等于cancel business；draft归Task owner。",

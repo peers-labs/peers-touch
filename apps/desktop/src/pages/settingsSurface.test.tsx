@@ -24,6 +24,7 @@ vi.mock('../applets/registry', () => ({ hasSettingsPanel: () => false, getApplet
 vi.mock('../components/common/LanguageSwitcher', () => ({ LanguageSwitcher: () => null }));
 vi.mock('../components/settings/ChatStorageSettings', () => ({ ChatStorageSettings: () => null }));
 vi.mock('../components/settings/RecoverySettings', () => ({ RecoverySettings: () => null }));
+vi.mock('../components/settings/NetworkSettings', () => ({ NetworkSettings: () => <span data-network-adapter /> }));
 vi.mock('../kernel/usePrefetch', () => ({ usePrefetch: () => undefined }));
 vi.mock('./useActiveSettingsStore', () => ({ useActiveSettingsSlice: () => ({}) }));
 
@@ -40,12 +41,17 @@ describe('Settings surface composition', () => {
     // that defines its aliases and gutter. Exercise the real page + SectionHost.
     expect(html).toMatch(/^<div class="sc-settings">/);
     expect(html).toMatch(
-      /<div class="sc-settings__scroll" data-settings-content="true"><div data-pt-section-host="account"/,
+      /<div class="ptc-settings-scroll sc-settings__scroll sk-settings-scroll" data-settings-content="true"><div data-pt-section-host="account"/,
     );
     expect(html).toContain('data-rendered-settings-panel="account"');
     expect(html).not.toContain('data-rendered-settings-panel="models"');
     expect(html).not.toContain('data-rendered-settings-panel="channels"');
-    expect(html.match(/class="sc-settings__scroll"/g)).toHaveLength(1);
+    expect(html.match(/class="ptc-settings-scroll sc-settings__scroll sk-settings-scroll"/g)).toHaveLength(1);
+    // Fixed-height section frames let long content overflow the frame and
+    // swallow the scroll owner's trailing padding.
+    const frameStyle = html.match(/data-section-host-id="account" style="([^"]+)"/)?.[1];
+    expect(frameStyle).toContain('display:block');
+    expect(frameStyle).not.toMatch(/(?:^|;)height:/);
     expect(html).not.toMatch(/<h1|<h2/);
   });
 
@@ -75,5 +81,6 @@ describe('Settings surface composition', () => {
     expect(html).not.toContain('data-settings-section="federation"');
     expect(html).not.toContain('data-rendered-settings-panel="providers"');
     expect(html).not.toContain('data-rendered-settings-panel="federation"');
+    expect(html).not.toContain('data-network-adapter');
   });
 });

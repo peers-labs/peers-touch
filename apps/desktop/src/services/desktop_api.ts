@@ -1207,7 +1207,7 @@ export interface AgentCollaborationStreamPayload {
   data: Record<string, any>;
 }
 
-export interface AgentAuthorityStreamPayload {
+export interface AgentEventStreamPayload {
   streamId: string;
   agentId: string;
   event: string;
@@ -2053,6 +2053,7 @@ export interface UserPreferences {
 
 export interface AccountIdentity {
   id: string;
+  actor_ptid?: string;
   provider: string;
   provider_user_id: string;
   name: string;
@@ -3150,6 +3151,7 @@ export function projectAgentTypedErrorPayload(
     // their complete canonical payload.
     const genericTerminalCode = [
       'AGENT_4001', 'AGENT_4002', 'AGENT_4004', 'AGENT_4009', 'AGENT_5000', 'AGENT_5001',
+      'AGENT_5005',
       'INVALID_SOURCE_STATE',
     ].includes(errorType);
     if (!genericTerminalCode || terminal !== true || retryable !== false
@@ -5109,6 +5111,19 @@ export interface StationDiscoveryResult {
   endpoint_peer_id: string;
   canonical_origin: string;
   entries: StationEntry[];
+}
+
+/** Verified preview only; no registry or active-binding mutation. */
+export interface StationProbeResult {
+  role: 'direct_station' | 'relay';
+  endpoint_peer_id: string;
+  canonical_origin: string;
+  stations: {
+    station_peer_id: string;
+    display_name?: string | null;
+    route_id: string;
+    endpoint_origin: string;
+  }[];
 }
 
 export type LocalStationCandidateSource = 'environment' | 'injected';
@@ -7724,6 +7739,7 @@ export const api = {
     description: string;
     region: string;
     appMode: string;
+    authentication?: ChannelModel.ChannelAppAuthentication;
   }): Promise<ChannelModel.CreateChannelBindingResponse> =>
     invokeRustProtoRequest(
       'channels_create_binding',
@@ -7745,6 +7761,10 @@ export const api = {
       outputMode?: string;
       personalOauthConnectionId?: string;
       accessMode?: string;
+      authentication?: ChannelModel.ChannelAppAuthentication;
+      providerAppId?: string;
+      domain?: string;
+      region?: string;
     },
   ): Promise<ChannelModel.UpdateChannelBindingResponse> =>
     invokeRustProtoRequest(
@@ -7792,6 +7812,7 @@ export const api = {
     appSecret: string;
     domain: string;
     region: string;
+    authentication?: ChannelModel.ChannelAppAuthentication;
   }): Promise<ChannelAppValidation> =>
     invokeRustProtoRequest(
       'channels_validate_app',
@@ -8079,6 +8100,10 @@ export const api = {
     appName: string;
     appDescription: string;
     region: string;
+    authentication?: ChannelModel.ChannelAppAuthentication;
+    jobId?: string;
+    restoreOnly?: boolean;
+    forceLogin?: boolean;
   }): Promise<ChannelProvisioningStart> =>
     invokeRustProtoRequest(
       'channels_start_provisioning',
@@ -8113,6 +8138,17 @@ export const api = {
       ChannelModel.ConfirmChannelProvisioningRequestSchema,
       ChannelModel.ConfirmChannelProvisioningResponseSchema,
       create(ChannelModel.ConfirmChannelProvisioningRequestSchema, input),
+    ),
+
+  continueChannelProvisioning: (input: {
+    sessionId: string; jobId: string; appId: string; appName: string;
+    avatarDataUrl?: string;
+  }): Promise<ChannelModel.ContinueChannelProvisioningResponse> =>
+    invokeRustProtoRequest(
+      'channels_continue_provisioning',
+      ChannelModel.ContinueChannelProvisioningRequestSchema,
+      ChannelModel.ContinueChannelProvisioningResponseSchema,
+      create(ChannelModel.ContinueChannelProvisioningRequestSchema, input),
     ),
 
   cancelChannelProvisioning: (
@@ -8190,6 +8226,7 @@ export const api = {
       status: 'pending' | 'action_required' | 'acknowledgement_pending' | 'cancelling' | 'completed' | 'failed' | 'expired';
       callback_url?: string;
       error?: string;
+      failure?: RustCommandError;
       access_decision?: AccessDecision;
     }>(
       'oauth2_poll_loopback',
@@ -9047,14 +9084,14 @@ export const api = {
       NativeDockBadgeResult
     >('native_dock_set_badge', { unreadConversationCount }),
 
-  nativeWindowApplyAuthSurface: () =>
-    invokeRustDataFromStatus<void, NativeWindowSurfaceResult>(
-      'native_window_apply_auth_surface',
+  nativeWindowApplyAuthSurface: (reducedMotion: boolean) =>
+    invokeRustDataFromStatus<{ reducedMotion: boolean }, NativeWindowSurfaceResult>(
+      'native_window_apply_auth_surface', { reducedMotion },
     ),
 
-  nativeWindowApplyReadySurface: () =>
-    invokeRustDataFromStatus<void, NativeWindowSurfaceResult>(
-      'native_window_apply_ready_surface',
+  nativeWindowApplyReadySurface: (reducedMotion: boolean) =>
+    invokeRustDataFromStatus<{ reducedMotion: boolean }, NativeWindowSurfaceResult>(
+      'native_window_apply_ready_surface', { reducedMotion },
     ),
 
   // ── Station registry (verified Station identity and route picker) ──
@@ -9089,8 +9126,9 @@ export const api = {
   stationBindingComplete: () =>
     invokeRustDataFromStatus<void, StationBindingState>('station_binding_complete'),
 
-  stationAdd: (input: string) =>
-    invokeRustDataFromStatus<{ input: string }, StationDiscoveryResult>('station_add', { input }),
+  stationAdd: (input: string, expectedStationPeerId?: string) =>
+    invokeRustDataFromStatus<{ input: string; expected_station_peer_id?: string }, StationDiscoveryResult>(
+      'station_add', { input, expected_station_peer_id: expectedStationPeerId }),
 
   stationRemove: (stationPeerId: string) =>
     invokeRustDataFromStatus<
@@ -9103,7 +9141,7 @@ export const api = {
     >('station_remove', { station_peer_id: stationPeerId }),
 
   stationProbe: (input: string) =>
-    invokeRustDataFromStatus<{ input: string }, StationDiscoveryResult>('station_probe', { input }),
+    invokeRustDataFromStatus<{ input: string }, StationProbeResult>('station_probe', { input }),
 
   clientMeta: () =>
     invokeRustDataFromStatus<void, ClientMeta>('client_meta'),
@@ -10326,18 +10364,18 @@ export function streamAgentCollaborationEvents(
   return controller;
 }
 
-export function streamAgentAuthorityEvents(
+export function streamAgentEvents(
   agentId: string,
-  onEvent: (payload: AgentAuthorityStreamPayload) => void,
+  onEvent: (payload: AgentEventStreamPayload) => void,
   onError: (error: Error) => void,
 ): AbortController {
   const controller = new AbortController();
   void (async () => {
     let unlisten: (() => void) | undefined;
-    const streamId = `agent-authority-${agentId}-${crypto.randomUUID()}`;
+    const streamId = `agent-events-${agentId}-${crypto.randomUUID()}`;
     try {
       const { listen } = await import('@tauri-apps/api/event');
-      unlisten = await listen<AgentAuthorityStreamPayload>(
+      unlisten = await listen<AgentEventStreamPayload>(
         'agent:event',
         (tauriEvent) => {
           const payload = tauriEvent.payload;
@@ -10842,6 +10880,8 @@ export interface BrowserTabMeta {
   generation: number;
   url: string;
   title: string;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
 }
 
 export type BrowserSessionStatus = 'active' | 'closed' | 'unknown';

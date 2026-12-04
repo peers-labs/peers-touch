@@ -227,6 +227,12 @@ from a missing type or silently substitute it. The OAuth attempt binds the
 exact parent gate ID and OAuth action type, plus device ID, lifecycle
 generation, an attempt-secret hash, and a native credential-delivery public key.
 
+The login gate advertises OAuth when the enabled service has an active provider
+with direct client credentials, or an active GitHub/Google provider with
+`PEERS_OAUTH_BRIDGE_SECRET` configured to verify broker assertions. Broker login
+does not require Station to hold the provider's client secret. Missing verifier
+configuration, disabled services, and disabled providers cannot enable that path.
+
 The final Access Gate decision and OAuth session activation are committed by one
 Station authorization finalizer. It locks the Access Attempt, OAuth Attempt,
 and candidate, requires the current decision to be final `granted`, and creates

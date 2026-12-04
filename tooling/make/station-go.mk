@@ -1,6 +1,10 @@
 # ─── Go Tooling (Station) ────────────────────────────────────────
 
-.PHONY: fmt import vet check format style lint test-unit test-coverage
+.PHONY: fmt import vet check format style lint test-unit test-coverage lark-plugin-tsp
+
+# Optional plugin package; the official SDK is linked into the plugin backend.
+lark-plugin-tsp:
+	LARK_PLUGIN_TSP=1 /bin/bash tooling/plugins/build-lark-plugin.sh "$(if $(OUT),$(OUT),$(CURDIR)/build/plugins/lark)" "$(CURDIR)/apps/station/app"
 
 fmt:
 	cd apps/station/app && go fmt ./...

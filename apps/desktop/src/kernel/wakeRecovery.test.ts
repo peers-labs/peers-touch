@@ -26,6 +26,7 @@ vi.mock('../utils/logger', () => ({
 }));
 
 import { installWakeRecovery, shellIsPainted, wakeRecoveryDeps } from './wakeRecovery';
+import { coverLoading, releaseLoading } from './loadingSurface';
 
 type TauriHandler = (event: { payload?: unknown }) => void;
 
@@ -85,6 +86,36 @@ describe('wake recovery', () => {
       reason: 'screen-lock',
     });
     dispose();
+  });
+
+  it('recognizes the released persistent surface without requiring node removal', () => {
+    document.body.innerHTML = '<div id="root"><main></main></div><div id="pt-boot-fallback"></div>';
+    coverLoading();
+    expect(shellIsPainted()).toBe(false);
+    releaseLoading();
+    expect(document.getElementById('pt-boot-fallback')).not.toBeNull();
+    expect(shellIsPainted()).toBe(true);
+    coverLoading();
+    expect(shellIsPainted()).toBe(false);
+  });
+
+  it('records release-only first paint and recovers a later lost surface on visibility return', async () => {
+    document.body.innerHTML = '<div id="root"><main></main></div><div id="pt-boot-fallback"></div>';
+    coverLoading();
+    const dispose = installWakeRecovery();
+    try {
+      // The real loading owner changes attributes; it retains the HTML node.
+      releaseLoading();
+      await Promise.resolve();
+      coverLoading();
+      document.getElementById('root')!.replaceChildren();
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+      expect(wakeAckMock).toHaveBeenCalledWith({ reason: 'visibility-visible' });
+    } finally {
+      dispose();
+    }
   });
 
   it('registers liveness and preserves a cold boot across native resume', async () => {

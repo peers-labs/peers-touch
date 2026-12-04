@@ -99,6 +99,32 @@ export function craftBatterySource(rootSelector) {
         flag('select-affordance-off-track', describe(trigger));
       if (rtl ? l.left < i.right - 1 : l.right > i.left + 1)
         flag('select-label-overlaps-affordance', describe(trigger));
+      const clear = trigger.closest('.pt-select')?.querySelector('[data-action-id="select.clear"]');
+      if (clear && visible(clear)) {
+        const c = box(clear);
+        if (trigger.contains(clear) || (rtl ? c.left < i.right : c.right > i.left)
+            || c.left < t.left || c.right > t.right
+            || Math.abs((c.top + c.bottom - t.top - t.bottom) / 2) > 1)
+          flag('select-clear-off-track', describe(trigger));
+      }
+      const listbox = document.getElementById(trigger.getAttribute('aria-controls'));
+      if (!listbox || !visible(listbox)) return;
+      const options = [...listbox.querySelectorAll('[role="option"]')].filter(visible);
+      const axes = new Map();
+      options.forEach(option => {
+        const os = cs(option), caption = option.querySelector('.pt-select-option-label');
+        if (['fontFamily','fontSize','fontWeight','fontStyle','lineHeight'].some(key => os[key] !== s[key]))
+          flag('select-option-font-drift', describe(trigger));
+        if (!caption) { flag('select-option-label-track-missing', describe(trigger)); return; }
+        const leading = option.querySelector('.pt-select-option-leading');
+        const key = leading ? Math.round(box(leading).width) : 0;
+        const edge = rtl ? box(caption).right : box(caption).left;
+        if (axes.has(key) && Math.abs(axes.get(key) - edge) > 1)
+          flag('select-option-label-axis-drift', describe(trigger));
+        axes.set(key, edge);
+      });
+      if (listbox.closest('.pt-select-popover')?.querySelector('[data-action-id="select.clear"]'))
+        flag('select-clear-menu-row', describe(trigger));
     });
     root.querySelectorAll('.pt-collapsible').forEach(disclosure => {
       const trigger = disclosure.querySelector(':scope > .pt-collapsible-trigger');
@@ -134,6 +160,24 @@ export function craftBatterySource(rootSelector) {
     const dialogs = [...root.querySelectorAll('.pt-dialog')];
     if (root.matches('.pt-dialog')) dialogs.unshift(root);
     dialogs.forEach(dialog => {
+      if (!visible(dialog)) return;
+      const geometry = cs(dialog);
+      const radius = parseFloat(geometry.getPropertyValue('--pt-dialog-radius'));
+      if (Math.abs(parseFloat(geometry.borderTopLeftRadius) - radius) > .5)
+        flag('dialog-panel-radius', describe(dialog), { expected: radius, actual: geometry.borderTopLeftRadius });
+      dialog.querySelectorAll('.pt-dialog-header,.pt-dialog-footer').forEach(region => {
+        const s = cs(region);
+        if (parseFloat(s.borderTopWidth) || parseFloat(s.borderBottomWidth))
+          flag('dialog-decorative-divider', describe(region));
+      });
+      dialog.querySelectorAll('.pt-button:not(.pt-icon-button):not(.pt-select-trigger):not([data-appearance="identity"])').forEach(button => {
+        if (!visible(button)) return;
+        const s = cs(button), content = button.querySelector('.pt-button-content');
+        if (content && cs(content).color !== s.color)
+          flag('dialog-button-text-override', describe(button), { button: s.color, content: cs(content).color });
+        if (button.dataset.emphasis === 'secondary' && colorAlpha(s.backgroundColor) === 0)
+          flag('dialog-secondary-without-fill', describe(button));
+      });
       const background = cs(dialog).backgroundColor;
       if (!visible(dialog) || colorAlpha(background) < .99) return;
       const context = document.createElement('canvas').getContext('2d');
@@ -311,6 +355,23 @@ export function craftBatterySource(rootSelector) {
           flag('control-outside-frame', describe(btn));
         }
       });
+    });
+
+    // Quick editing covers the retained text slot without changing its box.
+    root.querySelectorAll('.ptc-chat-text[data-editing=true]').forEach(editor => {
+      const slot = editor.querySelector('.ptc-chat-text__slot');
+      const frame = editor.querySelector('.pt-field-frame[data-framing=inline-edit]');
+      if (!slot || !frame || !visible(editor)) return;
+      const sr = box(slot), fr = box(frame);
+      if (Math.abs(sr.width - fr.width) > 1 || Math.abs(sr.height - fr.height) > 1
+        || Math.abs(sr.left - fr.left) > 1 || Math.abs(sr.top - fr.top) > 1) {
+        flag('quick-edit-changes-text-slot', describe(editor));
+      }
+      const input = frame.querySelector('input,textarea');
+      if (input && (cs(input).fontSize !== cs(slot).fontSize
+        || cs(input).fontWeight !== cs(slot).fontWeight)) {
+        flag('quick-edit-changes-typography', describe(editor));
+      }
     });
 
     // C7 — Compact hit-target floor. WCAG 2.5.8 AA minimum is 24 CSS px;
@@ -508,6 +569,18 @@ export function craftBatterySource(rootSelector) {
           }
         });
     })();
+
+    // Avatar editing reveals intent without adding resting chrome or changing
+    // the identity tile. Busy upload feedback is a separate, visible state.
+    root.querySelectorAll('.pt-avatar-edit').forEach(el => {
+      const action = el.querySelector(':scope > .pt-avatar-edit-action');
+      if (!action || el.dataset.busy === 'true') return;
+      const engaged = el.matches(':focus-within,:active')
+        || (matchMedia('(hover:hover)').matches && el.matches(':hover'));
+      const opacity = Number(getComputedStyle(action).opacity);
+      if (!engaged && opacity > 0.01) flag('avatar-edit-visible-at-rest', describe(el), { opacity });
+      if (getComputedStyle(action).position !== 'absolute') flag('avatar-edit-shifts-layout', describe(el));
+    });
 
     // C18 — A ghost Select inside a flat settings row is a quiet action: at
     // rest (closed, not hovered) it paints no fill and no visible border.

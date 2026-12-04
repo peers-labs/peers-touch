@@ -11,6 +11,10 @@
 
 | ID | 决策 | 状态 |
 |---|---|---|
+| UT-D01 | 内建工具定义归同一个静态资产 | accepted |
+| UT-D02 | 文件与进程模块接入既有 fenced executor | accepted |
+| UT-D03 | 后台退出作为资源观察重新准入新 Turn | accepted |
+| UT-D04 | 插件复用原 capability 调度与验证 | accepted |
 | MCA-D14 | Home 工作状态由 Station 投影 | accepted |
 | MCA-D15 | 使用统一能力清单与 Agent 绑定 | accepted |
 | MCA-D16 | Station 管理能力操作，客户端执行本机 MCP | superseded by MCA-D16A |
@@ -28,6 +32,110 @@
 | WE-D06 | 跨 OS 收敛到 ExecutorBackend SPI；Win/mac 目标 runner 后置 REMOTE_CONNECTOR | accepted |
 | WE-D07 | 提权走线下 owner 授权，无对话内提权通道 | accepted |
 | WE-D08 | TerminalSession 双落点同构、Desktop 单面板标注 | accepted |
+
+## UT-D01: 内建工具定义归同一个静态资产
+
+**Status**: accepted
+**Date**: 2026-12-01
+
+### Context
+
+Station 与 Desktop 手写了重复 Schema，已有描述和参数约束漂移。
+
+### Decision
+
+使用[统一工具合同](modern-chat-agent/unified-tool-contracts.md)的静态资产，
+两端消费同一份定义，运行时授权保留原 Owner。
+
+### Rationale
+
+编译期派生可以校验两端一致性，不需要新的目录服务。
+
+### Alternatives Considered
+
+继续分别维护定义会保留漂移；改写签名安装 catalog 会混合两种职责，均拒绝。
+
+### Consequences
+
+静态资产变更需要重新构建消费者，并检查生成投影是否同步。
+
+## UT-D02: 文件与进程模块接入既有 fenced executor
+
+**Status**: accepted
+**Date**: 2026-12-01
+
+### Context
+
+文件与 shell 功能集中在一个大文件中，模块边界不清楚。
+
+### Decision
+
+按[统一工具合同](modern-chat-agent/unified-tool-contracts.md)划分实现模块，
+复用既有 workspace、取消、输出保留与执行回执。
+
+### Rationale
+
+功能分组不改变授权或执行位置，编码任务使用相同工具链。
+
+### Alternatives Considered
+
+单独创建 Coding Agent 或进程权限系统会重复状态和队列，拒绝。
+
+### Consequences
+
+新增文件能力必须覆盖原资源约束；多文件修改不能伪称系统级原子事务。
+
+## UT-D03: 后台退出作为资源观察重新准入新 Turn
+
+**Status**: accepted
+**Date**: 2026-12-01
+
+### Context
+
+TerminalSession 更新只有元数据；已结束 Turn 的 continuation 不执行 Provider。
+
+### Decision
+
+按[统一工具合同](modern-chat-agent/unified-tool-contracts.md)绑定原资源观察，
+经原 FIFO Owner 准入带 typed source 的新 Turn。
+
+### Rationale
+
+保留原成功启动回执，后续退出与响应拥有各自可核查身份。
+
+### Alternatives Considered
+
+唤醒旧终态 continuation 违反终态规则；新增 ToolJob 队列形成平行体系，均拒绝。
+
+### Consequences
+
+需要原资源证明、去重和取消预算规则；队列满时保留观察并有界重试。
+
+## UT-D04: 插件复用原 capability 调度与验证
+
+**Status**: accepted
+**Date**: 2026-12-01
+
+### Context
+
+已有插件执行 helper 只由测试调用，安装元数据不证明真实可执行。
+
+### Decision
+
+按[统一工具合同](modern-chat-agent/unified-tool-contracts.md)将插件适配接入
+原 fenced dispatcher，使用其 manifest、资源授权、取消与回执规则。
+
+### Rationale
+
+内建、Browser、MCP 和插件具有同一类工具执行合同。
+
+### Alternatives Considered
+
+从 Turn 直接调用插件 helper 会绕过 authority 与执行证明，拒绝。
+
+### Consequences
+
+只有真实调度接线和当前版本证明通过的插件才能声明可用。
 
 ## MCA-D14: Home 工作状态由 Station 投影
 

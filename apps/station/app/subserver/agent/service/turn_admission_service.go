@@ -33,6 +33,7 @@ type TurnAdmissionService struct {
 	now                      func() time.Time
 	requestPreflight         func(context.Context, string, *model.ExecuteTurnRequest) (*TurnModelSelection, error)
 	queueCapabilityAuthority queuedCapabilityAuthorityResolver
+	terminalSessions         *TerminalSessionService
 }
 
 type queuedCapabilityAuthorityResolver interface {
@@ -83,6 +84,9 @@ func (s *TurnAdmissionService) AdmitNewConversation(
 	spec NewConversationAdmission,
 	commandPayloadHash string,
 ) (*model.TurnAdmission, bool, error) {
+	if request.GetProcessSource() != nil {
+		return nil, false, invalidToolRequest("process_source is Station-owned")
+	}
 	actorID = strings.TrimSpace(actorID)
 	spec.ConversationID = strings.TrimSpace(spec.ConversationID)
 	if actorID == "" || request == nil ||
@@ -222,6 +226,9 @@ func (s *TurnAdmissionService) Admit(
 	request *model.ExecuteTurnRequest,
 	preferredTurnID ...string,
 ) (*model.TurnAdmission, error) {
+	if request.GetProcessSource() != nil {
+		return nil, invalidToolRequest("process_source is Station-owned")
+	}
 	actorID = strings.TrimSpace(actorID)
 	if actorID == "" || request == nil ||
 		strings.TrimSpace(request.GetConversationId()) == "" ||
@@ -405,83 +412,9 @@ func (s *TurnAdmissionService) Admit(
 				return nil
 			}
 		}
-		var maxSequence uint64
-		if sequenceErr := tx.Model(&persistence.TurnQueueEntry{}).
-			Where("conversation_id = ?", conversation.ID).
-			Select("COALESCE(MAX(queue_sequence), 0)").
-			Scan(&maxSequence).Error; sequenceErr != nil {
-			return admissionInternal("allocate turn queue sequence", sequenceErr)
-		}
-		// The Turn identity exists from enqueue time on; admission only flips
-		// its status. Clients hold the turn id while the request is still
-		// queued and can tail its event stream before execution starts, so
-		// promoting a queue entry never needs a separate identity-resolution
-		// handshake.
-		queuedTurnID := NewTurnID()
-		queuedKey := request.GetClientIdempotencyKey()
-		var capabilityAuthority []byte
-		if s.queueCapabilityAuthority != nil {
-			capabilityAuthority, err = s.queueCapabilityAuthority.CaptureQueuedCapabilityAuthority(
-				tx, actorID, strings.TrimSpace(request.GetClientCapabilitySessionId()),
-			)
-			if err != nil {
-				return err
-			}
-		}
-		queuedTurn := &persistence.AgentTurn{
-			ID:                      queuedTurnID,
-			ConversationID:          conversation.ID,
-			AgentID:                 request.GetAgentId(),
-			ClientIdempotencyKey:    &queuedKey,
-			AdmissionPayloadHash:    payloadHash,
-			AdmittedProviderID:      selection.ProviderID,
-			AdmittedModelID:         selection.ModelID,
-			AdmittedSelectionSource: selection.Source,
-			UserInput:               stringPointerValue(request.GetUserInput()),
-			Status:                  string(domain.TurnStatusQueued),
-			StartedAt:               now,
-		}
-		if createErr := tx.Create(queuedTurn).Error; createErr != nil {
-			return admissionInternal("enqueue pre-created turn", createErr)
-		}
-		entry := &persistence.TurnQueueEntry{
-			ID:                        generateID("queue"),
-			ConversationID:            conversation.ID,
-			AgentID:                   request.GetAgentId(),
-			Ptid:                      actorID,
-			ClientIdempotencyKey:      request.GetClientIdempotencyKey(),
-			AdmissionPayloadHash:      payloadHash,
-			RequestPayload:            frozenPayload,
-			Revision:                  1,
-			QueueSequence:             maxSequence + 1,
-			Status:                    queueStatusPending,
-			AdmittedTurnID:            queuedTurnID,
-			ClientCapabilitySessionID: strings.TrimSpace(request.GetClientCapabilitySessionId()),
-			CapabilityAuthority:       capabilityAuthority,
-			CreatedAt:                 now,
-			UpdatedAt:                 now,
-		}
-		if createErr := tx.Create(entry).Error; createErr != nil {
-			return admissionInternal("enqueue turn", createErr)
-		}
-		if updateErr := tx.Model(conversation).Updates(map[string]interface{}{
-			"queued_turn_count": pendingCount + 1,
-			"version":           nextVersion,
-			"updated_at":        now,
-		}).Error; updateErr != nil {
-			return admissionInternal("update queued turn projection", updateErr)
-		}
-		admission = &model.TurnAdmission{
-			Status: model.TurnAdmissionStatus_TURN_ADMISSION_STATUS_QUEUED,
-			TurnId: queuedTurnID,
-			QueueEntry: queueEntryToProto(
-				entry,
-				uint32(pendingCount+1),
-			),
-			QueueCapacity:       turnQueueCapacity,
-			ConversationVersion: nextVersion,
-		}
-		return nil
+		admission, err = s.enqueueTurnTx(tx, actorID, conversation, frozenRequest, selection,
+			payloadHash, frozenPayload, pendingCount, now)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -768,7 +701,12 @@ func (s *TurnAdmissionService) AdmitNext(
 		if decodeErr := proto.Unmarshal(entry.RequestPayload, &request); decodeErr != nil {
 			return admissionInternal("decode queued turn request", decodeErr)
 		}
-		rejected = verifyQueuedModelSelectionTx(tx, actorID, &entry, &request)
+		if request.GetProcessSource() != nil {
+			rejected = s.validateQueuedProcessSourceTx(tx, actorID, &entry, &request, now)
+		}
+		if rejected == nil {
+			rejected = verifyQueuedModelSelectionTx(tx, actorID, &entry, &request)
+		}
 		if rejected == nil && s.queueCapabilityAuthority != nil {
 			var selectedSessionID string
 			selectedSessionID, rejected = s.queueCapabilityAuthority.ResolveQueuedCapabilityAuthority(
@@ -1246,6 +1184,9 @@ func amendActiveTurnTx(
 	}
 
 	key := request.GetClientIdempotencyKey()
+	if len(candidate.ProcessSource) > 0 {
+		return nil, nil
+	}
 	if candidate.AdmittedProviderID != request.GetProvider() || candidate.AdmittedModelID != request.GetModel() {
 		// An amendment cannot replace the active Turn's admitted model.
 		// Preserve a different selection as its own queued Turn.

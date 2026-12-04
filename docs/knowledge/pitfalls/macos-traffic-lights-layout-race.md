@@ -4,6 +4,10 @@ title: macOS traffic lights must share AppKit's title-bar layout pass
 status: active
 owns:
   - apps/desktop/src-tauri/src/application/traffic_lights.rs
+  - apps/desktop/src-tauri/src/application/window_sizing.rs
+  - apps/desktop/src-tauri/src/application/window_frame.rs
+  - apps/desktop/src-tauri/src/application/window_presentation.rs
+  - tooling/acceptance/gates/station_access/desktop_loading_motion.py
   - apps/desktop/src-tauri/src/interface/tauri_commands/native_surface.rs
   - apps/desktop/src/pages/login/authSurfaceAlignment.test.ts
   - apps/desktop/src/hooks/useWindowSurface.ts
@@ -65,10 +69,51 @@ Verify a cold background launch as well as explicit surface command calls.
 
 A native surface command must read back the standard buttons' hidden state
 after AppKit lays out the window on the main thread. An asynchronous dispatch
-receipt only proves that work was queued. The WebView can still release a
-stalled veil for usability, but that release must leave the last confirmed
-native surface unknown. Native hidden-state readback does not replace the
+receipt only proves that work was queued. The WebView retains the loading
+surface on rejection or a five-second response timeout and offers retry.
+Only native confirmation and destination paint release it; late responses
+cannot confirm a timed-out attempt. Native hidden-state readback does not replace the
 painted-circle and live-resize checks above.
+
+## How to detect loading-paint recurrence
+
+During Auth-to-Ready expansion, AppKit can publish the larger window while
+WebKit still presents the smaller backing picture. A measured frame had a
+784×751 native boundary but only a 606×704 painted canvas; the Logo appeared
+about 89px left and 24px up even though every observed DOM center was correct.
+Changing CSS centering or using AppKit's built-in resize animation did not
+resolve this gap.
+
+WebKit snapshots taken during resizing can also carry an older backing picture
+inside newer snapshot bounds. Centering that entire picture still left one
+dark-theme frame 9.5px left and 2.5px up. Snapshots also omit the loading ring's
+CSS compositor rotation: the DOM transform advanced while every painted ring
+frame remained identical. A refreshed snapshot cover therefore cannot preserve
+the animation. Restoring the compact live WebView to destination dimensions at
+the end also reproduced a final-frame displacement of 500px left and 130px up.
+Prepare destination dimensions before native motion, under the last complete
+HTML picture while the native window is stationary. Remove this preparation
+picture after paint barriers, before starting the spring. Moving the fixed-size
+WKWebView itself still produced a 5.5px displacement in a dark-theme frame:
+WebKit's compositor position changed separately from the native boundary.
+Keep the original WebView frame constant inside a native holder; only AppKit
+moves the holder through four equally resizing margins throughout motion, so
+normal autoresizing at handback needs no backing resize. Timeout and
+cancellation restore the original parent and mask, then remove the holder and
+preparation view and restore the parent background.
+
+The native presentation rule is in Desktop Auth UI Identity §2.1. Verify the
+actual process-owned window pixels during the original login Journey with
+`desktop_loading_motion.py`, as consumed by
+`station-access-desktop-oauth-native-e2e`. Require changing-size frames with the
+original tile centered at native scale and matching blank background samples.
+DOM geometry, a settled screenshot, or a static loading image cannot establish
+those properties. Include opaque loading frames at the final native size,
+before destination content appears; otherwise the handback can drift without
+failing the check. Inspect the ring's painted phase through the same transition,
+not only its DOM transform; the pixel oracle rejects a static ring after
+allowing one pixel of native rounding. A failed paint barrier must restore full HTML
+layout for retry, and an older motion must not restore the newer motion's layout.
 
 ## How to detect perimeter material recurrence
 

@@ -18,6 +18,7 @@ class ChatDashboardSession:
         self.process: subprocess.Popen[str] | None = None
         self.model_access_fixtures: dict[str, dict[str, Any]] = {}
         self.live_provider_fixtures: dict[str, dict[str, Any]] = {}
+        self.personal_provider_policy_fixture: dict[str, Any] | None = None
 
     def start(self) -> None:
         self.process = subprocess.Popen(
@@ -73,6 +74,43 @@ class ChatDashboardSession:
     def delete_fixture(self, provider_id: str) -> None:
         provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
         self.api("provider/delete", {"provider_id": provider_id, "version": provider["version"]})
+
+    def prepare_personal_provider_policy(self) -> dict[str, Any]:
+        """Temporarily enable the original owned-connection recovery fixture."""
+        require(self.personal_provider_policy_fixture is None,
+                "This Suite already prepared the personal Provider policy")
+        original = self.api("policy/get")["policy"]
+        if original["personal_providers_enabled"]:
+            return original
+        # Own uncertain responses before mutation; preserve the AI user allow list.
+        self.personal_provider_policy_fixture = original
+        self.api("policy/set", {**original, "personal_providers_enabled": True})
+        prepared = self.api("policy/get")["policy"]
+        require(prepared["personal_providers_enabled"]
+                and int(prepared["revision"]) == int(original["revision"]) + 1
+                and prepared["ai_user_access"] == original["ai_user_access"],
+                "The original personal Provider policy did not converge")
+        return prepared
+
+    def restore_personal_provider_policy(self) -> None:
+        original = self.personal_provider_policy_fixture
+        if original is None:
+            return
+        require(not getattr(self.runner, "first_turn_provider_fixture", None),
+                "The owned personal Provider must be removed before policy restoration")
+        current = self.api("policy/get")["policy"]
+        if current != original:
+            require(current["personal_providers_enabled"]
+                    and int(current["revision"]) == int(original["revision"]) + 1
+                    and current["ai_user_access"] == original["ai_user_access"],
+                    "Provider policy changed outside this Suite; restore refused")
+            self.api("policy/set", {**current,
+                                   "personal_providers_enabled": original["personal_providers_enabled"]})
+        restored = self.api("policy/get")["policy"]
+        require(restored["personal_providers_enabled"] == original["personal_providers_enabled"]
+                and restored["ai_user_access"] == original["ai_user_access"],
+                "The Suite's personal Provider policy was not restored")
+        self.personal_provider_policy_fixture = None
 
     def prepare_existing_live_provider(self, provider_id: str, key: str, endpoint: str) -> None:
         """Configure after reset and retain only non-secret restoration facts."""
@@ -250,6 +288,7 @@ class ChatDashboardSession:
         for name, restore in (
             ("model access", self.restore_model_access),
             ("live providers", self.restore_live_providers),
+            ("personal Provider policy", self.restore_personal_provider_policy),
         ):
             try:
                 restore()

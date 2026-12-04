@@ -9,55 +9,34 @@
   --channel-muted: var(--pt-secondary);
   --channel-soft: var(--pt-subtle);
   --channel-border: color-mix(in srgb, var(--pt-text) 6%, transparent);
+  --pt-list-well: var(--pt-surface);
+  --pt-list-well-border: var(--pt-card-border);
+  --pt-list-well-radius: 12px;
+  --pt-list-row-y: 11px;
+  --pt-list-row-x: 0px;
+  --pt-list-body-x: 14px;
   color: var(--channel-text);
   min-height: 100%;
   width: 100%;
 }
 
-.pt-channel-provision-modal {
-  --channel-accent: var(--pt-primary);
-  --channel-positive: var(--pt-success);
-  --channel-warning: var(--pt-warning);
-  --channel-danger: var(--pt-danger);
-  --channel-text: var(--pt-text);
-  --channel-muted: var(--pt-secondary);
-  --channel-soft: var(--pt-subtle);
-  --channel-border: color-mix(in srgb, var(--pt-text) 6%, transparent);
-}
-
-.pt-channel button {
-  font: inherit;
-  letter-spacing: 0;
-}
-
-/* Full-bleed Federation column: no centered 920px cap and no extra horizontal
-   padding — the outer settings scroll pane already owns the shared edge gutter,
-   so Channels lines up with every other settings tab. */
-.pt-channel-page-header,
-.pt-channel-main {
+.sc-lark-connection {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: block;
+  padding: 0;
+  text-align: left;
   width: 100%;
 }
 
-.pt-channel-page-header {
-  align-items: flex-end;
-  display: flex;
-  justify-content: space-between;
-  padding-block: 0 18px;
-}
-
-.pt-channel-page-header h1,
 .pt-channel-main h2,
 .pt-channel-main h3,
 .pt-channel-main h4 {
   color: var(--channel-text);
   letter-spacing: 0;
   margin: 0;
-}
-
-.pt-channel-page-header h1 {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.18;
 }
 
 .pt-channel-kicker {
@@ -71,52 +50,15 @@
 
 .pt-channel-main {
   padding-bottom: 40px;
+  width: 100%;
 }
 
-.pt-channel-loading,
-.pt-channel-empty,
-.pt-channel-load-error {
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 340px;
-  text-align: center;
-}
-
-.pt-channel-empty {
-  gap: 10px;
-}
-
-.pt-channel-load-error {
-  gap: 10px;
-}
-
-.pt-channel-load-error > svg {
-  color: var(--channel-warning);
-}
-
-.pt-channel-load-error h2,
-.pt-channel-empty h2 {
-  font-size: 20px;
-}
-
-.pt-channel-load-error p,
-.pt-channel-empty p {
-  color: var(--channel-muted);
-  line-height: 1.5;
-  margin: 0;
-  max-width: 560px;
-}
-
-.pt-channel-empty__relationship,
 .pt-channel-identity__marks {
   align-items: center;
   display: flex;
   gap: 8px;
 }
 
-.pt-channel-empty__relationship > span:nth-child(2),
 .pt-channel-identity__marks > span:nth-child(2) {
   color: var(--channel-muted);
 }
@@ -155,25 +97,10 @@
   height: 44px;
 }
 
-.pt-channel-collection-title {
-  padding-block: 8px 16px;
-}
-
-.pt-channel-collection-title h2 {
-  font-size: 20px;
-}
-
-.pt-channel-collection-title p {
-  color: var(--channel-muted);
-  margin: 7px 0 0;
-}
-
-.pt-channel-connections,
 .pt-channel-managed-list {
   border-block: 1px solid var(--channel-border);
 }
 
-.pt-channel-connection-row,
 .pt-channel-intent-row {
   align-items: center;
   background: transparent;
@@ -190,19 +117,16 @@
   width: 100%;
 }
 
-.pt-channel-connection-row:last-child,
 .pt-channel-intent-row:last-child {
   border-bottom: 0;
 }
 
-.pt-channel-connection-row:hover,
 .pt-channel-intent-row:hover {
   background: var(--channel-soft);
 }
 
-.pt-channel-connection-row:focus-visible,
 .pt-channel-intent-row:focus-visible,
-.pt-channel button:focus-visible,
+.sc-lark-connection:focus-visible,
 .pt-channel summary:focus-visible {
   outline: 2px solid var(--channel-accent);
   outline-offset: 2px;
@@ -739,179 +663,6 @@
   margin-top: 0;
 }
 
-.pt-channel-create {
-  min-height: 480px;
-  padding-block: 8px 28px;
-}
-
-.pt-channel-create.is-dialog {
-  min-height: 0;
-  padding: 0;
-}
-
-.pt-channel-provision-modal .pt-field-frame {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.pt-channel-provision-modal button:focus-visible {
-  outline: 2px solid var(--channel-accent);
-  outline-offset: 2px;
-}
-
-.pt-channel-method-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 220px;
-}
-
-.pt-channel-inline-note {
-  align-items: center;
-  background: var(--channel-soft);
-  border-radius: 8px;
-  color: var(--channel-accent);
-  display: grid;
-  gap: 9px;
-  grid-template-columns: 20px minmax(0, 1fr);
-  min-height: 40px;
-  padding: 7px 10px;
-}
-
-.pt-channel-inline-note b,
-.pt-channel-inline-note small {
-  display: block;
-}
-
-.pt-channel-inline-note b {
-  color: var(--channel-text);
-  font-size: 12px;
-}
-
-.pt-channel-inline-note small {
-  color: var(--channel-muted);
-  font-size: 10px;
-  line-height: 1.35;
-}
-
-.pt-channel-method-summary {
-  color: var(--channel-muted);
-  display: grid;
-  font-size: 11px;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.pt-channel-method-summary > span {
-  align-items: center;
-  display: flex;
-  gap: 7px;
-}
-
-.pt-channel-method-summary svg {
-  color: var(--channel-positive);
-}
-
-.pt-channel-form-note {
-  color: var(--channel-muted);
-  font-size: 11px;
-  line-height: 1.45;
-  margin: 10px 0 0;
-}
-
-.pt-channel-dialog-actions {
-  align-items: center;
-  border-top: 1px solid var(--channel-border);
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-  padding-top: 12px;
-}
-
-.pt-channel-dialog-actions > span {
-  flex: 1;
-}
-
-.pt-channel-form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.pt-channel-form-grid.is-three-columns {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.pt-channel-scan {
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  justify-content: center;
-  margin-inline: auto;
-  max-width: 560px;
-  min-height: 300px;
-  text-align: center;
-}
-
-.pt-channel-scan > p {
-  color: var(--channel-muted);
-  line-height: 1.55;
-  margin: 0;
-}
-
-.pt-channel-qr {
-  background: #fff;
-  border: 1px solid var(--channel-border);
-  border-radius: 8px;
-  padding: 16px;
-}
-
-.pt-channel-result-mark {
-  align-items: center;
-  background: var(--channel-soft);
-  border-radius: 8px;
-  display: flex;
-  height: 64px;
-  justify-content: center;
-  width: 64px;
-}
-
-.pt-channel-result-mark.is-ready {
-  color: var(--channel-positive);
-}
-
-.pt-channel-result-mark.is-warning {
-  color: var(--channel-warning);
-}
-
-.pt-channel-progress {
-  display: grid;
-  gap: 8px;
-  max-width: 420px;
-  text-align: left;
-  width: 100%;
-}
-
-.pt-channel-progress > span {
-  align-items: center;
-  color: var(--channel-muted);
-  display: flex;
-  gap: 8px;
-  min-height: 28px;
-}
-
-.pt-channel-progress > .is-complete {
-  color: var(--channel-positive);
-}
-
-.pt-channel-progress > .is-active,
-.pt-channel-progress > .is-waiting {
-  color: var(--channel-accent);
-  font-weight: 600;
-}
-
-.pt-channel-progress > .is-failed {
-  color: var(--channel-danger);
-}
-
 .pt-channel-panel-header {
   align-items: flex-start;
   border-bottom: 1px solid var(--channel-border);
@@ -1182,20 +933,6 @@
 }
 
 @media (max-width: 720px) {
-  .pt-channel-page-header,
-  .pt-channel-main {
-    padding-inline: 16px;
-  }
-
-  .pt-channel-page-header {
-    align-items: center;
-    min-height: 88px;
-  }
-
-  .pt-channel-page-header h1 {
-    font-size: 24px;
-  }
-
   .pt-channel-identity {
     align-items: start;
     grid-template-columns: auto minmax(0, 1fr);
@@ -1209,10 +946,6 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 14px;
-  }
-
-  .pt-channel-dialog-actions {
-    flex-wrap: wrap;
   }
 
   .pt-channel-workspace__status {
@@ -1260,8 +993,7 @@
     grid-template-columns: 1fr;
   }
 
-  .pt-channel-form-grid,
-  .pt-channel-form-grid.is-three-columns {
+  .pt-channel-form-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1269,19 +1001,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .pt-channel-connection-row,
   .pt-channel-intent-row {
     gap: 10px;
     grid-template-columns: 38px minmax(0, 1fr) 18px;
   }
 
-  .pt-channel-connection-row > .pt-channel-status,
   .pt-channel-intent-row > .pt-channel-row-value {
     grid-column: 2;
     justify-self: start;
   }
 
-  .pt-channel-connection-row > svg,
   .pt-channel-intent-row > svg {
     grid-column: 3;
     grid-row: 1 / span 2;
@@ -1370,9 +1099,4 @@
 .pt-channel-block-button.pt-button {
   width: 100%;
   justify-content: center;
-}
-
-/* Provisioning method switch (replaces antd Tabs). */
-.pt-channel-method-tabs.pt-segmented {
-  margin-bottom: 16px;
 }

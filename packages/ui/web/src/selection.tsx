@@ -1,10 +1,10 @@
 import { Children, isValidElement, forwardRef, useEffect, useId, useRef, useState, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import type { Availability, ChoiceOption, Density } from '@peers-touch/ui-contracts';
 import { nextEnabledIndex } from '@peers-touch/ui-semantics';
-import { Button } from './actions';
+import { Button, IconButton } from './actions';
 import { Icon } from './icon';
 import { TextField } from './fields';
-import { Popover } from './overlays';
+import { Popover, Tooltip } from './overlays';
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {
   indeterminate?: boolean; label?: ReactNode;
@@ -94,22 +94,28 @@ export interface SelectProps<T extends string | number = string> extends Omit<HT
   options: readonly SelectionOption<T>[]; value?: T | readonly T[]; defaultValue?: T | readonly T[];
   onValueChange?: (value: T | T[] | undefined) => void;
   multiple?: boolean; searchable?: boolean; placeholder?: string; label?: string;
-  disabled?: boolean; density?: Density; clearable?: boolean;
+  disabled?: boolean; density?: Density; clearable?: boolean; clearLabel?: string;
   /** field = bordered input box for real forms; ghost = quiet row action
       (transparent at rest, well on hover/open) for flat settings lists. */
   appearance?: 'field' | 'ghost';
   onQueryChange?: (query: string) => void; pending?: boolean; emptyLabel?: string; pendingLabel?: string; createValue?:(query:string)=>T;
 }
-export function Select<T extends string | number>({
+export function Select<T extends string | number>(selectProps: SelectProps<T>) {
+  const {
   options, value: controlled, defaultValue, onValueChange, multiple, searchable, placeholder = 'Select',
-  label, disabled, density, clearable, appearance = 'field', onQueryChange, pending, createValue, emptyLabel = 'No options', pendingLabel, className = '', style,
+  label, disabled, density, clearable, clearLabel = 'Clear selection', appearance = 'field', onQueryChange, pending, createValue, emptyLabel = 'No options', pendingLabel, className = '', style,
   id: controlId, 'aria-label': ariaLabel, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...props
-}: SelectProps<T>) {
-  const [local, setLocal] = useState<T | readonly T[] | undefined>(defaultValue), value = controlled ?? local;
+  } = selectProps;
+  const [local, setLocal] = useState<T | readonly T[] | undefined>(defaultValue);
+  const isControlled = Object.prototype.hasOwnProperty.call(selectProps, 'value');
+  const value = isControlled ? controlled : local;
+  const effectiveDensity = density ?? (appearance === 'ghost' ? 'compact' : 'normal');
+  const hasValue = Array.isArray(value) ? value.length > 0 : value !== undefined && value !== '';
   const accessibleName = label ?? ariaLabel;
   const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [active, setActive] = useState(0);
   const [menuMinWidth, setMenuMinWidth] = useState<number>();
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [menuFont, setMenuFont] = useState<string>();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [created,setCreated]=useState<SelectionOption<T>[]>([]);
   // The dropdown hugs its content but never shrinks below the trigger: a
   // fixed arbitrary px floor would leave a sea of dead space next to short
@@ -117,8 +123,12 @@ export function Select<T extends string | number>({
   // item), measured at open from the live trigger rect.
   const handleOpenChange = (next: boolean) => {
     if (next) {
-      const trigger = rootRef.current?.querySelector<HTMLElement>('.pt-select-trigger');
-      if (trigger) setMenuMinWidth(trigger.getBoundingClientRect().width);
+      const trigger = triggerRef.current;
+      if (trigger) {
+        // Portals inherit the host's typography, not the field's density.
+        setMenuMinWidth(trigger.getBoundingClientRect().width);
+        setMenuFont(getComputedStyle(trigger).font);
+      }
     }
     setOpen(next);
   };
@@ -126,12 +136,15 @@ export function Select<T extends string | number>({
   const list = useRef<HTMLDivElement>(null), id = useId();
   const selected = (v: T) => Array.isArray(value) ? value.includes(v) : value === v;
   const filtered = allOptions.filter(option => !query || (option.searchText ?? readableText(option.label)).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  const setValue = (v: T | T[] | undefined) => { setLocal(v); onValueChange?.(v); };
+  const setValue = (v: T | T[] | undefined) => { if (!isControlled) setLocal(v); onValueChange?.(v); };
   const captions = allOptions.filter(option => selected(option.value));
   const caption = captions.length ? captions.map((option,index) => <span key={option.value}>{index ? ', ' : ''}{option.label}</span>) : placeholder;
-  return <div {...props} ref={rootRef} className={`pt-select ${className}`} data-appearance={appearance} style={style}>
+  return <div {...props} className={`pt-select ${className}`} data-appearance={appearance}
+    data-clearable={clearable || undefined} style={style}>
     <Popover open={open} onOpenChange={handleOpenChange} label={accessibleName} className="pt-select-popover"
-      content={<div className="pt-select-panel" style={menuMinWidth ? { minWidth: menuMinWidth } : undefined} onKeyDown={event => {
+      content={<div className="pt-select-panel" style={{
+        minWidth: menuMinWidth === undefined ? undefined : Math.max(0, menuMinWidth - 2), font: menuFont,
+      }} onKeyDown={event => {
         const fromInput = event.target instanceof HTMLInputElement;
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)
           || (fromInput && (event.key === 'Home' || event.key === 'End'))) return;
@@ -162,12 +175,14 @@ export function Select<T extends string | number>({
                 const values = Array.isArray(value) ? value : [];
                 setValue(selected(option.value) ? values.filter(v => v !== option.value) : [...values, option.value]);
               } else { setValue(option.value); setOpen(false); }
-            }}>{selected(option.value) && <Icon iconId="check" size={14} />}{option.leading}<span>{option.label}</span></button></div>)}
+            }}>{option.leading && <span className="pt-select-option-leading">{option.leading}</span>}
+              <span className="pt-select-option-label">{option.label}</span>
+              <span className="pt-select-option-indicator">{selected(option.value) && <Icon iconId="check" size={14} />}</span>
+            </button></div>)}
           {!filtered.length && <div className="pt-empty">{emptyLabel}</div>}
         </div>
-        {clearable && <Button actionId="select.clear" label="Clear" emphasis="quiet" onActivate={() => setValue(multiple ? [] : undefined)} />}
       </div>}>
-      <Button actionId="select.open" className="pt-select-trigger" density={density ?? (appearance === 'ghost' ? 'compact' : undefined)}
+      <Button ref={triggerRef} actionId="select.open" className="pt-select-trigger" density={effectiveDensity}
         availability={disabled ? { kind: 'disabled', reason: 'Selection is unavailable' } : undefined}
         id={controlId} role="combobox" aria-haspopup="listbox" aria-controls={id} aria-label={accessibleName}
         aria-describedby={describedBy} aria-invalid={invalid} trailing={<Icon iconId="chevron-down" className="pt-select-indicator" />}>
@@ -175,6 +190,16 @@ export function Select<T extends string | number>({
           ? captions.map(option => readableText(option.label)).join(', ') : placeholder}>{caption}</span>
       </Button>
     </Popover>
+    {clearable && hasValue && <Tooltip label={clearLabel} className="pt-select-clear-anchor">
+      <IconButton actionId="select.clear" className="pt-select-clear" iconId="close" iconSize={14}
+        label={clearLabel} title="" emphasis="quiet" density="compact"
+        availability={disabled ? { kind: 'disabled', reason: 'Selection is unavailable' } : undefined}
+        onActivate={() => {
+          setValue(multiple ? [] : undefined);
+          setQuery(''); onQueryChange?.(''); setOpen(false);
+          triggerRef.current?.focus({ preventScroll: true });
+        }} />
+    </Tooltip>}
   </div>;
 }
 /** Stateless cramp criterion: the fully-labelled island collapses to icons

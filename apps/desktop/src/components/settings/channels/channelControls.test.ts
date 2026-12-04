@@ -9,6 +9,10 @@ const provisioningSource = readFileSync(
   new URL('./ChannelProvisioningPanel.tsx', import.meta.url),
   'utf8',
 );
+const bindingSurfaceSource = readFileSync(
+  new URL('../../../../../../packages/ui/composite/src/channels/LarkBindingSurface.tsx', import.meta.url),
+  'utf8',
+);
 const larkSource = readFileSync(
   new URL('./LarkChannelsSettings.tsx', import.meta.url),
   'utf8',
@@ -18,7 +22,7 @@ const stylesheet = readFileSync(
   'utf8',
 );
 
-const panelSources = [managementSource, provisioningSource, larkSource];
+const panelSources = [managementSource, bindingSurfaceSource, larkSource];
 
 describe('channel settings control alignment (peers Select primitive)', () => {
   it('replaces every native select with the peers Select primitive', () => {
@@ -65,7 +69,8 @@ describe('channel settings control alignment (peers field/button primitives)', (
   });
 
   it('backs every text field/area with the peers TextField/TextArea primitives', () => {
-    expect(provisioningSource).toContain('TextField');
+    expect(provisioningSource).toContain('return <LarkBindingSurface');
+    expect(bindingSurfaceSource).toContain('TextField');
     expect(provisioningSource).not.toMatch(/<input/);
     expect(managementSource).toMatch(/import\s*\{[^}]*\bTextField\b[^}]*\}\s*from '@peers-touch\/ui'/);
     expect(managementSource).toMatch(/import\s*\{[^}]*\bTextArea\b[^}]*\}\s*from '@peers-touch\/ui'/);
@@ -82,15 +87,14 @@ describe('channel settings control alignment (peers field/button primitives)', (
     expect(larkSource).toContain('iconId="close"');
   });
 
-  it('keeps only the two full-width navigation cards as bespoke card surfaces', () => {
+  it('keeps native navigation on intent rows and shared connection list rows', () => {
     // Management/provisioning panels have no native buttons left.
     expect(managementSource).not.toMatch(/<button/);
     expect(provisioningSource).not.toMatch(/<button/);
-    // Lark keeps the intent row and the connection collection card — the
-    // prototype models the same rows as custom cards, not peers Buttons.
+    // Whole-row navigation remains native; ListRow owns connection contents.
     expect(larkSource.match(/<button/g)).toHaveLength(2);
     expect(larkSource).toContain('className="pt-channel-intent-row"');
-    expect(larkSource).toContain('className="pt-channel-connection-row"');
+    expect(larkSource).toContain('className="sc-lark-connection"');
   });
 
   it('lets .pt-field-frame own the field box instead of repainting inner inputs', () => {
@@ -102,9 +106,9 @@ describe('channel settings control alignment (peers field/button primitives)', (
 });
 
 describe('channel settings theme alignment (north-star token grammar)', () => {
-  it('binds the local accent variable to the ink primary token in both scopes', () => {
+  it('binds the channel accent to the ink primary token', () => {
     const accentDeclarations = stylesheet.match(/--channel-accent:\s*[^;]+;/g) ?? [];
-    expect(accentDeclarations.length).toBeGreaterThanOrEqual(2);
+    expect(accentDeclarations.length).toBeGreaterThanOrEqual(1);
     for (const declaration of accentDeclarations) {
       expect(declaration).toContain('var(--pt-primary)');
     }

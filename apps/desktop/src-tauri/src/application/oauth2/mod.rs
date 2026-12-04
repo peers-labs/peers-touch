@@ -8,7 +8,7 @@ use crate::contracts::{
 };
 use crate::domain::crypto::{aes_gcm_decrypt, aes_gcm_encrypt, hkdf_sha256};
 use crate::domain::storage::key_management::KeyProvider;
-use crate::error::{AppResult, ErrorCode};
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::infrastructure::auth_identity;
 use crate::infrastructure::i18n::I18nService;
 use crate::infrastructure::session_store::{self, PersistedSession, SessionSource};
@@ -134,7 +134,7 @@ struct OAuthConnectionRevisionSnapshot {
 struct LoopbackSessionState {
     status: String,
     callback_url: Option<String>,
-    error: Option<String>,
+    error: Option<AppError>,
     access_decision: Option<Value>,
     created_at: i64,
     completed_at: Option<i64>,
@@ -331,6 +331,24 @@ fn update_loopback_session(
     callback_url: Option<String>,
     error: Option<String>,
 ) {
+    set_loopback_session(
+        session_id,
+        status,
+        callback_url,
+        error.map(|message| AppError {
+            code: ErrorCode::InternalError,
+            message,
+            details: None,
+        }),
+    );
+}
+
+fn set_loopback_session(
+    session_id: &str,
+    status: &str,
+    callback_url: Option<String>,
+    error: Option<AppError>,
+) {
     if let Ok(mut sessions) = loopback_sessions().lock() {
         if let Some(item) = sessions.get_mut(session_id) {
             item.status = status.to_string();
@@ -373,7 +391,11 @@ fn request_loopback_cancellation(session_id: &str) -> Result<bool, String> {
         return Ok(true);
     }
     item.status = "cancelling".to_string();
-    item.error = Some("cancelled".to_string());
+    item.error = Some(AppError {
+        code: ErrorCode::InternalError,
+        message: "cancelled".to_string(),
+        details: None,
+    });
     Ok(false)
 }
 
@@ -452,7 +474,11 @@ fn expire_loopback_sessions(
                 return None;
             }
             session.status = "expired".to_string();
-            session.error = Some("authorization timeout".to_string());
+            session.error = Some(AppError {
+                code: ErrorCode::InternalError,
+                message: "authorization timeout".to_string(),
+                details: None,
+            });
             session.access_decision = None;
             session.completed_at = Some(now);
             Some(session_id.clone())
@@ -3057,16 +3083,16 @@ pub fn oauth2_start_loopback(
                         }
                     }
                     Err(err) => {
-                        let err_message = err
-                            .error
-                            .as_ref()
-                            .map(|e| e.message.clone())
-                            .unwrap_or_else(|| "save oauth callback failed".to_string());
-                        update_loopback_session(
+                        let failure = err.error.unwrap_or_else(|| AppError {
+                            code: ErrorCode::InternalError,
+                            message: "save oauth callback failed".to_string(),
+                            details: None,
+                        });
+                        set_loopback_session(
                             &session_id_for_thread,
                             "failed",
                             Some(callback_url.clone()),
-                            Some(err_message),
+                            Some(failure),
                         );
                         message = i18n.resolve_key(&lang, "oauth", "oauth.callback.saveFailed");
                     }
@@ -3147,13 +3173,13 @@ pub fn oauth2_poll_loopback(
     let mut completed = false;
     let mut callback_url: Option<String> = None;
     let mut status = "pending".to_string();
-    let mut error: Option<String> = None;
+    let mut failure: Option<AppError> = None;
     let mut access_decision: Option<Value> = None;
     if let Ok(mut sessions) = loopback_sessions().lock() {
         if let Some(item) = sessions.get(session_id) {
             status = item.status.clone();
             callback_url = item.callback_url.clone();
-            error = item.error.clone();
+            failure = item.error.clone();
             access_decision = item.access_decision.clone();
             if item.status == "completed"
                 || item.status == "action_required"
@@ -3181,7 +3207,8 @@ pub fn oauth2_poll_loopback(
             "completed": completed,
             "status": status,
             "callback_url": callback_url,
-            "error": error,
+            "error": failure.as_ref().map(|error| &error.message),
+            "failure": failure,
             "access_decision": access_decision,
         }),
     )
@@ -3753,6 +3780,44 @@ mod tests {
         assert_ne!(first, second);
         assert!(first.starts_with("lp-"));
         assert_eq!(first.len(), 3 + 48);
+    }
+
+    #[test]
+    fn loopback_failure_preserves_station_code_and_clears_on_completion() {
+        let session_id = next_loopback_session_id().expect("session ID");
+        loopback_sessions()
+            .lock()
+            .unwrap()
+            .insert(session_id.clone(), LoopbackSessionState::default());
+        set_loopback_session(
+            &session_id,
+            "failed",
+            None,
+            Some(AppError {
+                code: ErrorCode::Conflict,
+                message: "oauth email is already used by another actor".to_string(),
+                details: Some(json!({ "error_code": 10006 })),
+            }),
+        );
+        let failure = loopback_sessions()
+            .lock()
+            .unwrap()
+            .get(&session_id)
+            .unwrap()
+            .error
+            .clone()
+            .unwrap();
+        assert_eq!(failure.code, ErrorCode::Conflict);
+        assert_eq!(failure.details.unwrap()["error_code"], 10006);
+
+        update_loopback_session(&session_id, "completed", None, None);
+        assert!(loopback_sessions()
+            .lock()
+            .unwrap()
+            .remove(&session_id)
+            .unwrap()
+            .error
+            .is_none());
     }
 
     #[test]

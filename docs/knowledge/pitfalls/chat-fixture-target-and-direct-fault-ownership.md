@@ -127,8 +127,11 @@ revisions and Key Exchange pools. Leaving a head behind makes the clean
 Mobile fixture see an existing backup and correctly refuse to overwrite it.
 
 The Agent lifecycle Suite resets disposable Actors before its first launch.
-The original Chat profile/models/topics/conversation/layout/workspace Suites use
-the same preparation reset, rather than relying on an ambient retained seed.
+The original Chat profile/models/topics/conversation/layout/workspace Suites and
+first-turn Journey use the same preparation reset, rather than relying on an
+ambient retained seed. First-turn previously resolved an existing Alice identity
+but launched an ephemeral client with no matching seed. Login retained its session,
+while identity continuity correctly refused the new key and no Turn was submitted.
 Its verified Actor Manifest reset policy selects isolated, run-owned identity
 storage; the native product creates and registers the new canonical key.
 It must not import a retained seed after resetting its Station continuity root.

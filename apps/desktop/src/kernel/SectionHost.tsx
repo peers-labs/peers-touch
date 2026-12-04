@@ -107,7 +107,6 @@ const SectionFrame = memo(function SectionFrame({
       style={{
         contentVisibility: isActive ? 'visible' : 'hidden',
         display: isActive ? 'block' : 'none',
-        height: '100%',
       }}
     >
       <SectionActivityProvider active={isActive} sectionId={descriptor.id} surfaceId={surfaceId}>

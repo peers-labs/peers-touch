@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Select, Tag, theme } from 'antd';
+import { Button as PtButton, TextArea } from '@peers-touch/ui';
 import { Flexbox } from 'react-layout-kit';
 import { useTranslation } from 'react-i18next';
 import { ArtifactTextReader } from '../ArtifactTextReader';
@@ -442,34 +443,25 @@ export function DocumentArtifactPanel() {
               </Button>
             </Flexbox>
           ) : null}
-          <textarea
+          <TextArea
             data-pt-artifact-editor
+            aria-label={t('chat.artifact.edit.save')}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            style={{
-              width: '100%',
-              minHeight: 240,
-              resize: 'vertical',
-              border: `1px solid ${token.colorBorder}`,
-              borderRadius: token.borderRadius,
-              padding: 8,
-              fontFamily: 'monospace',
-              fontSize: 13,
-            }}
+            rows={12}
           />
           <Flexbox horizontal gap={8} justify="flex-end">
-            <Button size="small" onClick={() => setEditing(false)}>
+            <PtButton actionId="artifact.edit.cancel" density="compact" emphasis="secondary"
+              onActivate={() => setEditing(false)}>
               {t('chat.artifact.edit.cancel')}
-            </Button>
-            <Button
-              size="small"
-              type="primary"
-              loading={busy}
-              onClick={handleSaveEdit}
+            </PtButton>
+            <PtButton actionId="artifact.edit.save" density="compact" emphasis="primary"
+              execution={busy ? 'pending' : 'idle'}
+              onActivate={handleSaveEdit}
               data-pt-artifact-edit-save
             >
               {t('chat.artifact.edit.save')}
-            </Button>
+            </PtButton>
           </Flexbox>
         </Flexbox>
       ) : (

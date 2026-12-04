@@ -313,6 +313,14 @@ channel_operation!(
     "channels.provisioning.pollFailed"
 );
 channel_operation!(
+    continue_provisioning,
+    channel::ContinueChannelProvisioningRequest,
+    channel::ContinueChannelProvisioningResponse,
+    "/channel/provisioning/continue",
+    "channels.provisioning.continueRequestInvalid",
+    "channels.provisioning.continueFailed"
+);
+channel_operation!(
     confirm_provisioning,
     channel::ConfirmChannelProvisioningRequest,
     channel::ConfirmChannelProvisioningResponse,

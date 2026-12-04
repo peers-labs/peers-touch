@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-12-03
-covered_docs_hash: c8f745a741616c9b054fc39f8fde6c7cb5e58e001d66339c5e1ff640f91b99c1
+covered_docs_hash: 586233edd10808a6189bf7d7420878d39af00df588bf8d4293fd7251a1a09859
 
 covered_docs:
   - AGENTS.md

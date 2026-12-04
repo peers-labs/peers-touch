@@ -1,5 +1,51 @@
 # Desktop Runtime Projections
 
+The existing Agent stream adapter transports domain events for the bounded
+Agent stream set owned by `agent-capability`, with the selected Agent first.
+The Station POST subscription flushes its connection frame, each replayed or
+live original event and idle heartbeats through the existing HTTP response
+owner. Write or flush failure closes that subscription; a successful subscription
+command alone does not prove that the native listener received an event.
+Its callbacks are fenced by Actor, Station, Session epoch and runtime generation.
+Turn started/completed/failed/cancelled events and stream connection emit only a
+typed Topic invalidation. `agent-topic` owns the ensuing authoritative Topic,
+message, queue and artifact reads for the current selection. It retains one
+flight per Agent/generation; an invalidation during that flight requires one
+trailing read. Selection and Session changes retire pending reads. Reconciliation
+never creates a user message, admits execution or uses notification text as an
+answer. The existing `chatRuntime` reading owner discovers synchronized Turn
+identities and reads their original ordered events. Periodic reconciliation
+remains the dropped-event backstop; components do not acquire another stream.
+
+The original reading owner retains every event and sequence while publishing
+text and unchanged-row events within one paint budget. Thinking and progress
+bursts cannot invalidate the reading tree for each event. Changed reading rows,
+attempt/lifecycle boundaries and replay fences flush the preceding buffer.
+
+The background-process follow-up interaction contract is:
+
+```yaml
+surface: desktop.agent.chat
+scenario: original background process exits after its producing Turn
+given:
+  - current Topic has the original command receipt and an authenticated Session
+when:
+  - Station admits and completes the original process-exit follow-up Turn
+then:
+  - the current Topic discovers the new reply through lifecycle invalidation
+  - original ordered reading displays its original output without a user send
+  - completion during an older read triggers one trailing authoritative read
+visual_invariants:
+  - established Topic actions, composer draft and reading surface remain mounted
+forbidden:
+  - waiting for the periodic timer as the only discovery path
+  - creating a synthetic user message, reply, admission or execution status
+  - committing another Actor, Station, Session or retired selection callback
+evidence:
+  - agentTopicRuntime and agentCapabilityRuntime regression tests
+  - original U05 fresh exit reply assertions and native screenshots
+```
+
 The original Portal Store owns child-execution inspection. Opening a parent
 delegation updates the visible view before its authorized child read. It checks
 the original parent ToolCall, real child Conversation parent, page owner and
@@ -73,8 +119,14 @@ Topic model selection renders the original complete override or the exact
 account default, preserving inheritance and unavailable selections. Catalog
 suggestions cannot replace either choice. The original Turn Admission owner
 freezes the effective tuple; later account/Topic changes affect later Turns.
-`agentTopics` model mutations retain their Conversation CAS and account/reset
-fence. The chat Store clears accepted composer content only at its submitted
+`agentTopics` model mutations retain the accepted Conversation version, update
+time and complete override under their account/reset fence. The existing Topic
+runtime immediately projects an advancing selected Topic revision into the chat
+Store without reloading history. Older revisions, foreign selections and retired
+subscriptions cannot overwrite the accepted command version. Native Conversation
+updates omit untouched fields and retain explicitly supplied empty values in
+the request. Station owns their mutation semantics.
+The chat Store clears accepted composer content only at its submitted
 Topic and draft revision; newly selected Topics, later edits and new attachment
 references survive. Draft promotion carries the revision with the original
 text/references, and old session/reset callbacks cannot update the new scope.
@@ -215,11 +267,13 @@ Inside `desktop-web`, long-lived runtimes own projection freshness:
 | `socialRealtime` | Friendship, contact, profile, presence, and Social notification projections |
 | `momentsRuntime` | Moments HOME / Public / Circles projection bootstrap, periodic reconciliation, and actor-scoped reset; Page merges acquired HOME/Public windows into one timeline |
 | `agent-capability` | Provider, model, Agent, applet, MCP, Skill, Tool, and versioned Commands & Skills snapshot bootstrap |
-| `agent-topic` | Selected Agent topic/message bootstrap, historical Turn attribution readback, Agent-switch refresh, and periodic reconciliation |
+| `agent-topic` | Selected Agent topic/message bootstrap, lifecycle invalidation, historical Turn attribution readback, Agent-switch refresh, and periodic reconciliation |
 | `agent-tool` | Station-authored ToolCall proposal, approval-decision, and result projections; user decision-intent submission through Desktop Rust |
 | `home` | Station-authored Home projection bootstrap, actor-scoped reset, exact recent-conversation handoff, and periodic reconciliation |
 | `evaluation` | Station-authored benchmark, dataset, case, run, result, metrics, and recovery projection; actor-scoped reset, event consumption, and periodic reconciliation |
 | `x-config` | App-scoped signed snapshot cache, secure rollback watermark, bounded foreground refresh, non-authoritative Station suggestions, and non-executable release metadata |
+| `stationConnection` store | Local Station identity, binding, active route, and realtime connection projection from native registry reads and kernel events |
+| `federation` | Authenticated profile and Federation context reads, invalidation on Session or projected Station identity changes, and visible Network reconciliation |
 | `notification` store | Notification list, unread counts, notification presentation state |
 | `navigationBadges` | Cross-surface unread and badge projection |
 | Page components | Rendering, selection, local interaction state only |
@@ -262,6 +316,21 @@ Every business state change visible in Desktop must have two update paths:
 
 If a feature only refreshes on component mount, tab switch, or button click, the implementation is incomplete.
 
+Station registry reads replace the local Station projection even when the
+Station-switch event was missed. A changed identity, including unbinding,
+clears the previous Station's realtime observations. Reads started before a
+known Station or Session change cannot replace the new projection; a failed
+read retains the last successful snapshot in the same scope.
+
+Federation reconciliation first awaits the Station registry read. The
+Federation runtime observes the resulting Station identity and clears its
+profile, contexts, and actor Station directory when that identity changes.
+This invalidates pending Federation responses before new reads begin.
+Only an authenticated session with an active Station starts those reads;
+runtime teardown also prevents a pending Station read from starting them later.
+The visible Network surface requests observation interest, and the runtime
+owns the 30-second reconciliation timer and releases it while hidden.
+
 ## 4. Social Runtime Contract
 
 `messaging` is the only Desktop Web owner of Chat projection freshness after
@@ -302,6 +371,10 @@ login:
 - keep UI components as pure readers of the owning stores whenever possible.
 
 Chat/Messaging event consumption (messages, receipts, typing, mutations, group membership, group federation, conversation settings, cold resync) has been extracted to the `messaging` runtime (see §4.x Messaging Runtime Contract below).
+
+The group member projection reads the current Actor's nickname from that
+Actor's MemberSettings. Other members retain their roster nicknames. An empty
+MemberSettings nickname clears the current Actor's projected nickname.
 
 Thread reply identity is projected from `socialChat.threadMessages`, independently
 of the top-level timeline in `socialChat.messages`. The message summary and Thread
@@ -474,6 +547,12 @@ interface RuntimeDescriptor {
   observations. Call truncation remains explicit and cannot qualify replay provenance.
 - `install` runs once at boot. `bootstrap` runs once per `(actorId, runtime)` pair; the registry guards against duplicate concurrent bootstraps via per-runtime sequence numbers.
 - `app`-scope runtimes (social, moments) do not depend on the active actor at install time; their data either is identity-independent, is itself the source of truth for the active actor, or observes authenticated actor edges through its own bridge logic.
+- `channel` is app-scoped and observes authenticated actor changes through the
+  session bridge. The app runtime registers it, installs it in the deferred
+  projection lane and tears it down on application shutdown. It owns connection
+  list/detail freshness, foreground recovery and periodic reconciliation.
+  Successful connection mutations await a fresh authoritative read after any
+  older in-flight snapshot; pages only render the store and select connections.
 - `settings` is `session`-scoped. Its L1 projections (active account, Agents) are Station-owned; its L2 personalization (language, chat shortcut, provider list filter) is read from the identity-scoped `config.preference` storage per authenticated actor and reset to identity-independent defaults on teardown. See [Client Settings Ownership](../../architecture/platform/client/settings-ownership.md).
 
   The session owner carries the canonical Station PeerID from completed native
@@ -551,12 +630,43 @@ interface PageDescriptor {
 | `shell` | `main.tsx → bootstrap()` start | `main.tsx` |
 | `identity` | account picker / OAuth / restore | `useAppLifecycle` |
 | `runtime:critical` | authenticated actor accepted | `useAppRuntime` (`installAuthenticatedCriticalRuntimes`) |
-| `firstPaint` | critical runtime bootstrap completes | `App.tsx` / `ReadyView` |
+| `firstPaint` | Ready view code and critical runtime bootstrap complete | `App.tsx` / `ReadyView` |
 | `runtime:idle` | install non-critical session-scope runtimes | `App.tsx` (`scheduleIdle → installIdleRuntimes`) |
 | `pages:prewarm` | mount `preload: 'idle'` pages off-frame | `PageHost` |
 | `steady` | runtimes own their own reconcile timers | each runtime |
 
 Each phase is observable via `kernel/boot.ts → markPhaseStart/End` (logged through the unified `log.info('boot', ...)` channel) so cold-start cost is measurable in dev console.
+
+The initial App module does not import the authenticated Ready tree. Its
+`useReadyView` hook loads that code when identity enters Ready; code and critical
+runtime readiness must both settle before App projects the Ready target.
+Loading code does not mount pages or acquire business runtime ownership.
+An interrupted identity edge or a timed-out load cannot publish its late result.
+Load failure or the thirty-second load deadline uses the existing HTML error
+and retry surface. The original initial React bootstrap watchdog is unchanged.
+The accepted component identity stays stable across ordinary shell updates;
+PageHost and page descriptors continue to own page lifetimes.
+
+The HTML loading surface survives React's initial commit. `useWindowSurface`
+retains it during identity, code-loading and critical-runtime checks, then asks the native
+sizing owner for the resolved Auth/Ready target. Native motion preserves the
+outer-frame center and confirms geometry and chrome before the destination
+mounts. Loading exits after that destination commits and receives a paint
+opportunity. `ReadyView` continues to own `firstPaint`; loading visibility never
+decides identity or runtime readiness. See Auth Desktop §2.1 for geometry,
+motion and size-memory invariants.
+
+The pre-bundle document and Auth prototype use the same `bootSurfaceHtml`
+presentation with the original app icon. The Logo itself stays at the content
+center; the loading indicator sits below it without moving that center.
+`loadingSurface` owns cover/release state. Wake recovery reads that state and
+observes release attributes instead of requiring the retained HTML node to
+disappear. Installing recovery starts a new first-paint observation from the
+current document.
+Automatic HTML error listeners may show startup errors only while that surface
+still covers the destination. After release they retain diagnostic logging;
+the runtime error listeners own ongoing error observations. Explicit
+`failLoading` still covers and presents an actual transition failure with retry.
 
 Initial module loading is owned by this boot pipeline. Native resume recovery
 must wait until the renderer has registered its wake listener and acknowledged

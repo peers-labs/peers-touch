@@ -7,6 +7,8 @@ owns:
   - packages/ui/web/src/selection.tsx
   - packages/ui/web/src/navigation.tsx
   - packages/ui/web/src/styles.css
+  - packages/ui/composite/src/chat/ChatTextEditorSurface.tsx
+  - packages/ui/composite/src/chat/chat-text-editor.css
   - packages/prototypes/shared/ui-system/DesignDirections.tsx
   - packages/prototypes/shared/ui-system/design-directions.css
   - tooling/scripts/ui-system/craft-battery.mjs
@@ -97,6 +99,19 @@ assert Return and the addressed reading anchor are fully visible through
 their clipping ancestors and hit-testable before clicking.
 
 ### Settings choice and phase surfaces
+
+The 2026-12-03 Lark screenshot showed that sharing a component name did not
+guarantee its appearance: the prototype still privately repainted Dialog
+while production inherited the older geometry. A broad account `span`
+selector also changed the primary button's text to secondary gray.
+Dialog geometry and its field/button recipe now live in peers-ui and
+the token package; the prototype override was removed. Account metadata
+selectors address only their direct text children. Cancel, Back and login
+entry use filled Secondary buttons; final commitment uses Primary.
+The battery rejects Dialog dividers, radius drift, unfilled Secondary
+actions and child text color overriding the Button. Exercise the actual
+portaled dialog as the battery root in both themes; compare prototype and
+native screenshots, not just imported component names.
 
 The follow-up MCP screenshot exposed a chevron stuck immediately after its
 short caption and a page-owned native disclosure marker. `space-between`
@@ -194,6 +209,22 @@ craft battery measure the actual arrow edge and label bounds, including RTL.
 Check short/long/selected/empty values and expanded panels at wide and narrow
 sizes; never repair this through Settings-specific `.pt-*` overrides.
 
+The 2026-12-04 Lark detail exposed another shared Select defect: the selected
+check preceded its label, the compact trigger and portaled options inherited
+different typography, and Clear was rendered as an extra menu row. Select
+now places an independent clear action inside the field before the chevron,
+reserves its caption space, and puts option checks in a fixed trailing lane.
+The popup copies the live trigger font because its portal has a different
+ancestor. Controlled `undefined` is an empty value, not a fallback to a stale
+local selection. Component tests cover clearing, disabled and numeric-zero
+values, multi-select, keyboard activation and query reset. The existing craft
+battery checks clear geometry, option fonts, label axes and the retired menu
+row; verify field/ghost, long labels, both themes and narrow bounds.
+WebKit under-sized the flex option's intrinsic CJK width even when Chromium
+kept the short language label on one line. Option label and check now use
+explicit grid tracks; verify short language labels in WebKit as well as
+bounded long labels before the native installation.
+
 ### Embedded writing insets and expanded bounds
 
 The 2026-11-15 Desktop composer put its caret against the curved upper-left
@@ -235,6 +266,17 @@ node tooling/scripts/ui-system/evaluate-specimens.mjs \
 
 rollup must be `OBSERVED`. A human-only screenshot pass cannot replace the
 gate: focus-state defects are invisible in static screenshots.
+
+### Quick text editing must retain the reading slot
+
+Group-name editing replaced a short title with a normal form field, changing
+height, weight and adjacent metadata. The fix uses the public `inline-edit`
+framing over a retained text slot. That framing removes normal form minimums
+and inherits typography; it must not override the host's allocated height.
+Leading icons, action tracks and canonical-name metadata retain their geometry.
+Compare root and next-row rectangles before editing, after long input and after
+Escape, in both themes and narrow layouts. The craft battery also compares the
+focused frame to its retained slot and checks identical typography.
 
 ## Crosswalks
 

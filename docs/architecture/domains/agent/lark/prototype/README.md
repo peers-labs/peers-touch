@@ -1,99 +1,78 @@
 # 飞书助手 — 原型
 
-> **Status**: pending-review
-> **Version**: v1.6
-> **Created / Updated**: 2026-10-18
+> **Status**: agent-admitted（真实生产接入证据仍未完成）
+> **Version**: v1.9
+> **Created**: 2026-10-18 · **Updated**: 2026-12-04
 > **Owner**: Agent / Channel
 
-## 原型位置
+## 本轮绑定界面
 
-实现位于 `packages/prototypes/desktop/shell/src/LarkChannels.tsx`，
-样式位于同目录 `LarkChannels.css`。原型复用 Desktop Shell、全局 Settings
-和现有 LobeUI，不创建独立站点或 Portal 卡片。
+新增和更换应用认证的唯一呈现在 `packages/ui/composite/src/channels/LarkBindingSurface.tsx`。
+当前原型宿主为
+`packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx`，
+由北极星设置中的 `ChannelsSections.tsx` 挂载；宿主只提供模拟状态与动作。
+生产宿主为 `apps/desktop/src/components/settings/channels/ChannelProvisioningPanel.tsx`，
+名单新增和详情更换入口均调用它，认证、校验与任务动作由 `useLarkBinding.ts` 接线。
+完整界面登记在总账的 `desktop-lark-binding`，源码确认以该记录为准。
 
-入口为 `Settings → Channels → Lark`，审阅 query 为 `?state=lark-settings`。
-`Bots` 与 `Lark` 是同级入口；Message Publishing 只作为底层复用框架。
+入口为 Frontend Eles → 桌面原型 → 设置 → 通道 → 飞书。
+旧 Desktop Shell 的 `LarkChannels.tsx` 不作为本次新增 Dialog 的视觉或接线依据。
+连接名单、默认响应 Agent、会话偏好、自动化和个人授权仍由
+[交互合同](../experience-contract.md)约束；本轮只调整应用绑定。
 
-## 交互模型
+当前账号与切换入口置于应用来源之前；新建／已有应用使用等宽分段。
+新建应用的头像与名称组成同一行，头像右下角复用公共 FilePicker 的编辑样式，
+自定义图片存在时才显示恢复默认。其余表单为同一 Field 列，间隔 16px。
+Dialog 固定为 480×480px，均受公共视口上限约束。
+账号与 Tab 位于公共 Dialog 的固定说明区；标题、账号、Tab 与 footer 均不随字段、校验、
+错误或内容滚动移动，长内容只在 body 中滚动。
+认证方式独立选择 App Secret 或 Client Assertion，后者不收取 Secret 或短期 token。
+账号行的登录按钮打开公共 Dialog 的二维码辅助卡片；宽窗口位于母卡片右侧，
+顶底边均对齐。窄窗口覆盖同一边界并可返回原表单。收起辅助卡片不取消登录，
+再次打开沿用同一码；手机确认和账号读取继续在浮层反馈，登录完成后自动收起。
+扫码完成后隐藏二维码；准备应用、等待管理员、等待身份、重新授权、
+就绪、失败、过期和取消分别给出可执行动作。等待身份时保留 App ID，
+不能显示绑定成功。关闭后销毁本轮字段，再次打开从空值开始。
+详情更换入口预填当前平台、App ID 与认证方式，Secret 留空；检查后只更新当前连接。
+等待管理员审批时提供“重新检查”，继续当前应用，不再次创建。
 
-原型呈现 `connections[] + selectedConnectionId` 的名单/详情模型：
+## 运行与场景
 
-1. 空名单或页面头部点击 `Add Lark connection` 后保留当前页面，打开居中 Dialog；
-   每次打开都创建新的空白会话，不恢复上次输入。
-2. Dialog 使用“创建托管应用 / 使用已有应用”Tab 直接切换表单，不再为方式选择
-   单独占用一步或渲染大卡片；托管应用提交后才进入扫码状态。两种方式都只取得
-   应用身份并生成同一种 Lark Connection。
-3. 新连接不携带 Agent。进入详情后才按需配置默认响应 Agent；会话 Agent 是更下游
-   的路由覆盖，不参与应用绑定和能力校验。
-4. 名单展示所有独立连接、默认身份和运行状态；点击进入选中详情。
-5. 每个详情用一个紧凑工作区承载可选默认响应 Agent、连接状态、应用身份、路由、自动化、
-   授权和测试消息；宽屏双列、窄屏单列，不再使用大型绑定示意区。
-6. 高级能力按用户意图进入聚焦页面，并返回该连接的可管理对象：
-   - 会话 Agent：创建、编辑、暂停、恢复、删除和刷新后草稿恢复。
-   - 自动化：创建、编辑、试运行、最近投递、暂停、恢复、删除和草稿恢复。
-   - 个人 Lark：授权中、身份读回、过期、重连和确认撤权。
-   - 已有应用：字段校验、能力检查、自动修复、新增连接或确认替换。
-   - 测试消息：接收人、文本、发送中、送达、失败与重试。
-7. 连接级操作包含新增、设为默认、暂停、恢复、打开会话、活动诊断和确认删除。
+从本 worktree 执行 `make -w run-prototype`，使用命令实际输出的地址。
+本轮入口为 `http://localhost:3200/?site=frontend-eles&eles=desktop`，
+服务来自用户选定的 `peers-touch-show` worktree。
+页面显示的分支名来自服务启动时的环境变量，不能替代源码目录核查。
 
-新增流程以本机基准客户端 `Channels → Add Channel` 为交互校准：复用其“当前页上方
-Dialog”的空间关系和连续任务语义；不同接入方式按 Peers 的高密度原则收敛为 Tab，
-视觉使用紫色 `action.primary`、8px 控件圆角和 Quiet Protocol Minimalism，不复制
-基准客户端的黑色按钮或大卡片方式选择。
+默认无服务身份，Client Assertion 检查显示管理员配置要求。
+`larkService=ready` 提供明确标为 preview 的模拟服务身份，便于审阅就绪态。
+`larkScenario=wait_admin|wait_identity|reauth_required|failed|expired|cancelled`
+选择扫码后的模拟恢复场景。这些参数只属于原型，不进入生产 API。
 
-私聊、群聊、话题、图片和文件不作为预配置模式。切换连接不会重置对象；
-扫码和已有应用新增都不会覆盖现有连接。原型不持久化新增会话或 App Secret；
-生产合同由 Station 加密持久化 Secret，客户端不保存也不回显。
+## 证据边界
 
-## 运行方式
+本轮母弹窗共底边修复在 peers-android 完成。真实浏览器验证了 1360×900 明暗中文、
+390×640 暗色英文和 320×440 减少动态效果；底边差不超过 1px，
+二维码完整显示且无横向溢出。缩放和内容滚动后仍保持共底边，
+Escape 收起与键盘重开沿用同一码、焦点回到按钮，手机确认后隐藏旧码，账号就绪后收起浮层。
+截图已打开检查；这些仍是原型交互，不证明外部账号已登录。
 
-在当前工作区执行 `make run-prototype`，以命令实际输出端口为准。
-端口占用时 Vite 会递增，不能仅凭历史端口判断工作树。
+共享呈现 TypeScript 检查与 16 项凭据／状态测试通过，包括浮层收起、重开
+不触发新任务，手机确认隐藏旧码，以及账号就绪后移除浮层。宿主和既有控件
+沿用先前已通过的检查，本轮没有修改其业务接线。
+真实原型页面操作了扫码浮层、Escape 收起、键盘重开、账号读取、应用来源切换、
+认证切换、连接确认和过期恢复。1360×900 明暗色中文、760×740 浅色中文、
+390×640 暗色英文均无横向溢出；登录、应用 Tab 和认证切换全过程的外框、
+标题与 footer 最大变化为 0px。入口内容上下余量差小于 0.02px。
+宽窗口的二维码右边缘定位、窄窗口完整显示和相关状态截图已打开审阅。
+过期后保留 App ID，刷新继续同一应用。证据保存在本轮 machine-local 目录。
 
-本轮审阅地址为 `http://127.0.0.1:3201/?state=lark-settings`；
-`3201` 已通过进程工作目录确认属于当前工作区。
+这些检查已接入原有 `settings-lark` 场景的 `geometryStableAcross`：
+启用 `sampleFrames` 后从点击前采样到点击后过渡结束，检查全部帧，
+无需另建验收入口。本轮该场景为 OBSERVED。
+更换入口已在明暗色真实浏览器中操作并读回相同连接的 App ID；
+更换认证使旧检查失效，Secret 字段清空。审批场景的显式重试保留 App ID；
+三个新增状态截图均已打开检查。
 
-## 证据状态
-
-L1：`LarkChannels.tsx`、`LarkChannels.css` 已实现多连接集合、单区选中详情、
-一次性新增会话和每连接业务草稿。Desktop Shell production build 与 Desktop
-聚焦 ESLint、完整 applet 预构建及 Desktop Vite production build 已通过；
-build 仅有既有的 chunk size warning。
-Desktop 全量 `tsc` 仍被 `CronJobDrawer.tsx` 对已移除 `Channel` / `ChatTarget` /
-`listChannels` 接口的既有引用阻断，错误不涉及本页文件。
-
-L2：本轮已实际检查 804×749 视口。空态、新增 Tab Dialog、托管应用表单、
-已有应用空态/就绪态、双连接名单和未配置 Agent 的连接详情均无文本覆盖或控件重叠；
-已有应用就绪态不再产生 3px 内滚或把确认按钮藏到可视区外。主操作使用 Peers 紫色，
-表单保持双列。
-
-L3：已在真实页面完成当前多连接版本回归：
-
-- 空名单 → 新增 Dialog → Tab 表单 → 扫码 → 首个连接；再次新增仍不离开当前页。
-- Dialog 关闭后焦点回到新增按钮；再次打开时平台恢复 Feishu，App ID 与 App Secret
-  均为空，旧新增会话没有进入 `localStorage`。
-- 托管扫码与已有应用都创建 `agent: ""` 的同型连接；详情显示默认响应待配置，
-  列表显示 `No responder configured`，连接身份区不再展示 Agent 绑定图。
-- 两个连接分别配置 Agent、保存草稿/对象和测试投递，来回切换状态不串写。
-- 默认切换、暂停/恢复、删除默认后的提升、会话入口和活动诊断。
-- 会话偏好创建、编辑、暂停、恢复、删除、重复会话校验和刷新后草稿恢复。
-- 自动化创建、实时预览、编辑、试运行、结果读回、暂停、恢复、删除和刷新后草稿恢复。
-- 个人 Lark 授权、身份读回、撤权确认、过期与重连；依赖个人资料的自动化暂停。
-- 已有应用空值拒绝、能力检查、缺失项修复、新增连接和确认替换；关闭后再次新增
-  不恢复 App ID、App Secret 或平台字段，App Secret 未写入原型持久化。
-- 测试消息文本、目标、发送、结果读回、失败与重试。
-- 高级意图标题获焦；确认弹窗初始焦点、Tab 闭环、`Escape` 关闭与触发器焦点恢复。
-
-组件树审查：该原型沿用 Settings 的 `on-visit + none` / selected-only 边界；
-高级编辑器按意图单独挂载，不隐藏挂载所有表单。草稿外置到 prototype workspace
-状态，因此离开编辑器和页面刷新均可恢复。未改变生产 Settings 的 Alive 分类，
-无需修改 frontend component tree registry。
-
-## 已知边界
-
-扫码、OAuth、测试消息、自动化和故障恢复均为本地模拟。
-原型不创建 Lark App、不取得 token、不读取消息或个人工作资料。
-生产运行时、真实媒体理解、群上下文、国际版、生产多连接、Mobile 和 L4
-端到端验收均为 UNPROVEN。
-
-当前界面使用英文产品文案；生产 i18n、暗色、缩放和完整辅助技术验收尚未完成。
+模拟检查不能证明真实认证、应用创建、消息投递或服务身份可用。
+生产双认证接线已实现，真实 PSM/TSP 绑定、飞书接收端和国际版仍需独立验证；
+这份原型不能填入对应生产 Gate。

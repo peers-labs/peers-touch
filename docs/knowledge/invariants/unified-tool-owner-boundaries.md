@@ -1,0 +1,181 @@
+---
+kind: invariant
+title: Unified tools retain original execution owners
+status: active
+owns:
+  - packages/agent-tool-contracts/
+  - apps/desktop/src-tauri/src/application/tools/
+  - apps/desktop/src-tauri/src/application/terminal/
+  - apps/desktop/src-tauri/src/application/desktop_executor_worker/fenced_executor.rs
+  - apps/desktop/src-tauri/src/application/plugins/
+  - apps/desktop/src/components/composer/WorkspaceSelector
+  - apps/desktop/src/components/messages/ToolCallCard.tsx
+  - apps/desktop/src/components/messages/AssistantMessage.resources.test.tsx
+  - apps/station/app/subserver/agent/service/builtin_tool_contracts
+  - apps/station/app/subserver/agent/service/authorized_capability_set.go
+  - apps/station/app/subserver/agent/service/terminal_process
+  - apps/station/app/subserver/agent/service/review_service.go
+  - apps/station/app/subserver/agent/service/review_credential_test.go
+  - apps/station/app/subserver/agent/service/turn_admission_process.go
+  - apps/station/app/subserver/agent/service/turn_process_source.go
+  - apps/station/app/subserver/agent/service/plugin_capability_adapter.go
+  - tooling/acceptance/gates/agent/workspace_coding_journey
+  - tooling/acceptance/gates/agent/workspace_command_journey.py
+referenced-by: []
+related:
+  - ../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md
+  - actor-identity-boundary.md
+owner: Agent
+detected: 2026-12-01
+review-cadence: on-change
+---
+
+# Unified tools retain original execution owners
+
+## What must hold
+
+[UT-D01–UT-D04](../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md)
+govern the directory, file operations, background resources and plugin adapters.
+Changes MUST preserve those original execution owners. A declaration, installed
+package or lifecycle observation MUST NOT become another permission owner or
+another Tool execution path.
+
+## Why this is non-negotiable
+
+A shared manifest can exist while its methods remain absent from the model's
+authorized tools. Review the complete directory → manifest → binding → model
+schema → dispatch path. Historical bindings retain their original versions;
+native fixtures select the version actually advertised by their owned device.
+
+File path strings can differ while identifying the same workspace target.
+Duplicate patch checks must compare normalized locators before the first write.
+An error reported after one alias has already been written does not satisfy
+preflight refusal.
+Patch snapshots use the validated target's leaf name as artifact metadata, as
+write/edit already do. The full workspace path stays in the file result and
+diff. Equal leaf names in different directories retain distinct original
+artifact references; a path cannot enter the artifact name field accepted by
+Station.
+
+Background exit is an original resource observation. It cannot settle the
+old ToolCall again or fabricate a user message. Review remaining-budget,
+current-grant and Stop fences alongside the existing FIFO admission owner.
+The context reader must verify that source and retain the producing Turn's
+original assistant/tool-result pairs together with the notification Turn's
+current rows. Projecting only the original user-request anchor loses the
+successful start and can replay it. Keep the original anchor, exact receipts
+and branch authority in both history modes.
+The verified observation is current request input after original history and
+before this Turn's tool pairs. An opening-system-only event leaves the previous
+final assistant as the last meaningful input and can produce an empty reply.
+Appending the event after a continuation's tool result can repeat the read.
+Keep one request-local system/resource message in the shared Provider boundary,
+before budgeting and input commitment; never persist a fabricated user row.
+After the original start receipt is locally APPLIED, cancellation of that
+completed dispatch must not stop its process resource. The fence supplies an
+exact-envelope read of the original ledger; resource cancellation checks that
+durable fact even before Station acknowledges the resource. PREPARED, missing,
+failed or unreadable receipts do not release startup cancellation. Explicit
+resource Stop, absolute deadline and worker shutdown retain their original
+owners.
+Source tests alone cannot establish native notification delivery.
+A shared capability manifest's internal primary method is not the name of
+every executed method. Tool headings show the original ToolCall method when
+display metadata merely repeats that source identity; human-readable custom
+labels remain supported. This is a stateless presentation under the original
+manifest version, with no method aliases or extra authority catalog.
+Coding inputs, including their parent directory, enter the original workspace
+staging before native actions. File-fixture creation does not create missing
+parents; adding a second remote staging path would split fixture ownership.
+The original command oracle checks exact executable and argv while accepting
+the optional timeout only within the canonical schema's integer bounds.
+That option cannot replace original device, dispatch, receipt or output proof.
+Native final-answer comparison uses rendered Markdown text, while the original
+response remains in Station readback. Setext headings and emphasis are not
+literal display bytes. Render normalization cannot accept changed test counts,
+missing result text or failed output; real file, build and receipt checks remain
+independent.
+Diagnostic request paths are intentionally redacted. Coding proof must identify
+reads through the original result's exact scoped workspace reference, content
+and hash. Checked patch proof uses its original base and applied normalized
+target; independent native test/build bytes remain mandatory. Do not weaken
+diagnostic redaction to make an oracle pass.
+The original trace list retains protocol field names (`turn_id`,
+`final_response`, `user_input`); its message and diagnostic projections use
+their own contracts. Read each observed representation directly. A missing
+camel-case member cannot mean a notification has no user input.
+Background Review shares the original Provider credential with foreground
+Turns. An endpoint/account rate limit must retain that credential and record
+the failed Review without immediate retry or permanent-error marking.
+Foreground rate-limit guidance remains with the original Turn owner.
+Review consumes the original typed Provider response, including native
+ToolCalls with empty content. Only the original registered memory/skill_manage
+schemas are advertised. Each continuation retains the assistant calls and
+matching result IDs; a disallowed or repeated call ID fails before another
+side effect. XML text cannot become an alternate Review tool protocol.
+Actor/Agent/Turn metadata, the original registry dispatcher, auxiliary budget,
+deadline and nudge outcomes remain with their existing owners.
+
+## How to verify
+
+- `python3 packages/agent-tool-contracts/generate.py --check` checks the
+  Station projection against the only authored builtin asset.
+- From `apps/station`, run `go test ./app/subserver/agent/service -run
+  'Test(Builtin|Plugin|Process|Terminal)'`; inspect immutable historical
+  bindings, shared shell methods and original receipt preservation.
+- From `apps/desktop`, run `pnpm exec vitest run
+  src/components/composer/WorkspaceSelector.test.tsx`. Both permission modes
+  must retain the bound version regardless of historical catalog order.
+  Full Access cannot create, enable or replace an unavailable binding.
+- From `apps/desktop/src-tauri`, run `cargo test --bin peers-touch-desktop
+  application::tools::`; the separator-alias regression must refuse before
+  changing original file bytes.
+- The nested patch regression in that same Tool test suite checks leaf names,
+  original hashes and distinct references for equal names in two directories.
+  The U05 native coding Journey also requires Station to accept those receipts
+  and resume the original Turn through its independent build.
+- Run the original `agent-workspace-command-native-e2e` Journey through
+  `acceptance-run.py` with the qualified native Runtime Cell. Coding success
+  requires unchanged independent tests; process success requires original
+  output, a fresh Turn, no user message and an unchanged start receipt.
+  Keep functional diagnostics separate from formal proof.
+- Run the original Rust Terminal and fenced-executor suites. The process
+  handoff regression must retain a running process at APPLIED-before-result
+  with no Station acknowledgement, kill it at effect-before-APPLIED, and
+  preserve explicit Stop, deadline and shutdown.
+- Run `TestContextInputProcessSourceRetainsOriginalToolPairs` in ordinary
+  history and durable-window modes. Source verification must precede selection;
+  successful original tool pairs and current rows stay exact, and unrelated
+  branches stay excluded.
+- Run `TestProcessSourceProviderInputFollowsHistoryBeforeCurrentToolPairs`.
+  Inspect actual HTTP message order for initial dispatch and tool continuation,
+  exact retry input, unchanged history and no durable or user-message writes.
+  Original native U05 must still prove the real Ark exit follow-up answer.
+- Run `AssistantMessage.resources.test.tsx` against the actual tool row:
+  start/read/wait/stop retain their method headings under the shared shell
+  manifest and custom labels remain visible. Inspect the same headings in
+  the source-bound native Journey screenshots.
+- Run `python3 -m unittest
+  tooling.acceptance.gates.agent.workspace_coding_journey_test.CommandOracleTests`.
+  The original recipe must accept a schema-bounded optional timeout and still
+  reject changed argv, unknown parameters and missing or foreign receipt proof.
+- Run the `CodingOracleTests` in that same module. The original command
+  Journey must stage all nested coding inputs before its first native action.
+- Run `workspace_read_journey_test.NativeCompletedResponseOracleTests` to
+  reproduce the actual Setext test-result response and reject altered or
+  missing native result text.
+- Run `workspace_coding_journey_test.CodingResultOracleTests` to reproduce
+  redacted request paths and refuse foreign result locators, changed original
+  hashes, different patch targets and modified independent tests.
+- Run `workspace_coding_journey_test.ProcessNotificationOracleTests` against
+  the original trace-list shape. Pending output must wait; duplicate Turns,
+  nonempty protocol user input, changed resource output or exit and altered
+  original receipts must fail.
+- Run `TestReviewRateLimitPreservesCredentialForNextAuthorizedCall`. The
+  original Review performs a real HTTP 429 exchange, retains its failure and
+  the credential, and the next authorized call uses that same credential.
+- Run `TestReviewNativeToolCallsPreserveOriginalExecutionAndLinkage`. Real
+  HTTP requests and original Skill persistence prove empty-content native
+  calls, registered schemas, result linkage, original actor metadata and
+  single execution. Mixed disallowed batches and repeated IDs must fail
+  before additional writes, with the original Review failure retained.

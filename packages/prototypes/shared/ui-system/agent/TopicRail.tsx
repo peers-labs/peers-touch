@@ -14,7 +14,7 @@
  *  - 48px collapsed form keeps new-topic and a count-bearing topics entry;
  *  - fullWidth renders inside the ultra-narrow Drawer without its own dock.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Button, Checkbox, Dialog, Empty, Flex, Icon, IconButton, Menu, ScrollArea,
   Text, TextField,
@@ -92,6 +92,7 @@ export function TopicRail({
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const renameSettled = useRef(false);
   const [pendingDelete, setPendingDelete] = useState<readonly string[] | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
@@ -131,13 +132,20 @@ export function TopicRail({
   };
 
   const startRename = (topic: TopicRecord) => {
+    renameSettled.current = false;
     setRenamingId(topic.id);
     setRenameValue(topic.title);
   };
 
   const commitRename = () => {
+    if (renameSettled.current) return;
+    renameSettled.current = true;
     const value = renameValue.trim();
     if (renamingId && value) onRename(renamingId, value);
+    setRenamingId(null);
+  };
+  const cancelRename = () => {
+    renameSettled.current = true;
     setRenamingId(null);
   };
 
@@ -280,6 +288,7 @@ export function TopicRail({
         <Flex direction="row" align="center" className="pa-rail__head pa-topics__search-row">
           <span className="pa-rail__search-field">
             <TextField
+              appearance="search"
               density="compact"
               clearable
               autoFocus
@@ -337,7 +346,7 @@ export function TopicRail({
                   renameValue={renameValue}
                   onSelect={onSelect} onToggleSelected={toggleSelected}
                   onStartRename={startRename} setRenameValue={setRenameValue}
-                  onCommitRename={commitRename} onPin={onPin}
+                  onCommitRename={commitRename} onCancelRename={cancelRename} onPin={onPin}
                   onRequestDelete={confirmDelete} />
               )}
               {groups.map(group => (
@@ -354,7 +363,7 @@ export function TopicRail({
                   renameValue={renameValue}
                   onSelect={onSelect} onToggleSelected={toggleSelected}
                   onStartRename={startRename} setRenameValue={setRenameValue}
-                  onCommitRename={commitRename} onPin={onPin}
+                  onCommitRename={commitRename} onCancelRename={cancelRename} onPin={onPin}
                   onRequestDelete={confirmDelete} />
               ))}
             </>
@@ -411,7 +420,7 @@ export function TopicRail({
 function TopicGroup({
   label, topics, collapsed, onToggleGroup, t, selectionMode, selectedIds,
   selectedTopicId, renamingId, renameValue, onSelect, onToggleSelected,
-  onStartRename, setRenameValue, onCommitRename, onPin, onRequestDelete,
+  onStartRename, setRenameValue, onCommitRename, onCancelRename, onPin, onRequestDelete,
 }: {
   label: string;
   topics: readonly TopicRecord[];
@@ -428,6 +437,7 @@ function TopicGroup({
   onStartRename: (topic: TopicRecord) => void;
   setRenameValue: (value: string) => void;
   onCommitRename: () => void;
+  onCancelRename: () => void;
   onPin: (id: string, pinned: boolean) => void;
   onRequestDelete: (ids: readonly string[]) => void;
 }) {
@@ -465,6 +475,7 @@ function TopicGroup({
           onStartRename={() => onStartRename(topic)}
           setRenameValue={setRenameValue}
           onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
           onPin={() => onPin(topic.id, !topic.pinned)}
           onRequestDelete={() => onRequestDelete([topic.id])}
         />
@@ -475,7 +486,7 @@ function TopicGroup({
 
 function TopicRow({
   topic, t, active, selectionMode, selected, renaming, renameValue,
-  onSelect, onToggleSelected, onStartRename, setRenameValue, onCommitRename,
+  onSelect, onToggleSelected, onStartRename, setRenameValue, onCommitRename, onCancelRename,
   onPin, onRequestDelete,
 }: {
   topic: TopicRecord;
@@ -490,6 +501,7 @@ function TopicRow({
   onStartRename: (topic: TopicRecord) => void;
   setRenameValue: (value: string) => void;
   onCommitRename: () => void;
+  onCancelRename: () => void;
   onPin: () => void;
   onRequestDelete: () => void;
 }) {
@@ -526,23 +538,32 @@ function TopicRow({
   // TextField is the sole interactive element, so no hand-rolled control.
   if (renaming) {
     return (
-      <div className="pa-topic-row pa-topic-row--editing" data-pt-agent-topic-row={topic.id}>
+      <div className="pa-topic-row-wrap" data-pt-agent-topic-row={topic.id}>
+      <div className="pa-topic-row pa-topic-row--editing" data-active={active || undefined}>
         {glyph}
         <TextField
           value={renameValue}
           aria-label={t('agent.topic.rename')}
           density="compact"
+          framing="inline-edit"
           frameClassName="pa-topic-row__rename-frame"
           onValueChange={setRenameValue}
+          onBlur={onCommitRename}
           onEnter={(event) => {
             event.stopPropagation();
             onCommitRename();
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') onCommitRename();
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              onCancelRename();
+            }
           }}
           autoFocus
         />
+      </div>
+      <span className="pa-topic-row__menu-slot" aria-hidden />
       </div>
     );
   }

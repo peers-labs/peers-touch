@@ -3,7 +3,6 @@ import type { AccessDecision } from '../../services/accessGate';
 import { api } from '../../services/desktop_api';
 import { useOAuth2Store } from '../../store/oauth2';
 import { useSessionStore } from '../../store/session';
-import { EVENT, eventBus } from '../../kernel/events';
 import { registerAcceptanceHarness } from '../registry';
 import { configureCurrentAcceptanceStation } from '../stationAccess';
 import {
@@ -101,14 +100,6 @@ export function installAcceptanceHarness(): void {
         profileAvatarUrl: profile.avatar ?? '',
         profilePtid: profile.peers_touch?.network_id ?? '',
       };
-    },
-
-    async openAccountIdentity() {
-      eventBus.publish(EVENT.NAVIGATION_REQUESTED, {
-        resource: 'settings',
-        id: 'account',
-      });
-      return { opened: true };
     },
 
     async beginOAuthLogin({ providerId }: OAuthLoginInput) {

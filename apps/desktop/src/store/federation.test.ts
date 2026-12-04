@@ -15,7 +15,7 @@ vi.mock('../services/desktop_api', () => ({
   },
 }));
 
-const session = vi.hoisted(() => ({ sessionEpoch: 1 }));
+const session = vi.hoisted(() => ({ sessionEpoch: 1, stationPeerId: 'station-1' }));
 vi.mock('./session', () => ({ useSessionStore: { getState: () => session } }));
 
 import { resolveFederationStationName, useFederationStore } from './federation';
@@ -62,7 +62,7 @@ describe('federation actor Station directory', () => {
     await expect(
       useFederationStore.getState().refreshFederationContexts(),
     ).rejects.toThrow('Station unavailable');
-    expect(useFederationStore.getState().lastError)
+    expect(useFederationStore.getState().contextsError)
       .toBe('Station unavailable');
   });
 
@@ -181,6 +181,39 @@ describe('federation actor Station directory', () => {
     read.reject(new Error('old session failure'));
     await pending;
     expect(useFederationStore.getState().lastError).toBeNull();
+    expect(useFederationStore.getState().contextsError).toBeNull();
+  });
+
+  it('retains the last context snapshot on failure and clears only its own error on recovery', async () => {
+    const contexts = [{ federationId: 'f1', name: 'One', status: 'active' }];
+    mocks.federationListContexts.mockResolvedValueOnce({ contexts })
+      .mockRejectedValueOnce(new Error('temporarily offline'))
+      .mockResolvedValueOnce({ contexts: [] });
+    await useFederationStore.getState().refreshFederationContexts();
+    await expect(useFederationStore.getState().refreshFederationContexts()).rejects.toThrow('temporarily offline');
+    mocks.profileGet.mockResolvedValue({ ptid: 'actor' });
+    await useFederationStore.getState().refreshSelf();
+    expect(useFederationStore.getState()).toMatchObject({
+      contextsInitialized: true, contextsError: 'temporarily offline', federations: contexts,
+    });
+    await useFederationStore.getState().refreshFederationContexts();
+    expect(useFederationStore.getState()).toMatchObject({
+      contextsInitialized: true, contextsError: null, federations: [],
+    });
+  });
+
+  it('deduplicates context reads and rejects a late result after a Station-only switch', async () => {
+    const read = deferred<unknown>();
+    mocks.federationListContexts.mockReturnValueOnce(read.promise);
+    const first = useFederationStore.getState().refreshFederationContexts();
+    expect(useFederationStore.getState().refreshFederationContexts()).toBe(first);
+    session.stationPeerId = 'station-2';
+    useFederationStore.getState().clearSession();
+    mocks.federationListContexts.mockResolvedValueOnce({ contexts: [{ federationId: 'new' }] });
+    await useFederationStore.getState().refreshFederationContexts();
+    read.resolve({ contexts: [{ federationId: 'old' }] });
+    await first;
+    expect(useFederationStore.getState().federations).toEqual([{ federationId: 'new' }]);
   });
 
   it('does not retain catalog identities from a replaced account', async () => {

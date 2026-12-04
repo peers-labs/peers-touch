@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/provisioning"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
 	"gorm.io/gorm"
@@ -16,8 +17,9 @@ import (
 )
 
 type provisioningManager interface {
-	Start(context.Context, string, string, string) (*provisioning.QRStart, error)
+	Start(context.Context, string, string, string, ...provisioning.StartOptions) (*provisioning.QRStart, error)
 	Poll(context.Context, string) *provisioning.PollResult
+	Continue(context.Context, string, string, string, string) error
 	SnapshotCredential(string) (provisioning.Credential, *provisioning.BotSummary, bool)
 	CommitCredential(string)
 	Cancel(string) bool
@@ -39,6 +41,8 @@ type ProvisioningView struct {
 	ErrorMessage   string
 	RecoveryAction string
 	Steps          []ProvisioningStepView
+	provisioning.AccountSnapshot
+	Authentication model.ChannelAppAuthentication
 }
 
 type ProvisioningCoordinator struct {
@@ -48,6 +52,11 @@ type ProvisioningCoordinator struct {
 	bindings *BindingService
 	runtime  *RuntimeHost
 	now      func() time.Time
+}
+
+type AccountLoginOptions struct {
+	RestoreOnly bool
+	ForceLogin  bool
 }
 
 func NewProvisioningCoordinator(
@@ -67,6 +76,9 @@ func NewProvisioningCoordinator(
 func (c *ProvisioningCoordinator) Start(
 	ctx context.Context,
 	actorPTID, appName, description, region string,
+	authentication model.ChannelAppAuthentication,
+	jobID string,
+	accountOptions ...AccountLoginOptions,
 ) (*provisioning.QRStart, string, error) {
 	actorPTID = strings.TrimSpace(actorPTID)
 	if actorPTID == "" {
@@ -77,23 +89,175 @@ func (c *ProvisioningCoordinator) Start(
 		appName = "Peers Lark Assistant"
 	}
 	region = normalizedRegion(region, "")
-	start, err := c.manager.Start(ctx, appName, description, region)
-	if err != nil {
+	mode := normalizedAuthentication(int32(authentication))
+	if !validAuthentication(mode) {
+		err := fmt.Errorf("invalid authentication")
 		return nil, "", err
 	}
 	now := c.now()
+	var options AccountLoginOptions
+	if len(accountOptions) > 0 {
+		options = accountOptions[0]
+	}
+	var savedLogin []byte
+	if c.secrets != nil {
+		records, err := c.secrets.List(ctx, actorPTID)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, record := range records {
+			if record.Purpose != secret.PurposeChannel || record.Name != "lark-console-login" {
+				continue
+			}
+			if options.ForceLogin {
+				if err := c.secrets.Delete(ctx, actorPTID, record.Purpose, record.ID); err != nil {
+					return nil, "", err
+				}
+			} else if record.ExpiresAt == nil || now.Before(*record.ExpiresAt) {
+				savedLogin, err = c.secrets.Get(ctx, actorPTID, record.Purpose, record.ID)
+				if err != nil {
+					return nil, "", err
+				}
+			}
+		}
+	}
+	if options.RestoreOnly && len(savedLogin) == 0 {
+		return &provisioning.QRStart{}, "", nil
+	}
 	job := persistence.ChannelProvisioningJob{
-		ID: newBindingID(), ActorPTID: actorPTID, SessionID: start.SessionID,
+		ID: newBindingID(), ActorPTID: actorPTID,
 		Region: region, AppName: appName,
+		Authentication: int32(mode),
 		AppDescription: strings.TrimSpace(description),
 		Status:         "wait_scan", Step: "scan", ExpiresAt: now.Add(24 * time.Hour),
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := c.db.WithContext(ctx).Create(&job).Error; err != nil {
+	if jobID != "" {
+		existing, err := c.loadJob(ctx, actorPTID, jobID, "")
+		if err != nil {
+			return nil, "", err
+		}
+		if existing.Status == "committed" || existing.Status == "cancelled" || now.After(existing.ExpiresAt) {
+			return nil, "", fmt.Errorf("%w: this setup cannot be resumed", ErrInvalidBinding)
+		}
+		if existing.Region != region {
+			return nil, "", fmt.Errorf("%w: retry must use the original platform", ErrInvalidBinding)
+		}
+		job = *existing
+		// A failed account revalidation must allow a fresh QR, rather than
+		// repeatedly restoring a revoked remote login.
+		if job.Status == "failed" && job.Step == "account" {
+			savedLogin = nil
+		}
+	} else {
+		if err := c.db.WithContext(ctx).Create(&job).Error; err != nil {
+			return nil, "", fmt.Errorf("create provisioning job: %w", err)
+		}
+	}
+	start, err := c.manager.Start(ctx, job.AppName, job.AppDescription, job.Region, provisioning.StartOptions{
+		Authentication: normalizedAuthentication(job.Authentication), AppID: job.ProviderAppID, PreviousSessionID: job.SessionID,
+		ExistingApp:   job.AppMode == "existing",
+		AvatarDataURL: job.AvatarDataURL, AvatarURL: job.AvatarURL,
+		LoginSession: savedLogin,
+		OnAccount: func(raw []byte, accountRegion string) error {
+			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			expires := c.now().Add(30 * 24 * time.Hour)
+			if c.secrets != nil {
+				if _, err := c.secrets.Put(saveCtx, secret.PutInput{
+					ActorPTID: actorPTID, Purpose: secret.PurposeChannel,
+					Name: "lark-console-login", Plaintext: raw, ExpiresAt: &expires,
+				}); err != nil {
+					return fmt.Errorf("save developer login: %w", err)
+				}
+			}
+			return c.updateJob(saveCtx, job.ID, map[string]any{"region": accountRegion, "updated_at": c.now()})
+		},
+		OnIdentity: func(bot *provisioning.BotSummary) error {
+			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			updates := map[string]any{"provider_app_id": bot.AppID, "app_name": bot.AppName, "avatar_url": bot.AvatarURL, "avatar_data_url": "", "console_url": bot.ConsoleURL, "updated_at": c.now()}
+			if bot.Authentication != 0 {
+				updates["authentication"] = int32(bot.Authentication)
+			}
+			result := c.db.WithContext(saveCtx).Model(&persistence.ChannelProvisioningJob{}).
+				Where("id = ? AND actor_ptid = ? AND status NOT IN ?", job.ID, actorPTID, []string{"cancelled", "committed"}).
+				Updates(updates)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return context.Canceled
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		_ = c.updateJob(ctx, job.ID, map[string]any{"status": "failed", "error_message": redactDiagnostic(err.Error())})
+		return nil, "", err
+	}
+	// The persisted callback outlives this HTTP request. Give it the setup
+	// context owned by Manager, not the request cancellation.
+	if err := c.updateJob(ctx, job.ID, map[string]any{
+		"session_id": start.SessionID, "status": "wait_scan", "step": "scan",
+		"error_message": "", "updated_at": c.now(),
+	}); err != nil {
 		c.manager.Cancel(start.SessionID)
-		return nil, "", fmt.Errorf("create provisioning job: %w", err)
+		return nil, "", err
 	}
 	return start, job.ID, nil
+}
+
+func (c *ProvisioningCoordinator) Continue(ctx context.Context, actorPTID, jobID, sessionID, appID, appName, avatarDataURL string) error {
+	job, err := c.loadJob(ctx, actorPTID, jobID, sessionID)
+	if err != nil {
+		return err
+	}
+	if job.Status != "account_ready" || c.now().After(job.ExpiresAt) {
+		return fmt.Errorf("%w: sign in before selecting an application", ErrInvalidBinding)
+	}
+	if job.ProviderAppID != "" || job.AvatarDataURL != "" {
+		avatarDataURL = job.AvatarDataURL
+	} else {
+		if strings.TrimSpace(appID) != "" && avatarDataURL != "" {
+			return fmt.Errorf("%w: an existing application's avatar cannot be changed during connection", ErrInvalidBinding)
+		}
+		if err := provisioning.ValidateAvatarDataURL(avatarDataURL); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalidBinding, err)
+		}
+	}
+	// Reserve this action before background work; concurrent clicks cannot
+	// replace its app choice. Manager validates membership before doing writes.
+	mode := job.AppMode
+	if job.ProviderAppID == "" {
+		mode = "managed"
+		if strings.TrimSpace(appID) != "" {
+			mode = "existing"
+		}
+	}
+	result := c.db.WithContext(ctx).Model(&persistence.ChannelProvisioningJob{}).
+		Where("id = ? AND actor_ptid = ? AND status = ?", job.ID, actorPTID, "account_ready").
+		Updates(map[string]any{"status": "provisioning", "step": "create_app", "app_mode": mode, "avatar_data_url": avatarDataURL, "error_message": "", "updated_at": c.now()})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return fmt.Errorf("%w: application check already started", ErrInvalidBinding)
+	}
+	if err := c.manager.Continue(ctx, job.SessionID, appID, appName, avatarDataURL); err != nil {
+		// Keep the actionable reason in the same durable job. A cancelled
+		// session must not be revived by a late continuation failure.
+		rollback := c.db.WithContext(context.WithoutCancel(ctx)).Model(&persistence.ChannelProvisioningJob{}).
+			Where("id = ? AND actor_ptid = ? AND session_id = ? AND status = ?", job.ID, actorPTID, job.SessionID, "provisioning").
+			Updates(map[string]any{"status": "account_ready", "step": "select_app",
+				"app_mode": job.AppMode, "avatar_data_url": job.AvatarDataURL,
+				"error_message": redactDiagnostic(err.Error()), "updated_at": c.now()})
+		if rollback.Error != nil {
+			return errors.Join(err, fmt.Errorf("save app-check failure: %w", rollback.Error))
+		}
+		return err
+	}
+	return nil
 }
 
 func (c *ProvisioningCoordinator) Poll(
@@ -130,37 +294,61 @@ func (c *ProvisioningCoordinator) Poll(
 		return c.jobView(job, nil), nil
 	}
 	updates := map[string]any{"updated_at": c.now()}
+	previousSecretID := job.CredentialSecretID
+	newSecretID := ""
 	switch result.Status {
 	case provisioning.StatusPending:
 		updates["status"], updates["step"] = "wait_scan", "scan"
 	case provisioning.StatusScanned:
 		updates["status"], updates["step"] = "phone_confirm", "confirm_identity"
+	case provisioning.StatusAccountLoading:
+		updates["status"], updates["step"] = "account_loading", "account"
+	case provisioning.StatusAccountReady:
+		updates["status"], updates["step"] = "account_ready", "select_app"
 	case provisioning.StatusProcessing:
 		updates["status"], updates["step"] = "provisioning", "create_app"
 	case provisioning.StatusSuccess:
 		updates["status"], updates["step"] = "ready", "ready"
 	case provisioning.StatusReviewRequired:
 		updates["status"], updates["step"] = "wait_admin", "publish"
+		updates["error_message"] = redactDiagnostic(result.Error)
+	case provisioning.StatusIdentityRequired:
+		updates["status"], updates["step"] = "wait_identity", "permissions"
+		updates["error_message"] = redactDiagnostic(result.Error)
 	case provisioning.StatusExpired:
 		updates["status"], updates["step"] = "reauth_required", "scan"
 	case provisioning.StatusError:
-		updates["status"], updates["step"] = "failed", "failed"
+		updates["status"], updates["step"] = "failed", job.Step
+		if job.Step == "create_app" && result.Bot != nil {
+			updates["step"] = "permissions"
+		}
 		updates["error_message"] = redactDiagnostic(result.Error)
 	}
 	if result.Bot != nil {
+		if result.Bot.Authentication != 0 {
+			updates["authentication"] = int32(result.Bot.Authentication)
+			job.Authentication = int32(result.Bot.Authentication)
+		}
 		updates["provider_app_id"] = result.Bot.AppID
+		updates["app_name"] = result.Bot.AppName
+		updates["avatar_url"] = result.Bot.AvatarURL
+		updates["avatar_data_url"] = ""
 		updates["owner_provider_user_id"] = result.Bot.OwnerProviderUserID
 		updates["console_url"] = result.Bot.ConsoleURL
 		job.ProviderAppID = result.Bot.AppID
+		job.AppName = result.Bot.AppName
+		job.AvatarURL, job.AvatarDataURL = result.Bot.AvatarURL, ""
 		job.OwnerProviderUserID = result.Bot.OwnerProviderUserID
 		job.ConsoleURL = result.Bot.ConsoleURL
 	}
 	if credential, _, ok := c.manager.SnapshotCredential(job.SessionID); ok &&
-		job.CredentialSecretID == "" {
+		job.CredentialSecretID == "" && normalizedAuthentication(job.Authentication) == model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_APP_SECRET && credential.AppSecret != "" {
 		expires := job.ExpiresAt
 		secretID, sealErr := c.secrets.Put(ctx, secret.PutInput{
 			ActorPTID: job.ActorPTID, Purpose: secret.PurposeChannel,
-			Name:      "provisioning:" + job.ID,
+			// Put upserts by name. A losing poll may delete only its own
+			// allocation, never a secret another poll attached to this job.
+			Name:      "provisioning:" + job.ID + ":" + randomToken(16),
 			Plaintext: encodeCredentialPayload(credential.AppID, credential.AppSecret),
 			ExpiresAt: &expires,
 		})
@@ -169,9 +357,24 @@ func (c *ProvisioningCoordinator) Poll(
 		}
 		updates["credential_secret_id"] = secretID
 		job.CredentialSecretID = secretID
+		newSecretID = secretID
 	}
-	if err := c.updateJob(ctx, job.ID, updates); err != nil {
-		return ProvisioningView{}, err
+	save := c.db.WithContext(ctx).Model(&persistence.ChannelProvisioningJob{}).
+		Where("id = ? AND session_id = ? AND status = ? AND credential_secret_id = ? AND status NOT IN ? "+
+			"AND (reservation_token = '' OR reservation_expires < ?)",
+			job.ID, job.SessionID, job.Status, previousSecretID, []string{"cancelled", "committed"}, c.now()).
+		Updates(updates)
+	if save.Error != nil || save.RowsAffected != 1 {
+		if newSecretID != "" {
+			_ = c.secrets.Delete(context.WithoutCancel(ctx), actorPTID, secret.PurposeChannel, newSecretID)
+		}
+		if save.Error != nil {
+			return ProvisioningView{}, save.Error
+		}
+		if latest, reloadErr := c.loadJob(ctx, actorPTID, job.ID, ""); reloadErr == nil {
+			return c.jobView(latest, nil), nil
+		}
+		return ProvisioningView{}, context.Canceled
 	}
 	if value, ok := updates["status"].(string); ok {
 		job.Status = value
@@ -182,7 +385,9 @@ func (c *ProvisioningCoordinator) Poll(
 	if value, ok := updates["error_message"].(string); ok {
 		job.ErrorMessage = value
 	}
-	return c.jobView(job, result.Bot), nil
+	view := c.jobView(job, result.Bot)
+	view.AccountSnapshot = result.AccountSnapshot
+	return view, nil
 }
 
 func (c *ProvisioningCoordinator) Confirm(
@@ -198,7 +403,8 @@ func (c *ProvisioningCoordinator) Confirm(
 		view, err := c.bindings.Get(ctx, actorPTID, job.BindingID)
 		return view, true, err
 	}
-	if job.Status != "ready" || job.CredentialSecretID == "" {
+	mode := normalizedAuthentication(job.Authentication)
+	if job.Status != "ready" || job.ProviderAppID == "" || (mode == model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_APP_SECRET && job.CredentialSecretID == "") {
 		return BindingView{}, false, fmt.Errorf("%w: provisioning job is not ready", ErrInvalidBinding)
 	}
 	reservation := randomToken(16)
@@ -234,23 +440,59 @@ func (c *ProvisioningCoordinator) Confirm(
 				"updated_at": c.now(),
 			}).Error
 	}
-	raw, err := c.secrets.Get(
-		ctx, actorPTID, secret.PurposeChannel, job.CredentialSecretID,
-	)
+	credential := CredentialPayload{AppID: job.ProviderAppID}
+	if input.Domain == "" || input.Domain == "https://open.feishu.cn" || input.Domain == "https://open.larksuite.com" {
+		input.Domain = "https://open.feishu.cn"
+		if job.Region == "lark" {
+			input.Domain = "https://open.larksuite.com"
+		}
+	}
+	if mode == model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_APP_SECRET {
+		raw, err := c.secrets.Get(ctx, actorPTID, secret.PurposeChannel, job.CredentialSecretID)
+		if err != nil {
+			release()
+			return BindingView{}, false, err
+		}
+		if err := json.Unmarshal(raw, &credential); err != nil {
+			release()
+			return BindingView{}, false, err
+		}
+	}
+	var check *model.ValidateChannelAppResponse
+	if c.runtime == nil {
+		err = fmt.Errorf("Lark authentication plugin is unavailable")
+	} else {
+		check, err = c.runtime.ValidateApplication(ctx, &model.ValidateChannelAppRequest{
+			ProviderKind: "lark", ProviderAppId: credential.AppID, AppSecret: credential.AppSecret,
+			Authentication: mode, Domain: input.Domain, Region: job.Region,
+		})
+		if err == nil && !check.GetValid() {
+			err = fmt.Errorf("%w: %s", ErrInvalidBinding, check.GetErrorMessage())
+		}
+	}
 	if err != nil {
 		release()
-		return BindingView{}, false, err
-	}
-	var credential CredentialPayload
-	if err := json.Unmarshal(raw, &credential); err != nil {
-		release()
+		status := "failed"
+		if mode == model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_CLIENT_ASSERTION {
+			status = "wait_identity"
+		}
+		_ = c.updateJob(context.WithoutCancel(ctx), job.ID, map[string]any{"status": status, "step": "permissions", "error_message": redactDiagnostic(err.Error())})
 		return BindingView{}, false, err
 	}
 	input.ActorPTID = actorPTID
 	input.ProviderAppID = credential.AppID
 	input.AppSecret = credential.AppSecret
+	input.Authentication = mode
+	input.ServiceIdentity = check.GetServiceIdentity()
+	input.AvatarURL = check.GetAvatarUrl()
+	if input.AvatarURL == "" {
+		input.AvatarURL = job.AvatarURL
+	}
 	input.Region = job.Region
-	input.AppMode = "managed"
+	input.AppMode = job.AppMode
+	if input.AppMode == "" {
+		input.AppMode = "managed"
+	}
 	input.OwnerProviderUserID = job.OwnerProviderUserID
 	if strings.TrimSpace(input.Name) == "" {
 		input.Name = job.AppName
@@ -279,10 +521,9 @@ func (c *ProvisioningCoordinator) Confirm(
 		return BindingView{}, false, err
 	}
 	c.manager.CommitCredential(job.SessionID)
-	_ = c.secrets.Delete(
-		context.WithoutCancel(ctx), actorPTID,
-		secret.PurposeChannel, job.CredentialSecretID,
-	)
+	if job.CredentialSecretID != "" {
+		_ = c.secrets.Delete(context.WithoutCancel(ctx), actorPTID, secret.PurposeChannel, job.CredentialSecretID)
+	}
 	if view.Enabled && c.runtime != nil {
 		if startErr := c.runtime.StartBinding(ctx, view.ID); startErr != nil {
 			_ = c.bindings.SetConnectionState(
@@ -303,19 +544,42 @@ func (c *ProvisioningCoordinator) Cancel(
 	if err != nil {
 		return err
 	}
-	if job.BindingID != "" {
-		return fmt.Errorf("%w: committed provisioning cannot be cancelled", ErrInvalidBinding)
+	for attempt := 0; attempt < 3; attempt++ {
+		if job.BindingID != "" || job.Status == "committed" {
+			return fmt.Errorf("%w: committed provisioning cannot be cancelled", ErrInvalidBinding)
+		}
+		if job.Status == "cancelled" {
+			return nil
+		}
+		// Detach exactly the credential in this snapshot. If a poll attaches
+		// after the read, reload it before cancellation can clear its reference.
+		result := c.db.WithContext(ctx).Model(&persistence.ChannelProvisioningJob{}).
+			Where("id = ? AND actor_ptid = ? AND session_id = ? AND status = ? AND credential_secret_id = ? "+
+				"AND binding_id = '' AND (reservation_token = '' OR reservation_expires < ?)",
+				job.ID, job.ActorPTID, job.SessionID, job.Status, job.CredentialSecretID, c.now()).
+			Updates(map[string]any{"status": "cancelled", "step": "cancelled", "credential_secret_id": "", "avatar_data_url": "", "updated_at": c.now()})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 1 {
+			c.manager.Cancel(job.SessionID)
+			if job.CredentialSecretID != "" {
+				_ = c.secrets.Delete(
+					context.WithoutCancel(ctx), actorPTID, secret.PurposeChannel, job.CredentialSecretID,
+				)
+			}
+			return nil
+		}
+		latest, err := c.loadJob(ctx, actorPTID, jobID, job.SessionID)
+		if err != nil {
+			return err
+		}
+		if latest.Status == job.Status && latest.CredentialSecretID == job.CredentialSecretID {
+			return fmt.Errorf("%w: confirmation is in progress", ErrInvalidBinding)
+		}
+		job = latest
 	}
-	c.manager.Cancel(job.SessionID)
-	if job.CredentialSecretID != "" {
-		_ = c.secrets.Delete(
-			ctx, actorPTID, secret.PurposeChannel, job.CredentialSecretID,
-		)
-	}
-	return c.updateJob(ctx, job.ID, map[string]any{
-		"status": "cancelled", "step": "cancelled",
-		"credential_secret_id": "", "updated_at": c.now(),
-	})
+	return fmt.Errorf("%w: setup changed while cancelling; retry cancellation", ErrInvalidBinding)
 }
 
 func (c *ProvisioningCoordinator) loadJob(
@@ -326,6 +590,9 @@ func (c *ProvisioningCoordinator) loadJob(
 	query := c.db.WithContext(ctx).Where("actor_ptid = ?", strings.TrimSpace(actorPTID))
 	if strings.TrimSpace(jobID) != "" {
 		query = query.Where("id = ?", strings.TrimSpace(jobID))
+		if strings.TrimSpace(sessionID) != "" {
+			query = query.Where("session_id = ?", strings.TrimSpace(sessionID))
+		}
 	} else {
 		query = query.Where("session_id = ?", strings.TrimSpace(sessionID))
 	}
@@ -344,8 +611,15 @@ func (c *ProvisioningCoordinator) updateJob(
 	jobID string,
 	updates map[string]any,
 ) error {
-	return c.db.WithContext(ctx).Model(&persistence.ChannelProvisioningJob{}).
-		Where("id = ?", jobID).Updates(updates).Error
+	result := c.db.WithContext(ctx).Model(&persistence.ChannelProvisioningJob{}).
+		Where("id = ? AND status NOT IN ?", jobID, []string{"cancelled", "committed"}).Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return context.Canceled
+	}
+	return nil
 }
 
 func (c *ProvisioningCoordinator) jobView(
@@ -355,11 +629,14 @@ func (c *ProvisioningCoordinator) jobView(
 	view := ProvisioningView{
 		JobID: job.ID, SessionID: job.SessionID, Status: job.Status,
 		Bot: bot, ConsoleURL: job.ConsoleURL, ErrorMessage: job.ErrorMessage,
-		Steps: provisioningSteps(job.Step, job.Status),
+		Steps:           provisioningSteps(job.Step, job.Status),
+		Authentication:  normalizedAuthentication(job.Authentication),
+		AccountSnapshot: provisioning.AccountSnapshot{Region: job.Region},
 	}
 	if view.Bot == nil && job.ProviderAppID != "" {
 		view.Bot = &provisioning.BotSummary{
 			AppID: job.ProviderAppID, AppName: job.AppName,
+			AvatarURL:           job.AvatarURL,
 			ConsoleURL:          job.ConsoleURL,
 			OwnerProviderUserID: job.OwnerProviderUserID,
 			PublishedOnline: job.Status == "ready" ||
@@ -369,6 +646,8 @@ func (c *ProvisioningCoordinator) jobView(
 	switch job.Status {
 	case "wait_admin":
 		view.RecoveryAction = "Approve the release in Lark Developer Console, then check again."
+	case "wait_identity":
+		view.RecoveryAction = "Bind this App ID to Station's PSM in TSP, configure the deployment runtime identity, then retry."
 	case "reauth_required":
 		view.RecoveryAction = "Scan again to resume this setup."
 	case "failed":
@@ -380,13 +659,16 @@ func (c *ProvisioningCoordinator) jobView(
 func provisioningSteps(current, status string) []ProvisioningStepView {
 	definitions := []struct{ id, label string }{
 		{"scan", "Confirm identity"},
+		{"confirm_identity", "Confirm sign-in on phone"},
+		{"account", "Read developer account"},
+		{"select_app", "Select application"},
 		{"create_app", "Create app identity"},
 		{"permissions", "Enable messaging and permissions"},
 		{"publish", "Publish app"},
-		{"ready", "Connect Agent"},
+		{"ready", "Verify connection"},
 	}
 	result := make([]ProvisioningStepView, 0, len(definitions))
-	currentIndex := len(definitions)
+	currentIndex := -1
 	for index, definition := range definitions {
 		if definition.id == current {
 			currentIndex = index
@@ -400,7 +682,9 @@ func provisioningSteps(current, status string) []ProvisioningStepView {
 		} else if index == currentIndex {
 			stepStatus = "active"
 		}
-		if status == "wait_admin" && definition.id == "publish" {
+		if index == currentIndex && (status == "wait_admin" ||
+			status == "wait_identity" || status == "reauth_required" ||
+			status == "expired" || status == "cancelled") {
 			stepStatus = "waiting"
 		}
 		if status == "failed" && index == currentIndex {

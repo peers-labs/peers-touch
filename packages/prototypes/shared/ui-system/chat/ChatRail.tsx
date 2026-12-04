@@ -539,7 +539,8 @@ export function ChatRail({ tab, onTabChange, sessions, selectedId, people, onSel
         {visibleSearch ? (
           <>
             <span className="sk-rail-search">
-              <TextField density="compact" leading={<Search size={14} />} clearable
+              <TextField appearance="search" reveal density="compact"
+                frameClassName="sk-rail-search-field" leading={<Search size={14} />} clearable
                 onClear={() => setQuery('')} autoFocus
                 aria-label={t('rail.search')} placeholder={t('rail.searchPlaceholder')}
                 value={query} onValueChange={setQuery} data-rail-search-value={query}

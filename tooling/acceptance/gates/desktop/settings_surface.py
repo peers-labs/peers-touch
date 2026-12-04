@@ -19,8 +19,81 @@ SETTINGS_CATALOG = {
     "general": ("account", "security", "general"),
     "ai": ("models", "discover", "knowledge", "memory", "skills", "mcp", "voice", "cron", "agent-growth"),
     "channels": ("channels", "bots"),
-    "advanced": ("storage", "oss", "logs", "tools", "command-menu", "applets", "help"),
+    "advanced": ("network", "storage", "oss", "logs", "tools", "command-menu", "applets", "help"),
 }
+
+PROFILE_COVER_MEASURE = """
+const el = document.querySelector('.ptc-profile-cover');
+if (!el) return null;
+const rect = e => { const r=e.getBoundingClientRect();
+  return {x:r.x,y:r.y,width:r.width,height:r.height}; };
+const frame = el.querySelector('.ptc-profile-cover-frame');
+const media = frame?.querySelector('[data-empty-profile-cover]') || frame?.querySelector('img:last-of-type');
+if (!frame || !media) return null;
+const outer=rect(el), inner=rect(frame);
+return {outer,inner,media:rect(media),radius:getComputedStyle(frame).borderRadius,
+  gaps:[inner.x-outer.x,inner.y-outer.y,outer.width-inner.width-(inner.x-outer.x),
+    outer.height-inner.height-(inner.y-outer.y)],
+  uploading:el.dataset.uploading==='true',empty:!!frame.querySelector('[data-empty-profile-cover]'),
+  horizontalOverflow:document.querySelector('.sc-settings__scroll')?.scrollWidth >
+    document.querySelector('.sc-settings__scroll')?.clientWidth+1};
+"""
+
+
+def observe_profile_cover(session: Any) -> dict[str, Any]:
+    """Measure only the current Account cover; the caller owns file actions."""
+    data = session.execute_script(PROFILE_COVER_MEASURE)
+    if not isinstance(data, dict):
+        raise RuntimeError("Account cover frame is not rendered")
+    if data["horizontalOverflow"] or any(abs(value - 12) > 1 for value in data["gaps"]):
+        raise RuntimeError(f"Account cover has unequal insets: {data}")
+    if any(abs(data["inner"][key] - data["media"][key]) > 1 for key in ("x", "y", "width", "height")):
+        raise RuntimeError(f"Account cover image does not align with its frame: {data}")
+    if data["radius"] == "0px":
+        raise RuntimeError("Account cover lost its shared corner radius")
+    return data
+
+
+SETTINGS_BOTTOM_MEASURE = """
+const scroll=document.querySelector('.ptc-settings-scroll');
+const host=scroll?.querySelector(`[data-pt-section-host="${arguments[0]}"]`);
+if (!scroll || !host || !host.getClientRects().length) return null;
+scroll.scrollTop=scroll.scrollHeight;
+const rect=scroll.getBoundingClientRect();
+const style=getComputedStyle(scroll);
+const column=host.querySelector('.sc-settings-column');
+const available=scroll.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+const blocks=[...host.children].filter(el=>el.getClientRects().length);
+if (!blocks.length) return null;
+const bottom=Math.max(...blocks.map(el=>el.getBoundingClientRect().bottom));
+return {section:arguments[0],viewport:rect.toJSON(),
+  bottomGap:rect.top+scroll.clientHeight-bottom,
+  paddingBottom:parseFloat(style.paddingBottom),
+  columnWidth:column?.getBoundingClientRect().width,
+  expectedColumnWidth:column && Math.min(available,parseFloat(getComputedStyle(column).maxWidth)),
+  scrollTop:scroll.scrollTop,scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,
+  atEnd:Math.abs(scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop)<=1,
+  horizontalOverflow:scroll.scrollWidth>scroll.clientWidth+1,
+  documentVisible:!document.hidden,windowFocused:document.hasFocus()};
+"""
+
+
+def observe_settings_bottom(session: Any, section: str) -> dict[str, Any]:
+    """Measure the real content end without replaying unrelated Settings actions."""
+    _settle(session, section)
+    data = session.execute_script(SETTINGS_BOTTOM_MEASURE, section)
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Settings section is not rendered: {section}")
+    if (not data["atEnd"] or data["horizontalOverflow"]
+            or data["paddingBottom"] != 48 or data["bottomGap"] < 47):
+        raise RuntimeError(f"Settings bottom inset is lost: {data}")
+    if data["scrollTop"] > 0 and abs(data["bottomGap"] - 48) > 1:
+        raise RuntimeError(f"Scrollable Settings page has an unequal bottom gap: {data}")
+    if (data.get("columnWidth") is not None and data.get("expectedColumnWidth") is not None
+            and abs(data["columnWidth"] - data["expectedColumnWidth"]) > 1):
+        raise RuntimeError(f"Settings content lost its width tier: {data}")
+    return data
+
 
 OVERLAY_CASES = (
     ("general", "general", "security-set-pin"),
@@ -124,8 +197,46 @@ def _settle(session: Any, section: str) -> None:
     # content and force current layout; preserve visibility in every observation.
     session.execute_script("document.querySelector('.sc-settings').getBoundingClientRect()")
 
-def _observe_overlays(session: Any, output: Path, width: int, rows: list[dict[str, Any]]) -> None:
+def observe_lark_login(session: Any) -> dict[str, Any] | None:
+    """Check the combined account/app panel while login is pending."""
+    data = session.execute_script("""
+      const d=document.querySelector('.ptc-lark-binding-dialog--account');
+      if (!d) return null;
+      const rect=e=>e.getBoundingClientRect().toJSON();
+      const body=d.querySelector('.pt-dialog-body'),account=d.querySelector('.ptc-lark-binding-account'),
+        fields=d.querySelector('.ptc-lark-binding-fields'),band=d.querySelector('.ptc-lark-binding-tab-band'),
+        surface=d.querySelector('[data-ui-surface="lark-binding"]');
+      if (!body || !account || !fields || !band || !surface) return {offenders:['missing-combined-form']};
+      const r=rect(d),a=rect(account),b=rect(body),f=rect(fields),offenders=[];
+      if (Math.abs(r.height-Math.min(480,innerHeight-32))>1) offenders.push('changing-panel-height');
+      if (!band.contains(account) || a.bottom>b.top+1 || f.top-b.top>17)
+        offenders.push('account-and-fields-order');
+      const locked=['form','wait_scan','phone_confirm','account_loading'].includes(surface.dataset.phase);
+      const controls=[...fields.querySelectorAll('input,button,select')];
+      if (locked && controls.some(e=>!e.disabled && e.getAttribute('aria-disabled')!=='true'))
+        offenders.push('enabled-fields-before-login');
+      for (const id of ['segment.managed','segment.existing','lark-binding.direct','lark-binding.continue']) {
+        const e=d.querySelector(`[data-action-id="${id}"]`);
+        if (locked && (!e || (!e.disabled && e.getAttribute('aria-disabled')!=='true')))
+          offenders.push(`enabled-operation-before-login:${id}`);
+      }
+      const companion=d.querySelector('.pt-dialog-companion'),q=companion?rect(companion):null;
+      if (q && (Math.abs(q.top-r.top)>1 || Math.abs(q.bottom-r.bottom)>1))
+        offenders.push('qr-companion-vertical-drift');
+      return {rect:r,account:a,body:b,fields:f,companion:q,phase:surface.dataset.phase,locked,offenders};
+    """)
+    if data is not None and data["offenders"]:
+        raise RuntimeError(f"Lark login layout regressed: {data}")
+    return data
+
+
+def _observe_overlays(
+    session: Any, output: Path, width: int, rows: list[dict[str, Any]],
+    sections: tuple[str, ...] | None = None,
+) -> None:
     for group, section, action in OVERLAY_CASES:
+        if sections is not None and section not in sections:
+            continue
         _click(session, f'[data-settings-group="{group}"]')
         _click(session, f'[data-settings-section="{section}"]')
         _settle(session, section)
@@ -159,6 +270,8 @@ def _observe_overlays(session: Any, output: Path, width: int, rows: list[dict[st
                 windowFocused:document.hasFocus(),viewport:{width:innerWidth,height:innerHeight}};
             """)
             row.update({"group": group, "section": section, "action": action})
+            if section == "channels":
+                row["larkLogin"] = observe_lark_login(session)
             shot = output / f"{width}-{section}-{action}-dialog.png"
             session.save_screenshot(shot)
             row["screenshots"] = [str(shot)]
@@ -170,7 +283,14 @@ def _observe_overlays(session: Any, output: Path, width: int, rows: list[dict[st
                 "return !document.querySelector('[role=\"dialog\"][aria-modal=\"true\"]')"))
 
 
-def observe_settings(session: Any, output: Path, widths: tuple[int, ...] = (1200, 900)) -> dict[str, Any]:
+def observe_settings(
+    session: Any, output: Path, widths: tuple[int, ...] = (1200, 900),
+    *, sections: tuple[str, ...] | None = None,
+) -> dict[str, Any]:
+    catalog = {section for group in SETTINGS_CATALOG.values() for section in group}
+    if sections is not None and (not sections or len(set(sections)) != len(sections)
+                                 or not set(sections) <= catalog):
+        raise ValueError(f"Select unique Settings sections from {sorted(catalog)}")
     output.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     rows: list[dict[str, Any]] = []
@@ -185,6 +305,8 @@ def observe_settings(session: Any, output: Path, widths: tuple[int, ...] = (1200
         for width in widths:
             session.driver.set_window_rect(width=round(width * rect_scale), height=round(800 * rect_scale))
             for group, expected in SETTINGS_CATALOG.items():
+                if sections is not None and not set(sections).intersection(expected):
+                    continue
                 _click(session, f'[data-settings-group="{group}"]')
                 WebDriverWait(session.driver, 5).until(lambda _: session.execute_script("""
                   return document.querySelector('[data-settings-group="' + arguments[0] + '"]')
@@ -197,6 +319,8 @@ def observe_settings(session: Any, output: Path, widths: tuple[int, ...] = (1200
                 if actual != list(expected):
                     raise RuntimeError(f"Settings catalog drift: {group}: {actual} != {expected}")
                 for section in actual:
+                    if sections is not None and section not in sections:
+                        continue
                     _click(session, f'[data-settings-section="{section}"]')
                     _settle(session, section)
                     session.execute_script("document.querySelector('.sc-settings__scroll').scrollTop = 0")
@@ -206,6 +330,8 @@ def observe_settings(session: Any, output: Path, widths: tuple[int, ...] = (1200
                     top = output / f"{name}-top.png"
                     session.save_screenshot(top)
                     row["screenshots"] = [str(top)]
+                    if section == "network":
+                        row["network"] = observe_network(session)
                     if row["scrollHeight"] > row["clientHeight"] + 1:
                         session.execute_script("""
                           const el=document.querySelector('.sc-settings__scroll');el.scrollTop=el.scrollHeight;
@@ -217,12 +343,13 @@ def observe_settings(session: Any, output: Path, widths: tuple[int, ...] = (1200
                     (output / "partial-observations.json").write_text(
                         json.dumps(rows, ensure_ascii=False, indent=2)
                     )
-            _observe_overlays(session, output, width, overlays)
+            _observe_overlays(session, output, width, overlays, sections)
         result = {
             "evidenceClass": "UX_REVIEW",
             "geometryStatus": "VIOLATED" if any(row["offenders"] for row in (*rows, *overlays)) else "OBSERVED",
             "visualVerdict": "UNPROVEN",
-            "sections": sum(map(len, SETTINGS_CATALOG.values())),
+            "sections": len(sections) if sections is not None else sum(map(len, SETTINGS_CATALOG.values())),
+            "selectedSections": list(sections) if sections is not None else None,
             "viewports": list(widths),
             "durationSeconds": round(time.monotonic() - started, 3),
             "observations": rows,
@@ -241,11 +368,64 @@ def observe_settings(session: Any, output: Path, widths: tuple[int, ...] = (1200
         session.driver.set_window_rect(width=original["width"], height=original["height"])
 
 
+def observe_network(session: Any) -> dict[str, Any]:
+    """Read real projection outcomes and exercise only disclosure controls."""
+    root = '.ptc-network'
+    WebDriverWait(session.driver, 20).until(lambda _: session.execute_script("""
+      const root = document.querySelector('.ptc-network');
+      return root && !root.querySelector('[data-network-read="loading"]');
+    """))
+    before = session.execute_script("""
+      const root = document.querySelector('.ptc-network');
+      const font = e => {const s=getComputedStyle(e);return [s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight]};
+      const center = e => {const r=e.getBoundingClientRect();return r.y+r.height/2};
+      return {groups: [...root.querySelectorAll('[data-network-group]')].map(e=>e.dataset.networkGroup),
+        forbidden: root.querySelectorAll('input,select,textarea,[role="switch"]').length,
+        errors: root.querySelectorAll('[data-network-read="error"]').length,
+        bodyFont: font(root.querySelector('.pt-list-row-label')),
+        routeType: root.querySelector('[data-network-route]')?.dataset.networkRoute || null,
+        federationRows: [...root.querySelectorAll('.ptc-network__identity')].map(identity=>{
+          const trigger=identity.closest('button'), name=identity.querySelector('.ptc-network__identity-text');
+          return {font:font(name), centers:[center(trigger.querySelector('.pt-collapsible-indicator')),
+            center(name),center(identity.querySelector('.pt-tag'))]};
+        }),
+        technicalVisible: [...root.querySelectorAll('code')].some(e=>e.getBoundingClientRect().height>0)};
+    """)
+    if before["groups"] != ["station", "connection", "federations"] or before["forbidden"]:
+        raise RuntimeError(f"Network readonly anatomy drift: {before}")
+    if before["errors"]:
+        raise RuntimeError("Network could not read the real Station/context projection")
+    if before["technicalVisible"]:
+        raise RuntimeError("Network technical identifiers are not initially collapsed")
+    for row in before["federationRows"]:
+        if row["font"] != before["bodyFont"] or max(row["centers"]) - min(row["centers"]) > 1:
+            raise RuntimeError(f"Network federation typography or row center drift: {row}")
+    triggers = session.driver.find_elements("css selector", root + ' button[aria-expanded="false"]')
+    for trigger in triggers:
+        trigger.click()
+    details = session.execute_script("""
+      const root = document.querySelector('.ptc-network');
+      return {identifiers:[...root.querySelectorAll('code')].map(e=>e.textContent),
+        text:root.textContent, expanded:root.querySelectorAll('button[aria-expanded="true"]').length};
+    """)
+    if triggers and (details["expanded"] != len(triggers) or not details["identifiers"]):
+        raise RuntimeError("Network disclosure did not reveal the technical identifiers")
+    # Leave the pane in its original collapsed state for subsequent width tiers.
+    for trigger in triggers:
+        trigger.click()
+    return {"status": "OBSERVED", "readonly": True, "groups": before["groups"],
+            "disclosures": len(triggers), "identifiers": details["identifiers"],
+            "renderedText": details["text"], "routeType": before["routeType"],
+            "federationRows": before["federationRows"]}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--session-id", required=True)
     parser.add_argument("--port", type=int, default=4445)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--section", action="append", choices=sorted(
+        section for group in SETTINGS_CATALOG.values() for section in group))
     args = parser.parse_args()
     from tooling.acceptance.drivers.tauri import TauriDriver
     session = TauriDriver(port=args.port)
@@ -260,7 +440,7 @@ def main() -> int:
         if stylesheet != (root / path).read_text():
             raise RuntimeError(f"Loaded {path} differs from current source; restart the owned Desktop through Make")
         loaded_css[path] = hashlib.sha256(stylesheet.encode()).hexdigest()
-    result = observe_settings(session, args.output)
+    result = observe_settings(session, args.output, sections=tuple(args.section) if args.section else None)
     changed = subprocess.check_output(["git", "diff", "--name-only", "HEAD"], cwd=root, text=True).splitlines()
     paths = sorted(path for path in changed if path.startswith(
         ("apps/desktop/src/", "packages/ui/", "packages/locales/")) and (root / path).is_file())

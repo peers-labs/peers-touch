@@ -160,6 +160,9 @@ L2 截图要求：
 CSS 只复用内容和受保护类前缀均相同的成功解析结果。两类缓存均有数量上限，
 不缓存整体准入结论，不以文件时间戳或大小替代内容检查。
 同大小、同时间戳的改动、新增 CSS、前缀变化和越界路径仍须即时阻断。
+一次同步准入内，同一文件、路径和目录只读取一次；结束或失败后释放这些读取结果，
+同一文件的内容摘要也只计算一次，呈现源码与哲学文档共用这次读取；
+下一次准入重新读取并计算摘要。适配器检查只复用当前语法树及相同组件、槽位和受保护类合同的结果。
 CSS 发现每次遍历目录，先拒绝符号链接，再按扩展名选择普通文件；
 无需逐个访问无关的非 CSS 普通文件。
 
@@ -211,6 +214,10 @@ import 列表及样式语法检查可以复用；检查结果绑定实际内容�
 不能复用整次放行结论。目录遍历从已检查的根开始，逐层读取并拒绝符号链接，
 读取源码时再次检查路径；新增目录、替换链接及同尺寸同时间戳修改仍须被发现。
 
+宿主的 `resources` 可登记初始 HTML、构建接线等不经过 React adapter 的输入。
+这些文件进入同一源码摘要和改动映射；其中的呈现仍由 `packages/ui/` 提供。
+启动画面在 Auth 原型中直接渲染共享 HTML，不能用登录页截图代替启动证据。
+
 命令由现有 dev 入口提供，全部操作本页同一代码块，不建立 UI Task 或状态库：
 
 ```bash
@@ -260,6 +267,512 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
   "schemaVersion": 1,
   "surfaces": [
     {
+      "id": "desktop-network",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md",
+      "component": "NetworkSurface",
+      "package": "@peers-touch/ui-composite/network",
+      "exportFile": "packages/ui/composite/src/network/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/network/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/NetworkPrototype.tsx",
+        "symbol": "NetworkPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
+          "packages/prototypes/shared/ui-system/settings/NetworkPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/NetworkSettings.tsx",
+        "symbol": "NetworkSettings",
+        "entryChain": [
+          "apps/desktop/src/pages/SettingsPage.tsx",
+          "apps/desktop/src/components/settings/NetworkSettings.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-network"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "user:shuxian",
+        "request": "用户回复“可以，实现吧”，确认当前展示的Network原型并授权落地Desktop。此确认不扩大真实Relay链路或正式Acceptance的验证范围。",
+        "evidence": ".local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json; user:network-implementation-approved-20261205",
+        "sourceDigest": "2049ed2d4c9b87502fb8d65cf75a7a8b15b2a52a74bc8398762f41c7afb79194",
+        "feedbackId": "feedback-617e28b78f625a026a5e0944",
+        "prototypeId": "ui-system"
+      },
+      "feedback": {
+        "id": "feedback-617e28b78f625a026a5e0944",
+        "revision": 10,
+        "request": "修正Network行布局、文字与折叠图标对齐，并明确当前Station接入是Direct还是Relay中继；先修共享原型再接线验证。",
+        "requestRef": "user:network-layout-relay-feedback-20261204",
+        "review": {
+          "sourceDigest": "2049ed2d4c9b87502fb8d65cf75a7a8b15b2a52a74bc8398762f41c7afb79194",
+          "evidence": ".local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json",
+          "target": "用户已确认的Network字体、图标及状态行对齐，Station直连与Relay中继接入信息；Desktop已接入真实投影。"
+        }
+      }
+    },
+    {
+      "id": "desktop-public-profile",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/platform/client/ui-system/prototype/components/settings-general.md",
+      "component": "PublicProfileSurface",
+      "package": "@peers-touch/ui-composite/account",
+      "exportFile": "packages/ui/composite/src/account/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/account/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/PublicProfilePrototype.tsx",
+        "symbol": "PublicProfilePrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/AccountSection.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/PublicProfilePrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/PublicProfilePresentation.tsx",
+        "symbol": "PublicProfilePresentation",
+        "entryChain": [
+          "apps/desktop/src/components/settings/AccountTab.tsx",
+          "apps/desktop/src/components/settings/PublicProfilePresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-public-profile"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "5403485a701722ff5a64e857b45e4bff3df3a21e718ee9eca0d84d9452d97c98",
+        "feedbackId": "feedback-798842fc171b218dab2a2347",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-general.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "47083b1aca9474b0a64fc18272ee591746dea7e84406c83ab8c8a41c3dcf3e3d",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-798842fc171b218dab2a2347",
+        "revision": 16,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
+        "requestRef": "user:avatar-hover-controls-20261204",
+        "review": {
+          "sourceDigest": "5403485a701722ff5a64e857b45e4bff3df3a21e718ee9eca0d84d9452d97c98",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+        }
+      }
+    },
+    {
+      "id": "desktop-bots",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/bot/integration.md",
+      "component": "BotsSurface",
+      "package": "@peers-touch/ui-composite/bots",
+      "exportFile": "packages/ui/composite/src/bots/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/bots/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/BotsPrototype.tsx",
+        "symbol": "BotsPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/BotsPrototype.tsx"
+        ],
+        "allowedSlotTags": [
+          "AgentAvatar",
+          "FilePickButton",
+          "Icon"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/BotsSettings.tsx",
+        "symbol": "BotsSettings",
+        "entryChain": [
+          "apps/desktop/src/modules/bots.ts",
+          "apps/desktop/src/components/settings/BotsSettings.tsx"
+        ],
+        "allowedSlotTags": [
+          "BotAvatar",
+          "UserSquareAvatar"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-bots",
+        "sc-bots",
+        "sk-bot"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "3de9617242c839a5e175fe6370a308183db28254ea47dcdeb6b9b46e78826964",
+        "feedbackId": "feedback-043150868ed5e61048b9d7ac",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/bot/integration.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "127a07f537ae5e00e98a58cf87c05edd78117020817e7c0616e7b8543c23127a",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-043150868ed5e61048b9d7ac",
+        "revision": 21,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
+        "requestRef": "user:avatar-hover-controls-20261204",
+        "review": {
+          "sourceDigest": "3de9617242c839a5e175fe6370a308183db28254ea47dcdeb6b9b46e78826964",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+        }
+      }
+    },
+    {
+      "id": "desktop-settings-scroll",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/desktop/navigation-and-settings-ownership.md",
+      "component": "SettingsScrollSurface",
+      "package": "@peers-touch/ui-composite/settings",
+      "exportFile": "packages/ui/composite/src/settings/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/settings/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/SettingsScrollPrototype.tsx",
+        "symbol": "SettingsScrollPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
+          "packages/prototypes/shared/ui-system/settings/SettingsScrollPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/SettingsScrollPresentation.tsx",
+        "symbol": "SettingsScrollPresentation",
+        "entryChain": [
+          "apps/desktop/src/pages/SettingsPage.tsx",
+          "apps/desktop/src/components/settings/SettingsScrollPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-settings-scroll",
+        "sc-settings__scroll",
+        "sk-settings-scroll"
+      ],
+      "feedback": {
+        "id": "feedback-64eabfe4c13254c890f5547e",
+        "revision": 29,
+        "request": "Settings 底部太靠近窗口边缘；统一宽窄窗口及长短内容的底部留白。",
+        "requestRef": "user:android-settings-bottom-20261203",
+        "review": {
+          "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+        }
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
+        "feedbackId": "feedback-64eabfe4c13254c890f5547e",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/desktop/navigation-and-settings-ownership.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "b977184d272a65b1c8aee86553247fa9fdc9538e820b2ac8ca0bbdc46c538145",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
+      "id": "desktop-profile-cover",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
+      "component": "ProfileCoverSurface",
+      "package": "@peers-touch/ui-composite/profile",
+      "exportFile": "packages/ui/composite/src/profile/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/profile/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/ProfileCoverPrototype.tsx",
+        "symbol": "ProfileCoverPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/AccountSection.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/ProfileCoverPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/HeaderCoverPresentation.tsx",
+        "symbol": "HeaderCoverPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/settings/AccountTab.tsx",
+          "apps/desktop/src/components/settings/HeaderCoverPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-profile-cover",
+        "sc-account-banner",
+        "sk-banner"
+      ],
+      "feedback": {
+        "id": "feedback-6042b3c4fd426f1c4999b138",
+        "revision": 22,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
+        "requestRef": "user:avatar-hover-controls-20261204",
+        "review": {
+          "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+        }
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
+        "feedbackId": "feedback-6042b3c4fd426f1c4999b138",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "c4838129cb35ddc3c419b6edc36e2710a68f9d5aca9bfd58447a6fef0a1c18f5",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
+      "id": "desktop-lark-binding",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/lark/experience-contract.md",
+      "component": "LarkBindingSurface",
+      "package": "@peers-touch/ui-composite/channels",
+      "exportFile": "packages/ui/composite/src/channels/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/channels/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx",
+        "symbol": "LarkBindingPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/channels/ChannelProvisioningPanel.tsx",
+        "symbol": "ChannelProvisioningPanel",
+        "entryChain": [
+          "apps/desktop/src/components/settings/channels/LarkChannelsSettings.tsx",
+          "apps/desktop/src/components/settings/channels/ChannelManagementPanels.tsx",
+          "apps/desktop/src/components/settings/channels/ChannelProvisioningPanel.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-lark-binding"
+      ],
+      "feedback": {
+        "id": "feedback-d975777af88c34aa662b5045",
+        "revision": 59,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
+        "requestRef": "user:avatar-hover-controls-20261204",
+        "review": {
+          "sourceDigest": "f5b6c71cd94237835c647984bf752761cbe5d1a103d64795bd78b7edb7ee0a33",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+        }
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "f5b6c71cd94237835c647984bf752761cbe5d1a103d64795bd78b7edb7ee0a33",
+        "feedbackId": "feedback-d975777af88c34aa662b5045",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/lark/experience-contract.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "0b5de104c599814bb36fdb0b1bda87573e4f97c477f71f757a783ed5af9ea8d2",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
+      "id": "desktop-auth",
+      "prototypeId": "desktop-shell",
+      "contract": "docs/client/common/ui-identity/modules/auth/desktop.md",
+      "component": "AuthSurface",
+      "package": "@peers-touch/ui-composite/auth",
+      "exportFile": "packages/ui/composite/src/auth/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/auth/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/desktop/shell/src/auth/AuthPrototypeSurface.tsx",
+        "symbol": "AuthPrototypeSurface",
+        "entryChain": [
+          "packages/prototypes/desktop/shell/src/OAuthLoginPrototype.tsx",
+          "packages/prototypes/desktop/shell/src/auth/AuthPrototypeSurface.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/pages/login/LoginPage.tsx",
+        "symbol": "LoginPage",
+        "entryChain": [
+          "apps/desktop/src/views/OnboardingView.tsx",
+          "apps/desktop/src/pages/login/LoginPage.tsx"
+        ],
+        "allowedSlotTags": [],
+        "resources": [
+          "apps/desktop/index.html",
+          "apps/desktop/vite.config.ts",
+          "apps/desktop/src/assets/peers-app-icon.png",
+          "apps/desktop/src/hooks/useWindowSurface.ts",
+          "apps/desktop/src-tauri/src/application/window_sizing.rs",
+          "apps/desktop/src-tauri/src/application/window_frame.rs",
+          "apps/desktop/src-tauri/src/application/window_presentation.rs"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-auth-",
+        "pt-auth-",
+        "pt-station-panel"
+      ],
+      "feedback": {
+        "id": "feedback-7e9fb49afa3df9628f506542",
+        "revision": 96,
+        "request": "登录小窗口进入正式大窗口时Logo偏移；保持现有96px图标、加载环相位与弹簧动效，在原生尺寸变化时保持原始WebView尺寸并居中，最终绘制确认后交回页面。",
+        "requestRef": "logo-native-window-resize-20261204",
+        "review": {
+          "sourceDigest": "c47e2beef4be60ae152ddbad6c68b12d3b57702b4c1abe0170c37c5abadb90d7",
+          "evidence": ".local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json",
+          "target": "保持原型中同一96px Logo与加载环，原生缩放过程也保持内容中心，完成绘制后进入目标页面。"
+        }
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "已核对当前视觉锚点条款与Desktop Auth合同；同一HTML布局、96px Logo、亮暗背景与加载环继续由共享组件持有。窗口静止时在原始HTML完整画面下准备目标WebView尺寸，绘制确认后撤下准备画面再启动弹簧。动效期间原始WebView固定在原生容器内，AppKit只移动容器并等分四侧边距，加载环继续真实旋转，结束不再改变WebKit尺寸。尺寸、父视图恢复与代际清理仍由窗口流程持有。原型四种主题/尺寸证据复用；生产绘制待真实登录验证。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": ".local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json",
+        "sourceDigest": "c47e2beef4be60ae152ddbad6c68b12d3b57702b4c1abe0170c37c5abadb90d7",
+        "feedbackId": "feedback-7e9fb49afa3df9628f506542",
+        "prototypeId": "desktop-shell",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/auth/desktop.md"
+          ],
+          "sourceDigest": "06014651ad963eb41e1423518c512f32ef5da7fa28c707bcb6cd8131cd9c3d68",
+          "judgment": "已核对当前视觉锚点条款与Desktop Auth合同；同一HTML布局、96px Logo、亮暗背景与加载环继续由共享组件持有。窗口静止时在原始HTML完整画面下准备目标WebView尺寸，绘制确认后撤下准备画面再启动弹簧。动效期间原始WebView固定在原生容器内，AppKit只移动容器并等分四侧边距，加载环继续真实旋转，结束不再改变WebKit尺寸。尺寸、父视图恢复与代际清理仍由窗口流程持有。原型四种主题/尺寸证据复用；生产绘制待真实登录验证。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-thread",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ThreadConversationSurface",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ThreadPreview.tsx",
+        "symbol": "ThreadPreview",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ThreadPreview.tsx"
+        ],
+        "allowedSlotTags": [
+          "MessageBubble"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/portal/views/ThreadPresentation.tsx",
+        "symbol": "ThreadPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/portal/PortalPanel.tsx",
+          "apps/desktop/src/components/portal/views/ThreadView.tsx",
+          "apps/desktop/src/components/portal/views/ThreadPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-agent-thread"
+      ],
+      "feedback": {
+        "id": "feedback-18fc6d4c3948ea9cc1c92e5c",
+        "revision": 37,
+        "request": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。",
+        "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
+        "review": {
+          "sourceDigest": "25db3760b2e72d63e5d6da6ad41743e4d3c7d1d3f88dba8226ab263f145fc090",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+        }
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "25db3760b2e72d63e5d6da6ad41743e4d3c7d1d3f88dba8226ab263f145fc090",
+        "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
       "id": "desktop-global-search",
       "prototypeId": "ui-system",
       "contract": "docs/client/desktop/search-experience-contract.md",
@@ -301,31 +814,95 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "pr194-merge-20261202-desktop-global-search",
-        "revision": 97,
-        "request": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。",
-        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
+        "id": "feedback-23f1398f1a5bbfc23235b4ea",
+        "revision": 147,
+        "request": "将原型中旧Network管理搜索入口收敛为高级Network只读页，产品联邦搜索跳转对应network分区。",
+        "requestRef": "user:advanced-network-readonly-search-20261204",
         "review": {
-          "sourceDigest": "46d7d3c54756aea68df7cb06b352f7b5359fb3790664d2dccc0a92bd76aedcfb",
-          "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
-          "target": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。"
+          "sourceDigest": "169b180491cf0dc72e70634f7d3b2c123f4e36df934fedb7fa8f7d663a4c8b95",
+          "evidence": ".local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json",
+          "target": "高级Network只读信息和对应搜索导航；完整共享呈现不含管理动作。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:trae-mobile",
-        "request": "依据当前设计哲学和定向原型证据放行本次合并后的生产验证；此记录不是用户验收。",
-        "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
-        "sourceDigest": "46d7d3c54756aea68df7cb06b352f7b5359fb3790664d2dccc0a92bd76aedcfb",
-        "feedbackId": "pr194-merge-20261202-desktop-global-search",
+        "by": "agent:GPT6",
+        "request": "依现行哲学，Network是高级中的只读查看分区，名称先于技术ID，绑定、实时连接和联邦启用不混用。全部呈现复用公共ListSection/ListRow/Tag/Collapsible/CopyButton，原型与产品共用单份源码。浏览实测1280/700/520浅深主题、加载/失败/空/长文案及搜索路由；键盘展开和真实剪贴板通过；同作用域失败恢复前后内容行与外框坐标完全一致。第一次失败不重复提示。独立有界Wireflow准入通过；本决定允许接线验证，不代表用户已验收或Native数据链路已证明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": ".local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json",
+        "sourceDigest": "169b180491cf0dc72e70634f7d3b2c123f4e36df934fedb7fa8f7d663a4c8b95",
+        "feedbackId": "feedback-23f1398f1a5bbfc23235b4ea",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md",
+            "docs/client/common/ui-identity/components.md",
             "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "76eea0c78836a863648317ccc9d515377a6faae581f3e94f15cc4146d5e3f0e4",
-          "judgment": "实际查看880px Search截图；结果以单行紧凑内容和右侧身份/时间呈现，长文按容器裁切，无常驻底栏。真实查询展示消息、动态与评论，并执行键盘选择和Esc关闭，父聊天草稿保留。复核仅覆盖合并后的共享呈现，不新增搜索业务范围；符合宪章§2.3及§2.6和本界面合同。"
+          "sourceDigest": "acf90cf7e1c0724bc47975a4c0506a1649ef91a910f622ba2745a5add5e9ec68",
+          "judgment": "依现行哲学，Network是高级中的只读查看分区，名称先于技术ID，绑定、实时连接和联邦启用不混用。全部呈现复用公共ListSection/ListRow/Tag/Collapsible/CopyButton，原型与产品共用单份源码。浏览实测1280/700/520浅深主题、加载/失败/空/长文案及搜索路由；键盘展开和真实剪贴板通过；同作用域失败恢复前后内容行与外框坐标完全一致。第一次失败不重复提示。独立有界Wireflow准入通过；本决定允许接线验证，不代表用户已验收或Native数据链路已证明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
+      "id": "desktop-chat-text-editor",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/desktop/chat-layout-contract.md",
+      "component": "ChatTextEditorSurface",
+      "package": "@peers-touch/ui-composite/chat",
+      "exportFile": "packages/ui/composite/src/chat/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/chat/ChatTextEditorSurface.tsx",
+        "packages/ui/composite/src/chat/chat-text-editor.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/chat/ChatTextEditor.tsx",
+        "symbol": "ChatTextEditor",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx",
+          "packages/prototypes/shared/ui-system/chat/ChatTextEditor.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/chat/ChatTextEditor.tsx",
+        "symbol": "ChatTextEditor",
+        "entryChain": [
+          "apps/desktop/src/components/chat/ChatDetailPanel.tsx",
+          "apps/desktop/src/components/chat/ChatTextEditor.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-chat-text"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
+        "feedbackId": "feedback-61a884f3b1c5af57c371ba74",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/desktop/chat-layout-contract.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "4481f60351923df755c64849671c6e741ff54818cd7559c93e5a813e1dacdf58",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-61a884f3b1c5af57c371ba74",
+        "revision": 36,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
+        "requestRef": "user:avatar-hover-controls-20261204",
+        "review": {
+          "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
         }
       }
     },
@@ -337,7 +914,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "package": "@peers-touch/ui-composite/chat",
       "exportFile": "packages/ui/composite/src/chat/index.ts",
       "presentationRoots": [
-        "packages/ui/composite/src/chat/"
+        "packages/ui/composite/src/chat/ChatLeafSurface.tsx",
+        "packages/ui/composite/src/chat/chat-leaf.css"
       ],
       "prototype": {
         "adapter": "packages/prototypes/shared/ui-system/chat/ChatLeafFrame.tsx",
@@ -362,30 +940,225 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:trae-mobile",
-        "request": "依据当前设计哲学和定向原型证据放行本次合并后的生产验证；此记录不是用户验收。",
-        "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
-        "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "17ec26aabeb9b4a43afbabe0c47eb698a5a3b5ba429d149e9f737d12e82c762b",
         "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md"
+            "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "0acaa508ab02d8336677cc695eef2fd37cf8444d34a7498ebeadd77bed9bad27",
-          "judgment": "实际查看1360px详情与880px详情/线程截图；单一中性线贯穿外框，标题、内容、输入各自占位清晰，没有横向溢出。真实点击和窗口变化证明宽窗父聊天仍可编辑、窄窗回程保留主草稿。外框只消费既有assembly分配，不拥有业务状态；符合宪章§2.3及§2.6。"
+          "sourceDigest": "79704c9142d23ed6252b30f91de07685667fe2b6bfd1c8fa74ee5ee5726ad4a3",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
         }
       },
       "feedback": {
         "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
-        "revision": 8,
+        "revision": 36,
         "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
-          "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
-          "evidence": ".local/pr194-integration-20261202/portal/evidence.json",
-          "target": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。"
+          "sourceDigest": "17ec26aabeb9b4a43afbabe0c47eb698a5a3b5ba429d149e9f737d12e82c762b",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-request-index",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ConversationIndex",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/conversation-index.tsx",
+        "packages/ui/web/src/conversation-index.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/RequestIndex.tsx",
+        "symbol": "RequestIndex",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/RequestIndex.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/chat/RequestIndex.tsx",
+        "symbol": "RequestIndex",
+        "entryChain": [
+          "apps/desktop/src/pages/ChatPage.tsx",
+          "apps/desktop/src/components/chat/RequestIndex.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-conversation-index"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-c28a0e3e3f2d1f87d7cb5458",
+        "revision": 45,
+        "request": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。",
+        "requestRef": "native-6a8b6da-escape-arrow-reopen",
+        "review": {
+          "sourceDigest": "39d0c16171a94ec6f217013304370826272554a1206cb8a8f2b48aa2b0c244f1",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+        }
+      },
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "39d0c16171a94ec6f217013304370826272554a1206cb8a8f2b48aa2b0c244f1",
+        "feedbackId": "feedback-c28a0e3e3f2d1f87d7cb5458",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-browser",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "BrowserSurface",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/browser-surface.tsx",
+        "packages/ui/web/src/browser-surface.css",
+        "packages/ui/web/src/browser-address.ts"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/workbench/docks/BrowserDock.tsx",
+        "symbol": "BrowserDock",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/workbench/Workbench.tsx",
+          "packages/prototypes/shared/ui-system/agent/workbench/docks/BrowserDock.tsx"
+        ],
+        "allowedSlotTags": [
+          "BrowserPreview"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/workbench/browser/BrowserDock.tsx",
+        "symbol": "BrowserPanel",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/WorkbenchPanel.tsx",
+          "apps/desktop/src/components/agent/workbench/browser/BrowserDock.tsx"
+        ],
+        "allowedSlotTags": [
+          "BrowserPanel",
+          "BrowserViewport"
+        ]
+      },
+      "protectedClasses": [
+        "pt-browser-surface",
+        "wb-browser__",
+        "pa-wb-browser"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-9f530c8630edd3e970c030f8",
+        "revision": 44,
+        "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
+        "requestRef": "native-e2ba-browser-handoff-below-viewport",
+        "review": {
+          "sourceDigest": "3e95cb37d877a706c8cfea432e0c819959661842f7d886ec00ecf08a76148889",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+        }
+      },
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "3e95cb37d877a706c8cfea432e0c819959661842f7d886ec00ecf08a76148889",
+        "feedbackId": "feedback-9f530c8630edd3e970c030f8",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-command-suggestions",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "AgentCommandSuggestions",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/command-suggestions.tsx",
+        "packages/ui/web/src/command-suggestions.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/CommandSuggestions.tsx",
+        "symbol": "CommandSuggestions",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/CommandSuggestions.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/AgentCommandPalette.tsx",
+        "symbol": "AgentCommandPalette",
+        "entryChain": [
+          "apps/desktop/src/components/ChatInput.tsx",
+          "apps/desktop/src/components/agent/AgentCommandPalette.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-command-suggestion"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-6fb26c5e2fee13662b277d44",
+        "revision": 41,
+        "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。",
+        "requestRef": "user-20261202-slash",
+        "review": {
+          "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
+          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+        }
+      },
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
+        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
+        "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
+          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
         }
       }
     }
@@ -395,7 +1168,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
 
 检查入口：`node tooling/scripts/review/ui-surface-authority.mjs context <目标路径>`、
 `digest`、`verify`。本地 review 和 CI 的 `review/run.sh` 使用同一守卫。
-本节当前覆盖 Desktop 完整 Search 和详情/线程的外框呈现；后者仅约束外框，
+本节覆盖 Desktop 完整 Search、Agent 请求导航、命令候选、Browser 和详情/线程的外框呈现；后者仅约束外框，
 不声称覆盖其内部业务内容。其余界面须逐面登记，不能从 Search
 的通过结果推导全项目已受到同样的机器保护。
 
