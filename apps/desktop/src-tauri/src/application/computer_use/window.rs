@@ -208,8 +208,13 @@ fn refresh(window: &tauri::WebviewWindow, attachment: &Arc<Mutex<Attachment>>) -
     let window = window.clone();
     let attachment = attachment.clone();
     on_main(move || {
-        let value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
-        window_target::place(&window, &value.target, value.expanded, value.hidden)
+        let (target, expanded, hidden) = {
+            let value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            (value.target.clone(), value.expanded, value.hidden)
+        };
+        // AppKit ordering can deliver a focus event immediately. That event
+        // re-enters this owner, so no registry/state lock may cross placement.
+        window_target::place(&window, &target, expanded, hidden)
     })
 }
 
