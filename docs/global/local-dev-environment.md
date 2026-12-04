@@ -451,6 +451,13 @@ immediately uses the new Git HEAD without mutating the machine registration.
 Root or branch changes remain explicit binding changes. Runtime admission
 captures the current source and revalidates it after lock acquisition.
 
+For an operation on a different reviewed Station, set `PT_DEV_TARGET_PROFILE`
+or use `devctl station --target-profile`. Machine Dev returns the effective
+Profile in `profile.profile`; `binding.profile` remains the shared workspace
+registration. Acceptance resolves the same effective Profile and allocated
+ports. Set `PT_ACCEPTANCE_APPROVED_PROFILE` to that target when the selected
+business Gate declares an approved Profile. Neither setting rebinds the workspace.
+
 `make desktop` is self-preparing. It resolves ports,
 Station topology, and runtime settings from the selected Profile; resolve
 package requirements from the repository manifests and `pnpm-lock.yaml`;

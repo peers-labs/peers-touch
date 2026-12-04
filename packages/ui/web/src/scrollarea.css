@@ -1,0 +1,47 @@
+/* The scroll host and its native hit lane never change when paint disappears. */
+.pt-scrollarea[data-scrollbar-visibility=activity] {
+  scrollbar-gutter: stable;
+}
+@supports selector(::-webkit-scrollbar) {
+  .pt-scrollarea[data-scrollbar-visibility=activity] {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .pt-scrollarea[data-scrollbar-visibility=activity]::-webkit-scrollbar {
+    width: var(--pt-scrollbar-gutter);
+    height: var(--pt-scrollbar-gutter);
+  }
+  .pt-scrollarea[data-scrollbar-visibility=activity]::-webkit-scrollbar-track,
+  .pt-scrollarea[data-scrollbar-visibility=activity]::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  .pt-scrollarea[data-scrollbar-visibility=activity]::-webkit-scrollbar-thumb {
+    border: var(--pt-scrollbar-thumb-inset) solid transparent;
+    border-radius: var(--pt-radius-full);
+    background: transparent;
+    background-clip: padding-box;
+  }
+  /* Host theme hover rules must not reveal a resting transcript thumb. */
+  .pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-active=false]::-webkit-scrollbar-thumb {
+    background-color: transparent;
+  }
+  .pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-active=true]::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--pt-text) 22%, transparent);
+  }
+  .pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-active=true]::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--pt-text) 30%, transparent);
+  }
+}
+/* WKWebView otherwise reserves its 17px system gutter beside a custom thumb. */
+@supports (font: -apple-system-body) {
+  .pt-scrollarea[data-scrollbar-visibility=activity] { scrollbar-gutter: auto; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .pt-scrollarea[data-scrollbar-visibility=activity] {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-active=true] {
+    scrollbar-color: color-mix(in srgb, var(--pt-text) 22%, transparent) transparent;
+  }
+}

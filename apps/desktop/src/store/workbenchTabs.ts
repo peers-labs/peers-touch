@@ -21,17 +21,9 @@ export const MIN_PANEL_WIDTH = 260;
 // content width (workspace chip + action buttons need ~374px inside the
 // composer, i.e. ~388px column); 400 keeps a small margin so composer controls
 // are never squeezed or clipped. The topics/agent rails live outside the
-// conversation rail, so containerWidth already excludes them.
+// conversation rail. WorkbenchLayout owns the available-width calculation.
 export const MIN_CHAT_COLUMN_WIDTH = 400;
 const PANEL_WIDTH_STORAGE_KEY = 'peers.workbench.panelWidth';
-
-function clampPanelWidth(width: number, containerWidth: number): number {
-  const maxWidth = Math.max(
-    MIN_PANEL_WIDTH,
-    containerWidth - MIN_CHAT_COLUMN_WIDTH,
-  );
-  return Math.min(Math.max(width, MIN_PANEL_WIDTH), maxWidth);
-}
 
 function readStoredPanelWidth(): number {
   if (typeof window === 'undefined') return DEFAULT_PANEL_WIDTH;
@@ -48,7 +40,7 @@ interface WorkbenchTabsState {
   openPanel: () => void;
   closePanel: () => void;
   togglePanel: () => void;
-  setPanelWidth: (width: number, containerWidth: number) => void;
+  setPanelWidth: (width: number) => void;
   openTool: (tool: WorkbenchToolId) => void;
   closeTool: (tool: WorkbenchToolId) => void;
   toggleTool: (tool: WorkbenchToolId) => void;
@@ -66,9 +58,9 @@ export const useWorkbenchTabsStore = create<WorkbenchTabsState>((set) => ({
   closePanel: () => set({ panelOpen: false }),
   togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen })),
 
-  setPanelWidth: (width, containerWidth) => set({
-    panelWidth: clampPanelWidth(width, containerWidth),
-  }),
+  setPanelWidth: width => {
+    if (Number.isFinite(width)) set({ panelWidth: Math.max(MIN_PANEL_WIDTH, width) });
+  },
 
   openTool: (tool) => {
     set((state) => ({

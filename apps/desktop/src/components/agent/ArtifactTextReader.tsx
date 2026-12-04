@@ -8,15 +8,16 @@ import type { WorkspaceLineSelection } from '../../services/agentAttachments';
 
 /** Presentation only: the caller supplies already authorized, original bytes. */
 export function ArtifactTextReader({
-  body, name, contentType, onSelectionChange, range,
+  body, name, contentType, onSelectionChange, range, editor = false,
 }: { body: string; name: string; contentType?: string;
   onSelectionChange?: (selection: WorkspaceLineSelection) => void;
+  editor?: boolean;
   range?: {
     byteOffset: number; totalSize: number; previousByteOffset?: number; nextByteOffset?: number | null;
     loading: boolean; onRead: (byteOffset: number) => void;
   } }) {
   const { t } = useTranslation('chat');
-  const [mode, setMode] = useState<'preview' | 'source'>('preview');
+  const [mode, setMode] = useState<'preview' | 'source'>(editor ? 'source' : 'preview');
   const [page, setPage] = useState(0);
   const language = artifactDocumentLanguage(name, contentType);
   const document = useMemo(() => {
@@ -52,7 +53,7 @@ export function ArtifactTextReader({
   const pageText = range ? body : lines.slice(visiblePage * 500, (visiblePage + 1) * 500).join('\n');
   return (
     <div data-pt-artifact-text-reader={sourceMode ? 'source' : 'preview'} data-pt-artifact-byte-offset={range?.byteOffset}>
-      {!range && <Segmented
+      {!range && !editor && <Segmented
         label={t('chat.artifact.reader.view')}
         value={mode}
         onValueChange={setMode}
@@ -61,9 +62,9 @@ export function ArtifactTextReader({
           { value: 'source', label: t('chat.artifact.reader.source') },
         ]}
       />}
-      <CopyButton actionId="artifact.source.copy" text={body}
+      {!editor && <CopyButton actionId="artifact.source.copy" text={body}
         label={t(range ? 'chat.artifact.reader.copyPage' : 'chat.artifact.reader.copy')}
-        copiedLabel={t('chat.artifact.reader.copied')} emphasis="quiet" />
+        copiedLabel={t('chat.artifact.reader.copied')} emphasis="quiet" />}
       {!sourceMode && document.error && (
         <Alert tone="warning" title={t(`chat.artifact.reader.${document.error}`)} />
       )}
@@ -81,7 +82,7 @@ export function ArtifactTextReader({
         />
       ) : (
         <div data-pt-artifact-source-first-line={visiblePage * 500 + 1}>
-          <CodeBlock code={pageText} language={language}
+          <CodeBlock code={pageText} language={language} appearance={editor ? 'editor' : undefined}
             label={pageCount > 1 ? `${name}:${visiblePage * 500 + 1}–${Math.min((visiblePage + 1) * 500, lines.length)}` : name}
             lineNumbers={!range && visiblePage === 0}
             onMouseUp={(event) => {

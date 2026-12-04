@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Text } from '../src/data';
+import { ToolCallView } from '../../../prototypes/shared/ui-system/agent/conversation/ToolCallView';
 
 describe('Text motion keeps real values and releases animations', () => {
   let container: HTMLDivElement;
@@ -80,5 +81,23 @@ describe('Text motion keeps real values and releases animations', () => {
     reduced = true;
     media.dispatchEvent(new Event('change'));
     expect(cancellations[0]).toHaveBeenCalledOnce();
+  });
+
+  it('retains the live file title when its actual change counts arrive', () => {
+    const openLocation = vi.fn();
+    const tool = {
+      id: 'file-call', kind: 'file-write' as const, title: 'local_file_edit',
+      path: 'src/main.rs', diffBefore: 'old\n', diffAfter: 'new\n',
+    };
+    act(() => root.render(<ToolCallView tool={{ ...tool, status: 'running' }} onOpenLocation={openLocation} />));
+    const title = container.querySelector('.pa-tool__head');
+    expect(container.querySelector('[data-pt-tool-diff-stats]')?.textContent).toBe('');
+    act(() => root.render(<ToolCallView tool={{ ...tool, status: 'completed' }} onOpenLocation={openLocation} />));
+    expect(container.querySelector('.pa-tool__head')).toBe(title);
+    expect(container.querySelector('[data-pt-tool-diff-stats]')?.textContent).toBe('+1−1');
+    expect(animate).toHaveBeenCalledTimes(2);
+    act(() => container.querySelector<HTMLButtonElement>('.pt-collapsible-title-action')!.click());
+    expect(openLocation).toHaveBeenCalledExactlyOnceWith('src/main.rs');
+    expect(container.querySelector('.pt-collapsible-trigger')?.getAttribute('aria-expanded')).toBe('false');
   });
 });

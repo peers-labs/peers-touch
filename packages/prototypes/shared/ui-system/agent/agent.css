@@ -471,15 +471,8 @@
 
 /* Closed state: floating vertical quick-entry rail (Trae activity bar).
    A frosted glass chip: translucent fill, blur, hairline, top light, soft lift. */
-/* The anchored work layer covers the unchanged conversation without entering
-   its width budget. Resizing belongs to the public leading-edge Panel handle. */
-.pa-workbench-layer {
-  position: absolute;
-  inset-block: 0;
-  right: 0;
-  max-width: 100%;
-  z-index: 30;
-}
+/* WorkbenchLayout owns the shared card frame and available-width budget.
+   Resizing belongs to the public leading-edge Panel handle. */
 .pa-workbench {
   height: 100%;
   background: var(--pt-reading);
@@ -665,29 +658,6 @@
   margin: var(--pt-space-md);
 }
 
-/* The file's container, rather than the window, decides whether both useful
-   panes fit. Wide: preview left, persistent explorer right. Narrow: one pane
-   and Back, with the same selection and expansion state throughout. */
-@container pa-files (min-width: 620px) {
-  .pa-wb-file__panes {
-    flex-direction: row;
-  }
-  .pa-wb-file__preview {
-    display: flex;
-  }
-  .pa-wb-file[data-opened] .pa-wb-file__head {
-    display: flex;
-  }
-  .pa-wb-file__explorer,
-  .pa-wb-file[data-opened] .pa-wb-file__explorer {
-    display: flex;
-    flex: 0 0 260px;
-    border-left: 1px solid var(--pt-border);
-  }
-  .pa-wb-file__back {
-    display: none;
-  }
-}
 
 .pa-wb-file__scroll {
   flex: 1;
@@ -741,7 +711,7 @@
 .pa-wb-file__detail-body {
   flex: 1;
   min-height: 0;
-  padding: var(--pt-space-xs) var(--pt-space-sm);
+  padding: 0;
 }
 
 .pa-wb-file__section-label {
@@ -1426,12 +1396,14 @@
 .pa-conversation-reading {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   align-items: stretch;
 }
 
 .pa-message-list {
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 .pa-message-list__inner {
@@ -1729,12 +1701,18 @@
 
 .pa-tool__title {
   font-size: 13px;
-  flex-shrink: 0;
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pa-tool__path { min-width: 0; flex: 1; }
 .pa-tool__changes { display: inline-flex; gap: var(--pt-space-xs); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .pa-tool__status { display: inline-flex; align-items: center; gap: var(--pt-space-xxs); margin-inline-start: auto; flex-shrink: 0; }
 .pa-tool__details { padding-block: var(--pt-space-xs); }
+.pa-tool__read-head { min-width: 0; white-space: nowrap; }
+.pa-tool__read-path { min-width: 0; flex: 1; }
 
 .pa-tool__icon {
   color: var(--pt-secondary);

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Flexbox } from 'react-layout-kit';
+import { ScrollArea } from '@peers-touch/ui';
 import { RequestIndex } from '../components/chat/RequestIndex';
 
 import { ChatInput } from '../components/ChatInput';
@@ -14,7 +15,7 @@ import { MessageList, type MessageListHandle } from '../components/MessageList';
 import { projectConversationIndex } from '../components/chat/conversationIndexProjection';
 import { TurnQueueTray } from '../components/chat/TurnQueueTray';
 import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArtifactPanel';
-import { conversationContentWidth, CONVERSATION_DOCK_WIDTH } from './conversationLayout';
+import { conversationContentWidth, CONVERSATION_DOCK_WIDTH, CONVERSATION_TOOL_LANE_WIDTH } from './conversationLayout';
 import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
@@ -128,9 +129,9 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
           if (index >= 0) setSearchIndex(index);
           messageNavigationRef.current?.locateMessage(id, { focus: false });
         }} />
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: 44 }}>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: CONVERSATION_TOOL_LANE_WIDTH }}>
       {conversationIndex.length > 0 && <div
-        style={{ width: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: 22, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
         <RequestIndex key={currentSessionKey}
           items={conversationIndex} activeId={readingMessageId}
@@ -141,12 +142,14 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             messageNavigationRef.current?.locateMessage(id);
           }} />
       </div>}
-      <div
+      <ScrollArea
         ref={scrollRef}
+        scrollbarVisibility="activity"
+        role="region"
+        aria-label={selectedAgentData.title || selectedAgentData.name}
         style={{
           flex: 1,
           minHeight: 0,
-          overflow: 'auto',
           boxSizing: 'border-box',
         }}
       >
@@ -225,14 +228,13 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             />
           </div>
         )}
-      </div>
+      </ScrollArea>
       </div>
 
       <div
         data-pt-agent-composer-bar
         style={{
           flexShrink: 0,
-          borderTop: `1px solid ${token.colorBorderSecondary}`,
           background: token.colorBgContainer,
           padding: '6px 0',
         }}

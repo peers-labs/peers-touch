@@ -15,6 +15,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Drawer, Flex, Heading, Icon, IconButton } from '@peers-touch/ui';
+import { ConversationWorkspace } from './workbench/ConversationWorkspace';
 import { makeTranslate, usePrefs } from '../prefs';
 import type { AiCatalog } from '../ai-catalog';
 import { SEED_AGENTS } from './agent-data';
@@ -28,7 +29,7 @@ import { deriveLayout, useContainerWidth } from './hooks';
 import { AgentRoster } from './AgentRoster';
 import { TopicRail } from './TopicRail';
 import { Workbench } from './workbench/Workbench';
-import { resolveWorkbenchGeometry, useWorkbench } from './workbench/useWorkbench';
+import { useWorkbench } from './workbench/useWorkbench';
 import { AgentProfile } from './profile/AgentProfile';
 import {
   type AgentRecord, type AgentSurface, type AgentCommandCatalog, type AgentNavigationRequest,
@@ -45,7 +46,6 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const { ref, width } = useContainerWidth<HTMLDivElement>();
-  const { ref: conversationRef, width: conversationWidth } = useContainerWidth<HTMLDivElement>();
 
   const [agents, setAgents] = useState<readonly AgentRecord[]>(SEED_AGENTS);
   const [selectedAgentId, setSelectedAgentId] = useState(SEED_AGENTS[0].id);
@@ -59,9 +59,7 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
   // Overlay preference is independent of left-rail/conversation layout.
   const workbenchState = useWorkbench();
 
-  const layout = deriveLayout(width, agentRailOpen, topicRailOpen);
-  const workbenchGeometry = resolveWorkbenchGeometry(workbenchState.panelWidth, conversationWidth);
-  const conversationCovered = workbenchState.panelOpen && workbenchGeometry.fullyCovering;
+  const layout = deriveLayout(width - (workbenchState.panelOpen ? 284 : 0), agentRailOpen, topicRailOpen);
   const isProfile = surface === 'profile' || surface === 'create-profile';
   const isChat = surface === 'chat';
 
@@ -202,9 +200,14 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
       );
     }
     return (
-      <>
-        <Flex direction="column" className="pa-conversation__underlay"
-          inert={conversationCovered || undefined} aria-hidden={conversationCovered || undefined}>
+      <ConversationWorkspace preferredWidth={workbenchState.panelWidth}
+        panel={layout.workbenchVisible && workbenchState.panelOpen ? geometry => (
+          <Workbench messages={conversation.session?.messages ?? []}
+            title={selectedTopic?.title ?? selectedAgent.name} agentName={selectedAgent.name}
+            workspace={WORKSPACE_CHOICES.find(item => item.id === conversation.session?.executionSpaceId) ?? WORKSPACE_CHOICES[0]}
+            workbench={workbenchState} geometry={geometry} conversation={conversation} />
+        ) : undefined}>
+        <Flex direction="column" className="pa-conversation__underlay">
         {layout.ultraNarrow && <Flex direction="row" align="center" justify="space-between" className="pa-conversation__bar">
           <Flex direction="row" align="center" gap={8} className="pa-conversation__title">
             {layout.ultraNarrow && (
@@ -239,23 +242,15 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
             controller={conversation}
             catalog={catalog}
             extensions={extensions}
+            onExtensionsChange={items => setBindings(previous => ({ ...previous, [selectedAgentId]: items }))}
+            onManageExtensions={() => openProfile(selectedAgentId)}
             onOpenLocation={path => workbenchState.openFileLocation(path,
-              conversation.draft?.workspaceId ?? WORKSPACE_CHOICES[0].id)}
+              conversation.session?.executionSpaceId ?? WORKSPACE_CHOICES[0].id)}
+            onOpenUrl={workbenchState.openBrowserLocation}
           />
         </Flex>
         </Flex>
-          {layout.workbenchVisible && (
-            <Workbench
-              messages={conversation.session?.messages ?? []}
-              title={selectedTopic?.title ?? selectedAgent.name}
-              agentName={selectedAgent.name}
-              workspace={WORKSPACE_CHOICES.find(item => item.id === conversation.draft?.workspaceId) ?? WORKSPACE_CHOICES[0]}
-              workbench={workbenchState}
-              geometry={workbenchGeometry}
-              conversation={conversation}
-            />
-          )}
-      </>
+      </ConversationWorkspace>
     );
   };
 
@@ -272,7 +267,7 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
       {!layout.ultraNarrow && renderRoster()}
       {!layout.ultraNarrow && isChat && renderTopicRail()}
 
-      <Flex ref={conversationRef} className="pa-conversation" direction="column" style={{ flex: 1, minWidth: 0 }}>
+      <Flex className="pa-conversation" direction="column" style={{ flex: 1, minWidth: 0 }}>
         {renderSurface()}
       </Flex>
 

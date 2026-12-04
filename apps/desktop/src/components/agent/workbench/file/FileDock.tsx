@@ -20,6 +20,7 @@ import {
 } from '../../../../store/workspaceFs';
 import type { AgentWorkspaceEntry } from '../../../../services/desktop_api';
 import { WorkspaceFileContent } from './WorkspaceFileContent';
+import { ScrollArea } from '@peers-touch/ui';
 
 function statusColor(status: string, token: ReturnType<typeof theme.useToken>['token']): string {
   if (status === '??' || status === 'A') return token.colorSuccess;
@@ -277,7 +278,7 @@ export function FileDock() {
             {opened.path}
           </span>
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+        <ScrollArea scrollbarVisibility="activity" style={{ flex: 1, minHeight: 0 }}>
           {opened.binary ? (
             <div style={{ padding: 24, fontSize: 12, color: token.colorTextTertiary }}>
               {t('chat.workbench.file.binary')}
@@ -285,7 +286,7 @@ export function FileDock() {
           ) : (
             <WorkspaceFileContent key={`${opened.root}:${opened.path}:${opened.sha256}`} opened={opened} />
           )}
-        </div>
+        </ScrollArea>
       </div>
     );
   }

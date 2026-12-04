@@ -229,6 +229,9 @@ pub(crate) fn list_directory(
     let tool_path_roots = [
         ("local_file_read", "filesystem.read"),
         ("local_workspace_list", "filesystem.list"),
+        ("local_file_write", "filesystem.write"),
+        ("local_file_edit", "filesystem.edit"),
+        ("local_file_patch", "filesystem.patch"),
     ].into_iter().map(|(tool, capability)| (tool, workspace_resource_ref(actor_ptid, &device, capability, root_path))).collect();
     Ok(WorkspaceListPayload {
         root: root_path.to_string(),

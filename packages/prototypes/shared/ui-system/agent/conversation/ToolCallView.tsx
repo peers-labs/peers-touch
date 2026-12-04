@@ -28,12 +28,14 @@ export function ToolCallView({
   tool,
   onClarificationAnswered,
   onOpenLocation,
+  onOpenUrl,
   onRecovery,
   onSourceFeedback,
 }: {
   tool: ToolModel;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
   onOpenLocation?: (path: string) => void;
+  onOpenUrl?: (url: string) => void;
   onRecovery?: (prompt: string) => void;
   onSourceFeedback?: SourceFeedbackAction;
 }) {
@@ -57,6 +59,10 @@ export function ToolCallView({
       appearance="inline" density="compact" motion="height" keepMounted={false}
       open={waiting || expanded} onOpenChange={setExpanded}
       triggerProps={{ 'aria-disabled': waiting || undefined }}
+      onTitleActivate={tool.kind === 'file-write' ? () => {
+        if (tool.status === 'completed' && tool.path && onOpenLocation) onOpenLocation(tool.path);
+        else setExpanded(!expanded);
+      } : undefined}
       data-pt-tool-name={tool.title}
       data-pt-tool-status={tool.status}
       title={(
@@ -97,11 +103,12 @@ export function ToolCallView({
       {tool.kind === 'file-read' && <FileReadBody tool={tool} onOpenLocation={onOpenLocation} />}
 
       {tool.kind === 'web-fetch' && (
-        <div className="pa-tool__row">
+        <Button actionId={`tool.open-url.${tool.id}`} emphasis="quiet" density="compact"
+          data-pt-tool-open-url={tool.path} onActivate={() => { if (tool.path) onOpenUrl?.(tool.path); }}>
           <Icon iconId="globe" size={14} />
           <Text tone="secondary" truncate>{tool.path}</Text>
           <Icon iconId="external-link" size={13} label={t('agent.tool.openSource')} />
-        </div>
+        </Button>
       )}
 
       {tool.kind === 'todo' && (
@@ -151,9 +158,9 @@ function FileReadBody({ tool, onOpenLocation }: {
   const { t } = usePrefsTranslation();
   return <Flex direction="column" gap={8} data-pt-tool-read-missing={String(!!tool.readMissing)}
     data-pt-tool-read-truncated={String(!!tool.readTruncated)}>
-    <Flex direction="row" align="center" gap={8} wrap="wrap">
+    <Flex direction="row" align="center" gap={8} className="pa-tool__read-head">
       <Icon iconId="file-text" size={14} />
-      <Text tone="secondary" truncate title={tool.path}>{tool.path}</Text>
+      <Text tone="secondary" truncate className="pa-tool__read-path" title={tool.path}>{tool.path}</Text>
       {!tool.readMissing && tool.path && onOpenLocation && <Button
         actionId={`tool.workspace.open.${tool.id}`} emphasis="quiet" density="compact"
         label={t('agent.tool.openCurrent')} data-pt-tool-open-location={tool.path}

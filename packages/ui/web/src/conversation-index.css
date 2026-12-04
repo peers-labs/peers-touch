@@ -1,5 +1,5 @@
 .pt-conversation-index{display:flex;align-items:center;justify-content:center;width:28px;max-height:100%;color:var(--pt-muted)}
-.pt-conversation-index-rail{display:flex;flex-direction:column;align-items:center;justify-content:space-around;width:22px;height:var(--pt-index-height);max-height:100%;padding:8px 0;border:1px solid var(--pt-border);border-radius:14px;background:var(--pt-surface);cursor:pointer;touch-action:pan-y;box-sizing:border-box;transition:background var(--pt-motion-fast) var(--pt-motion-out)}
+.pt-conversation-index-rail{display:flex;flex-direction:column;align-items:center;justify-content:space-around;width:22px;height:var(--pt-index-height);max-height:100%;padding:8px 0;border:0;border-radius:14px;background:transparent;cursor:pointer;touch-action:pan-y;box-sizing:border-box;transition:background var(--pt-motion-fast) var(--pt-motion-out)}
 .pt-conversation-index-rail:hover{background:var(--pt-subtle)}
 .pt-conversation-index-rail:focus-visible{outline:2px solid var(--pt-accent);outline-offset:2px}
 .pt-conversation-index-tick{width:4px;height:4px;flex:0 0 auto;border-radius:50%;background:currentColor;opacity:.65;transition:background var(--pt-motion-fast) var(--pt-motion-out),transform var(--pt-motion-fast) var(--pt-motion-out)}

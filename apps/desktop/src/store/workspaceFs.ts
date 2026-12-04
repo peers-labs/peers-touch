@@ -14,6 +14,7 @@ import { deleteAgentAttachment, readWorkspaceAttachment, selectWorkspaceLines,
 import { verifyWorkspaceDiffSelection } from '../services/workspaceSource';
 import { readWorkspaceToolPresentation, workspaceRelativeToolPath } from '../services/toolWorkspacePresentation';
 import { resolveToolCallProjection, toolRuntime } from '../runtimes/toolRuntime';
+import { readToolFileLocations } from '../services/toolFileChanges';
 
 // Root listing is cached under this key; other directories use their
 // workspace-relative POSIX path.
@@ -237,24 +238,37 @@ export const useWorkspaceFsStore = createDesktopStore<WorkspaceFsState>(
       const chat = useChatStore.getState();
       const key = chat.currentSessionKey, epoch = useSessionStore.getState().sessionEpoch;
       const generation = workspaceGeneration;
+      const current = () => currentScope(epoch, generation) && useChatStore.getState().currentSessionKey === key;
       const message = chat.messages.find((row) => row.toolCalls?.some((tool) => tool.id === toolCallId));
       const source = message?.toolCalls?.find((row) => row.id === toolCallId);
-      const projection = toolRuntime.getProjection(toolCallId);
+      let projection = toolRuntime.getProjection(toolCallId);
+      if (message && source && !(source.targetDeviceId || projection?.targetDeviceId)) {
+        await toolRuntime.reconcileMessages([message], { requireDevice: true });
+        if (!current()) throw new Error('chat.input.workspaceChanged');
+        projection = toolRuntime.getProjection(toolCallId);
+      }
       if (projection && (projection.toolCallId !== toolCallId || projection.turnId !== message?.turnId
         || projection.toolName !== source?.name)) throw new Error('chat.message.toolCall.workspace.locationUnavailable');
       const tool = source && resolveToolCallProjection(source, projection);
       const presentation = tool && readWorkspaceToolPresentation(tool);
       const valid = presentation?.kind === 'read'
         ? !presentation.missing && kind === 'file' && presentation.path === locator
-        : presentation?.kind === 'list' && ((kind === 'directory' && presentation.path === locator)
-          || presentation.entries.some((entry) => entry.path === locator && entry.kind === kind));
+        : presentation?.kind === 'list' ? ((kind === 'directory' && presentation.path === locator)
+          || presentation.entries.some((entry) => entry.path === locator && entry.kind === kind))
+          : tool && kind === 'file' && readToolFileLocations(tool).includes(locator);
       if (!tool || !valid || !tool.targetDeviceId) throw new Error('chat.message.toolCall.workspace.locationUnavailable');
-      const current = () => currentScope(epoch, generation) && useChatStore.getState().currentSessionKey === key;
       const [device, listing] = await Promise.all([api.accountGetDeviceId(), api.agentWorkspaceFsList(ROOT_DIR_KEY)]);
       if (!current()) throw new Error('chat.input.workspaceChanged');
       if (device.device_id !== tool.targetDeviceId) throw new Error('chat.message.toolCall.workspace.otherDevice');
       const path = workspaceRelativeToolPath(listing.root, locator, listing.toolPathRoots?.[tool.name]);
       if (kind === 'file') {
+        const changedRoot = get().root !== listing.root;
+        set(state => ({
+          root: listing.root, rootName: listing.rootName, isGit: listing.isGit, loaded: true, errorKind: null,
+          dirsByPath: { ...(changedRoot ? {} : state.dirsByPath), [ROOT_DIR_KEY]: listing.entries },
+          ...(changedRoot ? { opened: null, expanded: [], loadingDirs: {},
+            staging: false, stagingError: null, staged: false } : {}),
+        }));
         await get().openFile(path, listing.root);
         if (!current() || get().opened?.root !== listing.root || get().opened?.path !== path) {
           throw new Error('chat.message.toolCall.workspace.locationUnavailable');
