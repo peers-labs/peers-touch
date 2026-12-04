@@ -15,6 +15,7 @@ pub mod capability_authority;
 pub mod channels;
 pub mod chat_storage;
 pub mod desktop_executor_worker;
+pub(crate) mod computer_use;
 pub mod device_link;
 pub mod error_resolver;
 pub mod evaluation;

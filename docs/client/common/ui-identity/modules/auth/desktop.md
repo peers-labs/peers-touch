@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-12-03
+updated: 2026-12-04
 review-cadence: semiannual
-next-review: 2027-04-27
+next-review: 2027-06-04
 ---
 
 # Desktop Auth UI Identity
@@ -131,6 +131,46 @@ Rules:
   material. Preview displays discovered addresses; confirmation retains the exact
   checked material and the verified Station identity.
   Short windows scroll without clipping; the layout is size-independent.
+- At 360×640 and 320×640, both sign-in methods show their complete controls
+  above the fixed footer. Keep the 96×96 logo; budget the title, gaps and form
+  together rather than reserving a large empty notice area.
+  Preserve the original icon's rounded tile and transparent padding. A subtle
+  contour using the shared border token separates its white edge from the
+  surface without adding a second rectangular frame or changing its geometry.
+  The account-gate flow declares the logo as its primary visual anchor.
+  At a fixed viewport its x/y/width/height remain unchanged across account
+  selection, Station setup and management, quick/email sign-in, PIN entry,
+  set/relink/recovery, access conditions, device approval, configuration loading,
+  OAuth progress/failure and completion. Determine the common anchor before
+  arranging phase content; do not recenter the logo when the task changes.
+  Quick and email sign-in share one grid stage. Both real panels contribute
+  their natural size before selection; only the active panel is visible and
+  operable. Do not impose a fixed empty minimum. The title, switching control
+  and footer stay in place. Provider buttons, email/password field frames and
+  submit use the same comfortable control height and width.
+  At 320×440, growing task content scrolls below the logo; the logo remains
+  visible at its declared anchor. All states use the same viewport adaptation.
+  The brand, task title and short description share the center axis; controls
+  and their explanations share the content rail. Quick sign-in explains the
+  browser round trip and first-account creation beside its provider choices.
+  Do not add a separate registration action when OAuth already creates the
+  account. The prototype must reflect the actual client's supported actions:
+  this client has no email-registration or password-reset action. Password
+  recovery is a short note in the password field's description slot,
+  directing the user to the Station operator. It does not offer a fake action
+  or cover another field. Give each task its natural content height within the
+  common layout; anchor stability takes priority over centering each task group
+  separately. Preserve balanced spacing without reserving empty form slots for
+  shorter phases.
+  PIN recovery cancels back to the selected account's PIN entry. Fresh
+  authorization during recovery leads to a new PIN; ordinary reauthorization
+  with an existing PIN leads to PIN relink. Only first-time PIN setup can be skipped.
+  First-run Station setup explains what a Station hosts and where to obtain
+  its address or private connection code before requesting that value.
+- Station selection, rows, preview and empty state use the shared `server`
+  glyph. The globe belongs to language selection. Language changes go through
+  the existing i18n owner with the resource codes `en` and `zh-CN`; the label
+  and complete auth copy update together while drafts remain intact.
 - Do not split the window into two equally-weighted halves. A side-by-side
   "illustration panel + form panel" reads as two products and is forbidden.
 
@@ -200,8 +240,14 @@ Rules:
 - While one provider is opening, waiting, or initializing, other login entries
   are disabled. Cancellation restores all entries without navigating away.
 - Failure keeps recovery local: the provider action becomes retryable and
-  exposes a fixed trailing cancel action. Error detail may use a tooltip or
-  accessible description without entering document flow.
+  exposes a fixed trailing cancel action. Request failures use the containing
+  window's bottom-right feedback layer; failure to load login methods uses its
+  top feedback layer and one explicit “Reload sign-in methods” action.
+  This reload is distinct from retrying a particular OAuth attempt. Existing
+  email accounts remain usable when provider discovery fails.
+  Both layers can be dismissed without changing drafts, errors or recovery
+  availability. A dismissed unresolved occurrence does not reappear on render
+  or language change. Field-format validation stays on its field.
 - After account initialization succeeds, show a short in-place success state
   and continue through the existing identity/PIN pipeline automatically.
 
@@ -243,7 +289,14 @@ Every Desktop Auth implementation must capture or manually verify:
 - Original app-icon asset loads at 96×96 on the window's center axis. Footer
   controls have equal opposed insets and a shared center line; Back and the
   Station control share their right edge in every view that contains both.
+- At each fixed viewport, compare the logo's x/y/width/height across the complete
+  account-gate state matrix, transition start/intermediate/end frames, content
+  growth, failure/recovery and internal scrolling. Each delta is at most
+  1 CSS pixel. Repeat at standard, narrow and short window sizes; state-by-state
+  screenshots alone do not prove anchor stability.
 - Reduced-motion enabled.
+- First-run address-source guidance, actual unsupported actions, one provider
+  discovery reload, request-error dismissal and recovery with retained drafts.
 - OAuth idle, waiting/cancellable, failure/retry, initializing, and success
   states with identical auth-card and provider-action geometry.
 - Valid-session cold launch and renderer reload: loading remains continuous,
@@ -264,5 +317,7 @@ Every Desktop Auth implementation must capture or manually verify:
 - [ ] Is motion limited to data flow and the station-swap transition?
 - [ ] Does reduced-motion stop the data flow?
 - [ ] Does every auth state stay on the same full-bleed surface with one primary action?
+- [ ] Does the 96×96 logo retain the same anchor across every account-gate state,
+  transition frame and internal scroll at each fixed viewport?
 - [ ] Does OAuth progress remain inside the original fixed-size provider action?
 - [ ] Do state transitions avoid card growth, provider-action resizing, and page shift?

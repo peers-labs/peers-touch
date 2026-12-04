@@ -7,11 +7,18 @@ owns:
   - apps/desktop/src-tauri/src/application/tools/
   - apps/desktop/src-tauri/src/application/terminal/
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/fenced_executor.rs
+  - apps/desktop/src-tauri/src/application/desktop_executor_worker/local_executor.rs
+  - apps/desktop/src-tauri/src/application/desktop_executor_worker/supervisor.rs
+  - apps/desktop/src-tauri/src/application/computer_use/
+  - apps/desktop/src-tauri/build.rs
+  - apps/desktop/src-tauri/src/interface/tauri_commands/computer_use.rs
+  - apps/desktop/src/services/computerUseControl.ts
   - apps/desktop/src-tauri/src/application/plugins/
   - apps/desktop/src/components/composer/WorkspaceSelector
   - apps/desktop/src/components/messages/ToolCallCard.tsx
   - apps/desktop/src/components/messages/AssistantMessage.resources.test.tsx
   - apps/station/app/subserver/agent/service/builtin_tool_contracts
+  - apps/station/app/subserver/agent/service/capability_backfill_service.go
   - apps/station/app/subserver/agent/service/authorized_capability_set.go
   - apps/station/app/subserver/agent/service/terminal_process
   - apps/station/app/subserver/agent/service/review_service.go
@@ -21,6 +28,9 @@ owns:
   - apps/station/app/subserver/agent/service/plugin_capability_adapter.go
   - tooling/acceptance/gates/agent/workspace_coding_journey
   - tooling/acceptance/gates/agent/workspace_command_journey.py
+  - tooling/acceptance/gates/agent/computer_use_journey.py
+  - tooling/acceptance/provisioners/windows_desktop_broker.py
+  - tooling/scripts/computer-use/
 referenced-by: []
 related:
   - ../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md
@@ -34,8 +44,9 @@ review-cadence: on-change
 
 ## What must hold
 
-[UT-D01–UT-D04](../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md)
-govern the directory, file operations, background resources and plugin adapters.
+[UT-D01–UT-D05](../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md)
+govern the directory, file operations, background resources, plugin adapters
+and native computer use.
 Changes MUST preserve those original execution owners. A declaration, installed
 package or lifecycle observation MUST NOT become another permission owner or
 another Tool execution path.
@@ -116,7 +127,103 @@ side effect. XML text cannot become an alternate Review tool protocol.
 Actor/Agent/Turn metadata, the original registry dispatcher, auxiliary budget,
 deadline and nudge outcomes remain with their existing owners.
 
+The Desktop consumer of Cua's Swift bridges must link the macOS system runtime
+search path `/usr/lib/swift` through its original `build.rs`. The official worker
+already declares that path; its runpaths do not propagate to the consuming
+Desktop executable or test binary. Verify both without injected `DYLD_*`
+variables; a successful compilation cannot prove that either executable loads.
+
+An unbundled `acceptance-webdriver` executable can have no Tauri resource
+directory. Its host must resolve the prepared worktree worker before checking
+the same manifest and binary digest. Debug builds share that rule; packaged
+builds retain their bundle directory and cannot select a worktree worker.
+An existing bundled manifest remains authoritative even when invalid.
+
+Computer Use changes must also preserve UT-D05's resource boundary. A native
+window reference belongs to the original Turn attempt; another attempt cannot
+reuse it to deliver input. Review screenshot delivery through the original
+receipt and artifact transport, then compare its bytes with the next live
+model request. A description or an uploaded filename cannot prove that path.
+The native result converter must place typed text and resource references in
+`output.contents`, where the original Station continuation validates them.
+Top-level typed contents can leave a successful screenshot receipt and stored
+bytes while preventing the next model request. Fix the converter's envelope;
+do not add another Station reader or bypass original source validation.
+The control window only projects the original native resource. Automatic
+appearance must preserve OS focus; hiding must retain the original task.
+Local worker retirement and Station cancellation remain separate observations.
+The complete control projection belongs to its native session, Turn and attempt.
+Polling, native events and command responses may retain completion or cancellation
+acknowledgement only for that same identity. A new task in the same conversation
+replaces those fields. A recoverable tool refusal leaves the native resource
+controllable; Stop remains available until resource retirement or original task
+settlement. Missing resources and the last action's unavailable result are not
+the same state.
+A missing acknowledgement cannot authorize a new worker for the retired scope,
+and an unknown action outcome cannot become an automatic input retry.
+Pause proof must observe another original ToolCall waiting while the native
+resource's last admitted call remains unchanged. The resource snapshot records
+that call only after the original receipt-start callback succeeds, under the
+same lock that acknowledges pause. This observation cannot settle a ToolCall
+or become another Task state. Keyboard-control proof reads actual OS focus
+before posting keys; it must not activate the control inside its focus check.
+Native key posting can return before the window processes the event. During
+control navigation, observe each trusted key-down and key-up and let default
+focus traversal settle before posting the next key. Reading Resume while a
+previous Tab remains queued can send Enter to Stop. The original Journey must
+retain native Tab/Enter, its navigation bound and the task-state assertion;
+event observation must not focus an element or manufacture an activation.
+Establish the editor baseline while the original request recorder holds the
+first matching live request, then release that unchanged request to the vendor.
+Checking only after Send races model execution and cannot establish a
+before-appearance baseline. The request barrier must time out explicitly;
+it cannot substitute a model response or admit native actions.
+That baseline must also use the Native adapter's actual window stack to prove
+the editor's input point belongs to the editor. A foreground PID alone cannot
+detect a main document window that remains above it. Apply Acceptance design
+§4.12's ordinary window-tier rule at the Desktop initializer rather than
+changing native Tool input or restoring focus inside the oracle.
+Windows focus probes run through the original broker's console-free
+`pythonw.exe` from the selected Python installation. A temporary console can
+become the reported foreground process and exit before the next observation.
+Reject a missing console-free interpreter before allocating a probe; do not
+restore focus to hide probe interference.
+
+The shared keyboard schemas and original native converter must expose Cua's
+per-call `delivery_mode`, with background as the default and foreground only
+when explicitly requested. Windows posted Ctrl+A/Ctrl+S can insert literal
+`a`/`s` without updating the modifier state seen by an application's
+accelerators. Observation of that effect permits a caller-selected foreground
+chord through the existing Cua system-input route; it never permits an
+automatic fallback or replay of an unknown outcome.
+Before image-delivery assertions, require the original Turn to have completed.
+Retain the original live request audit even on failure. A Turn stopped by a
+repeated-call budget has no continuation for its last screenshot; reporting
+that as changed image bytes hides the actual native-input failure.
+
+The worker producer must use the same project-selected compiler that it records
+in the binary manifest. Passing an absolute Cargo manifest path does not require
+changing the command's working directory. Entering the dependency checkout can
+activate its own `rust-toolchain.toml`, silently change the compiler and attempt
+an installation in an immutable build image. Keep compiler selection with the
+project build owner and consume the pinned upstream lockfile.
+The SDK's dependency closure is smaller than the worker executable's closure.
+A sparse source cache prepared only for the SDK cannot qualify the worker.
+Retain the pinned worker's path dependencies and embedded assets from that
+same commit, including shared home, telemetry and agent-setup crates and their
+bundled skills. Those shared crates declare Rust 1.95; the native image must
+select a compatible compiler before becoming immutable.
+
 ## How to verify
+
+- `computer_use_journey_test.NativeQueuedKeyboardTests` reproduces delayed
+  native key delivery, missing key-up and Enter arriving at the wrong control.
+  The original native CUA Journey must still resume the same paused task with
+  actual Tab/Enter after explicit reopen.
+- Desktop `computerUseControl.test.tsx` drives the original control subscription
+  through two tasks in one conversation, native events and control replies.
+  `ComputerUseSurface.test.tsx` checks usable Stop after a recoverable refusal
+  in both task and floating presentation, and its absence without a session.
 
 - `python3 packages/agent-tool-contracts/generate.py --check` checks the
   Station projection against the only authored builtin asset.
@@ -179,3 +286,23 @@ deadline and nudge outcomes remain with their existing owners.
   calls, registered schemas, result linkage, original actor metadata and
   single execution. Mixed disallowed batches and repeated IDs must fail
   before additional writes, with the original Review failure retained.
+- Run the original `agent-computer-use-native-e2e` Journey through
+  `acceptance-run.py` with the qualified native Runtime Cell. Require actual
+  editor bytes, original screenshot hashes in live model input, the same Turn
+  through pause/hide/reopen/resume and separate local/Station stop outcomes.
+  During pause, retain a pending original call and verify unchanged admission.
+  Compare editor focus before automatic appearance and after it, then use real
+  keyboard navigation after explicit reopen.
+  Compilation and prototype screenshots do not establish these assertions.
+- Run the original Rust `application::computer_use::tools::tests` suite.
+  The media regression checks the complete native result envelope, exact PNG
+  bytes and original artifact source retained by the resource registry.
+  Keyboard delivery checks background defaults, explicit foreground
+  forwarding, invalid modes and foreign window refusal.
+- Run `computer_use_journey_test.NativeImageTerminalFailureTests`; the
+  failed Turn must retain its actual request audit and terminal reason
+  without claiming screenshot delivery.
+- Run `node tooling/scripts/computer-use/prepare-driver.mjs --profile dev`
+  through the existing native build owner. The recorded compiler and target
+  must match that owner's selected toolchain; a dependency's toolchain override
+  must not trigger an installation in the immutable runtime image.

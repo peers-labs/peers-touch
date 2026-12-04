@@ -173,8 +173,6 @@ class ChatDashboardSession:
 
     def grant_existing_model(self, provider_id: str, model_id: str) -> None:
         """Temporarily grant the actual Suite actor without reading a vendor key."""
-        require(provider_id not in self.model_access_fixtures,
-                "This Suite already owns a grant on the Provider")
         provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
         credential = self.api("credential/status", {"provider_id": provider_id})["status"]
         require(provider.get("enabled") and credential.get("configured"),
@@ -187,6 +185,16 @@ class ChatDashboardSession:
             "actor_ptid": self.runner.actor_ptid, "all_actors": False,
             "model_id": model_id, "all_models": False,
         }
+        fixture = self.model_access_fixtures.get(provider_id)
+        if fixture is not None:
+            require(
+                grant in fixture["grants"]
+                and int(original["revision"]) == int(fixture["original"]["revision"]) + 1
+                and sorted(json.dumps(row, sort_keys=True) for row in original["grants"])
+                == sorted(json.dumps(row, sort_keys=True) for row in fixture["grants"]),
+                "Provider access changed outside this Suite; grant reuse refused",
+            )
+            return
         if grant in original["grants"]:
             return
         # Record before mutation so cleanup owns a request with an uncertain response.

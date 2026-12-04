@@ -8,7 +8,134 @@ import sys
 from pathlib import Path
 
 from tooling.acceptance.core import GateError
-from tooling.acceptance.core.errors import BlockedError
+from tooling.acceptance.core.errors import BlockedError, DriverError
+
+
+_WINDOW_LIST_PROBE = r"""
+import json
+import Quartz
+windows = Quartz.CGWindowListCopyWindowInfo(
+    Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,
+    Quartz.kCGNullWindowID,
+)
+print(json.dumps([
+    {"id": str(row[Quartz.kCGWindowNumber]),
+     "pid": int(row[Quartz.kCGWindowOwnerPID]),
+     "title": str(row.get(Quartz.kCGWindowName, ""))}
+    for row in windows
+    if int(row.get(Quartz.kCGWindowLayer, -1)) == 0
+    and float(row.get(Quartz.kCGWindowAlpha, 0)) > 0
+]))
+"""
+
+
+_WINDOW_DOCUMENT_BODY = r"""
+import Quartz
+pid, window_id, operation = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+rows = Quartz.CGWindowListCopyWindowInfo(
+    Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,
+    Quartz.kCGNullWindowID,
+)
+rows = [row for row in rows if int(row[Quartz.kCGWindowNumber]) == window_id
+        and int(row[Quartz.kCGWindowOwnerPID]) == pid]
+if len(rows) != 1 or not rows[0].get(Quartz.kCGWindowName):
+    raise RuntimeError("document window identity is absent")
+title = str(rows[0][Quartz.kCGWindowName])
+application = application_services.AXUIElementCreateApplication(pid)
+windows_value = None
+try:
+    windows_value = copy_attribute(application, "AXWindows", required=True)
+    windows = [window for window in array_items(windows_value)
+               if copied_text(window, "AXTitle") == title]
+    if len(windows) != 1:
+        raise RuntimeError("document AX window identity is ambiguous or absent")
+    window = windows[0]
+    if operation == "close":
+        button = copy_attribute(window, "AXCloseButton", required=True)
+        try:
+            perform_action(button, "AXPress")
+        finally:
+            core_foundation.CFRelease(button)
+        print(json.dumps({"closed": True}))
+    elif operation == "read":
+        texts = []
+        visited = 0
+        def collect(element, depth=0):
+            global visited
+            visited += 1
+            if visited > 512 or depth > 14:
+                raise RuntimeError("document AX traversal exceeded its bound")
+            if copied_text(element, "AXRole") == "AXTextArea":
+                value = copy_attribute(element, "AXValue", required=True)
+                try:
+                    if core_foundation.CFGetTypeID(value) != core_foundation.CFStringGetTypeID():
+                        raise RuntimeError("document text is not a string")
+                    if core_foundation.CFStringGetLength(value) > 1048576:
+                        raise RuntimeError("document text exceeds its bound")
+                    texts.append(decode_text(value))
+                finally:
+                    core_foundation.CFRelease(value)
+                return
+            children = copy_attribute(element, "AXChildren")
+            try:
+                for child in array_items(children):
+                    collect(child, depth + 1)
+            finally:
+                if children:
+                    core_foundation.CFRelease(children)
+        collect(window)
+        if len(texts) != 1:
+            raise RuntimeError("document text area is ambiguous or absent")
+        print(json.dumps({"text": texts[0]}))
+    else:
+        raise RuntimeError("unsupported document operation")
+finally:
+    if windows_value:
+        core_foundation.CFRelease(windows_value)
+    core_foundation.CFRelease(application)
+"""
+
+
+def run_native_document_probe(script: str, *arguments: str) -> object:
+    """Reap each fresh observation or one-shot action within a fixed budget."""
+    try:
+        result = subprocess.run(
+            (sys.executable, "-c", script, *arguments),
+            capture_output=True, text=True, check=True, timeout=3,
+        )
+        return json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        raise DriverError("macOS document operation failed") from error
+
+
+def native_document_windows() -> tuple[dict, ...]:
+    value = run_native_document_probe(_WINDOW_LIST_PROBE)
+    if not isinstance(value, list) or any(
+        not isinstance(row, dict) or set(row) != {"id", "pid", "title"}
+        or not isinstance(row["id"], str) or not row["id"].isdigit()
+        or int(row["id"]) <= 0 or type(row["pid"]) is not int or row["pid"] <= 0
+        or not isinstance(row["title"], str) for row in value
+    ) or len({row["id"] for row in value}) != len(value):
+        raise DriverError("macOS document windows returned an invalid identity")
+    return tuple(value)
+
+
+def native_window_document(ax_support: str, window_id: str, operation: str) -> dict:
+    if operation not in {"read", "close"}:
+        raise DriverError("Native document operation is invalid")
+    if not isinstance(window_id, str) or not window_id.isdigit() or int(window_id) <= 0:
+        raise DriverError("Native window id is invalid")
+    rows = [row for row in native_document_windows() if row["id"] == window_id]
+    if len(rows) != 1 or not rows[0]["title"]:
+        raise DriverError("Native document window is absent")
+    value = run_native_document_probe(
+        ax_support + _WINDOW_DOCUMENT_BODY, str(rows[0]["pid"]), window_id, operation,
+    )
+    if not isinstance(value, dict) or (
+        operation == "read" and (set(value) != {"text"} or not isinstance(value["text"], str))
+    ) or (operation == "close" and value != {"closed": True}):
+        raise DriverError("macOS document operation returned an invalid result")
+    return value
 
 
 def run_document_script(script: str) -> str:

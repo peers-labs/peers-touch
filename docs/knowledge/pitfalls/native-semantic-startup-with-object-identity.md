@@ -70,6 +70,17 @@ Keep the ordinary `NSNormalWindowLevel`; Space membership must not force
 activation or window stacking. The original Native Journey must still prove
 on-screen presentation, frame progress and operator preservation.
 
+The Windows Computer Use Journey on `adef70bb1` observed the editor as
+foreground, then Cua refused a foreground click because the actual foreground
+became the Peers main window. The exclusive Acceptance initializer had made
+that main window always-on-top, covering the ordinary editor at the click
+point. Apply the ordinary document-tier rule in Acceptance design §4.12 at
+`configure_acceptance_window`; do not raise the external editor or change Cua's
+input implementation. The original Journey now reads native window bounds and
+point ownership before releasing its first live request. Its focus-baseline
+regressions must reject a covered editor and an unreadable window stack without
+releasing that request. Native edit/save still requires the original runtime.
+
 Keep the operator pointer on the probe-window display before launch. A native
 chooser can cause Window Server to nudge a pointer on another display. Driver
 must not warp or restore it. Serialize Native operations in the shared GUI
@@ -197,8 +208,10 @@ Driver's typed failure. Do not export object addresses, titles or values.
 `AXAttributeNoValue`. Other optional attributes retain their original policy;
 unsupported focus attributes, read failures and null-success replies cannot
 supply this state. Absent-control qualification requires the application's
-actual `AXFocusedWindow`, readable boolean flags, a frontmost application and
-a focused window. Main-window fallback is unavailable for that qualification.
+actual `AXFocusedWindow`, readable frontmost/main Boolean flags, and CFEqual
+agreement between the observed window and a fresh application AXFocusedWindow
+reference. The window's optional AXFocused Boolean does not supply focus truth.
+Main-window fallback is unavailable for that qualification.
 The same window must compare equal across two fresh samples and to the frozen
 baseline. NoValue→present→NoValue, present→NoValue→present, a different same-title
 window or a changed flag fails at the first changed sample, including initial

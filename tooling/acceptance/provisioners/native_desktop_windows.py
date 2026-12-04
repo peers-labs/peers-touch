@@ -437,7 +437,11 @@ class NativeDesktopWindowsProvisioner:
             ),
             remote_platform=RemotePlatform.WINDOWS,
         )
-        self.transport = transport or SshTransport(self.target)
+        # The Cell owns its source lease independently of Station's POSIX
+        # ControlMaster descriptors, which the parent Runner also exports.
+        self.transport = transport or SshTransport(
+            self.target, connection_environment={},
+        )
         self.state_path = (
             REPO_ROOT
             / ".local"
@@ -749,7 +753,7 @@ class NativeDesktopWindowsProvisioner:
             webdriver_port=webdriver_tunnel.local_port,
             gateway_port=gateway_tunnel.local_port,
             profile=str(remote["profile"]),
-            storage_root=str(remote["storageRoot"]),
+            storage_root=PureWindowsPath(str(remote["storageRoot"])).as_posix(),
             process_id=int(remote["processId"]),
             log_path=log_path,
         )
@@ -1079,6 +1083,35 @@ class NativeDesktopWindowsProvisioner:
             "Windows actor file digest",
         )
 
+    def actor_file_request(
+        self, actor: str, operation: str, path: str, argument: str = "",
+    ) -> dict[str, Any]:
+        from tooling.acceptance.provisioners import native_actor_files
+
+        state = self._require_state()
+        normalized = self._actor_id(actor)
+        self._active_actor(normalized)
+        remote = self._broker_from_state(state, "actor-status", {"actor": normalized})
+        if remote.get("processAlive") is not True:
+            raise ProvisioningError("Windows native file operation requires a live owned actor")
+        root = str(PureWindowsPath(remote["storageRoot"]).parent)
+        script = Path(native_actor_files.__file__).read_text() + """
+import sys
+result = actor_file_request(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4])
+sys.stdout.write(json.dumps(result))
+"""
+        completed = self.transport.run_argv(
+            (
+                self.profile.python_executable, "-c", script, root, operation,
+                str(_normalized_windows_path(path)), argument,
+            ),
+            timeout=15, check=True,
+        )
+        result = json.loads(completed.stdout)
+        if not isinstance(result, dict):
+            raise ProvisioningError("Windows native file operation returned invalid evidence")
+        return result
+
     def clone_actor_storage(
         self,
         source_actor: str,
@@ -1227,8 +1260,15 @@ class NativeDesktopWindowsProvisioner:
                 (
                     "$ErrorActionPreference='Stop'; "
                     f"git -C '{remote_source}' config core.longpaths true; "
+                    f"git -C '{remote_source}' config core.autocrlf false; "
+                    f"git -C '{remote_source}' config core.eol lf; "
+                    # Discard cached stat matches before rebuilding the index;
+                    # reset alone can preserve an earlier clean CRLF checkout.
+                    f"git -C '{remote_source}' read-tree --empty; "
+                    "if ($LASTEXITCODE -ne 0) { throw 'source index reset failed' }; "
                     f"git -C '{remote_source}' reset --hard "
                     f"'{source_commit}' | Out-Null; "
+                    "if ($LASTEXITCODE -ne 0) { throw 'source byte restoration failed' }; "
                     f"git -C '{remote_source}' clean -ffdqx; "
                     f"$head=(git -C '{remote_source}' rev-parse HEAD).Trim(); "
                     f"$dirty=git -C '{remote_source}' status --porcelain "
@@ -1466,9 +1506,18 @@ class NativeDesktopWindowsProvisioner:
                 self.profile.perl_path,
                 "-ProtocPath",
                 self.profile.protoc_path,
+                "-PythonExecutable",
+                self.profile.python_executable,
             ),
             timeout=self.profile.build_timeout_seconds,
             check=False,
+        )
+        log_root = REPO_ROOT / ".local" / "acceptance" / "logs"
+        log_root.mkdir(parents=True, exist_ok=True)
+        build_log = log_root / f"windows-build-{time.time_ns()}.log"
+        build_log.write_text(
+            completed.stdout + "\n" + completed.stderr,
+            encoding="utf-8",
         )
         if completed.returncode != 0:
             detail = "\n".join(
@@ -1477,7 +1526,10 @@ class NativeDesktopWindowsProvisioner:
                 if output.strip()
             )
             raise BlockedError(
-                reason=f"Windows Desktop build failed: {detail[-8000:]}",
+                reason=(
+                    f"Windows Desktop build failed; full output: {build_log}\n"
+                    f"{detail[-8000:]}"
+                ),
                 resource="runtime-cell-binary:desktop-windows-native",
             )
         digest = self.transport.run_argv(

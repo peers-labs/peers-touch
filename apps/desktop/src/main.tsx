@@ -14,7 +14,6 @@ import { initializeDesktopHostPolicy } from './kernel/hostPolicy';
 import { markPhaseEnd, markPhaseStart } from './kernel/boot';
 import { purgeRetiredStorage } from './kernel/retiredStorage';
 import { registerAppletElements } from './applet/register-elements';
-import './modules';
 import {
   installFrontendRuntimeProfiler,
   teardownFrontendRuntimeProfiler,
@@ -26,6 +25,7 @@ import './kernel/events/global-error';
 import './index.css';
 import App from './App';
 import SharePage from './pages/SharePage';
+import { ComputerUseWindowEntry } from './components/agent/computer-use/ComputerUseWindowEntry';
 
 declare global {
   interface Window {
@@ -37,12 +37,15 @@ declare global {
 
 // ── Platform Setup (synchronous, before any async work) ──
 
-purgeRetiredStorage();
-initializeDesktopHostPolicy();
-registerAppletElements();
-installFrontendRuntimeProfiler();
-installRuntimeDiagnostics();
-configureFrontendTelemetryUploader(uploadFrontendTelemetryEvents);
+const computerUseWindow = new URLSearchParams(window.location.search).get('surface') === 'computer-use';
+if (!computerUseWindow) {
+  purgeRetiredStorage();
+  initializeDesktopHostPolicy();
+  registerAppletElements();
+  installFrontendRuntimeProfiler();
+  installRuntimeDiagnostics();
+  configureFrontendTelemetryUploader(uploadFrontendTelemetryEvents);
+}
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
@@ -137,7 +140,10 @@ window.__PT_BOOT_STATUS__?.('Initializing…');
 async function bootstrap() {
   markPhaseStart('shell');
 
-  await installAcceptanceHarnessesForBuild();
+  if (!computerUseWindow) {
+    await import('./modules');
+    await installAcceptanceHarnessesForBuild();
+  }
 
   window.__PT_BOOT_STATUS__?.('Loading language packs…');
   const i18n = await initI18n();
@@ -165,8 +171,9 @@ async function bootstrap() {
             }}
           >
             <UIProvider theme="system" className="ds-theme" feedback={feedbackChannel}>
-              <BootstrapCommit standalone={Boolean(shareMatch)}>
-                {shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}
+              <BootstrapCommit standalone={computerUseWindow || Boolean(shareMatch)}>
+                {computerUseWindow ? <ComputerUseWindowEntry />
+                  : shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}
               </BootstrapCommit>
             </UIProvider>
             <ToastHost />

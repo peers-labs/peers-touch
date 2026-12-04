@@ -2144,6 +2144,38 @@ class ProvisionerBlockingTests(unittest.TestCase):
         ):
             provisioner._export_profile_credential_refs({})
 
+    def test_home_profile_secrets_join_redaction_before_provisioning(self):
+        import base64
+        from urllib.parse import quote
+        from tooling.acceptance.core.redaction import redact_text_with_values
+
+        provisioner = HomeStationProvisioner(
+            EnvironmentContract.from_yaml(ENVIRONMENTS_DIR / "home-station.yaml")
+        )
+        profile_env = {
+            "CHAT_NATIVE_DEMO_PASSWORD": "opaque password/with spaces",
+            "PT_AGENT_PROVIDER_API_KEY": "opaque provider/value+without-token-prefix",
+        }
+        with patch.object(provisioner, "_resolve_active_profile",
+                          return_value=("three", Path("/unused"), 3, profile_env)) as resolve:
+            refs, prepared = provisioner.prepare_credentials()
+            # The runner captures this tuple before any child or artifact exists.
+            frozen = provisioner.resolved_credential_values
+            self.assertEqual(provisioner.prepare_credentials(), (refs, prepared))
+            resolve.assert_called_once_with()
+        self.assertIn("auto:uuid", refs)
+        self.assertIn(prepared["evidence-leak-canary"], frozen)
+        for name, value in profile_env.items():
+            self.assertIn(f"profile:{name}", refs)
+            self.assertIn(value, frozen)
+            for representation in (value, quote(value, safe=""),
+                                   base64.b64encode(value.encode()).decode()):
+                with self.subTest(name=name, representation=representation):
+                    self.assertNotIn(
+                        representation,
+                        redact_text_with_values(f"ordinary result: {representation}", frozen),
+                    )
+
     def test_agent_attachment_client_has_separate_runtime_identity(self):
         provisioner = HomeStationProvisioner(
             EnvironmentContract(id="home-station")

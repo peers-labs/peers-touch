@@ -120,6 +120,11 @@ pub fn agent_cancel_turn(
     window: Window,
 ) -> AppResult<StubPayload> {
     let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    let ptid = session_resolver::ptid_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() || ptid.is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    crate::application::computer_use::stop_turn(&ptid, input.turn_id.trim());
     application_agent_turn::cancel_agent_turn(state.station.client(), &input.turn_id, &token)
 }
 

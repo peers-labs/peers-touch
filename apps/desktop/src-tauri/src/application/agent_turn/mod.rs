@@ -1631,6 +1631,7 @@ fn stream_station_turn(
         if admitted_turn_id.is_empty() {
             return Err("agent.error.streamIdentityMissing".to_string());
         }
+        crate::application::computer_use::stop_turn(ptid, &admitted_turn_id);
         return cancel_live_stream_turn(station_client, &admitted_turn_id, token);
     }
     if admission_control == LiveStreamControl::DisconnectTransport && admitted_turn_id.is_empty() {
@@ -1687,6 +1688,7 @@ fn stream_station_turn(
                 if turn_id.is_empty() {
                     return Ok(());
                 }
+                crate::application::computer_use::stop_turn(ptid, &turn_id);
                 return cancel_live_stream_turn(station_client, &turn_id, token);
             }
             LiveStreamControl::DisconnectTransport => {
@@ -1719,6 +1721,7 @@ fn stream_station_turn(
                     if turn_id.is_empty() {
                         return Ok(());
                     }
+                    crate::application::computer_use::stop_turn(ptid, &turn_id);
                     return cancel_live_stream_turn(station_client, &turn_id, token);
                 }
                 LiveStreamControl::DisconnectTransport => {
@@ -1729,6 +1732,7 @@ fn stream_station_turn(
             }
             if matches!(event.as_str(), "done" | "error" | "cancelled") {
                 terminal_received = true;
+                crate::application::computer_use::end_turn(ptid, &turn_id);
             }
             if event == "error" {
                 if error_emitted {
@@ -1758,6 +1762,7 @@ fn stream_station_turn(
             let data = bind_turn_stream_identity(data, &turn_id, &conversation_id);
             if matches!(event.as_str(), "done" | "error" | "cancelled") {
                 terminal_received = true;
+                crate::application::computer_use::end_turn(ptid, &turn_id);
             }
             if event == "error" {
                 let payload = station_stream_error_payload(effective_provider, data);
@@ -1794,6 +1799,7 @@ fn stream_station_turn(
         );
     }
     if live_stream_control(cancellation) == LiveStreamControl::CancelTurn && !turn_id.is_empty() {
+        crate::application::computer_use::stop_turn(ptid, &turn_id);
         return cancel_live_stream_turn(station_client, &turn_id, token);
     }
     Ok(())
@@ -2213,6 +2219,9 @@ fn emit_replay_event(
     update_turn_cursor(&data, replay_turn_id, replay_conversation_id, last_sequence);
     let data = bind_turn_stream_identity(data, replay_turn_id, replay_conversation_id);
     let terminal = replay_event_is_terminal(&event, &data);
+    if terminal {
+        crate::application::computer_use::end_turn(ptid, replay_turn_id);
+    }
     if event == "snapshot" && terminal && !*live_tail_established {
         *live_tail_established = true;
         emit_turn_stream_event_to(

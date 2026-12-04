@@ -11,6 +11,7 @@
     "./channels": "./src/channels/index.ts",
     "./profile": "./src/profile/index.ts",
     "./settings": "./src/settings/index.ts",
+    "./computer-use": "./src/computer-use/index.ts",
     "./search.css": "./src/search/search.css"
   },
   "scripts": {

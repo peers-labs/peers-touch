@@ -18,7 +18,10 @@ param(
     [string]$PerlPath,
 
     [Parameter(Mandatory = $true)]
-    [string]$ProtocPath
+    [string]$ProtocPath,
+
+    [Parameter(Mandatory = $true)]
+    [string]$PythonExecutable
 )
 
 $ErrorActionPreference = "Stop"
@@ -89,6 +92,15 @@ $env:CARGO_HOME = Join-Path $CargoTargetRoot "cargo-home"
 $env:OPENSSL_SRC_PERL = $PerlPath
 $env:PROTOC = $ProtocPath
 
+# Cargo cannot execute the repository's POSIX cache wrapper on Windows.
+# One native configuration applies to both the official worker and Desktop.
+$cargoConfiguration = Join-Path $CargoTargetRoot "native-cargo.toml"
+[System.IO.File]::WriteAllText(
+    $cargoConfiguration,
+    "[build]`nrustc-wrapper = `"`"`n",
+    [System.Text.UTF8Encoding]::new($false)
+)
+
 Push-Location -LiteralPath $SourceRoot
 try {
     Invoke-NativeCommand "pnpm.cmd" @("install", "--frozen-lockfile")
@@ -119,9 +131,17 @@ try {
     $env:VITE_ACCEPTANCE_HARNESS = "1"
     Invoke-NativeCommand "pnpm.cmd" @("--dir", "apps/desktop", "run", "build")
 
+    Invoke-NativeCommand $PythonExecutable @(
+        "tooling/scripts/computer-use/prepare-driver.py",
+        "--cargo-config",
+        $cargoConfiguration
+    )
+
     Set-Location -LiteralPath "apps/desktop/src-tauri"
     $env:TAURI_CONFIG = '{"app":{"withGlobalTauri":true}}'
     Invoke-NativeCommand "cargo.exe" @(
+        "--config",
+        $cargoConfiguration,
         "build",
         "--locked",
         "--features",

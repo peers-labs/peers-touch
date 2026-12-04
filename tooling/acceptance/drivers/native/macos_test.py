@@ -97,9 +97,16 @@ for index in range(2):
     window.orderBack_(None)
     windows.append(window)
 
+focus_requested = len(sys.argv) > 2 and sys.argv[2] == "focus"
+if focus_requested:
+    windows[0].makeKeyAndOrderFront_(None)
+    windows[0].makeFirstResponder_(fields[0])
+    app.activateIgnoringOtherApps_(True)
+
 class Owner(Foundation.NSObject):
     def tick_(self, timer):
-        (root / "ready").touch()
+        if not focus_requested or (app.isActive() and windows[0].isKeyWindow()):
+            (root / "ready").touch()
         if (root / "change").exists() and not (root / "changed").exists():
             for window in windows:
                 window.setTitle_("Changed fixture title")
@@ -117,6 +124,63 @@ app.run()
 
 @unittest.skipUnless(sys.platform == "darwin", "requires real macOS Accessibility")
 class MacOSAccessibilityResponsivenessTests(unittest.TestCase):
+    def test_real_focused_window_uses_ax_identity_not_window_boolean(self):
+        probe = _NATIVE_AX_SUPPORT + r"""
+reads = AXReadSession(application_services, core_foundation, deadline=time.monotonic() + 2.5)
+application = application_services.AXUIElementCreateApplication(int(sys.argv[1]))
+windows_value = None
+try:
+    windows_value = copy_attribute(application, "AXWindows", required=True)
+    windows = array_items(windows_value)
+    assert len(windows) == 2
+    main = next(window for window in windows if copied_boolean(window, "AXMain"))
+    other = next(window for window in windows if not copied_boolean(window, "AXMain"))
+    assert copied_text(main, "AXTitle") == copied_text(other, "AXTitle")
+    assert reads.window_is_focused(application, main)
+    assert not reads.window_is_focused(application, other)
+    assert not reads.window_is_focused(application, None)
+    control = read_control(int(sys.argv[1]))
+    assert control["frontmost"] and control["mainWindow"] and control["focusedWindow"], control
+    assert control["actualFrontmostPid"] == int(sys.argv[1]), control
+    print(json.dumps({"matchingWindow": True, "differentWindow": False, "absentWindow": False}))
+finally:
+    if windows_value:
+        core_foundation.CFRelease(windows_value)
+    core_foundation.CFRelease(application)
+"""
+        with tempfile.TemporaryDirectory(prefix="pt-ax-window-focus-") as directory:
+            root = Path(directory)
+            with (root / "owner.log").open("w+") as log:
+                child = subprocess.Popen(
+                    (sys.executable, "-c", _OBJECT_IDENTITY_OWNER, str(root), "focus"),
+                    stdout=log, stderr=log,
+                )
+                try:
+                    end = time.monotonic() + 5
+                    while not (root / "ready").exists():
+                        if child.poll() is not None or time.monotonic() >= end:
+                            log.seek(0)
+                            self.fail(f"AppKit focus fixture did not become ready: {log.read()}")
+                        time.sleep(0.01)
+                    result = subprocess.run(
+                        (sys.executable, "-c", probe, str(child.pid)),
+                        capture_output=True, text=True, timeout=3,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), {
+                        "matchingWindow": True, "differentWindow": False, "absentWindow": False,
+                    })
+                    legacy = subprocess.run(
+                        (sys.executable, "-c", _ACCESSIBILITY_PROBE, str(child.pid)),
+                        capture_output=True, text=True, timeout=3,
+                    )
+                    self.assertEqual(legacy.returncode, 0, legacy.stderr)
+                    self.assertTrue(json.loads(legacy.stdout)["focusedWindow"])
+                finally:
+                    if child.poll() is None:
+                        child.terminate()
+                    child.wait(timeout=3)
+
     def test_real_cf_equal_distinguishes_same_title_windows_and_same_role_controls(self):
         probe = _NATIVE_AX_SUPPORT + r"""
 core_foundation.CFEqual.argtypes = [CFRef, CFRef]

@@ -2008,6 +2008,37 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             raise DriverError(f"Native file is missing: {resolved}")
         return _file_sha256(resolved)
 
+    def native_actor_root(self, actor: str) -> Path:
+        return super().native_actor_root(actor).resolve(strict=True)
+
+    def _actor_file_request(
+        self, actor: str, operation: str, path: Path, argument: str = "",
+    ) -> dict[str, Any]:
+        from tooling.acceptance.provisioners.native_actor_files import actor_file_request
+
+        self._verify_source_snapshot()
+        return actor_file_request(self.native_actor_root(actor), operation, str(path), argument)
+
+    def read_native_file(self, actor: str, path: Path) -> bytes | None:
+        result = self._actor_file_request(actor, "read", path)
+        if result.get("found") is False:
+            return None
+        if result.get("found") is not True:
+            raise DriverError("Native file read returned no presence evidence")
+        content = base64.b64decode(result["content"], validate=True)
+        if hashlib.sha256(content).hexdigest() != result.get("sha256"):
+            raise DriverError("Native actor file content digest mismatch")
+        return content
+
+    def create_native_fixture_file(self, actor: str, path: Path, content: bytes) -> None:
+        result = self._actor_file_request(actor, "write", path, json.dumps({
+            "content": base64.b64encode(content).decode("ascii"),
+        }))
+        if result.get("sha256") != hashlib.sha256(content).hexdigest():
+            raise DriverError("Native fixture write digest mismatch")
+        if self.read_native_file(actor, path) != content:
+            raise DriverError("Native fixture readback differs from its input")
+
     def clone_actor_storage(
         self,
         source_actor: str,

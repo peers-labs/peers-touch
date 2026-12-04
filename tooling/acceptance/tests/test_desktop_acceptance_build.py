@@ -43,7 +43,7 @@ class DesktopAcceptanceBuildTests(unittest.TestCase):
         self.git_environment.pop("PT_ACCEPTANCE_PYTHON", None)
         (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\n")
         (self.root / "Makefile").write_text(
-            "export PATH := /usr/bin:/bin:$(PATH)\n"
+            f"export PATH := {self.tools}:/usr/bin:/bin:$(PATH)\n"
             "acceptance-driver-build-environment:\n"
             f"\t@\"{sys.executable}\" -c "
             "'import json,os; print(json.dumps({\"path\": os.environ[\"PATH\"]}))'\n"
@@ -110,6 +110,21 @@ print(json.dumps({
 
     def count(self) -> int:
         return int((self.root / ".local/count").read_text())
+
+    def test_private_worker_bytes_invalidate_the_verified_binary(self) -> None:
+        worker = self.root / ".local/tools/cua-driver"
+        worker.mkdir(parents=True)
+        executable = worker / "cua-driver"
+        executable.write_bytes(b"first pinned worker")
+        (worker / "manifest.json").write_text('{"sourceRevision":"synthetic"}')
+        DesktopAcceptanceBuild(self.root).ensure()
+        self.assertEqual(DesktopAcceptanceBuild(self.root).ensure().is_file(), True)
+        self.assertEqual(self.count(), 1)
+        executable.write_bytes(b"changed pinned worker")
+        rebuilt = DesktopAcceptanceBuild(self.root)
+        rebuilt.ensure()
+        self.assertEqual(rebuilt.observation["reuse"], "COLD_BUILD")
+        self.assertEqual(self.count(), 2)
 
     def test_default_budget_covers_cold_build_and_complete_input_rechecks(self) -> None:
         build = DesktopAcceptanceBuild(self.root)

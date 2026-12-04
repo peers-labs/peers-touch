@@ -638,9 +638,6 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-descriptions{display:grid;grid-template-columns:minmax(100px,.4fr) minmax(0,1fr);gap:var(--pt-space-xs) var(--pt-space-sm);margin:0}
 .pt-descriptions dt{color:var(--pt-secondary)}
 .pt-descriptions dd{margin:0;overflow-wrap:anywhere}
-.pt-toast-host{position:fixed;top:var(--pt-space-md);right:var(--pt-space-md);display:flex;flex-direction:column;gap:var(--pt-space-xs);max-width:calc(100vw - var(--pt-space-xl));z-index:2000;pointer-events:none}
-.pt-toast{pointer-events:auto;box-shadow:var(--pt-shadow-soft);background:var(--pt-raised);padding:var(--pt-space-sm);border-radius:var(--pt-radius-md);display:flex;gap:var(--pt-space-xs);align-items:center}
-.pt-toast[data-tone=danger]{color:var(--pt-danger)}
 .pt-document{overflow-wrap:anywhere;line-height:1.65}
 .pt-document>:first-child{margin-top:0}.pt-document>:last-child{margin-bottom:0}
 /* Reading surfaces restore native selection even inside non-selectable app chrome. */

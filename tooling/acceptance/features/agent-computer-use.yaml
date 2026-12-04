@@ -1,0 +1,44 @@
+{
+  "id": "agent-computer-use",
+  "status": "active",
+  "product_area": "agent",
+  "owners": [
+    "packages/agent-tool-contracts/catalog.json",
+    "apps/desktop/src-tauri/src/application/computer_use/",
+    "apps/desktop/src/components/agent/computer-use/",
+    "packages/ui/composite/src/computer-use/"
+  ],
+  "truth_sources": [
+    "Station original Turn, ToolCall, approval and signed device receipt",
+    "Cua task-scoped native window observation and original screenshot bytes",
+    "actual native editor document and saved file"
+  ],
+  "visible_surfaces": [
+    {"type": "desktop-native", "selector": "[data-pt-agent-composer]"},
+    {"type": "desktop-native", "selector": "[data-entity=\"computer-use\"]"},
+    {"type": "native-application", "surface": "the isolated editor document"}
+  ],
+  "required_gates": ["agent-computer-use-native-e2e"],
+  "acceptance": {
+    "service": [
+      "the configured live model discovers the native editor, observes it and edits its real document through the original Desktop capability executor",
+      "original screenshot bytes match the image submitted in the next live model request",
+      "all native actions retain the original actor, device, Turn attempt and signed receipt lineage",
+      "pause admits no further native input until resume; stop retires the local worker and requests cancellation of the same Station Turn"
+    ],
+    "visible": [
+      "the actual editor displays and saves the requested result",
+      "automatic control presentation preserves editor focus; explicit reopen permits keyboard control",
+      "hide and return preserve the original conversation and unsent draft",
+      "local stop and Station cancellation confirmation remain separately visible"
+    ]
+  },
+  "negative": [
+    "no shell, file-writing tool or test Provider may substitute for native model input",
+    "a screenshot artifact without matching live model input is not image-delivery proof",
+    "window references from another Turn attempt cannot authorize native input",
+    "input delivery without document readback is not successful editing",
+    "each native platform requires its own source-bound proof; Linux or Windows proof does not establish macOS or Wayland behavior",
+    "terminal cleanup must release the private worker and control window resources"
+  ]
+}

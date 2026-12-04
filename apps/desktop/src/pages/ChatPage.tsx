@@ -20,6 +20,7 @@ import { resolveI18nValue } from '../i18n';
 import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
+import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
   const { t } = useTranslation('agent');
@@ -427,6 +428,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             </button>
           </div>
         )}
+          <ComputerUseTaskEntry />
           <TurnQueueTray />
           <ChatInput />
         </div>

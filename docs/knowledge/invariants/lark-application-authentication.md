@@ -47,7 +47,7 @@ API 必须使用同一实际来源。Cookie 与 header 的值可以不同，不�
 伪造 Cookie，也不能取到跳转页面的 token 后继续请求原域名。
 账号读取失败保留该步骤；尚未选择或创建的应用不能显示为完成。
 
-## 核验
+## How to verify / 核验
 
 - `service/binding_authentication_test.go` 覆盖失败替换、认证切换、服务身份变化、
   服务重启和旧凭据清理。失败替换后读回原 App ID、Secret 和业务配置。

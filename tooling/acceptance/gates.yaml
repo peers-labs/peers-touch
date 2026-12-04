@@ -1613,6 +1613,7 @@
       "timeout_seconds": 1200,
       "environment": "station-access-desktop-oauth-native",
       "provisioner": "station-access-desktop-oauth-native",
+      "runtimeCellCapabilities": [],
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
@@ -3544,6 +3545,29 @@
       "provisioner": "home-station",
       "tier": "env-evidence",
       "description": "U01 scoped native live text turn and same-Topic reentry; does not close the broader core chat loop."
+    },
+    "agent-computer-use-native-e2e": {
+      "requiredRuntimeCells": ["desktop-macos-native", "desktop-linux-native", "desktop-windows-native"],
+      "runtimeCellCapabilities": [],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-computer-use",
+          "uses": ["tooling/acceptance/gates/agent/computer_use_journey.py#run_computer_use"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/computer_use_journey.py#run_computer_use",
+          "purpose": "Edit a real native document with the live model, verify original screenshot delivery and task-scoped control",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "computer-use"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "Live-model native editor input, original screenshot delivery, scoped control and resource cleanup."
     },
     "agent-workspace-read-native-e2e": {
       "requiredRuntimeCells": ["desktop-linux-native"],

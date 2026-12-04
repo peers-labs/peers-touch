@@ -43,7 +43,7 @@ pub mod peers_touch {
 use interface::tauri_commands::{
     account, actor, admin, agent_events, agent_growth, agent_logical_artifact,
     agent_orchestration, agent_turn, agent_workspace, agent_workspace_fs, agents,
-    applets, auth, bot, capability_authority, channels, conversation, cron, crypto,
+    applets, auth, bot, capability_authority, channels, computer_use, conversation, cron, crypto,
     desktop_capture, evaluation, federation, frontend_log, frontend_telemetry, home, host_events,
     i18n, ice, key_exchange, mcp, memory, messaging as messaging_commands, messaging_files,
     messaging_recovery, native_surface, notebook, notification, oauth2, oss,
@@ -154,7 +154,7 @@ fn acceptance_input_mode_is_exclusive(
 #[cfg(feature = "acceptance-webdriver")]
 fn configure_acceptance_window(
     window: &tauri::WebviewWindow,
-    exclusive_native_input: bool,
+    _exclusive_native_input: bool,
 ) -> std::io::Result<()> {
     let state = window.state::<Arc<application::window_sizing::WindowSizingState>>();
     application::window_sizing::initialize_acceptance_placement(
@@ -164,14 +164,10 @@ fn configure_acceptance_window(
     window.show().map_err(|error| {
         std::io::Error::other(format!("acceptance window show failed: {error}"))
     })?;
-    if exclusive_native_input {
-        #[cfg(target_os = "macos")]
+    #[cfg(target_os = "macos")]
+    if _exclusive_native_input {
         window.show().map_err(|error| {
             std::io::Error::other(format!("acceptance window show failed: {error}"))
-        })?;
-        #[cfg(not(target_os = "macos"))]
-        window.set_always_on_top(true).map_err(|error| {
-            std::io::Error::other(format!("acceptance window layering failed: {error}"))
         })?;
     }
     configure_acceptance_window_level(window)?;
@@ -779,6 +775,12 @@ fn main() {
             agent_turn::agent_cancel_turn_stream,
             agent_turn::agent_disconnect_turn_stream,
             agent_turn::agent_cancel_turn,
+            computer_use::agent_computer_use_status,
+            computer_use::agent_computer_use_pause,
+            computer_use::agent_computer_use_stop,
+            computer_use::agent_computer_use_open,
+            computer_use::agent_computer_use_hide,
+            computer_use::agent_computer_use_return,
             agent_turn::agent_replay_turn_stream,
             agent_turn::agent_cancel_turn_replay_stream,
             agent_turn::agent_turn_queue_list,
