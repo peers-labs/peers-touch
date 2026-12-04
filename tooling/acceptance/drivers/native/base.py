@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import time
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
@@ -68,6 +70,9 @@ def resolve_native_input_mode(value: str | None) -> NativeInputMode:
 def admit_local_native_input_mode(
     mode_value: str | None,
     isolation_value: str | None,
+    *,
+    execution_policy: str = "acceptance",
+    operator_authorization: str = "",
 ) -> NativeInputMode:
     mode = resolve_native_input_mode(mode_value)
     isolation_raw = (isolation_value or "").strip()
@@ -102,6 +107,10 @@ def admit_local_native_input_mode(
         mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
         and isolation is not NativeInputIsolation.ISOLATED_GUI_SESSION
     ):
+        # A developer can lend the current console for a functional check.
+        # This is explicit input authorization, never GUI isolation or formal proof.
+        if execution_policy == "development" and operator_authorization.strip():
+            return mode
         raise _blocked_input(
             "admit local exclusive native input",
             "exclusive input requires PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION="
@@ -121,6 +130,21 @@ def admit_local_native_input_mode(
             ),
         )
     return mode
+
+
+def local_native_input_authorization() -> dict[str, str]:
+    """Consume the original Runner policy and the operator's authorization reference."""
+    from tooling.acceptance.core.e2e_preflight import PREFLIGHT_ENV
+
+    binding = json.loads(os.environ.get(PREFLIGHT_ENV) or "{}")
+    return {
+        "execution_policy": binding.get(
+            "executionPolicy", os.environ.get("PT_ACCEPTANCE_EXECUTION_POLICY", "acceptance"),
+        ),
+        "operator_authorization": os.environ.get(
+            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION", "",
+        ),
+    }
 
 
 class MouseAction(str, Enum):

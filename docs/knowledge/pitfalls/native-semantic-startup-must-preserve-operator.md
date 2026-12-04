@@ -237,8 +237,10 @@ the queried process; it does not explain an OS refusal.
 和标题，再要求同一进程有唯一对应 AX 窗口及文本区。读取保留空字符串、
 换行与 Unicode，不操作剪贴板或焦点。失败、窗口消失和多个文本区均不得
 解释为文档为空。打开文件和关闭窗口保留独占输入门禁；共享会话不能
-通过补齐驱动接口取得原生键鼠资格。运行 `macos_documents_test` 核对身份、
-真实文件边界、原始文本、无输入读取及共享会话提前拒绝。
+通过补齐驱动接口取得原生键鼠资格。D-22 的操作者明确授权仅允许本次共享
+控制台开发验证，保持实际共享身份和 `FUNCTIONAL_CHECK`，不提供正式隔离资格。
+运行 `macos_documents_test` 核对身份、真实文件边界、原始文本、无输入读取
+及未授权共享会话提前拒绝。
 
 The shared reader previously mapped every AX status to `None`. Independent
 0.5-second attribute waits continued before the focus loop checked its

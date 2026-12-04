@@ -2573,6 +2573,10 @@ def main() -> int:
     parser.add_argument("--candidate-ref-out")
     parser.add_argument("--candidate-manifest-sha-out")
     args = parser.parse_args()
+    # The selected Runner policy owns resource admission. Ambient values cannot
+    # turn a formal run into an operator-authorized development check.
+    os.environ["PT_ACCEPTANCE_EXECUTION_POLICY"] = args.execution_policy
+    os.environ.pop(PREFLIGHT_ENV, None)
     diff_selection = not args.execution_plan and (
         args.diff_range is not None or bool(args.changed_file)
     )

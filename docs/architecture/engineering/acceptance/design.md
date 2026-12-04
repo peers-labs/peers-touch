@@ -283,9 +283,12 @@ macOS WKWebView | Linux WebKitGTK | Windows WebView2
   input primitive 只允许 `exclusive-native-input`。
 - Business Gate 只调用稳定的 DOM 与 native action interface；不得导入 AppKit、
   Quartz、X11 或 Win32 API。
-- 本机 shared user session 只允许 `semantic-nonintrusive`。系统 file panel、
+- 本机 shared user session 默认只允许 `semantic-nonintrusive`。操作者明确授权
+  当前控制台用于本次开发验证时，Runner 的 `development` policy 可按 D-22
+  使用原生输入；运行仍记录 `shared-user-session`、授权引用和控制台租约，
+  结果只为 `FUNCTIONAL_CHECK`，不能证明正式隔离验收。系统 file panel、
   permission sheet、physical hover/drag 和 native-focus claim 按 D-22 分别取得资格；
-  已由 parent 真实证明的 exact-PID AX chooser 可使用 semantic mode，其余全局输入
+  已由 parent 真实证明的 exact-PID AX chooser 可使用 semantic mode。正式全局输入
   必须绑定隔离 cell，缺失时保持 `BLOCKED/UNPROVEN`。
 - Embedded WebDriver 仅绑定 cell 内 `127.0.0.1`；远端访问必须经过 run-scoped SSH
   tunnel，禁止开放到局域网。

@@ -51,6 +51,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeOperatorObservation,
     NativeWindowStack,
     admit_local_native_input_mode,
+    local_native_input_authorization,
 )
 from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
 from tooling.acceptance.drivers.tauri import (
@@ -196,6 +197,7 @@ class NativeDesktopMacOSProvisioner:
         admit_local_native_input_mode(
             os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE"),
             os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
+            **local_native_input_authorization(),
         )
         run_id = (
             f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-"
@@ -408,6 +410,7 @@ class NativeDesktopMacOSProvisioner:
         input_mode = admit_local_native_input_mode(
             os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE"),
             os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
+            **local_native_input_authorization(),
         )
         if self._acceptance_binary is None:
             raise BlockedError(
@@ -424,9 +427,8 @@ class NativeDesktopMacOSProvisioner:
                 "PT_ACCEPTANCE_WINDOW_COUNT": "1",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": input_mode.value,
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
-                    NativeInputIsolation.ISOLATED_GUI_SESSION.value
-                    if input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
-                    else NativeInputIsolation.SHARED_USER_SESSION.value
+                    os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "")
+                    or NativeInputIsolation.SHARED_USER_SESSION.value
                 ),
             },
         )

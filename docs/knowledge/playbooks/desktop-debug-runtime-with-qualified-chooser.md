@@ -48,8 +48,11 @@ installer, signing, or package-only validation.
    Preserve one prelaunch operator baseline across all sampled phases.
    A mismatch stays failed even if the operator later returns.
 5. Permission sheets, physical hover/drag, focus and global-input chooser
-   mechanisms require `exclusive-native-input` in a reviewed
-   `isolated-gui-session`. A Profile or platform name cannot supply isolation.
+   mechanisms require `exclusive-native-input`. Formal proof requires a reviewed
+   `isolated-gui-session`. D-22 permits an explicitly operator-authorized shared
+   console for `development` only: hold the console lease, record the actual
+   shared identity and authorization, and retain `FUNCTIONAL_CHECK`. A Profile
+   or platform name cannot supply isolation or operator authorization.
 6. Keep equipment, framework checks, product Journey and formal Acceptance
    evidence distinct. Native panel selection alone does not prove receiver
    content or product closure. Product assertions remain with their Gate.

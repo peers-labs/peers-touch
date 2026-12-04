@@ -50,6 +50,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeWindowSnapshot,
     NativeWindowStack,
     admit_local_native_input_mode,
+    local_native_input_authorization,
 )
 from tooling.acceptance.drivers.tauri import (
     LocalTauriLauncher,
@@ -309,6 +310,10 @@ class NativeDesktopRuntimeBinding(ABC):
     def input_mode(self) -> NativeInputMode:
         return self.native_adapter.input_mode
 
+    @property
+    def input_isolation(self) -> NativeInputIsolation:
+        return NativeInputIsolation.ISOLATED_GUI_SESSION
+
     def begin_file_chooser(self) -> NativeOperatorObservation | None:
         self.native_adapter.require_exclusive_input("select file through native chooser")
         return None
@@ -372,7 +377,7 @@ class NativeDesktopRuntimeBinding(ABC):
         }
         if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:
             environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"] = (
-                NativeInputIsolation.ISOLATED_GUI_SESSION.value
+                self.input_isolation.value
             )
         relay_trust_service_id = station_service_id
         if station_service_id != "station-via-relay":
@@ -1797,11 +1802,17 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
         requested_input_mode = os.environ.get(
             "PT_ACCEPTANCE_DESKTOP_INPUT_MODE"
         )
+        self._input_authorization = local_native_input_authorization()
         self._native_adapter = MacOSNativeDesktopAdapter(
             admit_local_native_input_mode(
                 requested_input_mode,
                 os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
+                **self._input_authorization,
             )
+        )
+        self._input_isolation = NativeInputIsolation(
+            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "")
+            or NativeInputIsolation.SHARED_USER_SESSION.value
         )
         self._native_file_staging: tempfile.TemporaryDirectory[str] | None = None
         if not self._use_make:
@@ -1814,6 +1825,19 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
     @property
     def native_adapter(self) -> NativeDesktopAdapter:
         return self._native_adapter
+
+    @property
+    def input_isolation(self) -> NativeInputIsolation:
+        return self._input_isolation
+
+    def binding_proof_evidence(self) -> dict[str, Any]:
+        evidence = super().binding_proof_evidence()
+        evidence["desktopInput"] = {
+            "mode": self.input_mode.value,
+            "isolation": self.input_isolation.value,
+            **self._input_authorization,
+        }
+        return evidence
 
     def begin_file_chooser(self) -> NativeOperatorObservation | None:
         if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:

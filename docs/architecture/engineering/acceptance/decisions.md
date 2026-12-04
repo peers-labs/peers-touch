@@ -1960,8 +1960,14 @@ focus or HID delivery.
   CoreGraphics HID events, native hover/drag, permission sheets, physical-focus
   assertions or a file-panel mechanism without separately qualified
   process-scoped non-interference.
-- A local exclusive run is admitted only with an explicit
-  `isolated-gui-session` declaration. A shared user session fails closed.
+- Formal local exclusive runs require an explicit `isolated-gui-session`.
+  Development may use the current shared console only when the operator has
+  explicitly authorized native input for that run. The Runner supplies
+  `development` policy and the caller records that authorization in
+  `PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION`. Keep the actual
+  `shared-user-session` identity, hold the console lease, and report only
+  `FUNCTIONAL_CHECK`; this exception cannot supply formal isolated proof.
+  Missing authorization or Acceptance policy fails before input.
 - Remote runtime cells may retain exclusive native input because their
   graphical session is owned by the cell lease.
 - Semantic evidence may prove the product Journey and receiver-visible result.

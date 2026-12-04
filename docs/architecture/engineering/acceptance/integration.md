@@ -232,7 +232,7 @@ test-only path不能成为production fallback。
 | `TauriDriver._launch_app()` | 本机 launch 与 W3C client 耦合 | Acceptance Infra | launcher-neutral `TauriDriver` |
 | `127.0.0.1:<port>` | 默认等同 orchestrator localhost | Acceptance Infra | run-scoped endpoint/tunnel lease |
 | macOS AppKit/CoreGraphics methods 位于 Chat runner | 平台机制污染业务 Gate | Desktop platform injection | `NativeDesktopAdapter` |
-| 本机 development Gate 无条件激活 app 并发布 global HID | 抢占用户鼠标、键盘和 frontmost app | Desktop input policy | 默认 `semantic-nonintrusive`；隔离 cell 才允许 `exclusive-native-input` |
+| 本机 development Gate 无条件激活 app 并发布 global HID | 抢占用户鼠标、键盘和 frontmost app | Desktop input policy | 默认 `semantic-nonintrusive`；原生输入须隔离 cell，或 D-22 明确授权的共享控制台开发验证 |
 | 本机 `.local/acceptance/bin` | 无远端 source/binary identity | Desktop platform injection | source staging + binary attestation |
 | `deploy.sh` 内嵌 source push/fetch | Git 增量同步能力与 Station/Relay role lifecycle 耦合 | Deployment/Acceptance Infra | role-neutral remote source-sync contract |
 | 本机 process/storage cleanup | 无远端 crash/SSH disconnect 回收 | Acceptance Infra + cell injection | remote lease + TTL reaper + cleanup audit |

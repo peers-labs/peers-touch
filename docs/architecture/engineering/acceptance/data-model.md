@@ -1487,10 +1487,15 @@ exclusive-native-input
 - `PT_ACCEPTANCE_NATIVE_DEV=1` 的 development session 在 mode 缺失时解析为
   `semantic-nonintrusive`；formal local runtime 在 mode 缺失时解析为
   `exclusive-native-input`，并继续执行 isolation admission。
-- 本机 `exclusive-native-input` 还必须携带
+- 正式本机 `exclusive-native-input` 还必须携带
   `PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION=isolated-gui-session`；缺失或其它值在
   app activation/HID mutation 前返回
   `NATIVE_INPUT_ISOLATION_REQUIRED/BLOCKED/UNPROVEN`。
+- 仅 `development` policy 可消费操作者对本次共享控制台原生输入的明确授权，
+  由 `PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION` 记录引用。该运行保留实际
+  `shared-user-session` 与控制台租约；`bindingProof.desktopInput` 记录模式、
+  会话类型、Runner policy 和授权引用。它只能产生开发 `FUNCTIONAL_CHECK`；
+  formal Acceptance 不消费此授权例外。
 - Remote Native Runtime Binding 由 cell GUI-session lease 提供 isolation，并把
   mode 与 isolation 传给目标 Desktop process。
 - Gate report 的 `runtime.desktopInputMode` 记录实际模式。

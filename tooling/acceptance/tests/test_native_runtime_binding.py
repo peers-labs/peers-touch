@@ -22,6 +22,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeInputMode,
     NativeKey,
     admit_local_native_input_mode,
+    local_native_input_authorization,
     resolve_native_input_mode,
 )
 from tooling.acceptance.drivers.native.runtime import (
@@ -235,6 +236,54 @@ class NativeDesktopAdapterInputTest(unittest.TestCase):
             ),
             NativeInputMode.EXCLUSIVE_NATIVE_INPUT,
         )
+
+    def test_shared_console_requires_development_and_operator_authorization(self) -> None:
+        self.assertEqual(admit_local_native_input_mode(
+            "exclusive-native-input", "shared-user-session",
+            execution_policy="development", operator_authorization="user:current-mac-use",
+        ), NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        for policy, authorization in (
+            ("acceptance", "user:current-mac-use"), ("development", ""), ("development", " "),
+        ):
+            with self.subTest(policy=policy, authorization=authorization):
+                with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+                    admit_local_native_input_mode(
+                        "exclusive-native-input", "shared-user-session",
+                        execution_policy=policy, operator_authorization=authorization,
+                    )
+        with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+            admit_local_native_input_mode(
+                "exclusive-native-input", "invented-session",
+                execution_policy="development", operator_authorization="user:current-mac-use",
+            )
+
+    def test_parent_policy_overrides_ambient_development_authorization(self) -> None:
+        with patch.dict(os.environ, {
+            "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "user:current-mac-use",
+            "PT_ACCEPTANCE_E2E_PREFLIGHT": json.dumps({"executionPolicy": "acceptance"}),
+        }, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+                admit_local_native_input_mode(
+                    "exclusive-native-input", "shared-user-session",
+                    **local_native_input_authorization(),
+                )
+
+    def test_shared_local_binding_records_actual_isolation(self) -> None:
+        with patch.dict(os.environ, {
+            "PT_ACCEPTANCE_NATIVE_DEV": "1",
+            "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "shared-user-session",
+            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "user:current-mac-use",
+        }, clear=True), patch.object(
+            LocalMacOSRuntimeBinding.__bases__[0], "binding_proof_evidence", return_value={},
+        ):
+            binding = LocalMacOSRuntimeBinding()
+            evidence = binding.binding_proof_evidence()["desktopInput"]
+            self.assertEqual(evidence["isolation"], "shared-user-session")
+            self.assertEqual(evidence["execution_policy"], "development")
+            self.assertEqual(evidence["operator_authorization"], "user:current-mac-use")
 
     def test_drag_mouse_posts_interpolated_drag_events_with_timing(self) -> None:
         adapter = Mock(spec=NativeDesktopAdapter)
