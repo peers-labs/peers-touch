@@ -335,7 +335,21 @@ while IFS= read -r file; do
       fi
     fi
 
-    if rg -n '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32,}|api[_-]?key\s*[:=]\s*["'\''][^"'\'']+|secret\s*[:=]\s*["'\''][^"'\'']+|password\s*[:=]\s*["'\''][^"'\'']+)' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
+    token_pattern='(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32,})'
+    credential_pattern='(api[_-]?key|secret|password)\s*[:=]\s*["'\''][^"'\'']+'
+    case "$file" in
+      *.copy.ts)
+        # Copy dictionaries use colon properties as localization labels.
+        # Executable credential assignments and recognizable tokens still fail.
+        credential_pattern='(api[_-]?key|secret|password)\s*=\s*["'\''][^"'\'']+'
+        ;;
+      *.test.ts|*.test.tsx|*.test.js|*.test.jsx|*.spec.ts|*.spec.tsx|*.spec.js|*.spec.jsx)
+        # Only the complete, explicitly synthetic literal is exempt. Known
+        # token patterns are scanned separately, even inside that literal.
+        credential_pattern='(api[_-]?key|secret|password)\s*[:=]\s*["'\''](?!pt-test-only:[a-z0-9-]+["'\''])[^"'\'']+'
+        ;;
+    esac
+    if rg --pcre2 -n -e "$token_pattern" -e "$credential_pattern" "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
       while IFS= read -r line; do
         report_failure "secret-exposure" "$file:$line"
       done < /tmp/pt-review-match.$$

@@ -79,17 +79,17 @@ describe('Bot owner-scoped reads and management', () => {
     render(); await settle();
     const next = deferred<{ bots: typeof bot[] }>();
     const created = { ...bot, botPtid: 'new', name: 'New' };
-    f.api.botCreate.mockResolvedValue({ bot: created, secret: 'once-only', ingressUrl: '/message-ingress/stable-id' });
+    f.api.botCreate.mockResolvedValue({ bot: created, secret: 'pt-test-only:once-only', ingressUrl: '/message-ingress/stable-id' });
     f.api.botList.mockReturnValueOnce(next.promise);
     act(() => host.intents.onName('New'));
     act(() => { void host.intents.onAction('create-submit'); });
     await settle();
-    expect(host.model.credential?.secret).toBe('once-only');
+    expect(host.model.credential?.secret).toBe('pt-test-only:once-only');
     expect(host.model.credential?.ingressUrl).toBe('/message-ingress/stable-id');
     expect(host.model.bots).toContainEqual(created);
     await act(async () => { next.reject(new Error('Read failed')); });
     expect(host.model.error).toContain('The change was saved');
-    expect(host.model.credential?.secret).toBe('once-only');
+    expect(host.model.credential?.secret).toBe('pt-test-only:once-only');
     await action('credential-close');
     expect(host.model.credential).toBeNull();
     await action('retry');
@@ -187,7 +187,7 @@ describe('Bot owner-scoped reads and management', () => {
     expect(host.avatarPath).toBe('/tmp/avatar.png');
     act(() => host.intents.onName('Avatar Bot'));
     f.api.botUploadAvatar.mockResolvedValue({ url: '/avatars/uploaded' });
-    f.api.botCreate.mockResolvedValue({ bot, secret: 'issued', ingressUrl: '/message-ingress/fixed' });
+    f.api.botCreate.mockResolvedValue({ bot, secret: 'pt-test-only:issued', ingressUrl: '/message-ingress/fixed' });
     await action('create-submit');
     expect(f.api.botUploadAvatar).toHaveBeenCalledWith('/tmp/avatar.png');
     expect(f.api.botCreate).toHaveBeenCalledWith('Avatar Bot', '/avatars/uploaded');
@@ -204,7 +204,7 @@ describe('Bot owner-scoped reads and management', () => {
   });
   it('clears old credentials and ignores reads from the outgoing session', async () => {
     render(); await settle();
-    f.api.botRotateSecret.mockResolvedValue({ secret: 'old-session-secret' });
+    f.api.botRotateSecret.mockResolvedValue({ secret: 'pt-test-only:old-session-secret' });
     await action('rotate-open', 'build'); await action('rotate-submit');
     const old = deferred<{ bots: typeof bot[] }>();
     f.api.botList.mockReturnValueOnce(old.promise);
@@ -218,10 +218,10 @@ describe('Bot owner-scoped reads and management', () => {
   });
   it('does not refetch or lose credentials merely because the UI language changes', async () => {
     render(); await settle();
-    f.api.botRotateSecret.mockResolvedValue({ secret: 'current-secret' });
+    f.api.botRotateSecret.mockResolvedValue({ secret: 'pt-test-only:current-secret' });
     await action('rotate-open', 'build'); await action('rotate-submit');
     f.i18n.language = 'zh-CN'; render(); await settle();
-    expect(host.model.credential?.secret).toBe('current-secret');
+    expect(host.model.credential?.secret).toBe('pt-test-only:current-secret');
     expect(f.api.botList).toHaveBeenCalledTimes(1);
   });
 });
