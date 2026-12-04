@@ -13,11 +13,12 @@ import time
 from PIL import Image
 
 from tooling.acceptance.drivers.native import NativeKey, NativeWindowBounds
+from tooling.acceptance.drivers.native.base import DriverError
 from tooling.acceptance.drivers.native.macos_documents import (
     native_window_exists, process_document_window, run_document_script,
 )
 from tooling.acceptance.gates.agent.native_agent_runner import (
-    AgentNativeJourney, OpenAIProviderFixture, RemoteProviderBridge, require, wait_until,
+    AgentNativeJourney, JourneyError, OpenAIProviderFixture, RemoteProviderBridge, require, wait_until,
 )
 from tooling.acceptance.gates.agent.workspace_read_journey import _send_and_read
 from tooling.acceptance.gates.agent.workspace_artifact_journey import _open_native_file, _screen
@@ -178,7 +179,12 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
     control_id = controls[0]
 
     def change(**values):
-        adapter.change_document_window(facts["editorPid"], facts["editorTitle"], **values)
+        try:
+            adapter.change_document_window(facts["editorPid"], facts["editorTitle"], **values)
+        except DriverError as error:
+            # This callback runs inside an observation waiter. An ambiguous
+            # native mutation must escape that waiter rather than be replayed.
+            raise JourneyError(f"Native target geometry change failed: {error}") from error
 
     try:
         x, y = baseline["x"] + 28, baseline["y"] + 32

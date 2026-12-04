@@ -7,6 +7,8 @@ mod session;
 mod tools;
 pub(crate) mod window;
 mod window_target;
+#[cfg(all(debug_assertions, target_os = "macos"))]
+mod window_lifetime;
 
 use crate::application::tools::shell_process::ExecutionControl;
 use crate::model::agent::ClientCapabilityRequest;

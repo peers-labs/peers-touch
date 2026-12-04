@@ -2,6 +2,7 @@
 from copy import deepcopy
 from types import SimpleNamespace
 import threading
+import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
@@ -11,8 +12,51 @@ from tooling.acceptance.gates.agent.computer_use_journey import (
 )
 from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
 from tooling.acceptance.drivers.native.base import (
-    NativeKey, NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
+    LocalNativeInputIdentity, NativeInputIsolation, NativeInputMode, NativeKey,
+    NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
 )
+
+
+class NativeGeometryTimeoutTests(unittest.TestCase):
+    def test_progress_waiter_never_replays_a_timed_out_geometry_or_restoration(self):
+        from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
+        from tooling.acceptance.gates.agent.computer_use_journey import _exercise_target_geometry
+        from tooling.acceptance.gates.agent.native_agent_runner import require, wait_until
+        from tooling.acceptance.gates.agent.workspace_read_journey import _send_and_read
+
+        for restoration_timeout in (False, True):
+            with self.subTest(restoration_timeout=restoration_timeout):
+                mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+                adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+                    mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+                ))
+                runner = Mock()
+                runner.journey_evidence = {}
+                runner.runtime_binding.native_adapter = adapter
+                runner.tauri_driver.process_id = 43
+                runner.runtime_snapshot.return_value = {}
+                facts = {"editorPid": 42, "editorTitle": "isolated document"}
+                dispatch_error = subprocess.TimeoutExpired("osascript", 10)
+                restoration = dispatch_error if restoration_timeout else SimpleNamespace(
+                    returncode=0, stdout="", stderr="",
+                )
+                progress = Mock(side_effect=lambda _: _exercise_target_geometry(runner, facts))
+                baseline = {"x": 10, "y": 20, "width": 600, "height": 400}
+                with patch(
+                    "tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+                    return_value=baseline,
+                ), patch.object(adapter, "window_ids", return_value=["31"]), patch(
+                    "tooling.acceptance.drivers.native.macos.subprocess.run",
+                    side_effect=[dispatch_error, restoration],
+                ) as scripts:
+                    with self.assertRaisesRegex(JourneyError, "geometry change failed"):
+                        _send_and_read(runner, "original request", "geometry failure",
+                                       wait_until, require, on_progress=progress, terminal_timeout=1)
+                self.assertEqual(progress.call_count, 1)
+                self.assertEqual(scripts.call_count, 2)  # original action + guarded restoration
+                for call in scripts.call_args_list:
+                    self.assertEqual(call.kwargs["timeout"], 10)
+                runner.runtime_snapshot.assert_called()
 
 
 class NativeWrapperLifetimeTests(unittest.TestCase):

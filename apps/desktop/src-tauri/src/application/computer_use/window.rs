@@ -240,6 +240,8 @@ fn attach_on_main(
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
                 tracing::info!(label = %hidden.label(), desktop_pid = std::process::id(),
                     "computer wrapper destruction acknowledged");
+                #[cfg(all(debug_assertions, target_os = "macos"))]
+                super::window_lifetime::after_destroyed(&event_app, hidden.label());
                 if let Ok(mut attachments) = attachments().lock() {
                     attachments.remove(hidden.label());
                 }
@@ -281,6 +283,8 @@ fn attach_on_main(
         publish_presentation(&window, value);
     }
     if created {
+        #[cfg(all(debug_assertions, target_os = "macos"))]
+        super::window_lifetime::watch(&window);
         let weak = Arc::downgrade(&attachment);
         let tracking_app = app.clone();
         let tracker = std::thread::Builder::new().name("computer-use-wrapper".into()).spawn(move || {
@@ -528,6 +532,8 @@ pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
             }
         }
         if let Some(window) = app.get_webview_window(&label) {
+            #[cfg(all(debug_assertions, target_os = "macos"))]
+            super::window_lifetime::before_destroy(app, &label);
             // Keep the exact attachment and borrowed identity until Destroyed.
             // Enqueue success is not native destruction; failure keeps recovery ownership.
             match window.destroy() {
