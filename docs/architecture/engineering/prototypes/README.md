@@ -696,7 +696,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "id": "feedback-e1c5c96a10dfe87b116c5187",
         "revision": 102,
         "request": "启动失败页的空白和边缘无法拖动窗口；恢复启动与失败状态的原生拖动，保留 Reload、Diagnostics 和诊断文本交互。",
-        "requestRef": "/Users/bytedance/Library/Application Support/Trae CN/User/workspaceStorage/1806a8db9c52810041265284e52a557d/paste-files/c55d76f2-49e2-4c4a-afcf-bc7e4f1d2d43_image.png",
+        "requestRef": "user-feedback:boot-window-drag:c55d76f2-49e2-4c4a-afcf-bc7e4f1d2d43",
         "review": {
           "sourceDigest": "193304ff63154335bc0adac06e99753db104c5368ba7f30cfcff143481d5f73d",
           "evidence": ".local/review/boot-drag/preview.json；亮暗主题、360x640及320x440加载/失败截图；原始生产HTML及Tauri脚本命中、诊断展开、文本选择和Reload检查通过；真实NSWindow移动尚未验证。",
