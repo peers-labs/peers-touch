@@ -76,7 +76,7 @@ API 必须使用同一实际来源。Cookie 与 header 的值可以不同，不�
 公开与 TSP 插件共用入口，初始化任何官方 SDK 客户端前必须把其控制台日志
 转到 stderr。stdout 只承载 RPC；降低日志等级不能保证错误日志不污染协议。
 
-## 核验
+## How to verify / 核验
 
 - `service/binding_authentication_test.go` 覆盖失败替换、认证切换、身份引用保存、
   服务重启和旧凭据清理。失败替换后读回原 App ID、Secret 和业务配置。
