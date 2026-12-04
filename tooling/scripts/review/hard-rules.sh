@@ -47,8 +47,10 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tmp_files="$(mktemp)"
 retired_match_file="$(mktemp)"
 vendored_files="$(mktemp)"
+secret_match_file="$(mktemp)"
+secret_error_file="$(mktemp)"
 generated_verify_root=""
-trap 'rm -f "$tmp_files" "$retired_match_file" "$vendored_files"; [[ -z "$generated_verify_root" ]] || rm -rf "$generated_verify_root"' EXIT
+trap 'rm -f "$tmp_files" "$retired_match_file" "$vendored_files" "$secret_match_file" "$secret_error_file"; [[ -z "$generated_verify_root" ]] || rm -rf "$generated_verify_root"' EXIT
 
 if [[ -n "$fixture_dir" ]]; then
   find "$fixture_dir" -type f | sed "s#^\./##" > "$tmp_files"
@@ -122,6 +124,23 @@ report_failure() {
   local message="$2"
   failures=$((failures + 1))
   printf '[%s] %s\n' "$code" "$message"
+}
+
+scan_secret_pattern() {
+  local file="$1"
+  local pattern="$2"
+  shift 2
+  local scan_status
+  if rg "$@" -n -e "$pattern" "$file" > "$secret_match_file" 2> "$secret_error_file"; then
+    while IFS= read -r line; do
+      report_failure "secret-exposure" "$file:$line"
+    done < "$secret_match_file"
+  else
+    scan_status=$?
+    if [[ "$scan_status" -gt 1 ]]; then
+      report_failure "secret-scan-error" "$file: credential scan failed (rg exit $scan_status): $(cat "$secret_error_file")"
+    fi
+  fi
 }
 
 # Tests $1 against the unit-separator joined ERE allowlist in $2.
@@ -337,6 +356,7 @@ while IFS= read -r file; do
 
     token_pattern='(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32,})'
     credential_pattern='(api[_-]?key|secret|password)\s*[:=]\s*["'\''][^"'\'']+'
+    credential_uses_pcre2=0
     case "$file" in
       *.copy.ts)
         # Copy dictionaries use colon properties as localization labels.
@@ -346,14 +366,15 @@ while IFS= read -r file; do
       *.test.ts|*.test.tsx|*.test.js|*.test.jsx|*.spec.ts|*.spec.tsx|*.spec.js|*.spec.jsx)
         # Only the complete, explicitly synthetic literal is exempt. Known
         # token patterns are scanned separately, even inside that literal.
-        credential_pattern='(api[_-]?key|secret|password)\s*[:=]\s*["'\''](?!pt-test-only:[a-z0-9-]+["'\''])[^"'\'']+'
+        credential_pattern='(api[_-]?key|secret|password)\s*[:=]\s*("(?!pt-test-only:[a-z0-9-]+")[^"]+|'\''(?!pt-test-only:[a-z0-9-]+'\'')[^'\'']+)'
+        credential_uses_pcre2=1
         ;;
     esac
-    if rg --pcre2 -n -e "$token_pattern" -e "$credential_pattern" "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
-      while IFS= read -r line; do
-        report_failure "secret-exposure" "$file:$line"
-      done < /tmp/pt-review-match.$$
-      rm -f /tmp/pt-review-match.$$
+    scan_secret_pattern "$file" "$token_pattern"
+    if [[ "$credential_uses_pcre2" -eq 1 ]]; then
+      scan_secret_pattern "$file" "$credential_pattern" --pcre2
+    else
+      scan_secret_pattern "$file" "$credential_pattern"
     fi
   fi
 
