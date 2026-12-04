@@ -1016,6 +1016,7 @@ pub struct AgentComputerUseReturnInput {
 pub struct AgentComputerUseExpandInput {
     pub expanded: bool,
     pub expected_revision: u64,
+    pub intent: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

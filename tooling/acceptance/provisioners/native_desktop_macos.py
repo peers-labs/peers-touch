@@ -45,6 +45,7 @@ from tooling.acceptance.core.errors import (
 from tooling.acceptance.core.evidence_store import source_identity
 from tooling.acceptance.core.lease import NativeConsoleLease
 from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity,
     MouseAction,
     NativeControlSnapshot,
     NativeInputIsolation,
@@ -53,6 +54,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeWindowStack,
     admit_local_native_input_mode,
     local_native_input_authorization,
+    resolve_native_input_mode,
 )
 from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
 from tooling.acceptance.drivers.tauri import (
@@ -164,6 +166,7 @@ class NativeDesktopMacOSProvisioner:
         self._console_lease: NativeConsoleLease | None = None
         self._input_identity: dict[str, Any] = {}
         self._previous_console_ref: str | None = None
+        self._local_input_identity: LocalNativeInputIdentity | None = None
 
     def ready(
         self,
@@ -198,10 +201,13 @@ class NativeDesktopMacOSProvisioner:
                 resource=f"runtime-cell:{self.contract.cell_id}",
             )
 
-        admit_local_native_input_mode(
+        identity = LocalNativeInputIdentity.capture(resolve_native_input_mode(
             os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE"),
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
-            **local_native_input_authorization(),
+        ))
+        admit_local_native_input_mode(
+            identity.mode.value, identity.isolation.value,
+            execution_policy=identity.execution_policy,
+            operator_authorization=identity.operator_authorization_ref,
         )
         run_id = (
             f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-"
@@ -211,11 +217,11 @@ class NativeDesktopMacOSProvisioner:
             seconds=self.contract.lease_ttl_seconds
         )
         self._observation_deadline = time.monotonic() + self.contract.lease_ttl_seconds
-        isolation = os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "").strip() or "shared-user-session"
+        self._local_input_identity = identity
         self._input_identity = {
-            "input_isolated": isolation == "isolated-gui-session",
-            "execution_policy": local_native_input_authorization()["execution_policy"],
-            "operator_authorization_ref": local_native_input_authorization()["operator_authorization"],
+            "input_isolated": identity.isolation is NativeInputIsolation.ISOLATED_GUI_SESSION,
+            "execution_policy": identity.execution_policy,
+            "operator_authorization_ref": identity.operator_authorization_ref,
             "console_lease_ref": None,
         }
         self._write_state(
@@ -227,12 +233,16 @@ class NativeDesktopMacOSProvisioner:
             }
         )
         try:
-            if os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE") == "exclusive-native-input" and isolation == "shared-user-session":
+            if (identity.mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+                    and identity.isolation is NativeInputIsolation.SHARED_USER_SESSION):
                 self._console_lease = NativeConsoleLease(run_id, expires_at.timestamp())
                 self._console_lease.acquire()
                 self._input_identity["console_lease_ref"] = self._console_lease.reference
                 self._previous_console_ref = os.environ.get("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF")
                 os.environ["PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"] = json.dumps(self._console_lease.reference)
+                self._local_input_identity = replace(
+                    identity, console_lease_json=json.dumps(self._console_lease.reference, sort_keys=True),
+                )
             source = self._source_identity()
             platform_identity, transport, display = self._host_identity()
             adapter, webdriver_port = self._qualified_native_adapter(source, run_id)
@@ -441,10 +451,13 @@ class NativeDesktopMacOSProvisioner:
         source: CellSourceIdentity,
         run_id: str,
     ) -> tuple[CellAdapterIdentity, int]:
+        identity = self._local_input_identity or LocalNativeInputIdentity.capture(
+            resolve_native_input_mode(os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE")),
+        )
         input_mode = admit_local_native_input_mode(
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE"),
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
-            **local_native_input_authorization(),
+            identity.mode.value, identity.isolation.value,
+            execution_policy=identity.execution_policy,
+            operator_authorization=identity.operator_authorization_ref,
         )
         if self._acceptance_binary is None:
             raise BlockedError(
@@ -460,17 +473,14 @@ class NativeDesktopMacOSProvisioner:
                 "PT_ACCEPTANCE_WINDOW_SLOT": "0",
                 "PT_ACCEPTANCE_WINDOW_COUNT": "1",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": input_mode.value,
-                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
-                    os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "").strip()
-                    or NativeInputIsolation.SHARED_USER_SESSION.value
-                ),
-                "PT_ACCEPTANCE_EXECUTION_POLICY": local_native_input_authorization()["execution_policy"],
-                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": local_native_input_authorization()["operator_authorization"],
-                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": json.dumps(self._input_identity.get("console_lease_ref")),
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": identity.isolation.value,
+                "PT_ACCEPTANCE_EXECUTION_POLICY": identity.execution_policy,
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": identity.operator_authorization_ref,
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": identity.console_lease_json,
             },
         )
         session = TauriSession(launcher)
-        adapter = MacOSNativeDesktopAdapter(input_mode)
+        adapter = MacOSNativeDesktopAdapter(input_mode, input_identity=identity)
         screenshot_root = Path(
             tempfile.mkdtemp(prefix="pt-macos-cell-probe-")
         )

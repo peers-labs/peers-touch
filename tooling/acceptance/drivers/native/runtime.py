@@ -38,6 +38,7 @@ from tooling.acceptance.core.runtime_cell import (
     CellFileChooserIdentity, RuntimeCellLifecycle, runtime_source_matches,
 )
 from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity,
     MouseAction,
     NativeControlSnapshot,
     NativeDesktopAdapter,
@@ -51,6 +52,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeWindowStack,
     admit_local_native_input_mode,
     local_native_input_authorization,
+    resolve_native_input_mode,
 )
 from tooling.acceptance.drivers.tauri import (
     LocalTauriLauncher,
@@ -1808,22 +1810,17 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
         requested_input_mode = os.environ.get(
             "PT_ACCEPTANCE_DESKTOP_INPUT_MODE"
         )
-        self._input_authorization = local_native_input_authorization()
+        identity = LocalNativeInputIdentity.capture(resolve_native_input_mode(requested_input_mode))
+        identity.require()
+        self._input_authorization = {
+            "execution_policy": identity.execution_policy,
+            "operator_authorization": identity.operator_authorization_ref,
+        }
         self._native_adapter = MacOSNativeDesktopAdapter(
-            admit_local_native_input_mode(
-                requested_input_mode,
-                os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
-                **self._input_authorization,
-            )
+            identity.mode, input_identity=identity,
         )
-        self._input_isolation = NativeInputIsolation(
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "").strip()
-            or NativeInputIsolation.SHARED_USER_SESSION.value
-        )
-        self._console_lease_ref = json.loads(os.environ.get("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF") or "null")
-        if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT and self._input_isolation is NativeInputIsolation.SHARED_USER_SESSION:
-            from tooling.acceptance.core.lease import verify_native_console_lease
-            verify_native_console_lease(self._console_lease_ref)
+        self._input_isolation = identity.isolation
+        self._console_lease_ref = json.loads(identity.console_lease_json)
         self._native_file_staging: tempfile.TemporaryDirectory[str] | None = None
         if not self._use_make:
             self._consume_prepared_binary()

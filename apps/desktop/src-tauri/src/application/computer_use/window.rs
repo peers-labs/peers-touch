@@ -1,5 +1,6 @@
 use super::{tools::NativeWindow, window_target, ComputerUseSnapshot};
 use crate::state::AppState;
+use crate::application::tools::shell_process::ExecutionControl;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -15,12 +16,14 @@ struct Attachment {
     expanded: bool,
     hidden: bool,
     revision: u64,
+    intent: Option<u64>,
 }
 
 #[derive(Clone, Copy, serde::Serialize)]
 pub(crate) struct Presentation {
     revision: u64,
     expanded: bool,
+    intent: Option<u64>,
 }
 
 fn on_main<T: Send + 'static>(
@@ -79,12 +82,67 @@ pub(super) fn attach(
     actor_ptid: &str,
     snapshot: &ComputerUseSnapshot,
     target: &NativeWindow,
+    control: Arc<ExecutionControl>,
 ) -> Result<(), String> {
     // Window tools remain supported where a native attachment adapter has
     // not yet been equipped. Their controls stay in the original task.
     if !cfg!(target_os = "macos") {
         return Ok(());
     }
+    let app = app.clone();
+    let actor_ptid = actor_ptid.to_owned();
+    let snapshot = snapshot.clone();
+    let target = target.clone();
+    let queued_control = control.clone();
+    let action = move || {
+        check_placement_control(&queued_control)?;
+        let result = attach_on_main(&app, &actor_ptid, &snapshot, &target);
+        if let Err(error) = check_placement_control(&queued_control) {
+            release(&app, &snapshot.session_ref);
+            return Err(error);
+        }
+        result
+    };
+    #[cfg(target_os = "macos")]
+    if objc2::MainThreadMarker::new().is_none() {
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        dispatch2::DispatchQueue::main().exec_async(move || { let _ = send.send(action()); });
+        // Shutdown can join this execution while AppKit is still on ExitRequested.
+        // Cancellation releases the wait, and the queued action refuses late UI.
+        return wait_placement_result(&receive, &control);
+    }
+    action()
+}
+
+fn check_placement_control(control: &ExecutionControl) -> Result<(), String> {
+    if control.cancelled.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("CLIENT_CAPABILITY_EXECUTION_STOPPED".into());
+    }
+    control.remaining_execution_budget().map(|_| ())
+}
+
+fn wait_placement_result(
+    receive: &std::sync::mpsc::Receiver<Result<(), String>>,
+    control: &ExecutionControl,
+) -> Result<(), String> {
+    loop {
+        check_placement_control(control)?;
+        match receive.recv_timeout(control.remaining_execution_budget()?.min(Duration::from_millis(25))) {
+            Ok(result) => return result,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("COMPUTER_WINDOW_PLACEMENT_INTERRUPTED".into());
+            }
+        }
+    }
+}
+
+fn attach_on_main(
+    app: &tauri::AppHandle,
+    actor_ptid: &str,
+    snapshot: &ComputerUseSnapshot,
+    target: &NativeWindow,
+) -> Result<(), String> {
     let label = label(&snapshot.session_ref)?;
     let source = source_session(app, actor_ptid)?;
     let state = app.state::<Arc<AppState>>();
@@ -147,7 +205,7 @@ pub(super) fn attach(
                     let _ = hide(&hidden.as_ref().window());
                 }
             } else if matches!(event, tauri::WindowEvent::Focused(false)) {
-                let _ = set_expanded(&event_app, &event_actor, &hidden.as_ref().window(), false, None);
+                let _ = set_expanded(&event_app, &event_actor, &hidden.as_ref().window(), false, None, None);
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Ok(mut attachments) = attachments().lock() {
                     attachments.remove(hidden.label());
@@ -166,12 +224,13 @@ pub(super) fn attach(
             if value.target.window_id != target.window_id || value.target.pid != target.pid {
                 value.expanded = false;
                 value.revision += 1;
+                value.intent = None;
             }
             value.target = target.clone();
             (attachment.clone(), false)
         } else {
             let value = Arc::new(Mutex::new(Attachment {
-                target: target.clone(), expanded: false, hidden: false, revision: 0,
+                target: target.clone(), expanded: false, hidden: false, revision: 0, intent: None,
             }));
             registry.insert(label.clone(), value.clone());
             (value, true)
@@ -221,7 +280,7 @@ fn refresh(window: &tauri::WebviewWindow, attachment: &Arc<Mutex<Attachment>>) -
 pub(crate) fn presentation(window: &tauri::Window) -> Option<Presentation> {
     let registry = attachments().lock().ok()?;
     let value = registry.get(window.label())?.lock().ok()?;
-    Some(Presentation { revision: value.revision, expanded: value.expanded })
+    Some(Presentation { revision: value.revision, expanded: value.expanded, intent: value.intent })
 }
 
 fn publish_presentation(window: &tauri::WebviewWindow, value: Presentation) {
@@ -245,6 +304,7 @@ fn owned_attachment(
 pub(crate) fn set_expanded(
     app: &tauri::AppHandle, actor_ptid: &str, window: &tauri::Window, expanded: bool,
     expected_revision: Option<u64>,
+    intent: Option<u64>,
 ) -> Result<Presentation, String> {
     let attachment = owned_attachment(app, actor_ptid, window)?;
     let window = app.get_webview_window(window.label()).ok_or("COMPUTER_CONTROL_WINDOW_REQUIRED")?;
@@ -253,13 +313,14 @@ pub(crate) fn set_expanded(
         {
             let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
             if expected_revision.is_some_and(|revision| revision != value.revision) {
-                let current = Presentation { revision: value.revision, expanded: value.expanded };
+                let current = Presentation { revision: value.revision, expanded: value.expanded, intent: value.intent };
                 drop(value);
                 publish_presentation(&window, current);
                 return Ok(current);
             }
             value.revision += 1;
             value.expanded = expanded && !value.hidden;
+            value.intent = intent;
             effective = value.expanded;
         }
         let result = window.set_focusable(effective).map_err(|error| error.to_string())
@@ -293,6 +354,7 @@ pub(crate) fn reopen(
                 value.hidden = false;
                 value.expanded = false;
                 value.revision += 1;
+                value.intent = None;
             }
             window.set_focusable(true).map_err(|error| error.to_string())?;
             refresh(&window, &attachment)?;
@@ -320,6 +382,7 @@ pub(crate) fn hide(window: &tauri::Window) -> Result<(), String> {
             value.hidden = true;
             value.expanded = false;
             value.revision += 1;
+            value.intent = None;
         }
         window.hide().map_err(|error| error.to_string())?;
         window.set_focusable(false).map_err(|error| error.to_string())?;
@@ -400,5 +463,31 @@ pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
         if let Some(state) = app.try_state::<Arc<AppState>>() {
             state.sessions.unbind(&label);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn cancelled_placement_wait_does_not_need_appkit_to_reply() {
+        let (_send, receive) = std::sync::mpsc::sync_channel(1);
+        let control = ExecutionControl::default();
+        control.bind_execution_deadline(1_000, 0).unwrap();
+        control.cancelled.store(true, Ordering::Release);
+        assert_eq!(wait_placement_result(&receive, &control).unwrap_err(),
+            "CLIENT_CAPABILITY_EXECUTION_STOPPED");
+    }
+
+    #[test]
+    fn late_placement_acknowledgement_cannot_extend_the_signed_deadline() {
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        send.send(Ok(())).unwrap();
+        let control = ExecutionControl::default();
+        control.bind_execution_deadline(0, 0).unwrap();
+        assert_eq!(wait_placement_result(&receive, &control).unwrap_err(),
+            "CLIENT_CAPABILITY_EXECUTION_DEADLINE_EXPIRED");
     }
 }

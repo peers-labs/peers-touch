@@ -122,10 +122,10 @@ impl ComputerUseBridge {
             }
         };
         session.execute(
-            request, arguments, control, &NATIVE_INPUT, record_start,
+            request, arguments, control.clone(), &NATIVE_INPUT, record_start,
             &mut |snapshot, target| {
                 if let Some(app) = &self.app {
-                    window::attach(app, &self.actor_ptid, snapshot, target)?;
+                    window::attach(app, &self.actor_ptid, snapshot, target, control.clone())?;
                     let mut windows = self.control_windows.lock()
                         .map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
                     windows.retain(|session_ref| window::exists(app, session_ref));

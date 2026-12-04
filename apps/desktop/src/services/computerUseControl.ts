@@ -30,7 +30,7 @@ interface Status {
   presentation?: Presentation | null;
 }
 
-interface Presentation { revision: number; expanded: boolean }
+interface Presentation { revision: number; expanded: boolean; intent?: number | null }
 
 function sameNativeScope(first?: ComputerUseSnapshot, second?: ComputerUseSnapshot): boolean {
   return Boolean(first && second
@@ -67,6 +67,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   const resizeQueue = useRef(Promise.resolve());
   const presentation = useRef<Presentation | null>(null);
   const presentationIntent = useRef(0);
+  const localPresentationIntents = useRef(new Set<number>());
   const generation = useRef(0);
   const publication = useRef(0);
   const selected = useRef<ComputerUseSnapshot | undefined>(undefined);
@@ -92,6 +93,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     setPending(false);
     setExpanded(false);
     presentation.current = null;
+    localPresentationIntents.current.clear();
     presentationIntent.current += 1;
     const acceptPresentation = (value?: Presentation | null) => {
       if (disposed || !value || !Number.isSafeInteger(value.revision)
@@ -99,7 +101,8 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
       if (value.revision === presentation.current?.revision) return;
       presentation.current = value;
       // A native dismissal invalidates queued opens before they reach IPC.
-      if (!value.expanded) presentationIntent.current += 1;
+      if (!value.expanded && (value.intent == null
+        || !localPresentationIntents.current.has(value.intent))) presentationIntent.current += 1;
       setExpanded(value.expanded);
     };
     const matches = (snapshot: ComputerUseSnapshot) => sessionRef
@@ -210,12 +213,19 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
       // pause/stop pending or replaces a newer task publication.
       resizeQueue.current = resizeQueue.current.catch(() => {}).then(async () => {
         if (!current() || !presentation.current) return;
+        localPresentationIntents.current.add(intent);
+        if (localPresentationIntents.current.size > 64) {
+          localPresentationIntents.current.delete(localPresentationIntents.current.values().next().value!);
+        }
         const result = await command<Presentation>('agent_computer_use_expand', {
-          expanded: value, expected_revision: presentation.current.revision,
+          expanded: value, expected_revision: presentation.current.revision, intent,
         });
-        if (!current() || result.revision < presentation.current.revision) return;
+        // An older local close still supplies the revision needed by a newer
+        // queued reopen. Native dismissals remain authoritative and fenced.
+        if (generation.current !== mountedGeneration || !presentation.current
+          || result.revision < presentation.current.revision) return;
         presentation.current = result;
-        setExpanded(result.expanded);
+        if (current()) setExpanded(result.expanded);
       }).catch(error => {
         if (current()) {
           setExpanded(false);

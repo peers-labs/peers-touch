@@ -118,7 +118,7 @@ pub fn agent_computer_use_expand(
         Err(error) => return AppResult::fail(ErrorCode::Unauthorized, error, None),
     };
     match computer_use::window::set_expanded(
-        window.app_handle(), &ptid, &window, input.expanded, Some(input.expected_revision),
+        window.app_handle(), &ptid, &window, input.expanded, Some(input.expected_revision), Some(input.intent),
     ) {
         Ok(value) => AppResult::success(StubPayload {
             command: "agent_computer_use_expand".into(),

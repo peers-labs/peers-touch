@@ -17,6 +17,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeControlSnapshot,
     NativeDesktopObservation,
     NativeDesktopAdapter,
+    LocalNativeInputIdentity,
     NativeFileChooserSnapshot,
     NativeInputMode,
     NativeKey,
@@ -1368,8 +1369,13 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
     def __init__(
         self,
         input_mode: NativeInputMode = NativeInputMode.SEMANTIC_NON_INTRUSIVE,
+        *,
+        input_identity: LocalNativeInputIdentity | None = None,
     ) -> None:
         self._input_mode = input_mode
+        self._local_input_identity = input_identity or LocalNativeInputIdentity.capture(input_mode)
+        if self._local_input_identity.mode is not input_mode:
+            raise DriverError("macOS adapter input identity does not match its mode")
         self._operator_scope = None
 
     @property

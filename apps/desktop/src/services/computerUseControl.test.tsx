@@ -79,6 +79,33 @@ afterEach(async () => {
 });
 
 describe('original native control projection', () => {
+  it.each(['event-first', 'reply-first'] as const)(
+    'preserves an explicit reopen after an earlier close acknowledgement (%s)', async order => {
+      await act(async () => root.render(<Probe sessionRef="computer_first" />));
+      native.invoke.mockResolvedValueOnce(reply({ revision: 1, expanded: true }));
+      await act(async () => control.setExpanded(true));
+      let close!: (value: object) => void;
+      native.invoke.mockReturnValueOnce(new Promise(resolve => { close = resolve; }));
+      await act(async () => control.setExpanded(false));
+      const closeIntent = native.invoke.mock.calls.at(-1)![1].input.intent;
+      await act(async () => control.setExpanded(true));
+      native.invoke.mockImplementation(async (_name, args) => {
+        expect(args.input.expected_revision).toBe(2);
+        return reply({ revision: 3, expanded: true, intent: args.input.intent });
+      });
+      const closed = { revision: 2, expanded: false, intent: closeIntent };
+      if (order === 'event-first') {
+        await act(async () => presentationReceiver({ payload: closed }));
+        await act(async () => close(reply(closed)));
+      } else {
+        await act(async () => close(reply(closed)));
+        await act(async () => presentationReceiver({ payload: closed }));
+      }
+      expect(control.expanded).toBe(true);
+      expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_expand')).toHaveLength(3);
+    },
+  );
+
   it('invalidates queued opens when the native owner dismisses the menu', async () => {
     await act(async () => root.render(<Probe sessionRef="computer_first" />));
     let settle!: (value: object) => void;

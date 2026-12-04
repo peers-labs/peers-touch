@@ -88,7 +88,7 @@ export function ComputerUsePrototypeScene() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, minWidth: 0, flex: 1 }}>
         <section aria-label="Original task" style={{ flex: '1 1 220px', minWidth: 0, maxWidth: 320 }}>
           <Text strong>{locale === 'en' ? 'Original task' : '原任务'}</Text>
-          <ComputerUsePrototypeSurface {...props} presentation="task" />
+          <ComputerUsePrototypeSurface {...props} presentation="task" visible={!settled} />
           <TextArea ref={composer} aria-label={locale === 'en' ? 'Task draft' : '任务草稿'}
             value={draft} onChange={event => setDraft(event.target.value)}
             placeholder={locale === 'en' ? 'Your draft stays here while using the controls' : '操作控制窗时，草稿始终保留在这里'} />

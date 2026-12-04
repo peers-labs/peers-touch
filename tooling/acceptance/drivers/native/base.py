@@ -68,14 +68,7 @@ def resolve_native_input_mode(value: str | None) -> NativeInputMode:
         ) from error
 
 
-def admit_local_native_input_mode(
-    mode_value: str | None,
-    isolation_value: str | None,
-    *,
-    execution_policy: str = "acceptance",
-    operator_authorization: str = "",
-) -> NativeInputMode:
-    mode = resolve_native_input_mode(mode_value)
+def resolve_native_input_isolation(isolation_value: str | None) -> NativeInputIsolation:
     isolation_raw = (isolation_value or "").strip()
     try:
         isolation = (
@@ -96,7 +89,6 @@ def admit_local_native_input_mode(
                 ],
             },
             observed={
-                "inputMode": mode.value,
                 "inputIsolation": isolation_raw,
             },
             recovery_action=(
@@ -104,6 +96,18 @@ def admit_local_native_input_mode(
                 "GUI session isolation. Do not label a shared user session isolated."
             ),
         ) from error
+    return isolation
+
+
+def admit_local_native_input_mode(
+    mode_value: str | None,
+    isolation_value: str | None,
+    *,
+    execution_policy: str = "acceptance",
+    operator_authorization: str = "",
+) -> NativeInputMode:
+    mode = resolve_native_input_mode(mode_value)
+    isolation = resolve_native_input_isolation(isolation_value)
     if (
         mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
         and isolation is not NativeInputIsolation.ISOLATED_GUI_SESSION
@@ -146,6 +150,41 @@ def local_native_input_authorization() -> dict[str, str]:
             "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION", "",
         ),
     }
+
+
+@dataclass(frozen=True)
+class LocalNativeInputIdentity:
+    """Freeze the admitted identity once; ambient flags cannot replace it."""
+
+    mode: NativeInputMode
+    isolation: NativeInputIsolation
+    execution_policy: str
+    operator_authorization_ref: str
+    console_lease_json: str
+
+    @classmethod
+    def capture(cls, mode: NativeInputMode) -> LocalNativeInputIdentity:
+        authorization = local_native_input_authorization()
+        return cls(
+            mode, resolve_native_input_isolation(os.environ.get(
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION",
+            )),
+            authorization["execution_policy"], authorization["operator_authorization"],
+            json.dumps(json.loads(os.environ.get(
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF",
+            ) or "null"), sort_keys=True),
+        )
+
+    def require(self) -> None:
+        admit_local_native_input_mode(
+            self.mode.value, self.isolation.value,
+            execution_policy=self.execution_policy,
+            operator_authorization=self.operator_authorization_ref,
+        )
+        if (self.mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+                and self.isolation is NativeInputIsolation.SHARED_USER_SESSION):
+            from tooling.acceptance.core.lease import verify_native_console_lease
+            verify_native_console_lease(json.loads(self.console_lease_json))
 
 
 class MouseAction(str, Enum):
@@ -429,17 +468,8 @@ class NativeDesktopAdapter(ABC):
 
     def require_exclusive_input(self, operation: str) -> None:
         if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:
-            if sys.platform == "darwin" and os.environ.get(
-                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "",
-            ).strip() == "shared-user-session":
-                from tooling.acceptance.core.lease import verify_native_console_lease
-                admit_local_native_input_mode(
-                    self.input_mode.value, "shared-user-session",
-                    **local_native_input_authorization(),
-                )
-                verify_native_console_lease(json.loads(
-                    os.environ.get("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF") or "null",
-                ))
+            if self.platform == "macos":
+                self._local_input_identity.require()
             return
         raise _blocked_input(
             operation,

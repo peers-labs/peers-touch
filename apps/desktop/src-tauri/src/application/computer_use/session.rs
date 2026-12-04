@@ -285,6 +285,9 @@ impl ComputerSession {
                 return Err(error);
             }
         }
+        // Presentation can wait for AppKit. Preserve the original admission
+        // deadline and cancellation before the SDK gets its first poll.
+        self.check(&control)?;
         *self
             .last_use
             .lock()

@@ -12,8 +12,10 @@ from unittest import mock
 
 from tooling.acceptance.core.errors import BlockedError, DriverError, NativeInputBlocked
 from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity,
     NativeControlSnapshot,
     NativeInputMode,
+    NativeInputIsolation,
 )
 from tooling.acceptance.drivers.native.macos import (
     MacOSNativeDesktopAdapter,
@@ -572,7 +574,10 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
             self.assertIn("timed out", self.adapter.focused_control(123).error)
 
     def test_activation_rejects_a_sibling_frontmost_process(self) -> None:
-        adapter = MacOSNativeDesktopAdapter(NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
         with (
             mock.patch.object(adapter, "_validated_process_id", return_value=123),
             mock.patch(
