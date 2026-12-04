@@ -7177,11 +7177,11 @@
           "target": ".sk-scope-search"
         },
         {
-          "id": "add-tile-fixed-38",
+          "id": "add-tile-fixed-36",
           "type": "computedStyle",
           "target": ".sk-subbar-add",
           "prop": "width",
-          "equals": "38px"
+          "equals": "36px"
         },
         {
           "id": "compose-icon-only",

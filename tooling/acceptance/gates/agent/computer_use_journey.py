@@ -9,7 +9,8 @@ import secrets
 import threading
 import time
 
-from tooling.acceptance.drivers.native import NativeKey
+from tooling.acceptance.drivers.native import NativeKey, NativeWindowBounds
+from tooling.acceptance.drivers.native.macos_documents import process_document_window
 from tooling.acceptance.gates.agent.native_agent_runner import (
     AgentNativeJourney, OpenAIProviderFixture, RemoteProviderBridge, require, wait_until,
 )
@@ -84,6 +85,46 @@ def _hold_paused(runner: AgentNativeJourney, main: str, operation: dict, facts: 
     facts["pauseBarrier"] = {"seconds": time.monotonic() - started, "observations": observations}
 
 
+def _post_control_key(runner: AgentNativeJourney, key: NativeKey) -> dict:
+    """Wait for native delivery and default focus traversal before another key."""
+    observation = "__ptControlKey_" + secrets.token_hex(8)
+    code = {NativeKey.TAB: "Tab", NativeKey.ENTER: "Enter"}[key]
+    try:
+        runner.driver.execute_script("""
+const [name, code] = arguments;
+const state = window[name] = {down: null, up: null, settled: false};
+const action = () => document.activeElement?.closest('[data-action-id]')?.dataset.actionId || '';
+state.listen = event => {
+  if (!event.isTrusted || event.code !== code || event.repeat) return;
+  const record = {code: event.code, trusted: event.isTrusted, action: action()};
+  if (event.type === 'keydown' && !state.down) state.down = record;
+  if (event.type === 'keyup' && state.down && !state.up) {
+    state.up = record;
+    requestAnimationFrame(() => {
+      state.action = action();
+      state.settled = true;
+    });
+  }
+};
+window.addEventListener('keydown', state.listen, true);
+window.addEventListener('keyup', state.listen, true);
+""", observation, code)
+        runner.runtime_binding.native_adapter.post_key(key)
+        return wait_until(lambda: runner.driver.execute_script("""
+const state = window[arguments[0]];
+return state?.settled ? {down: state.down, up: state.up, action: state.action} : null;
+""", observation), f"native {code} key-up and control focus settlement", timeout=3)
+    finally:
+        runner.driver.execute_script("""
+const name = arguments[0], state = window[name];
+if (state) {
+  window.removeEventListener('keydown', state.listen, true);
+  window.removeEventListener('keyup', state.listen, true);
+  delete window[name];
+}
+""", observation)
+
+
 def _resume_by_keyboard(runner: AgentNativeJourney, facts: dict) -> None:
     adapter = runner.runtime_binding.native_adapter
     focus = adapter.focused_control(runner.tauri_driver.process_id)
@@ -96,14 +137,17 @@ def _resume_by_keyboard(runner: AgentNativeJourney, facts: dict) -> None:
             "return document.activeElement?.closest('[data-action-id]')?.dataset.actionId || '';",
         )
         if action == "computer.resume":
-            adapter.post_key(NativeKey.ENTER)
+            delivered = _post_control_key(runner, NativeKey.ENTER)
+            facts.setdefault("keyboardEvents", []).append(delivered)
+            require(delivered["down"]["action"] == "computer.resume",
+                    "Native Enter did not reach Resume")
             runner.wait_visible_element(
                 f'{CONTROL}[data-state="ready"], {CONTROL}[data-state="running"]',
                 "native keyboard resumes the original task",
             )
             facts["keyboardResume"] = True
             return
-        adapter.post_key(NativeKey.TAB)
+        facts.setdefault("keyboardEvents", []).append(_post_control_key(runner, NativeKey.TAB))
     require(False, "Native keyboard navigation did not reach Resume")
 
 
@@ -125,18 +169,39 @@ def _editor_focus_before_control(runner: AgentNativeJourney, main: str, facts: d
     # It happens once before automatic presentation, never as focus restoration.
     adapter = runner.runtime_binding.native_adapter
     adapter.activate_process(facts["editorPid"])
-    focus = adapter.focused_control(facts["editorPid"])
-    require(not focus.error and focus.frontmost and focus.focused_window
-            and not _status(runner).get("sessions") and not _control_window(runner, main),
-            "The real editor was not focused before automatic control presentation")
-    origin = adapter.content_origin(facts["editorPid"])
-    require(origin is not None, "The real editor has no native content origin")
-    windows = adapter.window_stack_at_point(origin)
-    editor_window = next((window for window in windows.windows
-                          if window.owner_pid == facts["editorPid"]), None)
-    require(not windows.error and editor_window is not None,
-            "The real editor has no readable native window bounds")
-    bounds = editor_window.bounds
+
+    def observe_editor_focus():
+        focus = adapter.focused_control(facts["editorPid"])
+        sessions = _status(runner).get("sessions")
+        control = _control_window(runner, main)
+        facts.setdefault("editorFocusPreparation", []).append({
+            "focus": focus.to_dict(), "sessions": sessions, "controlWindow": control,
+        })
+        require(not focus.error, f"The real editor focus observation failed: {focus.error}")
+        require(not sessions and not control,
+                "The native control appeared before the editor focus baseline")
+        return focus if focus.frontmost and focus.focused_window else None
+
+    # AppKit application activation and document focus settle separately.
+    focus = wait_until(observe_editor_focus,
+                       "real editor focus before automatic control presentation", timeout=3)
+    if adapter.platform == "macos":
+        window = process_document_window(facts["editorPid"])
+        require(window is not None and window["processId"] == facts["editorPid"],
+                "The real editor has no readable native window bounds")
+        bounds = NativeWindowBounds(
+            window["x"], window["y"], window["width"], window["height"],
+        )
+        facts["editorWindowBaseline"] = window
+    else:
+        origin = adapter.content_origin(facts["editorPid"])
+        require(origin is not None, "The real editor has no native content origin")
+        windows = adapter.window_stack_at_point(origin)
+        editor_window = next((window for window in windows.windows
+                              if window.owner_pid == facts["editorPid"]), None)
+        require(not windows.error and editor_window is not None,
+                "The real editor has no readable native window bounds")
+        bounds = editor_window.bounds
     point = (bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
     stack = adapter.window_stack_at_point(point)
     require(not stack.error and stack.point_owned_by(facts["editorPid"]),
@@ -439,13 +504,18 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
         endpoint = runner.step("bridge_live_model_audit", lambda: runner.minimum_provider_bridge.start(
             recorder.port, runner.runtime_manifest["runId"],
         ))
+        # The original native run observed incomplete background typing.
+        # Select the existing foreground route explicitly for this Journey;
+        # retain the tool default, repeat budget and exact document oracles.
         prompt = (
             f"Use only computer tools to edit the open native text editor document {name}. "
             "First computer_list_windows, then computer_observe the matching window. "
             "Read its confirmation code. Focus its text area using computer_click with an observed "
             "element token or screenshot capture coordinates. Use computer_hotkey to select all, "
             "computer_type_text to replace the document with exactly VERIFIED:<confirmation code>, "
-            "and computer_hotkey to save. Observe again to verify the real result. "
+            "and computer_hotkey to save. Set delivery_mode to foreground on every "
+            "computer_click, computer_hotkey and computer_type_text call in this task. "
+            "Observe again to verify the real result. "
             "Use one tool call at a time. Do not use shell, files or browser tools. "
             "Finish by stating the exact saved text."
         )
@@ -453,6 +523,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
             "editorPid": focus.actual_frontmost_pid,
             "requestPromptSha256": hashlib.sha256(prompt.encode()).hexdigest(),
         }
+        runner.dom_evidence["computerControl"] = controls
         with runner.dashboard.live_image_model_probe(runner.provider_id, runner.model_id, endpoint):
             runner.harness("reconcileChatSuiteModelProjection")
             turn = runner.step("live_model_edits_native_document", lambda: _send_and_read(

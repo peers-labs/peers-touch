@@ -1816,8 +1816,9 @@ focus or HID delivery.
   identify those objects. A present control requires its role and actual CF
   reference. The only admitted absent-control state is `AXErrorNoValue`
   (-25212) from `AXFocusedUIElement`, without a returned object, plus a readable
-  actual `AXFocusedWindow` and typed frontmost/main/focused flags. The application
-  must remain frontmost and that window focused. Two fresh samples must confirm
+  actual `AXFocusedWindow`, typed frontmost/main flags and CFEqual agreement
+  with a fresh application AXFocusedWindow reference. The application must remain
+  frontmost and that window focused. Two fresh samples must confirm
   absence and the same window via `CFEqual`; `AXMainWindow` cannot supply this
   state. Unsupported attributes, null-success replies, permissions/read errors,
   expiry, missing windows and unknown states fail closed. The shared AX reader
@@ -1890,10 +1891,12 @@ focus or HID delivery.
   receive caller PID zero or a chooser target while querying another frontmost
   application; the caller PID cannot identify the failed AX recipient.
   Original status, read duration, deadline and code origin remain unchanged.
-  Window focus flags come from the application's actual `AXFocusedWindow`.
+  `focusedWindow` compares the observed window with the application's actual
+  `AXFocusedWindow` using CFEqual. It never reads AXFocused from a window.
   General observation and present-control observation retain the existing
   `AXMainWindow` fallback on explicit optional absence. Absent-control
   qualification requires `AXFocusedWindow` directly and never uses that fallback.
+  A main-window fallback cannot report focusedWindow=true.
   `AXWindows` enumeration order never identifies the focused window.
   Both reads consume the same focus deadline. Operator scope owns their copied
   CF references until comparison/replacement or final close; general control

@@ -6,12 +6,128 @@ import unittest
 from unittest.mock import Mock, patch
 
 from tooling.acceptance.gates.agent.computer_use_journey import (
-    _editor_focus_before_control, _stop_turn, _verify_images, _verify_native_actions, _verify_stop,
+    _editor_focus_before_control, _resume_by_keyboard, _stop_turn, _verify_images,
+    _verify_native_actions, _verify_stop,
 )
 from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
 from tooling.acceptance.drivers.native.base import (
-    NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
+    NativeKey, NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
 )
+
+
+class NativeQueuedKeyboardTests(unittest.TestCase):
+    def setUp(self):
+        self.actions = ["", "computer.hide", "computer.stop", "",
+                        "computer.hide", "computer.resume", "computer.stop"]
+        self.position = 0
+        self.pending = []
+        self.posts = []
+        self.observation = None
+        self.listener_installed = False
+        self.polls = 0
+        self.resumed = False
+        self.adapter = Mock()
+        self.adapter.focused_control.return_value = SimpleNamespace(
+            error=None, frontmost=True, focused_window="control", to_dict=lambda: {},
+        )
+        self.adapter.post_key.side_effect = self.post_key
+        self.runner = SimpleNamespace(
+            runtime_binding=SimpleNamespace(native_adapter=self.adapter),
+            tauri_driver=SimpleNamespace(process_id=42),
+            driver=SimpleNamespace(execute_script=self.execute_script),
+            wait_visible_element=Mock(side_effect=self.assert_resumed),
+        )
+
+    def post_key(self, key):
+        self.posts.append(key)
+        self.pending.append(key)
+
+    def execute_script(self, script, *_args):
+        if "window.addEventListener" in script:
+            self.listener_installed = True
+            self.observation = None
+            self.polls = 0
+        elif "window.removeEventListener" in script:
+            self.listener_installed = False
+            self.observation = None
+        elif "state?.settled" in script:
+            self.polls += 1
+            if self.polls == 1:
+                return None  # CGEventPost returned before the native event arrived.
+            key = self.pending.pop(0)
+            down = {"code": key.value.title(), "trusted": True,
+                    "action": self.actions[self.position]}
+            if key == NativeKey.TAB:
+                self.position += 1
+            else:
+                self.resumed = down["action"] == "computer.resume"
+            self.observation = {
+                "down": down, "up": {**down, "action": self.actions[self.position]},
+                "action": self.actions[self.position],
+            }
+            return self.observation
+        else:
+            return self.actions[self.position]
+
+    def assert_resumed(self, *_args):
+        self.assertTrue(self.resumed, "Enter activated the queued Stop button")
+
+    def settle(self, predicate, _description, **_kwargs):
+        self.assertEqual(len(self.pending), 1, "Another key was posted before delivery")
+        self.assertIsNone(predicate())
+        return predicate()
+
+    def test_waits_for_queued_tabs_before_native_enter(self):
+        facts = {}
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.wait_until",
+                   side_effect=self.settle):
+            _resume_by_keyboard(self.runner, facts)
+        self.assertEqual(self.posts, [NativeKey.TAB] * 5 + [NativeKey.ENTER])
+        self.assertEqual(self.pending, [])
+        self.assertTrue(facts["keyboardResume"])
+        self.assertEqual(facts["keyboardEvents"][-1]["down"]["action"], "computer.resume")
+
+    def test_missing_delivery_stops_without_posting_another_key(self):
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.wait_until",
+                   side_effect=JourneyError("native key-up absent")):
+            with self.assertRaisesRegex(JourneyError, "key-up absent"):
+                _resume_by_keyboard(self.runner, {})
+        self.assertEqual(self.posts, [NativeKey.TAB])
+        self.assertIsNone(self.observation)
+        self.assertFalse(self.listener_installed)
+        self.runner.wait_visible_element.assert_not_called()
+
+    def test_lost_install_reply_cleans_up_without_posting_a_key(self):
+        original_execute = self.execute_script
+
+        def lose_reply(script, *args):
+            value = original_execute(script, *args)
+            if "window.addEventListener" in script:
+                raise JourneyError("observer install reply lost")
+            return value
+
+        self.runner.driver.execute_script = lose_reply
+        with self.assertRaisesRegex(JourneyError, "install reply lost"):
+            _resume_by_keyboard(self.runner, {})
+        self.assertFalse(self.listener_installed)
+        self.assertEqual(self.posts, [])
+        self.runner.wait_visible_element.assert_not_called()
+
+    def test_refuses_enter_delivered_to_another_control(self):
+        self.position = 5
+        original_post = self.post_key
+
+        def move_before_delivery(key):
+            original_post(key)
+            self.position = 6
+
+        self.adapter.post_key.side_effect = move_before_delivery
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.wait_until",
+                   side_effect=self.settle):
+            with self.assertRaisesRegex(JourneyError, "Enter did not reach Resume"):
+                _resume_by_keyboard(self.runner, {})
+        self.assertEqual(self.posts, [NativeKey.ENTER])
+        self.runner.wait_visible_element.assert_not_called()
 
 
 class NativeActionLineageTests(unittest.TestCase):
@@ -95,9 +211,14 @@ class NativeFocusBaselineTests(unittest.TestCase):
         }
         self.focus = SimpleNamespace(
             error=None, frontmost=True, focused_window="editor",
-            to_dict=lambda: {"frontmost": True, "focusedWindow": "editor"},
+            to_dict=lambda: {
+                "frontmost": self.focus.frontmost,
+                "focusedWindow": self.focus.focused_window,
+                "error": self.focus.error,
+            },
         )
         self.adapter = Mock()
+        self.adapter.platform = "linux"
         self.adapter.focused_control.return_value = self.focus
         self.adapter.content_origin.return_value = (85, 78)
         self.editor_window = NativeWindowSnapshot(
@@ -117,6 +238,68 @@ class NativeFocusBaselineTests(unittest.TestCase):
             runtime_binding=SimpleNamespace(native_adapter=self.adapter),
         )
         self.facts = {"editorPid": 42, "requestPromptSha256": "original-prompt"}
+
+    def test_macos_document_bounds_do_not_require_optional_content_origin(self):
+        self.adapter.platform = "macos"
+        self.adapter.content_origin.return_value = None
+        document = {"processId": 42, "windowId": 31, "x": 85, "y": 78,
+                    "width": 1186, "height": 617}
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": []}), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+            return_value=document,
+        ) as observation:
+            _editor_focus_before_control(self.runner, "main", self.facts)
+        observation.assert_called_once_with(42)
+        self.adapter.content_origin.assert_not_called()
+        self.adapter.window_stack_at_point.assert_called_once_with((678, 386.5))
+        self.assertEqual(self.facts["editorWindowBaseline"], document)
+        self.assertTrue(self.gate.is_set())
+
+    def test_macos_missing_or_foreign_document_does_not_release_request(self):
+        self.adapter.platform = "macos"
+        for document in (None, {"processId": 99}):
+            with self.subTest(document=document), patch(
+                "tooling.acceptance.gates.agent.computer_use_journey._status",
+                return_value={"sessions": []},
+            ), patch(
+                "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+                return_value=None,
+            ), patch(
+                "tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+                return_value=document,
+            ):
+                with self.assertRaisesRegex(JourneyError, "window bounds"):
+                    _editor_focus_before_control(self.runner, "main", self.facts)
+            self.assertFalse(self.gate.is_set())
+            self.assertNotIn("editorBaseline", self.facts)
+            self.adapter.window_stack_at_point.assert_not_called()
+
+    def test_macos_document_bounds_still_refuse_a_covered_editor(self):
+        self.adapter.platform = "macos"
+        covering = NativeWindowSnapshot(
+            index=0, owner_pid=99, owner_name="Desktop", window_name="Peers",
+            layer=0, alpha=1, bounds=self.editor_window.bounds,
+        )
+        self.adapter.window_stack_at_point.return_value = NativeWindowStack(
+            windows=(covering, self.editor_window),
+        )
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": []}), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+            return_value={"processId": 42, "windowId": 31, "x": 85, "y": 78,
+                          "width": 1186, "height": 617},
+        ):
+            with self.assertRaisesRegex(JourneyError, "covered"):
+                _editor_focus_before_control(self.runner, "main", self.facts)
+        self.assertFalse(self.gate.is_set())
+        self.assertNotIn("editorBaseline", self.facts)
 
     def test_matching_original_request_releases_only_after_real_editor_baseline(self):
         def before_release(*_args):
@@ -154,10 +337,71 @@ class NativeFocusBaselineTests(unittest.TestCase):
             "tooling.acceptance.gates.agent.computer_use_journey._control_window",
             return_value=None,
         ):
-            with self.assertRaisesRegex(JourneyError, "not focused before"):
+            with self.assertRaisesRegex(JourneyError, "editor focus before"):
                 _editor_focus_before_control(self.runner, "main", self.facts)
         self.assertNotIn("editorBaseline", self.facts)
         self.assertFalse(self.gate.is_set())
+
+    def test_document_focus_can_settle_after_one_application_activation(self):
+        pending = SimpleNamespace(
+            error=None, frontmost=True, focused_window=None,
+            to_dict=lambda: {"frontmost": True, "focusedWindow": None},
+        )
+
+        def focus_reads(process_id):
+            self.assertEqual(process_id, 42)
+            self.assertFalse(self.gate.is_set())
+            return next(reads)
+
+        reads = iter((pending, self.focus))
+        self.adapter.focused_control.side_effect = focus_reads
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": []}), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ):
+            _editor_focus_before_control(self.runner, "main", self.facts)
+        self.adapter.activate_process.assert_called_once_with(42)
+        self.assertEqual(self.adapter.focused_control.call_count, 2)
+        self.assertEqual(
+            [row["focus"]["focusedWindow"] for row in self.facts["editorFocusPreparation"]],
+            [None, "editor"],
+        )
+        self.assertTrue(self.gate.is_set())
+
+    def test_focus_read_error_is_not_retried_or_released(self):
+        self.focus.error = "native AX read failed"
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": []}), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ):
+            with self.assertRaisesRegex(JourneyError, "focus observation failed"):
+                _editor_focus_before_control(self.runner, "main", self.facts)
+        self.adapter.activate_process.assert_called_once_with(42)
+        self.adapter.focused_control.assert_called_once_with(42)
+        self.assertFalse(self.gate.is_set())
+        self.assertNotIn("editorBaseline", self.facts)
+
+    def test_control_appearing_while_focus_settles_fails_before_release(self):
+        self.adapter.focused_control.return_value = SimpleNamespace(
+            error=None, frontmost=True, focused_window=None,
+            to_dict=lambda: {"frontmost": True, "focusedWindow": None},
+        )
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   side_effect=[
+                       {"sessions": []}, {"sessions": []},
+                       {"sessions": [{"turnId": "premature"}]},
+                   ]), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ):
+            with self.assertRaisesRegex(JourneyError, "before the editor focus baseline"):
+                _editor_focus_before_control(self.runner, "main", self.facts)
+        self.adapter.activate_process.assert_called_once_with(42)
+        self.assertEqual(self.adapter.focused_control.call_count, 2)
+        self.assertFalse(self.gate.is_set())
+        self.assertNotIn("editorBaseline", self.facts)
 
     def test_focused_editor_covered_by_another_window_does_not_release_request(self):
         covering = NativeWindowSnapshot(

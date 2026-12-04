@@ -167,6 +167,12 @@ that call only after the original receipt-start callback succeeds, under the
 same lock that acknowledges pause. This observation cannot settle a ToolCall
 or become another Task state. Keyboard-control proof reads actual OS focus
 before posting keys; it must not activate the control inside its focus check.
+Native key posting can return before the window processes the event. During
+control navigation, observe each trusted key-down and key-up and let default
+focus traversal settle before posting the next key. Reading Resume while a
+previous Tab remains queued can send Enter to Stop. The original Journey must
+retain native Tab/Enter, its navigation bound and the task-state assertion;
+event observation must not focus an element or manufacture an activation.
 Establish the editor baseline while the original request recorder holds the
 first matching live request, then release that unchanged request to the vendor.
 Checking only after Send races model execution and cannot establish a
@@ -210,6 +216,10 @@ select a compatible compiler before becoming immutable.
 
 ## How to verify
 
+- `computer_use_journey_test.NativeQueuedKeyboardTests` reproduces delayed
+  native key delivery, missing key-up and Enter arriving at the wrong control.
+  The original native CUA Journey must still resume the same paused task with
+  actual Tab/Enter after explicit reopen.
 - Desktop `computerUseControl.test.tsx` drives the original control subscription
   through two tasks in one conversation, native events and control replies.
   `ComputerUseSurface.test.tsx` checks usable Stop after a recoverable refusal

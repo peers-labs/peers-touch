@@ -208,8 +208,10 @@ Driver's typed failure. Do not export object addresses, titles or values.
 `AXAttributeNoValue`. Other optional attributes retain their original policy;
 unsupported focus attributes, read failures and null-success replies cannot
 supply this state. Absent-control qualification requires the application's
-actual `AXFocusedWindow`, readable boolean flags, a frontmost application and
-a focused window. Main-window fallback is unavailable for that qualification.
+actual `AXFocusedWindow`, readable frontmost/main Boolean flags, and CFEqual
+agreement between the observed window and a fresh application AXFocusedWindow
+reference. The window's optional AXFocused Boolean does not supply focus truth.
+Main-window fallback is unavailable for that qualification.
 The same window must compare equal across two fresh samples and to the frozen
 baseline. NoValue→present→NoValue, present→NoValue→present, a different same-title
 window or a changed flag fails at the first changed sample, including initial

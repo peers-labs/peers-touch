@@ -161,8 +161,36 @@ base policy and uploads an external artifact named for both current parent
 SHAs. PR job `integration-admission` downloads only a successful publication
 workflow's matching artifact and verifies the actual merged tree. It never
 executes argv from uploaded evidence. Missing/expired/mismatched inputs fail.
-Transport is bounded to 60KB compressed and 20MiB decoded; larger evidence
-needs a reviewed transport extension, not truncated logs or an approval bypass.
+The legacy route permits 60,000 encoded characters and 20MiB decoded.
+Larger evidence uses the same owner's `pack-parts` command with an existing
+empty output directory and the same `--pr`, `--plan`, `--results`, `--review`
+inputs. Dispatch every generated `stage-<index>.json` using
+`gh workflow run integration-evidence.yml --ref <reviewed-transport-ref> --json`,
+then wait for all stage runs to succeed before dispatching `finalize.json`
+against that same ref. Each complete dispatch input object is limited to
+65,535 serialized UTF-8 JSON bytes; at most 16 parts carry 60,000 encoded
+characters each. Both routes retain the 20MiB decoded bound and reject
+checkpoint evidence without reducing any original output or count.
+
+Staging stores one `part.json` under a distinct artifact prefix; it supplies no
+admission result. Each part binds repository, PR, live head/base, pinned
+transport revision, index/count and complete encoded-payload SHA-256.
+Finalization requires exactly one part per index from completed, successful
+dispatches of this workflow at the pinned revision. It rejects missing,
+duplicated, expired or mismatched parts and verifies the complete payload digest.
+The metadata inventory is bounded to 100 pages, each API/download to 60 seconds,
+each part ZIP to 128KiB and its sole regular JSON member to 64KiB.
+The workflow job has a 15-minute deadline. Staged content is never extracted
+or executed.
+
+The workflow rejects mixed legacy/stage/finalize inputs before checkout, then
+validates all fields with its pinned transport before checking out the candidate.
+Transport runs from a separate checkout of the reviewed dispatch revision;
+the accepted-base policy and its final `verify --candidate index` stay unchanged.
+Only successful final verification can publish the original final artifact,
+after a fresh live-parent check. PR admission continues to consume only that
+final artifact. A source update or retry must not relabel old evidence or
+select the newest duplicate part.
 
 GitHub CI tests this owner on real Git topology and verifies external review
 inputs against the current merge candidate. Server enforcement additionally

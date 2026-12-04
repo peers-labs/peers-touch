@@ -297,7 +297,7 @@ result = {
         copied_boolean(front_window, "AXMain") if front_window else False
     ),
     "focusedWindow": (
-        copied_boolean(front_window, "AXFocused") if front_window else False
+        reads.window_is_focused(application, front_window)
     ),
     "actualFrontmostPid": (
         int(frontmost_app.processIdentifier()) if frontmost_app else -1
@@ -758,9 +758,9 @@ def read_control(process_id, *, deadline=None, focus_refs=None):
             "mainWindow": copied_boolean(
                 window, "AXMain", deadline=deadline, required=focus_state == "no-value",
             ) if window else False,
-            "focusedWindow": copied_boolean(
-                window, "AXFocused", deadline=deadline, required=focus_state == "no-value",
-            ) if window else False,
+            "focusedWindow": reads.window_is_focused(
+                application, window, deadline=deadline, required=focus_state == "no-value",
+            ),
             "actualFrontmostPid": frontmost_pid(),
         })
         if focus_refs is not None:
