@@ -10,8 +10,8 @@ export function PublicProfilePrototype({
     labels={{
     title: t('account.publicProfile'), subtitle: t('account.publicProfileSubtitle'),
     name: t('account.displayName'), bio: t('account.bio'), bioPlaceholder: t('account.bio'),
-    region: t('account.region'), regionPlaceholder: t('account.optional'),
-    timezone: t('account.timezone'), timezonePlaceholder: t('account.optional'),
+    region: t('account.region'), regionDescription: t('account.optional'), regionPlaceholder: t('account.optional'),
+    timezone: t('account.timezone'), timezoneDescription: t('account.optional'), timezonePlaceholder: t('account.optional'),
     tags: t('account.tags'), tagsDescription: t('account.tagsDesc'), tagsPlaceholder: t('account.tagPlaceholder'),
     links: t('account.links'), addLink: t('account.addLink'), linkName: t('account.linkName'),
     linkUrl: 'https://…', removeLink: t('account.removeLink'),

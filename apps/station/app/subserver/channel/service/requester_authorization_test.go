@@ -114,6 +114,27 @@ func newRequesterAuthorizationFixture(
 	service := NewRequesterAuthorizationService(db, bindings, vault, runner, root)
 	now := time.Now().UTC().Truncate(time.Second)
 	service.now = func() time.Time { return now }
+	t.Cleanup(func() {
+		// A persisted result can precede the worker's final credential cleanup.
+		// Join the owned workers before closing SQLite and removing its files.
+		service.pendingMu.Lock()
+		ids := make([]string, 0, len(service.pending))
+		for id := range service.pending {
+			ids = append(ids, id)
+		}
+		service.pendingMu.Unlock()
+		for _, id := range ids {
+			if err := service.stopPendingProcess(context.Background(), id); err != nil {
+				t.Errorf("stop requester authorization worker: %v", err)
+			}
+		}
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Errorf("get requester fixture database: %v", err)
+		} else if err := sqlDB.Close(); err != nil {
+			t.Errorf("close requester fixture database: %v", err)
+		}
+	})
 	return &requesterAuthorizationFixture{
 		db: db, bindings: bindings, secrets: vault, service: service,
 		binding: binding, now: now, root: root,

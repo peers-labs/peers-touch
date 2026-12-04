@@ -78,7 +78,7 @@ API 必须使用同一实际来源。Cookie 与 header 的值可以不同，不�
 
 ## 核验
 
-- `service/binding_authentication_test.go` 覆盖失败替换、认证切换、服务身份变化、
+- `service/binding_authentication_test.go` 覆盖失败替换、认证切换、身份引用保存、
   服务重启和旧凭据清理。失败替换后读回原 App ID、Secret 和业务配置。
 - `service/catalog_test.go` 的 `TestReimportPreservesStartupRecoveryIntent` 在
   重新导入后核对启用和停用选择，并以实际插件进程检查只有启用项被恢复。
