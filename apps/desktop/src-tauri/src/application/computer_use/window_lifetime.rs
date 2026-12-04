@@ -37,6 +37,7 @@ fn sample(label: &str, phase: &str, finished: bool) {
             tracing::info!(
                 %label, %phase, desktop_pid = std::process::id(), native_window = *window_id,
                 native_object_alive = native.is_some(), ?retain_count,
+                native_address = ?native.as_ref().map(|value| format!("{:p}", &**value)),
                 has_delegate = native.as_ref().is_some_and(|value| value.delegate().is_some()),
                 has_content_view = native.as_ref().is_some_and(|value| value.contentView().is_some()),
                 visible = native.as_ref().is_some_and(|value| value.isVisible()),

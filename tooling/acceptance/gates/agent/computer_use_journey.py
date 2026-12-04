@@ -13,7 +13,6 @@ import time
 from PIL import Image
 
 from tooling.acceptance.drivers.native import NativeKey, NativeWindowBounds
-from tooling.acceptance.drivers.native.base import DriverError
 from tooling.acceptance.drivers.native.macos_documents import (
     native_window_exists, process_document_window, run_document_script,
 )
@@ -181,11 +180,12 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
     def change(**values):
         try:
             adapter.change_document_window(facts["editorPid"], facts["editorTitle"], **values)
-        except DriverError as error:
+        except Exception as error:
             # This callback runs inside an observation waiter. An ambiguous
             # native mutation must escape that waiter rather than be replayed.
             raise JourneyError(f"Native target geometry change failed: {error}") from error
 
+    primary_failure = None
     try:
         x, y = baseline["x"] + 28, baseline["y"] + 32
         change(position=(x, y), size=(baseline["width"] + 40, baseline["height"] + 24))
@@ -226,9 +226,19 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
         ), "The expanded menu covers its own trigger")
         _screen(runner, "computer-target-bottom-menu-screen")
         runner.click_visible(EXPAND, "collapse bottom-edge menu")
+    except JourneyError as error:
+        primary_failure = error
+        raise
     finally:
-        change(minimized=False, position=(baseline["x"], baseline["y"]),
-               size=(baseline["width"], baseline["height"]))
+        try:
+            change(minimized=False, position=(baseline["x"], baseline["y"]),
+                   size=(baseline["width"], baseline["height"]))
+        except JourneyError as restoration_failure:
+            if primary_failure is not None:
+                raise JourneyError(
+                    f"{primary_failure}; native target restoration failed: {restoration_failure}"
+                ) from primary_failure
+            raise
 
 
 def _native_session(runner: AgentNativeJourney, operation: dict) -> dict:
@@ -805,8 +815,29 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                     {"id": "computer-native-pause-hide-reopen-resume", "status": "pass"},
                     {"id": "computer-native-focus-and-keyboard-control", "status": "pass"},
                 ])
-                wait_until(lambda: _wrapper_destroyed(runner, controls),
-                           "settled task releases its attached control", timeout=15)
+                try:
+                    wait_until(lambda: _wrapper_destroyed(runner, controls),
+                               "settled task releases its attached control", timeout=15)
+                except JourneyError:
+                    # Temporary owner diagnosis after the original oracle has
+                    # failed and before the original Runner releases its process.
+                    import re
+                    import subprocess
+                    addresses = re.findall(
+                        r'native_address=Some\("(0x[0-9a-f]+)"\)',
+                        runner.desktop_log.read_text(errors="replace"),
+                    )
+                    if addresses:
+                        with (runner.run_root / "native-window-leaks.txt").open("w") as output:
+                            try:
+                                subprocess.run(
+                                    ["/usr/bin/leaks", f"--traceTree={addresses[-1]}", "--noContent",
+                                     "--nostacks", "--quiet", str(runner.tauri_driver.process_id)],
+                                    stdout=output, stderr=subprocess.STDOUT, timeout=10, check=False,
+                                )
+                            except subprocess.TimeoutExpired:
+                                output.write("\nNative owner diagnostic reached its ten-second bound.\n")
+                    raise
                 controls["wrapperDestroyed"] = True
                 runner.assertions.append({"id": "computer-target-wrapper-lifetime", "status": "pass"})
             else:

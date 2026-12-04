@@ -3,6 +3,10 @@ from copy import deepcopy
 from types import SimpleNamespace
 import threading
 import subprocess
+import json
+from pathlib import Path
+import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -18,6 +22,55 @@ from tooling.acceptance.drivers.native.base import (
 
 
 class NativeGeometryTimeoutTests(unittest.TestCase):
+    def test_original_shared_lease_refusal_keeps_timeout_terminal_through_cleanup(self):
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
+        from tooling.acceptance.gates.agent.computer_use_journey import _exercise_target_geometry
+        from tooling.acceptance.gates.agent.native_agent_runner import require, wait_until
+        from tooling.acceptance.gates.agent.workspace_read_journey import _send_and_read
+
+        admitted_at = time.time()
+        expires_at = admitted_at + 60
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            side_effect=lambda resource: Path(directory) / f"{resource}.lock",
+        ), patch("tooling.acceptance.core.lease.time.time", return_value=admitted_at) as clock:
+            with NativeConsoleLease("geometry-timeout-regression", expires_at) as lease:
+                mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+                identity = LocalNativeInputIdentity(
+                    mode, NativeInputIsolation.SHARED_USER_SESSION, "development",
+                    "test:original-shared-console-grant", json.dumps(lease.reference),
+                )
+                adapter = MacOSNativeDesktopAdapter(mode, input_identity=identity)
+                runner = Mock()
+                runner.journey_evidence = {}
+                runner.runtime_binding.native_adapter = adapter
+                runner.tauri_driver.process_id = 43
+                runner.runtime_snapshot.return_value = {}
+                facts = {"editorPid": 42, "editorTitle": "isolated document"}
+                progress = Mock(side_effect=lambda _: _exercise_target_geometry(runner, facts))
+
+                def timeout_after_original_admission(*args, **kwargs):
+                    clock.return_value = expires_at + 1
+                    raise subprocess.TimeoutExpired("osascript", 10)
+
+                with patch(
+                    "tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+                    return_value={"x": 10, "y": 20, "width": 600, "height": 400},
+                ), patch.object(adapter, "window_ids", return_value=["31"]), patch(
+                    "tooling.acceptance.drivers.native.macos.subprocess.run",
+                    side_effect=timeout_after_original_admission,
+                ) as scripts:
+                    with self.assertRaises(JourneyError) as failure:
+                        _send_and_read(runner, "original request", "geometry lease refusal",
+                                       wait_until, require, on_progress=progress, terminal_timeout=1)
+                self.assertIn("document-window change timed out", str(failure.exception))
+                self.assertIn("Native console lease is changed or expired", str(failure.exception))
+                self.assertEqual(progress.call_count, 1)
+                self.assertEqual(scripts.call_count, 1)
+                self.assertEqual(scripts.call_args.kwargs["timeout"], 10)
+                self.assertIs(adapter._local_input_identity, identity)
+
     def test_progress_waiter_never_replays_a_timed_out_geometry_or_restoration(self):
         from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
         from tooling.acceptance.gates.agent.computer_use_journey import _exercise_target_geometry
