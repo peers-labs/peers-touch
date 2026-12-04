@@ -693,31 +693,32 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "server-sync-20261205-desktop-auth",
-        "revision": 99,
-        "request": "登录小窗口进入正式大窗口时Logo偏移；保持现有96px图标、加载环相位与弹簧动效，在原生尺寸变化时保持原始WebView尺寸并居中，最终绘制确认后交回页面。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
-        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "id": "feedback-e1c5c96a10dfe87b116c5187",
+        "revision": 102,
+        "request": "启动失败页的空白和边缘无法拖动窗口；恢复启动与失败状态的原生拖动，保留 Reload、Diagnostics 和诊断文本交互。",
+        "requestRef": "/Users/bytedance/Library/Application Support/Trae CN/User/workspaceStorage/1806a8db9c52810041265284e52a557d/paste-files/c55d76f2-49e2-4c4a-afcf-bc7e4f1d2d43_image.png",
         "review": {
-          "sourceDigest": "d3ef676783b93605b67acdb61045c3b23d13449b59acc3eedc7c5e6c0f08c75a",
-          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
-          "target": "保持原型中同一96px Logo与加载环，原生缩放过程也保持内容中心，完成绘制后进入目标页面。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+          "sourceDigest": "193304ff63154335bc0adac06e99753db104c5368ba7f30cfcff143481d5f73d",
+          "evidence": ".local/review/boot-drag/preview.json；亮暗主题、360x640及320x440加载/失败截图；原始生产HTML及Tauri脚本命中、诊断展开、文本选择和Reload检查通过；真实NSWindow移动尚未验证。",
+          "target": "启动与失败状态的空白和边缘沿既有 Tauri deep region 移动窗口，错误内容区阻止祖先拖动；Logo、几何、按钮和文本选择保持现有呈现。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:server-sync",
-        "request": "依据当前设计哲学放行合并后已核对目标。",
-        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
-        "sourceDigest": "d3ef676783b93605b67acdb61045c3b23d13449b59acc3eedc7c5e6c0f08c75a",
-        "feedbackId": "server-sync-20261205-desktop-auth",
+        "by": "agent:boot-drag-review",
+        "request": "共享启动呈现符合现行窗口合同，放行当前源码验证。",
+        "evidence": ".local/review/boot-drag/preview.json；已查看light-360-error.png与dark-320-loading.png。",
+        "sourceDigest": "193304ff63154335bc0adac06e99753db104c5368ba7f30cfcff143481d5f73d",
+        "feedbackId": "feedback-e1c5c96a10dfe87b116c5187",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/auth/desktop.md"
+            "docs/client/common/ui-identity/modules/auth/desktop.md",
+            "docs/client/desktop/window-chrome.md"
           ],
-          "sourceDigest": "cd01e36bb11117ae9eb8cb69736dc6d0cc612b870181c2252db8c3abc10e009c",
-          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+          "sourceDigest": "3918565e2571ea5ba50f192323f9345e171bbd984dd05a17d23e621b9a4df10a",
+          "judgment": "实际共享HTML在亮暗主题和两种窗口尺寸下保留96px中心Logo及独立加载环，错误内容几何未变。背景四边命中原生拖动命令，诊断展开、真实浏览器鼠标文本选择、Reload仍正常；错误内容显式阻止拖动符合阅读区域合同。仅补原生声明，不复制呈现或安装监听器。Agent放行供生产验证，真实NSWindow移动未证明。"
         }
       }
     },

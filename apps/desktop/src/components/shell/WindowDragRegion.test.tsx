@@ -7,6 +7,7 @@ import { Settings } from 'lucide-react';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { Button, MomentScopeBar, UIProvider } from '@peers-touch/ui';
+import { bootSurfaceHtml } from '../../../../../packages/ui/composite/src/auth/bootSurface';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -104,7 +105,7 @@ describe('Desktop window chrome composition', () => {
         '[data-settings-section="account"]', '[data-settings-fixture-panel="account"]']);
     expect(html).toContain('class="sc-settings__subbar" data-tauri-drag-region="deep"');
     expect(html.match(/data-tauri-drag-region/g)).toHaveLength(1);
-    expect(html).toContain('class="sc-settings__scroll"');
+    expect(html).toMatch(/class="[^"]*\bsc-settings__scroll\b[^"]*"/);
   });
 
   it('keeps common header actions, Moments search chrome and Portal custom tabs interactive', () => {
@@ -135,6 +136,26 @@ describe('Desktop window chrome composition', () => {
     expect(html).toContain('class="wb-shell-tabs" data-tauri-drag-region="false"');
     expect(html).toContain('aria-orientation="vertical"');
     useWorkbenchTabsStore.getState().closeAll();
+  });
+
+  it('keeps pre-bundle loading and failure backgrounds draggable without consuming diagnostic content', () => {
+    const loading = bootSurfaceHtml('/peers-icon.png');
+    const error = loading.replace('id="pt-boot-loading"', 'id="pt-boot-loading" style="display:none"')
+      .replace('id="pt-boot-error"', 'id="pt-boot-error" style="display:block"')
+      .replace('<details>', '<details open>');
+    for (const [name, html] of [['boot-loading', loading], ['boot-error', error]]) {
+      fixtures.push({
+        name, html,
+        drag: name === 'boot-loading'
+          ? ['#pt-boot-fallback', '#pt-boot-loading', '#pt-boot-logo', '#pt-boot-ring']
+          : ['#pt-boot-fallback'],
+        controls: name === 'boot-loading' ? []
+          : ['#pt-boot-error', '#pt-boot-error h3', '#pt-boot-error-msg',
+            '#pt-boot-error button', '#pt-boot-error summary', '#pt-boot-diag'],
+      });
+    }
+    expect(loading).toContain('aria-busy="true" data-tauri-drag-region="deep"');
+    expect(error).toContain('role="alert" data-tauri-drag-region="false"');
   });
 
   it('centralizes native attributes and rejects unclassified window header declarations', () => {
@@ -176,14 +197,15 @@ describe('Desktop window chrome composition', () => {
     }
     expect(checkedHeaders).toBeGreaterThanOrEqual(6);
     const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
-    for (const path of ['packages/ui/web/src/moment-scope-bar.tsx', 'apps/desktop/src-tauri/Cargo.lock']) {
+    for (const path of ['packages/ui/web/src/moment-scope-bar.tsx', 'apps/desktop/src-tauri/Cargo.lock',
+      'packages/ui/composite/src/auth/bootSurface.ts']) {
       sources[path] = createHash('sha256').update(readFileSync(`${repoRoot}/${path}`)).digest('hex');
     }
     // Opt-in export for the real-browser/native-script contract check.
     // Ordinary unit runs need neither browsers nor a Cargo source download.
     const output = process.env.PT_WINDOW_CHROME_FIXTURES;
     if (output) {
-      expect(fixtures).toHaveLength(7);
+      expect(fixtures).toHaveLength(9);
       writeFileSync(output, JSON.stringify({ sources, fixtures }, null, 2));
     }
   });
